@@ -223,6 +223,7 @@
     <Compile Include="$(SharedDir)KnownDashboardLaunchContexts.cs" Link="Utils\KnownDashboardLaunchContexts.cs" />
     <Compile Include="$(SharedDir)IntegrationPackageProbeManifest.cs" Link="Utils\IntegrationPackageProbeManifest.cs" />
     <Compile Include="$(SharedDir)DashboardConfigNames.cs" Link="Utils\DashboardConfigNames.cs" />
+    <Compile Include="$(SharedDir)DashboardRunHistory.cs" Link="Utils\DashboardRunHistory.cs" />
     <Compile Include="$(SharedDir)KnownContainerRuntimes.cs" Link="Utils\KnownContainerRuntimes.cs" />
     <Compile Include="$(SharedDir)ContainerRuntimeDetector.cs" Link="Utils\ContainerRuntimeDetector.cs" />
     <Compile Include="$(SharedDir)ContainerRuntimeProbe.cs" Link="Utils\ContainerRuntimeProbe.cs" />

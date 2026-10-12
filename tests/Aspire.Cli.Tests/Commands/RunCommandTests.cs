@@ -1670,9 +1670,15 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("--launch-profile")]
-    [InlineData("-lp")]
-    public async Task RunCommand_DetachedChild_PreservesOptionShapedLaunchProfileAndAppHostArguments(string launchProfileOption)
+    [InlineData("run", "--launch-profile", null)]
+    [InlineData("run", "-lp", null)]
+    [InlineData("start", "--launch-profile", null)]
+    [InlineData("start", "-lp", null)]
+    [InlineData("run", "--launch-profile", "incident-42")]
+    [InlineData("run", "-lp", "incident-42")]
+    [InlineData("start", "--launch-profile", "incident-42")]
+    [InlineData("start", "-lp", "incident-42")]
+    public async Task RunCommand_DetachedChild_PreservesOptionShapedLaunchProfileAndAppHostArguments(string commandName, string launchProfileOption, string? runId)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var appHostFile = CreateAppHostFile(workspace);
@@ -1686,7 +1692,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
               }
             }
             """);
-        var expectedAppHostArguments = new[] { "true", "false", string.Empty, "--detach", "--option-shaped" };
+        var expectedAppHostArguments = new[] { "true", "false", string.Empty, "--detach", "--option-shaped", "--run-id", "apphost-value" };
         var projectLocator = new TestProjectLocator
         {
             UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, _) =>
@@ -1705,21 +1711,36 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse(
-        [
-            "run",
-            "--detach",
-            "--apphost", appHostFile.FullName,
+        var arguments = new List<string> { commandName, "--apphost", appHostFile.FullName };
+        if (commandName == "run")
+        {
+            arguments.Add("--detach");
+        }
+        if (runId is not null)
+        {
+            arguments.AddRange(["--run-id", runId]);
+        }
+        arguments.AddRange([
             "--no-build",
             $"{launchProfileOption}=--no-build",
             "--",
             .. expectedAppHostArguments
         ]);
+        var result = command.Parse(arguments.ToArray());
 
         Assert.Empty(result.Errors);
         Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, await result.InvokeAsync().DefaultTimeout());
 
         AssertDetachedChildArguments(command, processFactory.LastArguments, "--no-build", expectedAppHostArguments);
+        var forwardedArguments = ExtractForwardedRunArguments(Assert.IsType<string[]>(processFactory.LastArguments));
+        var childParseResult = command.Parse(forwardedArguments);
+        Assert.Equal(runId, childParseResult.GetValue(AppHostLauncher.s_runIdOption));
+        Assert.Equal(runId is null ? 0 : 1, forwardedArguments.TakeWhile(argument => argument != "--").Count(argument => argument == "--run-id"));
+        var environment = Assert.IsAssignableFrom<IDictionary<string, string>>(processFactory.LastEnvironmentVariables);
+        Assert.False(environment.ContainsKey(DashboardConfigNames.DashboardRunIdName.EnvVarName));
+        Assert.Equal([DashboardConfigNames.DashboardAppHostPathName.EnvVarName],
+            environment.Keys.Where(key => key.StartsWith(DashboardConfigNames.DashboardRunMetadataName.EnvVarName, StringComparison.OrdinalIgnoreCase)));
+        Assert.Equal(appHostFile.FullName, environment[DashboardConfigNames.DashboardAppHostPathName.EnvVarName]);
     }
 
     [Fact]
@@ -1927,6 +1948,211 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
 
         // Release the stub project task so the background callback can complete and not leak.
         appHostCanExit.SetResult();
+    }
+
+    [Theory]
+    [InlineData(null, "run_id_already_exists", CliExitCodes.RunIdAlreadyExists)]
+    [InlineData("incident-42", "run_id_already_exists", CliExitCodes.RunIdAlreadyExists)]
+    [InlineData(null, "dashboard_run_startup_failed", CliExitCodes.FailedToDotnetRunAppHost)]
+    public async Task RunCommand_DashboardRunFailureAbortsStartupAndCleansUp(string? runId, string errorCode, int expectedExitCode)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var appHostFile = CreateAppHostFile(workspace);
+        var projectLocator = new TestProjectLocator
+        {
+            UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, _) =>
+                Task.FromResult(new AppHostProjectSearchResult(appHostFile, [appHostFile]))
+        };
+        var cleanedUp = false;
+        var projectFactory = new TestAppHostProjectFactory
+        {
+            RunAsyncCallback = async (context, cancellationToken) =>
+            {
+                context.OutputCollector = new OutputCollector();
+                context.BuildCompletionSource?.TrySetResult(true);
+                context.BackchannelCompletionSource?.TrySetResult(new TestAppHostBackchannel
+                {
+                    GetDashboardUrlsAsyncCallback = _ => Task.FromResult(new DashboardUrlsState
+                    {
+                        DataDirectory = workspace.Path,
+                        RunErrorCode = errorCode,
+                        RunErrorMessage = "Dashboard rejected the run."
+                    })
+                });
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                }
+                cleanedUp = true;
+                return expectedExitCode;
+            }
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interactionService;
+            options.ProjectLocatorFactory = _ => projectLocator;
+            options.AppHostProjectFactory = _ => projectFactory;
+        });
+        using var provider = services.BuildServiceProvider();
+        var arguments = new List<string> { "run", "--apphost", appHostFile.FullName, "--non-interactive" };
+        if (runId is not null)
+        {
+            arguments.AddRange(["--run-id", runId]);
+        }
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse(arguments.ToArray()).InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(expectedExitCode, exitCode);
+        Assert.True(cleanedUp);
+        Assert.Contains(interactionService.DisplayedErrors, error => error.Contains(errorCode, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("cli-requested-id")]
+    [InlineData("profile-id")]
+    [InlineData(null)]
+    public async Task RunCommand_AcceptsPublishedIdIncludingLaunchProfileOverride(string? publishedRunId)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var cancellation = new CancellationTokenSource();
+        var appHostFile = CreateAppHostFile(workspace);
+        var interaction = new TestInteractionService();
+        var resourceStatesProcessed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var locator = new TestProjectLocator
+        {
+            UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, _) =>
+                Task.FromResult(new AppHostProjectSearchResult(appHostFile, [appHostFile]))
+        };
+        var projectFactory = new TestAppHostProjectFactory
+        {
+            RunAsyncCallback = async (context, token) =>
+            {
+                context.OutputCollector = new OutputCollector();
+                context.BuildCompletionSource?.TrySetResult(true);
+                context.BackchannelCompletionSource?.TrySetResult(new TestAppHostBackchannel
+                {
+                    GetDashboardUrlsAsyncCallback = _ => Task.FromResult(new DashboardUrlsState
+                    {
+                        DashboardHealthy = true,
+                        RunId = publishedRunId
+                    }),
+                    GetAppHostLogEntriesAsyncCallback = ReturnLogEntriesUntilCancelledAsync,
+                    GetResourceStatesAsyncCalled = resourceStatesProcessed
+                });
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                }
+
+                return CliExitCodes.Success;
+            }
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => locator;
+            options.AppHostProjectFactory = _ => projectFactory;
+            options.InteractionServiceFactory = _ => interaction;
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+            options.ConfigurationCallback += config => config["REMOTE_CONTAINERS"] = "true";
+        });
+        using var provider = services.BuildServiceProvider();
+        var pendingRun = provider.GetRequiredService<RootCommand>()
+            .Parse(["run", "--apphost", appHostFile.FullName, "--run-id", "cli-requested-id", "--non-interactive"])
+            .InvokeAsync(cancellationToken: cancellation.Token);
+
+        try
+        {
+            if (publishedRunId is not null)
+            {
+                await resourceStatesProcessed.Task.DefaultTimeout();
+                await cancellation.CancelAsync();
+            }
+            var exitCode = await pendingRun.DefaultTimeout();
+            Assert.Equal(publishedRunId is null ? CliExitCodes.FailedToDotnetRunAppHost : CliExitCodes.Success, exitCode);
+            if (publishedRunId is not null)
+            {
+                Assert.Empty(interaction.DisplayedErrors);
+            }
+        }
+        finally
+        {
+            await cancellation.CancelAsync();
+            await pendingRun.DefaultTimeout();
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunCommand_EarlySetupExitDrainsMetadataCollection(bool cancel)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = CreateAppHostFile(workspace);
+        await TemporaryWorkspaceGitExtensions.RunGitAsync(workspace.Path, outputHelper,
+            ["init", "--initial-branch=main"], TestContext.Current.CancellationToken);
+        using var cancellation = new CancellationTokenSource();
+        var preparationStarted = new TaskCompletionSource<Task<Dictionary<string, string>>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var projectFactory = new TestAppHostProjectFactory
+        {
+            RunPreparationAsyncCallback = async (context, token) =>
+            {
+                preparationStarted.SetResult(Assert.IsType<Task<Dictionary<string, string>>>(context.RunMetadataTask, exactMatch: false));
+                if (cancel)
+                {
+                    try
+                    {
+                        await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    {
+                    }
+
+                    return CliExitCodes.Cancelled;
+                }
+
+                return CliExitCodes.SdkNotInstalled;
+            }
+        };
+        var locator = new TestProjectLocator
+        {
+            UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, _) =>
+                Task.FromResult(new AppHostProjectSearchResult(appHostFile, [appHostFile]))
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AppHostProjectFactory = _ => projectFactory;
+            options.ProjectLocatorFactory = _ => locator;
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+        });
+        using var provider = services.BuildServiceProvider();
+        var pendingRun = provider.GetRequiredService<RootCommand>()
+            .Parse(["run", "--apphost", appHostFile.FullName, "--non-interactive"])
+            .InvokeAsync(cancellationToken: cancellation.Token);
+
+        try
+        {
+            var collection = await preparationStarted.Task.DefaultTimeout();
+            if (cancel)
+            {
+                await cancellation.CancelAsync();
+            }
+
+            Assert.Equal(cancel ? CliExitCodes.Success : CliExitCodes.SdkNotInstalled, await pendingRun.DefaultTimeout());
+            Assert.True(collection.IsCompleted);
+            Assert.False(collection.IsFaulted);
+        }
+        finally
+        {
+            await cancellation.CancelAsync();
+            await pendingRun.DefaultTimeout();
+        }
     }
 
     [Fact]
@@ -3195,12 +3421,14 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             dashboardUrl: "http://localhost:1234",
             codespacesUrl: null,
             logFilePath,
-            isExtensionHost: false);
+            isExtensionHost: false,
+            runId: "test-run");
 
         var outputString = output.ToString();
         var fileUri = new Uri(Path.GetFullPath(logFilePath)).AbsoluteUri;
 
         Assert.Contains("Logs", outputString);
+        Assert.Contains("test-run", outputString);
         TerminalLinkAssert.ContainsLink(outputString, fileUri, logFilePath);
     }
 

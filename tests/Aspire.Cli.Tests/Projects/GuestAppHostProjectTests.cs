@@ -1983,6 +1983,164 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.Equal(seededChannel, reloaded.Channel);
     }
 
+    [Fact]
+    public async Task RunAsync_WhenServerPreparationFails_DoesNotWaitForMetadata()
+    {
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.mts"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "// test apphost");
+        var metadata = new TaskCompletionSource<Dictionary<string, string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var preparationStarted = false;
+        var context = new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            EnvironmentVariables = new Dictionary<string, string> { ["setup-value"] = "existing" },
+            RunMetadataTask = metadata.Task
+        };
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                {
+                    Assert.False(metadata.Task.IsCompleted);
+                    Assert.Equal("existing", context.EnvironmentVariables["setup-value"]);
+                    preparationStarted = true;
+                    return Task.FromResult<IAppHostServerProject>(new FakeFailingAppHostServerProject(path));
+                }
+            });
+        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, await project.RunAsync(context, CancellationToken.None).DefaultTimeout());
+        Assert.True(preparationStarted);
+        Assert.False(metadata.Task.IsCompleted);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task RunAsync_OverlapsMetadataWithPreparationButWaitsBeforeLaunch(bool noBuild, bool cancel)
+    {
+        var directory = _workspace.WorkspaceRoot;
+        var appHostFile = new FileInfo(Path.Combine(directory.FullName, "apphost.mts"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "// test apphost");
+        var properties = directory.CreateSubdirectory("Properties");
+        await File.WriteAllTextAsync(Path.Combine(properties.FullName, "launchSettings.json"), """
+            {
+              "profiles": {
+                "AppHost": {
+                  "commandName": "Project",
+                  "environmentVariables": {
+                    "DASHBOARD__RUN__RUNID": "profile-run",
+                    "DASHBOARD__RUN__METADATA__gitBranch": "Profile/Override",
+                    "ASPIRE_DEBUG": "profile"
+                  }
+                }
+              }
+            }
+            """);
+        var command = ProcessTestHelpers.CreateScript(directory, "guest-command", "exit 0", "@exit /b 0");
+        var metadata = new TaskCompletionSource<Dictionary<string, string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var preparationCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var buildCompletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var preparationCommands = noBuild ? 1 : 2;
+        var processFactory = new TestProcessExecutionFactory
+        {
+            AttemptCallback = (attempt, _) =>
+            {
+                if (attempt <= preparationCommands)
+                {
+                    Assert.False(metadata.Task.IsCompleted);
+                    if (attempt == preparationCommands)
+                    {
+                        preparationCompleted.TrySetResult();
+                    }
+                }
+                return (0, null);
+            },
+            AssertionCallback = (_, env, _, _) =>
+            {
+                Assert.Equal("existing", env!["setup-value"]);
+                if (metadata.Task.IsCompletedSuccessfully)
+                {
+                    Assert.Equal("Profile/Override", env[DashboardConfigNames.DashboardGitBranchName.EnvVarName]);
+                    Assert.Equal("profile-run", env[DashboardConfigNames.DashboardRunIdName.EnvVarName]);
+                    Assert.Equal("captured", env["DASHBOARD__RUN__METADATA__custom"]);
+                    Assert.Equal("fake.sock", env["REMOTE_APP_HOST_SOCKET_PATH"]);
+                    Assert.Equal("fake-token", env[KnownConfigNames.RemoteAppHostToken]);
+                    Assert.Equal("true", env["ASPIRE_DEBUG"]);
+                }
+            }
+        };
+        var runtimeSpec = new RuntimeSpec
+        {
+            Language = "test/runtime",
+            DisplayName = "Test",
+            CodeGenLanguage = "TypeScript",
+            DetectionPatterns = ["apphost.mts"],
+            Execute = new CommandSpec { Command = command, Args = [] },
+            InstallDependencies = new CommandSpec { Command = command, Args = [] },
+            PreExecute = [new CommandSpec { Command = command, Args = [] }]
+        };
+        var serverSession = new FakeAppHostServerSession(new FakeAppHostRpcClient { RuntimeSpec = runtimeSpec });
+        var project = CreateGuestAppHostProject(
+            processExecutionFactory: processFactory,
+            serverSessionFactory: new FakeAppHostServerSessionFactory { Session = serverSession },
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                {
+                    Assert.False(metadata.Task.IsCompleted);
+                    return Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path));
+                }
+            });
+        var context = new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            WorkingDirectory = directory,
+            NoBuild = noBuild,
+            Debug = true,
+            EnvironmentVariables = new Dictionary<string, string> { ["setup-value"] = "existing" },
+            RunMetadataTask = metadata.Task,
+            BuildCompletionSource = buildCompletion
+        };
+        using var cancellation = new CancellationTokenSource();
+        var pendingRun = project.RunAsync(context, cancellation.Token);
+
+        try
+        {
+            await preparationCompleted.Task.DefaultTimeout();
+            Assert.False(metadata.Task.IsCompleted);
+            Assert.True(serverSession.StartAsyncCalled);
+            Assert.Equal(preparationCommands, processFactory.AttemptCount);
+            Assert.False(buildCompletion.Task.IsCompleted);
+            Assert.False(pendingRun.IsCompleted);
+            if (cancel)
+            {
+                await cancellation.CancelAsync();
+                Assert.Equal(CliExitCodes.Cancelled, await pendingRun.DefaultTimeout());
+                Assert.Equal(preparationCommands, processFactory.AttemptCount);
+            }
+            else
+            {
+                metadata.SetResult(new Dictionary<string, string>
+                {
+                    [DashboardConfigNames.DashboardGitBranchName.EnvVarName] = "Feature/Initial",
+                    [DashboardConfigNames.DashboardRunIdName.EnvVarName] = "requested-run",
+                    ["DASHBOARD__RUN__METADATA__custom"] = "captured"
+                });
+                Assert.Equal(CliExitCodes.Success, await pendingRun.DefaultTimeout());
+                Assert.Equal(preparationCommands + 1, processFactory.AttemptCount);
+                Assert.True(await buildCompletion.Task.DefaultTimeout());
+            }
+        }
+        finally
+        {
+            metadata.TrySetCanceled();
+            await cancellation.CancelAsync();
+            await pendingRun.DefaultTimeout();
+        }
+    }
+
     [Theory]
     [InlineData(CliExitCodes.Success, "The AppHost server process exited")]
     [InlineData(42, "The AppHost server process exited unexpectedly with exit code 42")]
@@ -2680,7 +2838,9 @@ public class GuestAppHostProjectTests : IDisposable
         IEnvironment? environment = null,
         DirectoryInfo? homeDirectory = null,
         IConfiguration? configuration = null,
-        string? identityVersion = null)
+        string? identityVersion = null,
+        TestCertificateService? certificateService = null,
+        IProcessExecutionFactory? processExecutionFactory = null)
     {
         var effectiveConfiguration = configuration ?? _configuration;
         var effectiveEnvironment = environment ?? new TestEnvironment();
@@ -2721,9 +2881,9 @@ public class GuestAppHostProjectTests : IDisposable
             interactionService: interactionService ?? new TestInteractionService(),
             backchannel: backchannel ?? new TestAppHostBackchannel(),
             appHostServerProjectFactory: appHostServerProjectFactory ?? new TestAppHostServerProjectFactory(),
-            certificateService: new TestCertificateService(),
+            certificateService: certificateService ?? new TestCertificateService(),
             runner: new TestDotNetCliRunner(),
-            processExecutionFactory: TestProcessExecutionFactory.CreateForCliGuardian(
+            processExecutionFactory: processExecutionFactory ?? TestProcessExecutionFactory.CreateForCliGuardian(
                 effectiveEnvironment, _loggerFactory.CreateLogger<ProcessExecutionFactory>()),
             packagingService: new TestPackagingService(),
             configuration: effectiveConfiguration,

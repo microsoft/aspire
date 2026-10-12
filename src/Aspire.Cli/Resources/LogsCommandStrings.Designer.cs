@@ -10,8 +10,8 @@
 
 namespace Aspire.Cli.Resources {
     using System;
-
-
+    
+    
     /// <summary>
     ///   A strongly-typed resource class, for looking up localized strings, etc.
     /// </summary>
@@ -23,15 +23,15 @@ namespace Aspire.Cli.Resources {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
     [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute()]
     internal class LogsCommandStrings {
-
+        
         private static global::System.Resources.ResourceManager resourceMan;
-
+        
         private static global::System.Globalization.CultureInfo resourceCulture;
-
+        
         [global::System.Diagnostics.CodeAnalysis.SuppressMessageAttribute("Microsoft.Performance", "CA1811:AvoidUncalledPrivateCode")]
         internal LogsCommandStrings() {
         }
-
+        
         /// <summary>
         ///   Returns the cached ResourceManager instance used by this class.
         /// </summary>
@@ -45,7 +45,7 @@ namespace Aspire.Cli.Resources {
                 return resourceMan;
             }
         }
-
+        
         /// <summary>
         ///   Overrides the current thread's CurrentUICulture property for all
         ///   resource lookups using this strongly typed resource class.
@@ -59,7 +59,7 @@ namespace Aspire.Cli.Resources {
                 resourceCulture = value;
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Display logs from resources in a running AppHost.
         /// </summary>
@@ -68,7 +68,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("Description", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Stream logs in real-time as they are written.
         /// </summary>
@@ -77,7 +77,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("FollowOptionDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Getting logs....
         /// </summary>
@@ -86,7 +86,16 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("GettingLogs", resourceCulture);
             }
         }
-
+        
+        /// <summary>
+        ///   Looks up a localized string similar to View resource console logs. Retained runs return only previously captured console output; querying history does not trigger capture..
+        /// </summary>
+        internal static string HistoricalCaptureDescription {
+            get {
+                return ResourceManager.GetString("HistoricalCaptureDescription", resourceCulture);
+            }
+        }
+        
         /// <summary>
         ///   Looks up a localized string similar to Include hidden resources in the output.
         /// </summary>
@@ -95,7 +104,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("IncludeHiddenOptionDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Output format (Table or Json).
         /// </summary>
@@ -104,7 +113,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("JsonOptionDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to No logs found..
         /// </summary>
@@ -113,7 +122,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("NoLogsFound", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to No resources found..
         /// </summary>
@@ -122,7 +131,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("NoResourcesFound", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The name of the resource to get logs for. If not specified, logs from all resources are shown..
         /// </summary>
@@ -131,7 +140,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("ResourceArgumentDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Resource &apos;{0}&apos; was not found..
         /// </summary>
@@ -140,7 +149,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("ResourceNotFound", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to A resource name is required when not using --follow. Use --follow to stream logs from all resources..
         /// </summary>
@@ -149,7 +158,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("ResourceRequiredWithoutFollow", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Full-text search to filter log content. See https://aka.ms/aspire/cli-search for more details.
         /// </summary>
@@ -158,7 +167,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SearchOptionDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to stream logs from.
         /// </summary>
@@ -167,7 +176,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SelectAppHostAction", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The --tail value must be a positive number..
         /// </summary>
@@ -176,7 +185,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("TailMustBePositive", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Number of lines to show from the end of logs (default: all).
         /// </summary>
@@ -185,7 +194,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("TailOptionDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The --tail option requires a resource name to be specified..
         /// </summary>
@@ -194,7 +203,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("TailRequiresResource", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Show timestamps for each log line.
         /// </summary>

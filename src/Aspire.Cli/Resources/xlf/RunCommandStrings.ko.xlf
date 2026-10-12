@@ -52,9 +52,19 @@
         <target state="translated">AppHost를 시작했습니다.</target>
         <note />
       </trans-unit>
+      <trans-unit id="Application">
+        <source>Application</source>
+        <target state="new">Application</target>
+        <note />
+      </trans-unit>
       <trans-unit id="CheckLogsForDetails">
         <source>Check logs for details: {0}</source>
         <target state="translated">자세한 내용은 로그를 확인하세요. {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Compatible">
+        <source>Compatible</source>
+        <target state="new">Compatible</target>
         <note />
       </trans-unit>
       <trans-unit id="ConnectingToAppHost">
@@ -75,6 +85,11 @@
       <trans-unit id="DashboardFailedToStart">
         <source>Aspire Dashboard failed to start or is disabled.</source>
         <target state="translated">Aspire 대시보드를 시작하지 못했거나 비활성화되었습니다.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DataDirectoryOptionDescription">
+        <source>The Dashboard data directory containing retained runs</source>
+        <target state="new">The Dashboard data directory containing retained runs</target>
         <note />
       </trans-unit>
       <trans-unit id="Description">
@@ -142,6 +157,11 @@
         <target state="translated">로그</target>
         <note />
       </trans-unit>
+      <trans-unit id="No">
+        <source>No</source>
+        <target state="new">No</target>
+        <note />
+      </trans-unit>
       <trans-unit id="NoBuildArgumentDescription">
         <source>Do not build or restore the project before running</source>
         <target state="translated">실행하기 전에 프로젝트를 빌드하거나 복원하지 마세요.</target>
@@ -150,6 +170,11 @@
       <trans-unit id="NoBuildNotSupportedWithWatchMode">
         <source>The --no-build option cannot be used when watch mode is enabled.</source>
         <target state="translated">감시 모드를 켠 상태에서는 --no-build 옵션을 사용할 수 없습니다.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="NoRunsFound">
+        <source>No retained Dashboard runs found.</source>
+        <target state="new">No retained Dashboard runs found.</target>
         <note />
       </trans-unit>
       <trans-unit id="PressCtrlCToStopAppHost">
@@ -182,14 +207,49 @@
         <target state="translated">리소스</target>
         <note>A column header (noun)</note>
       </trans-unit>
+      <trans-unit id="RunId">
+        <source>Run ID</source>
+        <target state="new">Run ID</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="RunIdAlreadyExists">
+        <source>run_id_already_exists: Run ID '{0}' already exists in '{1}'. Choose another --run-id or omit --run-id to generate a new ID.</source>
+        <target state="new">run_id_already_exists: Run ID '{0}' already exists in '{1}'. Choose another --run-id or omit --run-id to generate a new ID.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="RunIdNotConfirmed">
+        <source>The Dashboard did not confirm the requested run ID. Ensure the AppHost supports run history, the Dashboard is enabled, and persistence mode is Run. The newly launched AppHost has been stopped.</source>
+        <target state="new">The Dashboard did not confirm the requested run ID. Ensure the AppHost supports run history, the Dashboard is enabled, and persistence mode is Run. The newly launched AppHost has been stopped.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="RunIdOptionDescription">
+        <source>Use this unique identifier for retained Dashboard telemetry (1-64 ASCII letters, digits, hyphens, or underscores)</source>
+        <target state="new">Use this unique identifier for retained Dashboard telemetry (1-64 ASCII letters, digits, hyphens, or underscores)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="RunIdUnavailable">
+        <source>unavailable</source>
+        <target state="new">unavailable</target>
+        <note />
+      </trans-unit>
       <trans-unit id="RunningInstanceStopped">
         <source>Running instance stopped successfully.</source>
         <target state="translated">실행 중인 인스턴스가 중지되었습니다.</target>
         <note />
       </trans-unit>
+      <trans-unit id="RunsDescription">
+        <source>List retained Dashboard runs across AppHosts</source>
+        <target state="new">List retained Dashboard runs across AppHosts</target>
+        <note />
+      </trans-unit>
       <trans-unit id="StartDebugSessionArgumentDescription">
         <source>Whether to start a debug session, if running in an Aspire Terminal</source>
         <target state="translated">디버그 세션을 시작할지 여부(Aspire 터미널에서 실행 중인 경우)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="StartedUtc">
+        <source>Started UTC</source>
+        <target state="new">Started UTC</target>
         <note />
       </trans-unit>
       <trans-unit id="StartingAppHost">
@@ -240,6 +300,11 @@
       <trans-unit id="WatchArgumentDescription">
         <source>Start project resources in watch mode</source>
         <target state="translated">조사식 모드에서 프로젝트 리소스 시작</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Yes">
+        <source>Yes</source>
+        <target state="new">Yes</target>
         <note />
       </trans-unit>
     </body>

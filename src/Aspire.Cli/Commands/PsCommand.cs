@@ -29,6 +29,7 @@ internal sealed class AppHostDisplayInfo
     public string? SdkVersion { get; init; }
     public int? CliPid { get; init; }
     public string? DashboardUrl { get; init; }
+    public string? RunId { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? LogFilePath { get; init; }
@@ -360,6 +361,7 @@ internal sealed partial class PsCommand
             SdkVersion = appHost.SdkVersion,
             CliPid = appHost.CliPid,
             DashboardUrl = appHost.DashboardUrl,
+            RunId = appHost.RunId,
             LogFilePath = appHost.LogFilePath
         };
     }
@@ -418,11 +420,13 @@ internal sealed partial class PsCommand
             }
 
             string? dashboardUrl = null;
+            string? runId = null;
 
             try
             {
                 var dashboardUrls = await connection.GetDashboardUrlsAsync(cancellationToken).ConfigureAwait(false);
                 dashboardUrl = dashboardUrls?.BaseUrlWithLoginToken;
+                runId = dashboardUrls?.RunId;
             }
             catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
             {
@@ -441,6 +445,7 @@ internal sealed partial class PsCommand
                 SdkVersion = sdkVersion,
                 CliPid = cliPid,
                 DashboardUrl = dashboardUrl,
+                RunId = runId,
                 LogFilePath = cliLogFilePath
             });
         }

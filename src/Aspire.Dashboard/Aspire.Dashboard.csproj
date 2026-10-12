@@ -112,7 +112,7 @@
       <Link>ServiceClient\dashboard_service.proto</Link>
     </Protobuf>
 
-    <EmbeddedResource Include="ServiceClient\DatabaseSchema\*.sql" />
+    <EmbeddedResource Include="Data\DatabaseSchema\*.sql" />
   </ItemGroup>
 
   <!-- Used by publishing infrastructure to get the version to use for blob publishing -->
@@ -153,6 +153,7 @@
 
   <ItemGroup>
     <Using Include="Aspire.Dashboard.Components.Resize" />
+    <Using Include="Aspire.Dashboard.Data" />
     <Using Include="Aspire.Dashboard.Model.BrowserStorage" />
     <Using Include="Aspire.Dashboard.ServiceClient" />
   </ItemGroup>
@@ -201,6 +202,7 @@
     <Compile Include="$(SharedDir)Model\ResourceSourceViewModel.cs" Link="Model\ResourceSourceViewModel.shared.cs" />
     <Compile Include="$(SharedDir)CircularBuffer.cs" Link="Otlp\Storage\CircularBuffer.cs" />
     <Compile Include="$(SharedDir)DashboardConfigNames.cs" Link="Utils\DashboardConfigNames.cs" />
+    <Compile Include="$(SharedDir)DashboardRunHistory.cs" Link="Data\DashboardRunHistory.cs" />
     <Compile Include="$(SharedDir)DashboardExitCodes.cs" Link="Utils\DashboardExitCodes.cs" />
     <Compile Include="$(SharedDir)DurationFormatter.cs" Link="Utils\DurationFormatter.cs" />
     <Compile Include="$(SharedDir)TokenGenerator.cs" Link="Utils\TokenGenerator.cs" />

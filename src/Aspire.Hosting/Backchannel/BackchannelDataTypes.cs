@@ -218,6 +218,11 @@ internal sealed class GetAppHostInfoRequest : BackchannelRequest
 internal sealed class GetAppHostInfoResponse
 {
     /// <summary>
+    /// Gets the published Dashboard run identity, if available.
+    /// </summary>
+    public string? RunId { get; init; }
+
+    /// <summary>
     /// Gets the AppHost process ID.
     /// </summary>
     public required string Pid { get; init; }
@@ -262,6 +267,26 @@ internal sealed class GetDashboardInfoRequest : BackchannelRequest
 /// </summary>
 internal sealed class GetDashboardInfoResponse
 {
+    /// <summary>
+    /// Gets the published Dashboard run identity, if available.
+    /// </summary>
+    public string? RunId { get; init; }
+
+    /// <summary>
+    /// Gets the effective Dashboard data root.
+    /// </summary>
+    public string? DataDirectory { get; init; }
+
+    /// <summary>
+    /// Gets the stable requested-run startup failure code, if any.
+    /// </summary>
+    public string? RunErrorCode { get; init; }
+
+    /// <summary>
+    /// Gets the requested-run startup failure message, if any.
+    /// </summary>
+    public string? RunErrorMessage { get; init; }
+
     /// <summary>
     /// Gets the base URL of the Dashboard API (without login token).
     /// Use this for API calls like /api/telemetry/*.
@@ -799,6 +824,26 @@ internal sealed class RpcResourceState
 /// </summary>
 internal sealed class DashboardUrlsState
 {
+    /// <summary>
+    /// Gets the published Dashboard run identity, if available.
+    /// </summary>
+    public string? RunId { get; init; }
+
+    /// <summary>
+    /// Gets the effective Dashboard data root.
+    /// </summary>
+    public string? DataDirectory { get; init; }
+
+    /// <summary>
+    /// Gets the stable requested-run startup failure code, if any.
+    /// </summary>
+    public string? RunErrorCode { get; init; }
+
+    /// <summary>
+    /// Gets the requested-run startup failure message, if any.
+    /// </summary>
+    public string? RunErrorMessage { get; init; }
+
     public bool DashboardHealthy { get; init; } = true;
 
     /// <summary>
@@ -1584,6 +1629,11 @@ internal sealed class ResourceSnapshotMcpServer
 /// </summary>
 internal sealed class AppHostInformation
 {
+    /// <summary>
+    /// Gets the published Dashboard run identity, if available.
+    /// </summary>
+    public string? RunId { get; init; }
+
     /// <summary>
     /// Gets or sets the fully qualified path to the AppHost project.
     /// </summary>

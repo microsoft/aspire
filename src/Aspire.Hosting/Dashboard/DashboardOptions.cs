@@ -12,6 +12,7 @@ internal class DashboardOptions
     public string? DashboardPath { get; set; }
     public string? DashboardUrl { get; set; }
     public string? DashboardToken { get; set; }
+    public string? RequestedRunId { get; set; }
     public string? OtlpGrpcEndpointUrl { get; set; }
     public string? OtlpHttpEndpointUrl { get; set; }
     public string? OtlpApiKey { get; set; }
@@ -38,6 +39,7 @@ internal class ConfigureDefaultDashboardOptions(IConfiguration configuration, IO
         options.DashboardPath = dcpOptions.Value.DashboardPath;
         options.DashboardUrl = configuration[KnownAspNetCoreConfigNames.Urls];
         options.DashboardToken = configuration["AppHost:BrowserToken"];
+        options.RequestedRunId = DashboardRunState.GetRequestedRunId(configuration);
 
         options.OtlpGrpcEndpointUrl = NormalizeUrl(configuration.GetString(KnownConfigNames.DashboardOtlpGrpcEndpointUrl, KnownConfigNames.Legacy.DashboardOtlpGrpcEndpointUrl));
         options.OtlpHttpEndpointUrl = NormalizeUrl(configuration.GetString(KnownConfigNames.DashboardOtlpHttpEndpointUrl, KnownConfigNames.Legacy.DashboardOtlpHttpEndpointUrl));

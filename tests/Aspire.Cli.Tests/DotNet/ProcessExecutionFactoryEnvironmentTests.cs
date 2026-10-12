@@ -203,6 +203,62 @@ public sealed class ProcessExecutionFactoryEnvironmentTests(ITestOutputHelper ou
         Assert.Equal("true", execution.EnvironmentVariables[KnownConfigNames.CliRunDetached]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateExecution_FiltersInheritedReaderSettingsAndPreservesExplicitSettings(bool lowerCase)
+    {
+        string[] inheritedNames =
+        [
+            "ASPIRE_DASHBOARD_FUTURE_SETTING",
+            "ASPIRE_FUTURE_SETTING",
+            "ASPIRE_HOME",
+            "DASHBOARD__FUTURE__SETTING",
+            "ASPIRE_RESOURCE_SERVICE_FUTURE_SETTING",
+            "Logging__Console__FutureSetting"
+        ];
+        var overrides = inheritedNames
+            .Select(name => new EnvVarOverride(lowerCase ? name.ToLowerInvariant() : name, "inherited"))
+            .ToArray();
+        const string readerControlEnvVarName = "TEST_READER_PROCESS_ENVIRONMENT_CONTROL";
+        using var control = new EnvVarOverride(readerControlEnvVarName, "preserved");
+        var runtimeRootPath = Path.GetFullPath(Path.Combine(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", ".."));
+        using var runtimeRoot = new EnvVarOverride("DOTNET_ROOT", runtimeRootPath);
+        try
+        {
+            var explicitEnvironment = new Dictionary<string, string>
+            {
+                ["ASPIRE_DASHBOARD_DATA_DIRECTORY"] = "reader-data",
+                [DashboardConfigNames.DashboardApiPrimaryApiKeyName.EnvVarName] = "reader-key",
+                [DashboardConfigNames.DashboardFrontendBrowserTokenName.EnvVarName] = "reader-token",
+                ["ASPIRE_CLI_BUNDLE_LEASE_DIRECTORY"] = "reader-lease",
+                ["ASPNETCORE_URLS"] = "http://127.0.0.1:0"
+            };
+            await using var execution = CreateFactory().CreateExecution(
+                "dotnet", [], explicitEnvironment, WorkingDirectory,
+                new ProcessInvocationOptions
+                {
+                    EnvironmentVariableFilter = DashboardHistoryReaderLauncher.IsReaderEnvironmentVariable
+                });
+
+            Assert.Equal(explicitEnvironment
+                    .Select(e => new KeyValuePair<string, string?>(e.Key, e.Value))
+                    .OrderBy(e => e.Key, StringComparer.Ordinal),
+                execution.EnvironmentVariables
+                    .Where(e => DashboardHistoryReaderLauncher.IsReaderEnvironmentVariable(e.Key) || e.Key == "ASPNETCORE_URLS")
+                    .OrderBy(e => e.Key, StringComparer.Ordinal));
+            Assert.Equal("preserved", execution.EnvironmentVariables[readerControlEnvVarName]);
+            Assert.Equal(runtimeRootPath, execution.EnvironmentVariables["DOTNET_ROOT"]);
+        }
+        finally
+        {
+            foreach (var environmentOverride in overrides)
+            {
+                environmentOverride.Dispose();
+            }
+        }
+    }
+
     private static DirectoryInfo WorkingDirectory => new(AppContext.BaseDirectory);
 
     private static ProcessExecutionFactory CreateFactory()

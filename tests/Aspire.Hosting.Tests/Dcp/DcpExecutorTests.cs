@@ -15,11 +15,13 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Threading.Channels;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Backchannel;
+using Aspire.Hosting.Dashboard;
 using Aspire.Hosting.Dcp;
 using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.DevTunnels;
@@ -27,6 +29,7 @@ using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Publishing;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using k8s.Models;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.DotNet.RemoteExecutor;
@@ -45,6 +48,125 @@ namespace Aspire.Hosting.Tests.Dcp;
 [Trait("Partition", "4")]
 public class DcpExecutorTests(ITestOutputHelper outputHelper)
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NamedRun_PublishesBeforeStartingApplicationResources(bool duplicate)
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        builder.Configuration[DashboardConfigNames.DashboardRunIdName.EnvVarName] = "incident-42";
+        builder.Configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = Path.Combine(builder.AppHostDirectory, "unused-dashboard-root");
+        var dashboard = builder.AddExecutable(KnownResourceNames.AspireDashboard, "dashboard", builder.AppHostDirectory);
+        dashboard.WithEnvironment(context =>
+        {
+            context.ExecutionContext.Services.GetRequiredService<DashboardRunState>().ConfigureEnvironment(context.EnvironmentVariables);
+        });
+        builder.AddExecutable("application", "application", builder.AppHostDirectory);
+        using var app = builder.Build();
+        using var runState = new DashboardRunState(builder.Configuration);
+        var publicationReported = false;
+        var kubernetesService = new TestKubernetesService(beforeCreateAsync: (resource, cancellationToken) =>
+        {
+            if (resource is Executable executable && executable.Spec.ExecutablePath == "dashboard")
+            {
+                var directory = executable.Spec.Env!.Single(e => e.Name == DashboardConfigNames.DashboardDataDirectoryName.EnvVarName).Value;
+                if (duplicate)
+                {
+                    executable.Status = new ExecutableStatus { State = ExecutableState.Finished, ExitCode = DashboardExitCodes.RunIdAlreadyExists };
+                }
+                else
+                {
+                    Assert.True(runState.TryReadPublication(new DashboardLogMessage
+                    {
+                        Category = DashboardRunHistory.PublicationLogCategory,
+                        EventId = DashboardRunHistory.PublicationLogEventId,
+                        State = new JsonObject { ["runId"] = "incident-42", ["dataDirectory"] = directory }
+                    }));
+                }
+                Volatile.Write(ref publicationReported, true);
+            }
+            else if (resource is Executable)
+            {
+                Assert.False(duplicate);
+                Assert.True(Volatile.Read(ref publicationReported));
+            }
+            return Task.CompletedTask;
+        });
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            configuration: builder.Configuration,
+            kubernetesService: kubernetesService,
+            dashboardRunState: runState);
+
+        if (duplicate)
+        {
+            var exception = await Assert.ThrowsAsync<DashboardRunStartupException>(() => executor.RunApplicationAsync()).DefaultTimeout();
+            Assert.Equal("run_id_already_exists", exception.ErrorCode);
+            Assert.Collection(kubernetesService.CreatedResources.OfType<Executable>(),
+                executable => Assert.Equal("dashboard", executable.Spec.ExecutablePath));
+        }
+        else
+        {
+            await executor.RunApplicationAsync().DefaultTimeout();
+            Assert.Collection(kubernetesService.CreatedResources.OfType<Executable>(),
+                executable => Assert.Equal("dashboard", executable.Spec.ExecutablePath),
+                executable => Assert.Equal("application", executable.Spec.ExecutablePath));
+        }
+    }
+
+    [Theory]
+    [InlineData(ExecutableState.Finished, null, DashboardExitCodes.UnexpectedError, "dashboard_run_startup_failed")]
+    [InlineData(ExecutableState.Finished, null, DashboardExitCodes.RunIdAlreadyExists, "run_id_already_exists")]
+    [InlineData(ExecutableState.Finished, 1, 1, "dashboard_run_startup_failed")]
+    [InlineData(ExecutableState.Terminated, null, DashboardExitCodes.UnexpectedError, "dashboard_run_startup_failed")]
+    [InlineData(ExecutableState.FailedToStart, null, null, "dashboard_run_startup_failed")]
+    public async Task NamedRun_DashboardExitWithoutPublicationDoesNotStartApplicationResources(string state, int? exitCode, int? finalExitCode, string expectedErrorCode)
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        builder.Configuration[DashboardConfigNames.DashboardRunIdName.EnvVarName] = "incident-42";
+        var dashboard = builder.AddExecutable(KnownResourceNames.AspireDashboard, "dashboard", builder.AppHostDirectory);
+        dashboard.WithEnvironment(context =>
+        {
+            context.ExecutionContext.Services.GetRequiredService<DashboardRunState>().ConfigureEnvironment(context.EnvironmentVariables);
+        });
+        builder.AddExecutable("application", "application", builder.AppHostDirectory);
+        builder.AddContainer("database", "image");
+        using var app = builder.Build();
+        using var runState = new DashboardRunState(builder.Configuration);
+        var kubernetesService = new TestKubernetesService(beforeCreateAsync: (resource, _) =>
+        {
+            if (resource is Executable executable)
+            {
+                Assert.Equal("dashboard", executable.Spec.ExecutablePath);
+                executable.Status = new ExecutableStatus { State = state, ExitCode = exitCode };
+            }
+            return Task.CompletedTask;
+        });
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            configuration: builder.Configuration,
+            kubernetesService: kubernetesService,
+            dashboardRunState: runState);
+
+        var startup = executor.RunApplicationAsync();
+        if (exitCode is null && state != ExecutableState.FailedToStart)
+        {
+            await AsyncTestHelpers.AssertIsTrueRetryAsync(
+                () => kubernetesService.CreatedResources.OfType<Executable>().Any(),
+                "The Dashboard must be created before its final exit code is reported.").DefaultTimeout();
+            Assert.False(startup.IsCompleted);
+            var executable = Assert.Single(kubernetesService.CreatedResources.OfType<Executable>());
+            executable.Status!.ExitCode = finalExitCode;
+            kubernetesService.PushResourceModified(executable);
+        }
+        var exception = await Assert.ThrowsAsync<DashboardRunStartupException>(() => startup.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        Assert.Equal(expectedErrorCode, exception.ErrorCode);
+        Assert.Collection(kubernetesService.CreatedResources.OfType<Executable>(),
+            executable => Assert.Equal("dashboard", executable.Spec.ExecutablePath));
+        Assert.Empty(kubernetesService.CreatedResources.OfType<Container>());
+    }
+
     [Fact]
     public async Task ManagedBuildEnvironmentIsIsolatedOnCreationAndRestart()
     {
@@ -13323,7 +13445,8 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         DistributedApplicationOptions? distributedApplicationOptions = null,
         ProxylessEndpointPortAllocator? proxylessEndpointPortAllocator = null,
         IDcpDependencyCheckService? dcpDependencyCheckService = null,
-        DistributedApplicationExecutionContext? executionContext = null)
+        DistributedApplicationExecutionContext? executionContext = null,
+        DashboardRunState? dashboardRunState = null)
     {
         if (configuration == null)
         {
@@ -13344,14 +13467,22 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         var developerCertificateService = new TestDeveloperCertificateService(new List<X509Certificate2>(), false, false, false);
 
         var nameGenerator = new DcpNameGenerator(configuration, Options.Create(dcpOptions));
-        executionContext ??= new DistributedApplicationExecutionContext(new DistributedApplicationExecutionContextOptions(DistributedApplicationOperation.Run)
+        if (executionContext is null)
         {
-            Services = new TestServiceProvider(configuration)
+            var services = new TestServiceProvider(configuration)
                 .AddService<IDeveloperCertificateService>(developerCertificateService)
                 .AddService(distributedAppModel)
                 .AddService(Options.Create(dcpOptions))
-                .AddService(resourceLoggerService)
-        });
+                .AddService(resourceLoggerService);
+            if (dashboardRunState is not null)
+            {
+                services.AddService(dashboardRunState);
+            }
+            executionContext = new DistributedApplicationExecutionContext(new DistributedApplicationExecutionContextOptions(DistributedApplicationOperation.Run)
+            {
+                Services = services
+            });
+        }
         var ks = kubernetesService ?? new TestKubernetesService();
         var dcpEvts = events ?? new DcpExecutorEvents();
         var fileSystemService = new FileSystemService(configuration, new Aspire.Shared.TemporaryStorage());

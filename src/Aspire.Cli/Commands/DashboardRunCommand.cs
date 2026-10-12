@@ -74,6 +74,7 @@ internal sealed class DashboardRunCommand : BaseCommand
     {
         Description = DashboardCommandStrings.ConfigFilePathOptionDescription
     };
+    private static readonly Option<string?> s_dataDirectoryOption = TelemetryCommandHelpers.CreateDataDirectoryOption();
 
     public DashboardRunCommand(
         IBundleService bundleService,
@@ -97,22 +98,26 @@ internal sealed class DashboardRunCommand : BaseCommand
         Options.Add(s_applicationNameOption);
         Options.Add(s_persistenceModeOption);
         Options.Add(s_configFilePathOption);
+        Options.Add(s_dataDirectoryOption);
         TreatUnmatchedTokensAsErrors = false;
     }
 
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
-        using var layoutLease = await EnsureDashboardBundleAsync(cancellationToken).ConfigureAwait(false);
-        var layout = layoutLease?.Layout;
-        if (layout is null)
+        DashboardLauncher? dashboard;
+        try
         {
-            return CommandResult.Failure(CliExitCodes.DashboardFailure, DashboardCommandStrings.BundleLayoutNotFound);
+            dashboard = await CreateDashboardLauncherAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DashboardExecutableNotFoundException ex)
+        {
+            return CommandResult.Failure(CliExitCodes.DashboardFailure, ex.Message);
         }
 
-        var dashboardPath = layout.GetDashboardPath();
-        if (dashboardPath is null || !File.Exists(dashboardPath))
+        await using var dashboardLifetime = dashboard;
+        if (dashboard is null)
         {
-            return CommandResult.Failure(CliExitCodes.DashboardFailure, DashboardCommandStrings.ManagedBinaryNotFound);
+            return CommandResult.Failure(CliExitCodes.DashboardFailure, DashboardCommandStrings.BundleLayoutNotFound);
         }
 
         var dashboardArgs = new List<string>();
@@ -134,7 +139,6 @@ internal sealed class DashboardRunCommand : BaseCommand
             ["Logging__LogLevel__Default"] = LogLevel.Debug.ToString(),
             [DashboardConfigNames.DashboardLaunchContextName.EnvVarName] = KnownDashboardLaunchContexts.Cli
         };
-        layoutLease?.AddEnvironment(environmentVariables);
         if (!allowAnonymous && !ConfigSettingHasValue(unmatchedTokens, _environment, KnownConfigNames.DashboardUnsecuredAllowAnonymous))
         {
             if (!ConfigSettingHasValue(unmatchedTokens, _environment, DashboardConfigNames.DashboardFrontendBrowserTokenName.EnvVarName))
@@ -162,12 +166,12 @@ internal sealed class DashboardRunCommand : BaseCommand
         // Resolve URLs for the summary display.
         var dashboardInfo = ResolveDashboardInfo(dashboardArgs, unmatchedTokens, _environment, browserToken);
 
-        return await ExecuteForegroundAsync(dashboardPath, dashboardArgs, dashboardInfo, environmentVariables, cancellationToken).ConfigureAwait(false);
+        return await ExecuteForegroundAsync(dashboard, dashboardArgs, dashboardInfo, environmentVariables, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<BundleLayoutLease?> EnsureDashboardBundleAsync(CancellationToken cancellationToken)
+    private async Task<DashboardLauncher?> CreateDashboardLauncherAsync(CancellationToken cancellationToken)
     {
-        var layoutTask = _bundleService.EnsureExtractedAndAcquireLayoutAsync("cli", "dashboard", cancellationToken);
+        var layoutTask = DashboardLauncher.CreateAsync(_bundleService, _layoutProcessRunner, cancellationToken);
 
         // Cached bundle acquisition normally completes quickly, so wait briefly before showing a status to avoid flicker during typical usage.
         if (await Task.WhenAny(layoutTask, Task.Delay(s_bundleStatusDelay, CancellationToken.None)).ConfigureAwait(false) == layoutTask)
@@ -188,6 +192,7 @@ internal sealed class DashboardRunCommand : BaseCommand
         AddBoolOptionArg(parseResult, args, unmatchedTokens, environment, s_allowAnonymousOption, KnownConfigNames.DashboardUnsecuredAllowAnonymous);
         AddStringOptionArg(parseResult, args, unmatchedTokens, environment, s_applicationNameOption, DashboardConfigNames.DashboardApplicationName.EnvVarName, defaultValue: null);
         AddStringOptionArg(parseResult, args, unmatchedTokens, environment, s_persistenceModeOption, DashboardConfigNames.DashboardPersistenceModeName.EnvVarName, defaultValue: null);
+        AddStringOptionArg(parseResult, args, unmatchedTokens, environment, s_dataDirectoryOption, "ASPIRE_DASHBOARD_DATA_DIRECTORY", defaultValue: null);
 
         // Always enable the telemetry API so CLI commands (e.g. aspire otel) can query the dashboard,
         // unless the user has explicitly configured either the enabled or disabled setting.
@@ -391,9 +396,9 @@ internal sealed class DashboardRunCommand : BaseCommand
         interactionService.DisplayRenderable(padder);
     }
 
-    private async Task<CommandResult> ExecuteForegroundAsync(string dashboardPath, List<string> dashboardArgs, DashboardInfo dashboardInfo, IDictionary<string, string>? environmentVariables, CancellationToken cancellationToken)
+    private async Task<CommandResult> ExecuteForegroundAsync(DashboardLauncher dashboard, List<string> dashboardArgs, DashboardInfo dashboardInfo, IDictionary<string, string> environmentVariables, CancellationToken cancellationToken)
     {
-        _logger.LogDebug("Starting dashboard in foreground: {DashboardPath}", dashboardPath);
+        _logger.LogDebug("Starting dashboard in foreground: {DashboardPath}", dashboard.DashboardPath);
 
         var outputCollector = new OutputCollector(_fileLoggerProvider, CliLogFormat.Categories.Dashboard);
         var readyTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -418,19 +423,18 @@ internal sealed class DashboardRunCommand : BaseCommand
         IProcessExecution process;
         try
         {
-            // Foreground `aspire dashboard run`: the dashboard is a child of this CLI and must not
-            // outlive it, so bind it to the Windows kill-on-close job as an OS-level backstop on top of
-            // the cross-platform parent-liveness watchdog. No-op on non-Windows hosts.
-            process = await _layoutProcessRunner.StartAsync(dashboardPath, dashboardArgs, environmentVariables: environmentVariables, options: options, killOnParentExit: true).ConfigureAwait(false);
+            process = await dashboard.StartAsync(dashboardArgs, environmentVariables, options, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return CommandResult.Cancelled(CliExitCodes.Success);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to start dashboard process: {DashboardPath}", dashboardPath);
+            _logger.LogError(ex, "Failed to start dashboard process: {DashboardPath}", dashboard.DashboardPath);
             InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, DashboardCommandStrings.DashboardFailedToStart, ex.Message));
             return CommandResult.Failure(CliExitCodes.DashboardFailure);
         }
-
-        await using var _ = process;
 
         // Wait for the dashboard to become ready, the process to exit, or a timeout.
         var processExitTask = process.WaitForExitAsync(cancellationToken);

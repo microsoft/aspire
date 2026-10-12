@@ -397,6 +397,145 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         Assert.Equal(0, exitCode);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task RunAsync_OverlapsMetadataWithPreparationButWaitsBeforeLaunch(bool noBuild, bool cancel)
+    {
+        var appHostFile = CreateProjectAppHost();
+        var metadata = new TaskCompletionSource<Dictionary<string, string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var preparationCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var buildCompletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var buildStarted = false;
+        var launchStarted = false;
+        var infoRequests = 0;
+        var resolver = new TestAppHostInfoResolver
+        {
+            GetAppHostInfoAsyncCallback = (_, _) =>
+            {
+                if (++infoRequests <= 2)
+                {
+                    Assert.False(metadata.Task.IsCompleted);
+                    if (infoRequests == 2)
+                    {
+                        preparationCompleted.TrySetResult();
+                    }
+                }
+                else
+                {
+                    Assert.True(metadata.Task.IsCompletedSuccessfully);
+                }
+                return Task.FromResult(new AppHostProjectInfo(
+                    ExitCode: 0,
+                    IsAspireHost: true,
+                    AspireHostingVersion: "13.0.0",
+                    IsUsingCliBundle: false,
+                    UserSecretsId: null,
+                    RunCommand: null,
+                    TargetPath: null,
+                    RunWorkingDirectory: null,
+                    RunArguments: null,
+                    TargetFramework: "net10.0",
+                    TargetFrameworks: null));
+            }
+        };
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncWithEnvironmentCallback = (_, _, env, _, _) =>
+            {
+                Assert.False(metadata.Task.IsCompleted);
+                Assert.Equal("existing", env!["setup-value"]);
+                buildStarted = true;
+                return 0;
+            },
+            RunAsyncCallback = (_, _, _, _, _, env, _, _, _) =>
+            {
+                Assert.True(metadata.Task.IsCompletedSuccessfully);
+                Assert.Equal("Feature/Initial", env![DashboardConfigNames.DashboardGitBranchName.EnvVarName]);
+                Assert.Equal("existing", env["setup-value"]);
+                launchStarted = true;
+                return Task.FromResult(0);
+            }
+        };
+        var project = CreateDotNetAppHostProject(runner, appHostInfoResolver: resolver);
+        using var cancellation = new CancellationTokenSource();
+        var pendingRun = project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            NoBuild = noBuild,
+            NoRestore = noBuild,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            EnvironmentVariables = new Dictionary<string, string> { ["setup-value"] = "existing" },
+            RunMetadataTask = metadata.Task,
+            BuildCompletionSource = buildCompletion
+        }, cancellation.Token);
+
+        try
+        {
+            await preparationCompleted.Task.DefaultTimeout();
+            Assert.False(metadata.Task.IsCompleted);
+            Assert.Equal(!noBuild, buildStarted);
+            Assert.False(launchStarted);
+            Assert.False(buildCompletion.Task.IsCompleted);
+            Assert.False(pendingRun.IsCompleted);
+            if (cancel)
+            {
+                await cancellation.CancelAsync();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pendingRun).DefaultTimeout();
+                Assert.False(launchStarted);
+            }
+            else
+            {
+                metadata.SetResult(new Dictionary<string, string>
+                {
+                    [DashboardConfigNames.DashboardGitBranchName.EnvVarName] = "Feature/Initial"
+                });
+                Assert.Equal(0, await pendingRun.DefaultTimeout());
+                Assert.True(launchStarted);
+                Assert.True(await buildCompletion.Task.DefaultTimeout());
+            }
+        }
+        finally
+        {
+            metadata.TrySetCanceled();
+            await cancellation.CancelAsync();
+            try
+            {
+                await pendingRun.DefaultTimeout();
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_WhenBuildFails_DoesNotWaitForMetadata()
+    {
+        var metadata = new TaskCompletionSource<Dictionary<string, string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncWithEnvironmentCallback = (_, _, _, _, _) =>
+            {
+                Assert.False(metadata.Task.IsCompleted);
+                return 1;
+            }
+        };
+        var project = CreateDotNetAppHostProject(runner);
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = CreateProjectAppHost(),
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            RunMetadataTask = metadata.Task
+        }, CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, exitCode);
+        Assert.False(metadata.Task.IsCompleted);
+    }
+
     [Fact]
     public async Task RunAsync_SingleFileAppHostUsesEnvironmentArgumentWhenProvided()
     {

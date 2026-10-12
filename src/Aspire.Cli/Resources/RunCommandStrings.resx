@@ -267,4 +267,43 @@
   <data name="NoBuildNotSupportedWithWatchMode" xml:space="preserve">
     <value>The --no-build option cannot be used when watch mode is enabled.</value>
   </data>
+  <data name="RunId" xml:space="preserve">
+    <value>Run ID</value>
+  </data>
+  <data name="RunIdOptionDescription" xml:space="preserve">
+    <value>Use this unique identifier for retained Dashboard telemetry (1-64 ASCII letters, digits, hyphens, or underscores)</value>
+  </data>
+  <data name="RunIdUnavailable" xml:space="preserve">
+    <value>unavailable</value>
+  </data>
+  <data name="RunIdAlreadyExists" xml:space="preserve">
+    <value>run_id_already_exists: Run ID '{0}' already exists in '{1}'. Choose another --run-id or omit --run-id to generate a new ID.</value>
+  </data>
+  <data name="RunIdNotConfirmed" xml:space="preserve">
+    <value>The Dashboard did not confirm the requested run ID. Ensure the AppHost supports run history, the Dashboard is enabled, and persistence mode is Run. The newly launched AppHost has been stopped.</value>
+  </data>
+  <data name="RunsDescription" xml:space="preserve">
+    <value>List retained Dashboard runs across AppHosts</value>
+  </data>
+  <data name="DataDirectoryOptionDescription" xml:space="preserve">
+    <value>The Dashboard data directory containing retained runs</value>
+  </data>
+  <data name="NoRunsFound" xml:space="preserve">
+    <value>No retained Dashboard runs found.</value>
+  </data>
+  <data name="Application" xml:space="preserve">
+    <value>Application</value>
+  </data>
+  <data name="StartedUtc" xml:space="preserve">
+    <value>Started UTC</value>
+  </data>
+  <data name="Compatible" xml:space="preserve">
+    <value>Compatible</value>
+  </data>
+  <data name="Yes" xml:space="preserve">
+    <value>Yes</value>
+  </data>
+  <data name="No" xml:space="preserve">
+    <value>No</value>
+  </data>
 </root>
