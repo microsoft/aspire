@@ -83,6 +83,11 @@ internal sealed class AppHostLauncher(
         Description = SharedCommandStrings.LaunchProfileOptionDescription
     };
 
+    internal static readonly Option<string?> s_runIdOption = new("--run-id")
+    {
+        Description = RunCommandStrings.RunIdOptionDescription
+    };
+
     /// <summary>
     /// Adds the detached launch options to a command so they appear in --help.
     /// Called by both RunCommand and StartCommand to keep options in sync.
@@ -93,6 +98,7 @@ internal sealed class AppHostLauncher(
         command.Options.Add(s_formatOption);
         command.Options.Add(s_isolatedOption);
         command.Options.Add(s_launchProfileOption);
+        command.Options.Add(s_runIdOption);
     }
 
     /// <summary>
@@ -142,6 +148,7 @@ internal sealed class AppHostLauncher(
     /// Launches an AppHost in detached mode, waits for the backchannel, and displays the result.
     /// </summary>
     /// <param name="passedAppHostProjectFile">The project file passed via --project, or null to auto-discover.</param>
+    /// <param name="runId">The requested retained run ID, or null to generate one.</param>
     /// <param name="format">The output format (JSON or table).</param>
     /// <param name="isolated">The explicitly supplied isolated option value, or <see langword="null"/> when omitted.</param>
     /// <param name="launchProfile">The explicitly selected launch profile, or <see langword="null"/> when omitted.</param>
@@ -155,6 +162,7 @@ internal sealed class AppHostLauncher(
     /// <returns>A <see cref="CommandResult"/> indicating success or failure.</returns>
     public async Task<CommandResult> LaunchDetachedAsync(
         FileInfo? passedAppHostProjectFile,
+        string? runId,
         OutputFormat? format,
         bool? isolated,
         string? launchProfile,
@@ -221,13 +229,26 @@ internal sealed class AppHostLauncher(
 
         var isolatedOption = ResolveIsolatedOption(isolated);
 
+        Dictionary<string, string> runEnvironment;
+        try
+        {
+            // The child captures missing Git provenance alongside its startup preparation.
+            runEnvironment = AppHostRunMetadata.PrepareEnvironment(configuration, effectiveAppHostFile, runId);
+            // Forward run identity as a CLI argument; configured metadata crosses via environment.
+            runEnvironment.Remove(DashboardConfigNames.DashboardRunIdName.EnvVarName);
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, exception.Message);
+        }
+
         // Check for running instance and stop it if found (same behavior as regular run)
         await StopExistingInstancesAsync(effectiveAppHostFile, cancellationToken);
 
         // Build child process arguments
         var childLogFile = AutomaticLogFiles.GenerateDetachedChildLogFilePath(executionContext.LogsDirectory.FullName, timeProvider);
         executionContext.AppHostCliLogFilePath = childLogFile;
-        var (executablePath, childArgs) = BuildChildProcessArgs(effectiveAppHostFile, childLogFile, isolatedOption, globalArgs, additionalArgs);
+        var (executablePath, childArgs) = BuildChildProcessArgs(effectiveAppHostFile, childLogFile, runId, isolatedOption, globalArgs, additionalArgs);
 
         // If --wait-for-debugger is active, show a message so the user knows the AppHost
         // is paused. In detached mode we don't have the AppHost PID (stdout is suppressed),
@@ -251,7 +272,7 @@ internal sealed class AppHostLauncher(
                     // what it is waiting on rather than only "starting in background".
                     await using var statusForwarder = new DetachedStartupStatusForwarder(temporaryStorage, text => updateStatus(text), logger);
                     statusForwarder.Start(timeProvider);
-                    return await LaunchAndWaitForBackchannelAsync(executablePath, childArgs, effectiveAppHostFile.FullName, appHostSelectionOrigin, statusForwarder.StatusFilePath, TimeSpan.FromSeconds(timeoutSeconds), statusForwarder.SetStatus, cancellationToken).ConfigureAwait(false);
+                    return await LaunchAndWaitForBackchannelAsync(executablePath, childArgs, effectiveAppHostFile.FullName, appHostSelectionOrigin, runEnvironment, statusForwarder.StatusFilePath, TimeSpan.FromSeconds(timeoutSeconds), statusForwarder.SetStatus, cancellationToken).ConfigureAwait(false);
                 },
                 showElapsedTime: true);
         }
@@ -261,9 +282,28 @@ internal sealed class AppHostLauncher(
         }
 
         // Handle failure cases
+        var requestedRunId = runId;
         if (launchResult.Backchannel is null || launchResult.ChildProcess is null)
         {
+            if (requestedRunId is not null && launchResult.ChildExitedEarly && launchResult.ChildExitCode == CliExitCodes.Success)
+            {
+                return CommandResult.Failure(CliExitCodes.FailedToDotnetRunAppHost, RunCommandStrings.RunIdNotConfirmed);
+            }
             return HandleLaunchFailure(launchResult, childLogFile, timeoutSeconds);
+        }
+
+        if (launchResult.DashboardUrls?.RunErrorCode is not null ||
+            requestedRunId is not null && launchResult.DashboardUrls?.RunId is null)
+        {
+            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            await StopLaunchedAppHostAsync(launchResult, TimeSpan.Zero, cleanup.Token).ConfigureAwait(false);
+            return launchResult.DashboardUrls?.RunErrorCode == "run_id_already_exists"
+                ? CommandResult.Failure(CliExitCodes.RunIdAlreadyExists,
+                    AppHostRunMetadata.GetStartupFailureMessage(launchResult.DashboardUrls))
+                : CommandResult.Failure(CliExitCodes.FailedToDotnetRunAppHost,
+                    launchResult.DashboardUrls is not null
+                        ? AppHostRunMetadata.GetStartupFailureMessage(launchResult.DashboardUrls)
+                        : RunCommandStrings.RunIdNotConfirmed);
         }
 
         // Display results
@@ -351,6 +391,7 @@ internal sealed class AppHostLauncher(
     private (string ExecutablePath, List<string> ChildArgs) BuildChildProcessArgs(
         FileInfo effectiveAppHostFile,
         string childLogFile,
+        string? runId,
         bool? isolated,
         IEnumerable<string> globalArgs,
         IEnumerable<string> additionalArgs)
@@ -366,6 +407,12 @@ internal sealed class AppHostLauncher(
         };
 
         args.AddRange(globalArgs);
+
+        if (runId is not null)
+        {
+            args.Add(s_runIdOption.Name);
+            args.Add(runId);
+        }
 
         if (isolated is not null)
         {
@@ -459,6 +506,7 @@ internal sealed class AppHostLauncher(
         List<string> childArgs,
         string appHostPath,
         string? appHostSelectionOrigin,
+        Dictionary<string, string> runEnvironment,
         string? startupStatusFile,
         TimeSpan timeout,
         Action<string> updateStatus,
@@ -471,6 +519,10 @@ internal sealed class AppHostLauncher(
             try
             {
                 var childEnvironment = CreateDetachedChildEnvironment(Activity.Current, appHostSelectionOrigin);
+                foreach (var pair in runEnvironment)
+                {
+                    childEnvironment[pair.Key] = pair.Value;
+                }
                 childEnvironment[KnownConfigNames.CliStartupStatusFile] = startupStatusFile ?? string.Empty;
                 childProcess = childProcessFactory.Create(
                     new ProcessStartInfo(executablePath, childArgs) { WorkingDirectory = executionContext.WorkingDirectory.FullName },
@@ -564,6 +616,11 @@ internal sealed class AppHostLauncher(
                             getDashboardUrlsActivity.SetError(ex.Message);
                             logger.LogDebug(ex, "Failed to retrieve dashboard URLs from backchannel connection. Continuing without dashboard URLs.");
                         }
+                    }
+
+                    if (dashboardUrls?.RunErrorCode is not null)
+                    {
+                        return new LaunchResult(childProcess, connection, dashboardUrls, false, 0, childStartedAt);
                     }
 
                     var remainingTimeout = timeout - (timeProvider.GetUtcNow() - readinessStartTime.Value);
@@ -895,7 +952,9 @@ internal sealed class AppHostLauncher(
         if (result.ChildProcess is null)
         {
             interactionService.DisplayError(RunCommandStrings.FailedToStartAppHost);
-            return CommandResult.Failure(CliExitCodes.FailedToDotnetRunAppHost);
+            return CommandResult.Failure(result.ChildExitCode == CliExitCodes.RunIdAlreadyExists
+                ? CliExitCodes.RunIdAlreadyExists
+                : CliExitCodes.FailedToDotnetRunAppHost);
         }
 
         if (result.ChildExitedEarly && IsSuccessfulDetachedEarlyExit(result.ChildExitCode))
@@ -996,7 +1055,8 @@ internal sealed class AppHostLauncher(
                 pid,
                 result.ChildProcess!.ProcessId,
                 dashboardUrls?.BaseUrlWithLoginToken,
-                childLogFile);
+                childLogFile,
+                dashboardUrls?.RunId);
             var json = JsonSerializer.Serialize(jsonResult, RunCommandJsonContext.RelaxedEscaping.DetachOutputInfo);
             interactionService.DisplayRawText(json, ConsoleOutput.Standard);
         }
@@ -1010,6 +1070,7 @@ internal sealed class AppHostLauncher(
                 codespacesUrl: null,
                 childLogFile,
                 isExtensionHost,
+                dashboardUrls?.RunId,
                 pid);
             interactionService.DisplayEmptyLine();
 

@@ -291,4 +291,20 @@
     <value>{0} span</value>
     <comment>Number of spans (operations) in a trace, shown in the 'aspire otel traces --view summary' output when the number is 1. {0} is the number of spans (always 1).</comment>
   </data>
+  <data name="RunIdOptionDescription" xml:space="preserve">
+    <value>Query a retained Dashboard run by ID. Historical queries are finite snapshots and cannot be combined with --follow.</value>
+  </data>
+  <data name="DataDirectoryOptionDescription" xml:space="preserve">
+    <value>Dashboard data directory for retained run history. Defaults to ASPIRE_DASHBOARD_DATA_DIRECTORY or the Dashboard directory under ASPIRE_HOME.</value>
+  </data>
+  <data name="DashboardUrlAndLocalHistoryExclusive" xml:space="preserve">
+    <value>--dashboard-url cannot be combined with --apphost or --data-directory.</value>
+  </data>
+  <data name="HistoricalError" xml:space="preserve">
+    <value>Historical telemetry request failed [{0}].</value>
+    <comment>{0} is the machine-readable error code returned by the Dashboard API.</comment>
+  </data>
+  <data name="HistoricalQueryFailed" xml:space="preserve">
+    <value>Could not query the retained Dashboard run. Check the data directory, run ID, and CLI diagnostic log.</value>
+  </data>
 </root>

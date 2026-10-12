@@ -1,0 +1,17 @@
+﻿{
+  "schemaVersion": 31,
+  "runId": "provenance",
+  "startedAtUtc": "TIMESTAMP",
+  "endedAtUtc": "TIMESTAMP",
+  "cleanShutdown": true,
+  "applicationName": "Aspire",
+  "databaseFileName": "dashboard.db",
+  "isPinned": true,
+  "metadata": {
+    "gitCommit": "commit",
+    "gitIsDirty": "true",
+    "gitRepository": "https://example.invalid/Owner/repo.git",
+    "gitBranch": "Feature/Initial",
+    "customKey": "initial-value"
+  }
+}

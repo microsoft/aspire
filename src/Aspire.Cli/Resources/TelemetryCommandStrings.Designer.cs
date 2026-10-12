@@ -223,6 +223,15 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to --dashboard-url cannot be combined with --apphost or --data-directory..
+        /// </summary>
+        internal static string DashboardUrlAndLocalHistoryExclusive {
+            get {
+                return ResourceManager.GetString("DashboardUrlAndLocalHistoryExclusive", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Could not fetch telemetry data from the dashboard. The value &apos;{0}&apos; is not a valid URL..
         /// </summary>
         internal static string DashboardUrlInvalid {
@@ -264,6 +273,15 @@ namespace Aspire.Cli.Resources {
         internal static string DashboardUrlOptionDescription {
             get {
                 return ResourceManager.GetString("DashboardUrlOptionDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Dashboard data directory for retained run history. Defaults to ASPIRE_DASHBOARD_DATA_DIRECTORY or the Dashboard directory under ASPIRE_HOME..
+        /// </summary>
+        internal static string DataDirectoryOptionDescription {
+            get {
+                return ResourceManager.GetString("DataDirectoryOptionDescription", resourceCulture);
             }
         }
         
@@ -358,6 +376,24 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Historical telemetry request failed [{0}]..
+        /// </summary>
+        internal static string HistoricalError {
+            get {
+                return ResourceManager.GetString("HistoricalError", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Could not query the retained Dashboard run. Check the data directory, run ID, and CLI diagnostic log..
+        /// </summary>
+        internal static string HistoricalQueryFailed {
+            get {
+                return ResourceManager.GetString("HistoricalQueryFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to not an absolute HTTP(S) URL.
         /// </summary>
         internal static string InvalidDashboardUrlDisplayValue {
@@ -408,6 +444,15 @@ namespace Aspire.Cli.Resources {
         internal static string ResourceArgumentDescription {
             get {
                 return ResourceManager.GetString("ResourceArgumentDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Query a retained Dashboard run by ID. Historical queries are finite snapshots and cannot be combined with --follow..
+        /// </summary>
+        internal static string RunIdOptionDescription {
+            get {
+                return ResourceManager.GetString("RunIdOptionDescription", resourceCulture);
             }
         }
         
