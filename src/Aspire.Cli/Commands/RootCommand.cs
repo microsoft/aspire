@@ -212,6 +212,7 @@ internal sealed class RootCommand : BaseRootCommand
         LsCommand lsCommand,
         ResourceCommand commandCommand,
         PsCommand psCommand,
+        RunsCommand runsCommand,
         DescribeCommand describeCommand,
         LogsCommand logsCommand,
         IntegrationCommand integrationCommand,
@@ -291,6 +292,7 @@ internal sealed class RootCommand : BaseRootCommand
         Subcommands.Add(lsCommand);
         Subcommands.Add(commandCommand);
         Subcommands.Add(psCommand);
+        Subcommands.Add(runsCommand);
         Subcommands.Add(describeCommand);
         Subcommands.Add(logsCommand);
         Subcommands.Add(integrationCommand);

@@ -135,6 +135,38 @@ The Dashboard binds persistence settings from configuration or their environment
 
 An AppHost-launched Dashboard receives the normalized application name and defaults to `Run`. The AppHost can override the mode with `Aspire:Dashboard:PersistenceMode` or `ASPIRE_DASHBOARD_PERSISTENCE_MODE`.
 
+### Run identity and programmatic history
+
+`aspire start` and `aspire run` accept `--run-id <id>` and report the effective
+Dashboard run ID. Named IDs require `Run` persistence and must be unique across
+applications within the data root, using case-insensitive comparison on every
+platform. The Dashboard reserves the ID under an exclusive canonical lock
+before creating its database. Hosting waits for that publication before starting
+application workloads and aborts AppHost startup if reservation fails. The CLI
+does not check availability before building or stopping an existing instance.
+Successful publication is announced on stdout with the effective run ID and
+data root, including when the HTTP API is disabled. Startup failures are
+classified by the Dashboard process exit code; duplicate IDs use Dashboard
+exit code `103`, which Hosting maps to CLI exit code `23` and
+`run_id_already_exists`. No startup-status file is written.
+
+`DashboardOptions.Run` binds `RunId` and a string name/value `Metadata` dictionary.
+Use `DASHBOARD__RUN__RUNID` and `DASHBOARD__RUN__METADATA__<key>` for environment
+configuration. The published run JSON uses camelCase properties and stores these entries under `metadata`,
+including the optional `appHostPath`, `gitCommit`, `gitIsDirty`, `gitRepository`, and `gitBranch` values.
+Dictionary-key casing is preserved. Metadata is captured at startup and is not
+refreshed by watch updates or historical readers. Legacy flat provenance remains
+readable without changing the database schema, including PascalCase publications.
+
+`aspire runs` and the Dashboard Telemetry HTTP API expose a metadata-only catalog.
+CLI historical telemetry queries can use a temporary authenticated
+read-only Dashboard when no application is running. The reader never creates a
+new run, migrates databases, or prunes retained history. Historical console logs
+remain subject to the existing lazy capture behavior.
+
+See [Telemetry run history](agent-run-history.md) for the full API, CLI,
+identity, and reader-lifetime contract.
+
 The standalone `aspire dashboard run` command accepts `--application-name` and `--persistence`. It does not set a persistence default, so the Dashboard default of `None` applies unless configuration, an environment variable, or the command-line option selects another mode.
 
 When no data directory is configured, persistent modes use the `dashboard` directory under `ASPIRE_HOME`, whose default is the current user's `.aspire` directory. The configured directory must be scoped to and protected for the current user.
@@ -219,7 +251,7 @@ All modes use the same SQLite repositories. `None` changes only the directory li
 
 The Dashboard uses the `Microsoft.Data.Sqlite.Core` package and explicitly references `SQLitePCLRaw.bundle_e_sqlite3` so the native SQLite runtime can be updated independently from the managed provider.
 
-The current schema version is stored as exactly one row in `dashboard_schema`. Ordered embedded scripts under `ServiceClient/DatabaseSchema` initialize the schema in one transaction. Schema creation enables:
+The current schema version is stored as exactly one row in `dashboard_schema`. Ordered embedded scripts under `Data/DatabaseSchema` initialize the schema in one transaction. Schema creation enables:
 
 ```sql
 PRAGMA journal_mode = WAL;
@@ -419,11 +451,11 @@ SQL values are parameterized. Schema SQL is compiled into the Dashboard assembly
 | Persistence options | `src/Aspire.Dashboard/Configuration/DashboardOptions.cs` |
 | AppHost defaults and environment | `src/Aspire.Hosting/Dashboard/DashboardEventHandlers.cs` |
 | Standalone CLI options | `src/Aspire.Cli/Commands/DashboardRunCommand.cs` |
-| Run layout, locking, discovery, and pruning | `src/Aspire.Dashboard/ServiceClient/DashboardRunStore.cs` |
-| Per-circuit run selection | `src/Aspire.Dashboard/ServiceClient/DashboardDataSource.cs` |
-| Historical database pooling | `src/Aspire.Dashboard/ServiceClient/DashboardDataSourcePool.cs` |
-| SQLite initialization and compatibility | `src/Aspire.Dashboard/ServiceClient/DashboardSqliteDatabase.cs` |
-| Resource repository | `src/Aspire.Dashboard/ServiceClient/SqliteResourceRepository.cs` |
-| Telemetry repository | `src/Aspire.Dashboard/Otlp/Storage/SqliteTelemetryRepository.cs` |
-| Versioned schema | `src/Aspire.Dashboard/ServiceClient/DatabaseSchema/` |
+| Run layout, locking, discovery, and pruning | `src/Aspire.Dashboard/Data/DashboardRunStore.cs` |
+| Per-circuit run selection | `src/Aspire.Dashboard/Data/DashboardDataSource.cs` |
+| Historical database pooling | `src/Aspire.Dashboard/Data/DashboardDataSourcePool.cs` |
+| SQLite initialization and compatibility | `src/Aspire.Dashboard/Data/DashboardSqliteDatabase.cs` |
+| Resource repository | `src/Aspire.Dashboard/Data/SqliteResourceRepository.cs` |
+| Telemetry repository | `src/Aspire.Dashboard/Data/SqliteTelemetryRepository.cs` |
+| Versioned schema | `src/Aspire.Dashboard/Data/DatabaseSchema/` |
 | Run selector | `src/Aspire.Dashboard/Components/Controls/DashboardRunSelect.razor` |

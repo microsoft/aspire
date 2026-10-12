@@ -11,7 +11,6 @@ using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model.Otlp;
 using Aspire.Dashboard.Otlp.Model;
-using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Tests.Integration.Playwright.Infrastructure;
 using Aspire.Dashboard.Utils;
 using Aspire.Tests.Shared.DashboardModel;

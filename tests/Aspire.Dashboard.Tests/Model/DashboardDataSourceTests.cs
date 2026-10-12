@@ -55,7 +55,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
         var applicationDirectoryName = DashboardRunStore.GetApplicationDirectoryName("My Dashboard");
         var expectedResumesDirectory = Path.Combine(workspace.Path, "resumes");
         Assert.Equal(Path.Combine(expectedResumesDirectory, applicationDirectoryName), runStore.CurrentWorkingDirectory);
-        Assert.True(File.Exists(Path.Combine(expectedResumesDirectory, $"{applicationDirectoryName}.lock")));
+        Assert.True(File.Exists(DashboardRunStore.GetRunLockPath(runStore.CurrentWorkingDirectory)));
     }
 
     [Fact]
@@ -201,7 +201,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
 
         using var metadata = JsonDocument.Parse(File.ReadAllText(metadataPath));
 
-        Assert.Equal(DashboardRunStore.SchemaVersion, metadata.RootElement.GetProperty("SchemaVersion").GetInt32());
+        Assert.Equal(DashboardRunStore.SchemaVersion, metadata.RootElement.GetProperty("schemaVersion").GetInt32());
         Assert.Equal(DashboardRunStore.SchemaVersion, Assert.Single(runStore.GetRuns()).SchemaVersion);
     }
 
@@ -219,7 +219,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
 
         using var metadata = JsonDocument.Parse(File.ReadAllText(Path.Combine(runStore.CurrentWorkingDirectory, "run.json")));
 
-        Assert.Equal(expectedName, metadata.RootElement.GetProperty("ApplicationName").GetString());
+        Assert.Equal(expectedName, metadata.RootElement.GetProperty("applicationName").GetString());
         Assert.Equal(expectedName, runStore.GetCurrentRun().ApplicationName);
     }
 
@@ -244,9 +244,9 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
             await InitializeAndPublishRunAsync(historicalRunStore);
         }
 
-        // Older run.json files store the raw configured name, e.g. {"ApplicationName": ""}, rather than "Aspire".
+        // Older run.json files can store a raw configured name, e.g. {"applicationName": ""}, rather than "Aspire".
         var metadata = JsonNode.Parse(File.ReadAllText(metadataPath))!.AsObject();
-        metadata["ApplicationName"] = applicationName;
+        metadata["applicationName"] = applicationName;
         File.WriteAllText(metadataPath, metadata.ToJsonString());
 
         using var currentRunStore = CreateRunStore(options, new FixedTimeProvider(startedAt.AddSeconds(1)));
@@ -298,7 +298,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
 
             Assert.True(currentRun.IsPinned);
             using var metadata = JsonDocument.Parse(File.ReadAllText(Path.Combine(currentRunStore.CurrentWorkingDirectory, "run.json")));
-            Assert.True(metadata.RootElement.GetProperty("IsPinned").GetBoolean());
+            Assert.True(metadata.RootElement.GetProperty("isPinned").GetBoolean());
             pinnedRunId = currentRun.RunId;
         }
 
@@ -784,8 +784,10 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
             historicalRun => Assert.Equal("TestApp", historicalRun.ApplicationName));
     }
 
-    [Fact]
-    public async Task GetRuns_ReturnsIncompatibleRunAndAllowsPinning()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetRuns_ReturnsIncompatibleRunAndAllowsPinning(bool pascalCase)
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);
         var options = CreateOptions(workspace);
@@ -804,8 +806,13 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
 
         var metadataPath = Path.Combine(incompatibleRunDirectory, "run.json");
         var metadata = JsonNode.Parse(File.ReadAllText(metadataPath))!.AsObject();
-        metadata["SchemaVersion"] = DashboardRunStore.SchemaVersion - 1;
+        metadata["schemaVersion"] = DashboardRunStore.SchemaVersion - 1;
         File.WriteAllText(metadataPath, metadata.ToJsonString());
+        if (pascalCase)
+        {
+            var legacyMetadata = JsonSerializer.Deserialize(File.ReadAllText(metadataPath), DashboardRunHistory.MetadataJson.DashboardRunMetadata);
+            File.WriteAllText(metadataPath, JsonSerializer.Serialize(legacyMetadata, DashboardRunHistoryJsonContext.Default.DashboardRunMetadata));
+        }
 
         using var currentRunStore = CreateRunStore(options, new FixedTimeProvider(startedAt));
         await InitializeAndPublishRunAsync(currentRunStore);
@@ -823,8 +830,8 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
 
         Assert.True(incompatibleRun.IsPinned);
         using var updatedMetadata = JsonDocument.Parse(File.ReadAllText(metadataPath));
-        Assert.Equal(DashboardRunStore.SchemaVersion - 1, updatedMetadata.RootElement.GetProperty("SchemaVersion").GetInt32());
-        Assert.True(updatedMetadata.RootElement.GetProperty("IsPinned").GetBoolean());
+        Assert.Equal(DashboardRunStore.SchemaVersion - 1, updatedMetadata.RootElement.GetProperty("schemaVersion").GetInt32());
+        Assert.True(updatedMetadata.RootElement.GetProperty("isPinned").GetBoolean());
     }
 
     [Fact]
@@ -845,7 +852,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
 
         var metadataPath = Path.Combine(futureRunDirectory, "run.json");
         var metadata = JsonNode.Parse(File.ReadAllText(metadataPath))!.AsObject();
-        metadata["SchemaVersion"] = DashboardRunStore.SchemaVersion + 1;
+        metadata["schemaVersion"] = DashboardRunStore.SchemaVersion + 1;
         metadata["FutureMetadata"] = new JsonObject
         {
             ["Enabled"] = true,
@@ -862,8 +869,8 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
         currentRunStore.SetRunPinned(futureRun, isPinned: true);
 
         using var updatedMetadata = JsonDocument.Parse(File.ReadAllText(metadataPath));
-        Assert.Equal(DashboardRunStore.SchemaVersion + 1, updatedMetadata.RootElement.GetProperty("SchemaVersion").GetInt32());
-        Assert.True(updatedMetadata.RootElement.GetProperty("IsPinned").GetBoolean());
+        Assert.Equal(DashboardRunStore.SchemaVersion + 1, updatedMetadata.RootElement.GetProperty("schemaVersion").GetInt32());
+        Assert.True(updatedMetadata.RootElement.GetProperty("isPinned").GetBoolean());
         var futureMetadata = updatedMetadata.RootElement.GetProperty("FutureMetadata");
         Assert.True(futureMetadata.GetProperty("Enabled").GetBoolean());
         Assert.Equal(["one", "two"], futureMetadata.GetProperty("Values").EnumerateArray().Select(value => value.GetString()));
@@ -889,7 +896,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
 
         var metadataPath = Path.Combine(incompatibleRunDirectory, "run.json");
         var metadata = JsonNode.Parse(File.ReadAllText(metadataPath))!.AsObject();
-        metadata["SchemaVersion"] = DashboardRunStore.SchemaVersion - 1;
+        metadata["schemaVersion"] = DashboardRunStore.SchemaVersion - 1;
         File.WriteAllText(metadataPath, metadata.ToJsonString());
 
         foreach (var index in Enumerable.Range(1, DashboardRunStore.MaxRuns - 1))
@@ -1086,7 +1093,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
             pinnedRunDirectories.Add(Path.GetDirectoryName(run.DatabasePath)!);
 
             using var metadata = JsonDocument.Parse(File.ReadAllText(Path.Combine(pinnedRunDirectories[^1], "run.json")));
-            Assert.True(metadata.RootElement.GetProperty("IsPinned").GetBoolean());
+            Assert.True(metadata.RootElement.GetProperty("isPinned").GetBoolean());
         }
 
         for (var index = 0; index < DashboardRunStore.MaxRuns - 1; index++)
@@ -1224,10 +1231,12 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
 
         Assert.True(historicalRun.IsLeased);
         Assert.Empty(secondDataSource.TelemetryRepository.GetResources());
+        var secondResourceRepository = secondDataSource.ResourceRepository;
         Assert.Null(currentRunStore.TryAcquireRunLease(historicalRun));
 
         secondDataSource.SelectRun(runId: null);
 
+        Assert.Throws<ObjectDisposedException>(secondResourceRepository.GetResources);
         Assert.False(historicalRun.IsLeased);
         using (var releasedRunLease = currentRunStore.TryAcquireRunLease(historicalRun))
         {
@@ -1263,7 +1272,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
         Assert.True(historicalRun.IsPinned);
         Assert.True(historicalRun.IsLeased);
         using var metadata = JsonDocument.Parse(File.ReadAllText(Path.Combine(Path.GetDirectoryName(historicalRun.DatabasePath)!, "run.json")));
-        Assert.True(metadata.RootElement.GetProperty("IsPinned").GetBoolean());
+        Assert.True(metadata.RootElement.GetProperty("isPinned").GetBoolean());
     }
 
     [Fact]
@@ -1294,7 +1303,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
             directory => throw new IOException($"The directory '{directory}' is in use."));
         await InitializeAndPublishRunAsync(currentRunStore);
 
-        var warning = Assert.Single(testSink.Writes);
+        var warning = Assert.Single(testSink.Writes, log => log.LogLevel == LogLevel.Warning);
         Assert.Equal(LogLevel.Warning, warning.LogLevel);
         Assert.Equal(typeof(DashboardRunStore).FullName, warning.LoggerName);
         Assert.Contains(expiredRunDirectory, warning.Message, StringComparison.Ordinal);

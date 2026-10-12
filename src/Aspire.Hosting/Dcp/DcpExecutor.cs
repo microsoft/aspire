@@ -8,6 +8,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dashboard;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.Eventing;
@@ -264,6 +265,47 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
                 createWorkloadEndpoints,
                 _shutdownCancellation.Token);
             _containerNetworkEndpointContextSource.SetResult(endpointContext);
+
+            var runState = _executionContext.Services.GetService<DashboardRunState>();
+            if (runState?.RequestedRunId is not null)
+            {
+                await createWorkloadEndpoints.ConfigureAwait(false);
+
+                // Named runs must be atomically reserved and published by the Dashboard before any
+                // application workload starts. A resource-level wait only degrades resource state on
+                // failure; this gate deliberately propagates the typed error to AppHost startup.
+                var dashboardExecutables = executables.Where(e => string.Equals(e.ModelResource.Name, KnownResourceNames.AspireDashboard, StringComparisons.ResourceName)).ToArray();
+                await CreateRenderedResourcesAsync(_executableCreator, dashboardExecutables, endpointContext, ct).ConfigureAwait(false);
+                using var dashboardExitCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                async Task<int?> WatchDashboardExitAsync()
+                {
+                    var exitedDashboards = await WaitForStateAsync(dashboardExecutables.Select(e => e.DcpResource),
+                        // DCP can publish a terminal state before its exit code. Wait for the
+                        // code rather than losing a typed duplicate failure to an unknown exit.
+                        e => e.Status?.State == ExecutableState.FailedToStart || e.Status?.ExitCode is not null ? e.Status?.State : null,
+                        [ExecutableState.Finished, ExecutableState.Terminated, ExecutableState.FailedToStart],
+                        TimeSpan.FromMinutes(1), dashboardExitCancellation.Token).ConfigureAwait(false);
+                    return exitedDashboards.Select(e => e.Status?.ExitCode).FirstOrDefault(code => code is not null);
+                }
+                var dashboardExited = WatchDashboardExitAsync();
+                runState.DashboardExited = dashboardExited;
+                try
+                {
+                    await runState.WaitForPublicationAsync(ct).ConfigureAwait(false);
+                }
+                finally
+                {
+                    dashboardExitCancellation.Cancel();
+                    try
+                    {
+                        await dashboardExited.ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (dashboardExitCancellation.IsCancellationRequested)
+                    {
+                    }
+                }
+                executables = executables.Except(dashboardExecutables).ToArray();
+            }
 
             var createExecutables = Task.Run(async () =>
             {

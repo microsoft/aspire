@@ -12,6 +12,48 @@ namespace Aspire.Hosting.Tests.Dashboard;
 public class DashboardOptionsTests
 {
     [Theory]
+    [InlineData("DASHBOARD__RUN__RUNID")]
+    [InlineData("Dashboard:Run:RunId")]
+    public void RequestedRunId_LaunchProfileOverridesCliEnvironment(string key)
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [key] = "cli-requested-id"
+        });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [key] = "profile-id"
+        });
+
+        using var app = builder.Build();
+        var options = app.Services.GetRequiredService<IOptions<DashboardOptions>>().Value;
+        var runState = app.Services.GetRequiredService<DashboardRunState>();
+        var environment = new Dictionary<string, object>();
+        runState.ConfigureEnvironment(environment);
+
+        Assert.Equal("profile-id", options.RequestedRunId);
+        Assert.Equal("profile-id", runState.RequestedRunId);
+        Assert.Equal("profile-id", environment[DashboardConfigNames.DashboardRunIdName.EnvVarName]);
+    }
+
+    [Fact]
+    public void RequestedRunId_InvalidLaunchProfileOverrideFailsValidation()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [DashboardConfigNames.DashboardRunIdName.ConfigKey] = "cli-requested-id"
+        });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [DashboardConfigNames.DashboardRunIdName.ConfigKey] = "invalid.profile-id"
+        });
+
+        Assert.Throws<ArgumentException>(builder.Build);
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
