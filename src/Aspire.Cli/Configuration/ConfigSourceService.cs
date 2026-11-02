@@ -53,7 +53,7 @@ internal sealed class ConfigSourceService(
         Arity = ArgumentArity.ZeroOrOne
     };
 
-    private bool IsEnabled => features.IsFeatureEnabled(KnownFeatures.ConfigSourceEnabled, defaultValue: true);
+    internal bool IsEnabled => features.IsFeatureEnabled(KnownFeatures.ConfigSourceEnabled, defaultValue: true);
 
     internal void ValidateOptIn(ParseResult parseResult)
     {
@@ -190,34 +190,17 @@ internal sealed class ConfigSourceService(
             return null;
         }
 
-        var repository = environment.GetEnvironmentVariable(CliConfigNames.InitSourceUrl);
-        var explicitSource = repository is not null;
-        if (!explicitSource)
+        var candidate = await ResolveCandidateAsync(cancellationToken);
+        if (candidate.Source is not { } source)
         {
-            logger.LogDebug("No explicit configuration source URL is set; checking Microsoft machine detection.");
-            var detection = await detector.IsInternalMicrosoftMachineAsync(cancellationToken);
-            if (!detection.IsInternalMicrosoft || detection.Outcome != InternalMicrosoftDetectorOutcome.Detected)
+            if (parseResult.GetValue(s_useSourceOption) is true)
             {
-                logger.LogDebug("No configuration source candidate was selected. Microsoft machine detection outcome: {Outcome}.", detection.Outcome);
-                if (parseResult.GetValue(s_useSourceOption) is true)
-                {
-                    throw new ConfigSourceException(string.Format(CultureInfo.CurrentCulture,
-                        ConfigSourceStrings.NoCandidate, CliConfigNames.InitSourceUrl));
-                }
-                return null;
+                throw new ConfigSourceException(string.Format(CultureInfo.CurrentCulture,
+                    ConfigSourceStrings.NoCandidate, CliConfigNames.InitSourceUrl));
             }
-            repository = MicrosoftRepository;
+            return null;
         }
 
-        logger.LogDebug("Selecting configuration source from {Origin}.",
-            explicitSource ? CliConfigNames.InitSourceUrl : "Microsoft machine detection");
-        var source = new ConfigSource
-        {
-            Repository = repository!,
-            Path = GetConfigSourcePath(explicitSource),
-            Ref = explicitSource ? environment.GetEnvironmentVariable(CliConfigNames.InitSourceRef) : null
-        };
-        source.Validate();
         var readmeUrl = GetReadmeUrl(source);
         if (readmeUrl is not null && (!UrlHelper.IsHttpUrl(readmeUrl) || readmeUrl.Any(char.IsControl)))
         {
@@ -226,7 +209,7 @@ internal sealed class ConfigSourceService(
         }
 
         interaction.DisplayMessage(KnownEmojis.Information, ConfigSourceStrings.Explanation);
-        DisplayConfigSourceDetails(source, explicitSource ? CliConfigNames.InitSourceUrl : ConfigSourceStrings.EmployeeOrigin);
+        DisplayConfigSourceDetails(source, candidate.IsExplicit ? CliConfigNames.InitSourceUrl : ConfigSourceStrings.EmployeeOrigin);
         if (readmeUrl is not null)
         {
             interaction.DisplayMessage(KnownEmojis.Information,
@@ -283,6 +266,41 @@ internal sealed class ConfigSourceService(
     private string? GetReadmeUrl(ConfigSource source) =>
         environment.GetEnvironmentVariable(CliConfigNames.InitSourceReadmeUrl)
             ?? (source.Repository == MicrosoftRepository ? MicrosoftReadmeUrl : null);
+
+    internal async Task<(ConfigSource? Source, bool IsExplicit, string? DetectionOutcome)> ResolveCandidateAsync(CancellationToken cancellationToken)
+    {
+        var repository = environment.GetEnvironmentVariable(CliConfigNames.InitSourceUrl);
+        var explicitSource = repository is not null;
+        string? detectionOutcome = null;
+        if (!explicitSource)
+        {
+            logger.LogDebug("No explicit configuration source URL is set; checking Microsoft machine detection.");
+            var detection = await detector.IsInternalMicrosoftMachineAsync(cancellationToken);
+            detectionOutcome = detection.Outcome;
+            if (!detection.IsInternalMicrosoft || detection.Outcome != InternalMicrosoftDetectorOutcome.Detected)
+            {
+                logger.LogDebug("No configuration source candidate was selected. Microsoft machine detection outcome: {Outcome}.", detection.Outcome);
+                return (null, false, detectionOutcome);
+            }
+            repository = MicrosoftRepository;
+        }
+
+        logger.LogDebug("Selecting configuration source from {Origin}.",
+            explicitSource ? CliConfigNames.InitSourceUrl : "Microsoft machine detection");
+        var source = new ConfigSource
+        {
+            Repository = repository!,
+            Path = GetConfigSourcePath(explicitSource),
+            Ref = explicitSource ? environment.GetEnvironmentVariable(CliConfigNames.InitSourceRef) : null
+        };
+        source.Validate();
+        return (source, explicitSource, detectionOutcome);
+    }
+
+    internal static string DescribeCandidate(ConfigSource source, bool isExplicit) =>
+        string.Format(CultureInfo.CurrentCulture, ConfigSourceStrings.Candidate,
+            source.Repository, source.Path, source.Ref ?? ConfigSourceStrings.DefaultBranch,
+            isExplicit ? CliConfigNames.InitSourceUrl : ConfigSourceStrings.EmployeeOrigin);
 
     public async Task<ConfigSource?> SelectForInitializationAsync(
         DirectoryInfo projectDirectory, ParseResult parseResult, CancellationToken cancellationToken)
