@@ -11,6 +11,136 @@ namespace Infrastructure.Tests;
 /// <summary>Exercises workflow-run admission, evidence acquisition and incomplete-result handling through the CLI.</summary>
 public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
+    [Theory]
+    [InlineData("combined-rerun-sibling", false)]
+    [InlineData("combined-rerun-sibling-only", true)]
+    [InlineData("combined-rerun-history-unavailable", true)]
+    [InlineData("combined-rerun-duplicate-name", false)]
+    [InlineData("combined-rerun-equal-specificity", true)]
+    [RequiresTools(["bash", "git"])]
+    public async Task RerunCombinedResultsRequireOwnershipAcrossAllAttempts(string scenario, bool fallback)
+    {
+        var result = await RunCollectionAsync(scenario);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var evidence = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json")))!;
+        Assert.Equal("complete", evidence["test_evidence"]!["state"]!.GetValue<string>());
+        Assert.Equal("77", Assert.Single(evidence["jobs"]!.AsArray())!["id"]!.GetValue<string>());
+        var failures = evidence["test_evidence"]!["failures"]!.AsArray();
+        Assert.NotEmpty(failures);
+        Assert.All(failures, failure =>
+        {
+            Assert.Equal("77", failure!["job_id"]!.GetValue<string>());
+            Assert.Equal("Suite.Case(value: a/b)", failure["name"]!.GetValue<string>());
+        });
+        if (scenario is "combined-rerun-sibling-only" or "combined-rerun-history-unavailable" or "combined-rerun-equal-specificity")
+        {
+            Assert.Equal("10", Assert.Single(failures)!["sources"]![0]!["artifact_id"]!.GetValue<string>());
+        }
+        var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
+        Assert.Contains(calls, call => call.Contains("actions/runs/123/jobs?filter=all", StringComparison.Ordinal));
+        Assert.Equal(fallback, calls.Any(call => call.Contains("actions/artifacts/10/zip", StringComparison.Ordinal)));
+        if (scenario == "combined-rerun-history-unavailable")
+        {
+            var diagnostics = JsonNode.Parse(await File.ReadAllTextAsync(DiagnosticSummary))!;
+            Assert.Contains(diagnostics["events"]!.AsArray(), item =>
+                item!["action"]!.GetValue<string>() == "combined-results" &&
+                item["result"]!.GetValue<string>() == "fallback" &&
+                item["detail"]!["reason"]!.GetValue<string>().Contains("ownership", StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    [Fact]
+    [RequiresTools(["bash", "git"])]
+    public async Task CombinedResultsPreferTheSpecificSplitProducerOverItsPassingBase()
+    {
+        var result = await RunCollectionAsync("combined-split-producer");
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var evidence = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json")))!;
+        Assert.Equal("complete", evidence["test_evidence"]!["state"]!.GetValue<string>());
+        Assert.Equal("77", Assert.Single(evidence["jobs"]!.AsArray())!["id"]!.GetValue<string>());
+        var failure = Assert.Single(evidence["test_evidence"]!["failures"]!.AsArray())!;
+        Assert.Equal("Suite.Case(value: a/b)", failure["name"]!.GetValue<string>());
+        Assert.Equal("77", failure["job_id"]!.GetValue<string>());
+        Assert.Equal("12", failure["sources"]![0]!["artifact_id"]!.GetValue<string>());
+        var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
+        Assert.Equal(["api repos/microsoft/aspire/actions/artifacts/12/zip"],
+            calls.Where(call => call.Contains("actions/artifacts/", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    [RequiresTools(["bash", "git"])]
+    public async Task CombinedCoverageOnlySkipsTheCoveredJobsLogArtifact()
+    {
+        var result = await RunCollectionAsync("combined-two-jobs");
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var evidence = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json")))!;
+        Assert.Equal("complete", evidence["test_evidence"]!["state"]!.GetValue<string>());
+        var failures = evidence["test_evidence"]!["failures"]!.AsArray();
+        Assert.Equal(3, failures.Count);
+        Assert.Equal(2, failures.Count(failure => failure!["job_id"]!.GetValue<string>() == "77"));
+        var other = Assert.Single(failures, failure => failure!["job_id"]!.GetValue<string>() == "79")!;
+        Assert.Equal("Other.Failure", other["name"]!.GetValue<string>());
+        Assert.Equal("11", other["sources"]![0]!["artifact_id"]!.GetValue<string>());
+        var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
+        Assert.Equal(
+            ["api repos/microsoft/aspire/actions/artifacts/12/zip", "api repos/microsoft/aspire/actions/artifacts/11/zip"],
+            calls.Where(call => call.Contains("actions/artifacts/", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("combined", "complete", false)]
+    [InlineData("combined-missing-job", "complete", true)]
+    [InlineData("combined-malformed", "complete", true)]
+    [InlineData("combined-partial", "complete", true)]
+    [InlineData("combined-upload-failure", "complete", true)]
+    [InlineData("combined-stale", "complete", true)]
+    [InlineData("combined-wrong-sha", "complete", true)]
+    [InlineData("combined-wrong-run", "complete", true)]
+    [InlineData("combined-ambiguous", "complete", true)]
+    [InlineData("combined-invalid-zip", "complete", true)]
+    [InlineData("combined-empty", "complete", true)]
+    [InlineData("combined-source-stale", "unavailable", true)]
+    [InlineData("combined-no-fallback", "unavailable", true)]
+    [RequiresTools(["bash", "git"])]
+    public async Task CollectionPrefersCombinedResultsAndFallsBackForUncoveredJobs(string scenario, string state, bool fallback)
+    {
+        var result = await RunCollectionAsync(scenario);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var evidence = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json")))!;
+        Assert.Equal(state, evidence["test_evidence"]!["state"]!.GetValue<string>());
+        if (state == "complete")
+        {
+            Assert.Empty(evidence["test_evidence"]!["problems"]!.AsArray());
+        }
+        var failures = evidence["test_evidence"]!["failures"]!.AsArray();
+        Assert.All(failures, failure => Assert.Equal("77", failure!["job_id"]!.GetValue<string>()));
+        if (scenario == "combined-source-stale")
+        {
+            Assert.Empty(failures);
+        }
+        else
+        {
+            Assert.Contains(failures, failure => failure!["name"]!.GetValue<string>() == "Suite.Case(value: a/b)");
+        }
+        if (scenario == "combined")
+        {
+            Assert.Equal(2, failures.Count);
+            Assert.All(failures, failure => Assert.Equal("12", failure!["sources"]![0]!["artifact_id"]!.GetValue<string>()));
+        }
+        if (scenario is "combined-malformed" or "combined-partial" or "combined-no-fallback" or "combined-empty")
+        {
+            Assert.Contains(failures, failure => failure!["sources"]!.AsArray().Any(source => source!["artifact_id"]!.GetValue<string>() == "12"));
+        }
+        var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
+        Assert.Equal(fallback && scenario is not "combined-no-fallback" and not "combined-source-stale", calls.Any(call => call.Contains("actions/artifacts/10/zip", StringComparison.Ordinal)));
+        Assert.Contains(calls, call => call.Contains("actions/artifacts/12/zip", StringComparison.Ordinal) ||
+            scenario is "combined-stale" or "combined-wrong-sha" or "combined-wrong-run" or "combined-ambiguous");
+    }
+
     [Fact]
     [RequiresTools(["git"])]
     public async Task CompletedJobsCannotClaimRunnerLossFromMatchingWorkflowAnnotations()

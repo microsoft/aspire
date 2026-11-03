@@ -19,7 +19,8 @@ internal static class CollectionGitHubFixture
         string outputPath,
         JsonObject run,
         JsonArray jobs,
-        JsonArray artifacts)
+        JsonArray artifacts,
+        JsonArray? historicalJobs)
         => new((request, fixture) =>
         {
             if (File.Exists(Path.Combine(workspace, "require-final-outputs")) &&
@@ -42,6 +43,8 @@ internal static class CollectionGitHubFixture
                 "actions/runs/123/attempts/2/jobs" => scenario == "job-list-api-failure"
                     ? Failure(HttpStatusCode.BadGateway)
                     : fixture.Pages(request, jobs),
+                "actions/runs/123/jobs" when scenario == "combined-rerun-history-unavailable" => Failure(HttpStatusCode.BadGateway),
+                "actions/runs/123/jobs" when historicalJobs is not null => fixture.Pages(request, historicalJobs),
                 "actions/runs/123" or "actions/runs/123/attempts/2" => Json(run.ToJsonString()),
                 "actions/runs/123/attempts/1" => PreviousAttempt(scenario == "commit-already-passed"),
                 "actions/workflows/7/runs" => Json("""{"total_count":1,"workflow_runs":[{"id":100,"created_at":"2026-09-04T11:00:00Z","head_sha":"successful-sha"}]}"""),
@@ -70,6 +73,7 @@ internal static class CollectionGitHubFixture
                 "actions/artifacts/10/zip" when scenario == "runner-download-failure" => Failure(),
                 "actions/artifacts/10/zip" => Archive(Path.Combine(responses, "results.zip")),
                 "actions/artifacts/11/zip" => Archive(Path.Combine(responses, "other.zip")),
+                "actions/artifacts/12/zip" => Archive(Path.Combine(responses, "combined.zip")),
                 _ => throw new InvalidOperationException($"Unexpected collection request: {request.Method} {request.RequestUri}"),
             };
         });
