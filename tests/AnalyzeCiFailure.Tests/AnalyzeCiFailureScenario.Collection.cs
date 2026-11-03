@@ -139,6 +139,8 @@ public abstract partial class AnalyzeCiFailureScenario
                     archive,
                     scenario == "unsafe-archive" ? "../failure.trx" : scenario == "missing-trx" ? "ignored.txt" : mocha ? "nested/mocha.json" : "nested/failure.trx",
                     scenario is "malformed-trx" or "malformed-mocha" ? "malformed" :
+                    scenario is "combined-malformed" or "combined-empty" or "combined-partial" or "combined-upload-failure"
+                        ? FrameworkResult("Suite.Case(value: a/b)", "net10-execution", "Assertion failed") :
                     """
                     <TestRun><TestDefinitions><UnitTest id="duplicate"/><UnitTest id="duplicate"/></TestDefinitions><Results><UnitTestResult testName="Suite.Case(value: a/b)" outcome="Failed"><Output><ErrorInfo><Message>Assertion failed</Message><StackTrace>frame</StackTrace></ErrorInfo><StdErr>stderr evidence</StdErr></Output></UnitTestResult></Results></TestRun>
                     """);
