@@ -245,7 +245,7 @@ public abstract partial class AnalyzeCiFailureScenario
                 {
                     await WriteZipEntryAsync(archive, "ubuntu-latest/testresults/Infrastructure_net10.0_20260904120100.trx", report);
                     await WriteZipEntryAsync(archive, "ubuntu-latest/testresults/Infrastructure_net11.0_20260904120100.trx",
-                        scenario == "combined-malformed" ? "malformed" : scenario == "combined-empty" ? "<TestRun />" :
+                        scenario is "combined-malformed" or "combined-no-fallback" ? "malformed" : scenario == "combined-empty" ? "<TestRun />" :
                         FrameworkResult(scenario == "combined-split-producer" ? "Base.MustNotAppear" : "Suite.Case(value: a/b)", "net11-execution", "Assertion failed"));
                 }
                 if (scenario is "combined-rerun-sibling" or "combined-rerun-sibling-only")
@@ -297,7 +297,7 @@ public abstract partial class AnalyzeCiFailureScenario
                 {
                     ["number"] = index + 4,
                     ["name"] = "Run actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c",
-                    ["conclusion"] = scenario is "combined-partial" or "combined-no-fallback" && index == 1 ? "failure" : "success",
+                    ["conclusion"] = scenario == "combined-partial" && index == 1 ? "failure" : "success",
                 });
             }
             steps.Add(new JsonObject
