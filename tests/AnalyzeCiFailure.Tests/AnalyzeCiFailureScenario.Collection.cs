@@ -29,7 +29,8 @@ public abstract partial class AnalyzeCiFailureScenario
         var responses = Directory.CreateDirectory(Path.Combine(_workspace.Path, "responses")).FullName;
         var runnerFailure = scenario.StartsWith("runner-", StringComparison.Ordinal);
         var mocha = scenario.Contains("mocha", StringComparison.Ordinal) || runnerFailure;
-        var jobName = scenario == "combined-split-producer" ? "Tests / No-package tests / Infrastructure-Collection (ubuntu-latest)" :
+        var jobName = scenario == "combined-custom-runner" ? "Tests / No-package tests / Infrastructure (8-core-ubuntu-latest)" :
+            scenario == "combined-split-producer" ? "Tests / No-package tests / Infrastructure-Collection (ubuntu-latest)" :
             scenario == "cancelled-build" ? "Build" :
             scenario == "runner-confirmed-loss-completed-missing-artifact" ? "Tests / No-package tests / Infrastructure (ubuntu-latest)" :
             mocha ? "Tests / VS Code extension E2E (Linux, debug)" : "Tests / No-package tests / Infrastructure (ubuntu-latest)";
@@ -174,6 +175,7 @@ public abstract partial class AnalyzeCiFailureScenario
         {
             ["id"] = 10,
             ["name"] = mocha ? "extension-e2e-diagnostics-linux-x64-debug-attempt2" :
+                scenario == "combined-custom-runner" ? "logs-Infrastructure-8-core-ubuntu-latest" :
                 scenario == "combined-split-producer" ? "logs-Infrastructure-Collection-ubuntu-latest" : "logs-Infrastructure-ubuntu-latest",
             ["expired"] = false,
             ["created_at"] = "2026-09-04T12:01:00Z",
@@ -279,7 +281,7 @@ public abstract partial class AnalyzeCiFailureScenario
             {
                 artifact["created_at"] = "2026-09-04T11:01:00Z";
             }
-            if (scenario is "combined" or "combined-no-fallback" or "combined-two-jobs" or "combined-rerun-duplicate-name" or "combined-split-producer")
+            if (scenario is "combined" or "combined-custom-runner" or "combined-no-fallback" or "combined-two-jobs" or "combined-rerun-duplicate-name" or "combined-split-producer")
             {
                 artifact["size_in_bytes"] = 145396275;
             }

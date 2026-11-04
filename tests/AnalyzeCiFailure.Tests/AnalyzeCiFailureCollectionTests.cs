@@ -101,6 +101,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
 
     [Theory]
     [InlineData("combined", "complete", false)]
+    [InlineData("combined-custom-runner", "complete", false)]
     [InlineData("combined-missing-job", "complete", true)]
     [InlineData("combined-malformed", "complete", true)]
     [InlineData("combined-partial", "complete", false)]
@@ -135,7 +136,12 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
         {
             Assert.Contains(failures, failure => failure!["name"]!.GetValue<string>() == "Suite.Case(value: a/b)");
         }
-        if (scenario is "combined" or "combined-partial" or "combined-upload-failure")
+        if (scenario == "combined-custom-runner")
+        {
+            Assert.Equal("Tests / No-package tests / Infrastructure (8-core-ubuntu-latest)",
+                Assert.Single(evidence["jobs"]!.AsArray())!["name"]!.GetValue<string>());
+        }
+        if (scenario is "combined" or "combined-custom-runner" or "combined-partial" or "combined-upload-failure")
         {
             Assert.Equal(2, failures.Count);
             var sources = failures.Select(failure => Assert.Single(failure!["sources"]!.AsArray())!).ToArray();
