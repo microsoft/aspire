@@ -32,7 +32,8 @@ public abstract partial class AnalyzeCiFailureScenario
         var jobName = scenario == "combined-custom-runner" ? "Tests / No-package tests / Infrastructure (8-core-ubuntu-latest)" :
             scenario == "combined-split-producer" ? "Tests / No-package tests / Infrastructure-Collection (ubuntu-latest)" :
             scenario == "cancelled-build" ? "Build" :
-            scenario == "runner-confirmed-loss-completed-missing-artifact" ? "Tests / No-package tests / Infrastructure (ubuntu-latest)" :
+            scenario is "runner-confirmed-loss-completed-missing-artifact" or "runner-confirmed-loss-required-missing-artifact"
+                ? "Tests / No-package tests / Infrastructure (ubuntu-latest)" :
             mocha ? "Tests / VS Code extension E2E (Linux, debug)" : "Tests / No-package tests / Infrastructure (ubuntu-latest)";
         var run = new JsonObject
         {
