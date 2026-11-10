@@ -484,6 +484,12 @@ PR-directed effects check fresh open/unlocked state. Rendering retains the
 65,000-byte comment budget, issue-body budgets, Markdown inertness, Unicode
 handling and secret redaction.
 
+Cause matching compares the diagnostic and failing phase, not just a shared
+test, job or timeout message. For readiness timeouts, inspect earlier diagnostics
+and captured last state before treating canceled launch, failed resource startup
+and incomplete AppHost startup as one mechanism. Collection and replay project
+evidence; they do not rerun the workflow agent's classification.
+
 Structured fixture failures caused by runner infrastructure remain in the exact
 test inventory with classification `transient-infra`; they are not omitted or
 mislabelled flaky. Each must belong to an infrastructure-classified job covered
