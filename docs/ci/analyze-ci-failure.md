@@ -484,6 +484,12 @@ PR-directed effects check fresh open/unlocked state. Rendering retains the
 65,000-byte comment budget, issue-body budgets, Markdown inertness, Unicode
 handling and secret redaction.
 
+A new cause's `error_pattern` is a verbatim excerpt of one observed diagnostic,
+without added ellipses, placeholders or commentary. Prior-cause retrieval uses a
+case-sensitive literal substring match against collected diagnostics for its
+diagnostic-match hint. This hint neither establishes a match nor rules one out.
+Explanations belong in the title or reason.
+
 Cause matching compares the diagnostic and failing phase, not just a shared
 test, job or timeout message. For readiness timeouts, inspect earlier diagnostics
 and captured last state before treating canceled launch, failed resource startup
