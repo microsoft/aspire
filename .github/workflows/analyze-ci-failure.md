@@ -364,6 +364,8 @@ Read the bundle jobs, including failed and skipped steps. Classify the current f
 
 Missing logs are a collection problem, not evidence of a known test failure. Use fetch diagnostics, annotations, and structured results; never substitute a prior cause's diagnostic for missing current evidence. Do not infer failed tests from logs.
 
+Job-log attachments contain sanitized focused excerpts, not complete logs. Inspect the available excerpt and other collected diagnostics. If the diagnostic or final test summary is absent, report the limitation of the prepared evidence; absence from an excerpt does not show that the full log lacks a diagnostic or that no failure occurred.
+
 Follow prerequisite failures upstream instead of using a downstream missing-artifact or packaging symptom as the cause. Log-only failures remain job diagnostics, not structured test observations.
 
 A job's `runner_failure` records a confirmed hosted-runner-loss annotation. Missing results from that interrupted job do not invalidate the other jobs' observations. Classify a confirmed runner-loss job with no observed test failures as `transient-infra` and cover it with an infrastructure cause. If results were captured, retain and classify those observations using their actual diagnostics.
