@@ -667,13 +667,14 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
             await DockerfileHelper.ExecuteDockerfileFactoryAsync(dockerfileBuildAnnotation, modelContainerResource, executionContext.Services, cancellationToken).ConfigureAwait(false);
 
             var dcpBuildArgs = new List<EnvVar>();
+            var valueContext = new ValueProviderContext { ExecutionContext = executionContext, Caller = modelContainerResource };
 
             foreach (var buildArgument in dockerfileBuildAnnotation.BuildArguments)
             {
                 var valueString = buildArgument.Value switch
                 {
                     string stringValue => stringValue,
-                    IValueProvider valueProvider => await valueProvider.GetValueAsync(cancellationToken).ConfigureAwait(false),
+                    IValueProvider valueProvider => await valueProvider.GetValueAsync(valueContext, cancellationToken).ConfigureAwait(false),
                     bool boolValue => boolValue ? "true" : "false",
                     null => null,
                     _ => buildArgument.Value.ToString()
@@ -689,7 +690,7 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
                 var valueString = buildSecret.Value switch
                 {
                     FileInfo filePath => filePath.FullName,
-                    IValueProvider valueProvider => await valueProvider.GetValueAsync(cancellationToken).ConfigureAwait(false),
+                    IValueProvider valueProvider => await valueProvider.GetValueAsync(valueContext, cancellationToken).ConfigureAwait(false),
                     _ => throw new InvalidOperationException("Build secret can only be a parameter or a file.")
                 };
 
