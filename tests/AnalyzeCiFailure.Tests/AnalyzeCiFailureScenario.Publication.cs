@@ -121,7 +121,8 @@ public abstract partial class AnalyzeCiFailureScenario
         string? body = null,
         string state = "open",
         bool useTypedProposal = false,
-        string? pullRequestMode = null)
+        string? pullRequestMode = null,
+        string? adoptIssue = null)
     {
         await InitializePublicationRemoteAsync(history);
         if (body is not null)
@@ -137,6 +138,11 @@ public abstract partial class AnalyzeCiFailureScenario
                     ["labels"] = new JsonArray(new JsonObject { ["name"] = "ci-failure-cause" }),
                 }).ToJsonString());
         }
+        if (adoptIssue is not null)
+        {
+            return await RunTypedPublicationCommandAsync("2026-10-21T01:00:00Z", pullRequestMode, adoptIssue);
+        }
+
         return useTypedProposal
             ? await RunTypedPublicationCommandAsync("2026-10-21T01:00:00Z", pullRequestMode)
             : await RunPublicationCommandAsync("2026-10-21T01:00:00Z", pullRequestMode);
@@ -177,7 +183,8 @@ public abstract partial class AnalyzeCiFailureScenario
         <!-- ci-failure-occurrences:end -->
         """;
 
-    protected async Task<CommandResult> RunTypedPublicationCommandAsync(string observedAt, string? pullRequestMode = null)
+    protected async Task<CommandResult> RunTypedPublicationCommandAsync(
+        string observedAt, string? pullRequestMode = null, string? adoptIssue = null)
     {
         var github = CreatePublicationGitHubClient();
         await PrepareFreshPublicationCheckoutAsync();
@@ -189,7 +196,7 @@ public abstract partial class AnalyzeCiFailureScenario
             ["publish", "--working-dir", _workspace.Path,
                 "--evidence-dir", EvidenceDirectory, "--analysis-dir", Path.Combine(_workspace.Path, "ci-analysis-output"),
                 "--history-dir", Path.Combine(_workspace.Path, "memory-repo"), "--repo", "microsoft/aspire",
-                "--observed-at", observedAt],
+                "--observed-at", observedAt, .. (adoptIssue is null ? Array.Empty<string>() : ["--adopt-issue", adoptIssue])],
             new Dictionary<string, string>
             {
                 // Pin the mode so an ambient value on the test machine cannot change PR publication.
