@@ -151,10 +151,12 @@ internal sealed class PrivateTemporaryStorage : ITemporaryStorage, IDisposable
                 {
                     lease = FileLock.AcquirePrivate(lockPath);
                 }
-                catch (IOException)
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
                     // The same non-waiting lease protocol used by allocation protects live
                     // sessions. Conservatively retain any session whose lease is unavailable.
+                    // Windows reports access denied while a releasing owner's DeleteOnClose
+                    // lease is pending deletion, so treat that as unavailable too.
                     skipped++;
                     continue;
                 }
