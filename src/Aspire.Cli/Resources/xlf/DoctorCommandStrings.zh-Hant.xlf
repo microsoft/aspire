@@ -594,6 +594,21 @@ The legacy file continues to work — this is a non-blocking warning.</source>
         <target state="translated">摘要: {0} 個通過、{1} 個警告、{2} 個已失敗</target>
         <note />
       </trans-unit>
+      <trans-unit id="TidyDescription">
+        <source>Delete abandoned Aspire temporary folders, leaving active and preserved sessions unchanged.</source>
+        <target state="new">Delete abandoned Aspire temporary folders, leaving active and preserved sessions unchanged.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TidyFailedFormat">
+        <source>Could not delete temporary folder '{0}': {1}</source>
+        <target state="new">Could not delete temporary folder '{0}': {1}</target>
+        <note>{0} is the folder path, {1} is the error message.</note>
+      </trans-unit>
+      <trans-unit id="TidySummaryFormat">
+        <source>Temporary folders: {0} deleted, {1} skipped (active, preserved, or linked), {2} failed.</source>
+        <target state="new">Temporary folders: {0} deleted, {1} skipped (active, preserved, or linked), {2} failed.</target>
+        <note>{0} is the deleted folder count, {1} is the skipped folder count, {2} is the failure count.</note>
+      </trans-unit>
       <trans-unit id="ValueCurrentMarker">
         <source>(current)</source>
         <target state="translated">(目前)</target>

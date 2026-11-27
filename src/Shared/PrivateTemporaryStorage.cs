@@ -108,6 +108,86 @@ internal sealed class PrivateTemporaryStorage : ITemporaryStorage, IDisposable
         return root;
     }
 
+    internal static CleanupResult DeleteAbandonedSessions(
+        string home, Action<Exception, string> reportFailure, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var root = GetRoot(home);
+        var deleted = 0;
+        var skipped = 0;
+        var failed = 0;
+        foreach (var directory in Directory.EnumerateDirectories(root))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            // Sessions use Path.GetRandomFileName(): "abcdefgh.ijk". Their sibling
+            // .lock disappears on normal shutdown, so it cannot identify abandoned sessions.
+            var name = Path.GetFileName(directory);
+            if (name.Length != 12 || name[8] != '.' ||
+                name.Where((_, index) => index != 8).Any(character => !char.IsAsciiLetterLower(character) && !char.IsAsciiDigit(character)))
+            {
+                continue;
+            }
+
+            try
+            {
+                var info = new DirectoryInfo(directory);
+                if (info.LinkTarget is not null || (info.Attributes & FileAttributes.ReparsePoint) != 0 ||
+                    Path.Exists(Path.Combine(directory, ".preserve")))
+                {
+                    skipped++;
+                    continue;
+                }
+
+                var lockPath = directory + ".lock";
+                var lockInfo = new FileInfo(lockPath);
+                if (lockInfo.LinkTarget is not null || Directory.Exists(lockPath) ||
+                    (lockInfo.Exists && (lockInfo.Attributes & FileAttributes.ReparsePoint) != 0))
+                {
+                    throw new IOException($"Invalid temporary session lease at '{lockPath}'.");
+                }
+
+                FileLock lease;
+                try
+                {
+                    lease = FileLock.AcquirePrivate(lockPath);
+                }
+                catch (IOException)
+                {
+                    // The same non-waiting lease protocol used by allocation protects live
+                    // sessions. Conservatively retain any session whose lease is unavailable.
+                    skipped++;
+                    continue;
+                }
+
+                using (lease)
+                {
+                    // Recheck under the lease in case another cleanup completed, or the
+                    // session requested preservation, between enumeration and acquisition.
+                    info.Refresh();
+                    if (!info.Exists || info.LinkTarget is not null ||
+                        (info.Attributes & FileAttributes.ReparsePoint) != 0 ||
+                        Path.Exists(Path.Combine(directory, ".preserve")))
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    Directory.Delete(directory, recursive: true);
+                    deleted++;
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                failed++;
+                reportFailure(exception, directory);
+            }
+        }
+
+        return new CleanupResult(deleted, skipped, failed);
+    }
+
+    internal readonly record struct CleanupResult(int Deleted, int Skipped, int Failed);
+
     private static DirectoryInfo CreatePrivateDirectory(string path)
     {
         if (!OperatingSystem.IsWindows())

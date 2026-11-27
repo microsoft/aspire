@@ -10,6 +10,8 @@ using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
 using Aspire.Cli.Utils.EnvironmentChecker;
+using Aspire.Shared;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.AspNetCore.InternalTesting;
@@ -19,6 +21,79 @@ namespace Aspire.Cli.Tests.Commands;
 
 public class DoctorCommandTests(ITestOutputHelper outputHelper)
 {
+    [Fact]
+    public async Task DoctorTidy_OnlyDeletesAbandonedSessionsInExecutionContextHome()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = new DirectoryInfo(Path.Combine(workspace.Path, "custom-home"));
+        var configuration = new ConfigurationBuilder().Build();
+        using var abandonedStorage = new PrivateTemporaryStorage(home.FullName, configuration);
+        var abandoned = abandonedStorage.GetTempPath();
+        abandonedStorage.Dispose();
+        using var activeStorage = new PrivateTemporaryStorage(home.FullName, configuration);
+        var active = activeStorage.GetTempPath();
+        using var preservedStorage = new PrivateTemporaryStorage(home.FullName,
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ASPIRE_PRESERVE_TEMP_FILES"] = "true"
+            }).Build());
+        var preserved = preservedStorage.GetTempPath();
+        preservedStorage.Dispose();
+        var unrelated = Directory.CreateDirectory(Path.Combine(home.FullName, "tmp", "unrelated")).FullName;
+        using var otherStorage = new PrivateTemporaryStorage(Path.Combine(workspace.Path, "other-home"), configuration);
+        var other = otherStorage.GetTempPath();
+        otherStorage.Dispose();
+
+        var interaction = new TestInteractionService();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.CliExecutionContextFactory = _ => workspace.CreateExecutionContext(aspireHomeDirectory: home);
+            options.InteractionServiceFactory = _ => interaction;
+        });
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<Aspire.Cli.Commands.RootCommand>();
+
+        var exitCode = await command.Parse("doctor tidy --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.False(Directory.Exists(abandoned));
+        Assert.True(Directory.Exists(active));
+        Assert.True(Directory.Exists(preserved));
+        Assert.True(Directory.Exists(unrelated));
+        Assert.True(Directory.Exists(other));
+        Assert.Empty(interaction.DisplayedErrors);
+        await Verify(Assert.Single(interaction.DisplayedRawText).Text, "json");
+    }
+
+    [Fact]
+    public async Task DoctorTidy_ReportsFailuresAndReturnsNonzero()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = new DirectoryInfo(Path.Combine(workspace.Path, "custom-home"));
+        using var storage = new PrivateTemporaryStorage(home.FullName, new ConfigurationBuilder().Build());
+        var session = Path.TrimEndingDirectorySeparator(storage.GetTempPath());
+        storage.Dispose();
+        // A directory in place of the lease file fails deterministically on all platforms.
+        Directory.CreateDirectory(session + ".lock");
+        var interaction = new TestInteractionService();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.CliExecutionContextFactory = _ => workspace.CreateExecutionContext(aspireHomeDirectory: home);
+            options.InteractionServiceFactory = _ => interaction;
+        });
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<Aspire.Cli.Commands.RootCommand>();
+
+        var exitCode = await command.Parse("doctor tidy").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.True(Directory.Exists(session));
+        Assert.Contains(session, Assert.Single(interaction.DisplayedErrors));
+        Assert.Equal(
+            string.Format(System.Globalization.CultureInfo.CurrentCulture, Aspire.Cli.Resources.DoctorCommandStrings.TidySummaryFormat, 0, 0, 1),
+            Assert.Single(interaction.DisplayedMessages, message => message.ConsoleOverride is null).Message);
+    }
+
     [Fact]
     public async Task DoctorCommand_Help_Works()
     {
