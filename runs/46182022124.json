@@ -1,0 +1,102 @@
+{
+  "run_id": 46182022124,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/46182022124",
+  "run_scope": "main",
+  "analyzed_at": "2026-11-28T20:37:45Z",
+  "verdict": "flaky-test",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22755,
+    "title": "Fix the ChildProcess completion-status race test",
+    "author": "radical",
+    "state": "closed",
+    "head_branch": "cif-childprocess-test-regression",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22755",
+    "merged_at": "2026-11-28T19:35:59Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "9c76d2dd10240c6ed506a992f6cb26862b111040",
+    "failed_sha": "dab4a5033b98e3d9514b0125fc3dd3c71cdfcd50",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "1f2f0595812667793824ec44266c7fe578fc7830",
+        "message": "Fix ChildProcess completion-file race that stopped RemoteHost crash-loop recovery (#21945) ## What failed `IntegrationHostProcessTests.CrashLoop_StopsTheSessionAfterThreeRestartAttempts` failed on `main` ([run 42493145199](https://github.com/microsoft/aspire/actions/runs/42493145199), Hosting.RemoteHost on windows-latest) in 889 ms. The \"failed after 3 restart attempts\" log line was missing because supervision stopped after the first crash, before it tried any restart: ``` Failed to clean up pro",
+        "html_url": "https://github.com/microsoft/aspire/commit/1f2f0595812667793824ec44266c7fe578fc7830",
+        "pull_request": {
+          "number": 21945,
+          "title": "Fix ChildProcess completion-file race that stopped RemoteHost crash-loop recovery",
+          "url": "https://github.com/microsoft/aspire/pull/21945",
+          "merged_at": "2026-11-28T07:24:22Z"
+        }
+      },
+      {
+        "sha": "4993728b6f79a67f2177efbae26caaf3329ca548",
+        "message": "Stabilize the dashboard layout toggle test (#22750) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `fdf3e390c76d9947fdb2a84d651e34d9c7519f99` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 9/10 | ↑ All four theory cases remain intact and passed 50 local Linux iterations.<br>↑ Identical test source passed six full Ubuntu suite runs.<br>↓ No reproducible baseline failure for a direct before-and",
+        "html_url": "https://github.com/microsoft/aspire/commit/4993728b6f79a67f2177efbae26caaf3329ca548",
+        "pull_request": {
+          "number": 22750,
+          "title": "Stabilize the dashboard layout toggle test",
+          "url": "https://github.com/microsoft/aspire/pull/22750",
+          "merged_at": "2026-11-28T07:25:03Z"
+        }
+      },
+      {
+        "sha": "14edfc684b2adf6aa624ebfb55c82ebc16b177f0",
+        "message": "Stabilize the DCP session disposal test on Windows (#22749) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `fc1386ba7cdcc8e9a31399a25361b7e8bf4008f9` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 9.5/10 | ↑ All 72 Windows repetitions of the disposal test and 288 related scenario executions passed, with no skips.<br>↑ Focused macOS tests passed; the diff changes only the test harness.<br>↓ Fu",
+        "html_url": "https://github.com/microsoft/aspire/commit/14edfc684b2adf6aa624ebfb55c82ebc16b177f0",
+        "pull_request": {
+          "number": 22749,
+          "title": "Stabilize the DCP session disposal test on Windows",
+          "url": "https://github.com/microsoft/aspire/pull/22749",
+          "merged_at": "2026-11-28T19:34:26Z"
+        }
+      },
+      {
+        "sha": "dab4a5033b98e3d9514b0125fc3dd3c71cdfcd50",
+        "message": "Fix the ChildProcess completion-status race test (#22755) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `5c4836107c376b5857f6c31a13d64165de6223a0` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 9.5/10 | ↑ Both test projects passed the affected scenario on macOS and Linux; the fix uses their existing fixture helper.<br>↓ The fixed revision was not run on Windows locally. | | Diagnosis confide",
+        "html_url": "https://github.com/microsoft/aspire/commit/dab4a5033b98e3d9514b0125fc3dd3c71cdfcd50",
+        "pull_request": {
+          "number": 22755,
+          "title": "Fix the ChildProcess completion-status race test",
+          "url": "https://github.com/microsoft/aspire/pull/22755",
+          "merged_at": "2026-11-28T19:35:59Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Hosting.Azure.Kusto.Tests, Hosting.Azure.Kusto, Hosting.Azure.K... / Hosting.Azure.Kusto (ubuntu-latest)",
+      "id": 141101120913,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/46182022124/job/141101120913",
+      "classification": "flaky-test",
+      "reason": "Single Kusto emulator test failed; 58 other tests passed and no candidate commit touches Kusto code",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Hosting.Azure.Kusto.Tests.KustoFunctionalTests.KustoEmulator_Starts",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.Azure.Kusto.Tests, Hosting.Azure.Kusto, Hosting.Azure.K... / Hosting.Azure.Kusto (ubuntu-latest)",
+      "error": "Kusto.Data.Exceptions.EntityNotFoundException : Entity ID 'NetDefaultDB' of kind 'Database' was not found.",
+      "stack_trace": "   at Kusto.Data.Net.Client.KustoDataHttpClient.ThrowKustoExceptionFromResponseMessageAsync(KustoProtocolResponse response, KustoExceptionContext exceptionContext, HttpResponseMessage responseMessage, ClientRequestProperties properties, Boolean shouldBuffer, Action`2 notify)\n   at Kusto.Data.Net.Client.RestClient2.MakeHttpRequestAsyncImpl(RestApi restApi, String address, String csl, String ns, String databaseName, Boolean streaming, ClientRequestProperties properties, ServiceModelTimeoutKind timeoutKind, String clientRequestId, Stream body, StreamProperties streamProperties, CancellationToken cancellationToken, KustoProtocolRequest request, String hostHeaderOverride, HttpMethod httpMethod)\n   at Kusto.Cloud.Platform.Utils.MonitoredActivity.InvokeAsync[TActivityType,TResult](TActivityType activityType, Func`1 func, String clientRequestId)\n   at Kusto.Cloud.Platform.Utils.MonitoredActivity.InvokeAsync[TActivityType,TResult](TActivityType activityType, Func`1 func, String clientRequestId)\n   at Kusto.Data.Net.Client.RestClient2.MakeHttpRequestAsync(RestApi restApi, String baseAddress, String relativeAddress, String clientRequestIdPrefix, String ns, String databaseName, String csl, String addr, Boolean streaming, ClientRequestProperties properties, ServiceModelTimeoutKind timeoutKind, StreamProperties streamProperties, CancellationToken cancellationToken)\n   at Kusto.Data.Net.Client.RestClient2.ExecuteQueryAsync(String databaseName, String query, ClientRequestProperties properties, CancellationToken cancellationToken)\n   at Aspire.Hosting.Azure.Kusto.Tests.KustoFunctionalTests.<KustoEmulator_Starts>g__ExecuteQueryAsync|3_1(ICslQueryProvider client, CancellationToken cancellationToken) in /home/runner/work/aspire/aspire/tests/Aspire.Hosting.Azure.Kusto.Tests/KustoFunctionalTests.cs:line 79\n   at Aspire.Hosting.Azure.Kusto.Tests.KustoFunctionalTests.<>c__DisplayClass3_0.<<KustoEmulator_Starts>b__2>d.MoveNext() in /home/runner/work/aspire/aspire/tests/Aspire.Hosting.Azure.",
+      "standard_output": "| [2026-11-28T20:06:16] Aspire.Hosting.DistributedApplication Information: Aspire AppHost version: 17.1.0-ci\n| [2026-11-28T20:06:16] Aspire.Hosting.DistributedApplication Information: Distributed application starting.\n| [2026-11-28T20:06:16] Aspire.Hosting.DistributedApplication Information: Application host directory is: /home/runner/work/aspire/aspire/tests/Aspire.Hosting.TestUtilities\n| [2026-11-28T20:06:17] Aspire.Hosting.Cli.CliOrphanDetector Debug: No CLI process ID configured. Orphan detection disabled.\n| [2026-11-28T20:06:17] Aspire.Hosting.Cli.BackchannelService Debug: Backchannel socket path was not specified.\n| [2026-11-28T20:06:17] Aspire.Hosting.Devcontainers.Codespaces.CodespacesResourceUrlRewriterService Trace: Not running in Codespaces, skipping URL rewriting.\n| [2026-11-28T20:06:17] Aspire.Hosting.Backchannel.AuxiliaryBackchannelService Debug: Starting auxiliary backchannel service on socket path: /home/runner/.aspire/cli/bch/KfshLkY6TmIIemxWEFZ.4279\n| [2026-11-28T20:06:17] Aspire.Hosting.Backchannel.AuxiliaryBackchannelService Debug: Auxiliary backchannel listening on /home/runner/.aspire/cli/bch/KfshLkY6TmIIemxWEFZ.4279\n| [2026-11-28T20:06:17] Aspire.Hosting.Dcp.DcpHost Debug: Prepared DCP TLS certificate files for thumbprint ADD268720B3ADF13D215FDE250876AD29B649A95.\n| [2026-11-28T20:06:17] Aspire.Hosting.FileSystemService Debug: Allocated temporary directory: /tmp/aspire-dcpxhS1g3\n| [2026-11-28T20:06:17] Aspire.Hosting.Dcp.DcpHost Information: Starting DCP with arguments: start-apiserver --monitor 4279 --detach --kubeconfig \"/tmp/aspire-dcpxhS1g3/kubeconfig\" --tls-cert-thumbprint \"ADD268720B3ADF13D215FDE250876AD29B649A95\" --tls-cert-file \"/home/runner/.aspire/dev-certs/https/D4EA3BBAE4E8658A93F7A2CBB11B3A99082861F0A4D9890CBDD500CEC9E425E3.crt\" --tls-key-file \"/home/runner/.aspire/dev-certs/https/D4EA3BBAE4E8658A93F7A2CBB11B3A99082861F0A4D9890CBDD500CEC9E425E3.key\"\n| [2026-11-28T20:06:17] Aspire.Hosting.Dcp.DcpExecutor Debug: Preparing services. Ports randomized: True\n| [2026-11-28T20:06:17] Aspire.Hosting.ApplicationModel.ResourceNotificationService Trace: Version: 1 Resource azure-environment/azure-environment update published: ResourceType = AzureEnvironmentResource, CreationTimeStamp = 2026-11-28T20:06:16, State = { Text = NotStarted, Style = (null) }, IsHidden = True, HeathStatus = (null), ResourceReady = False, ExitCode = (null), Urls = {  }, EnvironmentVariables = {  }, Properties = {  }, HealthReports = {  }, Commands = { reset-provisioning-state (Reset provisioning state) = Enabled change-azure-context (Change Azure context) = Enabled reprovision-all (Reprovision all) = Enabled delete-azure-resources (Delete Azure resources) = Enabled }\n| [2026-11-28T20:06:17] Aspire.Hosting.ApplicationModel.ResourceNotificationService Trace: Version: 1 Resource kusto/kusto-exvzxzxh update published: ResourceType = AzureKustoClusterResource, CreationTimeStamp = (null), State = { Text = (null), Style = (null) }, IsHidden = False, HeathStatus = (null), ResourceReady = False, ExitCode = (null), Urls = {  }, EnvironmentVariables = {  }, Properties = {  }, HealthReports = { kusto_check = (null) }, Commands = { open-kusto-explorer-desktop (Open in Kusto Explorer (Desktop)) = Hidden open-kusto-explorer-web (Open in Kusto Explorer (Web)) = Hidden start (Start) = Disabled stop (Stop) = Hidden restart (Restart) = Disabled }\n| [2026-11-28T20:06:17] Aspire.Hosting.Dcp.DcpExecutor Debug: Watching over DCP Endpoint resources.\n| [2026-11-28T20:06:17] Aspire.Hosting.ApplicationModel.ResourceNotificationService Trace: Version: 2 Resource azure-environment/azure-environment update published: ResourceType = AzureEnvironmentResource, CreationTimeStamp = 2026-11-28T20:06:16, State = { Text = NotStarted, Style = (null) }, IsHidden = True, HeathStatus = (null), ResourceReady = False, ExitCode = (null), Urls = {  }, EnvironmentVariables = {  }, Properties = { azure.operation.name = Provision Azure resources azure.operation.phase = Provisio",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Emulator reported default database not found shortly after startup, indicating an initialization race; unrelated to merged changes",
+      "job_id": 141101120913,
+      "execution_id": "ff11079a-7266-4024-8894-ade17f6a38af",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "kusto-emulator-starts-netdefaultdb-not-found"
+  ]
+}
