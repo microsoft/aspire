@@ -198,17 +198,12 @@ internal sealed class EFCoreOperationExecutor : IDisposable
         return null;
     }
 
-    private async Task<EFOperationResult> ExecuteEfCommandAsync(string command, string subCommand, Dictionary<string, string?>? additionalArgs = null, bool noBuild = true)
+    private async Task<EFOperationResult> ExecuteEfCommandAsync(string command, string subCommand, Dictionary<string, string?>? additionalArgs = null, bool noBuild = true, bool skipBuildWait = false)
     {
         var projects = GetParticipatingProjects();
-        // This is independent of database/runtime dependency waits (which some commands deliberately skip).
-        // Waiting for the startup app itself would deadlock the supported app.WaitFor(migrations) pattern.
-        foreach (var project in projects)
+        if (!skipBuildWait)
         {
-            if (project.TryGetLastAnnotation<DotnetProgramBuildCompletionAnnotation>(out var buildCompletion))
-            {
-                await buildCompletion.Callback(_serviceProvider, _cancellationToken).ConfigureAwait(false);
-            }
+            await WaitForParticipatingProjectBuildsAsync(projects).ConfigureAwait(false);
         }
 
         var initResult = EnsurePathsInitialized();
@@ -394,6 +389,42 @@ internal sealed class EFCoreOperationExecutor : IDisposable
                 s_globalDotnetEfLock.Release();
             }
         }
+    }
+
+    internal Task WaitForParticipatingProjectBuildsAsync() =>
+        WaitForParticipatingProjectBuildsAsync(GetParticipatingProjects());
+
+    private async Task WaitForParticipatingProjectBuildsAsync(IReadOnlyList<IDotnetProgramResource> projects)
+    {
+        // This is independent of database/runtime dependency waits (which some commands deliberately skip).
+        // Waiting for the startup app itself would deadlock the supported app.WaitFor(migrations) pattern.
+        foreach (var project in projects)
+        {
+            if (project.TryGetLastAnnotation<DotnetProgramBuildCompletionAnnotation>(out var buildCompletion))
+            {
+                await buildCompletion.Callback(_serviceProvider, _cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    internal (string? StartupProjectPath, string? TargetProjectPath, string? Configuration, string? Framework) GetResolvedBuildSettings()
+    {
+        EnsurePathsInitialized();
+        return (_startupProjectPath, _resolvedTargetProjectPath, _configuration, ResolvedFramework);
+    }
+
+    internal bool HasParticipatingBuildCustomizations()
+    {
+        var projects = GetParticipatingProjects();
+        if (projects.Any(project =>
+            project.Annotations.OfType<DotnetProgramBuildEnvironmentCallbackAnnotation>().Any() ||
+            (project.TryGetLastAnnotation<IProjectMetadata>(out var metadata) && metadata.BuildEnvironment.Count > 0)))
+        {
+            return true;
+        }
+
+        return _migrationResource.MigrationsProjectResource is null &&
+            _migrationResource.MigrationsProjectMetadata?.BuildEnvironment.Count > 0;
     }
 
     private List<IDotnetProgramResource> GetParticipatingProjects()
@@ -609,10 +640,10 @@ internal sealed class EFCoreOperationExecutor : IDisposable
         return content;
     }
 
-    public async Task<EFOperationResult> UpdateDatabaseAsync()
+    public async Task<EFOperationResult> UpdateDatabaseAsync(bool skipBuildWait = false)
     {
         _logger.LogInformation("Updating database...");
-        return await ExecuteEfCommandAsync("database", "update").ConfigureAwait(false);
+        return await ExecuteEfCommandAsync("database", "update", skipBuildWait: skipBuildWait).ConfigureAwait(false);
     }
 
     public async Task<EFOperationResult> DropDatabaseAsync()
