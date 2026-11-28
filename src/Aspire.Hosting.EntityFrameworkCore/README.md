@@ -121,12 +121,33 @@ var worker = builder.AddDotnetProject("worker", "../Worker/Worker.csproj")
                     .WaitForCompletion(apiMigrations);
 ```
 
-When `RunDatabaseUpdateOnStart()` is called, a health check is automatically registered for the migration resource. This enables other resources to use `.WaitFor()` to wait until migrations complete before starting. The resource transitions through the following states:
+When `RunDatabaseUpdateOnStart()` is called, other resources can use `.WaitFor()` or `.WaitForCompletion()` to wait until migrations complete before starting. The resource transitions through the following states:
 
-- **Pending** - Initial state before migrations start
-- **Running** - Migrations are being applied
-- **Active** - Migrations completed successfully
+- **Waiting** - Waiting for database dependencies
+- **Running** - Migrations are being checked or applied
+- **Finished** - Migrations completed (or skipped when already up to date)
 - **FailedToStart** - Migration failed
+
+#### Skipping startup updates when no migrations are pending
+
+By default, `RunDatabaseUpdateOnStart()` always invokes `dotnet-ef database update` on every local startup. To speed up local restarts when the database is already up to date, opt in via `SkipIfNoPendingMigrations`:
+
+```csharp
+var apiMigrations = api.AddEFMigrations("api-migrations", "MyApp.Data.MyDbContext")
+    .WithReference(db)
+    .WaitFor(db)
+    .RunDatabaseUpdateOnStart(options =>
+    {
+        options.SkipIfNoPendingMigrations = true;
+    });
+```
+
+When enabled, Aspire inspects the compiled migrations assembly and compares its `[Migration]` attributes against the database's `__EFMigrationsHistory` table before invoking `dotnet-ef`. If all compiled migrations are already applied, `dotnet-ef` is skipped and the resource transitions directly to `Finished`. If the check is inconclusive (for example, the database or history table does not exist yet), Aspire falls back to running `dotnet-ef database update`.
+
+- Customize the history table name or schema using `options.MigrationsHistoryTableName` and `options.MigrationsHistoryTableSchema`.
+- Provide a custom check for unsupported providers or custom logic via `options.HasPendingMigrationsAsync`.
+- Leave `SkipIfNoPendingMigrations` disabled (`false`) if you rely on `dotnet-ef database update` running on every startup for EF Core `UseSeeding`/`UseAsyncSeeding` or pending model change validation.
+- The manual **Update Database** dashboard command always invokes `dotnet-ef` regardless of this option.
 
 ### Migration Configuration Options
 

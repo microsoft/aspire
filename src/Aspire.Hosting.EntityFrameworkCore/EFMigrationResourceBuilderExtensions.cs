@@ -21,6 +21,7 @@ public static class EFMigrationResourceBuilderExtensions
     /// </summary>
     /// <param name="builder">The resource builder.</param>
     /// <returns>The resource builder for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// <para>
     /// When enabled, migrations are applied during AppHost startup. This only affects local
@@ -28,27 +29,124 @@ public static class EFMigrationResourceBuilderExtensions
     /// has no effect during publish or deployment.
     /// </para>
     /// <para>
-    /// A health check is automatically registered for this resource, allowing other resources to use
-    /// <c>.WaitFor()</c> to wait until migrations complete before starting.
+    /// Other resources can use <c>.WaitFor()</c> or <c>.WaitForCompletion()</c> to wait until
+    /// migrations complete before starting.
     /// </para>
     /// </remarks>
-    [AspireExport]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal runDatabaseUpdateOnStart dispatcher export.")]
     public static IResourceBuilder<EFMigrationResource> RunDatabaseUpdateOnStart(this IResourceBuilder<EFMigrationResource> builder)
     {
-        var migrationResource = builder.Resource;
-        builder.ApplicationBuilder.Eventing.Subscribe<BeforeStartEvent>((@event, ct) =>
+        ArgumentNullException.ThrowIfNull(builder);
+        return RunDatabaseUpdateOnStartCore(builder, new EFDatabaseUpdateOptions());
+    }
+
+    /// <summary>
+    /// Configures the EF migration resource to run database update when the AppHost starts,
+    /// with options such as skipping <c>dotnet-ef</c> when no migrations are pending.
+    /// </summary>
+    /// <param name="builder">The resource builder.</param>
+    /// <param name="configure">A callback to configure <see cref="EFDatabaseUpdateOptions"/>.</param>
+    /// <returns>The resource builder for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> or <paramref name="configure"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// When enabled, migrations are applied during AppHost startup. This only affects local
+    /// run-mode execution. The migrations resource is not deployed with the app, so this method
+    /// has no effect during publish or deployment.
+    /// </para>
+    /// <para>
+    /// Set <see cref="EFDatabaseUpdateOptions.SkipIfNoPendingMigrations"/> to <see langword="true"/>
+    /// to avoid invoking <c>dotnet-ef</c> on startup when the database already has all compiled
+    /// migrations applied. The manual <b>Update Database</b> dashboard command always invokes
+    /// <c>dotnet-ef</c> unconditionally.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code lang="csharp">
+    /// var apiMigrations = api.AddEFMigrations("api-migrations", "MyApp.Data.MyDbContext")
+    ///     .WithReference(db)
+    ///     .WaitFor(db)
+    ///     .RunDatabaseUpdateOnStart(options => options.SkipIfNoPendingMigrations = true);
+    /// </code>
+    /// </example>
+    [AspireExportIgnore(Reason = "Action<EFDatabaseUpdateOptions> callbacks are not ATS-compatible. Polyglot AppHosts use the internal runDatabaseUpdateOnStart dispatcher export.")]
+    public static IResourceBuilder<EFMigrationResource> RunDatabaseUpdateOnStart(
+        this IResourceBuilder<EFMigrationResource> builder,
+        Action<EFDatabaseUpdateOptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(configure);
+
+        var options = new EFDatabaseUpdateOptions();
+        configure(options);
+        return RunDatabaseUpdateOnStartCore(builder, options);
+    }
+
+    /// <summary>
+    /// Configures the EF migration resource to run database update when the AppHost starts for polyglot app hosts.
+    /// </summary>
+    /// <param name="builder">The resource builder.</param>
+    /// <param name="options">Optional settings controlling startup database updates, such as skipping when no migrations are pending.</param>
+    /// <returns>The resource builder for chaining.</returns>
+    [AspireExport("runDatabaseUpdateOnStart")]
+    internal static IResourceBuilder<EFMigrationResource> RunDatabaseUpdateOnStartForPolyglot(
+        this IResourceBuilder<EFMigrationResource> builder,
+        RunDatabaseUpdateOnStartOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        var resolvedOptions = new EFDatabaseUpdateOptions();
+        if (options is not null)
         {
-            // Schedule the migration command to run asynchronously after startup completes to avoid deadlocks.
-            // See #15234
-            var _ = ExecuteMigrationsAsync(@event.Services, migrationResource, ct);
-            return Task.CompletedTask;
-        });
+            resolvedOptions.SkipIfNoPendingMigrations = options.SkipIfNoPendingMigrations;
+            if (!string.IsNullOrEmpty(options.MigrationsHistoryTableName))
+            {
+                resolvedOptions.MigrationsHistoryTableName = options.MigrationsHistoryTableName;
+            }
+
+            if (options.MigrationsHistoryTableSchema is not null)
+            {
+                resolvedOptions.MigrationsHistoryTableSchema = options.MigrationsHistoryTableSchema;
+            }
+        }
+
+        return RunDatabaseUpdateOnStartCore(builder, resolvedOptions);
+    }
+
+    private static IResourceBuilder<EFMigrationResource> RunDatabaseUpdateOnStartCore(
+        IResourceBuilder<EFMigrationResource> builder,
+        EFDatabaseUpdateOptions options)
+    {
+        var migrationResource = builder.Resource;
+        var alreadySubscribed = migrationResource.TryGetLastAnnotation<EFMigrationStartupUpdateAnnotation>(out _);
+
+        builder.WithAnnotation(
+            new EFMigrationStartupUpdateAnnotation(options.Clone()),
+            ResourceAnnotationMutationBehavior.Replace);
+
+        if (!alreadySubscribed && builder.ApplicationBuilder.ExecutionContext.IsRunMode)
+        {
+            builder.ApplicationBuilder.Eventing.Subscribe<BeforeStartEvent>((@event, ct) =>
+            {
+                // Read the latest configured options so repeated RunDatabaseUpdateOnStart calls have last-wins semantics.
+                var activeOptions = migrationResource.TryGetLastAnnotation<EFMigrationStartupUpdateAnnotation>(out var annotation)
+                    ? annotation.Options
+                    : new EFDatabaseUpdateOptions();
+
+                // Schedule the migration command to run asynchronously after startup completes to avoid deadlocks.
+                // See #15234
+                var _ = ExecuteMigrationsAsync(@event.Services, migrationResource, activeOptions, ct);
+                return Task.CompletedTask;
+            });
+        }
+
         return builder;
     }
 
     private static async Task ExecuteMigrationsAsync(
         IServiceProvider serviceProvider,
         EFMigrationResource migrationResource,
+        EFDatabaseUpdateOptions options,
         CancellationToken cancellationToken)
     {
         var resourceLoggerService = serviceProvider.GetRequiredService<ResourceLoggerService>();
@@ -56,11 +154,23 @@ public static class EFMigrationResourceBuilderExtensions
 
         try
         {
-            var resourceCommandService = serviceProvider.GetRequiredService<ResourceCommandService>();
-            var result = await resourceCommandService.ExecuteCommandAsync(
-                migrationResource,
-                "ef-database-update",
-                cancellationToken).ConfigureAwait(false);
+            ExecuteCommandResult result;
+            if (options.SkipIfNoPendingMigrations)
+            {
+                result = await EFResourceBuilderExtensions.ExecuteStartupDatabaseUpdateAsync(
+                    serviceProvider,
+                    migrationResource,
+                    options,
+                    cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                var resourceCommandService = serviceProvider.GetRequiredService<ResourceCommandService>();
+                result = await resourceCommandService.ExecuteCommandAsync(
+                    migrationResource,
+                    "ef-database-update",
+                    cancellationToken).ConfigureAwait(false);
+            }
 
             if (!result.Success && !result.Canceled)
             {
@@ -377,6 +487,54 @@ public static class EFMigrationResourceBuilderExtensions
         return Path.Combine(builder.ApplicationBuilder.AppHostDirectory, "aspire-output");
     }
 
+    internal static IResourceWithConnectionString? TryGetSingleConnectionStringResource(EFMigrationResource migrationResource)
+    {
+        if (TryGetSingleLeafConnectionStringResource(migrationResource, out var resource))
+        {
+            return resource;
+        }
+
+        // Fall back to references declared on the startup project (which AddEFMigrationCommands copies
+        // into the tool resource environment), accepting only an unambiguous single leaf resource.
+        var startupCandidates = CollectConnectionStringCandidates<ResourceRelationshipAnnotation>(
+            migrationResource.StartupProjectResource,
+            annotation => annotation.Type == ReferenceRelationshipType ? annotation.Resource : null);
+
+        var startupLeaves = FilterToLeafResources(startupCandidates);
+        return startupLeaves.Count == 1 ? startupLeaves[0] : null;
+    }
+
+    private static bool TryGetSingleLeafConnectionStringResource(
+        EFMigrationResource migrationResource,
+        out IResourceWithConnectionString? resource)
+    {
+        var candidates = CollectConnectionStringCandidates<ResourceRelationshipAnnotation>(
+            migrationResource,
+            annotation => annotation.Type == ReferenceRelationshipType ? annotation.Resource : null);
+
+        if (candidates.Count == 0)
+        {
+            candidates = CollectConnectionStringCandidates<WaitAnnotation>(
+                migrationResource,
+                annotation => annotation.Resource);
+        }
+
+        var leaves = FilterToLeafResources(candidates);
+        if (leaves.Count == 1)
+        {
+            resource = leaves[0];
+            return true;
+        }
+
+        resource = null;
+        return false;
+    }
+
+    private static List<IResourceWithConnectionString> FilterToLeafResources(List<IResourceWithConnectionString> candidates) =>
+        candidates
+            .Where(candidate => !candidates.Any(other => !ReferenceEquals(other, candidate) && IsAncestorOf(candidate, other)))
+            .ToList();
+
     private static IResourceWithConnectionString GetSingleConnectionStringResource(EFMigrationResource migrationResource)
     {
         // Prefer explicit references declared via .WithReference(<db>): those are the user's
@@ -403,9 +561,7 @@ public static class EFMigrationResourceBuilderExtensions
         // Drop any candidate that is an ancestor (via IResourceWithParent) of another candidate.
         // The leaf resource's connection string already targets the specific database, so the
         // parent server adds nothing and would otherwise be ambiguous here.
-        var leaves = candidates
-            .Where(candidate => !candidates.Any(other => !ReferenceEquals(other, candidate) && IsAncestorOf(candidate, other)))
-            .ToList();
+        var leaves = FilterToLeafResources(candidates);
 
         if (leaves.Count == 1)
         {
@@ -421,12 +577,12 @@ public static class EFMigrationResourceBuilderExtensions
     }
 
     private static List<IResourceWithConnectionString> CollectConnectionStringCandidates<TAnnotation>(
-        EFMigrationResource migrationResource,
+        IResource resource,
         Func<TAnnotation, IResource?> resourceSelector)
         where TAnnotation : IResourceAnnotation
     {
         var candidates = new List<IResourceWithConnectionString>();
-        if (migrationResource.TryGetAnnotationsOfType<TAnnotation>(out var annotations))
+        if (resource.TryGetAnnotationsOfType<TAnnotation>(out var annotations))
         {
             foreach (var annotation in annotations)
             {
