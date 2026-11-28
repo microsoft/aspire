@@ -57,6 +57,7 @@ jobs:
     if: ${{ github.repository == 'microsoft/aspire' }}
     outputs:
       skip_workflow: ${{ (steps.check_for_changes.outputs.no_changes == 'true' || steps.check_for_changes.outputs.only_changed == 'true') && 'true' || 'false' }}
+      go_attach_diagnostic: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 22499 && github.event.pull_request.head.repo.full_name == 'microsoft/aspire' && github.event.pull_request.head.ref == 'cif/22464-go-lifecycle' }}
       VERSION_SUFFIX_OVERRIDE: ${{ steps.compute_version_suffix.outputs.VERSION_SUFFIX_OVERRIDE }}
       EXTENSION_VERSION_OVERRIDE: ${{ steps.compute_version_suffix.outputs.EXTENSION_VERSION_OVERRIDE }}
       # Re-enable once the .NET 11 dependencies are GA. Export the switch so Final
@@ -114,10 +115,23 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
-    if: ${{ github.repository == 'microsoft/aspire' && needs.prepare_for_ci.outputs.skip_workflow != 'true' }}
+    if: ${{ github.repository == 'microsoft/aspire' && needs.prepare_for_ci.outputs.skip_workflow != 'true' && needs.prepare_for_ci.outputs.go_attach_diagnostic != 'true' }}
     with:
       versionOverrideArg: ${{ needs.prepare_for_ci.outputs.VERSION_SUFFIX_OVERRIDE }}
       extensionVersionOverride: ${{ needs.prepare_for_ci.outputs.EXTENSION_VERSION_OVERRIDE }}
+
+  go_attach_diagnostic:
+    # NO-MERGE #22499: run only the Windows resource-debug-tools shard against the
+    # product build from the failing main job. Build the instrumented VSIX here.
+    if: ${{ github.repository == 'microsoft/aspire' && needs.prepare_for_ci.outputs.go_attach_diagnostic == 'true' && github.event.pull_request.draft }}
+    needs: [prepare_for_ci]
+    uses: ./.github/workflows/extension-e2e-tests.yml
+    permissions:
+      actions: read
+      contents: read
+    with:
+      extensionVersionOverride: ${{ needs.prepare_for_ci.outputs.EXTENSION_VERSION_OVERRIDE }}
+      goAttachDiagnosticArtifactRun: '45948634649'
 
   # Stabilization gate.
   #
@@ -208,13 +222,20 @@ jobs:
     if: ${{ always() && github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
     name: Final Results
-    needs: [actionlint, prepare_for_ci, tests, stabilization_check]
+    needs: [actionlint, prepare_for_ci, tests, stabilization_check, go_attach_diagnostic]
 
     steps:
+      - name: Require normal CI before merge
+        if: ${{ needs.prepare_for_ci.outputs.go_attach_diagnostic == 'true' }}
+        run: |
+          echo "::error::NO-MERGE: this draft runs only the Windows Go attach diagnostic, not regular CI."
+          exit 1
+
       - name: Fail if any of the dependent jobs failed
         # Build and test jobs may be skipped, but handwritten workflow lint remains required.
         if: >-
           ${{ always() &&
+              needs.prepare_for_ci.outputs.go_attach_diagnostic != 'true' &&
               (needs.actionlint.result != 'success' ||
                (needs.prepare_for_ci.outputs.skip_workflow != 'true' &&
                 (contains(needs.*.result, 'failure') ||
