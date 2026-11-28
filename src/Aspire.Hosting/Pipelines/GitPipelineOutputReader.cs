@@ -6,7 +6,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
-using Aspire.Hosting.Dcp.Process;
+using Aspire.Hosting.Utils;
 using Microsoft.Extensions.FileSystemGlobbing;
 
 namespace Aspire.Hosting.Pipelines;
@@ -29,15 +29,21 @@ internal sealed class GitPipelineOutputReader(string repositoryRoot, IProcessRun
     {
         try
         {
-            var result = await processRunner.RunAndCaptureTextAsync("git",
-                ["--no-optional-locks", "rev-parse", "--is-inside-work-tree", "--show-cdup"], directory,
-                s_environmentVariables, cancellationToken: cancellationToken).ConfigureAwait(false);
-            if (result.ExitCode != 0)
+            var standardOutput = new StringBuilder();
+            var exitCode = await processRunner.CreateExecution(new ProcessCommand("git")
+            {
+                Arguments = ["--no-optional-locks", "rev-parse", "--is-inside-work-tree", "--show-cdup"],
+                WorkingDirectory = directory,
+                EnvironmentVariables = s_environmentVariables
+            }).DecodeChars(Encoding.UTF8)
+                .AppendStandardOutput(standardOutput)
+                .ExecuteAsync(cancellationToken).ConfigureAwait(false);
+            if (exitCode != 0)
             {
                 return null;
             }
 
-            var output = result.StandardOutput.AsSpan();
+            var output = standardOutput.ToString().AsSpan();
             if (output.StartsWith("false\n", StringComparison.Ordinal) || output.StartsWith("false\r\n", StringComparison.Ordinal))
             {
                 return null;
@@ -199,7 +205,7 @@ internal sealed class GitPipelineOutputReader(string repositoryRoot, IProcessRun
         // Git stores a link's destination text. hash-object on a filename follows
         // the link, so hash the destination text through stdin without filters.
         // https://git-scm.com/docs/git-hash-object
-        var output = await RunGitAsync(["hash-object", "--stdin"], cancellationToken, Encoding.UTF8.GetBytes(target)).ConfigureAwait(false);
+        var output = await RunGitAsync(["hash-object", "--stdin"], cancellationToken, ProcessInput.FromText(target, Encoding.UTF8)).ConfigureAwait(false);
         var id = output.AsSpan().TrimEnd("\r\n");
         if (!TryParseObjectId(id, out var hash))
         {
@@ -234,7 +240,7 @@ internal sealed class GitPipelineOutputReader(string repositoryRoot, IProcessRun
             bytes[written] = (byte)'\n';
             input.Advance(written + 1);
         }
-        var output = await RunGitAsync(["hash-object", "--stdin-paths"], cancellationToken, input.WrittenMemory).ConfigureAwait(false);
+        var output = await RunGitAsync(["hash-object", "--stdin-paths"], cancellationToken, ProcessInput.FromBytes(input.WrittenSpan)).ConfigureAwait(false);
         return ReadObjectIds(output.AsSpan());
     }
 
@@ -327,15 +333,30 @@ internal sealed class GitPipelineOutputReader(string repositoryRoot, IProcessRun
         return true;
     }
 
-    private async Task<string> RunGitAsync(string[] arguments, CancellationToken cancellationToken, ReadOnlyMemory<byte> input = default)
+    private async Task<string> RunGitAsync(string[] arguments, CancellationToken cancellationToken, ProcessInput? input = null)
     {
-        var result = await processRunner.RunAndCaptureTextAsync("git", ["--no-optional-locks", .. arguments], repositoryRoot,
-            s_environmentVariables, input, cancellationToken).ConfigureAwait(false);
-        if (result.ExitCode != 0)
+        var standardOutput = new StringBuilder();
+        var standardError = new StringBuilder();
+        var execution = processRunner.CreateExecution(new ProcessCommand("git")
         {
-            throw new DistributedApplicationException($"Git could not capture pipeline output (exit code {result.ExitCode}): {result.StandardError.Trim()}");
+            Arguments = ["--no-optional-locks", .. arguments],
+            WorkingDirectory = repositoryRoot,
+            EnvironmentVariables = s_environmentVariables
+        });
+        if (input is not null)
+        {
+            execution = execution.WithInput(input);
         }
-        return result.StandardOutput;
+        var exitCode = await execution.DecodeChars(Encoding.UTF8)
+            .AppendStandardOutput(standardOutput)
+            .AppendStandardError(standardError)
+            .ExecuteAsync(cancellationToken).ConfigureAwait(false);
+        if (exitCode != 0)
+        {
+            throw new DistributedApplicationException($"Git could not capture pipeline output (exit code {exitCode}): {standardError.ToString().Trim()}");
+        }
+
+        return standardOutput.ToString();
     }
 
     internal sealed record SelectedFile(FileInfo File, IndexEntry? Index);

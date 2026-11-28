@@ -5,6 +5,7 @@
 #pragma warning disable ASPIRECONTAINERRUNTIME001
 
 using Aspire.Hosting.Dcp.Process;
+using Aspire.Hosting.Utils;
 using Aspire.Hosting.Publishing;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Shared;
@@ -552,6 +553,9 @@ public class ContainerRuntimeBaseTests
     private sealed class CapturingProcessRunner(IEnumerable<ProcessResult>? results = null) : IProcessRunner
     {
         private readonly Queue<ProcessResult> _results = new(results ?? []);
+
+        public ProcessExecution CreateExecution(ProcessCommand command, ProcessInputMode inputMode = ProcessInputMode.Closed)
+            => throw new NotSupportedException("This test runner supports only legacy line execution.");
 
         public List<IReadOnlyList<string>?> ArgumentLists { get; } = [];
 
