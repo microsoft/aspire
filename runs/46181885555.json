@@ -1,0 +1,191 @@
+{
+  "run_id": 46181885555,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/46181885555",
+  "run_scope": "main",
+  "analyzed_at": "2026-11-28T20:08:56Z",
+  "verdict": "main-repository-breakage",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22749,
+    "title": "Stabilize the DCP session disposal test on Windows",
+    "author": "radical",
+    "state": "closed",
+    "head_branch": "cif-cli-lifetime-cancellation",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22749",
+    "merged_at": "2026-11-28T19:34:26Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "9c76d2dd10240c6ed506a992f6cb26862b111040",
+    "failed_sha": "14edfc684b2adf6aa624ebfb55c82ebc16b177f0",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "1f2f0595812667793824ec44266c7fe578fc7830",
+        "message": "Fix ChildProcess completion-file race that stopped RemoteHost crash-loop recovery (#21945) ## What failed `IntegrationHostProcessTests.CrashLoop_StopsTheSessionAfterThreeRestartAttempts` failed on `main` ([run 42493145199](https://github.com/microsoft/aspire/actions/runs/42493145199), Hosting.RemoteHost on windows-latest) in 889 ms. The \"failed after 3 restart attempts\" log line was missing because supervision stopped after the first crash, before it tried any restart: ``` Failed to clean up pro",
+        "html_url": "https://github.com/microsoft/aspire/commit/1f2f0595812667793824ec44266c7fe578fc7830",
+        "pull_request": {
+          "number": 21945,
+          "title": "Fix ChildProcess completion-file race that stopped RemoteHost crash-loop recovery",
+          "url": "https://github.com/microsoft/aspire/pull/21945",
+          "merged_at": "2026-11-28T07:24:22Z"
+        }
+      },
+      {
+        "sha": "4993728b6f79a67f2177efbae26caaf3329ca548",
+        "message": "Stabilize the dashboard layout toggle test (#22750) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `fdf3e390c76d9947fdb2a84d651e34d9c7519f99` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 9/10 | ↑ All four theory cases remain intact and passed 50 local Linux iterations.<br>↑ Identical test source passed six full Ubuntu suite runs.<br>↓ No reproducible baseline failure for a direct before-and",
+        "html_url": "https://github.com/microsoft/aspire/commit/4993728b6f79a67f2177efbae26caaf3329ca548",
+        "pull_request": {
+          "number": 22750,
+          "title": "Stabilize the dashboard layout toggle test",
+          "url": "https://github.com/microsoft/aspire/pull/22750",
+          "merged_at": "2026-11-28T07:25:03Z"
+        }
+      },
+      {
+        "sha": "14edfc684b2adf6aa624ebfb55c82ebc16b177f0",
+        "message": "Stabilize the DCP session disposal test on Windows (#22749) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `fc1386ba7cdcc8e9a31399a25361b7e8bf4008f9` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 9.5/10 | ↑ All 72 Windows repetitions of the disposal test and 288 related scenario executions passed, with no skips.<br>↑ Focused macOS tests passed; the diff changes only the test harness.<br>↓ Fu",
+        "html_url": "https://github.com/microsoft/aspire/commit/14edfc684b2adf6aa624ebfb55c82ebc16b177f0",
+        "pull_request": {
+          "number": 22749,
+          "title": "Stabilize the DCP session disposal test on Windows",
+          "url": "https://github.com/microsoft/aspire/pull/22749",
+          "merged_at": "2026-11-28T19:34:26Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Hosting.RemoteHost.Tests, Hosting.RemoteHost, Hosting.RemoteHos... / Hosting.RemoteHost (ubuntu-latest)",
+      "id": 141093600304,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/46181885555/job/141093600304",
+      "classification": "main-repository-breakage",
+      "reason": "Deterministic ArgumentException in ChildProcess constructor for owned tree options",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    },
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Hosting.RemoteHost.Tests, Hosting.RemoteHost, Hosting.RemoteHos... / Hosting.RemoteHost (windows-latest)",
+      "id": 141093601547,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/46181885555/job/141093601547",
+      "classification": "main-repository-breakage",
+      "reason": "Deterministic ArgumentException in ChildProcess constructor for owned tree options",
+      "failed_steps": [
+        "Run tests (Windows)"
+      ]
+    },
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 141093618419,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/46181885555/job/141093618419",
+      "classification": "main-repository-breakage",
+      "reason": "Deterministic ArgumentException in ChildProcess constructor for owned tree options",
+      "failed_steps": [
+        "Run tests (Windows)"
+      ]
+    },
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (ubuntu-latest)",
+      "id": 141093618787,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/46181885555/job/141093618787",
+      "classification": "main-repository-breakage",
+      "reason": "Deterministic ArgumentException in ChildProcess constructor for owned tree options",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    },
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (macos-latest)",
+      "id": 141093619055,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/46181885555/job/141093619055",
+      "classification": "main-repository-breakage",
+      "reason": "Deterministic ArgumentException in ChildProcess constructor for owned tree options",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Shared.Tests.ChildProcessTests.OwnedTree_DisposalRacingRootExitObserverPreservesCommandStatus",
+      "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (macos-latest)",
+      "error": "System.ArgumentException : An owned tree requires either CompletionPath or TemporaryStorage. (Parameter 'options')",
+      "stack_trace": "   at Aspire.Shared.ChildProcess..ctor(ProcessStartInfo startInfo, ILogger logger, ChildProcessOptions options, Boolean isWindows) in /_/src/Shared/ChildProcess.cs:line 64\n   at Aspire.Shared.Tests.ProcessTestFixture.CreateProcess(ProcessStartInfo startInfo, ILogger logger, ChildProcessOptions options) in /Users/runner/work/aspire/aspire/tests/Shared/Processes/ProcessTestFixture.cs:line 135\n   at Aspire.Shared.Tests.ProcessTestFixture.CreateProcess(ProcessStartInfo startInfo, ChildProcessOptions options) in /Users/runner/work/aspire/aspire/tests/Shared/Processes/ProcessTestFixture.cs:line 132\n   at Aspire.Shared.Tests.ChildProcessTests.<OwnedTree_DisposalRacingRootExitObserverPreservesCommandStatus>b__8_0(Int32 _) in /Users/runner/work/aspire/aspire/tests/Shared/Processes/ChildProcessTests.cs:line 158\n   at Aspire.Shared.Tests.ChildProcessTests.OwnedTree_DisposalRacingRootExitObserverPreservesCommandStatus() in /Users/runner/work/aspire/aspire/tests/Shared/Processes/ChildProcessTests.cs:line 154\n--- End of stack trace from previous location ---",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "code-issue",
+      "reason": "Deterministic failure on all platforms, not intermittent",
+      "job_id": 141093619055,
+      "execution_id": "763d81bf-0867-4712-a1c8-2df83d8151da",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    },
+    {
+      "name": "Aspire.Shared.Tests.ChildProcessTests.OwnedTree_DisposalRacingRootExitObserverPreservesCommandStatus",
+      "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (ubuntu-latest)",
+      "error": "System.ArgumentException : An owned tree requires either CompletionPath or TemporaryStorage. (Parameter 'options')",
+      "stack_trace": "   at Aspire.Shared.ChildProcess..ctor(ProcessStartInfo startInfo, ILogger logger, ChildProcessOptions options, Boolean isWindows) in /_/src/Shared/ChildProcess.cs:line 64\n   at Aspire.Shared.Tests.ProcessTestFixture.CreateProcess(ProcessStartInfo startInfo, ILogger logger, ChildProcessOptions options) in /home/runner/work/aspire/aspire/tests/Shared/Processes/ProcessTestFixture.cs:line 135\n   at Aspire.Shared.Tests.ProcessTestFixture.CreateProcess(ProcessStartInfo startInfo, ChildProcessOptions options) in /home/runner/work/aspire/aspire/tests/Shared/Processes/ProcessTestFixture.cs:line 132\n   at Aspire.Shared.Tests.ChildProcessTests.<OwnedTree_DisposalRacingRootExitObserverPreservesCommandStatus>b__8_0(Int32 _) in /home/runner/work/aspire/aspire/tests/Shared/Processes/ChildProcessTests.cs:line 158\n   at Aspire.Shared.Tests.ChildProcessTests.OwnedTree_DisposalRacingRootExitObserverPreservesCommandStatus() in /home/runner/work/aspire/aspire/tests/Shared/Processes/ChildProcessTests.cs:line 154\n--- End of stack trace from previous location ---",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "code-issue",
+      "reason": "Deterministic failure on all platforms, not intermittent",
+      "job_id": 141093618787,
+      "execution_id": "c6cd654d-e9dc-4a99-bebe-188eb99bc918",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    },
+    {
+      "name": "Aspire.Shared.Tests.ChildProcessTests.OwnedTree_DisposalRacingRootExitObserverPreservesCommandStatus",
+      "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "error": "System.ArgumentException : An owned tree requires either CompletionPath or TemporaryStorage. (Parameter 'options')",
+      "stack_trace": "   at Aspire.Shared.ChildProcess..ctor(ProcessStartInfo startInfo, ILogger logger, ChildProcessOptions options, Boolean isWindows) in /_/src/Shared/ChildProcess.cs:line 64\n   at Aspire.Shared.Tests.ProcessTestFixture.CreateProcess(ProcessStartInfo startInfo, ILogger logger, ChildProcessOptions options) in D:\\a\\aspire\\aspire\\tests\\Shared\\Processes\\ProcessTestFixture.cs:line 135\n   at Aspire.Shared.Tests.ProcessTestFixture.CreateProcess(ProcessStartInfo startInfo, ChildProcessOptions options) in D:\\a\\aspire\\aspire\\tests\\Shared\\Processes\\ProcessTestFixture.cs:line 132\n   at Aspire.Shared.Tests.ChildProcessTests.<OwnedTree_DisposalRacingRootExitObserverPreservesCommandStatus>b__8_0(Int32 _) in D:\\a\\aspire\\aspire\\tests\\Shared\\Processes\\ChildProcessTests.cs:line 158\n   at Aspire.Shared.Tests.ChildProcessTests.OwnedTree_DisposalRacingRootExitObserverPreservesCommandStatus() in D:\\a\\aspire\\aspire\\tests\\Shared\\Processes\\ChildProcessTests.cs:line 154\n--- End of stack trace from previous location ---",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "code-issue",
+      "reason": "Deterministic failure on all platforms, not intermittent",
+      "job_id": 141093618419,
+      "execution_id": "757e658d-686b-4311-901a-1befe463fcbe",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    },
+    {
+      "name": "Aspire.Shared.Tests.ChildProcessTests.OwnedTree_DisposalRacingRootExitObserverPreservesCommandStatus",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.RemoteHost.Tests, Hosting.RemoteHost, Hosting.RemoteHos... / Hosting.RemoteHost (ubuntu-latest)",
+      "error": "System.ArgumentException : An owned tree requires either CompletionPath or TemporaryStorage. (Parameter 'options')",
+      "stack_trace": "   at Aspire.Shared.ChildProcess..ctor(ProcessStartInfo startInfo, ILogger logger, ChildProcessOptions options, Boolean isWindows) in /_/src/Shared/ChildProcess.cs:line 64\n   at Aspire.Shared.Tests.ProcessTestFixture.CreateProcess(ProcessStartInfo startInfo, ILogger logger, ChildProcessOptions options) in /home/runner/work/aspire/aspire/tests/Shared/Processes/ProcessTestFixture.cs:line 135\n   at Aspire.Shared.Tests.ProcessTestFixture.CreateProcess(ProcessStartInfo startInfo, ChildProcessOptions options) in /home/runner/work/aspire/aspire/tests/Shared/Processes/ProcessTestFixture.cs:line 132\n   at Aspire.Shared.Tests.ChildProcessTests.<OwnedTree_DisposalRacingRootExitObserverPreservesCommandStatus>b__8_0(Int32 _) in /home/runner/work/aspire/aspire/tests/Shared/Processes/ChildProcessTests.cs:line 158\n   at Aspire.Shared.Tests.ChildProcessTests.OwnedTree_DisposalRacingRootExitObserverPreservesCommandStatus() in /home/runner/work/aspire/aspire/tests/Shared/Processes/ChildProcessTests.cs:line 154\n--- End of stack trace from previous location ---",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "code-issue",
+      "reason": "Deterministic failure on all platforms, not intermittent",
+      "job_id": 141093600304,
+      "execution_id": "453768d9-e566-4d51-b00d-aeedaac9d949",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    },
+    {
+      "name": "Aspire.Shared.Tests.ChildProcessTests.OwnedTree_DisposalRacingRootExitObserverPreservesCommandStatus",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.RemoteHost.Tests, Hosting.RemoteHost, Hosting.RemoteHos... / Hosting.RemoteHost (windows-latest)",
+      "error": "System.ArgumentException : An owned tree requires either CompletionPath or TemporaryStorage. (Parameter 'options')",
+      "stack_trace": "   at Aspire.Shared.ChildProcess..ctor(ProcessStartInfo startInfo, ILogger logger, ChildProcessOptions options, Boolean isWindows) in /_/src/Shared/ChildProcess.cs:line 64\n   at Aspire.Shared.Tests.ProcessTestFixture.CreateProcess(ProcessStartInfo startInfo, ILogger logger, ChildProcessOptions options) in D:\\a\\aspire\\aspire\\tests\\Shared\\Processes\\ProcessTestFixture.cs:line 135\n   at Aspire.Shared.Tests.ProcessTestFixture.CreateProcess(ProcessStartInfo startInfo, ChildProcessOptions options) in D:\\a\\aspire\\aspire\\tests\\Shared\\Processes\\ProcessTestFixture.cs:line 132\n   at Aspire.Shared.Tests.ChildProcessTests.<OwnedTree_DisposalRacingRootExitObserverPreservesCommandStatus>b__8_0(Int32 _) in D:\\a\\aspire\\aspire\\tests\\Shared\\Processes\\ChildProcessTests.cs:line 158\n   at Aspire.Shared.Tests.ChildProcessTests.OwnedTree_DisposalRacingRootExitObserverPreservesCommandStatus() in D:\\a\\aspire\\aspire\\tests\\Shared\\Processes\\ChildProcessTests.cs:line 154\n--- End of stack trace from previous location ---",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "code-issue",
+      "reason": "Deterministic failure on all platforms, not intermittent",
+      "job_id": 141093601547,
+      "execution_id": "03b4d0f7-b68d-4474-b66b-eea36a87f17f",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "childprocess-ownedtree-requires-completionpath"
+  ]
+}
