@@ -135,7 +135,7 @@ public static class AzureKustoBuilderExtensions
         resourceBuilder.ApplicationBuilder
             .Services
             .AddHealthChecks()
-            .AddAzureKustoHealthCheck(healthCheckKey, isCluster: false, _ => kcsb!);
+            .AddAzureKustoHealthCheck(healthCheckKey, _ => new AzureKustoHealthCheck(kcsb!, checkCluster: false));
 
         resourceBuilder
             .WithHealthCheck(healthCheckKey);
@@ -147,6 +147,7 @@ public static class AzureKustoBuilderExtensions
     /// Configures the Kusto resource to run as an emulator using the Kustainer container.
     /// </summary>
     /// <remarks>
+    /// The emulator is considered healthy once it can answer queries against its default database.
     /// This version of the package defaults to the <inheritdoc cref="AzureKustoEmulatorContainerImageTags.Tag"/> tag of the <inheritdoc cref="AzureKustoEmulatorContainerImageTags.Registry"/>/<inheritdoc cref="AzureKustoEmulatorContainerImageTags.Image"/> container image.
     /// </remarks>
     /// <param name="builder">The resource builder to configure.</param>
@@ -247,10 +248,11 @@ public static class AzureKustoBuilderExtensions
         });
 
         var healthCheckKey = $"{resource.Name}_check";
+        // The emulator can respond to cluster commands before its default database can answer queries.
         resourceBuilder.ApplicationBuilder
             .Services
             .AddHealthChecks()
-            .AddAzureKustoHealthCheck(healthCheckKey, isCluster: true, _ => kcsb!);
+            .AddAzureKustoHealthCheck(healthCheckKey, _ => new AzureKustoHealthCheck(kcsb!, checkCluster: !resource.IsEmulator));
 
         // Execute any setup now that Kusto is ready
         resourceBuilder.OnResourceReady(async (server, evt, ct) =>
