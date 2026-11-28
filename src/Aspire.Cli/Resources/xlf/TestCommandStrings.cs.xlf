@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="AppHost">
         <source>AppHost</source>
-        <target state="new">AppHost</target>
+        <target state="translated">AppHost</target>
         <note />
       </trans-unit>
       <trans-unit id="AppHostExitedEarly">
@@ -14,7 +14,7 @@
       </trans-unit>
       <trans-unit id="AppHostExitedWithCode">
         <source>AppHost process exited with code {0}.</source>
-        <target state="new">AppHost process exited with code {0}.</target>
+        <target state="translated">Proces AppHost byl ukončen s kódem {0}.</target>
         <note />
       </trans-unit>
       <trans-unit id="AppHostIncompatible">
@@ -39,17 +39,17 @@
       </trans-unit>
       <trans-unit id="ConnectingToAppHost">
         <source>Connecting to AppHost...</source>
-        <target state="new">Connecting to AppHost...</target>
+        <target state="translated">Připojuje se k AppHostu...</target>
         <note />
       </trans-unit>
       <trans-unit id="Dashboard">
         <source>Dashboard</source>
-        <target state="new">Dashboard</target>
+        <target state="translated">Řídicí panel</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardFailedToStart">
         <source>Aspire Dashboard failed to start or is disabled.</source>
-        <target state="new">Aspire Dashboard failed to start or is disabled.</target>
+        <target state="translated">Řídicí panel Aspire se nepovedlo spustit nebo je zakázaný.</target>
         <note />
       </trans-unit>
       <trans-unit id="Description">
@@ -59,17 +59,17 @@
       </trans-unit>
       <trans-unit id="Error">
         <source>error</source>
-        <target state="new">error</target>
+        <target state="translated">Chyba</target>
         <note />
       </trans-unit>
       <trans-unit id="ExitCode">
         <source>Exit code</source>
-        <target state="new">Exit code</target>
+        <target state="translated">Ukončovací kód</target>
         <note />
       </trans-unit>
       <trans-unit id="Failed">
         <source>failed</source>
-        <target state="new">failed</target>
+        <target state="translated">neúspěšné</target>
         <note />
       </trans-unit>
       <trans-unit id="FormatDescription">
@@ -99,12 +99,12 @@
       </trans-unit>
       <trans-unit id="InvalidTimeoutSeconds">
         <source>--timeout-seconds must be an integer between 1 and {0}.</source>
-        <target state="new">--timeout-seconds must be an integer between 1 and {0}.</target>
+        <target state="translated">--timeout-seconds musí být celé číslo mezi 1 a {0}.</target>
         <note>Do not localize --timeout-seconds. It is a command-line option.</note>
       </trans-unit>
       <trans-unit id="IsolatedModeRunningInstanceWarning">
         <source>A running instance of this AppHost was found and will be stopped. To run multiple isolated instances simultaneously, run from different directories such as git worktree directories.</source>
-        <target state="new">A running instance of this AppHost was found and will be stopped. To run multiple isolated instances simultaneously, run from different directories such as git worktree directories.</target>
+        <target state="translated">Byla nalezena spuštěná instance tohoto hostitele aplikací a bude zastavena. Pokud chcete spustit více izolovaných instancí současně, spusťte je z různých adresářů, jako jsou adresáře pracovního stromu Gitu.</target>
         <note />
       </trans-unit>
       <trans-unit id="KeepAliveDescription">
@@ -129,7 +129,7 @@
       </trans-unit>
       <trans-unit id="Logs">
         <source>Logs</source>
-        <target state="new">Logs</target>
+        <target state="translated">Protokoly</target>
         <note />
       </trans-unit>
       <trans-unit id="NoBuildArgumentDescription">
@@ -149,7 +149,7 @@
       </trans-unit>
       <trans-unit id="PartialResourceResults">
         <source>Resource {0}: {1}; published so far: {2} passed, {3} failed, {4} other</source>
-        <target state="new">Resource {0}: {1}; published so far: {2} passed, {3} failed, {4} other</target>
+        <target state="translated">{0} prostředků: {1}; Dosud publikováno: {2} úspěšné, {3} neúspěšné, {4} další</target>
         <note>Other counts published skipped test results. Partial counts do not imply collector completion.</note>
       </trans-unit>
       <trans-unit id="Passed">
@@ -159,7 +159,7 @@
       </trans-unit>
       <trans-unit id="Pending">
         <source>pending</source>
-        <target state="new">pending</target>
+        <target state="translated">čeká</target>
         <note />
       </trans-unit>
       <trans-unit id="PublishedResult">
@@ -174,17 +174,17 @@
       </trans-unit>
       <trans-unit id="RecentAppHostStartupOutput">
         <source>Recent AppHost startup output</source>
-        <target state="new">Recent AppHost startup output</target>
+        <target state="translated">Poslední výstup ze spouštění AppHostu</target>
         <note />
       </trans-unit>
       <trans-unit id="Resource">
         <source>Resource</source>
-        <target state="new">Resource</target>
+        <target state="translated">Prostředek</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceResults">
         <source>Resource {0}: {1}; {2} passed, {3} failed, {4} other</source>
-        <target state="new">Resource {0}: {1}; {2} passed, {3} failed, {4} other</target>
+        <target state="translated">{0} prostředků: {1}; {2} prošlo, {3} selhalo {4} další</target>
         <note>Other counts published skipped test results. Counts are final after resources and collectors complete.</note>
       </trans-unit>
       <trans-unit id="ResourceStatus">
@@ -204,17 +204,17 @@
       </trans-unit>
       <trans-unit id="Skipped">
         <source>skipped</source>
-        <target state="new">skipped</target>
+        <target state="translated">vynecháno</target>
         <note />
       </trans-unit>
       <trans-unit id="StartingDashboard">
         <source>Starting dashboard...</source>
-        <target state="new">Starting dashboard...</target>
+        <target state="translated">Spouští se řídicí panel...</target>
         <note />
       </trans-unit>
       <trans-unit id="State">
         <source>State</source>
-        <target state="new">State</target>
+        <target state="translated">Stav</target>
         <note />
       </trans-unit>
       <trans-unit id="SummaryFile">
@@ -244,7 +244,7 @@
       </trans-unit>
       <trans-unit id="TimeoutWaitingForAppHost">
         <source>Timed out waiting {0}s for AppHost to start. If the AppHost is still building or starting, set {1} to a higher value and try again.</source>
-        <target state="new">Timed out waiting {0}s for AppHost to start. If the AppHost is still building or starting, set {1} to a higher value and try again.</target>
+        <target state="translated">Vypršel časový limit {0} s pro čekání na spuštění AppHostu. Pokud sestavování nebo spouštění AppHostu stále probíhá, nastavte proměnnou {1} na vyšší hodnotu a zkuste to znovu.</target>
         <note>Do not localize the {1} placeholder. It is an environment variable name.</note>
       </trans-unit>
       <trans-unit id="UnknownExitCode">
