@@ -1,0 +1,15 @@
+{
+  "id": "polyglot-go-validation-image-apt-network-failure",
+  "type": "infra-failure",
+  "title": "Polyglot Go SDK Validation image build fails: apt-get cannot reach archive.ubuntu.com",
+  "error_pattern": "Err:2 http://archive.ubuntu.com/ubuntu noble InRelease Connection failed\nERROR: failed to build: failed to solve: process \"/bin/sh -c apt-get update && apt-get install -y ca-certificates ...\" did not complete successfully: exit code: 100",
+  "occurrences": [
+    {
+      "run_id": 46239976322,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/46239976322",
+      "job": "Tests / Polyglot SDK Validation / Go SDK Validation, Tests / Polyglot SDK Validation / Polyglot Validation Results",
+      "observed_at": "2026-11-29T08:35:30Z",
+      "pr_number": 0
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "cli-dcpconnectionlifetime-testconnection-probe-timeout-macos",
+  "type": "flaky-test",
+  "title": "Flaky: DcpConnectionLifetimeTests.TestConnectionAsync_WhenProbeCompletes_StopsDcpBeforeCallerExits times out after 20s on macOS",
+  "error_pattern": "Developer Control Plane (DCP) connection using an ephemeral DCP-managed certificate failed: Timed out after 20 seconds while checking Developer Control Plane (DCP) connection health.",
+  "occurrences": [
+    {
+      "run_id": 46239976322,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/46239976322",
+      "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (macos-latest)",
+      "observed_at": "2026-11-29T08:35:30Z",
+      "pr_number": 0,
+      "tests": [
+        {
+          "name": "Aspire.Cli.Tests.Utils.DcpConnectionLifetimeTests.TestConnectionAsync_WhenProbeCompletes_StopsDcpBeforeCallerExits",
+          "job_id": 141276834334,
+          "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (macos-latest)",
+          "error": "Developer Control Plane (DCP) connection using an ephemeral DCP-managed certificate failed: Timed out after 20 seconds while checking Developer Control Plane (DCP) connection health.",
+          "stack_trace": "   at Aspire.Cli.Tests.Utils.DcpConnectionLifetimeTests.TestConnectionAsync_WhenProbeCompletes_StopsDcpBeforeCallerExits() in /Users/runner/work/aspire/aspire/tests/Aspire.Cli.Tests/Utils/DcpConnectionLifetimeTests.cs:line 97\n--- End of stack trace from previous location ---",
+          "standard_output": "Temporary workspace created at: /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/Aspire.Cli.Tests/Workspace/kzj2rpoe.hph\nDisposing temporary workspace at: /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/Aspire.Cli.Tests/Workspace/kzj2rpoe.hph\n",
+          "standard_error": "",
+          "result_file": "00001.trx",
+          "result_format": "trx",
+          "execution_id": "6219a22a-7b56-43fa-a33e-610c75b3eef7"
+        }
+      ]
+    }
+  ]
+}
