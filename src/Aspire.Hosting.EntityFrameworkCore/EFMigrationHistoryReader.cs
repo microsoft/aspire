@@ -22,9 +22,9 @@ internal enum EFDatabaseProviderKind
 /// </summary>
 internal static class EFMigrationHistoryReader
 {
-    // Keep the fast-path query bounded so an unresponsive database never stalls startup longer than
-    // falling back to dotnet-ef would.
-    private const int FastPathCommandTimeoutSeconds = 5;
+    // Keep the fast-path check bounded across both connection open and query execution so an
+    // unresponsive database never stalls startup longer than falling back to dotnet-ef would.
+    internal static TimeSpan DefaultFastPathTimeout { get; } = TimeSpan.FromSeconds(5);
     private const string MigrationIdColumnName = "MigrationId";
 
     public static async ValueTask<EFDatabaseProviderKind> DetectProviderAsync(
@@ -126,6 +126,13 @@ internal static class EFMigrationHistoryReader
             return EFDatabaseProviderKind.Unknown;
         }
 
+        // Check MySql/MariaDb before SqlServer because "MySqlServerResource" contains "SqlServer".
+        if (fullTypeName.Contains("MySql", StringComparison.OrdinalIgnoreCase) ||
+            fullTypeName.Contains("MariaDb", StringComparison.OrdinalIgnoreCase))
+        {
+            return EFDatabaseProviderKind.MySql;
+        }
+
         if (fullTypeName.Contains("SqlServer", StringComparison.OrdinalIgnoreCase) ||
             fullTypeName.Contains("AzureSql", StringComparison.OrdinalIgnoreCase))
         {
@@ -136,12 +143,6 @@ internal static class EFMigrationHistoryReader
             fullTypeName.Contains("Npgsql", StringComparison.OrdinalIgnoreCase))
         {
             return EFDatabaseProviderKind.PostgreSql;
-        }
-
-        if (fullTypeName.Contains("MySql", StringComparison.OrdinalIgnoreCase) ||
-            fullTypeName.Contains("MariaDb", StringComparison.OrdinalIgnoreCase))
-        {
-            return EFDatabaseProviderKind.MySql;
         }
 
         if (fullTypeName.Contains("Sqlite", StringComparison.OrdinalIgnoreCase))
@@ -270,12 +271,115 @@ internal static class EFMigrationHistoryReader
         _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, "Unsupported database provider.")
     };
 
-    public static async Task<(bool Success, HashSet<string>? AppliedMigrationIds, string? FailureReason)> TryReadAppliedMigrationIdsAsync(
+    /// <summary>
+    /// Prepares a connection string for the read-only fast-path check:
+    /// disables ADO.NET connection pooling so the AppHost never holds an idle session or file lock
+    /// that would break dashboard Drop/Reset Database commands, and for SQLite requires an existing
+    /// rooted file path opened with <c>Mode=ReadOnly</c> so the check cannot create a stray file or
+    /// read a different relative path than <c>dotnet-ef</c>.
+    /// </summary>
+    internal static bool TryPrepareFastPathConnectionString(
+        EFDatabaseProviderKind provider,
+        string connectionString,
+        out string preparedConnectionString,
+        out string? failureReason)
+    {
+        preparedConnectionString = connectionString;
+        failureReason = null;
+
+        if (provider == EFDatabaseProviderKind.Sqlite)
+        {
+            DbConnectionStringBuilder csb;
+            try
+            {
+                csb = new DbConnectionStringBuilder { ConnectionString = connectionString };
+            }
+            catch (ArgumentException ex)
+            {
+                failureReason = $"Could not parse SQLite connection string: {ex.Message}";
+                return false;
+            }
+
+            var dataSource = csb.TryGetValue("Data Source", out var ds) ? ds?.ToString()
+                : csb.TryGetValue("Filename", out var fn) ? fn?.ToString()
+                : null;
+
+            // Relative SQLite paths resolve against the AppHost working directory here, whereas
+            // dotnet-ef runs in the startup project directory. Also never open an in-memory or
+            // missing file, because SQLite defaults to Mode=ReadWriteCreate.
+            if (string.IsNullOrWhiteSpace(dataSource) ||
+                string.Equals(dataSource, ":memory:", StringComparison.OrdinalIgnoreCase) ||
+                !Path.IsPathRooted(dataSource))
+            {
+                failureReason = "SQLite fast-path check requires a rooted file path in Data Source.";
+                return false;
+            }
+
+            if (!File.Exists(dataSource))
+            {
+                failureReason = $"SQLite database file '{dataSource}' does not exist yet.";
+                return false;
+            }
+
+            csb["Mode"] = "ReadOnly";
+            csb["Pooling"] = "False";
+            preparedConnectionString = csb.ConnectionString;
+            return true;
+        }
+
+        // Disable ADO.NET pooling so closing the fast-path connection immediately releases the
+        // physical server session (preventing DROP DATABASE failures in PostgreSQL/etc.).
+        if (Uri.TryCreate(connectionString, UriKind.Absolute, out var uri) &&
+            (uri.Scheme.Equals("postgres", StringComparison.OrdinalIgnoreCase) ||
+             uri.Scheme.Equals("postgresql", StringComparison.OrdinalIgnoreCase) ||
+             uri.Scheme.Equals("mysql", StringComparison.OrdinalIgnoreCase) ||
+             uri.Scheme.Equals("mariadb", StringComparison.OrdinalIgnoreCase)))
+        {
+            var separator = connectionString.Contains('?', StringComparison.Ordinal) ? "&" : "?";
+            preparedConnectionString = connectionString.Contains("pooling=", StringComparison.OrdinalIgnoreCase)
+                ? connectionString
+                : $"{connectionString}{separator}pooling=false";
+            return true;
+        }
+
+        try
+        {
+            var csb = new DbConnectionStringBuilder { ConnectionString = connectionString };
+            csb["Pooling"] = "False";
+            preparedConnectionString = csb.ConnectionString;
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            // Keep the original connection string if the provider uses non-standard syntax.
+            preparedConnectionString = connectionString;
+            return true;
+        }
+    }
+
+    public static Task<(bool Success, HashSet<string>? AppliedMigrationIds, string? FailureReason)> TryReadAppliedMigrationIdsAsync(
         EFDatabaseProviderKind provider,
         string connectionString,
         string tableName,
         string? schemaName,
         Func<EFDatabaseProviderKind, string, DbConnection?>? connectionFactory,
+        CancellationToken cancellationToken) =>
+        TryReadAppliedMigrationIdsAsync(
+            provider,
+            connectionString,
+            tableName,
+            schemaName,
+            connectionFactory,
+            DefaultFastPathTimeout,
+            cancellationToken);
+
+    internal static async Task<(bool Success, HashSet<string>? AppliedMigrationIds, string? FailureReason)> TryReadAppliedMigrationIdsAsync(
+        EFDatabaseProviderKind provider,
+        string connectionString,
+        string tableName,
+        string? schemaName,
+        Func<EFDatabaseProviderKind, string, DbConnection?>? connectionFactory,
+        TimeSpan timeout,
         CancellationToken cancellationToken)
     {
         if (provider == EFDatabaseProviderKind.Unknown)
@@ -283,12 +387,17 @@ internal static class EFMigrationHistoryReader
             return (false, null, "Could not determine the database provider.");
         }
 
+        if (!TryPrepareFastPathConnectionString(provider, connectionString, out var preparedConnectionString, out var prepareFailureReason))
+        {
+            return (false, null, prepareFailureReason);
+        }
+
         DbConnection? connection;
         try
         {
             connection = connectionFactory is not null
-                ? connectionFactory(provider, connectionString)
-                : TryCreateConnection(provider, connectionString);
+                ? connectionFactory(provider, preparedConnectionString)
+                : TryCreateConnection(provider, preparedConnectionString);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -300,23 +409,29 @@ internal static class EFMigrationHistoryReader
             return (false, null, $"No ADO.NET driver for provider '{provider}' is available in the AppHost.");
         }
 
+        // Bound both OpenAsync and query execution with a linked timeout token so slow network/auth
+        // handshakes fall back cleanly instead of stalling startup for the driver's default connect timeout.
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(timeout);
+        var effectiveToken = timeoutCts.Token;
+
         try
         {
             await using (connection.ConfigureAwait(false))
             {
-                await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                await connection.OpenAsync(effectiveToken).ConfigureAwait(false);
 
                 var command = connection.CreateCommand();
                 await using (command.ConfigureAwait(false))
                 {
                     command.CommandText = BuildSelectMigrationIdsQuery(provider, tableName, schemaName);
-                    command.CommandTimeout = FastPathCommandTimeoutSeconds;
+                    command.CommandTimeout = Math.Max(1, (int)Math.Ceiling(timeout.TotalSeconds));
 
                     var applied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                    var reader = await command.ExecuteReaderAsync(effectiveToken).ConfigureAwait(false);
                     await using (reader.ConfigureAwait(false))
                     {
-                        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                        while (await reader.ReadAsync(effectiveToken).ConfigureAwait(false))
                         {
                             if (!reader.IsDBNull(0))
                             {
@@ -336,6 +451,10 @@ internal static class EFMigrationHistoryReader
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (OperationCanceledException)
+        {
+            return (false, null, $"Timed out after {timeout.TotalSeconds:0.#}s while querying migrations history table '{tableName}'.");
         }
         catch (Exception ex)
         {

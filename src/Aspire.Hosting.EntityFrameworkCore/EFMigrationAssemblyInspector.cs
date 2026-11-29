@@ -39,7 +39,9 @@ internal static class EFMigrationAssemblyInspector
             return null;
         }
 
-        // Prefer the exact TargetPath reported by the coordinated build when available.
+        // Use TargetPath when already populated (e.g., after a resource launch or in custom metadata);
+        // when the startup project waits on migrations, BuildTarget is not populated yet and we probe
+        // the project's standard bin/ and artifacts output layouts below.
         var targetMetadata = GetTargetProjectMetadata(migrationResource);
         if (targetMetadata?.BuildTarget?.TargetPath is { Length: > 0 } exactTargetPath && File.Exists(exactTargetPath))
         {
@@ -99,8 +101,8 @@ internal static class EFMigrationAssemblyInspector
             }
         }
 
-        // Handle .NET 8+ UseArtifactsOutput layouts (e.g., <repo>/artifacts/bin/<ProjectName>/<Config>/<TFM>/).
-        if (TryFindInArtifactsBin(targetProjectPath, config, framework, dllFileName) is { } artifactsMatch)
+        // Handle .NET 8+ UseArtifactsOutput and Arcade artifacts/bin layouts.
+        if (TryFindInArtifactsBin(targetProjectPath, config, framework, dllFileName, Assembly.GetEntryAssembly()?.Location) is { } artifactsMatch)
         {
             return artifactsMatch;
         }
@@ -291,15 +293,22 @@ internal static class EFMigrationAssemblyInspector
         return singleMatch;
     }
 
-    private static string? TryFindInArtifactsBin(string targetProjectPath, string configuration, string? framework, string dllFileName)
+    internal static string? TryFindInArtifactsBin(
+        string targetProjectPath,
+        string configuration,
+        string? framework,
+        string dllFileName,
+        string? entryLocation)
     {
-        var entryLocation = Assembly.GetEntryAssembly()?.Location;
         if (string.IsNullOrEmpty(entryLocation))
         {
             return null;
         }
 
-        // Detect artifacts layout: <root>/artifacts/bin/<AppHostProject>/<Config>/<TFM>/<AppHost>.dll
+        // Detect artifacts/bin root from the AppHost assembly location. Supports both:
+        // - .NET 8+ SDK UseArtifactsOutput: <root>/artifacts/bin/<Project>/<pivot>/<Assembly>.dll
+        //   where <pivot> is lowercase: debug, debug_net10.0, debug_net10.0_win-x64, etc.
+        // - Arcade layout: <root>/artifacts/bin/<Project>/<Config>/<TFM>/<Assembly>.dll
         var normalizedEntry = entryLocation.Replace('/', Path.DirectorySeparatorChar);
         var artifactsBinToken = $"{Path.DirectorySeparatorChar}artifacts{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}";
         var tokenIndex = normalizedEntry.LastIndexOf(artifactsBinToken, StringComparison.OrdinalIgnoreCase);
@@ -316,15 +325,68 @@ internal static class EFMigrationAssemblyInspector
             return null;
         }
 
-        var projectArtifactsDir = Path.Combine(artifactsBinDir, projectName, configuration);
-        if (!Directory.Exists(projectArtifactsDir))
+        var projectRoot = Path.Combine(artifactsBinDir, projectName);
+        if (!Directory.Exists(projectRoot))
+        {
+            return null;
+        }
+
+        // 1. .NET 8+ SDK UseArtifactsOutput pivot directories (e.g., "debug", "debug_net10.0").
+        var pivotLower = configuration.ToLowerInvariant();
+        if (!string.IsNullOrEmpty(framework))
+        {
+            var pivotWithFramework = $"{pivotLower}_{framework.ToLowerInvariant()}";
+            if (FindInMatchingChildDirectory(projectRoot, pivotWithFramework, dllFileName) is { } pivotFrameworkMatch)
+            {
+                return pivotFrameworkMatch;
+            }
+        }
+
+        if (FindInMatchingChildDirectory(projectRoot, pivotLower, dllFileName) is { } pivotOnlyMatch)
+        {
+            return pivotOnlyMatch;
+        }
+
+        // Single unambiguous "<config>_net*" pivot directory (when AppHost TFM differs from target TFM).
+        var pivotPrefix = pivotLower + "_net";
+        string? singlePivotMatch = null;
+        foreach (var childDir in Directory.EnumerateDirectories(projectRoot))
+        {
+            var dirName = Path.GetFileName(childDir);
+            if (!dirName.StartsWith(pivotPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var candidate = Path.Combine(childDir, dllFileName);
+            if (File.Exists(candidate))
+            {
+                if (singlePivotMatch is not null)
+                {
+                    singlePivotMatch = null;
+                    break;
+                }
+
+                singlePivotMatch = candidate;
+            }
+        }
+
+        if (singlePivotMatch is not null)
+        {
+            return singlePivotMatch;
+        }
+
+        // 2. Arcade layout: <projectRoot>/<Config>/<TFM>/<Assembly>.dll (match config case-insensitively on Linux).
+        var configDir = Directory.EnumerateDirectories(projectRoot)
+            .FirstOrDefault(d => string.Equals(Path.GetFileName(d), configuration, StringComparison.OrdinalIgnoreCase));
+        if (configDir is null)
         {
             return null;
         }
 
         if (!string.IsNullOrEmpty(framework))
         {
-            var directCandidate = Path.Combine(projectArtifactsDir, framework, dllFileName);
+            var directCandidate = Path.Combine(configDir, framework, dllFileName);
             if (File.Exists(directCandidate))
             {
                 return directCandidate;
@@ -332,7 +394,7 @@ internal static class EFMigrationAssemblyInspector
         }
 
         string? singleMatch = null;
-        foreach (var tfmDir in Directory.EnumerateDirectories(projectArtifactsDir, "net*"))
+        foreach (var tfmDir in Directory.EnumerateDirectories(configDir, "net*"))
         {
             var candidate = Path.Combine(tfmDir, dllFileName);
             if (File.Exists(candidate))
@@ -347,6 +409,23 @@ internal static class EFMigrationAssemblyInspector
         }
 
         return singleMatch;
+    }
+
+    private static string? FindInMatchingChildDirectory(string parentDir, string expectedChildName, string dllFileName)
+    {
+        foreach (var childDir in Directory.EnumerateDirectories(parentDir))
+        {
+            if (string.Equals(Path.GetFileName(childDir), expectedChildName, StringComparison.OrdinalIgnoreCase))
+            {
+                var candidate = Path.Combine(childDir, dllFileName);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        return null;
     }
 
     private static string? TryReadLiteralAssemblyName(string projectPath)

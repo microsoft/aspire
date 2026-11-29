@@ -19,6 +19,7 @@ internal sealed class FakeDbConnection : DbConnection
     public IReadOnlyList<string> AppliedMigrationIds { get; init; } = [];
     public Exception? ExceptionOnOpen { get; init; }
     public Exception? ExceptionOnExecute { get; init; }
+    public TimeSpan? OpenDelay { get; init; }
     public List<string> ExecutedCommands { get; } = [];
     public int? LastCommandTimeout { get; private set; }
 
@@ -44,11 +45,15 @@ internal sealed class FakeDbConnection : DbConnection
         _state = ConnectionState.Open;
     }
 
-    public override Task OpenAsync(CancellationToken cancellationToken)
+    public override async Task OpenAsync(CancellationToken cancellationToken)
     {
+        if (OpenDelay is { } delay)
+        {
+            await Task.Delay(delay, cancellationToken);
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         Open();
-        return Task.CompletedTask;
     }
 
     public override void Close() => _state = ConnectionState.Closed;

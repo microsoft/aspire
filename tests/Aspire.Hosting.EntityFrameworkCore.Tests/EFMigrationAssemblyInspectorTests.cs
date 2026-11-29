@@ -302,6 +302,67 @@ public class EFMigrationAssemblyInspectorTests
         }
     }
 
+    [Theory]
+    [InlineData("debug", "net10.0")]
+    [InlineData("debug_net10.0", "net10.0")]
+    [InlineData("debug_net9.0", "net10.0")]
+    public void TryFindInArtifactsBin_FindsSdkUseArtifactsOutputPivotLayouts(string pivotFolder, string appHostFramework)
+    {
+        var tempDir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var entryLocation = Path.Combine(tempDir.FullName, "artifacts", "bin", "MyAppHost", "debug", "MyAppHost.dll");
+            var projectPath = Path.Combine(tempDir.FullName, "src", "MyService", "MyService.csproj");
+            var expectedDll = Path.Combine(tempDir.FullName, "artifacts", "bin", "MyService", pivotFolder, "MyService.dll");
+            TestMigrationAssemblyBuilder.CreateAssembly(
+                expectedDll,
+                "MyService",
+                new MigrationSpec("M1", "20250101_M1", "MyApp.AppDbContext"));
+
+            var resolved = EFMigrationAssemblyInspector.TryFindInArtifactsBin(
+                projectPath,
+                "Debug",
+                appHostFramework,
+                "MyService.dll",
+                entryLocation);
+
+            Assert.Equal(expectedDll, resolved);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TryFindInArtifactsBin_FindsArcadeArtifactsLayout()
+    {
+        var tempDir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var entryLocation = Path.Combine(tempDir.FullName, "artifacts", "bin", "MyAppHost", "Debug", "net10.0", "MyAppHost.dll");
+            var projectPath = Path.Combine(tempDir.FullName, "src", "MyService", "MyService.csproj");
+            var expectedDll = Path.Combine(tempDir.FullName, "artifacts", "bin", "MyService", "Debug", "net10.0", "MyService.dll");
+            TestMigrationAssemblyBuilder.CreateAssembly(
+                expectedDll,
+                "MyService",
+                new MigrationSpec("M1", "20250101_M1", "MyApp.AppDbContext"));
+
+            var resolved = EFMigrationAssemblyInspector.TryFindInArtifactsBin(
+                projectPath,
+                "Debug",
+                "net10.0",
+                "MyService.dll",
+                entryLocation);
+
+            Assert.Equal(expectedDll, resolved);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
     private sealed class BuildTargetProjectMetadata(string projectPath, string? targetPath) : IProjectMetadata
     {
         public string ProjectPath => projectPath;

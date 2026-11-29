@@ -1013,7 +1013,7 @@ public static class EFResourceBuilderExtensions
                             break;
 
                         case EFMigrationPendingStatus.Inconclusive:
-                            logger.LogDebug(
+                            logger.LogInformation(
                                 "Could not verify pending EF Core migrations for resource '{ResourceName}' ({Reason}). Falling back to dotnet-ef database update.",
                                 migrationResource.Name,
                                 checkResult.Reason);
