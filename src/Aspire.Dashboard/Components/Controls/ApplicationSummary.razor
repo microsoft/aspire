@@ -323,13 +323,21 @@
                                 var traceHint = Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketTraceHint)];
                                 var traceCaveat = Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketTraceCaveat)];
                                 var tooltip = $"{bucketSummary}\n\n{traceHint}\n{traceCaveat}";
-                                <a class="home-chart-bar @(i == ActivityBucketCount - 1 ? "current" : null)" href="@GetActivityBucketTracesUrl(bucketStart)" aria-label="@tooltip" data-tooltip="@tooltip">
+                                var currentClass = i == ActivityBucketCount - 1 ? "current" : null;
+                                @* The bar and its error segment are sibling links because links can't nest. When every request in
+                                   the interval failed, the bar has no visible area, but its traces link is still reachable by keyboard. *@
+                                <a class="home-chart-bar @currentClass" href="@GetActivityBucketTracesUrl(bucketStart)" aria-label="@tooltip" data-tooltip="@tooltip">
                                     <rect class="ok" x="@Svg(x)" y="@Svg(ChartHeight - okHeight)" width="@Svg(barWidth)" height="@Svg(okHeight)" />
-                                    @if (errors > 0)
-                                    {
-                                        <rect class="error" x="@Svg(x)" y="@Svg(ChartHeight - okHeight - errorHeight)" width="@Svg(barWidth)" height="@Svg(errorHeight)" />
-                                    }
                                 </a>
+                                @if (errors > 0)
+                                {
+                                    var errorLogsHint = Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketErrorLogsHint)];
+                                    var errorLogsCaveat = Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketErrorLogsCaveat)];
+                                    var errorTooltip = $"{bucketSummary}\n\n{errorLogsHint}\n{errorLogsCaveat}";
+                                    <a class="home-chart-bar-errors @currentClass" href="@GetActivityBucketErrorLogsUrl(bucketStart)" aria-label="@errorTooltip" data-tooltip="@errorTooltip">
+                                        <rect class="error" x="@Svg(x)" y="@Svg(ChartHeight - okHeight - errorHeight)" width="@Svg(barWidth)" height="@Svg(errorHeight)" />
+                                    </a>
+                                }
                             }
                         }
                     </svg>

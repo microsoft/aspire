@@ -162,18 +162,28 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
 
     private bool ShowsMovingActivityWindow => ViewPreferences.GroupOverview == GroupOverview.Summary && !TelemetryRepository.IsReadOnly;
 
-    private string GetActivityBucketTracesUrl(DateTime bucketStart)
+    private string GetActivityBucketTracesUrl(DateTime bucketStart) =>
+        DashboardUrls.AddResourceSelection(
+            DashboardUrls.TracesUrl(filters: GetActivityBucketFilters(KnownTraceFields.TimestampField, bucketStart)),
+            _scopedResourceNames ?? []);
+
+    // The error segment counts failed spans, not logs, but the logs written in the same interval are usually the
+    // quickest way to see why those requests failed. "error" is a minimum level, so critical logs are included too.
+    private string GetActivityBucketErrorLogsUrl(DateTime bucketStart) =>
+        DashboardUrls.AddResourceSelection(
+            DashboardUrls.StructuredLogsUrl(logLevel: "error", filters: GetActivityBucketFilters(KnownStructuredLogFields.TimestampField, bucketStart)),
+            _scopedResourceNames ?? []);
+
+    private static string GetActivityBucketFilters(string timestampField, DateTime bucketStart)
     {
         const string timestampFormat = "yyyy-MM-dd'T'HH:mm:ssK";
         List<FieldTelemetryFilter> filters =
         [
-            new() { Field = KnownTraceFields.TimestampField, Condition = FilterCondition.GreaterThanOrEqual, Value = bucketStart.ToString(timestampFormat, CultureInfo.InvariantCulture) },
-            new() { Field = KnownTraceFields.TimestampField, Condition = FilterCondition.LessThan, Value = (bucketStart + s_activityBucketSize).ToString(timestampFormat, CultureInfo.InvariantCulture) }
+            new() { Field = timestampField, Condition = FilterCondition.GreaterThanOrEqual, Value = bucketStart.ToString(timestampFormat, CultureInfo.InvariantCulture) },
+            new() { Field = timestampField, Condition = FilterCondition.LessThan, Value = (bucketStart + s_activityBucketSize).ToString(timestampFormat, CultureInfo.InvariantCulture) }
         ];
 
-        return DashboardUrls.AddResourceSelection(
-            DashboardUrls.TracesUrl(filters: TelemetryFilterFormatter.SerializeFiltersToString(filters)),
-            _scopedResourceNames ?? []);
+        return TelemetryFilterFormatter.SerializeFiltersToString(filters);
     }
 
     protected override async Task OnInitializedAsync()

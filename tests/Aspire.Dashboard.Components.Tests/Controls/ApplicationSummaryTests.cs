@@ -296,6 +296,102 @@ public class ApplicationSummaryTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task Render_ActivityColumnErrorSegment_LinksToErrorLogsInInterval()
+    {
+        var bucketStart = new DateTime(2020, 1, 15, 12, 0, 0, DateTimeKind.Utc);
+        var bucketEnd = bucketStart + ApplicationSummary.s_activityBucketSize;
+        var cut = await RenderRecordingSummaryAsync(async writer =>
+        {
+            await writer.AddTracesAsync(new AddContext(), new RepeatedField<ResourceSpans>
+            {
+                new ResourceSpans
+                {
+                    Resource = CreateResource("api"),
+                    ScopeSpans =
+                    {
+                        new ScopeSpans
+                        {
+                            Scope = CreateScope(),
+                            Spans =
+                            {
+                                CreateSpan("trace-ok", "span-ok", bucketStart, bucketStart.AddMilliseconds(5), kind: Span.Types.SpanKind.Server),
+                                CreateSpan("trace-error", "span-error", bucketStart.AddSeconds(1), bucketStart.AddSeconds(1).AddMilliseconds(5), kind: Span.Types.SpanKind.Server,
+                                    status: new Status { Code = Status.Types.StatusCode.Error })
+                            }
+                        }
+                    }
+                }
+            });
+            await writer.AddLogsAsync(new AddContext(), new RepeatedField<ResourceLogs>
+            {
+                new ResourceLogs
+                {
+                    Resource = CreateResource("api"),
+                    ScopeLogs =
+                    {
+                        new ScopeLogs
+                        {
+                            Scope = CreateScope(),
+                            LogRecords =
+                            {
+                                CreateLogRecord(time: bucketStart.AddSeconds(1), observedTime: bucketStart.AddSeconds(1), severity: SeverityNumber.Error),
+                                CreateLogRecord(time: bucketStart.AddSeconds(2), observedTime: bucketStart.AddSeconds(2), severity: SeverityNumber.Fatal),
+                                CreateLogRecord(time: bucketStart.AddSeconds(3), observedTime: bucketStart.AddSeconds(3), severity: SeverityNumber.Warn),
+                                CreateLogRecord(time: bucketEnd, observedTime: bucketEnd, severity: SeverityNumber.Error)
+                            }
+                        }
+                    }
+                }
+            });
+        });
+
+        var loc = Services.GetRequiredService<IStringLocalizer<ResourceStrings>>();
+        var link = cut.WaitForElement(".home-chart-bar-errors");
+        Assert.Equal("a", link.LocalName);
+        var bucketSummary = loc[nameof(ResourceStrings.HomeActivityBucketTooltip),
+            FormatHelpers.FormatTimeWithOptionalDate(Services.GetRequiredService<BrowserTimeProvider>(), bucketStart), "2", "1"];
+        Assert.Equal(
+            $"{bucketSummary}\n\n{loc[nameof(ResourceStrings.HomeActivityBucketErrorLogsHint)]}\n{loc[nameof(ResourceStrings.HomeActivityBucketErrorLogsCaveat)]}",
+            link.GetAttribute("data-tooltip"));
+        Assert.Equal(link.GetAttribute("data-tooltip"), link.GetAttribute("aria-label"));
+        Assert.NotNull(link.QuerySelector("rect.error"));
+        Assert.Null(cut.Find(".home-chart-bar").QuerySelector("rect.error"));
+
+        var uri = new Uri(new Uri("http://localhost"), link.GetAttribute("href"));
+        Assert.Equal($"/{DashboardUrls.StructuredLogsBasePath}", uri.AbsolutePath);
+        var query = HttpUtility.ParseQueryString(uri.Query);
+        Assert.Equal("error", query["logLevel"]);
+        var filters = TelemetryFilterFormatter.DeserializeFiltersFromString(query["filters"]!);
+        Assert.Collection(filters,
+            filter =>
+            {
+                Assert.Equal(KnownStructuredLogFields.TimestampField, filter.Field);
+                Assert.Equal(FilterCondition.GreaterThanOrEqual, filter.Condition);
+                Assert.Equal("2020-01-15T12:00:00Z", filter.Value);
+            },
+            filter =>
+            {
+                Assert.Equal(KnownStructuredLogFields.TimestampField, filter.Field);
+                Assert.Equal(FilterCondition.LessThan, filter.Condition);
+                Assert.Equal("2020-01-15T12:00:30Z", filter.Value);
+            });
+
+        // Apply the filters the same way the structured logs page does, so the link is known to select the
+        // error and critical logs in the interval and nothing outside it.
+        var repository = Services.GetRequiredService<DashboardDataSource>().TelemetryRepository;
+        var result = await repository.GetLogsAsync(new GetLogsContext
+        {
+            ResourceKeys = [],
+            StartIndex = 0,
+            Count = 100,
+            Filters = StructuredLogsViewModel.BuildFilters(filters, filterText: null, Enum.Parse<Microsoft.Extensions.Logging.LogLevel>(query["logLevel"]!, ignoreCase: true))
+        }, CancellationToken.None);
+        Assert.Collection(result.Items.OrderBy(log => log.TimeStamp),
+            log => Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Error, log.Severity),
+            log => Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Critical, log.Severity));
+    }
+
+    [Fact]
     public async Task Render_ActivityLinks_PreserveSingleQueryStringSelection()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);

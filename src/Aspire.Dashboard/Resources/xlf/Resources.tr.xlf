@@ -22,6 +22,16 @@
         <target state="translated">{0} (son çalıştırma: {1})</target>
         <note>{0} is the health status like "Unhealthy", {1} is the local time when the health check ran</note>
       </trans-unit>
+      <trans-unit id="HomeActivityBucketErrorLogsCaveat">
+        <source>Some failed requests may not have written an error log.</source>
+        <target state="new">Some failed requests may not have written an error log.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HomeActivityBucketErrorLogsHint">
+        <source>View error and critical logs written in this interval.</source>
+        <target state="new">View error and critical logs written in this interval.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="HomeActivityBucketTooltip">
         <source>{0} · {1} requests, {2} failed</source>
         <target state="translated">{0} · {1} istek, {2} başarısız</target>
