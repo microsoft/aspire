@@ -99,12 +99,12 @@ public static class EFMigrationResourceBuilderExtensions
         if (options is not null)
         {
             resolvedOptions.SkipIfNoPendingMigrations = options.SkipIfNoPendingMigrations;
-            if (!string.IsNullOrEmpty(options.MigrationsHistoryTableName))
+            if (!string.IsNullOrWhiteSpace(options.MigrationsHistoryTableName))
             {
                 resolvedOptions.MigrationsHistoryTableName = options.MigrationsHistoryTableName;
             }
 
-            if (options.MigrationsHistoryTableSchema is not null)
+            if (!string.IsNullOrWhiteSpace(options.MigrationsHistoryTableSchema))
             {
                 resolvedOptions.MigrationsHistoryTableSchema = options.MigrationsHistoryTableSchema;
             }

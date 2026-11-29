@@ -254,6 +254,89 @@ public class EFMigrationSkipStartupTests
     }
 
     [Fact]
+    public async Task RunDatabaseUpdateOnStart_CustomCallbackInternalCancellationMarksFailedToStart()
+    {
+        using var workspace = new MigrationWorkspace("MyApp.AppDbContext", "20250101_Initial");
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var project = AddProjectWithTarget(builder, "api", workspace.ProjectPath, workspace.DllPath);
+        var migrations = project.AddEFMigrations("migrations", "MyApp.AppDbContext")
+            .RunDatabaseUpdateOnStart(options =>
+            {
+                // Simulate an internal HTTP or DB timeout (TaskCanceledException) while startup itself is NOT canceled.
+                options.HasPendingMigrationsAsync = (_, _) =>
+                    ValueTask.FromException<bool>(new TaskCanceledException("Internal timeout"));
+            });
+        project.WaitForCompletion(migrations);
+
+        var tool = new TestEfTool();
+        migrations.Resource.ToolResource = tool.Resource;
+        using var app = builder.Build();
+        var token = TestContext.Current.CancellationToken;
+
+        await builder.Eventing.PublishAsync(
+            new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()), token);
+        await app.ResourceNotifications.WaitForResourceAsync(migrations.Resource.Name, KnownResourceStates.FailedToStart, token);
+
+        Assert.Empty(tool.Invocations);
+        Assert.False(migrations.Resource.IsExecutingCommand);
+        await Assert.ThrowsAsync<DistributedApplicationException>(
+            () => app.ResourceNotifications.WaitForDependenciesAsync(project.Resource, token));
+    }
+
+    [Fact]
+    public async Task RunDatabaseUpdateOnStart_SkipsWithoutBuildTargetByProbingBinLayoutAndDisablesPooling()
+    {
+        var tempDir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var projectPath = Path.Combine(tempDir.FullName, "Api.csproj");
+            File.WriteAllText(projectPath, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+            var binDll = Path.Combine(tempDir.FullName, "bin", "Debug", "net10.0", "Api.dll");
+            TestMigrationAssemblyBuilder.CreateAssembly(
+                binDll,
+                "Api",
+                new MigrationSpec("Api.Migrations.Initial", "20250101_Initial", "Api.AppDbContext"));
+
+            using var builder = TestDistributedApplicationBuilder.Create();
+            var db = builder.AddResource(new TestProviderDatabaseResource("db", "Host=localhost;Database=app", uri: "postgresql://postgres:pass@localhost:5432/app"));
+            // BuildTarget is null (matching the real runtime state when api waits on migrations before api starts).
+            var project = builder.AddResource(new DotnetProjectResource("api", tempDir.FullName))
+                .WithAnnotation(new TargetProjectMetadata(projectPath, targetDllPath: null));
+
+            string? capturedConnectionString = null;
+            var migrations = project.AddEFMigrations("migrations", "Api.AppDbContext")
+                .WithReference(db)
+                .RunDatabaseUpdateOnStart(options =>
+                {
+                    options.SkipIfNoPendingMigrations = true;
+                    options.ConnectionFactory = (_, cs) =>
+                    {
+                        capturedConnectionString = cs;
+                        return new FakeDbConnection { AppliedMigrationIds = ["20250101_Initial"] };
+                    };
+                });
+            project.WaitFor(migrations);
+
+            var tool = new TestEfTool();
+            migrations.Resource.ToolResource = tool.Resource;
+            using var app = builder.Build();
+            var token = TestContext.Current.CancellationToken;
+
+            await builder.Eventing.PublishAsync(
+                new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()), token);
+            await app.ResourceNotifications.WaitForResourceAsync(migrations.Resource.Name, KnownResourceStates.Finished, token);
+
+            Assert.Empty(tool.Invocations);
+            Assert.NotNull(capturedConnectionString);
+            Assert.Contains("pooling=False", capturedConnectionString, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task RunDatabaseUpdateOnStart_WaitsForCoordinatedBuildBeforePendingCheck()
     {
         using var workspace = new MigrationWorkspace("MyApp.AppDbContext", "20250101_Initial");
@@ -482,6 +565,20 @@ public class EFMigrationSkipStartupTests
         Assert.True(annotation.Options.SkipIfNoPendingMigrations);
         Assert.Equal("__PolyglotHistory", annotation.Options.MigrationsHistoryTableName);
         Assert.Equal("ef", annotation.Options.MigrationsHistoryTableSchema);
+
+        // Blank/whitespace DTO values normalize back to defaults rather than throwing.
+        EFMigrationResourceBuilderExtensions.RunDatabaseUpdateOnStartForPolyglot(
+            migrations,
+            new RunDatabaseUpdateOnStartOptions
+            {
+                SkipIfNoPendingMigrations = true,
+                MigrationsHistoryTableName = "   ",
+                MigrationsHistoryTableSchema = ""
+            });
+
+        Assert.True(migrations.Resource.TryGetLastAnnotation<EFMigrationStartupUpdateAnnotation>(out var normalizedAnnotation));
+        Assert.Equal(EFDatabaseUpdateOptions.DefaultMigrationsHistoryTableName, normalizedAnnotation.Options.MigrationsHistoryTableName);
+        Assert.Null(normalizedAnnotation.Options.MigrationsHistoryTableSchema);
     }
 
     private static IResourceBuilder<DotnetProjectResource> AddProjectWithTarget(
@@ -494,10 +591,10 @@ public class EFMigrationSkipStartupTests
             .WithAnnotation(new TargetProjectMetadata(projectPath, targetDllPath));
     }
 
-    private sealed class TargetProjectMetadata(string projectPath, string targetDllPath) : IProjectMetadata
+    private sealed class TargetProjectMetadata(string projectPath, string? targetDllPath) : IProjectMetadata
     {
         public string ProjectPath => projectPath;
-        public ProjectBuildTarget? BuildTarget { get; } = new(targetDllPath, useAppHost: false);
+        public ProjectBuildTarget? BuildTarget { get; } = targetDllPath is not null ? new(targetDllPath, useAppHost: false) : null;
     }
 
     private sealed class MigrationWorkspace : IDisposable
