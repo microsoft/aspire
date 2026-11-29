@@ -74,13 +74,3 @@ With that, you can build and run the Aspire repo on Alpine Linux.
 > :warning: Aspire currently only directly supports the x64/amd64 architecture for Alpine/musl. If you want to build or run Aspire in Alpine on arm64, you may need to use an arm64/x64 compatibility layer like `qemu`.
 >
 > :warning: Alpine Linux support was added in [this commit](https://github.com/microsoft/aspire/commit/cc2706a90848deec90aa166054e1b2a4ecf94689) and isn't supported in earlier releases. Additionally, Alpine Linux is not currently part of our CI test suite.
-
-## Cleaning up Aspire temporary files
-
-Run `aspire doctor tidy` to delete abandoned Aspire session folders under
-`~/.aspire/tmp` (or the home resolved for the current CLI installation). Active
-sessions, preserved sessions, symbolic links, and folders without the session
-name format are left unchanged. Set `ASPIRE_PRESERVE_TEMP_FILES=true` before
-running Aspire to retain its temporary files. Use `aspire doctor tidy --format json`
-for deleted, skipped, and failed session counts. Cleanup failures are reported
-and return a nonzero exit code.
