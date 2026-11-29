@@ -14,13 +14,16 @@ name: Reproduce Flaky Tests
 on:
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+
 # ============================================================
 # CONFIGURATION — Edit these values to customize the test run
 # ============================================================
 env:
   # Test project shortname (maps to tests/Aspire.{name}.Tests/ or tests/{name}.Tests/)
   # Examples: Hosting, Core, Dashboard, Components.Common, Cli.EndToEnd
-  TEST_PROJECT: "Hosting"
+  TEST_PROJECT: "Hosting.DevTunnels"
 
   # Test filter arguments passed to dotnet test (after the -- separator).
   # Use quotes around wildcard patterns to prevent shell glob expansion.
@@ -28,18 +31,18 @@ env:
   #   --filter-method "*.TestMethodName"
   #   --filter-class "*.TestClassName"
   #   --filter-method "*.Test1" --filter-method "*.Test2"
-  TEST_FILTER: '--filter-method "*.YourTestMethodName"'
+  TEST_FILTER: '--filter-method "*.DcpStartupPublishesDevTunnelUrls"'
 
   # Target operating systems (comma-separated)
   # Options: ubuntu-latest, windows-latest, macos-latest
-  TARGET_OSES: "ubuntu-latest,windows-latest"
+  TARGET_OSES: "windows-latest"
 
   # Number of parallel runners per OS
   # Total jobs = RUNNERS_PER_OS × number of OSes (must be ≤ 256)
-  RUNNERS_PER_OS: "3"
+  RUNNERS_PER_OS: "1"
 
   # Number of test iterations each runner executes
-  ITERATIONS_PER_RUNNER: "3"
+  ITERATIONS_PER_RUNNER: "5"
 
 jobs:
 
@@ -326,7 +329,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         env:
-          ASPIRE__TEST__DCPLOGBASEPATH: ${{ github.workspace }}/testresults/dcp
+          ASPIRE_DcpPublisher__DiagnosticsLogLevel: debug
           NUGET_PACKAGES: ${{ github.workspace }}/.packages
           TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: 'netaspireci.azurecr.io'
           # Skip default quarantine/outerloop exclusion filters so the target test can run
@@ -336,6 +339,54 @@ jobs:
           $fail = 0
           $iterations = [int]"${{ env.ITERATIONS_PER_RUNNER }}"
 
+          function Save-StopDiagnostics($source, $destination) {
+            # DCP debug files are JSONL, e.g. {"ts":"2026-11-28T19:00:00.000Z","msg":"Queue Executable run change","Executable":"tunnel-ab12cd34","RunChange":"Run completed","ExecutableState":"Finished"}.
+            # Write only known event names and tightly scoped fields; never upload the raw log.
+            $events = @(
+              'Attempting to stop the Executable...',
+              'Could not enqueue Executable stop operation',
+              'Could not stop the Executable',
+              'Executable run could not be tracked',
+              'Queue Executable run change',
+              'Failed to stop run; keeping run state until the process exits',
+              'Failed to stop process tree',
+              'Process tree already stopped',
+              'Root process has stopped',
+              'The graceful-stop budget expired before all child processes stopped',
+              'Process stopped after confirmed console control event',
+              'Process did not exit after the confirmed console control event; force-killing',
+              'Process did not exit during the six-second passive fallback; force-killing',
+              'Process exited during passive console-control fallback',
+              'Sending SIGKILL to process...',
+              'Process stopped by SIGKILL'
+            )
+            $files = @(Get-ChildItem -LiteralPath $source -Filter '*.log' -File)
+            "Native log files: $($files.Count)" | Set-Content -LiteralPath $destination
+            $unreadable = 0
+            $files | Select-Object -First 48 | ForEach-Object {
+              Get-Content -LiteralPath $_.FullName -Tail 2000 | ForEach-Object {
+                try {
+                  ConvertFrom-Json -InputObject $_ -AsHashtable -ErrorAction Stop
+                } catch {
+                  $unreadable++
+                }
+              }
+            } | Where-Object { $_.msg -cin $events } | Select-Object -First 500 | ForEach-Object {
+              $record = @{ event = $_.msg }
+              $time = if ($_.ts -is [datetime]) { $_.ts.ToUniversalTime().ToString('o') } else { "$($_.ts)" }
+              if ($time -match '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:\d\d)$') { $record.time = $time }
+              if ("$($_.Executable)" -match '^(?:[^/]+/)?(tunnel|target|dependent)-[a-z0-9]{8}$') { $record.executable = $Matches[0].Split('/')[-1] }
+              if ("$($_.PID)" -match '^\d{1,10}$') { $record.pid = "$($_.PID)" }
+              if ("$($_.RunID)" -match '^[a-f0-9-]{8,36}$') { $record.runId = "$($_.RunID)" }
+              if ($_.ExecutableState -cin @('Starting','Running','Stopping','Finished','Terminated','FailedToStart','Unknown')) { $record.state = $_.ExecutableState }
+              if ($_.RunChange -ceq 'Run completed') { $record.completed = $true }
+              $record | ConvertTo-Json -Compress | Add-Content -LiteralPath $destination
+            }
+            if ($unreadable -gt 0) { Write-Warning "Skipped $unreadable unreadable DCP log lines." }
+          }
+
+          $diagnostics = Join-Path "${{ github.workspace }}" 'all-results'
+          New-Item -ItemType Directory -Path $diagnostics -Force | Out-Null
           for ($i = 1; $i -le $iterations; $i++) {
             Write-Host "::group::Iteration $i/$iterations"
 
@@ -346,6 +397,9 @@ jobs:
 
             # Run test (capture output for zero-test detection)
             $iterOutput = Join-Path "${{ github.workspace }}" "iter-output-$i.log"
+            $dcpLogPath = Join-Path $env:RUNNER_TEMP "cif-21776-dcp-$i"
+            New-Item -ItemType Directory -Path $dcpLogPath -Force | Out-Null
+            $env:ASPIRE_DcpPublisher__DiagnosticsLogFolder = $dcpLogPath
             & ${{ env.DOTNET_SCRIPT }} test --project "${{ env.TEST_PROJECT_PATH }}" `
               --no-restore `
               --no-build `
@@ -355,6 +409,11 @@ jobs:
               ${{ env.TEST_FILTER }} *> $iterOutput
             $result = $LASTEXITCODE
             Get-Content $iterOutput
+            try {
+              Save-StopDiagnostics $dcpLogPath (Join-Path $diagnostics "stop-events-$i.jsonl")
+            } catch {
+              Write-Warning "Unable to collect native stop diagnostics for iteration $i."
+            }
 
             # Detect zero-test runs (--ignore-exit-code 8 in Testing.targets masks exit code 8)
             if ($result -eq 0) {
@@ -389,12 +448,13 @@ jobs:
 
           if ($fail -gt 0) { exit 1 }
 
-      - name: Upload failure logs
-        if: failure()
+      - name: Upload reproduction diagnostics
+        if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: failures-${{ matrix.os }}-${{ matrix.index }}
+          name: diagnostics-${{ matrix.os }}-${{ matrix.index }}
           path: all-results/
+          retention-days: 7
           if-no-files-found: ignore
 
   results:
