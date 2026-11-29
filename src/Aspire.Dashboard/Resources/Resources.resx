@@ -661,6 +661,9 @@
   <data name="HomeActivityBucketTraceHint" xml:space="preserve">
     <value>View traces with spans that started in this interval.</value>
   </data>
+  <data name="HomeActivityBucketErrorTraceHint" xml:space="preserve">
+    <value>View traces with error spans that started in this interval.</value>
+  </data>
   <data name="HomeActivityBucketTraceCaveat" xml:space="preserve">
     <value>Some traces may not include a request counted in this bar.</value>
   </data>

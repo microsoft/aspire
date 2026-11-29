@@ -162,7 +162,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
 
     private bool ShowsMovingActivityWindow => ViewPreferences.GroupOverview == GroupOverview.Summary && !TelemetryRepository.IsReadOnly;
 
-    private string GetActivityBucketTracesUrl(DateTime bucketStart)
+    private string GetActivityBucketTracesUrl(DateTime bucketStart, bool failed)
     {
         const string timestampFormat = "yyyy-MM-dd'T'HH:mm:ssK";
         List<FieldTelemetryFilter> filters =
@@ -170,6 +170,10 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
             new() { Field = KnownTraceFields.TimestampField, Condition = FilterCondition.GreaterThanOrEqual, Value = bucketStart.ToString(timestampFormat, CultureInfo.InvariantCulture) },
             new() { Field = KnownTraceFields.TimestampField, Condition = FilterCondition.LessThan, Value = (bucketStart + s_activityBucketSize).ToString(timestampFormat, CultureInfo.InvariantCulture) }
         ];
+        if (failed)
+        {
+            filters.Add(s_failedTraceFilter);
+        }
 
         return DashboardUrls.AddResourceSelection(
             DashboardUrls.TracesUrl(filters: TelemetryFilterFormatter.SerializeFiltersToString(filters)),

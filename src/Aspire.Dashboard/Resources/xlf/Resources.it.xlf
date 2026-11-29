@@ -22,6 +22,11 @@
         <target state="translated">{0} (ultima esecuzione alle {1})</target>
         <note>{0} is the health status like "Unhealthy", {1} is the local time when the health check ran</note>
       </trans-unit>
+      <trans-unit id="HomeActivityBucketErrorTraceHint">
+        <source>View traces with error spans that started in this interval.</source>
+        <target state="new">View traces with error spans that started in this interval.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="HomeActivityBucketTooltip">
         <source>{0} · {1} requests, {2} failed</source>
         <target state="translated">{0} · {1} richieste, {2} non riuscite</target>
