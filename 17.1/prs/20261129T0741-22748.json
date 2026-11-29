@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Repository engineering script fix for playground manifests",
+  "mergedAt": "2026-11-29T07:41:58Z",
+  "number": 22748,
+  "runDate": "2026-11-29T12:05:00Z",
+  "status": "excluded",
+  "title": "Fix scheduled playground manifest generation"
+}

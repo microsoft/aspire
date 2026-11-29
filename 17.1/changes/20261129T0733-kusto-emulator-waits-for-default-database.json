@@ -1,0 +1,19 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "The Kusto emulator is now marked healthy only after its default database can serve queries, avoiding \"database not found\" errors right after startup.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "⏳",
+  "firstMergedAt": "2026-11-29T07:33:06Z",
+  "lastMergedAt": "2026-11-29T07:33:06Z",
+  "name": "Kusto emulator waits for default database",
+  "owner": "radical",
+  "prs": [
+    22764
+  ]
+}

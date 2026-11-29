@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Kusto emulator health check waits for default database",
+  "mergedAt": "2026-11-29T07:33:06Z",
+  "number": 22764,
+  "runDate": "2026-11-29T12:05:00Z",
+  "status": "included",
+  "title": "Wait for the Kusto emulator default database before marking it healthy"
+}
