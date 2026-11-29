@@ -133,29 +133,20 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Some failed requests may not have written an error log..
-        /// </summary>
-        public static string HomeActivityBucketErrorLogsCaveat {
-            get {
-                return ResourceManager.GetString("HomeActivityBucketErrorLogsCaveat", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to View error and critical logs written in this interval..
-        /// </summary>
-        public static string HomeActivityBucketErrorLogsHint {
-            get {
-                return ResourceManager.GetString("HomeActivityBucketErrorLogsHint", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to Some traces may not include a request counted in this bar..
         /// </summary>
         public static string HomeActivityBucketTraceCaveat {
             get {
                 return ResourceManager.GetString("HomeActivityBucketTraceCaveat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to View traces with error spans that started in this interval..
+        /// </summary>
+        public static string HomeActivityBucketErrorTraceHint {
+            get {
+                return ResourceManager.GetString("HomeActivityBucketErrorTraceHint", resourceCulture);
             }
         }
 

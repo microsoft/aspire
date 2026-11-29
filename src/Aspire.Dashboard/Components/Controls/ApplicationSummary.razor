@@ -320,24 +320,26 @@
                                 var errorHeight = errors * 92.0 / max;
                                 var bucketStart = activity.WindowStart + (s_activityBucketSize * i);
                                 var bucketSummary = Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketTooltip), FormatHelpers.FormatTimeWithOptionalDate(TimeProvider, bucketStart), FormatCount(ok + errors), FormatCount(errors)];
-                                var traceHint = Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketTraceHint)];
                                 var traceCaveat = Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketTraceCaveat)];
-                                var tooltip = $"{bucketSummary}\n\n{traceHint}\n{traceCaveat}";
                                 var currentClass = i == ActivityBucketCount - 1 ? "current" : null;
-                                @* The bar and its error segment are sibling links because links can't nest. When every request in
-                                   the interval failed, the bar has no visible area, but its traces link is still reachable by keyboard. *@
-                                <a class="home-chart-bar @currentClass" href="@GetActivityBucketTracesUrl(bucketStart)" aria-label="@tooltip" data-tooltip="@tooltip">
-                                    <rect class="ok" x="@Svg(x)" y="@Svg(ChartHeight - okHeight)" width="@Svg(barWidth)" height="@Svg(okHeight)" />
-                                </a>
-                                @if (errors > 0)
-                                {
-                                    var errorLogsHint = Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketErrorLogsHint)];
-                                    var errorLogsCaveat = Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketErrorLogsCaveat)];
-                                    var errorTooltip = $"{bucketSummary}\n\n{errorLogsHint}\n{errorLogsCaveat}";
-                                    <a class="home-chart-bar-errors @currentClass" href="@GetActivityBucketErrorLogsUrl(bucketStart)" aria-label="@errorTooltip" data-tooltip="@errorTooltip">
-                                        <rect class="error" x="@Svg(x)" y="@Svg(ChartHeight - okHeight - errorHeight)" width="@Svg(barWidth)" height="@Svg(errorHeight)" />
-                                    </a>
-                                }
+                                <g>
+                                    @if (ok > 0)
+                                    {
+                                        var traceHint = Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketTraceHint)];
+                                        var tooltip = $"{bucketSummary}\n\n{traceHint}\n{traceCaveat}";
+                                        <a class="home-chart-bar @currentClass" href="@GetActivityBucketTracesUrl(bucketStart, failed: false)" aria-label="@tooltip" data-tooltip="@tooltip">
+                                            <rect class="ok" x="@Svg(x)" y="@Svg(ChartHeight - okHeight)" width="@Svg(barWidth)" height="@Svg(okHeight)" />
+                                        </a>
+                                    }
+                                    @if (errors > 0)
+                                    {
+                                        var traceHint = Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketErrorTraceHint)];
+                                        var tooltip = $"{bucketSummary}\n\n{traceHint}\n{traceCaveat}";
+                                        <a class="home-chart-bar @currentClass" href="@GetActivityBucketTracesUrl(bucketStart, failed: true)" aria-label="@tooltip" data-tooltip="@tooltip">
+                                            <rect class="error" x="@Svg(x)" y="@Svg(ChartHeight - okHeight - errorHeight)" width="@Svg(barWidth)" height="@Svg(errorHeight)" />
+                                        </a>
+                                    }
+                                </g>
                             }
                         }
                     </svg>

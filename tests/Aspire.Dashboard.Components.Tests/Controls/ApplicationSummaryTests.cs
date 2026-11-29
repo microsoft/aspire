@@ -212,7 +212,7 @@ public class ApplicationSummaryTests : DashboardTestContext
             var bucketStart = new DateTime(now.Ticks / ApplicationSummary.s_activityBucketSize.Ticks * ApplicationSummary.s_activityBucketSize.Ticks, DateTimeKind.Utc);
             var bucketSummary = loc[nameof(ResourceStrings.HomeActivityBucketTooltip),
                 FormatHelpers.FormatTimeWithOptionalDate(Services.GetRequiredService<BrowserTimeProvider>(), bucketStart), "1", "1"];
-            var traceHint = loc[nameof(ResourceStrings.HomeActivityBucketTraceHint)];
+            var traceHint = loc[nameof(ResourceStrings.HomeActivityBucketErrorTraceHint)];
             var traceCaveat = loc[nameof(ResourceStrings.HomeActivityBucketTraceCaveat)];
             Assert.Equal($"{bucketSummary}\n\n{traceHint}\n{traceCaveat}",
                 cut.Find(".home-chart-bar").GetAttribute("data-tooltip"));
@@ -244,7 +244,7 @@ public class ApplicationSummaryTests : DashboardTestContext
                         {
                             times.Select((time, i) => CreateSpan($"trace-{i}", $"span-{i}", time, time.AddMilliseconds(5),
                                 kind: Span.Types.SpanKind.Server,
-                                status: new Status { Code = i == 1 ? Status.Types.StatusCode.Error : Status.Types.StatusCode.Ok }))
+                                status: new Status { Code = i == 1 || time == bucketEnd ? Status.Types.StatusCode.Error : Status.Types.StatusCode.Ok }))
                         }
                     }
                 }
@@ -259,136 +259,43 @@ public class ApplicationSummaryTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             Assert.Equal(requestCount == 1 ? "1 request" : "5 requests", cut.Find(".home-chart-max").TextContent);
-            Assert.Equal(3, cut.FindAll(".home-chart-bar").Count);
+            Assert.Equal(3, cut.FindAll(".home-chart-svg > g").Count);
         });
-        var column = cut.FindAll(".home-chart-bar")[1];
-        Assert.Equal("a", column.LocalName);
-        Assert.Equal(column.GetAttribute("data-tooltip"), column.GetAttribute("aria-label"));
+        var column = cut.FindAll(".home-chart-svg > g")[1];
+        var links = column.QuerySelectorAll("a");
+        string[] expectedSegments = requestCount == 1 ? ["error"] : ["ok", "error"];
+        Assert.Equal(expectedSegments, links.Select(link => Assert.Single(link.Children).ClassName));
         Assert.Equal("group", cut.Find(".home-chart-svg").GetAttribute("role"));
 
-        var uri = new Uri(new Uri("http://localhost"), column.GetAttribute("href"));
-        Assert.Equal("/traces", uri.AbsolutePath);
-        var query = HttpUtility.ParseQueryString(uri.Query);
-        Assert.Equal(resourceNames, query.GetValues(DashboardUrls.ResourceSelectionQueryName));
-        var filters = TelemetryFilterFormatter.DeserializeFiltersFromString(query["filters"]!);
-        Assert.Collection(filters,
-            filter =>
-            {
-                Assert.Equal(KnownTraceFields.TimestampField, filter.Field);
-                Assert.Equal(FilterCondition.GreaterThanOrEqual, filter.Condition);
-                Assert.Equal("2020-01-15T12:00:00Z", filter.Value);
-            },
-            filter =>
-            {
-                Assert.Equal(KnownTraceFields.TimestampField, filter.Field);
-                Assert.Equal(FilterCondition.LessThan, filter.Condition);
-                Assert.Equal("2020-01-15T12:00:30Z", filter.Value);
-            });
-
-        var result = await repository.GetTraceSummariesAsync(new GetTracesRequest
+        foreach (var link in links)
         {
-            ResourceKeys = resourceKeys ?? [],
-            StartIndex = 0,
-            Count = 100,
-            Filters = [.. filters]
-        }, CancellationToken.None);
-        Assert.Equal(requestCount, result.PagedResult.TotalItemCount);
-    }
-
-    [Fact]
-    public async Task Render_ActivityColumnErrorSegment_LinksToErrorLogsInInterval()
-    {
-        var bucketStart = new DateTime(2020, 1, 15, 12, 0, 0, DateTimeKind.Utc);
-        var bucketEnd = bucketStart + ApplicationSummary.s_activityBucketSize;
-        var cut = await RenderRecordingSummaryAsync(async writer =>
-        {
-            await writer.AddTracesAsync(new AddContext(), new RepeatedField<ResourceSpans>
+            var failed = link.QuerySelector("rect.error") is not null;
+            Assert.Equal(link.GetAttribute("data-tooltip"), link.GetAttribute("aria-label"));
+            var uri = new Uri(new Uri("http://localhost"), link.GetAttribute("href"));
+            Assert.Equal("/traces", uri.AbsolutePath);
+            var query = HttpUtility.ParseQueryString(uri.Query);
+            Assert.Equal(resourceNames, query.GetValues(DashboardUrls.ResourceSelectionQueryName));
+            var filters = TelemetryFilterFormatter.DeserializeFiltersFromString(query["filters"]!);
+            List<(string Field, FilterCondition Condition, string Value)> expectedFilters =
+            [
+                (KnownTraceFields.TimestampField, FilterCondition.GreaterThanOrEqual, "2020-01-15T12:00:00Z"),
+                (KnownTraceFields.TimestampField, FilterCondition.LessThan, "2020-01-15T12:00:30Z")
+            ];
+            if (failed)
             {
-                new ResourceSpans
-                {
-                    Resource = CreateResource("api"),
-                    ScopeSpans =
-                    {
-                        new ScopeSpans
-                        {
-                            Scope = CreateScope(),
-                            Spans =
-                            {
-                                CreateSpan("trace-ok", "span-ok", bucketStart, bucketStart.AddMilliseconds(5), kind: Span.Types.SpanKind.Server),
-                                CreateSpan("trace-error", "span-error", bucketStart.AddSeconds(1), bucketStart.AddSeconds(1).AddMilliseconds(5), kind: Span.Types.SpanKind.Server,
-                                    status: new Status { Code = Status.Types.StatusCode.Error })
-                            }
-                        }
-                    }
-                }
-            });
-            await writer.AddLogsAsync(new AddContext(), new RepeatedField<ResourceLogs>
-            {
-                new ResourceLogs
-                {
-                    Resource = CreateResource("api"),
-                    ScopeLogs =
-                    {
-                        new ScopeLogs
-                        {
-                            Scope = CreateScope(),
-                            LogRecords =
-                            {
-                                CreateLogRecord(time: bucketStart.AddSeconds(1), observedTime: bucketStart.AddSeconds(1), severity: SeverityNumber.Error),
-                                CreateLogRecord(time: bucketStart.AddSeconds(2), observedTime: bucketStart.AddSeconds(2), severity: SeverityNumber.Fatal),
-                                CreateLogRecord(time: bucketStart.AddSeconds(3), observedTime: bucketStart.AddSeconds(3), severity: SeverityNumber.Warn),
-                                CreateLogRecord(time: bucketEnd, observedTime: bucketEnd, severity: SeverityNumber.Error)
-                            }
-                        }
-                    }
-                }
-            });
-        });
+                expectedFilters.Add((KnownTraceFields.StatusField, FilterCondition.Equals, nameof(OtlpSpanStatusCode.Error)));
+            }
+            Assert.Equal(expectedFilters, filters.Select(filter => (filter.Field, filter.Condition, filter.Value)));
 
-        var loc = Services.GetRequiredService<IStringLocalizer<ResourceStrings>>();
-        var link = cut.WaitForElement(".home-chart-bar-errors");
-        Assert.Equal("a", link.LocalName);
-        var bucketSummary = loc[nameof(ResourceStrings.HomeActivityBucketTooltip),
-            FormatHelpers.FormatTimeWithOptionalDate(Services.GetRequiredService<BrowserTimeProvider>(), bucketStart), "2", "1"];
-        Assert.Equal(
-            $"{bucketSummary}\n\n{loc[nameof(ResourceStrings.HomeActivityBucketErrorLogsHint)]}\n{loc[nameof(ResourceStrings.HomeActivityBucketErrorLogsCaveat)]}",
-            link.GetAttribute("data-tooltip"));
-        Assert.Equal(link.GetAttribute("data-tooltip"), link.GetAttribute("aria-label"));
-        Assert.NotNull(link.QuerySelector("rect.error"));
-        Assert.Null(cut.Find(".home-chart-bar").QuerySelector("rect.error"));
-
-        var uri = new Uri(new Uri("http://localhost"), link.GetAttribute("href"));
-        Assert.Equal($"/{DashboardUrls.StructuredLogsBasePath}", uri.AbsolutePath);
-        var query = HttpUtility.ParseQueryString(uri.Query);
-        Assert.Equal("error", query["logLevel"]);
-        var filters = TelemetryFilterFormatter.DeserializeFiltersFromString(query["filters"]!);
-        Assert.Collection(filters,
-            filter =>
+            var result = await repository.GetTraceSummariesAsync(new GetTracesRequest
             {
-                Assert.Equal(KnownStructuredLogFields.TimestampField, filter.Field);
-                Assert.Equal(FilterCondition.GreaterThanOrEqual, filter.Condition);
-                Assert.Equal("2020-01-15T12:00:00Z", filter.Value);
-            },
-            filter =>
-            {
-                Assert.Equal(KnownStructuredLogFields.TimestampField, filter.Field);
-                Assert.Equal(FilterCondition.LessThan, filter.Condition);
-                Assert.Equal("2020-01-15T12:00:30Z", filter.Value);
-            });
-
-        // Apply the filters the same way the structured logs page does, so the link is known to select the
-        // error and critical logs in the interval and nothing outside it.
-        var repository = Services.GetRequiredService<DashboardDataSource>().TelemetryRepository;
-        var result = await repository.GetLogsAsync(new GetLogsContext
-        {
-            ResourceKeys = [],
-            StartIndex = 0,
-            Count = 100,
-            Filters = StructuredLogsViewModel.BuildFilters(filters, filterText: null, Enum.Parse<Microsoft.Extensions.Logging.LogLevel>(query["logLevel"]!, ignoreCase: true))
-        }, CancellationToken.None);
-        Assert.Collection(result.Items.OrderBy(log => log.TimeStamp),
-            log => Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Error, log.Severity),
-            log => Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Critical, log.Severity));
+                ResourceKeys = resourceKeys ?? [],
+                StartIndex = 0,
+                Count = 100,
+                Filters = [.. filters]
+            }, CancellationToken.None);
+            Assert.Equal(failed ? 1 : requestCount, result.PagedResult.TotalItemCount);
+        }
     }
 
     [Fact]

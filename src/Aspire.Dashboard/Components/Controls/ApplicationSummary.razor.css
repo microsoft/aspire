@@ -567,20 +567,26 @@
     opacity: 0.75;
 }
 
-.home-chart-bar-errors rect.error {
+.home-chart-bar rect.error {
     fill: var(--error);
 }
 
 /* The current bucket is still filling, so render it lighter. */
-:is(.home-chart-bar, .home-chart-bar-errors).current rect {
+.home-chart-bar.current rect {
     opacity: 0.45;
 }
 
-:is(.home-chart-bar, .home-chart-bar-errors) {
+.home-chart-bar {
     cursor: pointer;
 }
 
-:is(.home-chart-bar, .home-chart-bar-errors):is(:hover, :focus-visible) rect {
+.home-chart-bar:is(:hover, :focus-visible) rect.ok {
+    opacity: 1;
+}
+
+.home-chart-bar:is(:hover, :focus-visible) rect.error,
+.home-chart-bar:is(:hover, :focus-visible) + .home-chart-bar rect.error {
+    fill: color-mix(in srgb, var(--error) 80%, var(--colorNeutralForeground1));
     opacity: 1;
 }
 
