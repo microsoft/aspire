@@ -88,6 +88,12 @@ internal static class EFMigrationPendingChecker
                 {
                     return EFMigrationPendingCheckResult.Inconclusive($"Failed to resolve connection string from '{connectionStringResource.Name}': {ex.Message}");
                 }
+
+                logger.LogDebug(
+                    ex,
+                    "Failed to resolve connection string from '{DatabaseResourceName}' for pending migration check on '{ResourceName}'. Proceeding with null ConnectionString.",
+                    connectionStringResource.Name,
+                    migrationResource.Name);
             }
         }
 
@@ -103,7 +109,20 @@ internal static class EFMigrationPendingChecker
                 options.MigrationsHistoryTableSchema,
                 compiledMigrationIds);
 
-            var hasPending = await options.HasPendingMigrationsAsync(checkContext, cancellationToken).ConfigureAwait(false);
+            bool hasPending;
+            try
+            {
+                hasPending = await options.HasPendingMigrationsAsync(checkContext, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                // Do not let an internal callback cancellation (such as an HTTP or DB timeout) be
+                // misclassified as startup shutdown (NotStarted), which would stall WaitFor dependents.
+                throw new InvalidOperationException(
+                    $"The pending EF Core migrations check for resource '{migrationResource.Name}' was canceled.",
+                    ex);
+            }
+
             return hasPending
                 ? EFMigrationPendingCheckResult.Pending(pendingCount: 1, compiledCount: compiledMigrationIds?.Count ?? 0)
                 : EFMigrationPendingCheckResult.UpToDate(compiledMigrationIds?.Count ?? 0);
