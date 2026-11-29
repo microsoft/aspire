@@ -103,9 +103,16 @@ public sealed class EFDatabaseUpdateOptions
     /// <c>dotnet-ef database update</c> on startup.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Return <see langword="true"/> to run <c>dotnet-ef database update</c>, or <see langword="false"/>
     /// to skip it and mark the migration resource as finished. When set, this callback replaces the
     /// built-in migrations history table check.
+    /// </para>
+    /// <para>
+    /// Unhandled exceptions thrown by the callback mark the migration resource as <c>FailedToStart</c>
+    /// without invoking <c>dotnet-ef</c>. Catch expected errors and return <see langword="true"/> to
+    /// fall back to <c>dotnet-ef database update</c>.
+    /// </para>
     /// </remarks>
     public Func<EFMigrationCheckContext, CancellationToken, ValueTask<bool>>? HasPendingMigrationsAsync { get; set; }
 
