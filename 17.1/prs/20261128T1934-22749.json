@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-only change",
+  "mergedAt": "2026-11-28T19:34:26Z",
+  "number": 22749,
+  "runDate": "2026-11-29T00:06:13Z",
+  "status": "excluded",
+  "title": "Stabilize the DCP session disposal test on Windows"
+}

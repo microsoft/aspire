@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-only change",
+  "mergedAt": "2026-11-28T19:35:59Z",
+  "number": 22755,
+  "runDate": "2026-11-29T00:06:13Z",
+  "status": "excluded",
+  "title": "Fix the ChildProcess completion-status race test"
+}
