@@ -18,10 +18,10 @@ internal sealed class AzureKustoHealthCheck : IHealthCheck
 
     private static readonly ClientRequestProperties s_defaultClientRequestProperties = GetClientRequestProperties();
 
-    public AzureKustoHealthCheck(KustoConnectionStringBuilder connectionStringBuilder, bool isClusterCheck)
+    public AzureKustoHealthCheck(KustoConnectionStringBuilder connectionStringBuilder, bool checkCluster)
     {
         _kcsb = connectionStringBuilder;
-        _isClusterCheck = isClusterCheck;
+        _isClusterCheck = checkCluster;
     }
 
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken)
@@ -60,7 +60,7 @@ internal sealed class AzureKustoHealthCheck : IHealthCheck
     {
         const string query = "print message = \"Hello, World!\"";
 
-        var client = KustoClientFactory.CreateCslQueryProvider(_kcsb);
+        using var client = KustoClientFactory.CreateCslQueryProvider(_kcsb);
         using var reader = await client.ExecuteQueryAsync(client.DefaultDatabaseName, query, s_defaultClientRequestProperties, cancellationToken).ConfigureAwait(false);
         if (reader.Read())
         {
