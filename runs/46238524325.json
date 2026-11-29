@@ -1,0 +1,98 @@
+{
+  "run_id": 46238524325,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/46238524325",
+  "run_scope": "main",
+  "analyzed_at": "2026-11-29T08:08:28Z",
+  "verdict": "main-repository-breakage",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22764,
+    "title": "Wait for the Kusto emulator default database before marking it healthy",
+    "author": "radical",
+    "state": "closed",
+    "head_branch": "cif-kusto-emulator-database-startup",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22764",
+    "merged_at": "2026-11-29T07:33:06Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "9c76d2dd10240c6ed506a992f6cb26862b111040",
+    "failed_sha": "4dcbfee1f5c6f6f8fa8c1dd4aac77c8b6d1174bd",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "1f2f0595812667793824ec44266c7fe578fc7830",
+        "message": "Fix ChildProcess completion-file race that stopped RemoteHost crash-loop recovery (#21945) ## What failed `IntegrationHostProcessTests.CrashLoop_StopsTheSessionAfterThreeRestartAttempts` failed on `main` ([run 42493145199](https://github.com/microsoft/aspire/actions/runs/42493145199), Hosting.RemoteHost on windows-latest) in 889 ms. The \"failed after 3 restart attempts\" log line was missing because supervision stopped after the first crash, before it tried any restart: ``` Failed to clean up pro",
+        "html_url": "https://github.com/microsoft/aspire/commit/1f2f0595812667793824ec44266c7fe578fc7830",
+        "pull_request": {
+          "number": 21945,
+          "title": "Fix ChildProcess completion-file race that stopped RemoteHost crash-loop recovery",
+          "url": "https://github.com/microsoft/aspire/pull/21945",
+          "merged_at": "2026-11-28T07:24:22Z"
+        }
+      },
+      {
+        "sha": "4993728b6f79a67f2177efbae26caaf3329ca548",
+        "message": "Stabilize the dashboard layout toggle test (#22750) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `fdf3e390c76d9947fdb2a84d651e34d9c7519f99` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 9/10 | ↑ All four theory cases remain intact and passed 50 local Linux iterations.<br>↑ Identical test source passed six full Ubuntu suite runs.<br>↓ No reproducible baseline failure for a direct before-and",
+        "html_url": "https://github.com/microsoft/aspire/commit/4993728b6f79a67f2177efbae26caaf3329ca548",
+        "pull_request": {
+          "number": 22750,
+          "title": "Stabilize the dashboard layout toggle test",
+          "url": "https://github.com/microsoft/aspire/pull/22750",
+          "merged_at": "2026-11-28T07:25:03Z"
+        }
+      },
+      {
+        "sha": "14edfc684b2adf6aa624ebfb55c82ebc16b177f0",
+        "message": "Stabilize the DCP session disposal test on Windows (#22749) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `fc1386ba7cdcc8e9a31399a25361b7e8bf4008f9` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 9.5/10 | ↑ All 72 Windows repetitions of the disposal test and 288 related scenario executions passed, with no skips.<br>↑ Focused macOS tests passed; the diff changes only the test harness.<br>↓ Fu",
+        "html_url": "https://github.com/microsoft/aspire/commit/14edfc684b2adf6aa624ebfb55c82ebc16b177f0",
+        "pull_request": {
+          "number": 22749,
+          "title": "Stabilize the DCP session disposal test on Windows",
+          "url": "https://github.com/microsoft/aspire/pull/22749",
+          "merged_at": "2026-11-28T19:34:26Z"
+        }
+      },
+      {
+        "sha": "dab4a5033b98e3d9514b0125fc3dd3c71cdfcd50",
+        "message": "Fix the ChildProcess completion-status race test (#22755) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `5c4836107c376b5857f6c31a13d64165de6223a0` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 9.5/10 | ↑ Both test projects passed the affected scenario on macOS and Linux; the fix uses their existing fixture helper.<br>↓ The fixed revision was not run on Windows locally. | | Diagnosis confide",
+        "html_url": "https://github.com/microsoft/aspire/commit/dab4a5033b98e3d9514b0125fc3dd3c71cdfcd50",
+        "pull_request": {
+          "number": 22755,
+          "title": "Fix the ChildProcess completion-status race test",
+          "url": "https://github.com/microsoft/aspire/pull/22755",
+          "merged_at": "2026-11-28T19:35:59Z"
+        }
+      },
+      {
+        "sha": "4dcbfee1f5c6f6f8fa8c1dd4aac77c8b6d1174bd",
+        "message": "Wait for the Kusto emulator default database before marking it healthy (#22764) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `edb03ad1619f1b91f64021e0bf66ea9c63ac1d75` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 9/10 | ↑ The registered health-check regression fails before the fix and passes after it; local emulator startup and child provisioning also pass.<br>↑ The [Ubuntu PR test result",
+        "html_url": "https://github.com/microsoft/aspire/commit/4dcbfee1f5c6f6f8fa8c1dd4aac77c8b6d1174bd",
+        "pull_request": {
+          "number": 22764,
+          "title": "Wait for the Kusto emulator default database before marking it healthy",
+          "url": "https://github.com/microsoft/aspire/pull/22764",
+          "merged_at": "2026-11-29T07:33:06Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / Run VS Code extension unit tests (Windows) / Run VS Code extension unit tests (Windows)",
+      "id": 141270333018,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/46238524325/job/141270333018",
+      "classification": "main-repository-breakage",
+      "reason": "Run tests step failed: extension host reported 1 test failed (stack ends in node timers); no structured results or independent transient evidence, so not classifiable as flaky or infra.",
+      "failed_steps": [
+        "Run tests"
+      ]
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "vscode-unit-windows-one-test-failed-run-46238524325"
+  ]
+}

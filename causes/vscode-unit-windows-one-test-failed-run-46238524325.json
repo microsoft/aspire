@@ -1,0 +1,15 @@
+{
+  "id": "vscode-unit-windows-one-test-failed-run-46238524325",
+  "type": "main-repository-breakage",
+  "title": "VS Code extension Windows unit tests: 1 test failed in extension host runner",
+  "error_pattern": "1 test failed.\nExtension host test runner error 1 test failed.\nerror Command failed with exit code 1.",
+  "occurrences": [
+    {
+      "run_id": 46238524325,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/46238524325",
+      "job": "Tests / Run VS Code extension unit tests (Windows) / Run VS Code extension unit tests (Windows)",
+      "observed_at": "2026-11-29T08:08:28Z",
+      "pr_number": 0
+    }
+  ]
+}
