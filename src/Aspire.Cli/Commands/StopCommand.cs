@@ -802,6 +802,16 @@ internal sealed partial class StopCommand : BaseCommand
             _logger.LogDebug("Timed out waiting for the resources of AppHost {AppHostIdentifier} to be torn down.", appHostIdentifier);
             return ResourceTeardownOutcome.TimedOut;
         }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Neither the command nor its deadline canceled the wait, so the AppHost canceled the request itself.
+            // StreamJsonRpc completes a call that the server canceled as canceled, with CancellationToken.None, for
+            // example when an AppHost that does not reply with an unconfirmed result shuts down while this caller waits.
+            // That is not a failure of the command: report the teardown as unconfirmed, and do not signal an AppHost
+            // that may still be running a cleanup shared with other callers.
+            _logger.LogDebug(ex, "AppHost {AppHostIdentifier} canceled the request to tear down its resources.", appHostIdentifier);
+            return ResourceTeardownOutcome.DeliveryUncertain;
+        }
         catch (AppHostRequestNotSentException ex)
         {
             // This request never reached the AppHost, but that does not prove the AppHost has no resource cleanup in

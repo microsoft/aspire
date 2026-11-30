@@ -1972,6 +1972,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
     [InlineData(nameof(ConnectionLostException))]
     [InlineData(nameof(RemoteInvocationException))]
     [InlineData(nameof(AppHostRequestNotSentException))]
+    [InlineData(nameof(TaskCanceledException))]
     public async Task StopCommand_Wait_ReportsUnconfirmedTeardownWithoutRequestingStopWhenDeliveryIsUncertain(string failure)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -1980,13 +1981,16 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var appHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost", "AppHost.csproj");
         var connection = CreateConnection(appHostPath, int.MaxValue - 1);
         connection.SocketPath = CreateMatchingSocketFile(appHostPath, workspace, 1);
-        Exception exception = failure switch
+        // TaskCanceledException stands for an AppHost that canceled the request itself, for example while shutting
+        // down: StreamJsonRpc then completes the call as canceled although neither the command nor its deadline was.
+        connection.StopAppHostAndWaitForResourceCleanupHandler = failure switch
         {
-            nameof(ConnectionLostException) => new ConnectionLostException(),
-            nameof(AppHostRequestNotSentException) => new AppHostRequestNotSentException("The request was not sent.", new ObjectDisposedException("connection")),
-            _ => new RemoteInvocationException("The resource cleanup failed.", errorCode: -32000, errorData: null)
+            nameof(ConnectionLostException) => _ => Task.FromException<bool>(new ConnectionLostException()),
+            nameof(AppHostRequestNotSentException) => _ => Task.FromException<bool>(
+                new AppHostRequestNotSentException("The request was not sent.", new ObjectDisposedException("connection"))),
+            nameof(TaskCanceledException) => _ => Task.FromCanceled<bool>(new CancellationToken(canceled: true)),
+            _ => _ => Task.FromException<bool>(new RemoteInvocationException("The resource cleanup failed.", errorCode: -32000, errorData: null))
         };
-        connection.StopAppHostAndWaitForResourceCleanupHandler = _ => Task.FromException<bool>(exception);
         monitor.AddConnection(connection.SocketPath, connection);
 
         var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestProcessExecutionFactory(), interactive: false);
@@ -2274,6 +2278,79 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
                 string.Format(CultureInfo.CurrentCulture, StopCommandStrings.PersistentResourcesCleaned, appHostFile.Name)
             ],
             interactionService.DisplayedSuccess);
+    }
+
+    [Fact]
+    public async Task StopCommand_ForceWait_DoesNotCleanUpPersistentResourcesWhenAppHostIsLeftRunning()
+    {
+        // The teardown request was not sent, so another `stop --wait` caller may still be waiting on a cleanup and the
+        // AppHost is left running. Persistent resources must not be cleaned up under a live AppHost, and the command
+        // must fail. A real child process stands in for the AppHost so a regression that stops it is observable.
+        using var appHostProcess = TestProcesses.StartLongRunning();
+        try
+        {
+            using var workspace = TemporaryWorkspace.Create(outputHelper);
+            var interactionService = new TestInteractionService();
+            var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
+            var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
+            await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
+            var processFactory = new TestProcessExecutionFactory();
+            var timeProvider = new FakeTimeProvider();
+
+            var monitor = new TestAuxiliaryBackchannelMonitor();
+            var connection = CreateConnection(appHostFile.FullName, appHostProcess.Id);
+            connection.SocketPath = CreateMatchingSocketFile(appHostFile.FullName, workspace, 13);
+            connection.StopAppHostAndWaitForResourceCleanupHandler = _ => Task.FromException<bool>(
+                new AppHostRequestNotSentException("The request was not sent.", new ObjectDisposedException("connection")));
+            monitor.AddConnection(connection.SocketPath, connection);
+
+            var appHostIdentifier = Path.Combine("AppHost", "AppHost.csproj");
+            var stoppingStatus = string.Format(CultureInfo.CurrentCulture, StopCommandStrings.StoppingAppHost, appHostIdentifier);
+            interactionService.ShowStatusGateAsync = statusText =>
+            {
+                // The exit monitor polls on the injected clock. Advancing it by the whole monitor window on each read
+                // lets the window elapse without a real wait, while the process is still alive.
+                if (statusText == stoppingStatus)
+                {
+                    timeProvider.AutoAdvanceAmount = TimeSpan.FromSeconds(10);
+                }
+
+                return Task.CompletedTask;
+            };
+
+            var services = CreateStopForceServices(workspace, interactionService, processFactory, options =>
+            {
+                options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+                options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+                options.TimeProvider = timeProvider;
+            });
+
+            using var provider = services.BuildServiceProvider();
+            var command = provider.GetRequiredService<RootCommand>();
+
+            var exitCode = await command.Parse("stop --force --wait").InvokeAsync().DefaultTimeout();
+
+            Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+            Assert.False(appHostProcess.HasExited);
+            Assert.Equal(1, connection.StopAppHostAndWaitForResourceCleanupCallCount);
+            Assert.Equal(0, connection.StopAppHostCallCount);
+            Assert.Empty(processFactory.CreatedExecutions);
+            Assert.Empty(interactionService.DisplayedSuccess);
+            Assert.Equal(
+                [
+                    string.Format(CultureInfo.CurrentCulture, StopCommandStrings.ResourceTeardownNotConfirmed, appHostIdentifier),
+                    string.Format(CultureInfo.CurrentCulture, StopCommandStrings.AppHostLeftRunningDuringResourceTeardown, appHostIdentifier, "--wait")
+                ],
+                interactionService.DisplayedErrors);
+        }
+        finally
+        {
+            if (!appHostProcess.HasExited)
+            {
+                appHostProcess.Kill(entireProcessTree: true);
+                await appHostProcess.WaitForExitAsync().DefaultTimeout();
+            }
+        }
     }
 
     private IServiceCollection CreateStopForceServices(

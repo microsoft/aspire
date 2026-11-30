@@ -4,13 +4,16 @@
 using System.Net.Sockets;
 using System.Text.Json;
 using Aspire.Hosting.Dcp;
+using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Aspire.TestUtilities;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using StreamJsonRpc;
 
 namespace Aspire.Hosting.Backchannel;
@@ -570,6 +573,99 @@ public class AuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
         var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var stoppingRegistration = lifetime.ApplicationStopping.Register(stopping.SetResult);
         await stopping.Task.DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task StopAsyncWithResourceCleanupRepliesUnconfirmedWhenConnectionStopsBeingServed()
+    {
+        // The backchannel stops serving a connection when its client disconnects, but also when the AppHost shuts down
+        // while the client is still connected and waiting. The client then did not cancel its request, so the wait must
+        // end with an unconfirmed result rather than a canceled request.
+        using var builder = TestDistributedApplicationBuilder.CreateWithTestContainerRegistry(outputHelper);
+        var cleanupStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        builder.Services.AddSingleton<IDcpExecutor>(new TestDcpExecutor
+        {
+            OnStopAndWaitForResourceCleanupAsync = async cancellationToken =>
+            {
+                cleanupStarted.SetResult();
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                return true;
+            }
+        });
+
+        using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        using var connectionClosed = new CancellationTokenSource();
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services)
+        {
+            ConnectionClosed = connectionClosed.Token
+        };
+
+        var response = target.StopAsync(new StopAppHostRequest { WaitForResourceCleanup = true }, CancellationToken.None);
+        await cleanupStarted.Task.DefaultTimeout();
+        await connectionClosed.CancelAsync();
+
+        Assert.False((await response.DefaultTimeout()).ResourcesCleanedUp);
+
+        // The abandoned cleanup still schedules the AppHost stop; wait for it before the app is disposed.
+        var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
+        var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stoppingRegistration = lifetime.ApplicationStopping.Register(stopping.SetResult);
+        await stopping.Task.DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task StopAsyncWithResourceCleanupDoesNotReplyCanceledWhenAppHostStopsWhileClientWaits()
+    {
+        // A plain stop, Ctrl+C in `aspire run` or an IDE stop shuts the AppHost down while a `stop --wait` client is
+        // connected and waiting on a cleanup that has not completed. The client must see an unconfirmed result, or a
+        // lost connection when the AppHost closes it before the reply is written, but never a canceled request: the
+        // CLI did not cancel it, and used to report it as an unexpected error.
+        using var builder = TestDistributedApplicationBuilder.CreateWithTestContainerRegistry(outputHelper);
+        var cleanupStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        builder.Services.AddSingleton<IDcpExecutor>(new TestDcpExecutor
+        {
+            OnStopAndWaitForResourceCleanupAsync = async cancellationToken =>
+            {
+                cleanupStarted.SetResult();
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                return true;
+            }
+        });
+
+        using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var service = app.Services.GetRequiredService<AuxiliaryBackchannelService>();
+        await service.ListeningTask.DefaultTimeout();
+        Assert.NotNull(service.SocketPath);
+
+        var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        await socket.ConnectAsync(new UnixDomainSocketEndPoint(service.SocketPath)).DefaultTimeout();
+        using var stream = new NetworkStream(socket, ownsSocket: true);
+        using var rpc = JsonRpc.Attach(stream);
+
+        var response = rpc.InvokeAsync<StopAppHostResponse>(
+            "StopAsync",
+            new object?[] { new StopAppHostRequest { WaitForResourceCleanup = true } });
+        await cleanupStarted.Task.DefaultTimeout();
+
+        await app.StopAsync().DefaultTimeout();
+
+        var exception = await Record.ExceptionAsync(() => response.DefaultTimeout());
+        if (exception is null)
+        {
+            Assert.False((await response).ResourcesCleanedUp);
+        }
+        else
+        {
+            Assert.IsType<ConnectionLostException>(exception);
+        }
     }
 
     [Fact]

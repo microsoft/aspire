@@ -37,9 +37,11 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     private static readonly TimeSpan s_mcpDiscoveryTimeout = TimeSpan.FromSeconds(5);
 
     /// <summary>
-    /// Gets the token that is canceled when the client connection served by this target closes.
+    /// Gets the token that is canceled when the backchannel stops serving the client connection of this target.
     /// </summary>
     /// <remarks>
+    /// The connection stops being served when the client disconnects, and also when the AppHost shuts down while the
+    /// client is still connected. A request bound to this token can therefore still have a client to reply to.
     /// <see cref="CancellationToken.None"/> when the target is not bound to a connection, for example when it is
     /// invoked directly in-process.
     /// </remarks>
@@ -305,11 +307,25 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         // connection's lifetime.
         logger.LogDebug("Tearing down application resources before stopping the AppHost");
         using var waitCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, ConnectionClosed);
-        var resourcesCleanedUp = await orchestrator.StopAndWaitForResourceCleanupAsync(
-            () => _ = StopAppHostAsync(CancellationToken.None),
-            waitCancellation.Token).ConfigureAwait(false);
+        try
+        {
+            var resourcesCleanedUp = await orchestrator.StopAndWaitForResourceCleanupAsync(
+                () => _ = StopAppHostAsync(CancellationToken.None),
+                waitCancellation.Token).ConfigureAwait(false);
 
-        return new StopAppHostResponse { ResourcesCleanedUp = resourcesCleanedUp };
+            return new StopAppHostResponse { ResourcesCleanedUp = resourcesCleanedUp };
+        }
+        catch (OperationCanceledException) when (ConnectionClosed.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            // The connection stopped being served while the client was still waiting. That also happens when the AppHost
+            // shuts down with the client connected (for example after Ctrl+C in `aspire run`, an IDE stop, or a plain
+            // `aspire stop` sent by another client), and that client is then still there to receive a reply. Throwing
+            // would make StreamJsonRpc reply that the request was canceled, which the client did not ask for. The
+            // cleanup was not confirmed, so say that instead. The reply is best effort: the connection is about to be
+            // closed and may not carry it, which the client reports the same way.
+            logger.LogDebug("Stopped waiting for the application resource cleanup because the connection is no longer served.");
+            return new StopAppHostResponse { ResourcesCleanedUp = false };
+        }
     }
 
     /// <summary>

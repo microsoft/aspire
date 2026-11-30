@@ -548,7 +548,8 @@ the AppHost fails, whether before the teardown request is sent or after it may h
 reached it, because another `aspire stop --wait` may still be waiting for a teardown:
 the command does not signal the AppHost, and it exits with code 2 whether or not the
 AppHost stops. Run
-`aspire stop` without `--wait` to stop it immediately. `--wait` can be combined with
+`aspire stop` without `--wait` to stop it immediately; an `aspire stop --wait` that is still
+waiting then reports that the teardown was not confirmed and exits with code 2. `--wait` can be combined with
 `--pid`, `--all`, and `--force`.
 
 ### Desktop tray companion (Preview)
