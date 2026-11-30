@@ -205,6 +205,24 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to With --all, also wait for hidden resources..
+        /// </summary>
+        internal static string IncludeHiddenOptionDescription {
+            get {
+                return ResourceManager.GetString("IncludeHiddenOptionDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to --include-hidden can only be used with --all..
+        /// </summary>
+        internal static string IncludeHiddenRequiresAll {
+            get {
+                return ResourceManager.GetString("IncludeHiddenRequiresAll", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Waiting for {0} resources to be {1}....
         /// </summary>
         internal static string WaitingForResources {

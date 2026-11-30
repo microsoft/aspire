@@ -63,6 +63,20 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task WaitCommand_IncludeHiddenWithoutAll_ReturnsInvalidCommand()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("wait api --include-hidden");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+    }
+
+    [Fact]
     public async Task WaitCommand_AcceptsResourceArgument()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -788,6 +802,63 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
             """.ReplaceLineEndings(),
             json.ReplaceLineEndings());
         Assert.Empty(interactionService.DisplayedMessages);
+    }
+
+    [Fact]
+    public async Task WaitCommand_AllIncludeHidden_WaitsForHiddenResourcesAndSkipsExplicitStart()
+    {
+        var requests = new ConcurrentQueue<string>();
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            SupportsResourceInventoryV1 = true,
+            ResourceSnapshots =
+            [
+                new ResourceSnapshot { Name = "api", State = "Running", HealthStatus = "Healthy" },
+                new ResourceSnapshot { Name = "internal", State = "Running", IsHidden = true },
+                new ResourceSnapshot { Name = "hidden-tool", State = "NotStarted", IsHidden = true, IsExplicitStart = true }
+            ],
+            WaitForResourceHandler = (resourceName, _, _, _) =>
+            {
+                requests.Enqueue(resourceName);
+                return Task.FromResult(new WaitForResourceResponse { Success = true, State = "Running", HealthStatus = "Healthy" });
+            }
+        };
+        var interactionService = new TestInteractionService();
+
+        var exitCode = await RunWaitAsync("wait --all --include-hidden --format json --timeout 5", backchannel, interactionService);
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(["api", "internal"], requests.Order(StringComparer.Ordinal));
+        var (json, _) = Assert.Single(interactionService.DisplayedRawText);
+        using var document = JsonDocument.Parse(json);
+        Assert.Equal(
+            [("api", "success"), ("hidden-tool", "skipped"), ("internal", "success")],
+            document.RootElement.GetProperty("resources").EnumerateArray()
+                .Select(static r => (r.GetProperty("name").GetString(), r.GetProperty("outcome").GetString()))
+                .OrderBy(static r => r.Item1, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task WaitCommand_AllWithOnlySkippedResources_ReportsNoResourcesToWaitFor()
+    {
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            SupportsResourceInventoryV1 = true,
+            ResourceSnapshots = [new ResourceSnapshot { Name = "admin", DisplayName = "admin", State = "NotStarted", IsExplicitStart = true }],
+            WaitForResourceHandler = (_, _, _, _) => throw new InvalidOperationException("No resource should be waited on.")
+        };
+        var interactionService = new TestInteractionService();
+
+        var exitCode = await RunWaitAsync("wait --all --timeout 5", backchannel, interactionService);
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(
+            [
+                string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineSkipped, "admin"),
+                WaitCommandStrings.NoResourcesToWaitFor
+            ],
+            interactionService.DisplayedMessages.Select(static m => m.Message));
+        Assert.Empty(interactionService.DisplayedSuccess);
     }
 
     [Fact]

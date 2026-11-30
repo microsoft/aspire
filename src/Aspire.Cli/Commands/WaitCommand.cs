@@ -78,6 +78,11 @@ internal sealed class WaitCommand : BaseCommand
         Description = WaitCommandStrings.AllOptionDescription
     };
 
+    private static readonly Option<bool> s_includeHiddenOption = new("--include-hidden")
+    {
+        Description = WaitCommandStrings.IncludeHiddenOptionDescription
+    };
+
     private static readonly Option<string> s_statusOption = new("--status")
     {
         Description = WaitCommandStrings.StatusOptionDescription,
@@ -114,6 +119,7 @@ internal sealed class WaitCommand : BaseCommand
 
         Arguments.Add(s_resourceArgument);
         Options.Add(s_allOption);
+        Options.Add(s_includeHiddenOption);
         Options.Add(s_statusOption);
         Options.Add(s_timeoutOption);
         Options.Add(s_formatOption);
@@ -128,6 +134,7 @@ internal sealed class WaitCommand : BaseCommand
             .Distinct(StringComparers.ResourceName)
             .ToArray();
         var waitForAll = parseResult.GetValue(s_allOption);
+        var includeHidden = parseResult.GetValue(s_includeHiddenOption);
         var status = parseResult.GetValue(s_statusOption)!.ToLowerInvariant();
         var timeoutSeconds = parseResult.GetValue(s_timeoutOption);
         var format = parseResult.GetValue(s_formatOption);
@@ -141,6 +148,12 @@ internal sealed class WaitCommand : BaseCommand
         if (resourceNames.Length > 0 && waitForAll)
         {
             return CommandResult.Failure(CliExitCodes.InvalidCommand, WaitCommandStrings.ResourceAndAllConflict);
+        }
+
+        // Named resources are waited on whether or not they are hidden, so the option only changes what --all selects.
+        if (includeHidden && !waitForAll)
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, WaitCommandStrings.IncludeHiddenRequiresAll);
         }
 
         // Validate status value
@@ -177,7 +190,7 @@ internal sealed class WaitCommand : BaseCommand
             return CommandResult.FromExitCode(await WaitForResourceAsync(connection, resourceNames[0], status, timeoutSeconds, cancellationToken));
         }
 
-        return CommandResult.FromExitCode(await WaitForResourcesAsync(connection, resourceNames, waitForAll, status, timeoutSeconds, format, cancellationToken));
+        return CommandResult.FromExitCode(await WaitForResourcesAsync(connection, resourceNames, waitForAll, includeHidden, status, timeoutSeconds, format, cancellationToken));
     }
 
     private async Task<int> WaitForResourceAsync(
@@ -238,6 +251,7 @@ internal sealed class WaitCommand : BaseCommand
         IAppHostAuxiliaryBackchannel connection,
         IReadOnlyList<string> requestedNames,
         bool waitForAll,
+        bool includeHidden,
         string status,
         int timeoutSeconds,
         OutputFormat format,
@@ -253,7 +267,7 @@ internal sealed class WaitCommand : BaseCommand
         {
             var selection = await InteractionService.ShowStatusAsync(
                 string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.WaitingForAllResources, statusLabel),
-                () => SelectAllResourcesAsync(connection, timeoutSeconds, cancellationToken));
+                () => SelectAllResourcesAsync(connection, includeHidden, timeoutSeconds, cancellationToken));
 
             if (selection is null)
             {
@@ -328,18 +342,19 @@ internal sealed class WaitCommand : BaseCommand
         // Reset cursor position after spinner
         InteractionService.DisplayPlainText("");
 
-        if (reports.Length == 0)
-        {
-            InteractionService.DisplayMessage(KnownEmojis.Information, WaitCommandStrings.NoResourcesToWaitFor);
-            return exitCode;
-        }
-
         foreach (var report in reports)
         {
             DisplayReport(report, statusLabel);
         }
 
+        // --all can skip every resource it found, for example when all of them wait for an explicit start.
         var waitedCount = results.Count;
+        if (waitedCount == 0)
+        {
+            InteractionService.DisplayMessage(KnownEmojis.Information, WaitCommandStrings.NoResourcesToWaitFor);
+            return exitCode;
+        }
+
         switch (exitCode)
         {
             case CliExitCodes.Success:
@@ -527,6 +542,7 @@ internal sealed class WaitCommand : BaseCommand
 
     private async Task<(IReadOnlyList<string> NamesToWait, IReadOnlyList<string> SkippedNames)?> SelectAllResourcesAsync(
         IAppHostAuxiliaryBackchannel connection,
+        bool includeHidden,
         int timeoutSeconds,
         CancellationToken cancellationToken)
     {
@@ -549,13 +565,16 @@ internal sealed class WaitCommand : BaseCommand
             }
         }
 
-        var visible = snapshots.Where(static snapshot => !ResourceSnapshotMapper.IsHiddenResource(snapshot)).ToArray();
+        // Included hidden resources still go through the explicit-start check below.
+        var candidates = includeHidden
+            ? snapshots
+            : snapshots.Where(static snapshot => !ResourceSnapshotMapper.IsHiddenResource(snapshot)).ToArray();
 
-        var skippedNames = visible
+        var skippedNames = candidates
             .Where(snapshot => IsWaitingForExplicitStart(snapshot, reportsExplicitStart))
             .Select(static snapshot => snapshot.Name)
             .ToArray();
-        var namesToWait = visible
+        var namesToWait = candidates
             .Where(snapshot => !IsWaitingForExplicitStart(snapshot, reportsExplicitStart))
             .Select(static snapshot => snapshot.Name)
             .ToArray();

@@ -165,6 +165,12 @@
   <data name="ResourceAndAllConflict" xml:space="preserve">
     <value>Resource names cannot be combined with --all.</value>
   </data>
+  <data name="IncludeHiddenOptionDescription" xml:space="preserve">
+    <value>With --all, also wait for hidden resources.</value>
+  </data>
+  <data name="IncludeHiddenRequiresAll" xml:space="preserve">
+    <value>--include-hidden can only be used with --all.</value>
+  </data>
   <data name="WaitingForResources" xml:space="preserve">
     <value>Waiting for {0} resources to be {1}...</value>
     <comment>{0} is the number of resources; {1} is the target status.</comment>

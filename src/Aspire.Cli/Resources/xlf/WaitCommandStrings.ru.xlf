@@ -22,6 +22,16 @@
         <target state="new">Output format (Table or Json)</target>
         <note />
       </trans-unit>
+      <trans-unit id="IncludeHiddenOptionDescription">
+        <source>With --all, also wait for hidden resources.</source>
+        <target state="new">With --all, also wait for hidden resources.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="IncludeHiddenRequiresAll">
+        <source>--include-hidden can only be used with --all.</source>
+        <target state="new">--include-hidden can only be used with --all.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="InvalidStatusValue">
         <source>Invalid status value '{0}'. Valid values are: healthy, up, down.</source>
         <target state="translated">Недопустимое значение состояния "{0}". Допустимые значения: healthy, up, down.</target>
