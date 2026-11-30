@@ -103,6 +103,9 @@
     <PropertyForHelixRun Include="MicrosoftNETTestSdkVersion" />
     <PropertyForHelixRun Include="MicrosoftDotNetXUnitAssertVersion" />
     <PropertyForHelixRun Include="PackageVersion" />
+    <!-- Referenced by VersionOverride in copied test projects and playgrounds that consume Npgsql 11. -->
+    <PropertyForHelixRun Include="MicrosoftExtensionsDependencyInjectionAbstractionsVersion" />
+    <PropertyForHelixRun Include="MicrosoftExtensionsLoggingAbstractionsVersion" />
   </ItemGroup>
 
   <Target Name="_UpdateArchiveSourcePath"
