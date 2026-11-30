@@ -1,0 +1,54 @@
+{
+  "run_id": 46475701378,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/46475701378",
+  "run_scope": "main",
+  "analyzed_at": "2026-11-30T18:23:21Z",
+  "verdict": "main-repository-breakage",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22452,
+    "title": "Update MySqlConnector to 3.0.0",
+    "author": "eerhardt",
+    "state": "closed",
+    "head_branch": "eerhardt-update-mysqlconnector-3",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22452",
+    "merged_at": "2026-11-30T17:39:11Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "df1e8dabb9cc988c404300146116fdf4c4de6131",
+    "failed_sha": "4861f3fd6a8baf15a8f785b586316ebf54b96bd7",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "4861f3fd6a8baf15a8f785b586316ebf54b96bd7",
+        "message": "Update MySqlConnector to 3.0.0 (#22452) ## Description Update MySqlConnector from 2.6.2 to 3.0.0 so Aspire's MySQL integrations use the latest driver. Replace the client integration's separate dependency-injection package reference with MySqlConnector, which now contains those APIs. `Aspire.Microting.EntityFrameworkCore.MySql` and its tests now target both net10.0 and net11.0. On net11.0 the integration uses Microting.EntityFrameworkCore.MySql 11.0.0, which builds on EF Core 11 and requires MySq",
+        "html_url": "https://github.com/microsoft/aspire/commit/4861f3fd6a8baf15a8f785b586316ebf54b96bd7",
+        "pull_request": {
+          "number": 22452,
+          "title": "Update MySqlConnector to 3.0.0",
+          "url": "https://github.com/microsoft/aspire/pull/22452",
+          "merged_at": "2026-11-30T17:39:11Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, browser-debugger)",
+      "id": 142059533572,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/46475701378/job/142059533572",
+      "classification": "main-repository-breakage",
+      "reason": "Blazor browser-debugger before-all hook timed out waiting for resource 'standalone' Running; WebAssembly SDK build error (missing framework asset pdb) in the test workspace; unrelated to the MySqlConnector change.",
+      "failed_steps": [
+        "Run extension E2E tests"
+      ]
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "vscode-e2e-windows-browser-debugger-resource-running-timeout"
+  ]
+}
