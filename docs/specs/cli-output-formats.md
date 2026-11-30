@@ -418,7 +418,7 @@ wait succeeded is still reported as `completed` or `failure`. A resource can sto
 reported; such a stop is neither `completed` nor `failure`, so the wait continues until the exit code arrives
 and reports `timeout` if it is still unknown when `--timeout` expires. `--all` first waits until the AppHost reports
 every resource, so it does not miss resources that are still being registered while the AppHost starts.
-This wait counts toward `--timeout`. `--all` then excludes hidden resources and skips explicit-start
+This wait counts toward `--timeout`. `--all` then excludes hidden resources, unless `--include-hidden` is passed, and skips explicit-start
 resources, such as those using `WithExplicitStart`, that are not starting or running: those that have not
 been started yet, and those whose last manual run has stopped, such as a closed tracked browser. This includes
 child resources that follow such a parent's lifetime, such as a database on an explicit-start server. An
@@ -459,7 +459,7 @@ URLs, followed by a summary:
       "state": "Exited",
       "exitCode": 1,
       "urls": [],
-      "error": "Stopped waiting for resource 'worker' to become healthy because it failed to start."
+      "error": "Stopped waiting for resource 'worker' to become healthy because it stopped in state 'Exited' with exit code 1."
     }
   ]
 }

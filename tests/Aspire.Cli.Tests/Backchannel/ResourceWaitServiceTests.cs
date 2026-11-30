@@ -17,7 +17,7 @@ public class ResourceWaitServiceTests
     [InlineData("healthy")]
     [InlineData("up")]
     [InlineData("down")]
-    public async Task WaitAsync_MapsTargetsAndSuccessfulResponse(string expectedStatus)
+    public async Task WaitForResourcesAsync_SingleResourceMapsTargetsAndSuccessfulResponse(string expectedStatus)
     {
         var target = expectedStatus switch
         {
@@ -45,12 +45,12 @@ public class ResourceWaitServiceTests
         };
         var service = new ResourceWaitService(TimeProvider.System, NullLogger<ResourceWaitService>.Instance);
 
-        var result = await service.WaitAsync(
+        var result = Assert.Single(await service.WaitForResourcesAsync(
             backchannel,
-            "api",
+            ["api"],
             target,
             timeoutSeconds: 30,
-            TestContext.Current.CancellationToken);
+            TestContext.Current.CancellationToken));
 
         Assert.Equal("api", actualResourceName);
         Assert.Equal(expectedStatus, actualStatus);
@@ -62,7 +62,7 @@ public class ResourceWaitServiceTests
     }
 
     [Fact]
-    public async Task WaitAsync_TreatsFailedToStartAsFailureForDownTarget()
+    public async Task WaitForResourcesAsync_SingleResourceTreatsFailedToStartAsFailureForDownTarget()
     {
         var backchannel = new TestAppHostAuxiliaryBackchannel
         {
@@ -74,12 +74,12 @@ public class ResourceWaitServiceTests
         };
         var service = new ResourceWaitService(TimeProvider.System, NullLogger<ResourceWaitService>.Instance);
 
-        var result = await service.WaitAsync(
+        var result = Assert.Single(await service.WaitForResourcesAsync(
             backchannel,
-            "api",
+            ["api"],
             ResourceWaitTarget.Down,
             timeoutSeconds: 30,
-            TestContext.Current.CancellationToken);
+            TestContext.Current.CancellationToken));
 
         Assert.Equal(ResourceWaitOutcome.Failure, result.Outcome);
         Assert.Equal("FailedToStart", result.State);
@@ -89,7 +89,7 @@ public class ResourceWaitServiceTests
     [InlineData(true, false, "Failure")]
     [InlineData(false, true, "Timeout")]
     [InlineData(false, false, "Failure")]
-    public async Task WaitAsync_MapsUnsuccessfulResponses(
+    public async Task WaitForResourcesAsync_SingleResourceMapsUnsuccessfulResponses(
         bool resourceNotFound,
         bool timedOut,
         string expectedOutcomeName)
@@ -107,12 +107,12 @@ public class ResourceWaitServiceTests
         };
         var service = new ResourceWaitService(TimeProvider.System, NullLogger<ResourceWaitService>.Instance);
 
-        var result = await service.WaitAsync(
+        var result = Assert.Single(await service.WaitForResourcesAsync(
             backchannel,
-            "api",
+            ["api"],
             ResourceWaitTarget.Healthy,
             timeoutSeconds: 30,
-            TestContext.Current.CancellationToken);
+            TestContext.Current.CancellationToken));
 
         Assert.Equal(Enum.Parse<ResourceWaitOutcome>(expectedOutcomeName), result.Outcome);
         Assert.Equal("Waiting", result.State);

@@ -96,23 +96,6 @@ internal sealed class ResourceWaitService(
     // allowance bounds the snapshot read that reconciles a batch once its waits returned.
     private static readonly TimeSpan s_appHostReplyGracePeriod = TimeSpan.FromSeconds(2);
 
-    public async Task<ResourceWaitResult> WaitAsync(
-        IAppHostAuxiliaryBackchannel connection,
-        string resourceName,
-        ResourceWaitTarget target,
-        int timeoutSeconds,
-        CancellationToken cancellationToken)
-    {
-        var startTimestamp = timeProvider.GetTimestamp();
-        return await WaitCoreAsync(
-            connection,
-            resourceName,
-            target,
-            timeoutSeconds,
-            startTimestamp,
-            cancellationToken).ConfigureAwait(false);
-    }
-
     public async Task<IReadOnlyList<ResourceWaitResult>> WaitForResourcesAsync(
         IAppHostAuxiliaryBackchannel connection,
         IReadOnlyList<string> resourceNames,
