@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>$(DefaultTargetFramework)</TargetFramework>
+    <UsesNpgsqlEntityFrameworkCore>true</UsesNpgsqlEntityFrameworkCore>
     <UserSecretsId>16965dbf-c1f8-4682-b7d8-e250ac520544</UserSecretsId>
     <LangVersion>preview</LangVersion>
     <ContainerRepository>catalog-service</ContainerRepository>
@@ -15,12 +16,6 @@
   <ItemGroup>
     <ProjectReference Include="..\CatalogModel\CatalogModel.csproj" />
     <ProjectReference Include="..\TestShop.ServiceDefaults\TestShop.ServiceDefaults.csproj" />
-  </ItemGroup>
-
-  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-    <!-- Npgsql EF needs to match the same major version as the underlying Npgsql assemblies. -->
-    <!-- This is to override CentralPackageTransitivePinningEnabled -->
-    <PackageVersion Update="Npgsql.OpenTelemetry" Version="$(Npgsql10Version)" />
   </ItemGroup>
 
 </Project>

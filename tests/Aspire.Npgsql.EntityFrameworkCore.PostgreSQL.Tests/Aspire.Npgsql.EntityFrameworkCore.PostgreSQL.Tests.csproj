@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFrameworks>$(AllTargetFrameworks)</TargetFrameworks>
+    <UsesNpgsqlEntityFrameworkCore>true</UsesNpgsqlEntityFrameworkCore>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,12 +18,6 @@
 
   <ItemGroup>
     <PackageReference Include="Testcontainers.PostgreSQL" />
-  </ItemGroup>
-
-  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-    <!-- Npgsql EF needs to match the same major version as the underlying Npgsql assemblies. -->
-    <!-- This is to override CentralPackageTransitivePinningEnabled -->
-    <PackageVersion Update="Npgsql.OpenTelemetry" Version="$(Npgsql10Version)" />
   </ItemGroup>
 
 </Project>

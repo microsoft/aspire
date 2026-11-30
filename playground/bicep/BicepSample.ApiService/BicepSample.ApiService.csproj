@@ -4,6 +4,7 @@
     <TargetFramework>$(DefaultTargetFramework)</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UsesNpgsqlEntityFrameworkCore>true</UsesNpgsqlEntityFrameworkCore>
   </PropertyGroup>
 
   <ItemGroup>
@@ -16,12 +17,6 @@
     <AspireProjectOrPackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" />
     <AspireProjectOrPackageReference Include="Aspire.StackExchange.Redis" />
     <ProjectReference Include="..\..\Playground.ServiceDefaults\Playground.ServiceDefaults.csproj" />
-  </ItemGroup>
-
-  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-    <!-- Npgsql EF needs to match the same major version as the underlying Npgsql assemblies. -->
-    <!-- This is to override CentralPackageTransitivePinningEnabled -->
-    <PackageVersion Update="Npgsql.OpenTelemetry" Version="$(Npgsql10Version)" />
   </ItemGroup>
 
 </Project>

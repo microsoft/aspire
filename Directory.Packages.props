@@ -332,4 +332,11 @@
     <PackageVersion Update="NuGet.Protocol" Version="8.0.0" />
     <PackageVersion Update="System.Security.Cryptography.Pkcs" Version="$(SystemSecurityCryptographyPkcsVersion)" />
   </ItemGroup>
+
+  <!-- Npgsql EF Core needs the same major version of Npgsql. Projects that use Npgsql EF Core set
+       UsesNpgsqlEntityFrameworkCore=true so CentralPackageTransitivePinningEnabled pins Npgsql to
+       the matching version on net10.0. Keep in sync with tests/Shared/RepoTesting/Directory.Packages.Helix.props. -->
+  <ItemGroup Condition="'$(UsesNpgsqlEntityFrameworkCore)' == 'true' and '$(TargetFramework)' == 'net10.0'">
+    <PackageVersion Update="Npgsql.OpenTelemetry" Version="$(Npgsql10Version)" />
+  </ItemGroup>
 </Project>
