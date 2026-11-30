@@ -1032,6 +1032,32 @@ public class TrayPanelTests
     }
 
     [Theory]
+    [InlineData(138, true)]
+    [InlineData(116, true)]
+    [InlineData(100, false)]
+    public void ConstrainedHeightKeepsNoticeOutOfFooter(double maxHeight, bool noticeVisible)
+    {
+        var state = TrayPanelSamples.Errors() with
+        {
+            Notice = "A sufficiently long notice that normally wraps to multiple lines."
+        };
+        var panel = new TrayPanel(state, TrayPanelPalette.Light) { MaxHeight = maxHeight };
+        var scene = panel.Scene;
+        var footerTop = scene.Height - TrayPanel.FooterHeight;
+        var notice = scene.Accessibility.SingleOrDefault(element => element.Key.Label == "notice");
+
+        Assert.Equal(maxHeight, scene.Height);
+        Assert.Equal(noticeVisible, notice is not null);
+        if (notice is not null)
+        {
+            Assert.True(notice.Bounds.Bottom <= footerTop);
+            var noticeText = scene.Commands.OfType<TextCommand>().Single(text => text.Text == state.Notice);
+            Assert.Equal(1, noticeText.MaxLines);
+            Assert.True(noticeText.Bounds.Bottom <= footerTop);
+        }
+    }
+
+    [Theory]
     [InlineData(0, 90)]
     [InlineData(-60, 300)]
     [InlineData(45, -200)]
