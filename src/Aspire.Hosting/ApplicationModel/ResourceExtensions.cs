@@ -1436,14 +1436,14 @@ public static class ResourceExtensions
     /// (<c>myapp:latest</c>) or split (<c>myapp</c> + <c>latest</c>) — and both must resolve identically,
     /// which they do because <c>:</c> flattens to the same separator the split form joins with.
     /// <para>
-    /// An <paramref name="outputPath"/> that names a file (see <see cref="DotnetProgramPublishing.IsExplicitArchiveOutputPath"/>)
+    /// An <paramref name="outputPath"/> that names a file (see <see cref="IsContainerImageArchiveFilePath"/>)
     /// is the archive itself, so .NET program and Dockerfile publishing interpret <c>OutputPath</c> the same way.
     /// A directory receives <c>&lt;image-name&gt;[-&lt;tag&gt;].tar</c>.
     /// </para>
     /// </remarks>
     internal static string GetContainerImageArchivePath(string outputPath, string imageName, string? imageTag = null)
     {
-        if (DotnetProgramPublishing.IsExplicitArchiveOutputPath(outputPath))
+        if (IsContainerImageArchiveFilePath(outputPath))
         {
             return outputPath;
         }
@@ -1452,6 +1452,24 @@ public static class ResourceExtensions
             ? $"{FlattenContainerImageName(imageName)}.tar"
             : $"{FlattenContainerImageName(imageName)}-{FlattenContainerImageName(imageTag)}.tar";
         return Path.Combine(outputPath, fileName);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether a container image archive <c>OutputPath</c> names the archive file
+    /// rather than a directory to write it into.
+    /// </summary>
+    /// <remarks>
+    /// .NET program publishing and Dockerfile builds both use this rule.
+    /// </remarks>
+    internal static bool IsContainerImageArchiveFilePath(string outputPath)
+    {
+        // Like the .NET SDK, any filename extension (such as "image.custom") names an archive file and a
+        // path without one names a directory. Path.HasExtension is false for a trailing separator, so
+        // "artifacts.v1\" is a directory. Unlike the SDK, an existing directory is always a directory;
+        // the SDK would try to replace "artifacts.v1" with a file. Aspire passes the SDK the resolved
+        // file path, so both publishing paths agree on this rule.
+        // https://github.com/dotnet/sdk/blob/v10.0.400/src/Containers/Microsoft.NET.Build.Containers/LocalDaemons/ArchiveFileRegistry.cs
+        return !Directory.Exists(outputPath) && Path.HasExtension(outputPath);
     }
 
     /// <summary>
@@ -1488,12 +1506,26 @@ public static class ResourceExtensions
     /// </summary>
     /// <remarks>
     /// The image builder and <see cref="ContainerImageReference"/> both use this, so the archive a build
-    /// writes and the path handed to consumers come from the same name and tag.
+    /// writes and the path handed to consumers come from the same name and tag. A Dockerfile resource
+    /// defaults to the image its build tags, so an archive keeps that identity even when no callback sets
+    /// <see cref="ContainerBuildOptionsCallbackContext.LocalImageName"/> or
+    /// <see cref="ContainerBuildOptionsCallbackContext.LocalImageTag"/>.
     /// </remarks>
     [Experimental("ASPIREPIPELINES003", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     internal static (string ImageName, string ImageTag) GetLocalImageNameAndTag(this ContainerBuildOptionsCallbackContext context)
     {
-        return (context.LocalImageName ?? context.Resource.Name.ToLowerInvariant(), context.LocalImageTag ?? "latest");
+        string? defaultImageName = null;
+        string? defaultImageTag = null;
+        if ((context.LocalImageName is null || context.LocalImageTag is null) &&
+            context.Resource.TryGetLastAnnotation<DockerfileBuildAnnotation>(out _) &&
+            context.Resource.TryGetContainerImageName(out var imageReference))
+        {
+            (defaultImageName, defaultImageTag) = SplitContainerImageNameAndTag(imageReference);
+        }
+
+        return (
+            context.LocalImageName ?? defaultImageName ?? context.Resource.Name.ToLowerInvariant(),
+            context.LocalImageTag ?? defaultImageTag ?? "latest");
     }
 
     /// <summary>
