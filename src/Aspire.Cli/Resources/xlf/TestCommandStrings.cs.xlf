@@ -4,257 +4,257 @@
     <body>
       <trans-unit id="AppHost">
         <source>AppHost</source>
-        <target state="new">AppHost</target>
+        <target state="translated">AppHost</target>
         <note />
       </trans-unit>
       <trans-unit id="AppHostExitedEarly">
         <source>The AppHost exited before all test resources completed.</source>
-        <target state="new">The AppHost exited before all test resources completed.</target>
+        <target state="translated">AppHost se ukončil před dokončením všech testovacích prostředků.</target>
         <note />
       </trans-unit>
       <trans-unit id="AppHostExitedWithCode">
         <source>AppHost process exited with code {0}.</source>
-        <target state="new">AppHost process exited with code {0}.</target>
+        <target state="translated">Proces AppHost byl ukončen s kódem {0}.</target>
         <note />
       </trans-unit>
       <trans-unit id="AppHostIncompatible">
         <source>This AppHost does not support aspire test. Update its Aspire.Hosting package to a version that supports test resource lifetimes.</source>
-        <target state="new">This AppHost does not support aspire test. Update its Aspire.Hosting package to a version that supports test resource lifetimes.</target>
+        <target state="translated">Tento AppHost nepodporuje příkaz aspire test. Aktualizujte jeho balíček Aspire.Hosting na verzi, která podporuje životní cykly testovacích prostředků.</target>
         <note />
       </trans-unit>
       <trans-unit id="ArtifactFailure">
         <source>Failed to create or write test run artifacts: {0}</source>
-        <target state="new">Failed to create or write test run artifacts: {0}</target>
+        <target state="translated">Nepovedlo se vytvořit nebo zapsat artefakty testovacího běhu: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="Cancelled">
         <source>cancelled</source>
-        <target state="new">cancelled</target>
+        <target state="translated">zrušeno</target>
         <note />
       </trans-unit>
       <trans-unit id="CommandTimedOut">
         <source>The test command exceeded its {0}-second --timeout-seconds deadline.</source>
-        <target state="new">The test command exceeded its {0}-second --timeout-seconds deadline.</target>
+        <target state="translated">Testovací příkaz překročil časový limit {0} sekund nastavený pomocí --timeout-seconds.</target>
         <note>Do not localize --timeout-seconds. It is a command-line option.</note>
       </trans-unit>
       <trans-unit id="ConnectingToAppHost">
         <source>Connecting to AppHost...</source>
-        <target state="new">Connecting to AppHost...</target>
+        <target state="translated">Připojuje se k AppHostu...</target>
         <note />
       </trans-unit>
       <trans-unit id="Dashboard">
         <source>Dashboard</source>
-        <target state="new">Dashboard</target>
+        <target state="translated">Řídicí panel</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardFailedToStart">
         <source>Aspire Dashboard failed to start or is disabled.</source>
-        <target state="new">Aspire Dashboard failed to start or is disabled.</target>
+        <target state="translated">Řídicí panel Aspire se nepovedlo spustit nebo je zakázaný.</target>
         <note />
       </trans-unit>
       <trans-unit id="Description">
         <source>Run an AppHost until all resources marked with WithTesting() and their collectors finish (Preview)</source>
-        <target state="new">Run an AppHost until all resources marked with WithTesting() and their collectors finish (Preview)</target>
+        <target state="translated">Spustit AppHost, dokud se nedokončí všechny prostředky označené WithTesting() a jejich kolektory (Preview)</target>
         <note />
       </trans-unit>
       <trans-unit id="Error">
         <source>error</source>
-        <target state="new">error</target>
+        <target state="translated">Chyba</target>
         <note />
       </trans-unit>
       <trans-unit id="ExitCode">
         <source>Exit code</source>
-        <target state="new">Exit code</target>
+        <target state="translated">Ukončovací kód</target>
         <note />
       </trans-unit>
       <trans-unit id="Failed">
         <source>failed</source>
-        <target state="new">failed</target>
+        <target state="translated">neúspěšné</target>
         <note />
       </trans-unit>
       <trans-unit id="FormatDescription">
         <source>Output format for test results (JSON or table; table renders log-style text)</source>
-        <target state="new">Output format for test results (JSON or table; table renders log-style text)</target>
+        <target state="translated">Výstupní formát výsledků testů (JSON nebo tabulka. Tabulka vykreslí text ve stylu protokolu)</target>
         <note />
       </trans-unit>
       <trans-unit id="IncompatibleOptions">
         <source>aspire test does not support detached execution, profile capture, or extension-managed debug sessions.</source>
-        <target state="new">aspire test does not support detached execution, profile capture, or extension-managed debug sessions.</target>
+        <target state="translated">Příkaz aspire test nepodporuje odpojené spouštění, zaznamenávání profilů ani ladicí relace spravované rozšířením.</target>
         <note />
       </trans-unit>
       <trans-unit id="Incomplete">
         <source>incomplete</source>
-        <target state="new">incomplete</target>
+        <target state="translated">neúplné</target>
         <note />
       </trans-unit>
       <trans-unit id="Inconclusive">
         <source>inconclusive</source>
-        <target state="new">inconclusive</target>
+        <target state="translated">neprůkazné</target>
         <note />
       </trans-unit>
       <trans-unit id="InvalidStartupTimeout">
         <source>{0} must be a positive integer number of seconds for test AppHost startup.</source>
-        <target state="new">{0} must be a positive integer number of seconds for test AppHost startup.</target>
+        <target state="translated">{0} musí být kladné celé číslo udávající počet sekund pro spuštění testovacího AppHostu.</target>
         <note />
       </trans-unit>
       <trans-unit id="InvalidTimeoutSeconds">
         <source>--timeout-seconds must be an integer between 1 and {0}.</source>
-        <target state="new">--timeout-seconds must be an integer between 1 and {0}.</target>
+        <target state="translated">--timeout-seconds musí být celé číslo mezi 1 a {0}.</target>
         <note>Do not localize --timeout-seconds. It is a command-line option.</note>
       </trans-unit>
       <trans-unit id="IsolatedModeRunningInstanceWarning">
         <source>A running instance of this AppHost was found and will be stopped. To run multiple isolated instances simultaneously, run from different directories such as git worktree directories.</source>
-        <target state="new">A running instance of this AppHost was found and will be stopped. To run multiple isolated instances simultaneously, run from different directories such as git worktree directories.</target>
+        <target state="translated">Byla nalezena spuštěná instance tohoto hostitele aplikací a bude zastavena. Pokud chcete spustit více izolovaných instancí současně, spusťte je z různých adresářů, jako jsou adresáře pracovního stromu Gitu.</target>
         <note />
       </trans-unit>
       <trans-unit id="KeepAliveDescription">
         <source>Keep the CLI and AppHost running after tests complete for dashboard inspection</source>
-        <target state="new">Keep the CLI and AppHost running after tests complete for dashboard inspection</target>
+        <target state="translated">Ponechat rozhraní CLI a AppHost spuštěné po dokončení testů kvůli kontrole na řídicím panelu</target>
         <note />
       </trans-unit>
       <trans-unit id="KeepAliveDisconnected">
         <source>The AppHost disconnected while being kept alive for test inspection and did not finish shutting down.</source>
-        <target state="new">The AppHost disconnected while being kept alive for test inspection and did not finish shutting down.</target>
+        <target state="translated">AppHost se odpojil během zachování běhu pro kontrolu testů a nedokončil ukončení.</target>
         <note />
       </trans-unit>
       <trans-unit id="KeepAliveMessage">
         <source>Tests have completed. The CLI and AppHost are still running for inspection. Press Ctrl+C to stop.</source>
-        <target state="new">Tests have completed. The CLI and AppHost are still running for inspection. Press Ctrl+C to stop.</target>
+        <target state="translated">Testy se dokončily. Rozhraní CLI a AppHost zůstávají spuštěné kvůli kontrole. Zastavte je stisknutím Ctrl+C.</target>
         <note />
       </trans-unit>
       <trans-unit id="LogCaptureFailed">
         <source>No longer receiving logs from the test AppHost.</source>
-        <target state="new">No longer receiving logs from the test AppHost.</target>
+        <target state="translated">Protokoly z testovacího AppHostu se už nepřijímají.</target>
         <note />
       </trans-unit>
       <trans-unit id="Logs">
         <source>Logs</source>
-        <target state="new">Logs</target>
+        <target state="translated">Protokoly</target>
         <note />
       </trans-unit>
       <trans-unit id="NoBuildArgumentDescription">
         <source>Do not build or restore the AppHost before testing</source>
-        <target state="new">Do not build or restore the AppHost before testing</target>
+        <target state="translated">Před testováním nesestavovat ani neobnovovat AppHost</target>
         <note />
       </trans-unit>
       <trans-unit id="Outcome">
         <source>Outcome</source>
-        <target state="new">Outcome</target>
+        <target state="translated">Výsledek</target>
         <note />
       </trans-unit>
       <trans-unit id="OutputDirectory">
         <source>Test output: {0}</source>
-        <target state="new">Test output: {0}</target>
+        <target state="translated">Výstup testu: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="PartialResourceResults">
         <source>Resource {0}: {1}; published so far: {2} passed, {3} failed, {4} other</source>
-        <target state="new">Resource {0}: {1}; published so far: {2} passed, {3} failed, {4} other</target>
+        <target state="translated">{0} prostředků: {1}; Dosud publikováno: {2} úspěšné, {3} neúspěšné, {4} další</target>
         <note>Other counts published skipped test results. Partial counts do not imply collector completion.</note>
       </trans-unit>
       <trans-unit id="Passed">
         <source>passed</source>
-        <target state="new">passed</target>
+        <target state="translated">úspěch</target>
         <note />
       </trans-unit>
       <trans-unit id="Pending">
         <source>pending</source>
-        <target state="new">pending</target>
+        <target state="translated">čeká</target>
         <note />
       </trans-unit>
       <trans-unit id="PublishedResult">
         <source>Test {0} / {1}: {2}</source>
-        <target state="new">Test {0} / {1}: {2}</target>
+        <target state="translated">Test {0} / {1}: {2}</target>
         <note />
       </trans-unit>
       <trans-unit id="PublishedSummary">
         <source>Published test results: {0} passed, {1} failed, {2} skipped</source>
-        <target state="new">Published test results: {0} passed, {1} failed, {2} skipped</target>
+        <target state="translated">Publikované výsledky testů: úspěšné: {0}, neúspěšné: {1}, přeskočené: {2}</target>
         <note>Failed includes failed, inconclusive, error, timed out, and cancelled test results. Each published result is counted once.</note>
       </trans-unit>
       <trans-unit id="RecentAppHostStartupOutput">
         <source>Recent AppHost startup output</source>
-        <target state="new">Recent AppHost startup output</target>
+        <target state="translated">Poslední výstup ze spouštění AppHostu</target>
         <note />
       </trans-unit>
       <trans-unit id="Resource">
         <source>Resource</source>
-        <target state="new">Resource</target>
+        <target state="translated">Prostředek</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceResults">
         <source>Resource {0}: {1}; {2} passed, {3} failed, {4} other</source>
-        <target state="new">Resource {0}: {1}; {2} passed, {3} failed, {4} other</target>
+        <target state="translated">{0} prostředků: {1}; {2} prošlo, {3} selhalo {4} další</target>
         <note>Other counts published skipped test results. Counts are final after resources and collectors complete.</note>
       </trans-unit>
       <trans-unit id="ResourceStatus">
         <source>Resource {0}: {1}</source>
-        <target state="new">Resource {0}: {1}</target>
+        <target state="translated">Prostředek {0}: {1}</target>
         <note />
       </trans-unit>
       <trans-unit id="RunningHeader">
         <source>Tests are running</source>
-        <target state="new">Tests are running</target>
+        <target state="translated">Testy jsou spuštěné</target>
         <note />
       </trans-unit>
       <trans-unit id="ShutdownTimeout">
         <source>The test AppHost did not shut down within {0} seconds.</source>
-        <target state="new">The test AppHost did not shut down within {0} seconds.</target>
+        <target state="translated">Testovací AppHost se neukončil do {0} sekund.</target>
         <note />
       </trans-unit>
       <trans-unit id="Skipped">
         <source>skipped</source>
-        <target state="new">skipped</target>
+        <target state="translated">vynecháno</target>
         <note />
       </trans-unit>
       <trans-unit id="StartingDashboard">
         <source>Starting dashboard...</source>
-        <target state="new">Starting dashboard...</target>
+        <target state="translated">Spouští se řídicí panel...</target>
         <note />
       </trans-unit>
       <trans-unit id="State">
         <source>State</source>
-        <target state="new">State</target>
+        <target state="translated">Stav</target>
         <note />
       </trans-unit>
       <trans-unit id="SummaryFile">
         <source>Summary JSON: {0}</source>
-        <target state="new">Summary JSON: {0}</target>
+        <target state="translated">Souhrnný JSON: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="SummaryHeader">
         <source>Test run {0}</source>
-        <target state="new">Test run {0}</target>
+        <target state="translated">Testovací běh {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="TerminalResourceStatus">
         <source>Resource {0}: {1} (exit code {2})</source>
-        <target state="new">Resource {0}: {1} (exit code {2})</target>
+        <target state="translated">Prostředek {0}: {1} (ukončovací kód {2})</target>
         <note />
       </trans-unit>
       <trans-unit id="TimedOut">
         <source>timed out</source>
-        <target state="new">timed out</target>
+        <target state="translated">vypršel časový limit</target>
         <note />
       </trans-unit>
       <trans-unit id="TimeoutSecondsDescription">
         <source>Limit the entire test command, including build, startup, collection and keep-alive inspection, to this many seconds (no limit by default)</source>
-        <target state="new">Limit the entire test command, including build, startup, collection and keep-alive inspection, to this many seconds (no limit by default)</target>
+        <target state="translated">Omezit celý testovací příkaz včetně sestavení, spuštění, shromažďování dat a kontroly při zachování běhu na tento počet sekund (ve výchozím nastavení bez omezení)</target>
         <note />
       </trans-unit>
       <trans-unit id="TimeoutWaitingForAppHost">
         <source>Timed out waiting {0}s for AppHost to start. If the AppHost is still building or starting, set {1} to a higher value and try again.</source>
-        <target state="new">Timed out waiting {0}s for AppHost to start. If the AppHost is still building or starting, set {1} to a higher value and try again.</target>
+        <target state="translated">Vypršel časový limit {0} s pro čekání na spuštění AppHostu. Pokud sestavování nebo spouštění AppHostu stále probíhá, nastavte proměnnou {1} na vyšší hodnotu a zkuste to znovu.</target>
         <note>Do not localize the {1} placeholder. It is an environment variable name.</note>
       </trans-unit>
       <trans-unit id="UnknownExitCode">
         <source>unknown</source>
-        <target state="new">unknown</target>
+        <target state="translated">neznámé</target>
         <note />
       </trans-unit>
       <trans-unit id="UnrecognizedAppHost">
         <source>The selected AppHost type is not supported for testing.</source>
-        <target state="new">The selected AppHost type is not supported for testing.</target>
+        <target state="translated">Vybraný typ AppHostu není podporovaný pro testování.</target>
         <note />
       </trans-unit>
     </body>
