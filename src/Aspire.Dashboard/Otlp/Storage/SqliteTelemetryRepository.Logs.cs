@@ -509,7 +509,8 @@ public sealed partial class SqliteTelemetryRepository
             JOIN telemetry_scopes s ON s.scope_id = l.scope_id
             WHERE l.log_id = @LogId;
             """, new { LogId = logId }, transaction).AsList();
-        return records.Count == 0 ? null : MaterializeLogs(connection, records, transaction)[0];
+        // MaterializeLogs skips the row if its resource was deleted after the row was read.
+        return records.Count == 0 ? null : MaterializeLogs(connection, records, transaction).FirstOrDefault();
     }
 
     private List<string> GetLogPropertyKeysFromDatabase(ResourceKey? resourceKey, CancellationToken cancellationToken)
