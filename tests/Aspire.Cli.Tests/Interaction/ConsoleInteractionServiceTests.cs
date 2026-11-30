@@ -40,7 +40,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     {
         executionContext ??= CreateExecutionContext();
         var consoleEnvironment = new ConsoleEnvironment(console, console, TextReader.Null);
-        return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment ?? TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), loggerFactory ?? NullLoggerFactory.Instance, new ConsoleLogBufferContext());
+        return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment ?? TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), loggerFactory ?? NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
     }
 
     [Theory]
@@ -1185,7 +1185,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext())
+            new ConsoleLogBufferContext(), TimeProvider.System)
         {
             StatusTextChanged = statuses.Add
         };
@@ -1503,7 +1503,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
         });
         var consoleEnvironment = new ConsoleEnvironment(stdoutConsole, stderrConsole, TextReader.Null);
-        var interactionService = new ConsoleInteractionService(consoleEnvironment, CreateExecutionContext(), TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext());
+        var interactionService = new ConsoleInteractionService(consoleEnvironment, CreateExecutionContext(), TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
         ConsoleOutput? consoleOverride = useStderr ? ConsoleOutput.Error : null;
 
         interactionService.DisplayCancellationMessage(message, consoleOverride);
@@ -1537,7 +1537,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         var executionContext = CreateExecutionContext();
         var consoleEnvironment = new ConsoleEnvironment(stdoutConsole, stderrConsole, TextReader.Null);
-        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext());
+        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
 
         // Console defaults to Standard (stdout), but errors should still go to stderr
         interactionService.DisplayError("Something went wrong");
@@ -1566,7 +1566,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         var executionContext = CreateExecutionContext();
         var consoleEnvironment = new ConsoleEnvironment(stdoutConsole, stderrConsole, TextReader.Null);
-        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext());
+        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
 
         interactionService.DisplayMessage(KnownEmojis.Information, "Status update");
 

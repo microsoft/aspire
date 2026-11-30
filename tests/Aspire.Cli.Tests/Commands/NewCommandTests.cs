@@ -3193,7 +3193,7 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
                     sp.GetRequiredService<ICliHostEnvironment>(),
                     sp.GetRequiredService<IProcessPathProvider>(),
                     NullLoggerFactory.Instance,
-                    sp.GetRequiredService<ConsoleLogBufferContext>());
+                    sp.GetRequiredService<ConsoleLogBufferContext>(), TimeProvider.System);
 
                 return new ExtensionInteractionService(
                     consoleInteractionService,

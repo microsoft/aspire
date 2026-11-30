@@ -84,7 +84,7 @@ internal static class AppHostHelper
         return appHostInformationResult;
     }
 
-    internal static async Task<int> BuildAppHostAsync(IDotNetCliRunner runner, IInteractionService interactionService, FileInfo projectFile, bool noRestore, IDictionary<string, string>? env, ProcessInvocationOptions options, DirectoryInfo workingDirectory, CancellationToken cancellationToken)
+    internal static async Task<int> BuildAppHostAsync(IDotNetCliRunner runner, IInteractionService interactionService, FileInfo projectFile, bool noRestore, IDictionary<string, string>? env, ProcessInvocationOptions options, DirectoryInfo workingDirectory, bool showElapsedTime, CancellationToken cancellationToken)
     {
         var relativePath = Path.GetRelativePath(workingDirectory.FullName, projectFile.FullName);
         return await interactionService.ShowStatusAsync(
@@ -95,7 +95,8 @@ internal static class AppHostHelper
                 env,
                 options,
                 cancellationToken),
-            emoji: KnownEmojis.HammerAndWrench);
+            emoji: KnownEmojis.HammerAndWrench,
+            showElapsedTime: showElapsedTime);
     }
 
     // A build without --no-restore also restores NuGet packages, which is often the slowest part

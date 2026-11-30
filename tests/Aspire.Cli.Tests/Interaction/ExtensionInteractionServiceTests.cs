@@ -41,7 +41,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext());
+            new ConsoleLogBufferContext(), TimeProvider.System);
         var secretPromptCalls = 0;
         var regularPromptCalls = 0;
         var backchannel = new TestExtensionBackchannel
@@ -121,7 +121,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext());
+            new ConsoleLogBufferContext(), TimeProvider.System);
         var extensionInteractionService = new ExtensionInteractionService(
             consoleInteractionService,
             new TestExtensionBackchannel(),
@@ -373,7 +373,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext());
+            new ConsoleLogBufferContext(), TimeProvider.System);
         var cancellationMessageCalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var displayMessageCalled = false;
         var backchannel = new TestExtensionBackchannel
@@ -438,7 +438,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
         var consoleInteraction = new ConsoleInteractionService(
             new ConsoleEnvironment(inputConsole, inputConsole, TextReader.Null),
             workspace.CreateExecutionContext(), TestHelpers.CreateInteractiveHostEnvironment(),
-            new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext());
+            new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
         var backchannel = new TestExtensionBackchannel
         {
             PromptForSelectionAsyncCallback = (_, _) => throw new InvalidOperationException("Console prompts must not use extension RPC.")
@@ -617,7 +617,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext());
+            new ConsoleLogBufferContext(), TimeProvider.System);
         var extensionInteractionService = new ExtensionInteractionService(
             consoleInteractionService,
             new TestExtensionBackchannel(),
@@ -649,7 +649,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext());
+            new ConsoleLogBufferContext(), TimeProvider.System);
 
         return new ExtensionInteractionService(
             consoleInteractionService,

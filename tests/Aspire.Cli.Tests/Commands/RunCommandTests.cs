@@ -3142,7 +3142,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext());
+            new ConsoleLogBufferContext(), TimeProvider.System);
 
         RunCommand.RenderAppHostSummary(
             interactionService,
@@ -3257,7 +3257,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         File.WriteAllText(appHostProjectFile.FullName, "<Project></Project>");
 
         var options = new ProcessInvocationOptions();
-        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore, env: null, options, workspace.WorkspaceRoot, CancellationToken.None).DefaultTimeout();
+        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore, env: null, options, workspace.WorkspaceRoot, showElapsedTime: false, CancellationToken.None).DefaultTimeout();
 
         var status = Assert.Single(testInteractionService.ShownStatuses);
         Assert.Equal($"{expectedLabel} src{Path.DirectorySeparatorChar}MyApp.AppHost{Path.DirectorySeparatorChar}MyApp.AppHost.csproj", status);
@@ -3573,7 +3573,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
                 var processPathProvider = sp.GetRequiredService<IProcessPathProvider>();
                 var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
                 var logBufferContext = sp.GetRequiredService<ConsoleLogBufferContext>();
-                var consoleInteractionService = new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferContext);
+                var consoleInteractionService = new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferContext, TimeProvider.System);
 
                 return new ExtensionInteractionService(consoleInteractionService, extensionBackchannel, extensionPromptEnabled: false, logger: NullLogger<ExtensionInteractionService>.Instance);
             };

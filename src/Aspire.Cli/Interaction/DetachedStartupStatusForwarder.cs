@@ -16,7 +16,7 @@ namespace Aspire.Cli.Interaction;
 /// </remarks>
 internal sealed class DetachedStartupStatusForwarder : IAsyncDisposable
 {
-    private static readonly TimeSpan s_pollInterval = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan s_pollInterval = TimeSpan.FromMilliseconds(100);
 
     private readonly string _path;
     private readonly Action<string> _updateStatus;

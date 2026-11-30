@@ -252,7 +252,8 @@ internal sealed class AppHostLauncher(
                     await using var statusForwarder = new DetachedStartupStatusForwarder(startupStatusFile, updateStatus, logger);
                     statusForwarder.Start(timeProvider);
                     return await LaunchAndWaitForBackchannelAsync(executablePath, childArgs, effectiveAppHostFile.FullName, appHostSelectionOrigin, startupStatusFile, TimeSpan.FromSeconds(timeoutSeconds), statusForwarder.SetStatus, cancellationToken).ConfigureAwait(false);
-                });
+                },
+                showElapsedTime: true);
         }
         catch (OperationCanceledException)
         {

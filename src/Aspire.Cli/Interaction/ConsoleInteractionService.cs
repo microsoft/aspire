@@ -34,6 +34,7 @@ internal class ConsoleInteractionService : IInteractionService
     private readonly ILogger _stdoutLogger;
     private readonly ILogger _stderrLogger;
     private readonly ConsoleLogBufferContext _logBufferContext;
+    private readonly TimeProvider _timeProvider;
     private int _inStatus;
 
     /// <summary>
@@ -91,7 +92,7 @@ internal class ConsoleInteractionService : IInteractionService
         return true;
     }
 
-    public ConsoleInteractionService(ConsoleEnvironment consoleEnvironment, CliExecutionContext executionContext, ICliHostEnvironment hostEnvironment, IProcessPathProvider processPathProvider, ILoggerFactory loggerFactory, ConsoleLogBufferContext logBufferContext)
+    public ConsoleInteractionService(ConsoleEnvironment consoleEnvironment, CliExecutionContext executionContext, ICliHostEnvironment hostEnvironment, IProcessPathProvider processPathProvider, ILoggerFactory loggerFactory, ConsoleLogBufferContext logBufferContext, TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(consoleEnvironment);
         ArgumentNullException.ThrowIfNull(executionContext);
@@ -99,6 +100,7 @@ internal class ConsoleInteractionService : IInteractionService
         ArgumentNullException.ThrowIfNull(processPathProvider);
         ArgumentNullException.ThrowIfNull(loggerFactory);
         ArgumentNullException.ThrowIfNull(logBufferContext);
+        ArgumentNullException.ThrowIfNull(timeProvider);
         _outConsole = consoleEnvironment.Out;
         _errorConsole = consoleEnvironment.Error;
         _executionContext = executionContext;
@@ -107,9 +109,10 @@ internal class ConsoleInteractionService : IInteractionService
         _stdoutLogger = loggerFactory.CreateLogger($"Aspire.Cli.Console.{CliLogFormat.Categories.Stdout}");
         _stderrLogger = loggerFactory.CreateLogger($"Aspire.Cli.Console.{CliLogFormat.Categories.Stderr}");
         _logBufferContext = logBufferContext;
+        _timeProvider = timeProvider;
     }
 
-    public async Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false)
+    public async Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false, bool showElapsedTime = false)
     {
         NotifyStatusTextChanged(statusText, allowMarkup);
 
@@ -142,7 +145,11 @@ internal class ConsoleInteractionService : IInteractionService
         {
             return await MessageConsole.Status()
                 .Spinner(Spinner.Known.Dots3)
-                .StartAsync(statusText, (context) => action());
+                .StartAsync(statusText, async context =>
+                {
+                    using var elapsedTime = showElapsedTime ? new StatusElapsedTimeUpdater(context, statusText, _timeProvider) : null;
+                    return await action();
+                });
         }
         finally
         {
@@ -150,7 +157,7 @@ internal class ConsoleInteractionService : IInteractionService
         }
     }
 
-    public async Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null)
+    public async Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
     {
         var emojiPrefix = emoji is { } e ? ConsoleHelpers.FormatEmojiPrefix(e, MessageConsole) : string.Empty;
         var initialDisplayText = emojiPrefix + initialStatusText.EscapeMarkup();
@@ -183,11 +190,24 @@ internal class ConsoleInteractionService : IInteractionService
         {
             return await MessageConsole.Status()
                 .Spinner(Spinner.Known.Dots3)
-                .StartAsync(initialDisplayText, context => action(text =>
+                .StartAsync(initialDisplayText, async context =>
                 {
-                    NotifyStatusTextChanged(text, allowMarkup: false);
-                    context.Status = emojiPrefix + text.EscapeMarkup();
-                }));
+                    using var elapsedTime = showElapsedTime ? new StatusElapsedTimeUpdater(context, initialDisplayText, _timeProvider) : null;
+                    return await action(text =>
+                    {
+                        NotifyStatusTextChanged(text, allowMarkup: false);
+
+                        var displayText = emojiPrefix + text.EscapeMarkup();
+                        if (elapsedTime is not null)
+                        {
+                            elapsedTime.SetText(displayText);
+                        }
+                        else
+                        {
+                            context.Status = displayText;
+                        }
+                    });
+                });
         }
         finally
         {

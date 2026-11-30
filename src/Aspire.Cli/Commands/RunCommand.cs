@@ -1001,7 +1001,8 @@ internal sealed class RunCommand : BaseCommand
         {
             backchannel = await InteractionService.ShowStatusAsync(
                 RunCommandStrings.ConnectingToAppHost,
-                async () => await backchannelCompletionSource.Task.WaitAsync(GetRemainingStartupTimeout(startupStartTimestamp, startupTimeout), _timeProvider, cancellationToken).ConfigureAwait(false));
+                async () => await backchannelCompletionSource.Task.WaitAsync(GetRemainingStartupTimeout(startupStartTimestamp, startupTimeout), _timeProvider, cancellationToken).ConfigureAwait(false),
+                showElapsedTime: true);
             waitForBackchannelActivity.SetAppHostBackchannelConnected(true);
         }
 
@@ -1027,7 +1028,8 @@ internal sealed class RunCommand : BaseCommand
         {
             dashboardUrls = await InteractionService.ShowStatusAsync(
                 RunCommandStrings.StartingDashboard,
-                async () => await backchannel.GetDashboardUrlsAsync(cancellationToken).ConfigureAwait(false));
+                async () => await backchannel.GetDashboardUrlsAsync(cancellationToken).ConfigureAwait(false),
+                showElapsedTime: true);
             getDashboardUrlsActivity.SetAppHostDashboardHealthy(dashboardUrls.DashboardHealthy);
         }
 

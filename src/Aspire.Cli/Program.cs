@@ -1566,7 +1566,7 @@ public class Program
                 var processPathProvider = provider.GetRequiredService<IProcessPathProvider>();
                 var loggerFactory = provider.GetRequiredService<ILoggerFactory>();
                 var logBufferCtx = provider.GetRequiredService<ConsoleLogBufferContext>();
-                var consoleInteractionService = new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx);
+                var consoleInteractionService = new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx, provider.GetRequiredService<TimeProvider>());
                 return new ExtensionInteractionService(consoleInteractionService,
                     provider.GetRequiredService<IExtensionBackchannel>(),
                     extensionPromptEnabled,
@@ -1592,7 +1592,7 @@ public class Program
                 var statusWriter = string.IsNullOrEmpty(startupStatusFile)
                     ? null
                     : new DetachedStartupStatusWriter(startupStatusFile, loggerFactory.CreateLogger<DetachedStartupStatusWriter>());
-                return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx)
+                return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx, provider.GetRequiredService<TimeProvider>())
                 {
                     StatusTextChanged = statusWriter is null ? null : statusWriter.Write
                 };

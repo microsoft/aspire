@@ -511,7 +511,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         // Only code generation is inside the status. Dependency installation shows a status per
         // command, and a nested status would be printed as an extra line instead of a spinner.
         var rpcClient = showProgress
-            ? await _interactionService.ShowStatusAsync(InteractionServiceStrings.GeneratingAppHostSdk, StartServerAndGenerateCodeAsync)
+            ? await _interactionService.ShowStatusAsync(InteractionServiceStrings.GeneratingAppHostSdk, StartServerAndGenerateCodeAsync, showElapsedTime: true)
             : await StartServerAndGenerateCodeAsync();
 
         return await InstallDependenciesAsync(
@@ -619,7 +619,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     }
 
                     return (Success: true, Output: prepareOutput, Error: (string?)null, ChannelName: channelName, NeedsCodeGen: needsCodeGen);
-                }, emoji: KnownEmojis.Gear);
+                }, emoji: KnownEmojis.Gear, showElapsedTime: true);
 
             if (!buildResult.Success)
             {
@@ -769,7 +769,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
                             await EnsureRuntimeCreatedAsync(directory, client, cancellationToken);
                             return client;
-                        });
+                        },
+                        showElapsedTime: true);
                 }
                 catch (Exception) when (serverSession.HasServerExited == true && !cancellationToken.IsCancellationRequested)
                 {
@@ -1142,7 +1143,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             var installed = showProgress
                 ? await _interactionService.ShowStatusAsync(
                     string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.InstallingIntegrationHostPackagesFormat, integration.Name),
-                    installTask)
+                    installTask,
+                    showElapsedTime: true)
                 : await installTask();
             if (!installed)
             {

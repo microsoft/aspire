@@ -348,7 +348,7 @@ internal sealed class GuestRuntime
             return launch();
         }
 
-        return statusDisplay.ShowStatusAsync(GetStatusText(commandSpec, args), launch);
+        return statusDisplay.ShowStatusAsync(GetStatusText(commandSpec, args), launch, showElapsedTime: true);
     }
 
     /// <summary>

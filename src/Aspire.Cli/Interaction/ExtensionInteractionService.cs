@@ -84,14 +84,14 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
         await completionSource.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false)
+    public async Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false, bool showElapsedTime = false)
     {
         var result = _extensionTaskChannel.Writer.TryWrite(() => Backchannel.ShowStatusAsync(StringUtils.RemoveMarkup(statusText), _cancellationToken));
         Debug.Assert(result);
 
         try
         {
-            return await _consoleInteractionService.ShowStatusAsync(statusText, action, emoji, allowMarkup).ConfigureAwait(false);
+            return await _consoleInteractionService.ShowStatusAsync(statusText, action, emoji, allowMarkup, showElapsedTime).ConfigureAwait(false);
         }
         finally
         {
@@ -101,7 +101,7 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
         }
     }
 
-    public async Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null)
+    public async Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
     {
         var result = _extensionTaskChannel.Writer.TryWrite(() => Backchannel.ShowStatusAsync(StringUtils.RemoveMarkup(initialStatusText), _cancellationToken));
         Debug.Assert(result);
@@ -116,7 +116,8 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
                     Debug.Assert(result);
                     updateStatus(statusText);
                 }),
-                emoji).ConfigureAwait(false);
+                emoji,
+                showElapsedTime).ConfigureAwait(false);
         }
         finally
         {
