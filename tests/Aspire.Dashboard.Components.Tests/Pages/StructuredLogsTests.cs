@@ -113,6 +113,34 @@ public partial class StructuredLogsTests : DashboardTestContext
         Assert.Equal("abc-def", viewModel.ResourceKey.Value.InstanceId);
     }
 
+    [Theory]
+    [InlineData("error", LogLevel.Error, LogLevel.Critical)]
+    [InlineData("warning", LogLevel.Warning, LogLevel.Error, LogLevel.Critical)]
+    [InlineData(null, LogLevel.Warning, LogLevel.Error, LogLevel.Critical, LogLevel.None)]
+    public async Task Render_LogLevelLink_ReturnsMatchingSeverities(string? logLevel, params LogLevel[] expected)
+    {
+        SetupStructureLogsServices();
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await AddLogAsync(repository, "api", SeverityNumber.Unspecified);
+        await AddLogAsync(repository, "api", SeverityNumber.Warn);
+        await AddLogAsync(repository, "api", SeverityNumber.Error);
+        await AddLogAsync(repository, "api", SeverityNumber.Fatal);
+
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.StructuredLogsUrl("api", logLevel: logLevel));
+        var cut = Render<StructuredLogs>(p => p.Add(p => p.ResourceName, "api").Add(p => p.ViewportInformation, viewport));
+        var grid = cut.FindComponent<AspireFluentDataGrid<LogSummary>>();
+
+        var result = await cut.InvokeAsync(() => grid.Instance.ItemsProvider!(new GridItemsProviderRequest<LogSummary>
+        {
+            StartIndex = 0,
+            Count = 10
+        }).AsTask());
+
+        Assert.Equal(expected, result.Items.Select(item => item.Severity).Order());
+    }
+
     [Fact]
     public void Render_TraceIdAndSpanId_FilterAdded()
     {
@@ -457,6 +485,41 @@ public partial class StructuredLogsTests : DashboardTestContext
         // Another resource's logs aren't shown, and its errors aren't marked as read by viewing the selected resource.
         Assert.Equal(["api"], result.Items.Select(item => item.Resource.ResourceName));
         Assert.Equal(2, repository.GetResourceUnviewedErrorLogsCount().Single(entry => entry.Key.Name == "worker").Value);
+    }
+
+    [Fact]
+    public async Task ResourcesLayout_AllResources_HiddenLogsFollowTheVisibilityToggle()
+    {
+        SetupStructureLogsServices();
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("worker", hidden: true)],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await AddLogAsync(repository, "api", SeverityNumber.Info);
+        await AddLogAsync(repository, "worker", SeverityNumber.Error);
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.StructuredLogsUrl());
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
+        {
+            builder.OpenComponent<StructuredLogs>(0);
+            builder.CloseComponent();
+        }));
+        var page = cut.FindComponent<StructuredLogs>();
+
+        await AssertLogSourcesAsync("api");
+        Assert.Equal(1, repository.GetResourceUnviewedErrorLogsCount().Single(entry => entry.Key.Name == "worker").Value);
+        await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: true);
+        await AssertLogSourcesAsync("api", "worker");
+        await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: false);
+        await AssertLogSourcesAsync("api");
+
+        async Task AssertLogSourcesAsync(params string[] expected)
+        {
+            cut.WaitForAssertion(() => Assert.Equal(expected, page.Instance.ViewModel.ResourceKeys?.Select(key => key.Name).Order()));
+            var grid = page.FindComponent<AspireFluentDataGrid<LogSummary>>();
+            var result = await cut.InvokeAsync(() => grid.Instance.ItemsProvider!(new GridItemsProviderRequest<LogSummary> { StartIndex = 0, Count = 100 }).AsTask());
+            Assert.Equal(expected, result.Items.Select(item => item.Resource.ResourceName).Order());
+        }
     }
 
     [Fact]

@@ -264,6 +264,39 @@ public class ContainerRuntimeBaseTests
         Assert.Equal(ContainerImageInspectionStatus.Unsupported, ContainerImageManifestInspectionResult.Unsupported.Status);
     }
 
+    [Fact]
+    public void ContainerImageConfigSnapshotsCallerLists()
+    {
+        var entrypoint = new List<string> { "dotnet" };
+        var command = new List<string> { "app.dll", "--urls" };
+        var config = new ContainerImageConfig(entrypoint, command, "/app");
+
+        entrypoint.Clear();
+        command[0] = "other.dll";
+        command.Clear();
+
+        Assert.Equal(["dotnet"], config.Entrypoint);
+        Assert.Equal(["app.dll", "--urls"], config.Command);
+        Assert.IsNotType<string[]>(config.Entrypoint);
+        Assert.IsNotType<string[]>(config.Command);
+    }
+
+    [Fact]
+    public void ContainerImageManifestInspectionResultSnapshotsCallerList()
+    {
+        var manifest = new ContainerImageManifest(
+            "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "linux",
+            "amd64");
+        var manifests = new List<ContainerImageManifest> { manifest };
+        var result = ContainerImageManifestInspectionResult.Success(manifests);
+
+        manifests.Clear();
+
+        Assert.True(result.TryGetManifest("linux", "amd64", out var inspectedManifest));
+        Assert.Same(manifest, inspectedManifest);
+    }
+
     [Theory]
     [InlineData("latest")]
     [InlineData("sha256:")]
