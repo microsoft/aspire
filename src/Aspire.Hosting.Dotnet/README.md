@@ -268,7 +268,8 @@ for example, `team/program` is written to `team-program.tar`. Prefer an explicit
 output consumed by other tools.
 
 Archives are always written as uncompressed tar files, matching the .NET SDK. A `.tar.gz` or `.tgz` filename
-does not compress the archive, and Aspire logs a warning when one is configured. The filename, location, and
+does not compress the archive, and Aspire logs a warning when one is configured. This also applies to
+Dockerfile/container-runtime publishing. The filename, location, and
 format are the same whether or not `PublishWithContainerFiles` layers files into the image.
 
 These conventions are based on the .NET SDK's, but Aspire chooses the directory filename itself.

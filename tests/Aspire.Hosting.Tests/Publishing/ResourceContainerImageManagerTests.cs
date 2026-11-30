@@ -920,6 +920,51 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
         }
     }
 
+    [Theory]
+    [InlineData("worker.tar.gz", true)]
+    [InlineData("worker.TGZ", true)]
+    [InlineData("worker.tar", false)]
+    [InlineData("archives", false)]
+    public async Task BuildImageAsync_DockerfileArchiveWithCompressedExtension_WarnsThatItIsUncompressed(string path, bool expectWarning)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+        builder.Services.AddLogging(logging => logging.AddFakeLogging());
+
+        var fakeContainerRuntime = new FakeContainerRuntime();
+        builder.Services.AddFakeContainerRuntime(fakeContainerRuntime);
+
+        using var tempDockerfileContext = await DockerfileUtils.CreateTemporaryDockerfileAsync(output);
+        using var workspace = TemporaryWorkspace.Create(output);
+        var outputPath = Path.Combine(workspace.WorkspaceRoot.FullName, path);
+        var container = builder.AddDockerfile("worker", tempDockerfileContext.ContextPath, tempDockerfileContext.DockerfilePath)
+            .WithContainerBuildOptions(ctx =>
+            {
+                ctx.Destination = ContainerImageDestination.Archive;
+                ctx.OutputPath = outputPath;
+            });
+
+        using var app = builder.Build();
+
+        using var cts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
+        var imageManager = app.Services.GetRequiredService<IResourceContainerImageManager>();
+        await imageManager.BuildImageAsync(container.Resource, cts.Token);
+
+        var warnings = app.Services.GetFakeLogCollector().GetSnapshot()
+            .Where(static record => record.Level == LogLevel.Warning)
+            .Select(static record => record.Message)
+            .ToArray();
+        if (expectWarning)
+        {
+            Assert.Equal(
+                [$"The container image archive for resource worker is written to {outputPath} as an uncompressed tar file. Use a .tar extension to match its format."],
+                warnings);
+        }
+        else
+        {
+            Assert.Empty(warnings);
+        }
+    }
+
     [Fact]
     public async Task BuildImageAsync_DockerfileArchiveWithoutDefaultCallback_KeepsDockerfileImageIdentity()
     {

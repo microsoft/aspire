@@ -449,17 +449,11 @@ internal sealed class ResourceContainerImageManager(
                 "Please set the OutputPath in the container build options.");
         }
 
-        if (!string.IsNullOrEmpty(options.OutputPath) &&
-            DotnetProgramPublishing.GetArchiveOutputPath(options.OutputPath, options.LocalImageName) is var archivePath &&
-            DotnetProgramPublishing.HasCompressedArchiveExtension(archivePath))
+        if (!string.IsNullOrEmpty(options.OutputPath))
         {
-            // Container image archives are uncompressed tars on every publishing path, matching the .NET SDK.
-            // A ".gz" name most likely means the caller expects gzip, so call out the mismatch.
-            logger.LogWarning(
-                "The container image archive for resource {ResourceName} is written to {ArchivePath} as an uncompressed tar file. " +
-                "Use a .tar extension to match its format.",
-                resource.Name,
-                archivePath);
+            WarnIfCompressedArchiveExtension(
+                resource,
+                DotnetProgramPublishing.GetArchiveOutputPath(options.OutputPath, options.LocalImageName));
         }
 
         var hasContainerFiles = resource.TryGetAnnotationsOfType<ContainerFilesDestinationAnnotation>(out _);
@@ -1011,6 +1005,21 @@ internal sealed class ResourceContainerImageManager(
         return null;
     }
 
+    private void WarnIfCompressedArchiveExtension(IResource resource, string archivePath)
+    {
+        // Container image archives are uncompressed tars on every publishing path, matching the .NET SDK and
+        // Docker/Podman. A ".gz" name most likely means the caller expects gzip, and consumers such as
+        // `oras cp --from-oci-layout` read the file as a plain tar, so call out the mismatch.
+        if (DotnetProgramPublishing.HasCompressedArchiveExtension(archivePath))
+        {
+            logger.LogWarning(
+                "The container image archive for resource {ResourceName} is written to {ArchivePath} as an uncompressed tar file. " +
+                "Use a .tar extension to match its format.",
+                resource.Name,
+                archivePath);
+        }
+    }
+
     private async Task BuildContainerImageFromDockerfileAsync(IResource resource, DockerfileBuildAnnotation dockerfileBuildAnnotation, string imageName, string? imageTag, ResolvedContainerBuildOptions options, CancellationToken cancellationToken)
     {
         var containerRuntime = await GetContainerRuntimeAsync(cancellationToken).ConfigureAwait(false);
@@ -1044,6 +1053,7 @@ internal sealed class ResourceContainerImageManager(
         {
             var archivePath = Path.GetFullPath(ResourceExtensions.GetContainerImageArchivePath(outputPath, imageName, imageTag));
             Directory.CreateDirectory(Path.GetDirectoryName(archivePath)!);
+            WarnIfCompressedArchiveExtension(resource, archivePath);
         }
 
         // Create a ContainerImageBuildOptions for the container runtime
