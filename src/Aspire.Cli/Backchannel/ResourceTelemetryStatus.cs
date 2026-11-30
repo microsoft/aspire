@@ -96,54 +96,41 @@ internal sealed class ResourceTelemetryStatus
         // The dashboard keys telemetry by the service.name and service.instance.id the app reports. Prefer
         // the values the resource was started with: they differ from the runtime resource name for persistent
         // resources (whose instance ID is the full runtime name) and when the app overrides them.
-        var serviceName = GetResolvedEnvironmentValue(snapshot, KnownOtelConfigNames.ServiceName);
+        var configuredServiceName = GetResolvedEnvironmentValue(snapshot, KnownOtelConfigNames.ServiceName);
         var instanceId = GetServiceInstanceId(snapshot);
-        var fallbackServiceName = serviceName ?? snapshot.DisplayName;
-        var workloadCount = fallbackServiceName is null ? 0 : _workloadCountsByServiceName.GetValueOrDefault(fallbackServiceName);
+        var hasConfiguredIdentity = false;
 
-        if (serviceName is not null && instanceId is not null)
+        if (configuredServiceName is not null && instanceId is not null)
         {
-            if (_instancesByServiceName.TryGetValue(serviceName, out var instanceIds) && instanceIds.Contains(instanceId))
+            hasConfiguredIdentity = true;
+            if (_instancesByServiceName.TryGetValue(configuredServiceName, out var instanceIds) && instanceIds.Contains(instanceId))
             {
                 return true;
             }
+        }
+        else if (_runtimeNames.Contains(snapshot.Name))
+        {
+            // Use the runtime name only when the configured identity is incomplete.
+            return true;
+        }
 
-            if (_namesWithoutInstanceId.Contains(serviceName))
-            {
-                return workloadCount == 1 ? true : null;
-            }
-
+        var serviceName = configuredServiceName ?? snapshot.DisplayName;
+        if (serviceName is null || !_serviceNamesWithTelemetry.Contains(serviceName))
+        {
             return false;
         }
 
-        if (fallbackServiceName is not null && _namesWithoutInstanceId.Contains(fallbackServiceName))
-        {
-            if (workloadCount == 1)
-            {
-                return true;
-            }
-
-            if (workloadCount > 1)
-            {
-                return null;
-            }
-        }
-
-        // Use the runtime name only when the configured identity is incomplete. A name-only telemetry
-        // source cannot identify one replica when multiple AppHost resources share its service name.
-        if (_runtimeNames.Contains(snapshot.Name))
+        // Telemetry arrived under the service name but not under this resource's instance identity, for example
+        // because the app's SDK reported no instance ID or generated its own (.NET's ResourceBuilder.AddService does).
+        // It is this resource's telemetry when no other workload in the AppHost uses the service name.
+        if (_workloadCountsByServiceName.GetValueOrDefault(serviceName) == 1)
         {
             return true;
         }
 
-        if (fallbackServiceName is not null &&
-            _serviceNamesWithTelemetry.Contains(fallbackServiceName) &&
-            workloadCount > 1)
-        {
-            return null;
-        }
-
-        return false;
+        // Replicas share the service name. When every telemetry source reports an instance ID, a replica whose
+        // configured instance has none is silent; a source without an instance ID can't be attributed to one replica.
+        return hasConfiguredIdentity && !_namesWithoutInstanceId.Contains(serviceName) ? false : null;
     }
 
     /// <summary>

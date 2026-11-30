@@ -1488,6 +1488,32 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DescribeCommand_JsonFormat_AttributesTelemetryWithOtherInstanceIdOnlyToSingleWorkload()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        // The app's SDK replaced the configured instance ID (for example with a generated GUID).
+        using var handler = CreateTelemetryResourcesHandler(
+            new ResourceInfoJson { Name = "api", InstanceId = "0f8fad5b-d9cb-469f-a165-70867728950e", HasTraces = true },
+            new ResourceInfoJson { Name = "worker", InstanceId = "worker-1", HasTraces = true });
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            CreateOtlpResource("api-abc", "api", serviceName: "api", resourceAttributes: "service.instance.id=api-abc"),
+            CreateOtlpResource("worker-1", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker-1"),
+            CreateOtlpResource("worker-2", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker-2")
+        ], configureConnection: ConfigureDashboardApi, httpClientFactory: new MockHttpClientFactory(handler));
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var output = JsonSerializer.Deserialize(string.Join("", outputWriter.Logs), ResourcesCommandJsonContext.RelaxedEscaping.ResourcesOutput);
+        Assert.NotNull(output);
+        Assert.Equal(
+            new (string, bool?)[] { ("api-abc", true), ("worker-1", true), ("worker-2", false) },
+            output.Resources.Select(r => (r.Name!, r.TelemetryReceived)).OrderBy(r => r.Item1, StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task DescribeCommand_JsonFormat_ReadsTelemetryApiWithoutApiToken()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
