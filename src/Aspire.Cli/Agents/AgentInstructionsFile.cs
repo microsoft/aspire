@@ -87,7 +87,7 @@ internal static class AgentInstructionsFile
             if (AspireConfigFile.Load(directory.FullName)?.AppHost?.Path is { Length: > 0 } path)
             {
                 // Stored paths use '/' separators on every platform and are relative to the config file.
-                return Path.GetFullPath(path.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar), directory.FullName);
+                return PathNormalizer.NormalizePathForCurrentPlatform(Path.Combine(directory.FullName, path));
             }
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or ArgumentException)
@@ -289,34 +289,21 @@ internal static class AgentInstructionsFile
             return false;
         }
 
-        switch (change)
+        // {1} is only used by the formats that name a second path or marker.
+        var (emoji, format, detail) = change switch
         {
-            case AgentInstructionsFileChange.Created:
-                interactionService.DisplayMessage(KnownEmojis.PageFacingUp, string.Format(CultureInfo.CurrentCulture,
-                    SharedCommandStrings.AgentInstructionsFileCreated, displayPath));
-                break;
-            case AgentInstructionsFileChange.Appended:
-                interactionService.DisplayMessage(KnownEmojis.PageFacingUp, string.Format(CultureInfo.CurrentCulture,
-                    SharedCommandStrings.AgentInstructionsFileAppended, displayPath));
-                break;
-            case AgentInstructionsFileChange.Updated:
-                interactionService.DisplayMessage(KnownEmojis.PageFacingUp, string.Format(CultureInfo.CurrentCulture,
-                    SharedCommandStrings.AgentInstructionsFileUpdated, displayPath));
-                break;
-            case AgentInstructionsFileChange.SkippedMalformedSection:
-                interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture,
-                    SharedCommandStrings.AgentInstructionsFileSkippedMalformedSection, displayPath, SectionEndMarker.EscapeMarkup()));
-                break;
-            case AgentInstructionsFileChange.SkippedExternalLinkTarget:
-                interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture,
-                    SharedCommandStrings.AgentInstructionsFileSkippedExternalLinkTarget, displayPath, (externalLinkTarget ?? string.Empty).EscapeMarkup()));
-                break;
-            case AgentInstructionsFileChange.SkippedUnsupportedEncoding:
-                interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture,
-                    SharedCommandStrings.AgentInstructionsFileSkippedUnsupportedEncoding, displayPath));
-                break;
-            case AgentInstructionsFileChange.Unchanged:
-                break;
+            AgentInstructionsFileChange.Created => (KnownEmojis.PageFacingUp, SharedCommandStrings.AgentInstructionsFileCreated, null),
+            AgentInstructionsFileChange.Appended => (KnownEmojis.PageFacingUp, SharedCommandStrings.AgentInstructionsFileAppended, null),
+            AgentInstructionsFileChange.Updated => (KnownEmojis.PageFacingUp, SharedCommandStrings.AgentInstructionsFileUpdated, null),
+            AgentInstructionsFileChange.SkippedMalformedSection => (KnownEmojis.PoliceCarLight, SharedCommandStrings.AgentInstructionsFileSkippedMalformedSection, SectionEndMarker),
+            AgentInstructionsFileChange.SkippedExternalLinkTarget => (KnownEmojis.PoliceCarLight, SharedCommandStrings.AgentInstructionsFileSkippedExternalLinkTarget, externalLinkTarget ?? string.Empty),
+            AgentInstructionsFileChange.SkippedUnsupportedEncoding => (KnownEmojis.PoliceCarLight, SharedCommandStrings.AgentInstructionsFileSkippedUnsupportedEncoding, null),
+            _ => (default(KnownEmoji), (string?)null, (string?)null)
+        };
+
+        if (format is not null)
+        {
+            interactionService.DisplayMessage(emoji, string.Format(CultureInfo.CurrentCulture, format, displayPath, detail?.EscapeMarkup()));
         }
 
         return true;
