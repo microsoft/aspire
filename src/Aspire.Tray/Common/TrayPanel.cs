@@ -35,6 +35,9 @@ internal sealed class TrayPanel
     // below the card so it doesn't touch the next row.
     private const double ActionListPadding = 4;
     private const double ActionListGap = 6;
+    private const double ScrollbarInset = 4;
+    private const double ScrollbarHitAreaWidth = 12;
+    private const double ScrollbarMinimumThumbHeight = 24;
 
     // The alignment grid. Everything in the panel lines up on these columns, which the scene
     // also emits as guides (TrayPanelScene.Guides) for tests and screenshot overlays:
@@ -74,6 +77,7 @@ internal sealed class TrayPanel
     private TrayPanelScene? _scene;
     private double _maxHeight = DefaultMaxHeight;
     private double _scroll;
+    private double? _scrollDragPointerOffset;
     private double _contentHeight;
     private PanelRect _viewport;
     private (double X, double Y)? _pointer;
@@ -262,12 +266,12 @@ internal sealed class TrayPanel
     }
 
     /// <summary>
-    /// Replaces the state. While a press is in progress the update is deferred until release,
-    /// so the row under the pointer cannot move between press and release.
+    /// Replaces the state. While a press or scrollbar drag is in progress the update is deferred
+    /// until release, so the content under the pointer cannot move during the interaction.
     /// </summary>
     public bool Update(TrayViewState state)
     {
-        if (_pressed is not null)
+        if (_pressed is not null || _scrollDragPointerOffset is not null)
         {
             _pendingState = state;
             return false;
@@ -288,6 +292,7 @@ internal sealed class TrayPanel
         _pointer = null;
         _hover = null;
         _pressed = null;
+        _scrollDragPointerOffset = null;
         _focus = null;
         _focusVisible = false;
         _scroll = 0;
@@ -349,6 +354,11 @@ internal sealed class TrayPanel
     public PanelResponse PointerMoved(double x, double y)
     {
         _pointer = (x, y);
+        _ = Scene;
+        if (_scrollDragPointerOffset is { } pointerOffset)
+        {
+            return MoveScrollbarThumb(y, pointerOffset);
+        }
         return SetHover(HitTest(x, y)?.Key);
     }
 
@@ -361,6 +371,27 @@ internal sealed class TrayPanel
     public PanelResponse PointerDown(double x, double y)
     {
         _pointer = (x, y);
+        _ = Scene;
+        _scrollDragPointerOffset = null;
+        if (TryGetScrollbarGeometry(out var thumb, out var trackTop, out _, out _, out var trackHeight)
+            && x >= Width - ScrollbarHitAreaWidth && x <= Width
+            && y >= trackTop && y <= trackTop + trackHeight)
+        {
+            _pressed = null;
+            _hover = null;
+            _focusVisible = false;
+            _scene = null;
+            if (y >= thumb.Y && y <= thumb.Bottom)
+            {
+                _scrollDragPointerOffset = y - thumb.Y;
+            }
+            else
+            {
+                SetScrollOffset(_scroll + (y < thumb.Y ? -_viewport.Height : _viewport.Height));
+            }
+            return PanelResponse.Changed;
+        }
+
         var target = HitTest(x, y);
         _hover = target?.Key;
         _pressed = target is { Enabled: true } ? target.Key : null;
@@ -372,8 +403,18 @@ internal sealed class TrayPanel
     public PanelResponse PointerUp(double x, double y)
     {
         _pointer = (x, y);
+        _ = Scene;
+        var wasDraggingScrollbar = false;
+        if (_scrollDragPointerOffset is { } pointerOffset)
+        {
+            MoveScrollbarThumb(y, pointerOffset);
+            _scrollDragPointerOffset = null;
+            wasDraggingScrollbar = true;
+        }
         var target = HitTest(x, y);
-        var action = _pressed is { } pressed && target is { Enabled: true } && target.Key == pressed ? Activate(target) : null;
+        var action = !wasDraggingScrollbar && _pressed is { } pressed && target is { Enabled: true } && target.Key == pressed
+            ? Activate(target)
+            : null;
         _pressed = null;
         if (_pendingState is not null)
         {
@@ -393,8 +434,13 @@ internal sealed class TrayPanel
     /// </summary>
     public PanelResponse Scroll(double deltaY)
     {
+        return SetScrollOffset(ScrollOffset - deltaY);
+    }
+
+    private PanelResponse SetScrollOffset(double scroll)
+    {
         var before = ScrollOffset;
-        _scroll = Math.Clamp(before - deltaY, 0, Math.Max(0, _contentHeight - _viewport.Height));
+        _scroll = Math.Clamp(scroll, 0, Math.Max(0, _contentHeight - _viewport.Height));
         if (_scroll == before)
         {
             return PanelResponse.None;
@@ -406,6 +452,42 @@ internal sealed class TrayPanel
             _scene = null;
         }
         return PanelResponse.Changed;
+    }
+
+    private PanelResponse MoveScrollbarThumb(double y, double pointerOffset)
+    {
+        if (!TryGetScrollbarGeometry(out _, out var trackTop, out var trackTravel, out var scrollRange, out _)
+            || trackTravel <= 0)
+        {
+            return PanelResponse.None;
+        }
+
+        var thumbTop = Math.Clamp(y - pointerOffset, trackTop, trackTop + trackTravel);
+        return SetScrollOffset((thumbTop - trackTop) / trackTravel * scrollRange);
+    }
+
+    private bool TryGetScrollbarGeometry(
+        out PanelRect thumb,
+        out double trackTop,
+        out double trackTravel,
+        out double scrollRange,
+        out double trackHeight)
+    {
+        trackTop = _viewport.Y + ScrollbarInset;
+        trackHeight = _viewport.Height - 2 * ScrollbarInset;
+        scrollRange = _contentHeight - _viewport.Height;
+        if (scrollRange <= 0 || trackHeight <= 0)
+        {
+            thumb = default;
+            trackTravel = 0;
+            return false;
+        }
+
+        var thumbHeight = Math.Min(trackHeight, Math.Max(ScrollbarMinimumThumbHeight, _viewport.Height * _viewport.Height / _contentHeight));
+        trackTravel = trackHeight - thumbHeight;
+        var thumbTop = trackTop + (trackTravel == 0 ? 0 : trackTravel * _scroll / scrollRange);
+        thumb = new(Width - 7, thumbTop, 4, thumbHeight);
+        return true;
     }
 
     public PanelResponse Key(PanelKey key)
@@ -906,12 +988,9 @@ internal sealed class TrayPanel
         }
         commands.Add(new PopClipCommand());
 
-        if (_contentHeight > _viewport.Height && _viewport.Height > 0)
+        if (TryGetScrollbarGeometry(out var thumb, out _, out _, out _, out _))
         {
-            var thumb = Math.Max(24, _viewport.Height * _viewport.Height / _contentHeight);
-            var travel = _viewport.Height - thumb - 8;
-            var thumbY = _viewport.Y + 4 + travel * _scroll / (_contentHeight - _viewport.Height);
-            commands.Add(new FillPathCommand(PanelPath.RoundedRect(new(Width - 7, thumbY, 4, thumb), 2), palette.TextTertiary.WithAlpha(0.4)));
+            commands.Add(new FillPathCommand(PanelPath.RoundedRect(thumb, 2), palette.TextTertiary.WithAlpha(0.4)));
         }
 
         AddFooter(commands, targets, footer, palette);
