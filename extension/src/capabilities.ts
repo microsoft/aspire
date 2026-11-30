@@ -156,6 +156,24 @@ export function isCsharpInstalled() {
     return isExtensionInstalled(csharpExtensionId);
 }
 
+// Other extensions can declare that their debugger accepts the configurations Aspire creates for a debug type:
+// "contributes": { "aspireResourceDebuggers": [{ "debugType": "coreclr" }] }
+// See https://github.com/microsoft/aspire/issues/22209.
+export function isContributedDebuggerInstalled(debugType: string): boolean {
+    if (!vscode.workspace.getConfiguration('aspire').get<boolean>('enableContributedResourceDebuggers', true)) {
+        return false;
+    }
+
+    return vscode.extensions.all.some(extension => {
+        const debuggers = extension.packageJSON?.contributes?.aspireResourceDebuggers;
+        return Array.isArray(debuggers) && debuggers.some(debugger_ => debugger_?.debugType === debugType);
+    });
+}
+
+export function isCoreClrDebuggerInstalled() {
+    return isCsharpInstalled() || isContributedDebuggerInstalled('coreclr');
+}
+
 export function isPythonInstalled() {
     return isExtensionInstalled("ms-python.debugpy");
 }
@@ -228,12 +246,12 @@ export function getSupportedCapabilities(platform: NodeJS.Platform = process.pla
 
     // coreclr in the C# extension also debugs SDK-style F# and VB projects.
     // A language extension alone does not supply this adapter.
-    if (isCsharpInstalled()) {
+    if (isCoreClrDebuggerInstalled()) {
         capabilities.push("project");
         capabilities.push("project-with-external-build.v1");
         capabilities.push(csharpExtensionId);
 
-        // Azure Functions debugging requires both C# (coreclr attach to the worker
+        // Azure Functions debugging requires both a coreclr debugger (attach to the worker
         // process) and the Azure Functions extension (to launch func host start).
         if (isAzureFunctionsExtensionInstalled()) {
             capabilities.push("azure-functions");

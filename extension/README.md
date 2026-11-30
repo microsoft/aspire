@@ -65,6 +65,26 @@ Go AppHosts support resource CodeLens and gutter state indicators. Debugging an 
 
 The Go extension selects the debugger's Go toolchain through its own settings (`go.goroot` and `go.alternateTools`), while Aspire CLI resolves `go` on its environment's `PATH`. Keep those selections aligned when using multiple Go installations. Aspire does not override the Go extension's toolchain settings.
 
+### Other .NET debuggers
+
+An extension can declare Aspire compatibility through `contributes.aspireResourceDebuggers: [{ "debugType": "coreclr" }]`. It must register a `coreclr` debugger that supports `launch`, `attach`, and these configuration fields:
+
+| Parameter | Type / value | Required behavior |
+| --- | --- | --- |
+| `program` | `string` | Launch the supplied .NET assembly, executable, or command. |
+| `args` | `string` or `string[]` | Pass the program arguments. |
+| `cwd` | `string` | Use as the working directory. |
+| `env` | `Record<string, string>` | Apply to the inherited process environment. |
+| `noDebug` | `boolean` | Run without debugging when true. |
+| `launchSettingsProfile` | `null` | Do not apply a launch-settings profile; Aspire already resolved it. |
+| `stopAtEntry` | `boolean` | Control stopping at the entry point. |
+| `justMyCode` | `boolean` | Control filtering to user code. |
+| `console` | `"internalConsole"` | Report stdout and stderr through DAP `output` events. |
+| `processId` | `number` or numeric `string` | Attach to the specified process. |
+| `checkForDevCert` | `boolean` | Optional hint to check the HTTPS development certificate and offer to create or trust it if needed |
+
+Set `aspire.enableContributedResourceDebuggers` to `false` to turn this off.
+
 ## Chat tools for agents
 
 The extension contributes `aspire_apphost_start`, `aspire_apphost_stop`, and `aspire_resource_debug` language model tools. They only accept AppHosts and resources already discovered in a trusted workspace, reject arbitrary or absolute paths, and ask the user to confirm before acting. Resource debugging attaches to a running resource, including .NET and Go resources started with **Run Without Debugging** in VS Code; it does not start or restart one.

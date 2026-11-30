@@ -14,6 +14,7 @@ import { createDebugSessionConfiguration, getResourceDebuggerExtensions, Resourc
 import type { ResourceAttachProvider } from '../debugger/resourceDebugContracts';
 import { AppHostParentOutputFilter, AspireDebugSession } from '../debugger/AspireDebugSession';
 import { csharpExtensionId, getSupportedCapabilities } from '../capabilities';
+import { stubContributedDebugger } from './helpers/contributedDebugger';
 import * as hotReload from '../debugger/hotReload';
 import * as cliProcess from '../utils/process/cliProcess';
 import { extensionLogOutputChannel } from '../utils/logging';
@@ -3941,6 +3942,36 @@ suite('Dotnet Debugger Extension Tests', () => {
 
         assert.deepStrictEqual(projectCapabilities, []);
         assert.deepStrictEqual(projectDebuggers, []);
+    });
+
+    for (const enabled of [true, false]) {
+        test(`${enabled ? 'uses' : 'does not use'} a contributed coreclr debugger without C# when the setting is ${enabled ? 'enabled' : 'disabled'}`, () => {
+            stubContributedDebugger(['coreclr'], { enabled });
+
+            const projectCapabilities = getSupportedCapabilities().filter(capability =>
+                capability === 'project' || capability === 'project-with-external-build.v1' || capability === csharpExtensionId);
+            const projectDebuggers = getResourceDebuggerExtensions().filter(extension =>
+                extension.resourceType === 'project' || extension.resourceType === 'project-with-external-build.v1');
+            const attachRequirements = createProjectResourceAttachProvider(() => new DotNetService(undefined)).requiredDebuggerExtensions;
+
+            assert.deepStrictEqual(projectCapabilities, enabled ? ['project', 'project-with-external-build.v1', csharpExtensionId] : []);
+            assert.deepStrictEqual(projectDebuggers, enabled ? [projectDebuggerExtension, externalBuildProjectDebuggerExtension] : []);
+            assert.deepStrictEqual(attachRequirements.map(requirement => requirement.id), enabled ? [] : [csharpExtensionId]);
+        });
+    }
+
+    test('keeps .NET project debugging when both C# and a contributed coreclr debugger are installed', () => {
+        stubContributedDebugger(['coreclr'], { installedExtensionIds: [csharpExtensionId] });
+
+        const projectCapabilities = getSupportedCapabilities().filter(capability =>
+            capability === 'project' || capability === 'project-with-external-build.v1' || capability === csharpExtensionId);
+        const projectDebuggers = getResourceDebuggerExtensions().filter(extension =>
+            extension.resourceType === 'project' || extension.resourceType === 'project-with-external-build.v1');
+        const attachRequirements = createProjectResourceAttachProvider(() => new DotNetService(undefined)).requiredDebuggerExtensions;
+
+        assert.deepStrictEqual(projectCapabilities, ['project', 'project-with-external-build.v1', csharpExtensionId]);
+        assert.deepStrictEqual(projectDebuggers, [projectDebuggerExtension, externalBuildProjectDebuggerExtension]);
+        assert.deepStrictEqual(attachRequirements.map(requirement => requirement.id), []);
     });
 
     test('invalid project launch configurations do not expose arbitrary properties', async () => {
