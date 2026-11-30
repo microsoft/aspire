@@ -1668,6 +1668,79 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
             interactionService.DisplayedMessages.Select(message => message.Message));
     }
 
+    [Fact]
+    public async Task StopCommand_Wait_LetsAppHostStopItselfAfterTeardownBeforeSignalingIt()
+    {
+        // After replying, the AppHost waits briefly so that the replies to other `stop --wait` callers sharing its
+        // cleanup can still be sent, then stops itself. Signaling it as soon as this caller has its reply could close
+        // another caller's connection first. A real child process stands in for the AppHost: it is killed on the first
+        // clock read of the exit monitor to simulate the AppHost stopping itself, so a SIGTERM sent before the CLI
+        // starts observing it shows up in its exit code.
+        using var appHostProcess = TestProcesses.StartLongRunning();
+        try
+        {
+            using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+            var interactionService = new TestInteractionService();
+            var monitor = new TestAuxiliaryBackchannelMonitor();
+            var timeProvider = new ObservingFakeTimeProvider();
+            var appHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost", "AppHost.csproj");
+            var connection = CreateConnection(appHostPath, appHostProcess.Id);
+            connection.SocketPath = CreateMatchingSocketFile(appHostPath, workspace, 1);
+            monitor.AddConnection(connection.SocketPath, connection);
+
+            var appHostIdentifier = Path.Combine("AppHost", "AppHost.csproj");
+            var stoppingStatus = string.Format(CultureInfo.CurrentCulture, StopCommandStrings.StoppingAppHost, appHostIdentifier);
+            interactionService.ShowStatusGateAsync = statusText =>
+            {
+                if (statusText == stoppingStatus)
+                {
+                    timeProvider.OnNextUtcNowRead(() =>
+                    {
+                        appHostProcess.Kill();
+                        appHostProcess.WaitForExit();
+                    });
+                }
+
+                return Task.CompletedTask;
+            };
+
+            var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestProcessExecutionFactory(), interactive: false, options =>
+            {
+                options.TimeProvider = timeProvider;
+            });
+            using var provider = services.BuildServiceProvider();
+            var command = provider.GetRequiredService<RootCommand>();
+
+            var exitCode = await command.Parse("stop --wait --non-interactive").InvokeAsync().DefaultTimeout();
+
+            Assert.Equal(CliExitCodes.Success, exitCode);
+            Assert.True(appHostProcess.HasExited);
+            if (!OperatingSystem.IsWindows())
+            {
+                // 128 + SIGKILL (9): the process was killed by the simulated self-stop, not by a SIGTERM (128 + 15).
+                Assert.Equal(137, appHostProcess.ExitCode);
+            }
+
+            Assert.Equal(0, connection.StopAppHostCallCount);
+            Assert.Equal(1, Assert.IsType<TestAppHostSocket>(connection.Socket).TryDeleteCallCount);
+            Assert.Equal(
+                [
+                    string.Format(CultureInfo.CurrentCulture, StopCommandStrings.AppHostStoppedSuccessfully, appHostIdentifier),
+                    string.Format(CultureInfo.CurrentCulture, StopCommandStrings.ResourcesTornDown, appHostIdentifier)
+                ],
+                interactionService.DisplayedSuccess);
+            Assert.Empty(interactionService.DisplayedErrors);
+        }
+        finally
+        {
+            if (!appHostProcess.HasExited)
+            {
+                appHostProcess.Kill(entireProcessTree: true);
+                await appHostProcess.WaitForExitAsync().DefaultTimeout();
+            }
+        }
+    }
+
     [Theory]
     [InlineData("stop --wait --non-interactive", StopCommand.DefaultResourceTeardownTimeoutSeconds)]
     [InlineData("stop --wait --timeout 5 --non-interactive", 5)]

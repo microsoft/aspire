@@ -695,19 +695,35 @@ internal sealed partial class StopCommand : BaseCommand
         }
 
         // Concurrent `stop --wait` callers share a single resource cleanup in the AppHost, which keeps running while any
-        // of them is still waiting and stops the AppHost only once it is over. When this caller's wait timed out, or
-        // when it cannot tell whether the AppHost received its request (for example, its connection dropped while the
-        // request was in flight), the AppHost may legitimately stay up for another caller. Signaling or force-killing
-        // it would close that caller's connection before the shared cleanup finishes, so the process is only observed.
-        // A teardown that completed (TornDown or NotConfirmed) has already answered every waiter, and one that never
-        // started (CleanupNotStarted) has no waiter to interrupt, so the regular stop is harmless there.
+        // of them is still waiting and stops the AppHost only once it is over. After a reply, the AppHost waits briefly
+        // before stopping so that the replies to every waiter can still be sent. Signaling or force-killing it in the
+        // meantime would close the connection of another caller before that caller received its result, so the
+        // process is first only observed:
+        // - When this caller's wait timed out, or it cannot tell whether the AppHost received its request (for example,
+        //   its connection dropped while the request was in flight), the AppHost may legitimately stay up for another
+        //   caller. It is never signaled; if it does not exit, it is left running.
+        // - When the teardown completed (TornDown or NotConfirmed), the AppHost stops itself shortly after replying. The
+        //   regular stop only runs once the observation is over: it finds the AppHost gone and cleans up its launcher,
+        //   or escalates for an AppHost that did not exit, by which time every reply has long been sent.
+        // A teardown that never started (CleanupNotStarted) has no waiter to interrupt, so the regular stop runs directly.
         var leftForSharedTeardown = teardown is ResourceTeardownOutcome.TimedOut or ResourceTeardownOutcome.DeliveryUncertain;
-        var stopByConnectionOnly = useConnectionOnly || (leftForSharedTeardown && appHostInfo is not null);
+        var observeFirst = useConnectionOnly
+            || (appHostInfo is not null && (leftForSharedTeardown || teardown is ResourceTeardownOutcome.TornDown or ResourceTeardownOutcome.NotConfirmed));
         var stopped = await InteractionService.ShowStatusAsync(
             string.Format(CultureInfo.CurrentCulture, StopCommandStrings.StoppingAppHost, appHostIdentifier),
-            () => stopByConnectionOnly
-                ? _processShutdownService.StopAppHostByConnectionAsync(appHostInfo!, requestRpcStopAsync, cancellationToken)
-                : _processShutdownService.StopAppHostAsync(appHostInfo, requestRpcStopAsync, cancellationToken));
+            async () =>
+            {
+                if (observeFirst)
+                {
+                    var exited = await _processShutdownService.StopAppHostByConnectionAsync(appHostInfo!, requestRpcStopAsync, cancellationToken).ConfigureAwait(false);
+                    if (useConnectionOnly || leftForSharedTeardown)
+                    {
+                        return exited;
+                    }
+                }
+
+                return await _processShutdownService.StopAppHostAsync(appHostInfo, requestRpcStopAsync, cancellationToken).ConfigureAwait(false);
+            });
 
         // Reset cursor position after spinner
         InteractionService.DisplayPlainText("");
@@ -716,15 +732,7 @@ internal sealed partial class StopCommand : BaseCommand
         {
             // The AppHost is still running, so its socket is kept and the stop is reported as failed: --force must not
             // clean up persistent resources under a live AppHost, and --all must not report success.
-            if (teardown is ResourceTeardownOutcome.TimedOut)
-            {
-                DisplayTeardownError(CliExitCodes.WaitTimeout, StopCommandStrings.ResourceTeardownTimedOut, appHostIdentifier, (int)_resourceTeardownTimeout.TotalSeconds);
-            }
-            else
-            {
-                DisplayTeardownError(CliExitCodes.FailedToDotnetRunAppHost, StopCommandStrings.ResourceTeardownNotConfirmed, appHostIdentifier);
-            }
-
+            DisplayTeardownOutcome(teardown, appHostIdentifier);
             InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, StopCommandStrings.AppHostLeftRunningDuringResourceTeardown, appHostIdentifier, s_waitOption.Name));
             return CompleteStopActivity(activity, CliExitCodes.FailedToDotnetRunAppHost);
         }
@@ -743,16 +751,7 @@ internal sealed partial class StopCommand : BaseCommand
         connection.Socket.TryDelete();
         InteractionService.DisplaySuccess(string.Format(CultureInfo.CurrentCulture, StopCommandStrings.AppHostStoppedSuccessfully, appHostIdentifier));
 
-        var teardownExitCode = teardown switch
-        {
-            ResourceTeardownOutcome.NotRequested => CountStoppedWithoutTeardownWait(),
-            ResourceTeardownOutcome.TornDown => DisplayTeardownSuccess(appHostIdentifier),
-            ResourceTeardownOutcome.TimedOut => DisplayTeardownError(CliExitCodes.WaitTimeout, StopCommandStrings.ResourceTeardownTimedOut, appHostIdentifier, (int)_resourceTeardownTimeout.TotalSeconds),
-            ResourceTeardownOutcome.Unsupported => DisplayTeardownError(CliExitCodes.AppHostIncompatible, StopCommandStrings.ResourceTeardownUnsupported, appHostIdentifier, s_waitOption.Name),
-            _ => DisplayTeardownError(CliExitCodes.FailedToDotnetRunAppHost, StopCommandStrings.ResourceTeardownNotConfirmed, appHostIdentifier)
-        };
-
-        CompleteStopActivity(activity, teardownExitCode);
+        CompleteStopActivity(activity, DisplayTeardownOutcome(teardown, appHostIdentifier));
 
         // The AppHost itself stopped, so report this stop as successful to the caller. The teardown failure is
         // applied to the command's exit code once every requested step has run.
@@ -813,6 +812,18 @@ internal sealed partial class StopCommand : BaseCommand
             return ResourceTeardownOutcome.DeliveryUncertain;
         }
     }
+
+    /// <summary>
+    /// Reports the outcome of the resource teardown and records any failure for the command's exit code.
+    /// </summary>
+    private int DisplayTeardownOutcome(ResourceTeardownOutcome teardown, string appHostIdentifier) => teardown switch
+    {
+        ResourceTeardownOutcome.NotRequested => CountStoppedWithoutTeardownWait(),
+        ResourceTeardownOutcome.TornDown => DisplayTeardownSuccess(appHostIdentifier),
+        ResourceTeardownOutcome.TimedOut => DisplayTeardownError(CliExitCodes.WaitTimeout, StopCommandStrings.ResourceTeardownTimedOut, appHostIdentifier, (int)_resourceTeardownTimeout.TotalSeconds),
+        ResourceTeardownOutcome.Unsupported => DisplayTeardownError(CliExitCodes.AppHostIncompatible, StopCommandStrings.ResourceTeardownUnsupported, appHostIdentifier, s_waitOption.Name),
+        _ => DisplayTeardownError(CliExitCodes.FailedToDotnetRunAppHost, StopCommandStrings.ResourceTeardownNotConfirmed, appHostIdentifier)
+    };
 
     private int CountStoppedWithoutTeardownWait()
     {

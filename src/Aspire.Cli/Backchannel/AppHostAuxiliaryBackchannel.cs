@@ -987,15 +987,16 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
         // Canceling a StreamJsonRpc call only sends $/cancelRequest to the AppHost; the client keeps waiting for the
         // AppHost to reply. Stop waiting as soon as the caller's token is canceled so an AppHost that never replies
         // cannot hold the caller past its deadline. The abandoned call is observed below so its eventual failure is
-        // not reported as an unobserved task exception.
+        // not reported as an unobserved task exception. That applies even when the call has already faulted by the
+        // time the cancellation is handled, because WaitAsync then surfaces the cancellation instead of the fault.
         try
         {
             var response = await responseTask.WaitAsync(cancellationToken).ConfigureAwait(false);
             return response?.ResourcesCleanedUp is true;
         }
-        catch (OperationCanceledException) when (!responseTask.IsCompleted)
+        catch (OperationCanceledException)
         {
-            _ = responseTask.ContinueWith(static task => _ = task.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            ObserveFaults(responseTask);
             throw;
         }
     }
