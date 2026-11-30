@@ -1123,7 +1123,7 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
                     continue;
                 }
                 var propertyType = MapDtoPropertyTypeToGo(property.Type, property.IsOptional);
-                if (IsNilableGoType(propertyType))
+                if (IsNilableDtoPropertyType(property.Type, propertyType))
                 {
                     WriteLine($"\tif d.{propertyName} != nil {{ m[{GoStringLiteral(JsonNamingPolicy.CamelCase.ConvertName(property.Name))}] = serializeValue(d.{propertyName}) }}");
                 }
@@ -3113,19 +3113,21 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
             AtsTypeCategory.Array or AtsTypeCategory.List => $"[]{MapDtoPropertyTypeToGo(typeRef.ElementType, false)}",
             AtsTypeCategory.Dict => $"map[{MapDtoPropertyTypeToGo(typeRef.KeyType, false)}]{MapDtoPropertyTypeToGo(typeRef.ValueType, false)}",
             AtsTypeCategory.Union => "any",
-            // DTO fields map like inputs, so a handle-typed field would become Any<Type>. That is only right for
-            // DTOs the caller builds: DTOs are also decoded from server results and passed to callbacks, where
-            // Any<Type> has no fluent methods and decodeStructFields cannot unmarshal into an interface-typed
-            // field. Revisit this mapping before a DTO with a handle-typed field can appear in a result.
+            // DTO fields are decoded as well as built, so use the wrapper interface rather than
+            // the input accepting interface (matching Python, TypeScript and Java).
+            AtsTypeCategory.Handle => MapHandleType(typeRef.TypeId, asInput: false),
             _ => MapInputTypeRefToGo(typeRef, isOptional: false)
         };
 
-        if (isOptional && !IsNilableGoType(baseType))
+        if (isOptional && !IsNilableDtoPropertyType(typeRef, baseType))
         {
             return $"*{baseType}";
         }
         return baseType;
     }
+
+    private static bool IsNilableDtoPropertyType(AtsTypeRef? typeRef, string typeName) =>
+        typeRef?.Category == AtsTypeCategory.Handle || IsNilableGoType(typeName);
 
     private static bool IsNilableGoType(string typeName) =>
         typeName.StartsWith("*", StringComparison.Ordinal) ||

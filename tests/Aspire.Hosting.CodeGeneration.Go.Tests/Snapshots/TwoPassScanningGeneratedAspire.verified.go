@@ -1829,7 +1829,7 @@ type ResourceUrlAnnotation struct {
 	DisplayText *string `json:"displayText,omitempty"`
 	// Endpoint - The endpoint associated with this URL. Can be nil if this URL is
 	// not associated with an endpoint.
-	Endpoint *EndpointReference `json:"endpoint,omitempty"`
+	Endpoint EndpointReference `json:"endpoint,omitempty"`
 	// DisplayOrder is the display order of the URL. Higher values mean sort higher
 	// in the list.
 	DisplayOrder *int `json:"displayOrder,omitempty"`

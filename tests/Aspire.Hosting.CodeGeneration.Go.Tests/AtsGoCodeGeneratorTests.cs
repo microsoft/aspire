@@ -1008,6 +1008,13 @@ public class AtsGoCodeGeneratorTests
                     Count int    `json:"count"`
                 }
 
+                type decodeTestHandleDto struct {
+                    Url             string             `json:"url,omitempty"`
+                    DisplayText     *string            `json:"displayText,omitempty"`
+                    Endpoint        decodeTestResource `json:"endpoint,omitempty"`
+                    DisplayLocation string             `json:"displayLocation,omitempty"`
+                }
+
                 func newDecodeTestClient() *client {
                     c := newClient("")
                     c.registerHandleWrapper(decodeTestTypeID, func(h *handle, c *client) any {
@@ -1276,6 +1283,41 @@ public class AtsGoCodeGeneratorTests
                     }
                     if _, err := decodeWire[map[string]string](t, c, `["a"]`); err == nil {
                         t.Error("a list decoded into a map without an error")
+                    }
+                }
+
+                func TestDecodeDtoWithHandleField(t *testing.T) {
+                    c := newDecodeTestClient()
+
+                    // AtsMarshaller.SerializeDto serializes complex CLR handle properties such as
+                    // ResourceUrlAnnotation.Endpoint as plain JSON objects rather than ATS handles.
+                    plainObject := `{"url":"http://localhost:8080","displayText":null,"endpoint":{"endpointAnnotation":{"name":"http"}},"displayLocation":"SummaryAndDetails"}`
+                    dto, err := decodeWire[*decodeTestHandleDto](t, c, plainObject)
+                    if err != nil {
+                        t.Fatalf("DTO with plain-object handle field: unexpected error: %v", err)
+                    }
+                    if dto == nil || dto.Url != "http://localhost:8080" || dto.DisplayLocation != "SummaryAndDetails" || dto.Endpoint != nil {
+                        t.Errorf("DTO with plain-object handle field: got %+v", dto)
+                    }
+
+                    // When the wire payload carries an ATS handle envelope, decodeStructFields preserves it.
+                    withHandle := `{"url":"http://localhost:8080","endpoint":` + decodeTestHandle("42") + `,"displayLocation":"DetailsOnly"}`
+                    dtoWithHandle, err := decodeWire[*decodeTestHandleDto](t, c, withHandle)
+                    if err != nil {
+                        t.Fatalf("DTO with ATS handle field: unexpected error: %v", err)
+                    }
+                    if dtoWithHandle == nil || dtoWithHandle.Endpoint == nil || dtoWithHandle.Endpoint.getHandle().HandleID != "42" {
+                        t.Errorf("DTO with ATS handle field: got %+v", dtoWithHandle)
+                    }
+
+                    // Non-object values for a handle field are still rejected as malformed.
+                    if _, err := decodeWire[*decodeTestHandleDto](t, c, `{"url":"http://localhost:8080","endpoint":123}`); err == nil {
+                        t.Error("DTO with numeric handle field decoded without an error")
+                    }
+
+                    // A malformed handle envelope is not a plain object and is still rejected.
+                    if _, err := decodeWire[*decodeTestHandleDto](t, c, `{"url":"http://localhost:8080","endpoint":{"$handle":"42"}}`); err == nil {
+                        t.Error("DTO with malformed handle envelope decoded without an error")
                     }
                 }
 
@@ -2162,6 +2204,16 @@ public class AtsGoCodeGeneratorTests
         Assert.Contains("arg0 := callbackArg[*ResourceUrlAnnotation](args, 0)", aspireGo);
         Assert.Contains("cb(arg0)", aspireGo);
         Assert.Contains("\"p0\": serializeValue(arg0)", aspireGo);
+    }
+
+    [Fact]
+    public void GeneratedCode_DtoHandleFieldsUseWrapperInterface()
+    {
+        var aspireGo = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies())["aspire.go"];
+
+        Assert.Contains("Endpoint EndpointReference `json:\"endpoint,omitempty\"`", aspireGo);
+        Assert.DoesNotContain("Endpoint *EndpointReference", aspireGo);
+        Assert.Contains("if d.Endpoint != nil {\n\t\tm[\"endpoint\"] = serializeValue(d.Endpoint)\n\t}", aspireGo);
     }
 
     [Fact]
