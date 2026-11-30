@@ -610,6 +610,15 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Left {0} unchanged because its Aspire section markers follow a code fence that is never closed, so they may be part of an example. Close the code fence to let the Aspire CLI update the file..
+        /// </summary>
+        internal static string AgentInstructionsFileSkippedUnclosedCodeFence {
+            get {
+                return ResourceManager.GetString("AgentInstructionsFileSkippedUnclosedCodeFence", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Failed to write {0}: {1}.
         /// </summary>
         internal static string AgentInstructionsFileWriteFailed {

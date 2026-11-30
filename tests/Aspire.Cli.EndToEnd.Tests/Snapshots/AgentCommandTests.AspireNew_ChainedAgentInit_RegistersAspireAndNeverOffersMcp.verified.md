@@ -4,6 +4,7 @@
 ## Aspire
 
 This is an Aspire application. Its AppHost is `StarterApp.AppHost/StarterApp.AppHost.csproj`.
+That path is relative to the directory holding AGENTS.md, so run the commands below from there.
 
 ### Run it
 1. Start it: `aspire start --apphost StarterApp.AppHost/StarterApp.AppHost.csproj --non-interactive --isolated`.
@@ -18,7 +19,7 @@ This is an Aspire application. Its AppHost is `StarterApp.AppHost/StarterApp.App
 Start with `aspire otel traces -n 15 --search "duration:>500" --apphost StarterApp.AppHost/StarterApp.AppHost.csproj`
 (milliseconds; lower the threshold if nothing comes back), before reading code or timing requests by hand.
 
-Aspire skills are provided by the `microsoft/aspire-skills` plugin that `aspire agent init` registered, and the harness lists them.
+`aspire agent init` registered the `microsoft/aspire-skills` plugin for Aspire skills; while it is installed, the harness lists them.
 <!-- aspire:end -->
 
 ## Team rules

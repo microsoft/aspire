@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Interaction;
+using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
 using Aspire.Hosting.Utils;
@@ -40,7 +41,14 @@ internal enum AgentInstructionsFileChange
     /// losing text and is left untouched. Text holding a NUL character, such as UTF-16 saved without a byte
     /// order mark, counts as an unrecognized encoding.
     /// </summary>
-    SkippedUnsupportedEncoding
+    SkippedUnsupportedEncoding,
+
+    /// <summary>
+    /// The file's markers follow a code fence that is never closed, so they may belong to an example rather than
+    /// the Aspire section, and replacing the text between them could delete the user's text. The file is left
+    /// untouched unless the section there is already up to date.
+    /// </summary>
+    SkippedUnclosedCodeFence
 }
 
 /// <summary>
@@ -103,6 +111,37 @@ internal static class AgentInstructionsFile
     }
 
     /// <summary>
+    /// Finds the AppHost in <paramref name="directory"/> when the directory holds exactly one.
+    /// </summary>
+    /// <returns>The full AppHost path, or <see langword="null"/> when the directory holds none or several.</returns>
+    /// <remarks>
+    /// This covers apps created from custom templates, which can produce an AppHost without the
+    /// <c>aspire.config.json</c> that names it. The start flow is optional, so several AppHosts are not worth a
+    /// selection prompt: the file is skipped as when there is none. Detection is static, without building the
+    /// projects, and <see cref="AppHostDiscoveryScope.ExplicitDirectory"/> keeps the search inside the directory.
+    /// </remarks>
+    internal static async Task<string?> FindSingleAppHostPathAsync(IProjectLocator projectLocator, DirectoryInfo directory, CancellationToken cancellationToken)
+    {
+        // A template can succeed without creating its output directory, for example when it only adds files
+        // elsewhere, and an unreadable subdirectory only means the start flow can't be described.
+        if (!directory.Exists)
+        {
+            return null;
+        }
+
+        try
+        {
+            var candidates = await projectLocator.FindAppHostProjectFilesAsync(
+                directory, AppHostDiscoveryScope.ExplicitDirectory, cancellationToken, skipValidation: true);
+            return candidates is [var appHost] && IsInDirectory(appHost.FullName, directory) ? appHost.FullName : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Creates the Aspire section, including its markers, without a trailing line break.
     /// </summary>
     /// <param name="appHostPath">The AppHost path relative to the directory of the instructions file.</param>
@@ -125,6 +164,9 @@ internal static class AgentInstructionsFile
         Line("## Aspire");
         Line();
         Line($"This is an Aspire application. Its AppHost is {CodeSpan(appHostPath)}.");
+        // The shell resolves --apphost against its working directory, while the path is relative to AGENTS.md
+        // (kept relative so the committed file works in every clone), so agents are told where to run from.
+        Line("That path is relative to the directory holding AGENTS.md, so run the commands below from there.");
         Line();
         Line("### Run it");
         Line($"1. Start it: {start}.");
@@ -143,7 +185,9 @@ internal static class AgentInstructionsFile
         if (aspireSkillsPluginRegistered)
         {
             Line();
-            Line("Aspire skills are provided by the `microsoft/aspire-skills` plugin that `aspire agent init` registered, and the harness lists them.");
+            // The plugin can be installed or removed later without touching this file, so the note says what
+            // `aspire agent init` did and stays true whether or not the plugin is still installed.
+            Line("`aspire agent init` registered the `microsoft/aspire-skills` plugin for Aspire skills; while it is installed, the harness lists them.");
         }
 
         builder.Append(SectionEndMarker);
@@ -200,7 +244,7 @@ internal static class AgentInstructionsFile
         var lineBreak = existing.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         var section = CreateSection(relativeAppHostPath, aspireSkillsPluginRegistered, lineBreak);
 
-        var fencedCodeBlocks = FindFencedCodeBlocks(existing);
+        var fencedCodeBlocks = FindFencedCodeBlocks(existing, out var unclosedFenceStart);
         var start = FindMarker(existing, SectionStartMarkerPrefix, 0, fencedCodeBlocks);
         if (start < 0)
         {
@@ -242,9 +286,22 @@ internal static class AgentInstructionsFile
             endMarkerClose = -1;
         }
 
+        // Markers after the opening of a code fence that is never closed are ambiguous. They can be the section
+        // this CLI appended after that fence, or a team example such as
+        //   ```markdown
+        //   <!-- aspire:begin -->
+        //   Team validation steps.
+        //   <!-- aspire:end -->
+        // that the missing closing fence keeps from being recognized. Replacing the text between them could delete
+        // the example, so the file is only reported as unchanged when that text already is this section. The end
+        // marker decides when there is one, so a pair that straddles the fence's opening line is ambiguous too.
+        var followsUnclosedFence = unclosedFenceStart >= 0 && (endMarker >= 0 ? endMarker : start) > unclosedFenceStart;
+
         if (endMarkerClose < 0)
         {
-            return AgentInstructionsFileChange.SkippedMalformedSection;
+            return followsUnclosedFence
+                ? AgentInstructionsFileChange.SkippedUnclosedCodeFence
+                : AgentInstructionsFileChange.SkippedMalformedSection;
         }
 
         // The section ends with the "-->" that closes the end marker; anything after it, including
@@ -254,6 +311,11 @@ internal static class AgentInstructionsFile
         if (string.Equals(updated, existing, StringComparison.Ordinal))
         {
             return AgentInstructionsFileChange.Unchanged;
+        }
+
+        if (followsUnclosedFence)
+        {
+            return AgentInstructionsFileChange.SkippedUnclosedCodeFence;
         }
 
         await ConfigurationHelper.WriteTextFileAtomicallyAsync(filePath, updated, encoding, cancellationToken);
@@ -299,6 +361,7 @@ internal static class AgentInstructionsFile
             AgentInstructionsFileChange.SkippedMalformedSection => (KnownEmojis.PoliceCarLight, SharedCommandStrings.AgentInstructionsFileSkippedMalformedSection, SectionEndMarker),
             AgentInstructionsFileChange.SkippedExternalLinkTarget => (KnownEmojis.PoliceCarLight, SharedCommandStrings.AgentInstructionsFileSkippedExternalLinkTarget, externalLinkTarget ?? string.Empty),
             AgentInstructionsFileChange.SkippedUnsupportedEncoding => (KnownEmojis.PoliceCarLight, SharedCommandStrings.AgentInstructionsFileSkippedUnsupportedEncoding, null),
+            AgentInstructionsFileChange.SkippedUnclosedCodeFence => (KnownEmojis.PoliceCarLight, SharedCommandStrings.AgentInstructionsFileSkippedUnclosedCodeFence, null),
             _ => (default(KnownEmoji), (string?)null, (string?)null)
         };
 
@@ -571,11 +634,13 @@ internal static class AgentInstructionsFile
     /// indented up to three spaces past the item's content, as a top-level one may be past the line start.
     /// </para>
     /// <para>
-    /// CommonMark runs an unclosed fence to the end of the document. Such a fence is not reported here: the
-    /// section is appended after it, and ignoring markers after it would append another section on every run.
+    /// CommonMark runs an unclosed fence to the end of the document. Such a fence is not in the returned list:
+    /// without markers the section is appended after it, and ignoring markers after it would append another
+    /// section on every run. Its opening offset is returned in <paramref name="unclosedFenceStart"/> instead, -1
+    /// when every fence is closed, so markers after it can be treated as ambiguous.
     /// </para>
     /// </remarks>
-    private static List<(int Start, int End)> FindFencedCodeBlocks(string text)
+    private static List<(int Start, int End)> FindFencedCodeBlocks(string text, out int unclosedFenceStart)
     {
         var blocks = new List<(int Start, int End)>();
         var openStart = -1;
@@ -616,6 +681,7 @@ internal static class AgentInstructionsFile
             lineStart = nextLineStart;
         }
 
+        unclosedFenceStart = openStart;
         return blocks;
     }
 

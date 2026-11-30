@@ -186,6 +186,53 @@ public class AgentInstructionsFileTests(ITestOutputHelper outputHelper)
             await ReadFileAsync(workspace));
     }
 
+    [Theory]
+    [InlineData("# Rules\n\n```markdown\n<!-- aspire:begin -->\nTeam validation steps.\n<!-- aspire:end -->\n")]
+    [InlineData("# Rules\n\n- ```markdown\n  <!-- aspire:begin -->\n  Team validation steps.\n  <!-- aspire:end -->\n")]
+    [InlineData("# Rules\n\n```markdown\n<!-- aspire:begin -->\nTeam validation steps.\n")]
+    [InlineData("# Rules\n\n<!-- aspire:begin -->\n```markdown\nTeam validation steps.\n<!-- aspire:end -->\n")]
+    public async Task WriteAsync_LeavesMarkersAfterUnclosedFenceUnchanged(string existing)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHost = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs");
+        await File.WriteAllTextAsync(GetFilePath(workspace), existing);
+
+        var change = await AgentInstructionsFile.WriteAsync(workspace.WorkspaceRoot, appHost, false, CancellationToken.None);
+
+        Assert.Equal(AgentInstructionsFileChange.SkippedUnclosedCodeFence, change);
+        Assert.Equal(existing, await ReadFileAsync(workspace));
+    }
+
+    [Fact]
+    public async Task WriteAsync_LeavesSectionAppendedAfterUnclosedFenceUnchangedForAnotherAppHost()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var existing = $"# Rules\n\n```\nAn unclosed code block.\n\n{AgentInstructionsFile.CreateSection("old.cs", false, "\n")}\n";
+        await File.WriteAllTextAsync(GetFilePath(workspace), existing);
+
+        var change = await AgentInstructionsFile.WriteAsync(
+            workspace.WorkspaceRoot, Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs"), false, CancellationToken.None);
+
+        Assert.Equal(AgentInstructionsFileChange.SkippedUnclosedCodeFence, change);
+        Assert.Equal(existing, await ReadFileAsync(workspace));
+    }
+
+    [Fact]
+    public async Task WriteAsync_UpdatesSectionBeforeUnclosedFence()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHost = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs");
+        const string after = "\n```\nAn unclosed code block.\n";
+        await File.WriteAllTextAsync(GetFilePath(workspace), $"# Rules\n\n{AgentInstructionsFile.CreateSection("old.cs", false, "\n")}\n{after}");
+
+        var change = await AgentInstructionsFile.WriteAsync(workspace.WorkspaceRoot, appHost, false, CancellationToken.None);
+
+        Assert.Equal(AgentInstructionsFileChange.Updated, change);
+        Assert.Equal(
+            $"# Rules\n\n{AgentInstructionsFile.CreateSection("apphost.cs", false, "\n")}\n{after}",
+            await ReadFileAsync(workspace));
+    }
+
     [Fact]
     public async Task WriteAsync_LeavesFileWithUnterminatedSectionUnchanged()
     {

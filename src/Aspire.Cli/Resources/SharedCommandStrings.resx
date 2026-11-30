@@ -317,6 +317,10 @@
     <value>Left {0} unchanged because it isn't valid UTF-8 and has no UTF-16 or UTF-32 byte order mark, so rewriting it could lose text. Save it as UTF-8 to let the Aspire CLI update it.</value>
     <comment>{0} is the path of the AGENTS.md file.</comment>
   </data>
+  <data name="AgentInstructionsFileSkippedUnclosedCodeFence" xml:space="preserve">
+    <value>Left {0} unchanged because its Aspire section markers follow a code fence that is never closed, so they may be part of an example. Close the code fence to let the Aspire CLI update the file.</value>
+    <comment>{0} is the path of the AGENTS.md file.</comment>
+  </data>
   <data name="AgentInstructionsFileWriteFailed" xml:space="preserve">
     <value>Failed to write {0}: {1}</value>
     <comment>{0} is the path of the AGENTS.md file. {1} is the error message.</comment>

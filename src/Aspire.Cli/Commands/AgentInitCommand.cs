@@ -840,10 +840,13 @@ internal sealed class AgentInitCommand : BaseCommand
         // Agents read AGENTS.md from the workspace root they are opened in, so the file goes there and
         // names the AppHost relative to it. The AppHost comes from the configuration the app was created
         // with (for example a solution's AppHost project chained from `aspire init`), then from the
-        // workspace root, and only standalone runs, which have no app configuration directory, fall back
-        // to discovery within the workspace root.
+        // workspace root. Standalone runs, which have no app configuration directory, fall back to discovery
+        // within the workspace root; chained runs fall back to its only AppHost, without prompting, as
+        // `aspire new` does for custom templates that write no aspire.config.json.
         var appHostPath = appConfigurationDirectory is not null
-            ? AgentInstructionsFile.GetConfiguredAppHostPath(appConfigurationDirectory) ?? AgentInstructionsFile.GetConfiguredAppHostPath(workspaceRoot)
+            ? AgentInstructionsFile.GetConfiguredAppHostPath(appConfigurationDirectory) ??
+                AgentInstructionsFile.GetConfiguredAppHostPath(workspaceRoot) ??
+                await AgentInstructionsFile.FindSingleAppHostPathAsync(_projectLocator, workspaceRoot, cancellationToken)
             : AgentInstructionsFile.GetConfiguredAppHostPath(workspaceRoot) ?? (await FindWorkspaceAppHostAsync(workspaceRoot, discoverAppHostAsync, cancellationToken))?.FullName;
         if (appHostPath is null)
         {
