@@ -103,10 +103,7 @@
     <PropertyForHelixRun Include="MicrosoftNETTestSdkVersion" />
     <PropertyForHelixRun Include="MicrosoftDotNetXUnitAssertVersion" />
     <PropertyForHelixRun Include="PackageVersion" />
-    <!-- Referenced by VersionOverride in copied test projects and playgrounds that consume Npgsql 11. -->
-    <PropertyForHelixRun Include="MicrosoftExtensionsDependencyInjectionAbstractionsVersion" />
-    <PropertyForHelixRun Include="MicrosoftExtensionsLoggingAbstractionsVersion" />
-    <!-- Referenced by PackageVersion updates in copied projects that use Npgsql EF Core on net10.0. -->
+    <!-- Referenced by the net10.0 Npgsql pin in copied playground projects. -->
     <PropertyForHelixRun Include="Npgsql10Version" />
   </ItemGroup>
 
