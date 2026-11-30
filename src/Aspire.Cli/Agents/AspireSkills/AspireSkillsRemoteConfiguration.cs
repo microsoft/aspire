@@ -148,9 +148,30 @@ internal static class AspireSkillsRemoteConfiguration
         {
             return;
         }
-        var settings = await ReadSettingsAsync(settingsPaths, targetPath, edit, cancellationToken);
+        var settings = new List<JsonObject>();
+        var foundTarget = false;
+        // A single file can occupy more than one layer (for example, COPILOT_HOME
+        // can point at the project settings directory). Keep each occurrence in order.
+        foreach (var path in settingsPaths)
+        {
+            if (string.Equals(path, targetPath, StringComparisons.FileSystemPath))
+            {
+                settings.Add(root);
+                foundTarget = true;
+            }
+            else if (await edit.ReadObjectForEditAsync(path, cancellationToken) is { } config)
+            {
+                settings.Add(config);
+            }
+        }
+
+        if (!foundTarget)
+        {
+            throw new InvalidOperationException("The selected plugin configuration is missing from the settings layers.");
+        }
+
         // Leave marketplace policy enforcement to the client rather than matching its rules.
-        foreach (var config in settings.Append(root))
+        foreach (var config in settings)
         {
             foreach (var policy in new[] { "strictKnownMarketplaces", "blockedMarketplaces" })
             {
@@ -170,18 +191,37 @@ internal static class AspireSkillsRemoteConfiguration
     {
         var marketplaceName = skillSource.Marketplace!;
         var pluginNames = skillSource.GetPluginNames().ToArray();
-        JsonObject? selectedSource = null;
-        foreach (var config in settings.Append(root))
+        foreach (var pluginName in pluginNames)
         {
-            var plugins = OptionalObject(config, "enabledPlugins");
-            foreach (var pluginName in pluginNames)
+            bool? enabled = null;
+            foreach (var config in settings)
             {
-                if (plugins is not null && Boolean(plugins, pluginName) is false)
+                var plugins = OptionalObject(config, "enabledPlugins");
+                var value = plugins is null ? null : Boolean(plugins, pluginName);
+                if (ReferenceEquals(config, root))
                 {
-                    throw ExistingConfiguration($"enabledPlugins.{pluginName}");
+                    if (value is false)
+                    {
+                        throw ExistingConfiguration($"enabledPlugins.{pluginName}");
+                    }
+
+                    // The requested registration supplies true at the target's position in the
+                    // settings stack, but must not overwrite an explicit disable in that file.
+                    value ??= true;
                 }
+
+                enabled = value ?? enabled;
             }
 
+            if (enabled is false)
+            {
+                throw ExistingConfiguration($"enabledPlugins.{pluginName}");
+            }
+        }
+
+        JsonObject? selectedSource = null;
+        foreach (var config in settings.Where(config => !ReferenceEquals(config, root)).Append(root))
+        {
             var marketplaces = OptionalObject(config, "extraKnownMarketplaces");
             if (marketplaces is not null && marketplaces.TryGetPropertyValue(marketplaceName, out var marketplaceNode))
             {

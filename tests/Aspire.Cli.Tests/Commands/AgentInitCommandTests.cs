@@ -896,6 +896,48 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("copilot", false)]
+    [InlineData("claude", false)]
+    [InlineData("copilot,claude", true)]
+    public async Task Remote_ProjectRegistrationOverridesUserPluginDisable(string agentIds, bool existingTarget)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var clients = context.Clients.Where(client => agentIds.Split(',').Contains(client.Id)).ToArray();
+        const string disabled = """{"enabledPlugins":{"aspire@aspire-skills":false},"model":"preserved"}""";
+        foreach (var client in clients)
+        {
+            await AgentConfigurationTestContext.WriteAsync(
+                client.GetIntegrationConfigPath(AgentConfigurationScope.Global, context.Project), disabled);
+            if (existingTarget)
+            {
+                await AgentConfigurationTestContext.WriteAsync(
+                    client.GetIntegrationConfigPath(AgentConfigurationScope.Project, context.Project),
+                    """{"enabledPlugins":{"aspire@aspire-skills":true}}""");
+            }
+        }
+        var interaction = new TestInteractionService();
+        using var provider = context.CreateServiceCollection(outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interaction;
+            options.TelemetryHookConfiguratorFactory = _ => new TestTelemetryHookConfigurator();
+        }).BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --agents {agentIds} --scope project --skills aspire --mcp=false --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Empty(interaction.DisplayedErrors);
+        foreach (var client in clients)
+        {
+            Assert.Equal(disabled, await File.ReadAllTextAsync(
+                client.GetIntegrationConfigPath(AgentConfigurationScope.Global, context.Project)));
+            var target = AgentConfiguration.ReadObject(client.GetIntegrationConfigPath(AgentConfigurationScope.Project, context.Project))!;
+            Assert.True(target["enabledPlugins"]!["aspire@aspire-skills"]!.GetValue<bool>());
+            Assert.True(client.HasIntegrationRegistration(context.Project, AgentConfigurationScope.Project, context.Sources));
+        }
+    }
+
+    [Theory]
     [InlineData(nameof(AgentConfigurationScope.Project))]
     [InlineData(nameof(AgentConfigurationScope.Global))]
     public async Task Remote_CombinesNewAndExistingRegistrationsWithOneRowPerAgent(string scopeName)
@@ -1289,6 +1331,121 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
 
         var result = provider.GetRequiredService<RootCommand>().Parse(
             $"agent init --agents {agent} --scope {scope.ToString().ToLowerInvariant()} --skills aspire --mcp=false --remove-skill-copies");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Remote_GlobalSkillCopyCleanupRespectsProjectPluginSettings(bool projectEnabled)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var skillPath = Path.Combine(context.Home.FullName, ".agents", "skills", "aspire", "SKILL.md");
+        const string skill = "My customized Aspire instructions.";
+        await AgentConfigurationTestContext.WriteAsync(skillPath, skill);
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.Project.FullName, "aspire.config.json"),
+            """{"skillSources":{"default":{"enabled":false}}}""");
+        await AgentConfigurationTestContext.WriteAsync(
+            context.Copilot.GetIntegrationConfigPath(AgentConfigurationScope.Global, context.Project),
+            """{"enabledPlugins":{"aspire@aspire-skills":true}}""");
+        await AgentConfigurationTestContext.WriteAsync(
+            Path.Combine(context.Project.FullName, ".github", "copilot", "settings.local.json"),
+            projectEnabled
+                ? """{"enabledPlugins":{"aspire@aspire-skills":true}}"""
+                : """{"enabledPlugins":{"aspire@aspire-skills":false}}""");
+        using var provider = context.CreateServiceCollection(outputHelper).BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            "agent init --agents copilot --scope global --skills aspire --mcp=false --remove-skill-copies --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        if (projectEnabled)
+        {
+            Assert.False(File.Exists(skillPath));
+        }
+        else
+        {
+            Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));
+        }
+    }
+
+    [Fact]
+    public async Task Remote_KeepsOpenCodeSkillCopiesWhenInlineSettingsOverrideTheV1Catalog()
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var skillPath = Path.Combine(context.OpenCode.GetSkillBaseDirectory(AgentConfigurationScope.Project, context.Project),
+            "aspire", "SKILL.md");
+        const string skill = "My customized Aspire instructions.";
+        await AgentConfigurationTestContext.WriteAsync(skillPath, skill);
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.Project.FullName, "aspire.config.json"),
+            """{"skillSources":{"default":{"enabled":false}}}""");
+        await AgentConfigurationTestContext.WriteAsync(
+            context.OpenCode.GetIntegrationConfigPath(AgentConfigurationScope.Project, context.Project),
+            """{"skills":{"urls":["https://raw.githubusercontent.com/microsoft/aspire-skills/main/opencode/v1/"]}}""");
+        context.SetVariable("OPENCODE_CONFIG_CONTENT", """{"skills":{"urls":[]}}""");
+        using var provider = context.CreateServiceCollection(outputHelper).BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            "agent init --agents opencode --scope project --skills aspire --mcp=false --remove-skill-copies --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));
+    }
+
+    [Fact]
+    public async Task Remote_KeepsOpenCodeSkillCopiesWhenConfigDirectoryOverrideReplacesDefaultGlobalCatalog()
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var skillPath = Path.Combine(context.OpenCode.GetSkillBaseDirectory(AgentConfigurationScope.Project, context.Project),
+            "aspire", "SKILL.md");
+        const string skill = "My customized Aspire instructions.";
+        const string catalog = """{"skills":{"urls":["https://raw.githubusercontent.com/microsoft/aspire-skills/main/opencode/v1/"]}}""";
+        await AgentConfigurationTestContext.WriteAsync(skillPath, skill);
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.Project.FullName, "aspire.config.json"),
+            """{"skillSources":{"default":{"enabled":false}}}""");
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.OpenCodeDirectory, "opencode.json"), catalog);
+        context.SetVariable("OPENCODE_CONFIG_DIR", Path.Combine(context.Home.FullName, "custom-opencode"));
+        using var provider = context.CreateServiceCollection(outputHelper).BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            "agent init --agents opencode --scope project --skills aspire --mcp=false --remove-skill-copies --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));
+    }
+
+    [Theory]
+    [InlineData("project")]
+    [InlineData("global")]
+    public async Task Remote_KeepsOpenCodeSkillCopiesWhenV1OverridesCatalog(string scopeName)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var scope = Enum.Parse<AgentConfigurationScope>(scopeName, ignoreCase: true);
+        var skillPath = Path.Combine(context.OpenCode.GetSkillBaseDirectory(scope, context.Project), "aspire", "SKILL.md");
+        const string skill = "My customized Aspire instructions.";
+        const string catalog = """{"skills":{"urls":["https://raw.githubusercontent.com/microsoft/aspire-skills/main/opencode/v1/"]}}""";
+        const string empty = """{"skills":{"urls":[]}}""";
+        await AgentConfigurationTestContext.WriteAsync(skillPath, skill);
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.Project.FullName, "aspire.config.json"),
+            """{"skillSources":{"default":{"enabled":false}}}""");
+        if (scope is AgentConfigurationScope.Project)
+        {
+            var custom = Path.Combine(context.Home.FullName, "custom-opencode");
+            context.SetVariable("OPENCODE_CONFIG_DIR", custom);
+            await AgentConfigurationTestContext.WriteAsync(Path.Combine(custom, "opencode.json"), empty);
+            await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.Project.FullName, ".opencode", "opencode.json"), catalog);
+        }
+        else
+        {
+            await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.OpenCodeDirectory, "opencode.json"), catalog);
+            await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.Project.FullName, "opencode.json"), empty);
+        }
+        using var provider = context.CreateServiceCollection(outputHelper).BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --agents opencode --scope {scopeName} --skills aspire --mcp=false --remove-skill-copies --non-interactive");
 
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
         Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));

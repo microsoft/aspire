@@ -548,7 +548,7 @@ internal sealed class AgentInitCommand : BaseCommand
             cancellationToken.ThrowIfCancellationRequested();
             registrationResults = await AgentConfiguration.ApplyRemoteAsync(selectedClients, workspaceRoot, scope, skillSources, cancellationToken);
 
-            var aspireSkillsReplaceCopies = AspireSkillsReplaceSkillCopies(registrationResults, selectedClients, workspaceRoot, scope);
+            var aspireSkillsReplaceCopies = AspireSkillsReplaceSkillCopies(registrationResults, selectedClients, workspaceRoot);
             var skillCopiesToRemove = aspireSkillsReplaceCopies
                 ? FindSkillCopiesAtSelectedScope(selectedClients, workspaceRoot, scope, cancellationToken)
                 : [];
@@ -1080,15 +1080,15 @@ internal sealed class AgentInitCommand : BaseCommand
     }
 
     private static bool AspireSkillsReplaceSkillCopies(IReadOnlyList<AgentTargetResult> registrationResults,
-        IReadOnlyList<IAgentClient> selectedClients, DirectoryInfo workspaceRoot, AgentConfigurationScope scope)
+        IReadOnlyList<IAgentClient> selectedClients, DirectoryInfo workspaceRoot)
     {
-        // The saved configuration proves the replacement lives at the selected scope, but a local or managed
-        // settings file can still disable it, so the merged settings must enable it too.
+        // The saved configuration proves the replacement lives at the selected scope, but project or managed
+        // settings can still disable it even for global copies, so check the merged project settings too.
         return !registrationResults.Any(static result => result.Status is AgentConfigurationStatus.Failed) &&
             selectedClients.All(client => registrationResults.Any(result =>
                 result.Clients.Contains(client) && result.Configuration is { } configuration &&
                 ConfigurationContainsAspireSkills(client, configuration)) &&
-                HasAspireSkillsRegistration(client, workspaceRoot, scope));
+                HasAspireSkillsRegistration(client, workspaceRoot, AgentConfigurationScope.Project));
     }
 
     private string[] FindSkillCopiesAtSelectedScope(IReadOnlyList<IAgentClient> selectedClients, DirectoryInfo workspaceRoot,

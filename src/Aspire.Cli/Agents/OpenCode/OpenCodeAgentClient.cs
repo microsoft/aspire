@@ -163,22 +163,104 @@ internal sealed class OpenCodeAgentClient(CliExecutionContext context, IEnvironm
     public bool HasIntegrationRegistration(
         DirectoryInfo workspaceRoot, AgentConfigurationScope scope, IReadOnlyList<SkillSource> sources)
     {
-        // Inline settings can activate skills, but are not a writable registration target.
-        if (environment.GetEnvironmentVariable(OpenCodePaths.ConfigContentEnvironmentVariable) is { Length: > 0 } inline &&
-            AspireSkillsRemoteConfiguration.HasOpenCodeCatalog(AgentConfiguration.ParseObject(inline), sources))
+        var activeV1 = false;
+        var availableV2 = false;
+        foreach (var (config, availableInV2) in CatalogDiscoverySettings(workspaceRoot))
         {
-            return true;
-        }
-
-        foreach (var path in scope is AgentConfigurationScope.Project ? CatalogSettings(workspaceRoot) : GlobalCatalogSettings())
-        {
-            if (AgentConfiguration.ReadObject(path) is { } config && AspireSkillsRemoteConfiguration.HasOpenCodeCatalog(config, sources))
+            if (AspireSkillsRemoteConfiguration.ReadOpenCodeSkills(config) is { } urls)
             {
-                return true;
+                var hasCatalog = urls.Any(value =>
+                    AspireSkillsRemoteConfiguration.IsOpenCodeCatalog(AspireSkillsRemoteConfiguration.String(value), SkillSource.BuiltIn) ||
+                    sources.Any(source => AspireSkillsRemoteConfiguration.IsOpenCodeCatalog(AspireSkillsRemoteConfiguration.String(value), source)));
+                activeV1 = hasCatalog;
+                availableV2 |= availableInV2 && hasCatalog;
             }
         }
 
-        return false;
+        return activeV1 && availableV2;
+    }
+
+    private IEnumerable<(JsonObject Config, bool AvailableInV2)> CatalogDiscoverySettings(DirectoryInfo workspaceRoot)
+    {
+        // V1 replaces skills.urls and reads the default global directory even with
+        // OPENCODE_CONFIG_DIR, which it loads later. V2 combines sources but uses the
+        // override instead of the default global directory. Cleanup requires both.
+        // https://github.com/anomalyco/opencode/blob/v1.19.6/packages/opencode/src/config/paths.ts
+        // https://github.com/anomalyco/opencode/blob/52a10f573f1da5103c85990da9341e3645a39365/packages/util/src/global.ts
+        // https://github.com/anomalyco/opencode/blob/v1.19.6/packages/opencode/src/config/v2-compat.ts
+        // https://opencode.ai/docs/skills/#sources
+        var configDirectoryOverride = OpenCodePaths.GetOverride(
+            OpenCodePaths.ConfigDirectoryEnvironmentVariable, context, environment);
+        var globalDirectory = OpenCodePaths.GetConfigDirectory(context, environment);
+        var defaultAvailableInV2 = configDirectoryOverride is null ||
+            StringComparers.FileSystemPath.Equals(configDirectoryOverride, globalDirectory);
+        foreach (var path in OpenCodePaths.GetConfigPaths(globalDirectory))
+        {
+            if (AgentConfiguration.ReadObject(path) is { } config)
+            {
+                yield return (config, defaultAvailableInV2);
+            }
+        }
+
+        if (OpenCodePaths.GetOverride(OpenCodePaths.ConfigEnvironmentVariable, context, environment) is { } explicitPath &&
+            AgentConfiguration.ReadObject(explicitPath) is { } explicitConfig)
+        {
+            yield return (explicitConfig, true);
+        }
+
+        // Even a global installation is used from the current project, whose settings
+        // may replace the catalog before copies at global scope are removed.
+        var directories = AgentPath.ProjectDirectories(context.WorkingDirectory, workspaceRoot).ToArray();
+        var disableProject = environment.GetEnvironmentVariable("OPENCODE_DISABLE_PROJECT_CONFIG");
+        if (disableProject is "1" || string.Equals(disableProject, "true", StringComparison.OrdinalIgnoreCase))
+        {
+            directories = [];
+        }
+
+        foreach (var path in directories.Reverse().SelectMany(directory => OpenCodePaths.GetConfigPaths(directory.FullName)))
+        {
+            if (AgentConfiguration.ReadObject(path) is { } config)
+            {
+                yield return (config, true);
+            }
+        }
+
+        var projectConfigDirectories = directories.Select(directory => Path.Combine(directory.FullName, ".opencode")).ToArray();
+        var configDirectories = new[] { globalDirectory }
+            .Concat(projectConfigDirectories)
+            .Append(Path.Combine(context.HomeDirectory.FullName, ".opencode"))
+            .Concat(configDirectoryOverride is null ? [] : [configDirectoryOverride]);
+        foreach (var directory in configDirectories.Distinct(StringComparers.FileSystemPath))
+        {
+            if (!directory.EndsWith(".opencode", StringComparison.Ordinal) &&
+                !StringComparers.FileSystemPath.Equals(directory, configDirectoryOverride))
+            {
+                continue;
+            }
+            // V1 also loads ~/.opencode outside the project tree; V2 does not.
+            var availableInV2 = projectConfigDirectories.Contains(directory, StringComparers.FileSystemPath) ||
+                StringComparers.FileSystemPath.Equals(directory, configDirectoryOverride) ||
+                (defaultAvailableInV2 && StringComparers.FileSystemPath.Equals(directory, globalDirectory));
+            foreach (var path in OpenCodePaths.GetConfigPaths(directory))
+            {
+                if (AgentConfiguration.ReadObject(path) is { } config)
+                {
+                    yield return (config, availableInV2);
+                }
+            }
+        }
+
+        if (environment.GetEnvironmentVariable(OpenCodePaths.ConfigContentEnvironmentVariable) is { Length: > 0 } inline)
+        {
+            yield return (AgentConfiguration.ParseObject(inline), true);
+        }
+        foreach (var path in OpenCodePaths.GetConfigPaths(OpenCodePaths.GetManagedSettingsDirectory(context, environment)))
+        {
+            if (AgentConfiguration.ReadObject(path) is { } config)
+            {
+                yield return (config, true);
+            }
+        }
     }
 
     public async Task UpdateIntegrationConfigAsync(
