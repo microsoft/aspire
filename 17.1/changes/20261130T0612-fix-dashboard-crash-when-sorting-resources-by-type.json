@@ -1,0 +1,21 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@devbasilmartin"
+  ],
+  "description": "Sorting the Resources grid by Type no longer throws an error and disconnects the dashboard.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔀",
+  "firstMergedAt": "2026-11-30T06:12:19Z",
+  "lastMergedAt": "2026-11-30T06:12:19Z",
+  "name": "Fix crash when sorting resources by Type",
+  "owner": "mitchdenny",
+  "prs": [
+    22761
+  ]
+}

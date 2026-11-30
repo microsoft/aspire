@@ -1,0 +1,9 @@
+{
+  "author": "devbasilmartin",
+  "comment": "Fixes dashboard crash when sorting Resources grid by Type",
+  "mergedAt": "2026-11-30T06:12:19Z",
+  "number": 22761,
+  "runDate": "2026-11-30T12:07:00Z",
+  "status": "included",
+  "title": "Fix dashboard crash when sorting resources by Type"
+}
