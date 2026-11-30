@@ -1529,7 +1529,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             .WithEnvironment(saltName, "runtime");
         var metadata = Assert.Single(project.Resource.Annotations.OfType<DotnetProjectMetadata>());
         IReadOnlyDictionary<string, string>? resolverEnvironment = null;
-        metadata.RunPropertiesResolver = (_, _, environment, _, _, _) =>
+        metadata.RunPropertiesResolver = (_, _, environment, _, _, _, _) =>
         {
             resolverEnvironment = environment;
             return Task.FromResult(new DotnetProjectRunProperties(
