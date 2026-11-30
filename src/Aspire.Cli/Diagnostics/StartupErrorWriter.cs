@@ -24,6 +24,11 @@ internal interface IStartupErrorWriter : IDisposable
     /// Writes a Spectre Console markup string to stderr, optionally prefixed with an emoji.
     /// </summary>
     void WriteMarkup(string markup, KnownEmoji? emoji = null);
+
+    /// <summary>
+    /// Gets a value indicating whether any message has been written.
+    /// </summary>
+    bool HasOutput { get; }
 }
 
 /// <summary>
@@ -34,6 +39,8 @@ internal sealed class StartupErrorWriter : IStartupErrorWriter
     private readonly IAnsiConsole _errorConsole;
     private readonly string _logFilePath;
     private bool _hasOutput;
+
+    public bool HasOutput => _hasOutput;
 
     public StartupErrorWriter(string logFilePath)
     {

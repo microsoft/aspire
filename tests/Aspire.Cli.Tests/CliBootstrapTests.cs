@@ -387,6 +387,43 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
         Assert.Equal(logFilePath, loggingOptions.LogFilePath);
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("child.log", true)]
+    [InlineData("other.log", false)]
+    public void ApplyManagedLogFileHandoff_MarksLogManagedOnlyWhenHandoffMatchesLogFile(string? handoffFileName, bool expectedManaged)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var logFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "child.log");
+        var environment = new TestEnvironment(new Dictionary<string, string?>
+        {
+            [AppHostLauncher.ManagedLogFileEnvironmentVariable] = handoffFileName is null ? null : Path.Combine(workspace.WorkspaceRoot.FullName, handoffFileName)
+        });
+
+        var loggingOptions = Program.ApplyManagedLogFileHandoff(Program.ParseLoggingOptions(["--log-file", logFilePath]), environment);
+
+        Assert.Equal(expectedManaged, loggingOptions.IsManagedLogFile);
+        Assert.Equal(logFilePath, loggingOptions.LogFilePath);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ApplyManagedLogFileHandoff_IgnoresPathCaseOnlyOnWindows(bool isWindows)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var logFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "child.log");
+        var variables = new Dictionary<string, string?>
+        {
+            [AppHostLauncher.ManagedLogFileEnvironmentVariable] = logFilePath.ToUpperInvariant()
+        };
+        var environment = isWindows ? TestEnvironment.CreateWindows(variables) : TestEnvironment.CreateLinux(variables);
+
+        var loggingOptions = Program.ApplyManagedLogFileHandoff(Program.ParseLoggingOptions(["--log-file", logFilePath]), environment);
+
+        Assert.Equal(isWindows, loggingOptions.IsManagedLogFile);
+    }
+
     [Fact]
     public void BuildCliExecutionContext_PrInstall_UsesInstallPrefixForStateDirectoriesAndKeepsIdentityChannel()
     {

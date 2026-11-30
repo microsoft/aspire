@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Threading.Channels;
 using Aspire.Cli.Commands;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Git;
 using Aspire.Cli.Telemetry;
 using Aspire.Hosting.Backchannel;
@@ -26,7 +27,8 @@ internal sealed class AuxiliaryBackchannelMonitor(
     ILogger<AuxiliaryBackchannelMonitor> logger,
     CliExecutionContext executionContext,
     TimeProvider timeProvider,
-    ProfilingTelemetry profilingTelemetry) : BackgroundService, IAuxiliaryBackchannelMonitor
+    ProfilingTelemetry profilingTelemetry,
+    FileLoggerProvider fileLoggerProvider) : BackgroundService, IAuxiliaryBackchannelMonitor
 {
     /// <summary>
     /// Identifies the log written on each connect attempt, so tests can observe attempts without
@@ -739,6 +741,9 @@ internal sealed class AuxiliaryBackchannelMonitor(
                 return new UnreachableSocket(now + delay, delay);
             });
 
+        // A successful one-shot command such as `aspire ps` omits this socket from its results without
+        // saying why. Only Debug lines record the reason, so keep this run's log file.
+        fileLoggerProvider.RetainLogFile();
         logger.LogDebug(
             "Socket unreachable, deferring retry for {DelaySeconds}s: {SocketPath}",
             state.Delay.TotalSeconds,

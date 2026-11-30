@@ -516,6 +516,62 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.Equal(expectedExists, File.Exists(logFilePath));
     }
 
+    [Fact]
+    public void StartupContextDispose_KeepsDiscardableLog_WhenStartupErrorWriterHasOutput()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logFilePath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
+        var errorWriter = new TestStartupErrorWriter();
+        var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isManagedLog: true);
+        provider.DiscardLogFileOnDisposeUnlessRetained(CancellationToken.None);
+        errorWriter.WriteMarkup("Startup warning");
+        var loggerFactory = new LoggerFactory();
+        var loggingOptions = new Program.CliLoggingOptions(null, false, workspace.Path, logFilePath, true);
+        var startupContext = new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, provider, new ConsoleLogBufferContext(), loggerFactory.CreateLogger(Program.RootLoggerName), new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan), new Aspire.Cli.Acquisition.IdentityChannelReader(typeof(Program).Assembly));
+
+        startupContext.Dispose();
+
+        Assert.True(File.Exists(logFilePath));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void DisposeRetainingLogOnFailure_KeepsDiscardableLogOnlyWhenDisposeThrows(bool throwOnDispose, bool expectedExists)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logFilePath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
+        var errorWriter = new TestStartupErrorWriter();
+        var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isManagedLog: true);
+        provider.DiscardLogFileOnDisposeUnlessRetained(CancellationToken.None);
+        var disposable = new ActionDisposable(() =>
+        {
+            if (throwOnDispose)
+            {
+                throw new InvalidOperationException("Host disposal failed.");
+            }
+        });
+
+        if (throwOnDispose)
+        {
+            Assert.Throws<InvalidOperationException>(() => Program.DisposeRetainingLogOnFailure(disposable, provider));
+        }
+        else
+        {
+            Program.DisposeRetainingLogOnFailure(disposable, provider);
+        }
+
+        provider.Dispose();
+        provider.DeleteLogFileIfDiscardable();
+
+        Assert.Equal(expectedExists, File.Exists(logFilePath));
+    }
+
+    private sealed class ActionDisposable(Action onDispose) : IDisposable
+    {
+        public void Dispose() => onDispose();
+    }
+
     private sealed class ThrowingLoggerFactory : ILoggerFactory
     {
         public void AddProvider(ILoggerProvider provider)

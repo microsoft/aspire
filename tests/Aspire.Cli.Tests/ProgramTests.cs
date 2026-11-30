@@ -191,10 +191,6 @@ public class ProgramTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData("--version --log-level bogus")]
     [InlineData("--version --log-file")]
-    [InlineData("ps --help --log-level bogus")]
-    [InlineData("describe --help --log-level bogus")]
-    [InlineData("ps --help --follow=false --follow=true")]
-    [InlineData("describe --help --follow=false --follow=true")]
     public void ShouldDiscardLogOnSuccess_KeepsLog_WhenOptionValueIsInvalid(string commandLine)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

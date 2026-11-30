@@ -108,6 +108,13 @@ public class Program
                 throw;
             }
 
+            // Startup messages are not always logged, but disposing the error writer prints
+            // "See logs at <path>" after them, so the file it points to must survive.
+            if (ErrorWriter.HasOutput)
+            {
+                FileLoggerProvider.RetainLogFile();
+            }
+
             // Last step: a discardable log is deleted only after all disposal succeeded.
             FileLoggerProvider.DeleteLogFileIfDiscardable();
         }
@@ -182,23 +189,42 @@ public class Program
     }
 
     /// <summary>
+    /// Marks the log file as CLI-managed when its path matches the one a detached parent handed off in
+    /// <see cref="AppHostLauncher.ManagedLogFileEnvironmentVariable"/>.
+    /// </summary>
+    /// <remarks>
+    /// A detached parent passes the child's generated log path through <c>--log-file</c>, which on its own marks
+    /// the file as user-chosen. The handoff applies only when its value matches that path, so a leftover value
+    /// cannot mark a different, user-chosen file as managed. Paths compare case-insensitively on Windows.
+    /// </remarks>
+    internal static CliLoggingOptions ApplyManagedLogFileHandoff(CliLoggingOptions loggingOptions, IEnvironment environment)
+    {
+        var managedLogPath = environment.GetEnvironmentVariable(AppHostLauncher.ManagedLogFileEnvironmentVariable);
+        var comparison = environment.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        return managedLogPath is not null && string.Equals(managedLogPath, loggingOptions.LogFilePath, comparison)
+            ? loggingOptions with { IsManagedLogFile = true }
+            : loggingOptions;
+    }
+
+    /// <summary>
     /// Determines whether a successful one-shot command's automatic log can be deleted at exit.
     /// Commands opt in through <see cref="BaseCommand.DiscardsLogOnSuccess"/>. <c>--version</c> runs on the root
     /// command, which is not a <see cref="BaseCommand"/>, so its action is matched directly because tools such as
-    /// the VS Code extension poll it. Logs are kept when the user
-    /// asked for diagnostics (<c>--debug</c>, <c>--log-level</c>, <c>--log-file</c>, or <c>--capture-profile</c>),
-    /// when the command does not opt in, such as follow modes, or when the run was cancelled. Cancellation is
-    /// checked separately so a cancelled run that still reports success keeps its log.
+    /// the VS Code extension poll it. Logs are kept when the user asked for diagnostics (<c>--debug</c>,
+    /// <c>--log-level</c>, <c>--log-file</c>, or <c>--capture-profile</c>), when the command does not opt in, such
+    /// as follow modes, or when the run was cancelled. Cancellation is checked separately so a cancelled run that
+    /// still reports success keeps its log.
     /// </summary>
     /// <remarks>
     /// The diagnostic options are checked in the parse result rather than the raw-argument pre-parse in
     /// <see cref="ParseLoggingOptions"/>, which only recognizes the space-separated form, so inline forms
     /// such as <c>--log-level=Debug</c> also keep the log. Only explicitly passed options count, and their
-    /// values are never read. Help and version actions clear parse errors and return success, so an invalid
+    /// values are never read. The version action clears parse errors and returns success, so an invalid
     /// value such as <c>--log-level bogus</c>, a bare <c>--log-file</c>, or a repeated <c>--follow</c> can
-    /// reach this check, where reading the value would throw. A parse result with errors therefore keeps the
-    /// log before any command reads its options. Implicit results are skipped because System.CommandLine
-    /// creates one for options with a default value, such as <c>--debug</c>.
+    /// reach this check alongside <c>--version</c>, where reading the value would throw. A parse result with
+    /// errors therefore keeps the log before any command reads its options. Implicit results are skipped
+    /// because System.CommandLine creates one for options with a default value, such as <c>--debug</c>.
     /// </remarks>
     internal static bool ShouldDiscardLogOnSuccess(int exitCode, bool cancellationRequested, ParseResult parseResult)
         => exitCode == CliExitCodes.Success
@@ -1235,16 +1261,10 @@ public class Program
             ? ProfileCaptureEnvironment.Apply(profileCaptureOptions)
             : null;
 
-        var loggingOptions = ParseLoggingOptions(args);
         // A detached child receives an explicit path from its parent, but that path is still
         // CLI-managed. Consume the handoff so AppHost descendants do not inherit it.
-        var managedLogPath = Environment.GetEnvironmentVariable(AppHostLauncher.ManagedLogFileEnvironmentVariable);
+        var loggingOptions = ApplyManagedLogFileHandoff(ParseLoggingOptions(args), new HostEnvironment());
         Environment.SetEnvironmentVariable(AppHostLauncher.ManagedLogFileEnvironmentVariable, null);
-        if (managedLogPath is not null && string.Equals(managedLogPath, loggingOptions.LogFilePath,
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-        {
-            loggingOptions = loggingOptions with { IsManagedLogFile = true };
-        }
         var errorWriter = new StartupErrorWriter(loggingOptions.LogFilePath);
         var logBufferContext = new ConsoleLogBufferContext();
         var (loggerFactory, fileLoggerProvider) = CreateLoggerFactory(args, loggingOptions, errorWriter, logBufferContext);
@@ -1482,15 +1502,20 @@ public class Program
 
             // Dispose the host here so a disposal failure that throws without logging keeps the log.
             // Disposing again at scope exit is a no-op.
-            try
-            {
-                app.Dispose();
-            }
-            catch
-            {
-                startupContext.FileLoggerProvider.RetainLogFile();
-                throw;
-            }
+            DisposeRetainingLogOnFailure(app, startupContext.FileLoggerProvider);
+        }
+    }
+
+    internal static void DisposeRetainingLogOnFailure(IDisposable disposable, FileLoggerProvider fileLoggerProvider)
+    {
+        try
+        {
+            disposable.Dispose();
+        }
+        catch
+        {
+            fileLoggerProvider.RetainLogFile();
+            throw;
         }
     }
 

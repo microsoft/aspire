@@ -200,6 +200,36 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         Assert.Single(Directory.GetFiles(Path.Combine(home.FullName, "logs"), "cli_*.log"));
     }
 
+    [Fact]
+    public void SuccessfulVersionQueryDeletesAutomaticLog()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("aspire-home");
+
+        var remoteInvokeOptions = new RemoteInvokeOptions();
+        remoteInvokeOptions.StartInfo.RedirectStandardOutput = true;
+        remoteInvokeOptions.StartInfo.WorkingDirectory = workspace.Path;
+        remoteInvokeOptions.StartInfo.Environment[KnownConfigNames.AspireHome] = home.FullName;
+
+        // A test started from an editor terminal would otherwise route the child's output through
+        // the extension backchannel instead of the console.
+        foreach (var name in remoteInvokeOptions.StartInfo.Environment.Keys.Where(AppHostLauncher.IsExtensionEnvironmentVariable).ToList())
+        {
+            remoteInvokeOptions.StartInfo.Environment.Remove(name);
+        }
+
+        using var result = RemoteExecutor.Invoke(async () =>
+        {
+            var exitCode = await Program.Main(["--version"]).DefaultTimeout();
+            Assert.Equal(CliExitCodes.Success, exitCode);
+        }, options: remoteInvokeOptions);
+
+        outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
+
+        var logsDirectory = Path.Combine(home.FullName, "logs");
+        Assert.Empty(Directory.Exists(logsDirectory) ? Directory.GetFiles(logsDirectory, "cli_*_managed.log") : []);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

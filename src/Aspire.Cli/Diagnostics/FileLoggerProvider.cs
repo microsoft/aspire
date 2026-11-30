@@ -26,8 +26,9 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     private readonly Channel<string>? _channel;
     private readonly Task? _writerTask;
 
-    // True only when this instance created a new managed log file. Only that file may be discarded
-    // on dispose; custom --log-file targets and files this instance failed to create are never deleted.
+    // True only when this instance created a new managed log file. Only that file may be deleted by
+    // DeleteLogFileIfDiscardable; custom --log-file targets and files this instance failed to create
+    // are never deleted.
     private readonly bool _ownsManagedLogFile;
     private bool _disposed;
 

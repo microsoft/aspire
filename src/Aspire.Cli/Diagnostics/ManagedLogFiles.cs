@@ -84,12 +84,6 @@ internal static partial class ManagedLogFiles
         var prunedCount = 0;
         foreach (var file in logFiles.OrderBy(file => file.LastWriteTimeUtc))
         {
-            // Do not follow links that may point outside the logs directory.
-            if (file.Attributes.HasFlag(FileAttributes.ReparsePoint))
-            {
-                continue;
-            }
-
             if (TryDeleteInactiveLogFile(file.FullName) && ++prunedCount == excessCount)
             {
                 break;
@@ -107,6 +101,8 @@ internal static partial class ManagedLogFiles
     {
         try
         {
+            // Do not follow links that may point outside the logs directory. Excluding them here also
+            // keeps them out of the retention count and the prune loop.
             if (file.Attributes.HasFlag(FileAttributes.ReparsePoint))
             {
                 return false;
