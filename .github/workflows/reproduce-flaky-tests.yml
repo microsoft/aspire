@@ -160,6 +160,12 @@ jobs:
                   print("::error::TEST_FILTER contains an unsupported option or invalid value.")
                   sys.exit(1)
 
+          runners_per_os = os.environ["RUNNERS_PER_OS"]
+          selected_os_count = len(os.environ["TARGET_OSES"].split(","))
+          if len(runners_per_os) > 3 or int(runners_per_os) * selected_os_count > 256:
+              print("::error::The runner matrix cannot contain more than 256 jobs.")
+              sys.exit(1)
+
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               print("filter_args=" + json.dumps(arguments), file=output)
           PY
