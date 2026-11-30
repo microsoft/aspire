@@ -28,4 +28,31 @@ public class WindowsTrayPanelPlacementTests
         Assert.True(workarea.Contains(panel));
         Assert.Equal(icon.Bottom + 12, panel.Y);
     }
+
+    [Fact]
+    public void OverflowIconPlacementUsesAnAdjacentSideWhenThereIsNotRoomAboveOrBelow()
+    {
+        var workarea = new PanelRect(0, 0, 1200, 900);
+        var icon = new PanelRect(600, 400, 24, 24);
+
+        var panel = WindowsTrayPanelPlacement.PlaceAboveAnchor(workarea, icon, 360, 500, 12);
+
+        Assert.True(workarea.Contains(panel));
+        Assert.False(panel.IntersectsWith(icon));
+    }
+
+    [Fact]
+    public void OverflowIconPlacementLimitsAnOversizedPanelToKeepTheIconVisible()
+    {
+        var workarea = new PanelRect(0, 0, 1024, 720);
+        var icon = new PanelRect(650, 600, 40, 40);
+        const double margin = 24;
+        var maximumHeight = WindowsTrayPanelPlacement.GetMaximumVerticalSpace(workarea, icon, margin);
+
+        var panel = WindowsTrayPanelPlacement.PlaceAboveAnchor(workarea, icon, 720, maximumHeight, margin);
+
+        Assert.Equal(552, maximumHeight);
+        Assert.True(workarea.Contains(panel));
+        Assert.False(panel.IntersectsWith(icon));
+    }
 }

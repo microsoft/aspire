@@ -180,17 +180,24 @@ internal sealed unsafe partial class TrayApplication
         var scale = PanelScale;
         var work = info.Work;
         var margin = (int)Math.Round(PanelScreenMargin * scale);
+        var workarea = new PanelRect(work.Left, work.Top, work.Right - work.Left, work.Bottom - work.Top);
+        var anchorRect = new PanelRect(anchor.Left, anchor.Top, anchor.Right - anchor.Left, anchor.Bottom - anchor.Top);
         _panel!.MaxHeight = Math.Min(TrayPanel.DefaultMaxHeight, (work.Bottom - work.Top - 2 * margin) / scale);
         var width = (int)Math.Round(TrayPanel.Width * scale);
         var height = (int)Math.Round(_panel.Scene.Height * scale);
 
         int x, y;
-        var workarea = new PanelRect(work.Left, work.Top, work.Right - work.Left, work.Bottom - work.Top);
         if (workarea.Contains(center.X, center.Y))
         {
             // Overflow icons are inside the work area; anchor above them so the icon remains clickable.
-            var placement = WindowsTrayPanelPlacement.PlaceAboveAnchor(workarea,
-                new(anchor.Left, anchor.Top, anchor.Right - anchor.Left, anchor.Bottom - anchor.Top), width, height, margin);
+            var placement = WindowsTrayPanelPlacement.PlaceAboveAnchor(workarea, anchorRect, width, height, margin);
+            if (placement.IntersectsWith(anchorRect))
+            {
+                _panel.MaxHeight = Math.Min(_panel.MaxHeight,
+                    WindowsTrayPanelPlacement.GetMaximumVerticalSpace(workarea, anchorRect, margin) / scale);
+                height = (int)Math.Round(_panel.Scene.Height * scale);
+                placement = WindowsTrayPanelPlacement.PlaceAboveAnchor(workarea, anchorRect, width, height, margin);
+            }
             x = (int)Math.Round(placement.X);
             y = (int)Math.Round(placement.Y);
         }
