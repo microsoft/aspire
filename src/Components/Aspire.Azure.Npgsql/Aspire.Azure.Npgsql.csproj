@@ -17,9 +17,9 @@
     <PackageReference Include="Microsoft.Extensions.Azure" />
     <ProjectReference Include="..\Aspire.Npgsql\Aspire.Npgsql.csproj" />
 
-    <!-- Npgsql raises these versions to 11 even on net10 TFM -->
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" VersionOverride="$(MicrosoftExtensionsDependencyInjectionAbstractionsVersion)" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" VersionOverride="$(MicrosoftExtensionsLoggingAbstractionsVersion)" />
+    <!-- Npgsql 11 raises these to 11.0.0 even on net10.0; .NET 11 includes them in the shared framework. Remove when net10.0 is dropped. -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" VersionOverride="$(MicrosoftExtensionsDependencyInjectionAbstractionsVersion)" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" VersionOverride="$(MicrosoftExtensionsLoggingAbstractionsVersion)" Condition="'$(TargetFramework)' == 'net10.0'" />
   </ItemGroup>
 
 </Project>
