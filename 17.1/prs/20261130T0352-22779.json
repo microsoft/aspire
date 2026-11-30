@@ -1,0 +1,9 @@
+{
+  "author": "spboyer",
+  "comment": "Fixes aliasing of entrypoint/command lists in container image config",
+  "mergedAt": "2026-11-30T03:52:11Z",
+  "number": 22779,
+  "runDate": "2026-11-30T06:10:00Z",
+  "status": "included",
+  "title": "Snapshot ContainerImageConfig entrypoint and command lists"
+}

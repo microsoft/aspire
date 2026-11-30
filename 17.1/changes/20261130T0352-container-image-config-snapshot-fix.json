@@ -1,0 +1,19 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Container image inspection results now take a snapshot of entrypoint and command lists, so later changes to the caller's lists no longer alter the stored image configuration.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "📸",
+  "firstMergedAt": "2026-11-30T03:52:11Z",
+  "lastMergedAt": "2026-11-30T03:52:11Z",
+  "name": "Container image config snapshots entrypoint and command",
+  "owner": "spboyer",
+  "prs": [
+    22779
+  ]
+}
