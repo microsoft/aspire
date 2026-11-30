@@ -17,7 +17,7 @@
     <!-- dotnet versions for running template tests -->
     <DotNetRuntimeNet10VersionForTesting>10.0.15</DotNetRuntimeNet10VersionForTesting>
     <DotNetSdkNet10VersionForTesting>10.0.404</DotNetSdkNet10VersionForTesting>
-    <XunitV3Version>4.0.0</XunitV3Version>
+    <XunitV3Version>4.0.3</XunitV3Version>
     <XUnitAnalyzersVersion>2.0.0</XUnitAnalyzersVersion>
     <XunitRunnerVisualStudioVersion>4.0.0</XunitRunnerVisualStudioVersion>
     <MicrosoftTestingPlatformVersion>2.4.0</MicrosoftTestingPlatformVersion>
