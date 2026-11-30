@@ -232,6 +232,11 @@
         <target state="new">Restoring and building AppHost...</target>
         <note />
       </trans-unit>
+      <trans-unit id="RestoringAppHostPackages">
+        <source>Restoring AppHost packages...</source>
+        <target state="new">Restoring AppHost packages...</target>
+        <note />
+      </trans-unit>
       <trans-unit id="RunningCommandStatusFormat">
         <source>Running {0}...</source>
         <target state="new">Running {0}...</target>

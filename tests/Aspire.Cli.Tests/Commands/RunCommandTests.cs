@@ -3239,28 +3239,78 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.Empty(testInteractionService.DisplayedErrors);
     }
 
-    [Theory]
-    [InlineData(false, "Restoring and building AppHost...")]
-    [InlineData(true, "Building AppHost...")]
-    public async Task AppHostHelper_BuildAppHostAsync_IncludesRelativePathInStatusMessage(bool noRestore, string expectedLabel)
+    [Fact]
+    public async Task AppHostHelper_BuildAppHostAsync_NoRestore_ShowsBuildingStatus()
     {
         var testInteractionService = new TestInteractionService();
 
         var testRunner = new TestDotNetCliRunner();
-        testRunner.BuildAsyncCallback = (projectFile, noRestore, options, ct) => 0;
+        testRunner.BuildAsyncCallback = (projectFile, noRestore, options, ct) =>
+        {
+            options.StandardOutputCallback?.Invoke("  Determining projects to restore...");
+            return 0;
+        };
 
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var appHostDirectoryPath = Path.Combine(workspace.WorkspaceRoot.FullName, "src", "MyApp.AppHost");
-        var appHostDirectory = Directory.CreateDirectory(appHostDirectoryPath);
-        var appHostProjectPath = Path.Combine(appHostDirectory.FullName, "MyApp.AppHost.csproj");
-        var appHostProjectFile = new FileInfo(appHostProjectPath);
-        File.WriteAllText(appHostProjectFile.FullName, "<Project></Project>");
+        var appHostProjectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "MyApp.AppHost.csproj"));
 
-        var options = new ProcessInvocationOptions();
-        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore, env: null, options, workspace.WorkspaceRoot, showElapsedTime: false, CancellationToken.None).DefaultTimeout();
+        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore: true, env: null, new ProcessInvocationOptions(), showElapsedTime: false, CancellationToken.None).DefaultTimeout();
 
-        var status = Assert.Single(testInteractionService.ShownStatuses);
-        Assert.Equal($"{expectedLabel} src{Path.DirectorySeparatorChar}MyApp.AppHost{Path.DirectorySeparatorChar}MyApp.AppHost.csproj", status);
+        Assert.Equal(["Building AppHost..."], testInteractionService.ShownStatuses);
+        Assert.Empty(testInteractionService.DynamicStatusTexts);
+    }
+
+    [Theory]
+    [InlineData(
+        new[]
+        {
+            "  Determining projects to restore...",
+            @"  Restored C:\src\MyApp.ApiService\MyApp.ApiService.csproj (in 1.2 sec).",
+            @"  Restored C:\src\MyApp.AppHost\MyApp.AppHost.csproj (in 4.76 sec).",
+            @"  MyApp.AppHost -> C:\src\MyApp.AppHost\bin\Debug\net10.0\MyApp.AppHost.dll"
+        },
+        new[] { "Restoring and building AppHost...", "Restoring AppHost packages...", "Building AppHost..." })]
+    [InlineData(
+        new[]
+        {
+            "  Determining projects to restore...",
+            "  All projects are up-to-date for restore.",
+            @"  MyApp.AppHost -> C:\src\MyApp.AppHost\bin\Debug\net10.0\MyApp.AppHost.dll"
+        },
+        new[] { "Restoring and building AppHost...", "Restoring AppHost packages...", "Building AppHost..." })]
+    [InlineData(
+        new[]
+        {
+            "  Wiederherzustellende Projekte werden ermittelt...",
+            "  Alle Projekte sind für die Wiederherstellung auf dem neuesten Stand.",
+            @"  MyApp.AppHost -> C:\src\MyApp.AppHost\bin\Debug\net10.0\MyApp.AppHost.dll"
+        },
+        new[] { "Restoring and building AppHost..." })]
+    public async Task AppHostHelper_BuildAppHostAsync_StatusFollowsRestoreAndBuildPhases(string[] outputLines, string[] expectedStatuses)
+    {
+        var testInteractionService = new TestInteractionService();
+
+        var testRunner = new TestDotNetCliRunner();
+        testRunner.BuildAsyncCallback = (projectFile, noRestore, options, ct) =>
+        {
+            foreach (var line in outputLines)
+            {
+                options.StandardOutputCallback?.Invoke(line);
+            }
+
+            return 0;
+        };
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostProjectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "MyApp.AppHost.csproj"));
+
+        var collectedLines = new List<string>();
+        var options = new ProcessInvocationOptions { StandardOutputCallback = collectedLines.Add };
+
+        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore: false, env: null, options, showElapsedTime: false, CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal(expectedStatuses, testInteractionService.DynamicStatusTexts);
+        Assert.Equal(outputLines, collectedLines);
     }
 
     [Fact]

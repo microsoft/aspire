@@ -308,6 +308,9 @@
   <data name="RestoringAndBuildingAppHost" xml:space="preserve">
     <value>Restoring and building AppHost...</value>
   </data>
+  <data name="RestoringAppHostPackages" xml:space="preserve">
+    <value>Restoring AppHost packages...</value>
+  </data>
   <data name="GeneratingAppHostSdk" xml:space="preserve">
     <value>Generating AppHost SDK...</value>
   </data>

@@ -84,24 +84,95 @@ internal static class AppHostHelper
         return appHostInformationResult;
     }
 
-    internal static async Task<int> BuildAppHostAsync(IDotNetCliRunner runner, IInteractionService interactionService, FileInfo projectFile, bool noRestore, IDictionary<string, string>? env, ProcessInvocationOptions options, DirectoryInfo workingDirectory, bool showElapsedTime, CancellationToken cancellationToken)
+    internal static async Task<int> BuildAppHostAsync(IDotNetCliRunner runner, IInteractionService interactionService, FileInfo projectFile, bool noRestore, IDictionary<string, string>? env, ProcessInvocationOptions options, bool showElapsedTime, CancellationToken cancellationToken)
     {
-        var relativePath = Path.GetRelativePath(workingDirectory.FullName, projectFile.FullName);
-        return await interactionService.ShowStatusAsync(
-            $"{GetBuildAppHostStatusLabel(noRestore)} {relativePath}",
-            () => runner.BuildAsync(
-                projectFile,
-                noRestore,
-                env,
-                options,
-                cancellationToken),
+        // The status omits the AppHost path: it can be long enough to wrap the spinner, and the
+        // run summary already shows which AppHost started.
+        if (noRestore)
+        {
+            return await interactionService.ShowStatusAsync(
+                InteractionServiceStrings.BuildingAppHost,
+                () => runner.BuildAsync(projectFile, noRestore, env, options, cancellationToken),
+                emoji: KnownEmojis.HammerAndWrench,
+                showElapsedTime: showElapsedTime);
+        }
+
+        // Restoring NuGet packages and compiling can each take several seconds on a first run, so
+        // follow the build output and report which one is running. The combined status is shown
+        // until the output identifies a phase.
+        return await interactionService.ShowDynamicStatusAsync(
+            InteractionServiceStrings.RestoringAndBuildingAppHost,
+            async updateStatus =>
+            {
+                var phase = BuildOutputPhase.Unknown;
+                var existingStandardOutputCallback = options.StandardOutputCallback;
+                options.StandardOutputCallback = line =>
+                {
+                    // Phases only move forward. NuGet prints a result line for each restored project,
+                    // and repeating the same status would restart its elapsed time.
+                    var linePhase = GetBuildOutputPhase(line);
+                    if (linePhase > phase)
+                    {
+                        phase = linePhase;
+                        updateStatus(linePhase is BuildOutputPhase.Restoring
+                            ? InteractionServiceStrings.RestoringAppHostPackages
+                            : InteractionServiceStrings.BuildingAppHost);
+                    }
+
+                    existingStandardOutputCallback?.Invoke(line);
+                };
+
+                try
+                {
+                    return await runner.BuildAsync(projectFile, noRestore, env, options, cancellationToken);
+                }
+                finally
+                {
+                    options.StandardOutputCallback = existingStandardOutputCallback;
+                }
+            },
             emoji: KnownEmojis.HammerAndWrench,
             showElapsedTime: showElapsedTime);
     }
 
-    // A build without --no-restore also restores NuGet packages, which is often the slowest part
-    // of a first run. Say so, so a long-running build status isn't mistaken for a hang.
-    internal static string GetBuildAppHostStatusLabel(bool noRestore) =>
-        noRestore ? InteractionServiceStrings.BuildingAppHost : InteractionServiceStrings.RestoringAndBuildingAppHost;
+    // The CLI runs dotnet build with MSBUILDTERMINALLOGGER=false, so the console logger prints NuGet
+    // restore progress before any compile output:
+    //
+    //     Determining projects to restore...
+    //     Restored C:\src\MyApp.AppHost\MyApp.AppHost.csproj (in 4.76 sec).
+    //     All projects are up-to-date for restore.
+    //     MyApp.AppHost -> C:\src\MyApp.AppHost\bin\Debug\net10.0\MyApp.AppHost.dll
+    //
+    // "Determining projects to restore..." marks the start of restore. A "Restored <project>" or
+    // "All projects are up-to-date for restore." line marks its end, after which MSBuild compiles.
+    // Compiling prints nothing until each project finishes, so the end of restore is the only
+    // signal that the build has started.
+    //
+    // NuGet localizes these messages, so they're only recognized when the .NET SDK writes English
+    // output. In other languages, no phase is detected and the combined status stays for the whole
+    // build.
+    private static BuildOutputPhase GetBuildOutputPhase(string line)
+    {
+        var trimmed = line.AsSpan().Trim();
 
+        if (trimmed.SequenceEqual("Determining projects to restore..."))
+        {
+            return BuildOutputPhase.Restoring;
+        }
+
+        if (trimmed.StartsWith("Restored ", StringComparison.Ordinal) ||
+            trimmed.SequenceEqual("All projects are up-to-date for restore."))
+        {
+            return BuildOutputPhase.Building;
+        }
+
+        return BuildOutputPhase.Unknown;
+    }
+
+    private enum BuildOutputPhase
+    {
+        Unknown,
+        Restoring,
+        Building
+    }
 }

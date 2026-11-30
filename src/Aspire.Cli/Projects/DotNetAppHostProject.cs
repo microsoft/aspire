@@ -1856,7 +1856,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             StandardErrorCallback = buildOutputCollector.AppendError,
         };
 
-        var buildExitCode = await AppHostHelper.BuildAppHostAsync(_runner, _interactionService, effectiveAppHostFile, noRestore, buildEnvironment, buildOptions, context.WorkingDirectory, showElapsedTime: true, cancellationToken);
+        var buildExitCode = await AppHostHelper.BuildAppHostAsync(_runner, _interactionService, effectiveAppHostFile, noRestore, buildEnvironment, buildOptions, showElapsedTime: true, cancellationToken);
         buildActivity.SetAppHostBuildExitCode(buildExitCode);
 
         if (buildExitCode == 0)
@@ -2530,7 +2530,6 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 noRestore: false,
                 env: env,
                 buildOptions,
-                context.WorkingDirectory,
                 showElapsedTime: false,
                 cancellationToken);
 

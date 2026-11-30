@@ -475,6 +475,15 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Restoring AppHost packages....
+        /// </summary>
+        internal static string RestoringAppHostPackages {
+            get {
+                return ResourceManager.GetString("RestoringAppHostPackages", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Running {0}....
         /// </summary>
         internal static string RunningCommandStatusFormat {
