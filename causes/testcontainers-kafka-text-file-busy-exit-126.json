@@ -1,0 +1,15 @@
+{
+  "id": "testcontainers-kafka-text-file-busy-exit-126",
+  "type": "infra-failure",
+  "title": "Testcontainers Kafka container fails to start with exit code 126 'Text file busy'",
+  "error_pattern": "DotNet.Testcontainers.Containers.ContainerNotRunningException : Container exited with code 126.\n/bin/sh: line 1: /testcontainers.sh: Text file busy",
+  "occurrences": [
+    {
+      "run_id": 46364700768,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/46364700768",
+      "job": "Tests / No-package tests (regular, Aspire.Confluent.Kafka.Tests, Confluent.Kafka, Confluent.Kafka, tests/... / Confluent.Kafka (ubuntu-latest)",
+      "observed_at": "2026-11-30T06:53:28Z",
+      "pr_number": 0
+    }
+  ]
+}

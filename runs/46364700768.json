@@ -1,0 +1,134 @@
+{
+  "run_id": 46364700768,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/46364700768",
+  "run_scope": "main",
+  "analyzed_at": "2026-11-30T06:53:28Z",
+  "verdict": "mixed",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22761,
+    "title": "Fix dashboard crash when sorting resources by Type",
+    "author": "devbasilmartin",
+    "state": "closed",
+    "head_branch": "fix/dashboard-type-column-sort",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22761",
+    "merged_at": "2026-11-30T06:12:19Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "01cedd581765451712f20c7c041987ee60ad47c1",
+    "failed_sha": "8a7605c0e93df6654895918f183ce5a4ab021f0d",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "8585ca9b0c6badfdf656e212b9f31c088d3a896e",
+        "message": "Localized file check-in by OneLocBuild Task: Build definition ID 1602: Build ID 3148731 (#22745) This is the pull request automatically created by the OneLocBuild task in the build process to check-in localized files generated based upon translation source files (.lcl files) handed-back from the downstream localization pipeline. If there are issues in translations, visit https://aka.ms/icxLocBug and log bugs for fixes. The OneLocBuild wiki is https://aka.ms/onelocbuild and the localization proce",
+        "html_url": "https://github.com/microsoft/aspire/commit/8585ca9b0c6badfdf656e212b9f31c088d3a896e",
+        "pull_request": {
+          "number": 22745,
+          "title": "Localized file check-in by OneLocBuild Task: Build definition ID 1602: Build ID 3149000",
+          "url": "https://github.com/microsoft/aspire/pull/22745",
+          "merged_at": "2026-11-30T05:20:36Z"
+        }
+      },
+      {
+        "sha": "8a7605c0e93df6654895918f183ce5a4ab021f0d",
+        "message": "Fix dashboard crash when sorting resources by Type (#22761) Fixes #21280 Sorting the Resources grid by **Type** threw `InvalidOperationException: In-memory grid columns must use EnumerableGridSort.` and disconnected the dashboard. The Type column used `AspirePropertyColumn`, whose Fluent UI `PropertyColumn` base replaces the supplied `EnumerableGridSort` on parameter set. This switches the Type column to `AspireTemplateColumn` (as Name/State/Start time already do), keeping `_typeSort` and the to",
+        "html_url": "https://github.com/microsoft/aspire/commit/8a7605c0e93df6654895918f183ce5a4ab021f0d",
+        "pull_request": {
+          "number": 22761,
+          "title": "Fix dashboard crash when sorting resources by Type",
+          "url": "https://github.com/microsoft/aspire/pull/22761",
+          "merged_at": "2026-11-30T06:12:19Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / Build native CLI archive (Windows) / Build CLI (win-x64)",
+      "id": 141667969621,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/46364700768/job/141667969621",
+      "classification": "main-repository-breakage",
+      "reason": "Windows native tray smoke test deterministically failed: Stop did not send its request without a dialog.",
+      "failed_steps": [
+        "Smoke Windows native tray"
+      ]
+    },
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Confluent.Kafka.Tests, Confluent.Kafka, Confluent.Kafka, tests/... / Confluent.Kafka (ubuntu-latest)",
+      "id": 141668750165,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/46364700768/job/141668750165",
+      "classification": "transient-infra",
+      "reason": "Testcontainers Kafka container exited 126 with 'Text file busy' in fixture initialization, so tests never ran.",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Confluent.Kafka.Tests.OtelMetricsTests.EnsureMetricsAreProducedAsync(useKeyed: False)",
+      "job": "Tests / No-package tests (regular, Aspire.Confluent.Kafka.Tests, Confluent.Kafka, Confluent.Kafka, tests/... / Confluent.Kafka (ubuntu-latest)",
+      "error": "Collection fixture type 'Aspire.Confluent.Kafka.Tests.KafkaContainerFixture' threw in InitializeAsync\n---- DotNet.Testcontainers.Containers.ContainerNotRunningException : Container a7d439e984268c5c5a139a91cdabcd0a7d4edf0ecca9ad2f6eddf24ac273179c exited with code 126.\n  Stderr: \n    2026-11-30T06:17:09.877908419Z /bin/sh: line 1: /testcontainers.sh: Text file busy",
+      "stack_trace": "\n----- Inner Stack Trace -----\n   at DotNet.Testcontainers.Containers.DockerContainer.ThrowIfContainerNotRunningAsync(WaitStrategyMode waitStrategyMode, Exception innerException) in /_/src/Testcontainers/Containers/DockerContainer.cs:line 873\n   at DotNet.Testcontainers.Containers.DockerContainer.CheckReadinessAsync(WaitStrategy waitStrategy, CancellationToken ct) in /_/src/Testcontainers/Containers/DockerContainer.cs:line 826\n   at DotNet.Testcontainers.Configurations.WaitStrategy.<>c__DisplayClass29_0.<<WaitUntilAsync>g__UntilAsync|0>d.MoveNext() in /_/src/Testcontainers/Configurations/WaitStrategies/WaitStrategy.cs:line 197\n--- End of stack trace from previous location ---\n   at DotNet.Testcontainers.Configurations.WaitStrategy.WaitUntilAsync(Func`1 wait, TimeSpan interval, TimeSpan timeout, Int32 retries, CancellationToken ct) in /_/src/Testcontainers/Configurations/WaitStrategies/WaitStrategy.cs:line 226\n   at DotNet.Testcontainers.Containers.DockerContainer.CheckReadinessAsync(IEnumerable`1 waitStrategies, CancellationToken ct) in /_/src/Testcontainers/Containers/DockerContainer.cs:line 847\n   at DotNet.Testcontainers.Containers.DockerContainer.UnsafeStartAsync(CancellationToken ct) in /_/src/Testcontainers/Containers/DockerContainer.cs:line 643\n   at DotNet.Testcontainers.Containers.DockerContainer.StartAsync(CancellationToken ct) in /_/src/Testcontainers/Containers/DockerContainer.cs:line 345\n   at Aspire.Confluent.Kafka.Tests.KafkaContainerFixture.InitializeAsync() in /_/tests/Aspire.Confluent.Kafka.Tests/KafkaContainerFixture.cs:line 94",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "transient-infra",
+      "reason": "Shared KafkaContainerFixture failed to start container (Text file busy).",
+      "job_id": 141668750165,
+      "execution_id": "caba86a1-78c8-4019-91fd-b6e3d251e07e",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    },
+    {
+      "name": "Aspire.Confluent.Kafka.Tests.OtelMetricsTests.EnsureMetricsAreProducedAsync(useKeyed: True)",
+      "job": "Tests / No-package tests (regular, Aspire.Confluent.Kafka.Tests, Confluent.Kafka, Confluent.Kafka, tests/... / Confluent.Kafka (ubuntu-latest)",
+      "error": "Collection fixture type 'Aspire.Confluent.Kafka.Tests.KafkaContainerFixture' threw in InitializeAsync\n---- DotNet.Testcontainers.Containers.ContainerNotRunningException : Container a7d439e984268c5c5a139a91cdabcd0a7d4edf0ecca9ad2f6eddf24ac273179c exited with code 126.\n  Stderr: \n    2026-11-30T06:17:09.877908419Z /bin/sh: line 1: /testcontainers.sh: Text file busy",
+      "stack_trace": "\n----- Inner Stack Trace -----\n   at DotNet.Testcontainers.Containers.DockerContainer.ThrowIfContainerNotRunningAsync(WaitStrategyMode waitStrategyMode, Exception innerException) in /_/src/Testcontainers/Containers/DockerContainer.cs:line 873\n   at DotNet.Testcontainers.Containers.DockerContainer.CheckReadinessAsync(WaitStrategy waitStrategy, CancellationToken ct) in /_/src/Testcontainers/Containers/DockerContainer.cs:line 826\n   at DotNet.Testcontainers.Configurations.WaitStrategy.<>c__DisplayClass29_0.<<WaitUntilAsync>g__UntilAsync|0>d.MoveNext() in /_/src/Testcontainers/Configurations/WaitStrategies/WaitStrategy.cs:line 197\n--- End of stack trace from previous location ---\n   at DotNet.Testcontainers.Configurations.WaitStrategy.WaitUntilAsync(Func`1 wait, TimeSpan interval, TimeSpan timeout, Int32 retries, CancellationToken ct) in /_/src/Testcontainers/Configurations/WaitStrategies/WaitStrategy.cs:line 226\n   at DotNet.Testcontainers.Containers.DockerContainer.CheckReadinessAsync(IEnumerable`1 waitStrategies, CancellationToken ct) in /_/src/Testcontainers/Containers/DockerContainer.cs:line 847\n   at DotNet.Testcontainers.Containers.DockerContainer.UnsafeStartAsync(CancellationToken ct) in /_/src/Testcontainers/Containers/DockerContainer.cs:line 643\n   at DotNet.Testcontainers.Containers.DockerContainer.StartAsync(CancellationToken ct) in /_/src/Testcontainers/Containers/DockerContainer.cs:line 345\n   at Aspire.Confluent.Kafka.Tests.KafkaContainerFixture.InitializeAsync() in /_/tests/Aspire.Confluent.Kafka.Tests/KafkaContainerFixture.cs:line 94",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "transient-infra",
+      "reason": "Shared KafkaContainerFixture failed to start container (Text file busy).",
+      "job_id": 141668750165,
+      "execution_id": "c39c7eb6-6610-4447-af8e-445153f597c2",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    },
+    {
+      "name": "Aspire.Confluent.Kafka.Tests.OtelTracesTests.EnsureTracesAreProducedAsync(useKeyed: False)",
+      "job": "Tests / No-package tests (regular, Aspire.Confluent.Kafka.Tests, Confluent.Kafka, Confluent.Kafka, tests/... / Confluent.Kafka (ubuntu-latest)",
+      "error": "Collection fixture type 'Aspire.Confluent.Kafka.Tests.KafkaContainerFixture' threw in InitializeAsync\n---- DotNet.Testcontainers.Containers.ContainerNotRunningException : Container a7d439e984268c5c5a139a91cdabcd0a7d4edf0ecca9ad2f6eddf24ac273179c exited with code 126.\n  Stderr: \n    2026-11-30T06:17:09.877908419Z /bin/sh: line 1: /testcontainers.sh: Text file busy",
+      "stack_trace": "\n----- Inner Stack Trace -----\n   at DotNet.Testcontainers.Containers.DockerContainer.ThrowIfContainerNotRunningAsync(WaitStrategyMode waitStrategyMode, Exception innerException) in /_/src/Testcontainers/Containers/DockerContainer.cs:line 873\n   at DotNet.Testcontainers.Containers.DockerContainer.CheckReadinessAsync(WaitStrategy waitStrategy, CancellationToken ct) in /_/src/Testcontainers/Containers/DockerContainer.cs:line 826\n   at DotNet.Testcontainers.Configurations.WaitStrategy.<>c__DisplayClass29_0.<<WaitUntilAsync>g__UntilAsync|0>d.MoveNext() in /_/src/Testcontainers/Configurations/WaitStrategies/WaitStrategy.cs:line 197\n--- End of stack trace from previous location ---\n   at DotNet.Testcontainers.Configurations.WaitStrategy.WaitUntilAsync(Func`1 wait, TimeSpan interval, TimeSpan timeout, Int32 retries, CancellationToken ct) in /_/src/Testcontainers/Configurations/WaitStrategies/WaitStrategy.cs:line 226\n   at DotNet.Testcontainers.Containers.DockerContainer.CheckReadinessAsync(IEnumerable`1 waitStrategies, CancellationToken ct) in /_/src/Testcontainers/Containers/DockerContainer.cs:line 847\n   at DotNet.Testcontainers.Containers.DockerContainer.UnsafeStartAsync(CancellationToken ct) in /_/src/Testcontainers/Containers/DockerContainer.cs:line 643\n   at DotNet.Testcontainers.Containers.DockerContainer.StartAsync(CancellationToken ct) in /_/src/Testcontainers/Containers/DockerContainer.cs:line 345\n   at Aspire.Confluent.Kafka.Tests.KafkaContainerFixture.InitializeAsync() in /_/tests/Aspire.Confluent.Kafka.Tests/KafkaContainerFixture.cs:line 94",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "transient-infra",
+      "reason": "Shared KafkaContainerFixture failed to start container (Text file busy).",
+      "job_id": 141668750165,
+      "execution_id": "e397e56d-98b9-42e0-b3eb-585df1de4f75",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    },
+    {
+      "name": "Aspire.Confluent.Kafka.Tests.OtelTracesTests.EnsureTracesAreProducedAsync(useKeyed: True)",
+      "job": "Tests / No-package tests (regular, Aspire.Confluent.Kafka.Tests, Confluent.Kafka, Confluent.Kafka, tests/... / Confluent.Kafka (ubuntu-latest)",
+      "error": "Collection fixture type 'Aspire.Confluent.Kafka.Tests.KafkaContainerFixture' threw in InitializeAsync\n---- DotNet.Testcontainers.Containers.ContainerNotRunningException : Container a7d439e984268c5c5a139a91cdabcd0a7d4edf0ecca9ad2f6eddf24ac273179c exited with code 126.\n  Stderr: \n    2026-11-30T06:17:09.877908419Z /bin/sh: line 1: /testcontainers.sh: Text file busy",
+      "stack_trace": "\n----- Inner Stack Trace -----\n   at DotNet.Testcontainers.Containers.DockerContainer.ThrowIfContainerNotRunningAsync(WaitStrategyMode waitStrategyMode, Exception innerException) in /_/src/Testcontainers/Containers/DockerContainer.cs:line 873\n   at DotNet.Testcontainers.Containers.DockerContainer.CheckReadinessAsync(WaitStrategy waitStrategy, CancellationToken ct) in /_/src/Testcontainers/Containers/DockerContainer.cs:line 826\n   at DotNet.Testcontainers.Configurations.WaitStrategy.<>c__DisplayClass29_0.<<WaitUntilAsync>g__UntilAsync|0>d.MoveNext() in /_/src/Testcontainers/Configurations/WaitStrategies/WaitStrategy.cs:line 197\n--- End of stack trace from previous location ---\n   at DotNet.Testcontainers.Configurations.WaitStrategy.WaitUntilAsync(Func`1 wait, TimeSpan interval, TimeSpan timeout, Int32 retries, CancellationToken ct) in /_/src/Testcontainers/Configurations/WaitStrategies/WaitStrategy.cs:line 226\n   at DotNet.Testcontainers.Containers.DockerContainer.CheckReadinessAsync(IEnumerable`1 waitStrategies, CancellationToken ct) in /_/src/Testcontainers/Containers/DockerContainer.cs:line 847\n   at DotNet.Testcontainers.Containers.DockerContainer.UnsafeStartAsync(CancellationToken ct) in /_/src/Testcontainers/Containers/DockerContainer.cs:line 643\n   at DotNet.Testcontainers.Containers.DockerContainer.StartAsync(CancellationToken ct) in /_/src/Testcontainers/Containers/DockerContainer.cs:line 345\n   at Aspire.Confluent.Kafka.Tests.KafkaContainerFixture.InitializeAsync() in /_/tests/Aspire.Confluent.Kafka.Tests/KafkaContainerFixture.cs:line 94",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "transient-infra",
+      "reason": "Shared KafkaContainerFixture failed to start container (Text file busy).",
+      "job_id": 141668750165,
+      "execution_id": "d3fb10df-9174-4b8a-86d7-8a9bd20903be",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "windows-native-tray-smoke-stop-no-request",
+    "testcontainers-kafka-text-file-busy-exit-126"
+  ]
+}
