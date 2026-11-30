@@ -3286,45 +3286,16 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             "  MyApp.AppHost -> /src/MyApp.AppHost/bin/Debug/net10.0/MyApp.AppHost.dll"
         },
         new[] { "Restoring AppHost packages...", "Restoring AppHost packages...", "Restoring AppHost packages...", "Building AppHost...", "Building AppHost..." })]
-    // Without markers, restore stays the status until the first project is built.
+    // Without markers, NuGet and MSBuild output doesn't change the combined status.
     [InlineData(
         new[]
         {
             "  Determining projects to restore...",
-            @"  Restored C:\src\MyApp.ApiService\MyApp.ApiService.csproj (in 5.59 sec).",
             @"  Restored C:\src\MyApp.AppHost\MyApp.AppHost.csproj (in 18.71 sec).",
-            "  MyApp.ApiService -> /src/MyApp.ApiService/bin/Debug/net10.0/MyApp.ApiService.dll",
-            "  MyApp.AppHost -> /src/MyApp.AppHost/bin/Debug/net10.0/MyApp.AppHost.dll"
-        },
-        new[] { "Restoring AppHost packages...", "Restoring AppHost packages...", "Restoring AppHost packages...", "Building AppHost...", "Building AppHost..." })]
-    [InlineData(
-        new[]
-        {
-            "  Determining projects to restore...",
             "  All projects are up-to-date for restore.",
             "  MyApp.AppHost -> /src/MyApp.AppHost/bin/Debug/net10.0/MyApp.AppHost.dll"
         },
-        new[] { "Restoring AppHost packages...", "Building AppHost...", "Building AppHost..." })]
-    // NuGet dependency chains contain " -> " but aren't build output.
-    [InlineData(
-        new[]
-        {
-            "  Determining projects to restore...",
-            @"  C:\src\MyApp.AppHost\MyApp.AppHost.csproj : warning NU1605: Detected package downgrade: Foo from 2.0.0 to 1.0.0.",
-            "   MyApp.AppHost -> Bar 1.0.0 -> Foo (>= 2.0.0)",
-            "   MyApp.AppHost -> Foo (>= 1.0.0)",
-            "  MyApp.AppHost -> /src/MyApp.AppHost/bin/Debug/net10.0/MyApp.AppHost.dll"
-        },
-        new[] { "Restoring AppHost packages...", "Restoring AppHost packages...", "Restoring AppHost packages...", "Restoring AppHost packages...", "Building AppHost..." })]
-    // Without markers, localized restore output isn't recognized, but build output is.
-    [InlineData(
-        new[]
-        {
-            "  Wiederherzustellende Projekte werden ermittelt...",
-            "  Alle Projekte sind für die Wiederherstellung auf dem neuesten Stand.",
-            "  MyApp.AppHost -> /src/MyApp.AppHost/bin/Debug/net10.0/MyApp.AppHost.dll"
-        },
-        new[] { "Restoring and building AppHost...", "Restoring and building AppHost...", "Building AppHost..." })]
+        new[] { "Restoring and building AppHost...", "Restoring and building AppHost...", "Restoring and building AppHost...", "Restoring and building AppHost..." })]
     public async Task AppHostHelper_BuildAppHostAsync_StatusFollowsRestoreAndBuildPhases(string[] outputLines, string[] expectedStatusAfterEachLine)
     {
         var testInteractionService = new TestInteractionService();
@@ -3348,11 +3319,11 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         var collectedLines = new List<string>();
         var options = new ProcessInvocationOptions { StandardOutputCallback = collectedLines.Add };
 
-        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore: false, env: null, restoreProgressTargetsPath: null, options, showElapsedTime: false, CancellationToken.None).DefaultTimeout();
+        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore: false, env: null, restoreProgressTargetsPath: "/cache/restore-progress.targets", options, showElapsedTime: false, CancellationToken.None).DefaultTimeout();
 
         Assert.Equal("Restoring and building AppHost...", testInteractionService.DynamicStatusTexts[0]);
         Assert.Equal(expectedStatusAfterEachLine, statusAfterEachLine);
-        Assert.Equal(outputLines.Where(line => !line.Trim().StartsWith("ASPIRE_CLI_", StringComparison.Ordinal)), collectedLines);
+        Assert.Equal(outputLines, collectedLines);
     }
 
     [Fact]

@@ -1,8 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.IO.Hashing;
-using System.Text;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Utils;
@@ -16,7 +15,7 @@ namespace Aspire.Cli.Utils;
 /// Microsoft.Common.CurrentVersion.targets imports into every project. Environment variables become
 /// MSBuild properties, so setting it on the build process environment reaches every project in the
 /// build without changing project files. A project that sets the property itself takes precedence,
-/// in which case the markers are never written and the CLI falls back to parsing build output.
+/// in which case the markers are never written and the CLI shows a single status for the whole build.
 /// See https://learn.microsoft.com/visualstudio/msbuild/customize-your-build#customize-all-net-builds.
 /// </remarks>
 internal static class RestoreProgressTargets
@@ -44,65 +43,56 @@ internal static class RestoreProgressTargets
         </Project>
         """;
 
+    // An imported file that is newer than a project's outputs makes MSBuild recompile it, because MSBuild
+    // adds the most recently modified import to $(MSBuildAllProjects), an input to CoreCompile. The file
+    // is written fresh for each build, so it's backdated to keep it from ever being the newest import.
+    internal static DateTime LastWriteTimeUtc { get; } = new(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
     /// <summary>
-    /// Gets the path to the targets file, creating it in the CLI cache directory if needed.
+    /// Writes the targets file to temporary storage.
     /// </summary>
-    /// <returns>The targets file path, or <see langword="null"/> if the file couldn't be created.</returns>
-    internal static string? GetOrCreateTargetsFile(DirectoryInfo cacheDirectory, ILogger logger)
+    /// <returns>The targets file, which is deleted when disposed, or <see langword="null"/> if it couldn't be created.</returns>
+    internal static RestoreProgressTargetsFile? CreateTargetsFile(ITemporaryStorage temporaryStorage, ILogger logger)
     {
-        // The file must keep a stable path and timestamp between builds. MSBuild adds the most recently
-        // modified import to $(MSBuildAllProjects), which is an input to CoreCompile, so writing a fresh
-        // file for each build would recompile every project on every run. Naming the file after its
-        // content lets CLI versions with different content coexist without rewriting each other's file.
-        var hash = Convert.ToHexString(XxHash3.Hash(Encoding.UTF8.GetBytes(Content))).ToLowerInvariant();
-        var directory = Path.Combine(cacheDirectory.FullName, "msbuild");
-        var path = Path.Combine(directory, $"restore-progress-{hash}.targets");
-
-        if (File.Exists(path))
-        {
-            return path;
-        }
-
-        string? tempPath = null;
+        string? path = null;
         try
         {
-            Directory.CreateDirectory(directory);
-
-            // Concurrent CLI processes can create the file at the same time. Write to a unique file and
-            // move it into place so a build never imports a partially written file.
-            tempPath = Path.Combine(directory, $"{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
-            File.WriteAllText(tempPath, Content);
-
-            try
-            {
-                File.Move(tempPath, path, overwrite: false);
-                tempPath = null;
-            }
-            catch (IOException) when (File.Exists(path))
-            {
-                // Another process created the file first. Its content is identical.
-            }
-
-            return path;
+            path = temporaryStorage.GetTempFileName();
+            File.WriteAllText(path, Content);
+            File.SetLastWriteTimeUtc(path, LastWriteTimeUtc);
+            return new RestoreProgressTargetsFile(path, logger);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogDebug(ex, "Failed to create the restore progress targets file {Path}.", path);
+            if (path is not null)
+            {
+                RestoreProgressTargetsFile.TryDelete(path, logger);
+            }
+
             return null;
         }
-        finally
+    }
+}
+
+/// <summary>
+/// A restore progress targets file in temporary storage that is deleted when disposed.
+/// </summary>
+internal sealed class RestoreProgressTargetsFile(string path, ILogger logger) : IDisposable
+{
+    public string Path { get; } = path;
+
+    public void Dispose() => TryDelete(Path, logger);
+
+    internal static void TryDelete(string path, ILogger logger)
+    {
+        try
         {
-            if (tempPath is not null)
-            {
-                try
-                {
-                    File.Delete(tempPath);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    logger.LogDebug(ex, "Failed to delete temporary file {Path}.", tempPath);
-                }
-            }
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogDebug(ex, "Failed to delete the restore progress targets file {Path}.", path);
         }
     }
 }

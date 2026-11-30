@@ -84,8 +84,8 @@ internal static class AppHostHelper
         return appHostInformationResult;
     }
 
-    // restoreProgressTargetsPath is the file from RestoreProgressTargets.GetOrCreateTargetsFile that reports
-    // when restore starts and finishes, or null to detect the phases from build output alone.
+    // restoreProgressTargetsPath is the file from RestoreProgressTargets.CreateTargetsFile that reports
+    // when restore starts and finishes, or null to show a single status for the whole build.
     internal static async Task<int> BuildAppHostAsync(IDotNetCliRunner runner, IInteractionService interactionService, FileInfo projectFile, bool noRestore, IDictionary<string, string>? env, string? restoreProgressTargetsPath, ProcessInvocationOptions options, bool showElapsedTime, CancellationToken cancellationToken)
     {
         // The status omits the AppHost path: it can be long enough to wrap the spinner, and the
@@ -99,9 +99,9 @@ internal static class AppHostHelper
                 showElapsedTime: showElapsedTime);
         }
 
-        // Restoring NuGet packages and compiling can each take several seconds on a first run, so
-        // follow the build output and report which one is running. The combined status is shown
-        // until the output identifies a phase.
+        // Restoring NuGet packages and compiling can each take several seconds on a first run, so the
+        // injected targets file reports when restore starts and finishes. The combined status is shown
+        // until the first marker, and for the whole build when the markers never appear.
         if (restoreProgressTargetsPath is not null)
         {
             env = new Dictionary<string, string>(env ?? new Dictionary<string, string>())
@@ -118,25 +118,16 @@ internal static class AppHostHelper
                 var existingStandardOutputCallback = options.StandardOutputCallback;
                 options.StandardOutputCallback = line =>
                 {
-                    var trimmed = line.AsSpan().Trim();
-                    var isMarker = trimmed.SequenceEqual(RestoreProgressTargets.RestoreStartingMarker) ||
-                        trimmed.SequenceEqual(RestoreProgressTargets.RestoreCompletedMarker);
+                    existingStandardOutputCallback?.Invoke(line);
 
-                    // Phases only move forward. Several lines can identify the same phase, and repeating
-                    // a status would restart its elapsed time.
-                    var linePhase = GetBuildOutputPhase(trimmed);
+                    // Phases only move forward. Repeating a status would restart its elapsed time.
+                    var linePhase = GetMarkerPhase(line.AsSpan().Trim());
                     if (linePhase > phase)
                     {
                         phase = linePhase;
                         updateStatus(linePhase is BuildOutputPhase.Restoring
                             ? InteractionServiceStrings.RestoringAppHostPackages
                             : InteractionServiceStrings.BuildingAppHost);
-                    }
-
-                    // The markers only exist for the CLI, so keep them out of logs and build error output.
-                    if (!isMarker)
-                    {
-                        existingStandardOutputCallback?.Invoke(line);
                     }
                 };
 
@@ -164,50 +155,27 @@ internal static class AppHostHelper
     //     MyApp.ApiService -> C:\src\MyApp.ApiService\bin\Debug\net10.0\MyApp.ApiService.dll
     //     MyApp.AppHost -> C:\src\MyApp.AppHost\bin\Debug\net10.0\MyApp.AppHost.dll
     //
-    // When nothing needs restoring, NuGet prints "All projects are up-to-date for restore." instead of
-    // the "Restored" lines.
-    //
-    // The ASPIRE_CLI_* markers come from RestoreProgressTargets and are the reliable signals: they don't
-    // depend on the output language, and the completed marker is written once after every project is
-    // restored. NuGet restores projects in parallel and prints a "Restored" line as each one finishes,
-    // so those lines can't mark the end of restore.
+    // The ASPIRE_CLI_* markers come from RestoreProgressTargets. They don't depend on the output
+    // language, and the completed marker is written once after every project is restored. NuGet's own
+    // output can't mark the end of restore: it restores projects in parallel and prints a "Restored"
+    // line as each one finishes.
     //
     // The markers are missing when the targets file isn't injected or a project overrides
-    // CustomBeforeMicrosoftCommonTargets. Restore is then detected from NuGet's English messages, and
-    // the build is detected from the first "<project> -> <output path>" line, which MSBuild doesn't
-    // localize. Compiling prints nothing until a project finishes, so in that case the restore status
-    // stays up until the first project is built.
-    private static BuildOutputPhase GetBuildOutputPhase(ReadOnlySpan<char> trimmed)
+    // CustomBeforeMicrosoftCommonTargets. The combined restore and build status then stays up for the
+    // whole build.
+    private static BuildOutputPhase GetMarkerPhase(ReadOnlySpan<char> trimmed)
     {
-        if (trimmed.SequenceEqual(RestoreProgressTargets.RestoreStartingMarker) ||
-            trimmed.SequenceEqual("Determining projects to restore..."))
+        if (trimmed.SequenceEqual(RestoreProgressTargets.RestoreStartingMarker))
         {
             return BuildOutputPhase.Restoring;
         }
 
-        if (trimmed.SequenceEqual(RestoreProgressTargets.RestoreCompletedMarker) ||
-            trimmed.SequenceEqual("All projects are up-to-date for restore.") ||
-            IsBuildOutputPathLine(trimmed))
+        if (trimmed.SequenceEqual(RestoreProgressTargets.RestoreCompletedMarker))
         {
             return BuildOutputPhase.Building;
         }
 
         return BuildOutputPhase.Unknown;
-    }
-
-    // Matches the line MSBuild prints when a project is built, such as
-    // "MyApp.AppHost -> C:\src\MyApp.AppHost\bin\Debug\net10.0\MyApp.AppHost.dll". MSBuild always prints
-    // the full output path after the separator. Requiring a rooted path excludes diagnostics that
-    // contain " -> ", such as the dependency chains NuGet prints on their own lines under a NU1605 warning:
-    //
-    //     C:\src\MyApp\MyApp.csproj : warning NU1605: Detected package downgrade: Foo from 2.0.0 to 1.0.0. ...
-    //      MyApp -> Bar 1.0.0 -> Foo (>= 2.0.0)
-    //      MyApp -> Foo (>= 1.0.0)
-    private static bool IsBuildOutputPathLine(ReadOnlySpan<char> trimmed)
-    {
-        const string separator = " -> ";
-        var separatorIndex = trimmed.IndexOf(separator, StringComparison.Ordinal);
-        return separatorIndex > 0 && Path.IsPathRooted(trimmed[(separatorIndex + separator.Length)..]);
     }
 
     private enum BuildOutputPhase
