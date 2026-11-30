@@ -365,7 +365,7 @@ public class DistributedApplicationTests
     public async Task BeforeResourceStartedEvent_NotFiredForExplicitStartOnInitialCreation(bool cancelStartupAfterStart)
     {
         const string testName = "before-start-event-explicit-start";
-        using var testProgram = CreateTestProgram(testName, randomizePorts: false);
+        using var testProgram = CreateTestProgram(testName, randomizePorts: true);
 
         var explicitStartEventCount = 0;
         var normalEventCount = 0;
