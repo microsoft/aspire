@@ -398,6 +398,7 @@ internal sealed class DescribeCommand : BaseCommand
 
         return CliExitCodes.Success;
     }
+
     private void DisplayResourcesTable(IReadOnlyList<ResourceSnapshot> snapshots, string? dashboardBaseUrl)
     {
         if (snapshots.Count == 0)
@@ -411,7 +412,9 @@ internal sealed class DescribeCommand : BaseCommand
             .OrderBy(x => x.DisplayName)
             .ToList();
 
-        var table = new Table();
+        var rowLinkDashboardUrl = TelemetryCommandHelpers.GetRowLinkDashboardUrl(HostEnvironment, dashboardBaseUrl);
+
+        var table = HostEnvironment.CreateTable();
         table.AddBoldColumn(DescribeCommandStrings.HeaderName);
         table.AddBoldColumn(DescribeCommandStrings.HeaderType);
         table.AddBoldColumn(DescribeCommandStrings.HeaderState);
@@ -430,9 +433,9 @@ internal sealed class DescribeCommand : BaseCommand
             var healthText = ColorHealth(snapshot.HealthStatus?.EscapeMarkup() ?? "-");
 
             string nameMarkup;
-            if (!string.IsNullOrEmpty(dashboardBaseUrl))
+            if (!string.IsNullOrEmpty(rowLinkDashboardUrl))
             {
-                var resourceUrl = DashboardUrls.CombineUrl(dashboardBaseUrl, DashboardUrls.ResourcesUrl(resource: snapshot.Name));
+                var resourceUrl = DashboardUrls.CombineUrl(rowLinkDashboardUrl, DashboardUrls.ResourcesUrl(resource: snapshot.Name));
                 nameMarkup = MarkupHelpers.SafeLink(InteractionService, resourceUrl, displayName);
             }
             else

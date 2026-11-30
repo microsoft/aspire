@@ -51,8 +51,7 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
     private Task? _loadTask;
     private GroupOverview _groupOverview = GroupOverview.Summary;
 
-    // The resource list starts compact, so the dashboard opens on as many resources as fit.
-    private const ResourceListDensity DefaultDensity = ResourceListDensity.Compact;
+    private const ResourceListDensity DefaultDensity = ResourceListDensity.Comfortable;
 
     /// <summary>
     /// Gets the resource list's density.
@@ -116,8 +115,17 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
     {
         try
         {
-            var density = await ReadDensityAsync().ConfigureAwait(false);
-            var groupOverview = await ReadGroupOverviewAsync().ConfigureAwait(false);
+            var snapshot = await localStorage.ReadUnprotectedSnapshotAsync([
+                BrowserStorageKeys.ResourceListDensity,
+                BrowserStorageKeys.GroupOverview
+            ]).ConfigureAwait(false);
+
+            var densityTask = ReadDensityAsync(snapshot);
+            var groupOverviewTask = ReadGroupOverviewAsync(snapshot);
+            await Task.WhenAll(densityTask, groupOverviewTask).ConfigureAwait(false);
+
+            var density = await densityTask.ConfigureAwait(false);
+            var groupOverview = await groupOverviewTask.ConfigureAwait(false);
             if (density != Density || groupOverview != GroupOverview)
             {
                 Density = density;
@@ -132,11 +140,10 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
         }
     }
 
-    private async Task<ResourceListDensity> ReadDensityAsync()
+    private async Task<ResourceListDensity> ReadDensityAsync(IUnprotectedLocalStorageSnapshot snapshot)
     {
-        var result = await localStorage.GetUnprotectedAsync<string>(BrowserStorageKeys.ResourceListDensity).ConfigureAwait(false);
-        // An earlier density, "Spacious", was stored by name. Replace that removed choice once with the closest one,
-        // Comfortable, rather than falling back to the default, Compact, which is the furthest from it.
+        var result = snapshot.Get<string>(BrowserStorageKeys.ResourceListDensity);
+        // Rewrite the removed "Spacious" choice once so later loads don't need to migrate it again.
         if (result.Success && result.Value is "Spacious")
         {
             await localStorage.SetUnprotectedAsync(BrowserStorageKeys.ResourceListDensity, nameof(ResourceListDensity.Comfortable)).ConfigureAwait(false);
@@ -146,9 +153,9 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
         return result.Success && Enum.TryParse<ResourceListDensity>(result.Value, out var value) && Enum.IsDefined(value) ? value : DefaultDensity;
     }
 
-    private async Task<GroupOverview> ReadGroupOverviewAsync()
+    private async Task<GroupOverview> ReadGroupOverviewAsync(IUnprotectedLocalStorageSnapshot snapshot)
     {
-        var result = await localStorage.GetUnprotectedAsync<string>(BrowserStorageKeys.GroupOverview).ConfigureAwait(false);
+        var result = snapshot.Get<string>(BrowserStorageKeys.GroupOverview);
         // Earlier layouts were stored as "Cards" or "Resources". Replace those removed choices once,
         // so another opening cannot attempt to restore a layout that no longer exists.
         if (result.Success && result.Value is "Cards" or "Resources")

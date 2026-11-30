@@ -10,6 +10,7 @@ using Aspire.Cli.Commands;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Cli.Utils;
 using Aspire.Dashboard.Model;
 using Aspire.Otlp.Serialization;
 using Aspire.Shared.Model.Serialization;
@@ -131,6 +132,38 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         await Verify(string.Join("", outputWriter.Logs), "txt");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DescribeCommand_DefaultTable_DropsBordersAndDashboardLinksWhenOutputIsNotInteractive(bool interactiveOutput)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            new ResourceSnapshot
+            {
+                Name = "api",
+                ResourceType = "Project",
+                State = "Running",
+                HealthStatus = "Healthy",
+                Urls =
+                [
+                    new() { Name = "https", Url = "https://localhost:7001", IsInternal = false },
+                    new() { Name = "internal", Url = "http://localhost:5001", IsInternal = true }
+                ]
+            },
+            new ResourceSnapshot { Name = "cache", ResourceType = "Container", ResourceTypeDisplayName = "Redis", State = "Running" }
+        ], disableAnsi: true,
+        dashboardUrlsState: new DashboardUrlsState { BaseUrlWithLoginToken = "http://localhost:18888/login?t=abcd1234" },
+        hostEnvironment: interactiveOutput ? TestHelpers.CreateInteractiveHostEnvironment() : TestHelpers.CreateNonInteractiveHostEnvironment());
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        await Verify(string.Join("\n", outputWriter.Logs), "txt").UseParameters(interactiveOutput);
     }
 
     [Fact]
@@ -1642,6 +1675,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         DashboardUrlsState? dashboardUrlsState = null,
         Action<TestAppHostAuxiliaryBackchannel>? configureConnection = null,
         StringWriter? errorTextWriter = null,
+        ICliHostEnvironment? hostEnvironment = null,
         IHttpClientFactory? httpClientFactory = null)
     {
         var monitor = new TestAuxiliaryBackchannelMonitor();
@@ -1665,6 +1699,10 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             options.OutputTextWriter = outputWriter;
             options.ErrorTextWriter = errorTextWriter;
             options.DisableAnsi = disableAnsi;
+            if (hostEnvironment is not null)
+            {
+                options.CliHostEnvironmentFactory = _ => hostEnvironment;
+            }
         });
         if (httpClientFactory is not null)
         {
