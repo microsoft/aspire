@@ -124,6 +124,10 @@ public sealed class WaitCommandTests(ITestOutputHelper output)
         // Waiting for several named resources succeeds when the service is healthy and the job exited 0.
         await auto.RunCommandAsync("aspire wait svc job --timeout 120", counter, TimeSpan.FromMinutes(3));
 
+        // The job has no health checks, so the wait above can succeed while it is still running. Wait for it to
+        // exit so the --all assertion below can rely on it being reported as "completed".
+        await auto.RunCommandAsync("aspire wait job --status down --timeout 120", counter, TimeSpan.FromMinutes(3));
+
         // --all selects every visible resource, skips the not-started explicit-start resource,
         // and writes only the JSON document to stdout.
         await auto.RunCommandAsync("aspire wait --all --format json --timeout 120 > wait-all.json 2> wait-all.err", counter, TimeSpan.FromMinutes(3));
