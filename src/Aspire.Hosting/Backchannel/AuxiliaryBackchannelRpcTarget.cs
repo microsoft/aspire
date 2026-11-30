@@ -36,6 +36,15 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 {
     private static readonly TimeSpan s_mcpDiscoveryTimeout = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// Gets the token that is canceled when the client connection served by this target closes.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="CancellationToken.None"/> when the target is not bound to a connection, for example when it is
+    /// invoked directly in-process.
+    /// </remarks>
+    public CancellationToken ConnectionClosed { get; init; }
+
     #region V2 API Methods
 
     /// <summary>
@@ -288,10 +297,17 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         // completes, rather than by each caller. Otherwise a caller that gives up early would stop the AppHost
         // and close the connections of callers that are still waiting for the result. The AppHost still always
         // stops: when the last waiter gives up, the cleanup is canceled, completes, and schedules the stop.
+        //
+        // A client that disconnects must stop counting as a waiter, or a stalled cleanup it was waiting for could
+        // never be canceled. The connection does not cancel this method when it closes (StreamJsonRpc's
+        // CancelLocallyInvokedMethodsWhenConnectionIsClosed is off), and a client that exits while waiting, for
+        // example a CLI killed with Ctrl+C, may never send its $/cancelRequest, so the wait is also bound to the
+        // connection's lifetime.
         logger.LogDebug("Tearing down application resources before stopping the AppHost");
+        using var waitCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, ConnectionClosed);
         var resourcesCleanedUp = await orchestrator.StopAndWaitForResourceCleanupAsync(
             () => _ = StopAppHostAsync(CancellationToken.None),
-            cancellationToken).ConfigureAwait(false);
+            waitCancellation.Token).ConfigureAwait(false);
 
         return new StopAppHostResponse { ResourcesCleanedUp = resourcesCleanedUp };
     }
