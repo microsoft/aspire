@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "`aspire agent init` on Windows now retries with backoff when another process, such as an editor, briefly has the settings file open, instead of failing with an IOException.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔁",
+  "firstMergedAt": "2026-11-30T16:05:48Z",
+  "lastMergedAt": "2026-11-30T16:05:48Z",
+  "name": "Windows retries when settings file is briefly locked",
+  "owner": "ellahathaway",
+  "prs": [
+    22487
+  ]
+}

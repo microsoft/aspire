@@ -1,0 +1,19 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": true,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "MySQL integrations now use MySqlConnector 3.0.0, and the Microting EF Core integration also targets net11.0 with EF Core 11. MySqlConnector 3.0 emits stable database telemetry (`db.system.name`, `db.query.text`) instead of legacy tags and changes some database behavior.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🐬",
+  "firstMergedAt": "2026-11-30T17:39:11Z",
+  "lastMergedAt": "2026-11-30T17:39:11Z",
+  "name": "MySqlConnector updated to 3.0.0",
+  "owner": "eerhardt",
+  "prs": [
+    22452
+  ]
+}

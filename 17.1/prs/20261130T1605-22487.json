@@ -1,0 +1,9 @@
+{
+  "author": "ellahathaway",
+  "comment": "Windows retry for settings file writes in aspire agent init",
+  "mergedAt": "2026-11-30T16:05:48Z",
+  "number": 22487,
+  "runDate": "2026-11-30T18:10:00Z",
+  "status": "included",
+  "title": "Fix flaky File.Replace failure in CLI agent init on Windows"
+}

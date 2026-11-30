@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Trace views now use the stable `db.system.name` attribute (falling back to `db.system`) for database span summaries and icons, fixing PostgreSQL and SQL Server spans that showed the plain span name and a generic icon.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🗃️",
+  "firstMergedAt": "2026-11-30T17:39:11Z",
+  "lastMergedAt": "2026-11-30T17:39:11Z",
+  "name": "Database spans recognized via db.system.name",
+  "owner": "eerhardt",
+  "prs": [
+    22452
+  ]
+}
