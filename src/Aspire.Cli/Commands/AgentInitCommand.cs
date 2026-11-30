@@ -396,6 +396,22 @@ internal sealed class AgentInitCommand : BaseCommand
         // Both explicit and interactive opt-outs stop before acquiring the skill catalog.
         if (selectedClients.Count == 0)
         {
+            // AGENTS.md describes the AppHost to any agent, not a client's configuration, so choosing no client
+            // still writes it, as choosing no skill does below. Scope is not prompted for without a client, so
+            // only an explicit `--scope global` skips the project file.
+            var (noClientScopeProvided, noClientScope) = scopeBinding.Resolve();
+            if ((noClientScopeProvided ? noClientScope : scopeBinding.DefaultValue) is AgentConfigurationScope.Project &&
+                !await WriteAgentInstructionsAsync(
+                    workspaceRoot,
+                    discoverAppHost ? null : configurationDirectory,
+                    GetDiscoveredAppHostAsync,
+                    aspireSkillsRegistered: false,
+                    cancellationToken))
+            {
+                InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, AgentCommandStrings.ConfigurationCompletedWithErrors);
+                return new(CliExitCodes.InvalidCommand, [], []);
+            }
+
             InteractionService.DisplaySubtleMessage(AgentCommandStrings.InitCommand_NoConfigurationSelected);
             return new(CliExitCodes.Success, [], []);
         }

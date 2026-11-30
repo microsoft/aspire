@@ -181,6 +181,37 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("", true)]
+    [InlineData(" --scope project", true)]
+    [InlineData(" --scope global", false)]
+    public async Task AgentInit_WritesAgentInstructionsWithoutAgentClientsForProjectScope(string scopeOption, bool expectFile)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.Project.FullName, AspireConfigFile.FileName), """
+            {"appHost":{"path":"src/AppHost/apphost.cs"}}
+            """);
+        using var provider = context.CreateServiceCollection(outputHelper, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+        }).BuildServiceProvider();
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --agents none{scopeOption} --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        var agentInstructionsPath = Path.Combine(context.Project.FullName, AgentInstructionsFile.FileName);
+        if (!expectFile)
+        {
+            Assert.False(File.Exists(agentInstructionsPath));
+            return;
+        }
+
+        var newLine = Environment.NewLine;
+        Assert.Equal(
+            $"# Agent instructions{newLine}{newLine}{AgentInstructionsFile.CreateSection("src/AppHost/apphost.cs", aspireSkillsPluginRegistered: false, newLine)}{newLine}",
+            await File.ReadAllTextAsync(agentInstructionsPath));
+    }
+
+    [Theory]
     [InlineData("project")]
     [InlineData("global")]
     public async Task AgentInit_WritesAgentInstructionsWithInstalledSkillsForProjectScope(string scope)
