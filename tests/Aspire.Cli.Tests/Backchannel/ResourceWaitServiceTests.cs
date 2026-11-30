@@ -596,7 +596,103 @@ public class ResourceWaitServiceTests
     }
 
     [Fact]
-    public async Task WaitUntilDoneAsync_ReportsTimeoutWhenExitCodeIsStillUnknownAtDeadline()
+    public async Task WaitUntilDoneAsync_ReportsUnknownWhenExitCodeDoesNotArriveWithinGracePeriod()
+    {
+        var timeProvider = new SignalingFakeTimeProvider(TimeSpan.FromSeconds(2));
+
+        static async IAsyncEnumerable<ResourceSnapshot> WatchAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            yield return new ResourceSnapshot { Name = "tunnel", State = "Running", HealthStatus = "Healthy", Version = 1 };
+
+            // A Dev Tunnel port publishes Finished when forwarding stops and never sets an exit code.
+            yield return new ResourceSnapshot { Name = "tunnel", State = "Finished", HealthStatus = "Healthy", Version = 2 };
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        }
+
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            WatchResourceSnapshotsHandler = (_, cancellationToken) => WatchAsync(cancellationToken),
+            WaitForResourceHandler = (_, _, _, _) =>
+                Task.FromResult(new WaitForResourceResponse { Success = true, State = "Running", HealthStatus = "Healthy" })
+        };
+        var service = new ResourceWaitService(timeProvider, NullLogger<ResourceWaitService>.Instance);
+
+        var batchTask = service.WaitUntilDoneAsync(
+            backchannel, ["tunnel"], ResourceWaitTarget.Healthy, 30, TestContext.Current.CancellationToken);
+
+        // Only the exit code grace period is due after two seconds; the 30 second deadline is far away.
+        await timeProvider.TimerCreated.Task.DefaultTimeout();
+        timeProvider.Advance(TimeSpan.FromSeconds(2));
+        var batch = await batchTask.DefaultTimeout();
+
+        var result = Assert.Single(batch.Results);
+        Assert.Equal((ResourceWaitOutcome.Unknown, "Finished", (int?)null), (result.Outcome, result.State, result.ExitCode));
+    }
+
+    [Fact]
+    public async Task WaitUntilDoneAsync_UnknownExitDoesNotCancelOtherWaitsAndLateExitCodeCompletesIt()
+    {
+        var timeProvider = new SignalingFakeTimeProvider(TimeSpan.FromSeconds(2));
+        var graceTimerCount = 0;
+        var graceTimersCreated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // The failed wait creates two 2 second timers back to back: the watch catch-up grace and the exit code grace.
+        timeProvider.TimerCreatedCallback = () =>
+        {
+            if (Interlocked.Increment(ref graceTimerCount) == 2)
+            {
+                graceTimersCreated.TrySetResult();
+            }
+        };
+        var releaseExitCode = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var exitCodeObserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        async IAsyncEnumerable<ResourceSnapshot> WatchAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            yield return new ResourceSnapshot { Name = "api", State = "Running", HealthStatus = "Healthy", Version = 1 };
+            yield return new ResourceSnapshot { Name = "migrations", State = "Finished", Version = 2 };
+
+            await releaseExitCode.Task.WaitAsync(cancellationToken);
+            yield return new ResourceSnapshot { Name = "migrations", State = "Finished", ExitCode = 0, Version = 3 };
+            exitCodeObserved.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        }
+
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            WatchResourceSnapshotsHandler = (_, cancellationToken) => WatchAsync(cancellationToken),
+            WaitForResourceHandler = async (resourceName, _, _, cancellationToken) =>
+            {
+                if (resourceName == "api")
+                {
+                    // Cancelling the batch when migrations became unknown would end this wait as cancelled.
+                    await exitCodeObserved.Task.WaitAsync(cancellationToken);
+                    return new WaitForResourceResponse { Success = true, State = "Running", HealthStatus = "Healthy" };
+                }
+
+                return new WaitForResourceResponse { Success = false, State = "Finished" };
+            }
+        };
+        var service = new ResourceWaitService(timeProvider, NullLogger<ResourceWaitService>.Instance);
+
+        var batchTask = service.WaitUntilDoneAsync(
+            backchannel, ["migrations", "api"], ResourceWaitTarget.Healthy, 30, TestContext.Current.CancellationToken);
+
+        await graceTimersCreated.Task.DefaultTimeout();
+        timeProvider.Advance(TimeSpan.FromSeconds(2));
+        releaseExitCode.TrySetResult();
+        var batch = await batchTask.DefaultTimeout();
+
+        Assert.Equal(
+            [
+                ("migrations", ResourceWaitOutcome.Completed, "Finished", (int?)0),
+                ("api", ResourceWaitOutcome.Success, "Running", null)
+            ],
+            batch.Results.Select(static r => (r.ResourceName, r.Outcome, r.State, r.ExitCode)));
+    }
+
+    [Fact]
+    public async Task WaitUntilDoneAsync_DeadlineCapsExitCodeGracePeriod()
     {
         var timeProvider = new FakeTimeProvider();
         var stopsObserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -629,17 +725,18 @@ public class ResourceWaitServiceTests
         };
         var service = new ResourceWaitService(timeProvider, NullLogger<ResourceWaitService>.Instance);
 
+        // A one second --timeout ends the batch before the two second exit code grace period.
         var batchTask = service.WaitUntilDoneAsync(
-            backchannel, ["seed", "migrations"], ResourceWaitTarget.Healthy, 30, TestContext.Current.CancellationToken);
+            backchannel, ["seed", "migrations"], ResourceWaitTarget.Healthy, 1, TestContext.Current.CancellationToken);
 
         await stopsObserved.Task.DefaultTimeout();
-        timeProvider.Advance(TimeSpan.FromSeconds(30));
+        timeProvider.Advance(TimeSpan.FromSeconds(1));
         var batch = await batchTask.DefaultTimeout();
 
         Assert.Equal(
             [
-                ("seed", ResourceWaitOutcome.Timeout, "Finished", (int?)null, (string?)null),
-                ("migrations", ResourceWaitOutcome.Timeout, "Finished", null, null)
+                ("seed", ResourceWaitOutcome.Unknown, "Finished", (int?)null, (string?)null),
+                ("migrations", ResourceWaitOutcome.Unknown, "Finished", null, null)
             ],
             batch.Results.Select(static r => (r.ResourceName, r.Outcome, r.State, r.ExitCode, r.ErrorMessage)));
     }

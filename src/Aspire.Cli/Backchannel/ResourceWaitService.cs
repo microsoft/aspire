@@ -35,7 +35,13 @@ internal enum ResourceWaitOutcome
     /// The wait was abandoned because another resource in the same batch failed.
     /// Only produced by <see cref="ResourceWaitService.WaitUntilDoneAsync"/>.
     /// </summary>
-    Cancelled
+    Cancelled,
+
+    /// <summary>
+    /// The resource stopped without reporting an exit code, so whether it completed or failed is unknown.
+    /// Only produced by <see cref="ResourceWaitService.WaitUntilDoneAsync"/>.
+    /// </summary>
+    Unknown
 }
 
 /// <summary>
@@ -96,6 +102,12 @@ internal sealed class ResourceWaitService(
     // allowance bounds the snapshot read that reconciles a batch once its waits returned.
     private static readonly TimeSpan s_appHostReplyGracePeriod = TimeSpan.FromSeconds(2);
 
+    // DCP publishes a Finished or Exited state before the exit code, which normally follows within moments.
+    // Some resources never get one: a Dev Tunnel port publishes Finished when forwarding stops, and a closed
+    // tracked browser publishes Finished or Exited. Waiting out the whole --timeout for them tells the caller
+    // nothing new, so after this long the resource is reported as Unknown. Unknown is never a success.
+    private static readonly TimeSpan s_exitCodeGracePeriod = TimeSpan.FromSeconds(2);
+
     public async Task<IReadOnlyList<ResourceWaitResult>> WaitForResourcesAsync(
         IAppHostAuxiliaryBackchannel connection,
         IReadOnlyList<string> resourceNames,
@@ -145,8 +157,10 @@ internal sealed class ResourceWaitService(
     /// </item>
     /// <item>
     /// A resource can stop before its exit code is reported. Such a stop neither completes nor fails the resource:
-    /// the batch keeps waiting for the exit code, within the timeout, and reports the resource as timed out if the
-    /// code is still unknown, or as cancelled if another resource failed the batch first.
+    /// the batch waits a short grace period for the exit code, within the timeout, and reports the resource as
+    /// <see cref="ResourceWaitOutcome.Unknown"/> if the code is still missing, or as cancelled if another resource
+    /// failed the batch first. Unknown does not cancel the other waits, so a code that arrives later while the batch
+    /// is still waiting still settles the resource as completed or failed.
     /// </item>
     /// </list>
     /// </remarks>
@@ -305,26 +319,33 @@ internal sealed class ResourceWaitService(
     /// <remarks>
     /// DCP publishes the <c>Finished</c> or <c>Exited</c> state before the exit code, which arrives in a later
     /// snapshot. Ending the batch in between would report a resource that ran to completion, or crashed, as ready.
-    /// Batches without such a resource end immediately.
+    /// The wait is capped by <see cref="s_exitCodeGracePeriod"/>. Batches without such a resource end immediately.
     /// </remarks>
-    private static async Task<bool[]> WaitForPendingExitCodesAsync(
+    private async Task<bool[]> WaitForPendingExitCodesAsync(
         BatchWaitOutcome[] outcomes,
         BatchSnapshotMonitor monitor,
         CancellationToken resolutionToken,
         CancellationToken cancellationToken)
     {
         var pending = FindPendingExitCodes(out var changed, out var watchEnded);
+        if (watchEnded || !pending.Contains(true))
+        {
+            return pending;
+        }
+
+        using var graceCts = new CancellationTokenSource(s_exitCodeGracePeriod, timeProvider);
+        using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(resolutionToken, graceCts.Token);
 
         // Once the watch ended the exit codes can no longer arrive.
         while (!watchEnded && pending.Contains(true))
         {
             try
             {
-                await changed.WaitAsync(resolutionToken).ConfigureAwait(false);
+                await changed.WaitAsync(waitCts.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                // The deadline passed or a resource failed. Report the exits that are still pending.
+                // The grace period or the deadline passed, or a resource failed. Report the exits that are still pending.
                 return FindPendingExitCodes(out _, out _);
             }
 
@@ -417,7 +438,7 @@ internal sealed class ResourceWaitService(
             };
         }
 
-        return result.Outcome is ResourceWaitOutcome.Success or ResourceWaitOutcome.Cancelled or ResourceWaitOutcome.Timeout
+        return result.Outcome is ResourceWaitOutcome.Success or ResourceWaitOutcome.Cancelled or ResourceWaitOutcome.Timeout or ResourceWaitOutcome.Unknown
             ? result with
             {
                 Outcome = ResourceWaitOutcome.Completed,
@@ -471,14 +492,14 @@ internal sealed class ResourceWaitService(
     }
 
     /// <summary>
-    /// Reports a resource whose exit code was still unknown when the batch stopped waiting for it: the deadline
-    /// passed (or the watch that delivers the code ended), or another resource failed the batch.
+    /// Reports a resource whose exit code was still unknown when the batch stopped waiting for it: the grace period
+    /// or the deadline passed (or the watch that delivers the code ended), or another resource failed the batch.
     /// </summary>
     private static ResourceWaitResult ApplyPendingExit(ResourceWaitResult result, string? state, string? health, bool batchFailed)
     {
         return result with
         {
-            Outcome = batchFailed ? ResourceWaitOutcome.Cancelled : ResourceWaitOutcome.Timeout,
+            Outcome = batchFailed ? ResourceWaitOutcome.Cancelled : ResourceWaitOutcome.Unknown,
             State = state,
             Health = health,
             ErrorMessage = null,
@@ -689,15 +710,18 @@ internal sealed class ResourceWaitService(
     /// </summary>
     /// <remarks>
     /// An unknown exit code must neither complete the resource nor fail the batch, so this waits until the code
-    /// arrives or the batch's resolution is cancelled by the deadline or another resource's failure. The AppHost
-    /// does not resend a snapshot that was already published, so once the watch ended the code cannot arrive and
-    /// the wait is reported as timed out.
+    /// arrives, <see cref="s_exitCodeGracePeriod"/> passes, or the batch's resolution is cancelled by the deadline or
+    /// another resource's failure. The AppHost does not resend a snapshot that was already published, so once the
+    /// watch ended the code cannot arrive. Without a code the resource is reported as
+    /// <see cref="ResourceWaitOutcome.Unknown"/>.
     /// </remarks>
-    private static async Task<ResourceWaitResult> WaitForExitCodeAsync(
+    private async Task<ResourceWaitResult> WaitForExitCodeAsync(
         ResourceWaitResult result,
         BatchSnapshotMonitor monitor,
         CancellationToken resolutionToken)
     {
+        using var graceCts = new CancellationTokenSource(s_exitCodeGracePeriod, timeProvider);
+        using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(resolutionToken, graceCts.Token);
         while (true)
         {
             resolutionToken.ThrowIfCancellationRequested();
@@ -723,7 +747,16 @@ internal sealed class ResourceWaitService(
                 return ApplyPendingExit(result, snapshot.State, snapshot.HealthStatus, batchFailed: false);
             }
 
-            await view.Changed.WaitAsync(resolutionToken).ConfigureAwait(false);
+            try
+            {
+                await view.Changed.WaitAsync(waitCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (graceCts.IsCancellationRequested && !resolutionToken.IsCancellationRequested)
+            {
+                // Unknown is not a failure, so it does not cancel the other waits: a code that arrives while the
+                // batch is still waiting is applied to this result from the watch when the batch ends.
+                return ApplyPendingExit(result, snapshot.State, snapshot.HealthStatus, batchFailed: false);
+            }
         }
     }
 

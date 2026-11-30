@@ -196,6 +196,33 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to {0}: stopped without an exit code, outcome unknown, {1}.
+        /// </summary>
+        internal static string ResourceLineUnknown {
+            get {
+                return ResourceManager.GetString("ResourceLineUnknown", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Resource &apos;{0}&apos; stopped in state &apos;{1}&apos; without reporting an exit code, so whether it succeeded is unknown..
+        /// </summary>
+        internal static string ResourceOutcomeUnknown {
+            get {
+                return ResourceManager.GetString("ResourceOutcomeUnknown", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} of {1} resources stopped without an exit code..
+        /// </summary>
+        internal static string ResourcesOutcomeUnknown {
+            get {
+                return ResourceManager.GetString("ResourcesOutcomeUnknown", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Resource names cannot be combined with --all..
         /// </summary>
         internal static string ResourceAndAllConflict {

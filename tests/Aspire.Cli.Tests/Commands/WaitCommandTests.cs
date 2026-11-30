@@ -453,6 +453,71 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task WaitCommand_SingleResourceStoppedWithoutExitCode_ReportsUnknownOutcome()
+    {
+        // The watch ends after replaying the stop, so the exit code can no longer arrive.
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ResourceSnapshots = [new ResourceSnapshot { Name = "tunnel", State = "Finished" }],
+            WaitForResourceResult = new WaitForResourceResponse { Success = false, State = "Finished" }
+        };
+        var interactionService = new TestInteractionService();
+
+        var exitCode = await RunWaitAsync("wait tunnel --timeout 5", backchannel, interactionService);
+
+        Assert.Equal(CliExitCodes.WaitResourceFailed, exitCode);
+        Assert.Equal(
+            [string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceOutcomeUnknown, "tunnel", "Finished")],
+            interactionService.DisplayedErrors);
+        Assert.Empty(interactionService.DisplayedSuccess);
+    }
+
+    [Fact]
+    public async Task WaitCommand_MultipleResources_ReportsUnknownOutcomeInJsonAndFails()
+    {
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ResourceSnapshots =
+            [
+                new ResourceSnapshot { Name = "api", State = "Running", HealthStatus = "Healthy" },
+                new ResourceSnapshot { Name = "tunnel", State = "Finished" }
+            ],
+            WaitForResourceHandler = (resourceName, _, _, _) => Task.FromResult(resourceName == "api"
+                ? new WaitForResourceResponse { Success = true, State = "Running", HealthStatus = "Healthy" }
+                : new WaitForResourceResponse { Success = false, State = "Finished" })
+        };
+        var interactionService = new TestInteractionService();
+
+        var exitCode = await RunWaitAsync("wait api tunnel --format json --timeout 5", backchannel, interactionService);
+
+        Assert.Equal(CliExitCodes.WaitResourceFailed, exitCode);
+        var (json, _) = Assert.Single(interactionService.DisplayedRawText);
+        Assert.Equal(
+            """
+            {
+              "outcome": "failure",
+              "status": "healthy",
+              "resources": [
+                {
+                  "name": "api",
+                  "outcome": "success",
+                  "state": "Running",
+                  "healthStatus": "Healthy",
+                  "urls": []
+                },
+                {
+                  "name": "tunnel",
+                  "outcome": "unknown",
+                  "state": "Finished",
+                  "urls": []
+                }
+              ]
+            }
+            """.ReplaceLineEndings(),
+            json.ReplaceLineEndings());
+    }
+
+    [Fact]
     public async Task WaitCommand_MultipleResources_ReportsEachResourceWithEndpoints()
     {
         var requests = new ConcurrentQueue<string>();

@@ -415,8 +415,11 @@ as `completed`. The first resource that fails, for example by exiting with a non
 remaining waits, which are reported as `cancelled`. A resource without health checks is healthy as soon
 as it runs, so exits are also watched until the whole wait ends: a resource that exits after its own
 wait succeeded is still reported as `completed` or `failure`. A resource can stop before its exit code is
-reported; such a stop is neither `completed` nor `failure`, so the wait continues until the exit code arrives
-and reports `timeout` if it is still unknown when `--timeout` expires. `--all` first waits until the AppHost reports
+reported; such a stop is neither `completed` nor `failure`, so the wait gives the exit code about two seconds,
+never past `--timeout`, to arrive. If it does not, the resource is reported as `unknown`: it stopped, but whether
+it succeeded is not known. Some resources never report an exit code, for example a Dev Tunnel port that stops
+forwarding. An `unknown` resource does not stop the other waits, and an exit code that arrives while they are
+still running settles it as `completed` or `failure`. `--all` first waits until the AppHost reports
 every resource, so it does not miss resources that are still being registered while the AppHost starts.
 This wait counts toward `--timeout`. `--all` then excludes hidden resources, unless `--include-hidden` is passed, and skips explicit-start
 resources, such as those using `WithExplicitStart`, that are not starting or running: those that have not
@@ -471,15 +474,15 @@ URLs, followed by a summary:
 | `status` | Target status: `healthy`, `up`, or `down`. |
 | `resources[].name` | Runtime resource name, or the requested name when the resource was not found. |
 | `resources[].displayName` | User-facing resource name, when available. |
-| `resources[].outcome` | `success`, `completed`, `skipped`, `timeout`, `cancelled`, or `failure`. |
+| `resources[].outcome` | `success`, `completed`, `skipped`, `timeout`, `cancelled`, `unknown`, or `failure`. |
 | `resources[].state` | Resource state when the wait ended. |
 | `resources[].healthStatus` | Health status, when available. |
 | `resources[].exitCode` | Process exit code, when the resource has exited. |
 | `resources[].urls` | Endpoint objects with `name`, `displayName`, `url`, and `isInternal`, as in `aspire describe`. |
 | `resources[].error` | Failure detail, when available. |
 
-The exit code is `0` when every waited resource is done, `18` when any resource fails, and `17` when
-none failed but at least one timed out.
+The exit code is `0` when every waited resource is done, `18` when any resource fails or is `unknown`, and `17`
+when none failed or is `unknown` but at least one timed out.
 
 ## Logs
 

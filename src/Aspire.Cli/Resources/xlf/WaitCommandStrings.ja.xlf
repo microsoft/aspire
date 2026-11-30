@@ -102,6 +102,11 @@
         <target state="new">{0}: not {1} before the timeout, {2}</target>
         <note>{0} is the resource name; {1} is the target status; {2} is the current resource state.</note>
       </trans-unit>
+      <trans-unit id="ResourceLineUnknown">
+        <source>{0}: stopped without an exit code, outcome unknown, {1}</source>
+        <target state="new">{0}: stopped without an exit code, outcome unknown, {1}</target>
+        <note>{0} is the resource name; {1} is the resource state.</note>
+      </trans-unit>
       <trans-unit id="ResourceLineWithEndpoints">
         <source>{0} - {1}</source>
         <target state="new">{0} - {1}</target>
@@ -117,6 +122,11 @@
         <target state="new">Specify one or more resource names, or use --all.</target>
         <note />
       </trans-unit>
+      <trans-unit id="ResourceOutcomeUnknown">
+        <source>Resource '{0}' stopped in state '{1}' without reporting an exit code, so whether it succeeded is unknown.</source>
+        <target state="new">Resource '{0}' stopped in state '{1}' without reporting an exit code, so whether it succeeded is unknown.</target>
+        <note>{0} is the resource name; {1} is the resource state.</note>
+      </trans-unit>
       <trans-unit id="ResourceReachedTargetStatus">
         <source>Resource '{0}' is {1}. ({2:F1}s)</source>
         <target state="translated">リソース '{0}' は {1} です。({2:F1}s)</target>
@@ -126,6 +136,11 @@
         <source>{0} of {1} resources failed.</source>
         <target state="new">{0} of {1} resources failed.</target>
         <note>{0} is the number of failed resources; {1} is the number of resources waited for.</note>
+      </trans-unit>
+      <trans-unit id="ResourcesOutcomeUnknown">
+        <source>{0} of {1} resources stopped without an exit code.</source>
+        <target state="new">{0} of {1} resources stopped without an exit code.</target>
+        <note>{0} is the number of resources whose outcome is unknown; {1} is the number of resources waited for.</note>
       </trans-unit>
       <trans-unit id="ResourcesTimedOut">
         <source>{0} of {1} resources were not {2} after {3}s.</source>

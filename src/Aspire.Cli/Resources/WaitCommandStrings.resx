@@ -226,6 +226,18 @@
     <value>Done waiting for {0} resources. ({1:F1}s)</value>
     <comment>{0} is the number of resources waited for; {1} is the elapsed time in seconds.</comment>
   </data>
+  <data name="ResourceLineUnknown" xml:space="preserve">
+    <value>{0}: stopped without an exit code, outcome unknown, {1}</value>
+    <comment>{0} is the resource name; {1} is the resource state.</comment>
+  </data>
+  <data name="ResourceOutcomeUnknown" xml:space="preserve">
+    <value>Resource '{0}' stopped in state '{1}' without reporting an exit code, so whether it succeeded is unknown.</value>
+    <comment>{0} is the resource name; {1} is the resource state.</comment>
+  </data>
+  <data name="ResourcesOutcomeUnknown" xml:space="preserve">
+    <value>{0} of {1} resources stopped without an exit code.</value>
+    <comment>{0} is the number of resources whose outcome is unknown; {1} is the number of resources waited for.</comment>
+  </data>
   <data name="ResourcesFailed" xml:space="preserve">
     <value>{0} of {1} resources failed.</value>
     <comment>{0} is the number of failed resources; {1} is the number of resources waited for.</comment>

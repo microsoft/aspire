@@ -237,6 +237,10 @@ internal sealed class WaitCommand : BaseCommand
                 InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.WaitTimedOut, resourceName, statusLabel, timeoutSeconds));
                 return CliExitCodes.WaitTimeout;
 
+            case ResourceWaitOutcome.Unknown:
+                InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceOutcomeUnknown, resourceName, response.State ?? WaitCommandStrings.UnknownState));
+                return CliExitCodes.WaitResourceFailed;
+
             case ResourceWaitOutcome.Failure when response.ResourceNotFound:
                 InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceNotFound, resourceName));
                 return CliExitCodes.WaitResourceFailed;
@@ -314,7 +318,8 @@ internal sealed class WaitCommand : BaseCommand
             .Concat(skippedNames.Select(name => CreateSkippedReport(name, finalSnapshots)))
             .ToArray();
 
-        var exitCode = results.Any(static r => r.Outcome == ResourceWaitOutcome.Failure)
+        // A resource that stopped without an exit code is not known to be done, so it fails the command like a failure.
+        var exitCode = results.Any(static r => r.Outcome is ResourceWaitOutcome.Failure or ResourceWaitOutcome.Unknown)
             ? CliExitCodes.WaitResourceFailed
             : results.Any(static r => r.Outcome == ResourceWaitOutcome.Timeout)
                 ? CliExitCodes.WaitTimeout
@@ -370,11 +375,18 @@ internal sealed class WaitCommand : BaseCommand
                     timeoutSeconds));
                 break;
             default:
-                InteractionService.DisplayError(string.Format(
-                    CultureInfo.CurrentCulture,
-                    WaitCommandStrings.ResourcesFailed,
-                    results.Count(static r => r.Outcome == ResourceWaitOutcome.Failure),
-                    waitedCount));
+                var failedCount = results.Count(static r => r.Outcome == ResourceWaitOutcome.Failure);
+                var unknownCount = results.Count(static r => r.Outcome == ResourceWaitOutcome.Unknown);
+                if (failedCount > 0)
+                {
+                    InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourcesFailed, failedCount, waitedCount));
+                }
+
+                if (unknownCount > 0)
+                {
+                    InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourcesOutcomeUnknown, unknownCount, waitedCount));
+                }
+
                 break;
         }
 
@@ -432,7 +444,7 @@ internal sealed class WaitCommand : BaseCommand
         // terminal states: a failure without a state (an ambiguous replica name, an AppHost without wait
         // support) must show its error message rather than the resource's unrelated current state. Otherwise
         // prefer the fresh snapshot, which can include later changes such as health updates.
-        var useResultState = result.Outcome is ResourceWaitOutcome.Failure or ResourceWaitOutcome.Completed ||
+        var useResultState = result.Outcome is ResourceWaitOutcome.Failure or ResourceWaitOutcome.Completed or ResourceWaitOutcome.Unknown ||
             endedOnTerminalState ||
             snapshot?.State is null;
 
@@ -442,9 +454,12 @@ internal sealed class WaitCommand : BaseCommand
         var sameState = snapshot is not null &&
             result.State is not null &&
             string.Equals(snapshot.State, result.State, StringComparisons.ResourceState);
-        var exitCode = useResultState
-            ? result.ExitCode ?? (sameState ? snapshot!.ExitCode : null)
-            : snapshot!.ExitCode ?? (sameState ? result.ExitCode : null);
+        // An unknown outcome means no exit code was seen while waiting; a later read must not attach one to it.
+        var exitCode = result.Outcome is ResourceWaitOutcome.Unknown
+            ? null
+            : useResultState
+                ? result.ExitCode ?? (sameState ? snapshot!.ExitCode : null)
+                : snapshot!.ExitCode ?? (sameState ? result.ExitCode : null);
 
         return new WaitReport(
             snapshot?.Name ?? result.ResourceName,
@@ -488,6 +503,7 @@ internal sealed class WaitCommand : BaseCommand
             { Outcome: ResourceWaitOutcome.Completed } => (KnownEmojis.CheckMarkButton, string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineCompleted, report.DisplayLabel)),
             { Outcome: ResourceWaitOutcome.Timeout } => (KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineTimedOut, report.DisplayLabel, statusLabel, state)),
             { Outcome: ResourceWaitOutcome.Cancelled } => (KnownEmojis.StopSign, string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineCancelled, report.DisplayLabel, statusLabel, state)),
+            { Outcome: ResourceWaitOutcome.Unknown } => (KnownEmojis.CrossMark, string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineUnknown, report.DisplayLabel, state)),
             { ResourceNotFound: true } => (KnownEmojis.CrossMark, string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineNotFound, report.DisplayLabel)),
             _ => (KnownEmojis.CrossMark, string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineFailed, report.DisplayLabel, FormatState(report.State, report.ExitCode) ?? report.Error ?? WaitCommandStrings.UnknownState))
         };
@@ -518,6 +534,7 @@ internal sealed class WaitCommand : BaseCommand
                 { Outcome: ResourceWaitOutcome.Completed } => "completed",
                 { Outcome: ResourceWaitOutcome.Timeout } => "timeout",
                 { Outcome: ResourceWaitOutcome.Cancelled } => "cancelled",
+                { Outcome: ResourceWaitOutcome.Unknown } => "unknown",
                 _ => "failure"
             },
             State = report.State,
