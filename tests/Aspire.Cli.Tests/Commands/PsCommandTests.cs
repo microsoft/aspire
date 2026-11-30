@@ -63,7 +63,9 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
 
             Assert.Equal(CliExitCodes.Success, exitCode);
             Assert.Single(stopper.StopRequests);
-            provider.GetRequiredService<FileLoggerProvider>().DiscardLogFileOnDisposeUnlessRetained(CancellationToken.None);
+            var fileLoggerProvider = provider.GetRequiredService<FileLoggerProvider>();
+            fileLoggerProvider.DiscardLogFileOnDisposeUnlessRetained(CancellationToken.None);
+            fileLoggerProvider.DeleteLogFileIfDiscardable();
         }
 
         Assert.Equal(expectedExists, File.Exists(logFilePath));

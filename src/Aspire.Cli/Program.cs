@@ -95,9 +95,21 @@ public class Program
     {
         public void Dispose()
         {
-            FileLoggerProvider.Dispose();
-            LoggerFactory.Dispose();
-            ErrorWriter.Dispose();
+            try
+            {
+                FileLoggerProvider.Dispose();
+                LoggerFactory.Dispose();
+                ErrorWriter.Dispose();
+            }
+            catch
+            {
+                // The log can't record its own teardown failure, so keep it for diagnosis.
+                FileLoggerProvider.RetainLogFile();
+                throw;
+            }
+
+            // Last step: a discardable log is deleted only after all disposal succeeded.
+            FileLoggerProvider.DeleteLogFileIfDiscardable();
         }
     }
 
@@ -1455,11 +1467,24 @@ public class Program
             }
 
             // Arm deletion only after shutdown completes, so a shutdown failure that throws without
-            // logging a warning still keeps the log. The provider deletes the file when it is disposed
-            // and keeps it if anything is retained or cancellation is requested before then.
+            // logging a warning still keeps the log. The startup context deletes the file after the
+            // host and logger factory are disposed, and keeps it if anything is retained or
+            // cancellation is requested before then.
             if (discardLogOnSuccess)
             {
                 startupContext.FileLoggerProvider.DiscardLogFileOnDisposeUnlessRetained(cancellationManager.Token);
+            }
+
+            // Dispose the host here so a disposal failure that throws without logging keeps the log.
+            // Disposing again at scope exit is a no-op.
+            try
+            {
+                app.Dispose();
+            }
+            catch
+            {
+                startupContext.FileLoggerProvider.RetainLogFile();
+                throw;
             }
         }
     }

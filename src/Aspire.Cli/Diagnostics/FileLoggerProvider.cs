@@ -288,9 +288,21 @@ internal sealed class FileLoggerProvider : ILoggerProvider
         _writerTask?.GetAwaiter().GetResult();
 
         _writer?.Dispose();
+    }
 
-        // Deciding after the writer drains means late warnings and cancellation, such as a Ctrl+C
-        // during host or telemetry shutdown, still keep the log.
+    /// <summary>
+    /// Closes the log file, then deletes it if it was marked for discard and nothing retained it.
+    /// </summary>
+    /// <remarks>
+    /// Call this only after every teardown step that could fail has finished, such as host and logger
+    /// factory disposal. Deciding this late means warnings, cancellation such as a Ctrl+C during
+    /// shutdown, and <see cref="RetainLogFile"/> calls made for a failed teardown still keep the log.
+    /// Disposing the provider alone never deletes the file.
+    /// </remarks>
+    internal void DeleteLogFileIfDiscardable()
+    {
+        Dispose();
+
         if (_ownsManagedLogFile && _discardOnDisposeUnlessCanceled is { IsCancellationRequested: false } && !_retainLogFile)
         {
             try
@@ -305,10 +317,11 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     }
 
     /// <summary>
-    /// Deletes the managed log file on dispose unless it is retained or cancellation was requested.
+    /// Marks the managed log file for deletion by <see cref="DeleteLogFileIfDiscardable"/> unless it is
+    /// retained or cancellation was requested.
     /// </summary>
-    /// <param name="cancellationToken">The run's cancellation token. It is checked at dispose time, so
-    /// cancellation that arrives during shutdown keeps the log.</param>
+    /// <param name="cancellationToken">The run's cancellation token. It is checked when the deletion is
+    /// attempted, so cancellation that arrives during shutdown keeps the log.</param>
     /// <remarks>
     /// Tools such as the VS Code extension run one-shot query commands like <c>aspire ps</c> repeatedly.
     /// Their logs are still written as the command runs, so a hang, crash, or kill leaves a log behind.
