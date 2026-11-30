@@ -281,4 +281,41 @@
     <value>Available values: {0}</value>
     <comment>{0} is a comma-separated list of valid values</comment>
   </data>
+  <data name="InstallingPackagesWithToolFormat" xml:space="preserve">
+    <value>Installing {0} packages</value>
+    <comment>{0} is the package manager name, such as npm, pnpm, yarn or bun.</comment>
+  </data>
+  <data name="TypeCheckingAppHost" xml:space="preserve">
+    <value>Type-checking AppHost</value>
+  </data>
+  <data name="BuildingUpstreamMavenModules" xml:space="preserve">
+    <value>Building upstream Maven modules</value>
+  </data>
+  <data name="ResolvingJavaDependencies" xml:space="preserve">
+    <value>Resolving Java dependencies</value>
+  </data>
+  <data name="CompilingAppHost" xml:space="preserve">
+    <value>Compiling AppHost</value>
+  </data>
+  <data name="CommandDisplayNameStatusFormat" xml:space="preserve">
+    <value>{0}...</value>
+    <comment>{0} is a description of a long-running step, such as &quot;Installing npm packages&quot;.</comment>
+  </data>
+  <data name="RunningCommandStatusFormat" xml:space="preserve">
+    <value>Running {0}...</value>
+    <comment>{0} is a command line, such as &quot;npm install&quot;.</comment>
+  </data>
+  <data name="RestoringAndBuildingAppHost" xml:space="preserve">
+    <value>Restoring and building AppHost...</value>
+  </data>
+  <data name="GeneratingAppHostSdk" xml:space="preserve">
+    <value>Generating AppHost SDK...</value>
+  </data>
+  <data name="StartingAspireServer" xml:space="preserve">
+    <value>Starting Aspire server...</value>
+  </data>
+  <data name="InstallingIntegrationHostPackagesFormat" xml:space="preserve">
+    <value>Installing packages for integration host &apos;{0}&apos;...</value>
+    <comment>{0} is the integration host name.</comment>
+  </data>
 </root>

@@ -58,6 +58,13 @@ internal class ConsoleInteractionService : IInteractionService
 
     public ConsoleOutput Console { get; set; }
 
+    /// <summary>
+    /// Optional observer of plain-text status updates. The detached <c>aspire start</c> child uses
+    /// it to forward its progress to the foreground launcher, which has no other view of the
+    /// child's console.
+    /// </summary>
+    public Action<string>? StatusTextChanged { get; init; }
+
     public bool SupportsLinks => MessageConsole.Profile.Capabilities.Links;
 
     private bool UsesConsoleLogging => _executionContext.ConsoleLogLevel is not null and not LogLevel.None;
@@ -104,6 +111,8 @@ internal class ConsoleInteractionService : IInteractionService
 
     public async Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false)
     {
+        NotifyStatusTextChanged(statusText, allowMarkup);
+
         if (!allowMarkup)
         {
             statusText = statusText.EscapeMarkup();
@@ -146,6 +155,8 @@ internal class ConsoleInteractionService : IInteractionService
         var emojiPrefix = emoji is { } e ? ConsoleHelpers.FormatEmojiPrefix(e, MessageConsole) : string.Empty;
         var initialDisplayText = emojiPrefix + initialStatusText.EscapeMarkup();
 
+        NotifyStatusTextChanged(initialStatusText, allowMarkup: false);
+
         if (!ShouldShowInteractiveStatus(initialStatusText))
         {
             if (!string.IsNullOrEmpty(initialStatusText))
@@ -159,6 +170,8 @@ internal class ConsoleInteractionService : IInteractionService
 
             return await action(text =>
             {
+                NotifyStatusTextChanged(text, allowMarkup: false);
+
                 if (!string.IsNullOrEmpty(text))
                 {
                     DisplaySubtleMessage(emojiPrefix + text.EscapeMarkup(), allowMarkup: true);
@@ -170,7 +183,11 @@ internal class ConsoleInteractionService : IInteractionService
         {
             return await MessageConsole.Status()
                 .Spinner(Spinner.Known.Dots3)
-                .StartAsync(initialDisplayText, context => action(text => context.Status = emojiPrefix + text.EscapeMarkup()));
+                .StartAsync(initialDisplayText, context => action(text =>
+                {
+                    NotifyStatusTextChanged(text, allowMarkup: false);
+                    context.Status = emojiPrefix + text.EscapeMarkup();
+                }));
         }
         finally
         {
@@ -181,6 +198,7 @@ internal class ConsoleInteractionService : IInteractionService
     public void ShowStatus(string statusText, Action action, KnownEmoji? emoji = null, bool allowMarkup = false)
     {
         MessageLogger.LogInformation("Status: {StatusText}", statusText);
+        NotifyStatusTextChanged(statusText, allowMarkup);
 
         if (!allowMarkup)
         {
@@ -213,6 +231,16 @@ internal class ConsoleInteractionService : IInteractionService
         {
             Interlocked.Exchange(ref _inStatus, 0);
         }
+    }
+
+    private void NotifyStatusTextChanged(string statusText, bool allowMarkup)
+    {
+        if (StatusTextChanged is not { } statusTextChanged || string.IsNullOrEmpty(statusText))
+        {
+            return;
+        }
+
+        statusTextChanged(allowMarkup ? StringUtils.RemoveMarkup(statusText) : statusText);
     }
 
     public async Task<string> PromptForStringAsync(string promptText, Func<string, ValidationResult>? validator = null, bool isSecret = false, bool required = false, PromptBinding<string?>? binding = null, bool logResponse = true, CancellationToken cancellationToken = default)

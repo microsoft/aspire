@@ -88,7 +88,7 @@ internal static class AppHostHelper
     {
         var relativePath = Path.GetRelativePath(workingDirectory.FullName, projectFile.FullName);
         return await interactionService.ShowStatusAsync(
-            $"{InteractionServiceStrings.BuildingAppHost} {relativePath}",
+            $"{GetBuildAppHostStatusLabel(noRestore)} {relativePath}",
             () => runner.BuildAsync(
                 projectFile,
                 noRestore,
@@ -97,5 +97,10 @@ internal static class AppHostHelper
                 cancellationToken),
             emoji: KnownEmojis.HammerAndWrench);
     }
+
+    // A build without --no-restore also restores NuGet packages, which is often the slowest part
+    // of a first run. Say so, so a long-running build status isn't mistaken for a hang.
+    internal static string GetBuildAppHostStatusLabel(bool noRestore) =>
+        noRestore ? InteractionServiceStrings.BuildingAppHost : InteractionServiceStrings.RestoringAndBuildingAppHost;
 
 }

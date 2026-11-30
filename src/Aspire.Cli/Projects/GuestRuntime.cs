@@ -1,9 +1,12 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.DotNet;
+using Aspire.Cli.Interaction;
 using Aspire.Cli.Processes;
+using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
 using Aspire.TypeSystem;
@@ -91,9 +94,10 @@ internal sealed class GuestRuntime
     /// Runs each command in <see cref="RuntimeSpec.Initialize"/> sequentially.
     /// </summary>
     /// <param name="directory">The project directory.</param>
+    /// <param name="statusDisplay">When set, shows a status describing each command while it runs.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The exit code from the first failing command, or 0 if all succeed.</returns>
-    public async Task<(int ExitCode, OutputCollector Output)> InitializeAsync(DirectoryInfo directory, CancellationToken cancellationToken)
+    public async Task<(int ExitCode, OutputCollector Output)> InitializeAsync(DirectoryInfo directory, IInteractionService? statusDisplay, CancellationToken cancellationToken)
     {
         var outputCollector = new OutputCollector();
 
@@ -110,14 +114,18 @@ internal sealed class GuestRuntime
 
             var launcher = CreateDefaultLauncher();
             using var activity = _profilingTelemetry.StartGuestInitializeCommand(_spec.Language, _spec.DisplayName, commandSpec.Command, args, directory);
-            var (exitCode, output) = await launcher.LaunchAsync(
-                commandSpec.Command,
+            var (exitCode, output) = await RunWithStatusAsync(
+                statusDisplay,
+                commandSpec,
                 args,
-                directory,
-                environmentVariables,
-                afterLaunchAsync: null,
-                options: null,
-                cancellationToken);
+                () => launcher.LaunchAsync(
+                    commandSpec.Command,
+                    args,
+                    directory,
+                    environmentVariables,
+                    afterLaunchAsync: null,
+                    options: null,
+                    cancellationToken));
             activity.SetProcessExitCode(exitCode);
             if (exitCode != 0)
             {
@@ -134,11 +142,13 @@ internal sealed class GuestRuntime
     /// </summary>
     /// <param name="directory">The project directory.</param>
     /// <param name="environmentVariables">Environment variables inherited by each dependency installation command.</param>
+    /// <param name="statusDisplay">When set, shows a status describing each command while it runs.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A tuple containing the exit code and captured output from the dependency installation commands.</returns>
     public async Task<(int ExitCode, OutputCollector Output)> InstallDependenciesAsync(
         DirectoryInfo directory,
         IDictionary<string, string> environmentVariables,
+        IInteractionService? statusDisplay,
         CancellationToken cancellationToken)
     {
         var outputCollector = new OutputCollector();
@@ -162,14 +172,18 @@ internal sealed class GuestRuntime
                 command.Command,
                 args,
                 directory);
-            var (exitCode, output) = await launcher.LaunchAsync(
-                command.Command,
+            var (exitCode, output) = await RunWithStatusAsync(
+                statusDisplay,
+                command,
                 args,
-                directory,
-                mergedEnvironment,
-                afterLaunchAsync: null,
-                options: null,
-                cancellationToken);
+                () => launcher.LaunchAsync(
+                    command.Command,
+                    args,
+                    directory,
+                    mergedEnvironment,
+                    afterLaunchAsync: null,
+                    options: null,
+                    cancellationToken));
             activity.SetProcessExitCode(exitCode);
             if (exitCode != 0)
             {
@@ -199,6 +213,7 @@ internal sealed class GuestRuntime
     /// Pre-execute commands (e.g. <c>tsc --noEmit</c>) and dependency installation are short-lived and
     /// keep today's force-kill behavior, so this is not passed there.
     /// </param>
+    /// <param name="statusDisplay">When set, shows a status describing each pre-execution command while it runs.</param>
     /// <returns>A tuple of the exit code and captured output (null when launched via extension).</returns>
     public async Task<(int ExitCode, OutputCollector? Output)> RunAsync(
         FileInfo appHostFile,
@@ -209,7 +224,8 @@ internal sealed class GuestRuntime
         CancellationToken cancellationToken,
         bool noBuild = false,
         Func<Task>? afterAppHostLaunchedAsync = null,
-        GuestLaunchOptions? appHostLaunchOptions = null)
+        GuestLaunchOptions? appHostLaunchOptions = null,
+        IInteractionService? statusDisplay = null)
     {
         var useWatchCommand = watchMode && _spec.WatchExecute is not null;
         var commandSpec = useWatchCommand
@@ -219,7 +235,7 @@ internal sealed class GuestRuntime
         await EnsureMigrationFilesExistAsync(directory, cancellationToken);
         if (!useWatchCommand && !noBuild)
         {
-            var preExecuteResult = await RunPreExecuteCommandsAsync(appHostFile, directory, environmentVariables, launcher, cancellationToken);
+            var preExecuteResult = await RunPreExecuteCommandsAsync(appHostFile, directory, environmentVariables, launcher, statusDisplay, cancellationToken);
             if (preExecuteResult.ExitCode != 0)
             {
                 return preExecuteResult;
@@ -259,7 +275,7 @@ internal sealed class GuestRuntime
         await EnsureMigrationFilesExistAsync(directory, cancellationToken);
         if (!noBuild)
         {
-            var preExecuteResult = await RunPreExecuteCommandsAsync(appHostFile, directory, environmentVariables, launcher, cancellationToken);
+            var preExecuteResult = await RunPreExecuteCommandsAsync(appHostFile, directory, environmentVariables, launcher, statusDisplay: null, cancellationToken);
             if (preExecuteResult.ExitCode != 0)
             {
                 return preExecuteResult;
@@ -277,6 +293,7 @@ internal sealed class GuestRuntime
         DirectoryInfo directory,
         IDictionary<string, string> environmentVariables,
         IGuestProcessLauncher launcher,
+        IInteractionService? statusDisplay,
         CancellationToken cancellationToken)
     {
         if (_spec.PreExecute is null or { Length: 0 })
@@ -299,7 +316,11 @@ internal sealed class GuestRuntime
 
             _logger.LogDebug("Launching pre-execution command: {Command} {Args}", commandSpec.Command, string.Join(" ", args));
             using var activity = _profilingTelemetry.StartGuestExecuteCommand(_spec.Language, _spec.DisplayName, commandSpec.Command, args, directory, ProfilingTelemetry.Values.GuestCommandPhasePreExecute);
-            var (exitCode, output) = await preExecuteLauncher.LaunchAsync(commandSpec.Command, args, directory, mergedEnvironment, afterLaunchAsync: null, options: null, cancellationToken);
+            var (exitCode, output) = await RunWithStatusAsync(
+                statusDisplay,
+                commandSpec,
+                args,
+                () => preExecuteLauncher.LaunchAsync(commandSpec.Command, args, directory, mergedEnvironment, afterLaunchAsync: null, options: null, cancellationToken));
             activity.SetProcessExitCode(exitCode);
             if (exitCode != 0)
             {
@@ -314,6 +335,30 @@ internal sealed class GuestRuntime
         }
 
         return (0, new OutputCollector());
+    }
+
+    private static Task<(int ExitCode, OutputCollector? Output)> RunWithStatusAsync(
+        IInteractionService? statusDisplay,
+        CommandSpec commandSpec,
+        string[] args,
+        Func<Task<(int ExitCode, OutputCollector? Output)>> launch)
+    {
+        if (statusDisplay is null)
+        {
+            return launch();
+        }
+
+        return statusDisplay.ShowStatusAsync(GetStatusText(commandSpec, args), launch);
+    }
+
+    /// <summary>
+    /// Gets the status shown while a command runs: the spec's display name, or the command line when it has none.
+    /// </summary>
+    internal static string GetStatusText(CommandSpec commandSpec, string[] args)
+    {
+        return string.IsNullOrWhiteSpace(commandSpec.DisplayName)
+            ? string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.RunningCommandStatusFormat, string.Join(' ', [commandSpec.Command, .. args]))
+            : string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.CommandDisplayNameStatusFormat, commandSpec.DisplayName);
     }
 
     /// <summary>

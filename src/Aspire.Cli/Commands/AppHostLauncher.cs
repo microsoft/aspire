@@ -239,12 +239,20 @@ internal sealed class AppHostLauncher(
         }
 
         // Start the child process and wait for the backchannel
+        var startupStatusFile = Path.ChangeExtension(childLogFile, ".status");
         LaunchResult launchResult;
         try
         {
             launchResult = await interactionService.ShowDynamicStatusAsync(
                 RunCommandStrings.StartingAppHostInBackground,
-                updateStatus => LaunchAndWaitForBackchannelAsync(executablePath, childArgs, effectiveAppHostFile.FullName, appHostSelectionOrigin, TimeSpan.FromSeconds(timeoutSeconds), updateStatus, cancellationToken));
+                async updateStatus =>
+                {
+                    // Mirror the child's own statuses (restore, build, launch) so a long startup shows
+                    // what it is waiting on rather than only "starting in background".
+                    await using var statusForwarder = new DetachedStartupStatusForwarder(startupStatusFile, updateStatus, logger);
+                    statusForwarder.Start(timeProvider);
+                    return await LaunchAndWaitForBackchannelAsync(executablePath, childArgs, effectiveAppHostFile.FullName, appHostSelectionOrigin, startupStatusFile, TimeSpan.FromSeconds(timeoutSeconds), statusForwarder.SetStatus, cancellationToken).ConfigureAwait(false);
+                });
         }
         catch (OperationCanceledException)
         {
@@ -450,6 +458,7 @@ internal sealed class AppHostLauncher(
         List<string> childArgs,
         string appHostPath,
         string? appHostSelectionOrigin,
+        string startupStatusFile,
         TimeSpan timeout,
         Action<string> updateStatus,
         CancellationToken cancellationToken)
@@ -466,10 +475,12 @@ internal sealed class AppHostLauncher(
                     IsolateConsole = true,
                     EnvironmentVariableFilter = IsExtensionEnvironmentVariable
                 };
+                var environment = CreateDetachedChildEnvironment(Activity.Current, appHostSelectionOrigin);
+                environment[KnownConfigNames.CliStartupStatusFile] = startupStatusFile;
                 childProcess = processExecutionFactory.CreateExecution(
                     executablePath,
                     childArgs.ToArray(),
-                    CreateDetachedChildEnvironment(Activity.Current, appHostSelectionOrigin),
+                    environment,
                     executionContext.WorkingDirectory,
                     options);
 

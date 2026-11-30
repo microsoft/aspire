@@ -1169,6 +1169,38 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         Assert.Equal(0, GetInStatus(interactionService));
     }
 
+    [Fact]
+    public async Task StatusTextChanged_ReceivesPlainTextForEachStatus()
+    {
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.No,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(new StringWriter())
+        });
+        var statuses = new List<string>();
+        var interactionService = new ConsoleInteractionService(
+            new ConsoleEnvironment(console, console, TextReader.Null),
+            CreateExecutionContext(),
+            TestHelpers.CreateInteractiveHostEnvironment(),
+            new EnvironmentProcessPathProvider(),
+            NullLoggerFactory.Instance,
+            new ConsoleLogBufferContext())
+        {
+            StatusTextChanged = statuses.Add
+        };
+
+        await interactionService.ShowStatusAsync("[bold]Building[/] AppHost...", () => Task.FromResult(0), allowMarkup: true).DefaultTimeout();
+        await interactionService.ShowDynamicStatusAsync("Starting [AppHost]...", updateStatus =>
+        {
+            updateStatus("Waiting for dashboard...");
+            return Task.FromResult(0);
+        }).DefaultTimeout();
+        interactionService.ShowStatus("Stopping...", () => { });
+
+        Assert.Equal(["Building AppHost...", "Starting [AppHost]...", "Waiting for dashboard...", "Stopping..."], statuses);
+    }
+
     private static int GetInStatus(ConsoleInteractionService service)
     {
         var field = typeof(ConsoleInteractionService).GetField("_inStatus", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);

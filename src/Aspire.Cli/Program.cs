@@ -1575,6 +1575,12 @@ public class Program
         }
         else
         {
+            // The detached `aspire start` child is always on this branch because the launcher strips
+            // ASPIRE_EXTENSION_* from its environment.
+            var startupStatusFile = builder.Configuration[KnownConfigNames.CliRunDetached] is "true"
+                ? builder.Configuration[KnownConfigNames.CliStartupStatusFile]
+                : null;
+
             builder.Services.AddSingleton<IInteractionService>(provider =>
             {
                 var consoleEnvironment = provider.GetRequiredService<ConsoleEnvironment>();
@@ -1583,7 +1589,13 @@ public class Program
                 var processPathProvider = provider.GetRequiredService<IProcessPathProvider>();
                 var loggerFactory = provider.GetRequiredService<ILoggerFactory>();
                 var logBufferCtx = provider.GetRequiredService<ConsoleLogBufferContext>();
-                return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx);
+                var statusWriter = string.IsNullOrEmpty(startupStatusFile)
+                    ? null
+                    : new DetachedStartupStatusWriter(startupStatusFile, loggerFactory.CreateLogger<DetachedStartupStatusWriter>());
+                return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx)
+                {
+                    StatusTextChanged = statusWriter is null ? null : statusWriter.Write
+                };
             });
         }
     }

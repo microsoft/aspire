@@ -3239,17 +3239,12 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.Empty(testInteractionService.DisplayedErrors);
     }
 
-    [Fact]
-    public async Task AppHostHelper_BuildAppHostAsync_IncludesRelativePathInStatusMessage()
+    [Theory]
+    [InlineData(false, "Restoring and building AppHost...")]
+    [InlineData(true, "Building AppHost...")]
+    public async Task AppHostHelper_BuildAppHostAsync_IncludesRelativePathInStatusMessage(bool noRestore, string expectedLabel)
     {
         var testInteractionService = new TestInteractionService();
-        testInteractionService.ShowStatusCallback = (statusText) =>
-        {
-            Assert.Contains(
-                $"{InteractionServiceStrings.BuildingAppHost} src{Path.DirectorySeparatorChar}MyApp.AppHost{Path.DirectorySeparatorChar}MyApp.AppHost.csproj",
-                statusText
-            );
-        };
 
         var testRunner = new TestDotNetCliRunner();
         testRunner.BuildAsyncCallback = (projectFile, noRestore, options, ct) => 0;
@@ -3262,7 +3257,10 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         File.WriteAllText(appHostProjectFile.FullName, "<Project></Project>");
 
         var options = new ProcessInvocationOptions();
-        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore: false, env: null, options, workspace.WorkspaceRoot, CancellationToken.None).DefaultTimeout();
+        await AppHostHelper.BuildAppHostAsync(testRunner, testInteractionService, appHostProjectFile, noRestore, env: null, options, workspace.WorkspaceRoot, CancellationToken.None).DefaultTimeout();
+
+        var status = Assert.Single(testInteractionService.ShownStatuses);
+        Assert.Equal($"{expectedLabel} src{Path.DirectorySeparatorChar}MyApp.AppHost{Path.DirectorySeparatorChar}MyApp.AppHost.csproj", status);
     }
 
     [Fact]
