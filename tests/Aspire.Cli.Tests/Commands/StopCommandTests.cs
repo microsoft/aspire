@@ -2079,6 +2079,51 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         }
     }
 
+    [Theory]
+    [InlineData(nameof(ConnectionLostException))]
+    [InlineData(nameof(AppHostRequestNotSentException))]
+    public async Task StopCommand_Wait_ReportsAppHostLeftRunningWhenItsExitCannotBeObserved(string failure)
+    {
+        // A connection without AppHost information gives no process to observe. When the AppHost may still be running
+        // for another caller, the command must not report it as stopped, delete its socket, or let --force clean up
+        // persistent resources under it.
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var connection = new TestAppHostAuxiliaryBackchannel
+        {
+            AppHostInfo = null,
+            IsInScope = true,
+            StopAppHostAndWaitForResourceCleanupHandler = failure == nameof(ConnectionLostException)
+                ? _ => Task.FromException<bool>(new ConnectionLostException())
+                : _ => Task.FromException<bool>(new AppHostRequestNotSentException("The request was not sent.", new ObjectDisposedException("connection")))
+        };
+        monitor.AddConnection(connection.SocketPath, connection);
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interactionService;
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+        });
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+
+        var exitCode = await command.Parse("stop --wait").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        Assert.Equal(1, connection.StopAppHostAndWaitForResourceCleanupCallCount);
+        Assert.Equal(0, connection.StopAppHostCallCount);
+        Assert.Equal(0, Assert.IsType<TestAppHostSocket>(connection.Socket).TryDeleteCallCount);
+        Assert.Empty(interactionService.DisplayedSuccess);
+        Assert.Equal(
+            [
+                string.Format(CultureInfo.CurrentCulture, StopCommandStrings.ResourceTeardownNotConfirmed, "Unknown"),
+                string.Format(CultureInfo.CurrentCulture, StopCommandStrings.AppHostLeftRunningDuringResourceTeardown, "Unknown", "--wait")
+            ],
+            interactionService.DisplayedErrors);
+    }
+
     [Fact]
     public async Task StopCommand_Wait_StopsAppHostWhenItRejectsTeardownRequest()
     {

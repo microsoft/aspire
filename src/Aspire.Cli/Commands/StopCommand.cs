@@ -720,6 +720,14 @@ internal sealed partial class StopCommand : BaseCommand
             string.Format(CultureInfo.CurrentCulture, StopCommandStrings.StoppingAppHost, appHostIdentifier),
             async () =>
             {
+                if (leftForSharedTeardown && appHostInfo is null)
+                {
+                    // Without the AppHost's process information its exit cannot be observed, and the regular stop
+                    // would only run the skipped RPC stop and report success. The AppHost may still be running for
+                    // another caller, so report it as left running.
+                    return false;
+                }
+
                 if (observeFirst)
                 {
                     var exited = await _processShutdownService.StopAppHostByConnectionAsync(appHostInfo!, requestRpcStopAsync, cancellationToken).ConfigureAwait(false);
