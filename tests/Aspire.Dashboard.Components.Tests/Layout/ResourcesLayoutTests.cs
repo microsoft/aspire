@@ -4199,6 +4199,41 @@ public class ResourcesLayoutTests : DashboardTestContext
         });
     }
 
+    [Fact]
+    public async Task AppHost_ParameterWithTelemetryShowsItOnTelemetryPages()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api"),
+                ModelTestHelpers.CreateResource("browser", resourceType: KnownResourceTypes.Parameter)
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        await AddTelemetryAsync("browser");
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(DashboardUrls.StructuredLogsUrl("browser"));
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+
+        // Telemetry named after the parameter is the parameter's, as it is for any resource, so it isn't a telemetry source.
+        cut.WaitForAssertion(() =>
+        {
+            Assert.True(cut.Instance.SelectedResource?.IsParameter);
+            Assert.Empty(cut.FindAll(".resource-row-kind-telemetry"));
+            Assert.Equal(["browser"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.GetCompositeName()));
+            Assert.Equal(["browser"], cut.Instance.GetPaneTelemetryKeys(includeHiddenResources: false).Select(key => key.GetCompositeName()));
+            Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Overview));
+            Assert.True(cut.Instance.IsTabAvailable(ResourceTab.StructuredLogs));
+            Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Traces));
+            Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Metrics));
+            Assert.False(cut.Instance.IsTabAvailable(ResourceTab.Console));
+
+            var parameterRow = cut.Find(".resource-row-kind-parameter");
+            Assert.False(parameterRow.ClassList.Contains("resource-row-unavailable"));
+            Assert.Equal(DashboardUrls.StructuredLogsUrl("browser"), parameterRow.QuerySelector(".resource-row-link")!.GetAttribute("href"));
+        });
+    }
+
     private Task AddTelemetryAsync(string name, string? instanceId = null)
     {
         var resource = CreateResource(name, instanceId);

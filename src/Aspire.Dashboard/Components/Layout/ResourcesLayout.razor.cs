@@ -2335,9 +2335,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         if (resource.IsParameter)
         {
+            // A parameter with telemetry named after it (see GetTelemetryResource) is like any other resource on the
+            // telemetry pages.
+            var telemetryResource = GetTelemetryResource(resource);
             return CurrentTab switch
             {
                 ResourceTab.Console => Loc[nameof(Resources.Layout.ResourcePaneParameterNoConsoleLogs)].Value,
+                ResourceTab.StructuredLogs or ResourceTab.Traces or ResourceTab.Metrics when telemetryResource is not null => GetTelemetryUnavailableReason(telemetryResource),
                 ResourceTab.StructuredLogs => Loc[nameof(Resources.Layout.ResourcePaneParameterNoStructuredLogs)].Value,
                 ResourceTab.Traces => Loc[nameof(Resources.Layout.ResourcePaneParameterNoTraces)].Value,
                 ResourceTab.Metrics => Loc[nameof(Resources.Layout.ResourcePaneParameterNoMetrics)].Value,
@@ -2451,9 +2455,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
         else
         {
-            // All resources: the app's resources, and the telemetry sources while the pane lists them. Parameters don't
-            // send telemetry.
-            names = GetOrderableResources().Select(GetPinResourceName);
+            // All resources: the app's resources, parameters with telemetry, and the telemetry sources while the pane
+            // lists them. A parameter only has telemetry when a source reports under its name.
+            names = GetOrderableResources().Select(GetPinResourceName)
+                .Concat(_resourceByName.Values.Where(r => r.IsParameter).Select(GetTelemetryResource).OfType<OtlpResource>().Select(r => r.ResourceKey.Name));
             if (!DashboardClient.IsEnabled || ShowTelemetryOnlyResources)
             {
                 names = names.Concat(_telemetryOnlyResources.Select(r => r.Resource.ResourceKey.Name));
@@ -2468,10 +2473,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     internal IReadOnlyList<ResourceKey> GetPaneTelemetryKeys(bool includeHiddenResources)
     {
-        // "All resources" covers the app's resources, and the telemetry sources while the pane lists them. Parameters
-        // don't send telemetry.
+        // "All resources" covers the app's resources, and the telemetry sources while the pane lists them. A parameter
+        // only has telemetry when a source reports under its name.
         var keys = _resourceByName.Values
-            .Where(r => !r.IsParameter && !r.IsResourceHidden(includeHiddenResources))
+            .Where(r => !r.IsResourceHidden(includeHiddenResources))
             .Select(GetTelemetryResource).OfType<OtlpResource>().Select(r => r.ResourceKey);
         if (!DashboardClient.IsEnabled || ShowTelemetryOnlyResources)
         {
@@ -2600,15 +2605,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     {
         if (item.Resource is { } resource)
         {
-            if (resource.IsParameter)
-            {
-                return tab == ResourceTab.Overview;
-            }
-
+            // A parameter usually has no telemetry, but telemetry named after it is its own, as it is for any resource.
             var telemetryResource = GetTelemetryResource(resource);
             return tab switch
             {
-                ResourceTab.Overview or ResourceTab.Console => true,
+                ResourceTab.Overview => true,
+                // Parameters don't run, so they have no console logs.
+                ResourceTab.Console => !resource.IsParameter,
                 ResourceTab.Traces => telemetryResource is not null,
                 _ => telemetryResource is { UninstrumentedPeer: false }
             };
@@ -2671,7 +2674,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// <summary>
     /// Gets the URL that selects the given resources on the current tab, falling back to the overview when none of
     /// the resources support the current tab. Terminals stays open when clearing the selection.
-    /// Telemetry pages are kept for any selection but a single parameter, and the current page can supply URLs that preserve its view.
+    /// Telemetry pages are kept for any selection but a single parameter without telemetry, and the current page can supply URLs that preserve its view.
     /// </summary>
     private string GetSelectionUrl(IReadOnlyList<string> resourceNames)
     {
