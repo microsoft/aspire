@@ -100,6 +100,11 @@ public sealed class KubernetesPublishTests(ITestOutputHelper output)
             await auto.EnterAsync();
             await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(3));
 
+            // KinD runs on the host Docker daemon, so use its internal API endpoint from the test container.
+            await auto.TypeAsync($"docker network connect \"kind\" \"$(hostname)\" 2>/dev/null || true && kind export kubeconfig --name={clusterName} --internal >/dev/null");
+            await auto.EnterAsync();
+            await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(30));
+
             // Verify cluster is ready
             await auto.TypeAsync($"kubectl cluster-info --context kind-{clusterName}");
             await auto.EnterAsync();
