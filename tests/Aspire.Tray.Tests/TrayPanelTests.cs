@@ -814,6 +814,15 @@ public class TrayPanelTests
     }
 
     [Fact]
+    public void HeaderStatusUsesNeutralDotWhenNoAppHostsAreRunning()
+    {
+        Assert.Equal(TrayPanelPalette.Light.Neutral,
+            TrayPanel.GetHeaderStatus(TrayPanelSamples.Empty(), TrayPanelPalette.Light).Dot);
+        Assert.Equal(TrayPanelPalette.Light.Success,
+            TrayPanel.GetHeaderStatus(TrayPanelSamples.Typical(), TrayPanelPalette.Light).Dot);
+    }
+
+    [Fact]
     public void RowDetailShowsStatusLocationAndPidOnlyForDuplicateNames()
     {
         var host = TrayPanelSamples.Running("/Users/dev/src/eShop/src/eShop.AppHost/eShop.AppHost.csproj", 48213, AppHostHealth.Warning);
