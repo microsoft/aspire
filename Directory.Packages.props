@@ -118,9 +118,9 @@
     <PackageVersion Include="Grpc.Tools" Version="2.83.0" />
     <!-- Keep compatible with @hex1b/web-terminal in src/Aspire.Dashboard/package.json.
          Native-only Hex1b builds can differ without changing the web terminal package. -->
-    <PackageVersion Include="Hex1b" Version="0.173.0" />
-    <PackageVersion Include="Hex1b.McpServer" Version="0.173.0" />
-    <PackageVersion Include="Hex1b.Tool" Version="0.173.0" />
+    <PackageVersion Include="Hex1b" Version="0.176.0" />
+    <PackageVersion Include="Hex1b.McpServer" Version="0.176.0" />
+    <PackageVersion Include="Hex1b.Tool" Version="0.176.0" />
     <PackageVersion Include="Humanizer.Core" Version="3.0.10" />
     <PackageVersion Include="KubernetesClient" Version="19.0.2" />
     <PackageVersion Include="Markdig" Version="1.3.2" />
@@ -190,7 +190,7 @@
     <PackageVersion Include="Microsoft.DotNet.GenAPI.Task" Version="9.0.103-servicing.25065.25" />
     <PackageVersion Include="Microsoft.TemplateEngine.Edge" Version="11.0.100" />
     <PackageVersion Include="Microsoft.TemplateEngine.Orchestrator.RunnableProjects" Version="11.0.100" />
-    <PackageVersion Include="System.CommandLine" Version="2.0.12" />
+    <PackageVersion Include="System.CommandLine" Version="3.0.0" />
     <!-- test dependencies shared with playground -->
     <PackageVersion Include="xunit.v3.assert" Version="$(XunitV3Version)" />
     <!-- playground apps dependencies -->
