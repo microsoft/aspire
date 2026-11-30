@@ -317,7 +317,6 @@
     <PackageVersion Update="Microsoft.AspNetCore.SignalR.Client" Version="$(MicrosoftAspNetCoreSignalRClientVersion)" />
     <PackageVersion Update="System.IO.Hashing" Version="11.0.0" />
     <PackageVersion Update="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
-    <PackageVersion Update="Npgsql.OpenTelemetry" Version="11.0.0" />
   </ItemGroup>
 
   <!-- The template engine uses the .NET 11 SDK dependency line. Keep these pins scoped to
