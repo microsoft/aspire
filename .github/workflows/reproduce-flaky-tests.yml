@@ -74,52 +74,103 @@ jobs:
     outputs:
       matrix: ${{ steps.generate.outputs.matrix }}
       is_cli_e2e: ${{ steps.detect_cli_e2e.outputs.is_cli_e2e }}
+      filter_args: ${{ steps.validate.outputs.filter_args }}
     steps:
       - name: Validate configuration
+        id: validate
         shell: bash
+        env:
+          TEST_PROJECT: ${{ env.TEST_PROJECT }}
+          TEST_FILTER: ${{ env.TEST_FILTER }}
+          TARGET_OSES: ${{ env.TARGET_OSES }}
+          RUNNERS_PER_OS: ${{ env.RUNNERS_PER_OS }}
+          ITERATIONS_PER_RUNNER: ${{ env.ITERATIONS_PER_RUNNER }}
         run: |
           ERRORS=0
 
+          if ! [[ "$TEST_PROJECT" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]; then
+            echo "::error::TEST_PROJECT must be a project shortname containing only letters, numbers, periods, and hyphens."
+            ERRORS=1
+          fi
+
           # Validate RUNNERS_PER_OS is a positive integer
-          if ! [[ "${{ env.RUNNERS_PER_OS }}" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::RUNNERS_PER_OS must be a positive integer, got '${{ env.RUNNERS_PER_OS }}'"
+          if ! [[ "$RUNNERS_PER_OS" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::RUNNERS_PER_OS must be a positive integer."
             ERRORS=1
           fi
 
           # Validate ITERATIONS_PER_RUNNER is a positive integer
-          if ! [[ "${{ env.ITERATIONS_PER_RUNNER }}" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::ITERATIONS_PER_RUNNER must be a positive integer, got '${{ env.ITERATIONS_PER_RUNNER }}'"
+          if ! [[ "$ITERATIONS_PER_RUNNER" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::ITERATIONS_PER_RUNNER must be a positive integer."
             ERRORS=1
           fi
 
           # Validate TARGET_OSES is not empty and contains only known runners
-          if [[ -z "${{ env.TARGET_OSES }}" ]]; then
+          if [[ -z "$TARGET_OSES" ]]; then
             echo "::error::TARGET_OSES must not be empty"
             ERRORS=1
           else
-            IFS=',' read -ra CHECK_OSES <<< "${{ env.TARGET_OSES }}"
+            IFS=',' read -ra CHECK_OSES <<< "$TARGET_OSES"
             for os in "${CHECK_OSES[@]}"; do
               os=$(echo "$os" | xargs)
               if [[ "$os" != "ubuntu-latest" && "$os" != "windows-latest" && "$os" != "macos-latest" ]]; then
-                echo "::error::Unknown OS in TARGET_OSES: '$os'. Allowed: ubuntu-latest, windows-latest, macos-latest"
+                echo "::error::TARGET_OSES contains an unsupported runner. Allowed: ubuntu-latest, windows-latest, macos-latest."
                 ERRORS=1
               fi
             done
           fi
 
           # Validate TEST_FILTER is not the placeholder
-          if [[ "${{ env.TEST_FILTER }}" == *"YourTestMethodName"* ]]; then
+          if [[ "$TEST_FILTER" == *"YourTestMethodName"* ]]; then
             echo "::error::TEST_FILTER still contains the placeholder 'YourTestMethodName'. Configure it with the actual test to reproduce."
             ERRORS=1
           fi
 
           if [[ $ERRORS -ne 0 ]]; then exit 1; fi
 
+          python3 - <<'PY'
+          import json
+          import os
+          import shlex
+          import sys
+
+          allowed_options = {
+              "--filter-class",
+              "--filter-method",
+              "--filter-namespace",
+              "--filter-not-class",
+              "--filter-not-method",
+              "--filter-not-namespace",
+              "--filter-not-trait",
+              "--filter-trait",
+          }
+
+          try:
+              arguments = shlex.split(os.environ["TEST_FILTER"])
+          except ValueError:
+              print("::error::TEST_FILTER must contain valid quoted arguments.")
+              sys.exit(1)
+
+          if not arguments or len(arguments) % 2:
+              print("::error::TEST_FILTER must contain one or more filter option/value pairs.")
+              sys.exit(1)
+
+          for option, value in zip(arguments[::2], arguments[1::2]):
+              if option not in allowed_options or not value or any(ord(char) < 32 for char in value):
+                  print("::error::TEST_FILTER contains an unsupported option or invalid value.")
+                  sys.exit(1)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print("filter_args=" + json.dumps(arguments), file=output)
+          PY
+
       - name: Detect CLI E2E project
         id: detect_cli_e2e
         shell: bash
+        env:
+          TEST_PROJECT: ${{ env.TEST_PROJECT }}
         run: |
-          if [ "${{ env.TEST_PROJECT }}" = "Cli.EndToEnd" ]; then
+          if [ "$TEST_PROJECT" = "Cli.EndToEnd" ]; then
             echo "is_cli_e2e=true" >> "$GITHUB_OUTPUT"
           else
             echo "is_cli_e2e=false" >> "$GITHUB_OUTPUT"
@@ -128,9 +179,13 @@ jobs:
       - name: Generate runner matrix
         id: generate
         shell: bash
+        env:
+          TARGET_OSES: ${{ env.TARGET_OSES }}
+          RUNNERS_PER_OS: ${{ env.RUNNERS_PER_OS }}
+          ITERATIONS_PER_RUNNER: ${{ env.ITERATIONS_PER_RUNNER }}
         run: |
-          IFS=',' read -ra OSES <<< "${{ env.TARGET_OSES }}"
-          RUNNERS=${{ env.RUNNERS_PER_OS }}
+          IFS=',' read -ra OSES <<< "$TARGET_OSES"
+          RUNNERS=$RUNNERS_PER_OS
 
           ENTRIES=""
           for os in "${OSES[@]}"; do
@@ -146,8 +201,8 @@ jobs:
 
           TOTAL=$(echo "$ENTRIES" | tr ',' '\n' | wc -l)
           echo "Generated matrix: $TOTAL runners across ${#OSES[@]} OS(es)"
-          echo "Each runner will execute ${{ env.ITERATIONS_PER_RUNNER }} iterations"
-          echo "Total test executions: $(( TOTAL * ${{ env.ITERATIONS_PER_RUNNER }} ))"
+          echo "Each runner will execute $ITERATIONS_PER_RUNNER iterations"
+          echo "Total test executions: $(( TOTAL * ITERATIONS_PER_RUNNER ))"
 
   build_cli_e2e_image:
     name: Build CLI E2E Docker image
@@ -195,7 +250,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           EXIT_CODE=0
-          ${{ env.DOTNET_SCRIPT }} dev-certs https --trust || EXIT_CODE=$?
+          "$DOTNET_SCRIPT" dev-certs https --trust || EXIT_CODE=$?
           if [ $EXIT_CODE -ne 0 ] && [ $EXIT_CODE -ne 4 ]; then
             echo "dev-certs https --trust failed with exit code $EXIT_CODE"
             exit $EXIT_CODE
@@ -253,8 +308,10 @@ jobs:
 
       - name: Compute test project path
         shell: pwsh
+        env:
+          TEST_PROJECT: ${{ env.TEST_PROJECT }}
         run: |
-          $testShortName = "${{ env.TEST_PROJECT }}"
+          $testShortName = $env:TEST_PROJECT
           $projectPath1 = "${{ github.workspace }}/tests/$testShortName.Tests/$testShortName.Tests.csproj"
           $projectPath2 = "${{ github.workspace }}/tests/Aspire.$testShortName.Tests/Aspire.$testShortName.Tests.csproj"
 
@@ -270,13 +327,24 @@ jobs:
           echo "TEST_PROJECT_PATH=$projectPath" >> $env:GITHUB_ENV
           Write-Host "Resolved test project: $projectPath"
 
-      - name: Build test project
-        run: >
-          ${{ env.BUILD_SCRIPT }}
-          -restore -ci -build
-          -projects ${{ env.TEST_PROJECT_PATH }}
-          /p:InstallBrowsersForPlaywright=false
-          /p:RunQuarantinedTests=true
+      - name: Build test project (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: |
+          "$BUILD_SCRIPT" \
+            -restore -ci -build \
+            -projects "$TEST_PROJECT_PATH" \
+            /p:InstallBrowsersForPlaywright=false \
+            /p:RunQuarantinedTests=true
+
+      - name: Build test project (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & $env:BUILD_SCRIPT `
+            -restore -ci -build `
+            -projects $env:TEST_PROJECT_PATH `
+            /p:InstallBrowsersForPlaywright=false `
+            /p:RunQuarantinedTests=true
 
       - name: Run test iterations (Linux/macOS)
         if: runner.os != 'Windows'
@@ -284,33 +352,39 @@ jobs:
           ASPIRE__TEST__DCPLOGBASEPATH: ${{ github.workspace }}/testresults/dcp
           NUGET_PACKAGES: ${{ github.workspace }}/.packages
           TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: 'netaspireci.azurecr.io'
+          TEST_ITERATIONS: ${{ env.ITERATIONS_PER_RUNNER }}
+          TEST_FILTER_ARGS: ${{ needs.setup.outputs.filter_args }}
           # Skip default quarantine/outerloop exclusion filters so the target test can run
           SkipDefaultTestFilters: true
         run: |
           PASS=0
           FAIL=0
-          ITERATIONS=${{ env.ITERATIONS_PER_RUNNER }}
+          ITERATIONS=$TEST_ITERATIONS
+          FILTER_ARGS=()
+          while IFS= read -r -d '' arg; do
+            FILTER_ARGS+=("$arg")
+          done < <(python3 -c 'import json, os, sys; sys.stdout.buffer.write(b"\0".join(arg.encode() for arg in json.loads(os.environ["TEST_FILTER_ARGS"])) + b"\0")')
 
           for i in $(seq 1 "$ITERATIONS"); do
             echo "::group::Iteration $i/$ITERATIONS"
 
             # Cleanup between iterations
-            rm -rf "${{ github.workspace }}/testresults" 2>/dev/null || true
+            rm -rf "$GITHUB_WORKSPACE/testresults" 2>/dev/null || true
             pgrep -lf "dcp" 2>/dev/null | grep -E "\bdcp(\.exe|ctl)?\b" | awk '{print $1}' | while read pid; do
               kill -9 "$pid" 2>/dev/null || true
             done
             sleep 1
 
             # Run test (capture output for zero-test detection)
-            ITER_OUTPUT="${{ github.workspace }}/iter-output-$i.log"
+            ITER_OUTPUT="$GITHUB_WORKSPACE/iter-output-$i.log"
             set +e  # Disable errexit so pipefail doesn't abort before PIPESTATUS capture
-            ${{ env.DOTNET_SCRIPT }} test --project "${{ env.TEST_PROJECT_PATH }}" \
+            "$DOTNET_SCRIPT" test --project "$TEST_PROJECT_PATH" \
               --no-restore \
               --no-build \
               -- \
               --timeout 10m \
-              --results-directory "${{ github.workspace }}/testresults" \
-              ${{ env.TEST_FILTER }} \
+              --results-directory "$GITHUB_WORKSPACE/testresults" \
+              "${FILTER_ARGS[@]}" \
               2>&1 | tee "$ITER_OUTPUT"
             RESULT=${PIPESTATUS[0]}
             set -e
@@ -330,8 +404,8 @@ jobs:
             else
               echo "❌ Iteration $i: FAIL (exit $RESULT)"
               FAIL=$((FAIL + 1))
-              mkdir -p "${{ github.workspace }}/all-results/failure-$i"
-              cp -r "${{ github.workspace }}/testresults/"* "${{ github.workspace }}/all-results/failure-$i/" 2>/dev/null || true
+              mkdir -p "$GITHUB_WORKSPACE/all-results/failure-$i"
+              cp -r "$GITHUB_WORKSPACE/testresults/"* "$GITHUB_WORKSPACE/all-results/failure-$i/" 2>/dev/null || true
             fi
 
             echo "::endgroup::"
@@ -353,30 +427,33 @@ jobs:
           ASPIRE__TEST__DCPLOGBASEPATH: ${{ github.workspace }}/testresults/dcp
           NUGET_PACKAGES: ${{ github.workspace }}/.packages
           TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: 'netaspireci.azurecr.io'
+          TEST_ITERATIONS: ${{ env.ITERATIONS_PER_RUNNER }}
+          TEST_FILTER_ARGS: ${{ needs.setup.outputs.filter_args }}
           # Skip default quarantine/outerloop exclusion filters so the target test can run
           SkipDefaultTestFilters: true
         run: |
           $pass = 0
           $fail = 0
-          $iterations = [int]"${{ env.ITERATIONS_PER_RUNNER }}"
+          $iterations = [int]$env:TEST_ITERATIONS
+          $filterArgs = @(ConvertFrom-Json -InputObject $env:TEST_FILTER_ARGS)
 
           for ($i = 1; $i -le $iterations; $i++) {
             Write-Host "::group::Iteration $i/$iterations"
 
             # Cleanup between iterations
-            Remove-Item -Recurse -Force "${{ github.workspace }}/testresults" -ErrorAction SilentlyContinue
+            Remove-Item -Recurse -Force "$env:GITHUB_WORKSPACE/testresults" -ErrorAction SilentlyContinue
             Get-Process | Where-Object { $_.ProcessName -match '^dcp' } | Stop-Process -Force -ErrorAction SilentlyContinue
             Start-Sleep -Seconds 1
 
             # Run test (capture output for zero-test detection)
-            $iterOutput = Join-Path "${{ github.workspace }}" "iter-output-$i.log"
-            & ${{ env.DOTNET_SCRIPT }} test --project "${{ env.TEST_PROJECT_PATH }}" `
+            $iterOutput = Join-Path $env:GITHUB_WORKSPACE "iter-output-$i.log"
+            & $env:DOTNET_SCRIPT test --project $env:TEST_PROJECT_PATH `
               --no-restore `
               --no-build `
               -- `
               --timeout 10m `
-              --results-directory "${{ github.workspace }}/testresults" `
-              ${{ env.TEST_FILTER }} *> $iterOutput
+              --results-directory "$env:GITHUB_WORKSPACE/testresults" `
+              @filterArgs *> $iterOutput
             $result = $LASTEXITCODE
             Get-Content $iterOutput
 
@@ -396,9 +473,9 @@ jobs:
             } else {
               Write-Host "❌ Iteration ${i}: FAIL (exit $result)"
               $fail++
-              $dest = "${{ github.workspace }}/all-results/failure-$i"
+              $dest = "$env:GITHUB_WORKSPACE/all-results/failure-$i"
               New-Item -ItemType Directory -Path $dest -Force | Out-Null
-              Copy-Item -Recurse "${{ github.workspace }}/testresults/*" $dest -ErrorAction SilentlyContinue
+              Copy-Item -Recurse "$env:GITHUB_WORKSPACE/testresults/*" $dest -ErrorAction SilentlyContinue
             }
 
             Write-Host "::endgroup::"
@@ -430,25 +507,30 @@ jobs:
     steps:
       - name: Summary
         shell: bash
+        env:
+          TEST_PROJECT: ${{ env.TEST_PROJECT }}
+          TARGET_OSES: ${{ env.TARGET_OSES }}
+          RUNNERS_PER_OS: ${{ env.RUNNERS_PER_OS }}
+          ITERATIONS_PER_RUNNER: ${{ env.ITERATIONS_PER_RUNNER }}
+          REPRODUCE_RESULT: ${{ needs.reproduce.result }}
         run: |
           echo "## Reproduce Flaky Test Results" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "| Setting | Value |" >> $GITHUB_STEP_SUMMARY
           echo "|---------|-------|" >> $GITHUB_STEP_SUMMARY
-          echo "| Test Project | \`${{ env.TEST_PROJECT }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| Filter | \`${{ env.TEST_FILTER }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| OSes | ${{ env.TARGET_OSES }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Runners per OS | ${{ env.RUNNERS_PER_OS }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Iterations per runner | ${{ env.ITERATIONS_PER_RUNNER }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Test Project | \`$TEST_PROJECT\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| OSes | $TARGET_OSES |" >> $GITHUB_STEP_SUMMARY
+          echo "| Runners per OS | $RUNNERS_PER_OS |" >> $GITHUB_STEP_SUMMARY
+          echo "| Iterations per runner | $ITERATIONS_PER_RUNNER |" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
 
-          if [ "${{ needs.reproduce.result }}" = "success" ]; then
+          if [ "$REPRODUCE_RESULT" = "success" ]; then
             echo "### ✅ All iterations passed on all runners" >> $GITHUB_STEP_SUMMARY
-          elif [ "${{ needs.reproduce.result }}" = "failure" ]; then
+          elif [ "$REPRODUCE_RESULT" = "failure" ]; then
             echo "### ❌ Some runners reported failures" >> $GITHUB_STEP_SUMMARY
             echo "Check individual job logs and uploaded failure artifacts for details." >> $GITHUB_STEP_SUMMARY
           else
-            echo "### ⚠️ Reproduce job was ${{ needs.reproduce.result }}" >> $GITHUB_STEP_SUMMARY
+            echo "### ⚠️ Reproduce job was $REPRODUCE_RESULT" >> $GITHUB_STEP_SUMMARY
           fi
 
       - name: Fail if reproduce did not succeed
