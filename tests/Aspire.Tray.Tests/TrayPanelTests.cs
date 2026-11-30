@@ -497,6 +497,21 @@ public class TrayPanelTests
     }
 
     [Fact]
+    public void ClickingScrollbarTrackWorksWhenContentJustExceedsViewport()
+    {
+        var panel = new TrayPanel(TrayPanelSamples.Many(count: 8), TrayPanelPalette.Light) { MaxHeight = 568 };
+        var x = TrayPanel.Width - 5;
+        var y = panel.Viewport.Bottom - 5;
+
+        panel.PointerDown(x, y);
+        var response = panel.PointerUp(x, y);
+
+        Assert.Equal(480, panel.Viewport.Height);
+        Assert.Equal(4, panel.ScrollOffset);
+        Assert.Null(response.Action);
+    }
+
+    [Fact]
     public void DraggingScrollbarThumbScrollsTheList()
     {
         var panel = new TrayPanel(TrayPanelSamples.Many(), TrayPanelPalette.Light) { MaxHeight = 480 };
