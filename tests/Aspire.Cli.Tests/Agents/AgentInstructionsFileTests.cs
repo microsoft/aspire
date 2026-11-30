@@ -168,6 +168,8 @@ public class AgentInstructionsFileTests(ITestOutputHelper outputHelper)
     [InlineData("# Rules\n\nNever remove `<!-- aspire:begin -->` or the team validation steps before `<!-- aspire:end -->`.\n")]
     [InlineData("# Rules\n\n~~~markdown\n<!-- aspire:begin -->\nTeam validation steps.\n<!-- aspire:end -->\n~~~\n")]
     [InlineData("# Rules\n\n```\nAn unclosed code block.\n")]
+    [InlineData("# Rules\n\n- ```markdown\n  <!-- aspire:begin -->\n  Team validation steps.\n  <!-- aspire:end -->\n  ```\n")]
+    [InlineData("# Rules\n\n1. ~~~\n   <!-- aspire:begin -->\n   Team validation steps.\n   <!-- aspire:end -->\n   ~~~\n")]
     public async Task WriteAsync_AppendsSectionWhenMarkersAreOnlyMentioned(string existing)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

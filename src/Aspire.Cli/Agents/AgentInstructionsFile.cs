@@ -555,6 +555,22 @@ internal static class AgentInstructionsFile
     /// (https://spec.commonmark.org/0.31.2/#fenced-code-blocks).
     /// </para>
     /// <para>
+    /// A fence can also open the content of a list item on the bullet's line, with its body and closing fence
+    /// indented to that content, as in
+    /// </para>
+    /// <code>
+    /// - ```markdown
+    ///   &lt;!-- aspire:begin --&gt;
+    ///   Team notes.
+    ///   &lt;!-- aspire:end --&gt;
+    ///   ```
+    /// </code>
+    /// <para>
+    /// Its markers start lines with two spaces, which <see cref="FindMarker"/> accepts, so the fence must be found
+    /// for them to be ignored (https://spec.commonmark.org/0.31.2/#list-items). A closing fence may then be
+    /// indented up to three spaces past the item's content, as a top-level one may be past the line start.
+    /// </para>
+    /// <para>
     /// CommonMark runs an unclosed fence to the end of the document. Such a fence is not reported here: the
     /// section is appended after it, and ignoring markers after it would append another section on every run.
     /// </para>
@@ -565,28 +581,32 @@ internal static class AgentInstructionsFile
         var openStart = -1;
         var fenceChar = '\0';
         var fenceLength = 0;
+        var closingIndentationLimit = 3;
         for (var lineStart = 0; lineStart < text.Length;)
         {
             var lineEnd = text.IndexOf('\n', lineStart);
             var nextLineStart = lineEnd < 0 ? text.Length : lineEnd + 1;
             var line = text.AsSpan(lineStart, nextLineStart - lineStart);
             var indentation = CountIndentation(text, lineStart);
-            if (indentation <= 3)
+            if (openStart < 0)
             {
-                var fence = line[indentation..];
-                var runChar = fence.Length > 0 ? fence[0] : '\0';
-                var runLength = runChar is '`' or '~' ? fence.Length - fence.TrimStart(runChar).Length : 0;
-                var rest = fence[runLength..];
-                if (openStart < 0)
+                if (indentation <= 3)
                 {
+                    var listItemContent = GetListItemContentOffset(line, indentation);
+                    var runLength = ReadFenceRun(line[(listItemContent >= 0 ? listItemContent : indentation)..], out var runChar, out var rest);
                     if (runLength >= 3 && (runChar == '~' || !rest.Contains('`')))
                     {
                         openStart = lineStart;
                         fenceChar = runChar;
                         fenceLength = runLength;
+                        closingIndentationLimit = (listItemContent >= 0 ? listItemContent : 0) + 3;
                     }
                 }
-                else if (runChar == fenceChar && runLength >= fenceLength && rest.IsWhiteSpace())
+            }
+            else if (indentation <= closingIndentationLimit)
+            {
+                var runLength = ReadFenceRun(line[indentation..], out var runChar, out var rest);
+                if (runChar == fenceChar && runLength >= fenceLength && rest.IsWhiteSpace())
                 {
                     blocks.Add((openStart, nextLineStart));
                     openStart = -1;
@@ -597,6 +617,59 @@ internal static class AgentInstructionsFile
         }
 
         return blocks;
+    }
+
+    // Returns the length of the run of fence characters (backticks or tildes) that starts text, 0 when there is
+    // none, with the run's character and the rest of the line after it.
+    private static int ReadFenceRun(ReadOnlySpan<char> text, out char runChar, out ReadOnlySpan<char> rest)
+    {
+        runChar = text.Length > 0 ? text[0] : '\0';
+        var runLength = runChar is '`' or '~' ? text.Length - text.TrimStart(runChar).Length : 0;
+        rest = text[runLength..];
+        return runLength;
+    }
+
+    /// <summary>
+    /// Returns the offset in <paramref name="line"/> of the content of a list item that the line opens after
+    /// <paramref name="indentation"/> spaces, or -1 when it opens none.
+    /// </summary>
+    /// <remarks>
+    /// A list item opens with a bullet ("-", "*" or "+") or an ordered marker of one to nine digits followed by
+    /// "." or ")", then one to four spaces before its content: "- ```", "1. ```", "2) ```"
+    /// (https://spec.commonmark.org/0.31.2/#list-items). With five spaces or more, the content would be an indented
+    /// code block, so the line isn't treated as opening a fence.
+    /// </remarks>
+    private static int GetListItemContentOffset(ReadOnlySpan<char> line, int indentation)
+    {
+        var index = indentation;
+        if (index < line.Length && line[index] is '-' or '*' or '+')
+        {
+            index++;
+        }
+        else
+        {
+            var digits = 0;
+            while (index < line.Length && digits < 9 && char.IsAsciiDigit(line[index]))
+            {
+                index++;
+                digits++;
+            }
+
+            if (digits == 0 || index >= line.Length || line[index] is not ('.' or ')'))
+            {
+                return -1;
+            }
+
+            index++;
+        }
+
+        var spaces = 0;
+        while (index + spaces < line.Length && line[index + spaces] == ' ')
+        {
+            spaces++;
+        }
+
+        return spaces is >= 1 and <= 4 ? index + spaces : -1;
     }
 
     private static int CountIndentation(string text, int lineStart)
