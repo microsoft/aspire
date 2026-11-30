@@ -68,6 +68,7 @@ public partial class AppHostTemplateTests : TemplateTestsBase
 
         // Replace the reference to Aspire.Hosting.AppHost with version 8.1.0
         var newContents = AppHostPackageReferenceRegex().Replace(File.ReadAllText(projectPath), @"$1""8.1.0""");
+        newContents = RemoveAspireHostMarkerForLegacyPackage(newContents);
 
         File.WriteAllText(projectPath, newContents);
 
