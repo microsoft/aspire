@@ -215,6 +215,54 @@ public static class AzureSqlExtensions
         return builder;
     }
 
+    /// <summary>
+    /// Configures an Azure SQL server resource to run locally using the Azure SQL Database preview container.
+    /// </summary>
+    /// <param name="builder">The builder for the Azure SQL server resource.</param>
+    /// <param name="configureContainer">An optional callback to customize the local container, including its image, password, port, or data volume.</param>
+    /// <returns>The resource builder for chaining.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
+    /// <remarks>
+    /// <para>
+    /// Uses the <c>mcr.microsoft.com/mssql/azure-sql-db-server:latest</c> public preview image.
+    /// The tag is mutable; use the callback to select an image version or digest for reproducibility.
+    /// The container uses SQL authentication and is intended only for development and testing.
+    /// </para>
+    /// <para>
+    /// This method has no effect in publish mode. Azure provisioning remains unchanged.
+    /// Unlike <see cref="RunAsContainer"/>, this method runs the Azure SQL Database engine rather than SQL Server.
+    /// See <see href="https://learn.microsoft.com/azure/azure-sql/database/azure-sql-database-container-quickstart">the container quickstart</see>
+    /// for requirements and preview limitations.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code lang="csharp">
+    /// var sql = builder.AddAzureSqlServer("sql")
+    ///     .RunAsEmulator();
+    /// var database = sql.AddDatabase("appdb");
+    /// </code>
+    /// </example>
+    /// <ats-remarks>
+    /// Runs the Azure SQL Database public preview container locally with SQL authentication.
+    /// Uses the mutable latest image tag by default. Has no effect when publishing.
+    /// </ats-remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is null.</exception>
+    [Experimental("ASPIREAZURESQL001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport(RunSyncOnBackgroundThread = true)]
+    public static IResourceBuilder<AzureSqlServerResource> RunAsEmulator(this IResourceBuilder<AzureSqlServerResource> builder, Action<IResourceBuilder<SqlServerServerResource>>? configureContainer = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        return builder.RunAsContainer(container =>
+        {
+            container.WithImage(AzureSqlEmulatorContainerImageTags.Image, AzureSqlEmulatorContainerImageTags.Tag)
+                .WithImageRegistry(AzureSqlEmulatorContainerImageTags.Registry)
+                .WithAnnotation(new EmulatorResourceAnnotation());
+
+            configureContainer?.Invoke(container);
+        });
+    }
+
     private static void RemoveAzureResources(IDistributedApplicationBuilder appBuilder, AzureSqlServerResource azureResource, Dictionary<string, AzureSqlDatabaseResource> azureDatabases)
     {
         appBuilder.Resources.Remove(azureResource);

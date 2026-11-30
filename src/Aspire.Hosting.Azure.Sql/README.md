@@ -56,6 +56,53 @@ const myService = await builder.addNodeApp("myService", "../my-service", "server
                        .withReference(sql);
 ```
 
+## Local Azure SQL Database container (experimental)
+
+Use `RunAsEmulator()` on the **server** builder to run the Azure SQL Database engine locally.
+`RunAsContainer()` continues to use the SQL Server engine.
+
+**C#**
+
+```csharp
+#pragma warning disable ASPIREAZURESQL001
+var server = builder.AddAzureSqlServer("sql")
+    .RunAsEmulator(container => container.WithDataVolume());
+#pragma warning restore ASPIREAZURESQL001
+
+var database = server.AddDatabase("sqldata");
+
+builder.AddDotnetProject("myservice", "../MyService/MyService.csproj")
+    .WithReference(database)
+    .WaitFor(database);
+```
+
+**TypeScript**
+
+```typescript
+const server = await builder.addAzureSqlServer("sql").runAsEmulator();
+const database = await server.addDatabase("sqldata");
+
+await builder.addNodeApp("myservice", "../my-service", "server.js")
+    .withReference(database)
+    .waitFor(database);
+```
+
+The public preview requires a Linux container runtime and supports native x64 and ARM64 images.
+No Azure subscription is needed for this local database. Aspire generates an `sa` password,
+creates the databases, and supplies SQL-authenticated connection strings to consumers.
+The callback supports the existing SQL Server container customizations, including `WithPassword`,
+`WithHostPort`, and `WithDataVolume` (mounted at `/var/opt/mssql`).
+
+The default image is `mcr.microsoft.com/mssql/azure-sql-db-server:latest`.
+Only the mutable `latest` tag is currently published; this is not a version-pinned default.
+For reproducible environments, select an approved image digest with `WithImageSHA256` in the callback.
+This API and the upstream container are experimental/preview and intended for development and testing,
+not production. Azure-managed capabilities such as high availability and automated backups are not emulated.
+`RunAsEmulator()` has no effect when publishing: the application still provisions Azure SQL Database.
+
+See the [container quickstart](https://learn.microsoft.com/azure/azure-sql/database/azure-sql-database-container-quickstart)
+for resource requirements and limitations. Connect directly to each user database; do not use `USE` to switch databases.
+
 ## Connection Properties
 
 When you reference Azure SQL Server resources using `WithReference`, the following connection properties are made available to the consuming project:

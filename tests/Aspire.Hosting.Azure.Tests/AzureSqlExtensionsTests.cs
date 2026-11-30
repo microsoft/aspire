@@ -1,15 +1,133 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable ASPIREAZURESQL001 // Azure SQL Database preview container.
+
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
+using Aspire.TestUtilities;
+using Microsoft.Data.SqlClient;
 
 namespace Aspire.Hosting.Azure.Tests;
 
 public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RunAsEmulatorUsesAzureSqlImageAndLocalDatabase(bool addDatabaseBefore)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var sql = builder.AddAzureSqlServer("sql");
+        var password = builder.AddParameter("password", "test-password", secret: true);
+        var database = addDatabaseBefore ? sql.AddDatabase("db", "appdb") : null;
+
+        var result = sql.RunAsEmulator(container =>
+        {
+            Assert.Equal("mssql/azure-sql-db-server", container.Resource.Annotations.OfType<ContainerImageAnnotation>().Single().Image);
+            container.WithPassword(password)
+                .WithDataVolume("azure-sql-data")
+                .WithEndpoint("tcp", endpoint => endpoint.AllocatedEndpoint = new AllocatedEndpoint(endpoint, "localhost", 12455));
+        });
+
+        database ??= sql.AddDatabase("db", "appdb");
+
+        Assert.Same(sql, result);
+        var server = Assert.IsType<SqlServerServerResource>(builder.Resources.Single(resource => resource.Name == "sql"));
+        var innerDatabase = Assert.IsType<SqlServerDatabaseResource>(builder.Resources.Single(resource => resource.Name == "db"));
+        Assert.Same(server, innerDatabase.Parent);
+        Assert.Same(server, sql.Resource.InnerResource);
+        Assert.Same(innerDatabase, database.Resource.InnerResource);
+        Assert.Single(server.Annotations.OfType<EmulatorResourceAnnotation>());
+        var image = Assert.Single(server.Annotations.OfType<ContainerImageAnnotation>());
+        Assert.Equal("mcr.microsoft.com", image.Registry);
+        Assert.Equal("mssql/azure-sql-db-server", image.Image);
+        Assert.Equal("latest", image.Tag);
+        Assert.Equal(1433, Assert.Single(server.Annotations.OfType<EndpointAnnotation>()).TargetPort);
+        var mount = Assert.Single(server.Annotations.OfType<ContainerMountAnnotation>());
+        Assert.Equal("/var/opt/mssql", mount.Target);
+        Assert.Equal("azure-sql-data", mount.Source);
+        Assert.Single(server.Annotations.OfType<HealthCheckAnnotation>());
+
+        var environment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(server, DistributedApplicationOperation.Run, TestServiceProvider.Instance);
+        Assert.Equal("Y", environment["ACCEPT_EULA"]);
+        Assert.Equal("test-password", environment["MSSQL_SA_PASSWORD"]);
+        Assert.Equal("Server=127.0.0.1,12455;User ID=sa;Password=test-password;TrustServerCertificate=true;Database=appdb",
+            await database.Resource.ConnectionStringExpression.GetValueAsync(default));
+    }
+
+    [Fact]
+    public void RunAsEmulatorDoesNotChangePublishModel()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        var sql = builder.AddAzureSqlServer("sql");
+        var database = sql.AddDatabase("db");
+        var originalResources = builder.Resources.ToArray();
+
+        var result = sql.RunAsEmulator(_ => Assert.Fail("The container callback must not run when publishing."));
+
+        Assert.Same(sql, result);
+        Assert.Equal(originalResources, builder.Resources.ToArray());
+        Assert.False(sql.Resource.IsContainer);
+        Assert.Null(database.Resource.InnerResource);
+        Assert.Equal("Server=tcp:{sql.outputs.sqlServerFqdn},1433;Encrypt=True;Authentication=\"Active Directory Default\"",
+            sql.Resource.ConnectionStringExpression.ValueExpression);
+    }
+
+    [Fact]
+    public void RunAsEmulatorAllowsImageCustomization()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var sql = builder.AddAzureSqlServer("sql").RunAsEmulator(container => container.WithImage("custom-azure-sql", "test"));
+
+        var image = Assert.Single(sql.Resource.Annotations.OfType<ContainerImageAnnotation>());
+        Assert.Equal("custom-azure-sql", image.Image);
+        Assert.Equal("test", image.Tag);
+    }
+
+    [Fact]
+    public void RunAsEmulatorRejectsNullBuilder()
+    {
+        IResourceBuilder<AzureSqlServerResource> builder = null!;
+
+        Assert.Throws<ArgumentNullException>(() => builder.RunAsEmulator());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
+    public async Task RunAsEmulatorCreatesDatabasesOnAzureSqlEngine(bool addDatabaseBefore)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var sql = builder.AddAzureSqlServer("sql");
+        var database = addDatabaseBefore ? sql.AddDatabase("db", "app-db]quoted") : null;
+        sql.RunAsEmulator();
+        database ??= sql.AddDatabase("db", "app-db]quoted");
+        var secondDatabase = sql.AddDatabase("second-db");
+
+        await using var app = builder.Build();
+        using var startupTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        await app.StartAsync(startupTimeout.Token);
+
+        using var queryTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        foreach (var db in new[] { database, secondDatabase })
+        {
+            await app.ResourceNotifications.WaitForResourceHealthyAsync(db.Resource.Name, queryTimeout.Token);
+            await using var connection = new SqlConnection(await db.Resource.ConnectionStringExpression.GetValueAsync(queryTimeout.Token));
+            await connection.OpenAsync(queryTimeout.Token);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT DB_NAME(), CAST(SERVERPROPERTY('EngineEdition') AS int)";
+            await using var reader = await command.ExecuteReaderAsync(queryTimeout.Token);
+            Assert.True(await reader.ReadAsync(queryTimeout.Token));
+            Assert.Equal(db.Resource.DatabaseName, reader.GetString(0));
+            Assert.Equal(5, reader.GetInt32(1));
+        }
+    }
+
     [Theory]
     // [InlineData(true, true)] this scenario is covered in RoleAssignmentTests.SqlSupport. The output doesn't match the pattern here because the role assignment isn't generated
     [InlineData(true, false)]
