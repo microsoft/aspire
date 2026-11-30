@@ -1514,6 +1514,54 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DescribeCommand_JsonFormat_LeavesTelemetryUnknownWhenReplicasReportUnconfiguredInstanceIds()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        // Both replicas' SDKs replaced the configured instance IDs, so neither entry can be attributed to a replica.
+        using var handler = CreateTelemetryResourcesHandler(
+            new ResourceInfoJson { Name = "worker", InstanceId = "0f8fad5b-d9cb-469f-a165-70867728950e", HasTraces = true },
+            new ResourceInfoJson { Name = "worker", InstanceId = "7c9e6679-7425-40de-944b-e07fc1f90ae7", HasTraces = true });
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            CreateOtlpResource("worker-1", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker-1"),
+            CreateOtlpResource("worker-2", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker-2")
+        ], configureConnection: ConfigureDashboardApi, httpClientFactory: new MockHttpClientFactory(handler));
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var output = JsonSerializer.Deserialize(string.Join("", outputWriter.Logs), ResourcesCommandJsonContext.RelaxedEscaping.ResourcesOutput);
+        Assert.NotNull(output);
+        Assert.Equal(
+            new (string, bool?)[] { ("worker-1", null), ("worker-2", null) },
+            output.Resources.Select(r => (r.Name!, r.TelemetryReceived)).OrderBy(r => r.Item1, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task DescribeCommand_JsonFormat_CountsHiddenReplicasWhenAttributingTelemetry()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var handler = CreateTelemetryResourcesHandler(
+            new ResourceInfoJson { Name = "worker", InstanceId = "worker-2", HasTraces = true });
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            CreateOtlpResource("worker-1", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker-1"),
+            CreateOtlpResource("worker-2", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker-2", isHidden: true)
+        ], configureConnection: ConfigureDashboardApi, httpClientFactory: new MockHttpClientFactory(handler));
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var output = JsonSerializer.Deserialize(string.Join("", outputWriter.Logs), ResourcesCommandJsonContext.RelaxedEscaping.ResourcesOutput);
+        Assert.NotNull(output);
+        var resource = Assert.Single(output.Resources);
+        Assert.Equal("worker-1", resource.Name);
+        Assert.False(resource.TelemetryReceived);
+    }
+
+    [Fact]
     public async Task DescribeCommand_JsonFormat_ReadsTelemetryApiWithoutApiToken()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -1656,12 +1704,13 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         Assert.Null(resource.TelemetryReceived);
     }
 
-    private static ResourceSnapshot CreateOtlpResource(string name, string displayName, string state = "Running", string? serviceName = null, string? resourceAttributes = null) => new()
+    private static ResourceSnapshot CreateOtlpResource(string name, string displayName, string state = "Running", string? serviceName = null, string? resourceAttributes = null, bool isHidden = false) => new()
     {
         Name = name,
         DisplayName = displayName,
         ResourceType = "Executable",
         State = state,
+        IsHidden = isHidden,
         EnvironmentVariables =
         [
             new() { Name = "OTEL_EXPORTER_OTLP_ENDPOINT", Value = "http://localhost:4318", IsFromSpec = true },

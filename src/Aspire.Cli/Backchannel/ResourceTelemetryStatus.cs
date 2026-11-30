@@ -32,6 +32,7 @@ internal sealed class ResourceTelemetryStatus
     private readonly HashSet<string> _namesWithoutInstanceId = new(StringComparers.ResourceName);
     private readonly HashSet<string> _runtimeNames = new(StringComparers.ResourceName);
     private readonly Dictionary<string, int> _workloadCountsByServiceName = new(StringComparers.ResourceName);
+    private readonly Dictionary<string, HashSet<string>> _configuredInstancesByServiceName = new(StringComparers.ResourceName);
 
     private ResourceTelemetryStatus(
         IEnumerable<ResourceInfoJson> telemetryResources,
@@ -46,13 +47,7 @@ internal sealed class ResourceTelemetryStatus
             }
             else
             {
-                if (!_instancesByServiceName.TryGetValue(resource.Name, out var instanceIds))
-                {
-                    instanceIds = new HashSet<string>(StringComparers.ResourceName);
-                    _instancesByServiceName.Add(resource.Name, instanceIds);
-                }
-
-                instanceIds.Add(resource.InstanceId);
+                AddInstanceId(_instancesByServiceName, resource.Name, resource.InstanceId);
             }
 
             _runtimeNames.Add(GetCompositeName(resource.Name, resource.InstanceId));
@@ -60,11 +55,17 @@ internal sealed class ResourceTelemetryStatus
 
         foreach (var snapshot in appHostSnapshots)
         {
-            var serviceName = GetResolvedEnvironmentValue(snapshot, KnownOtelConfigNames.ServiceName) ?? snapshot.DisplayName;
+            var configuredServiceName = GetResolvedEnvironmentValue(snapshot, KnownOtelConfigNames.ServiceName);
+            var serviceName = configuredServiceName ?? snapshot.DisplayName;
             if (serviceName is not null)
             {
                 _workloadCountsByServiceName.TryGetValue(serviceName, out var count);
                 _workloadCountsByServiceName[serviceName] = count + 1;
+            }
+
+            if (configuredServiceName is not null && GetServiceInstanceId(snapshot) is { } instanceId)
+            {
+                AddInstanceId(_configuredInstancesByServiceName, configuredServiceName, instanceId);
             }
         }
     }
@@ -128,9 +129,16 @@ internal sealed class ResourceTelemetryStatus
             return true;
         }
 
-        // Replicas share the service name. When every telemetry source reports an instance ID, a replica whose
-        // configured instance has none is silent; a source without an instance ID can't be attributed to one replica.
-        return hasConfiguredIdentity && !_namesWithoutInstanceId.Contains(serviceName) ? false : null;
+        // Replicas share the service name. The replica is silent only when every telemetry source under the name is
+        // another replica's configured instance. A source without an instance ID, or with one the SDK generated,
+        // can't be attributed to a replica.
+        return hasConfiguredIdentity &&
+            !_namesWithoutInstanceId.Contains(serviceName) &&
+            _instancesByServiceName.TryGetValue(serviceName, out var receivedInstanceIds) &&
+            _configuredInstancesByServiceName.TryGetValue(serviceName, out var configuredInstanceIds) &&
+            receivedInstanceIds.IsSubsetOf(configuredInstanceIds)
+            ? false
+            : null;
     }
 
     /// <summary>
@@ -176,6 +184,17 @@ internal sealed class ResourceTelemetryStatus
             logger.LogDebug(ex, "Unable to read resource telemetry status from the dashboard.");
             return null;
         }
+    }
+
+    private static void AddInstanceId(Dictionary<string, HashSet<string>> instancesByServiceName, string serviceName, string instanceId)
+    {
+        if (!instancesByServiceName.TryGetValue(serviceName, out var instanceIds))
+        {
+            instanceIds = new HashSet<string>(StringComparers.ResourceName);
+            instancesByServiceName.Add(serviceName, instanceIds);
+        }
+
+        instanceIds.Add(instanceId);
     }
 
     private static string GetCompositeName(string name, string? instanceId) =>
