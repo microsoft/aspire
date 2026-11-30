@@ -1459,15 +1459,32 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
     public async Task NewCommandWritesAgentInstructionsBesideConfiguredAppHost()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        using var provider = CreateServiceCollection(workspace).BuildServiceProvider();
+        using var provider = CreateServiceCollection(workspace, options =>
+        {
+            options.CliHostEnvironmentFactory = sp => new CliHostEnvironment(sp.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(), nonInteractive: true);
+        }).BuildServiceProvider();
         var result = provider.GetRequiredService<NewCommand>().Parse(
-            "new aspire-empty --name TestApp --output ./output --language csharp --localhost-tld false --suppress-agent-init");
+            "new aspire-empty --name TestApp --output ./output --language csharp --localhost-tld false --agents none");
 
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
         var newLine = Environment.NewLine;
         Assert.Equal(
             $"# Agent instructions{newLine}{newLine}{AgentInstructionsFile.CreateSection("apphost.cs", aspireSkillsPluginRegistered: false, newLine)}{newLine}",
             await File.ReadAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "output", AgentInstructionsFile.FileName)));
+    }
+
+    [Fact]
+    public async Task NewCommandWithSuppressAgentInit_DoesNotWriteAgentInstructions()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var provider = CreateServiceCollection(workspace).BuildServiceProvider();
+        var result = provider.GetRequiredService<NewCommand>().Parse(
+            "new aspire-empty --name TestApp --output ./output --language csharp --localhost-tld false --suppress-agent-init");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        var outputDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "output");
+        Assert.True(File.Exists(Path.Combine(outputDirectory, "aspire.config.json")));
+        Assert.False(File.Exists(Path.Combine(outputDirectory, AgentInstructionsFile.FileName)));
     }
 
     [Theory]

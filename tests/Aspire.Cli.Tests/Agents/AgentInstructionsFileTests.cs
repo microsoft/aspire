@@ -384,6 +384,24 @@ public class AgentInstructionsFileTests(ITestOutputHelper outputHelper)
         Assert.Equal(original, await File.ReadAllBytesAsync(GetFilePath(workspace)));
     }
 
+    [Theory]
+    [InlineData("utf-16")]
+    [InlineData("utf-16BE")]
+    [InlineData("utf-32")]
+    public async Task WriteAsync_LeavesAsciiFileWithoutByteOrderMarkInWideEncodingUnchanged(string encodingName)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHost = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs");
+        // GetBytes never writes a byte order mark, and ASCII text in these encodings is also valid UTF-8.
+        var original = Encoding.GetEncoding(encodingName).GetBytes("# Rules\n");
+        await File.WriteAllBytesAsync(GetFilePath(workspace), original);
+
+        var change = await AgentInstructionsFile.WriteAsync(workspace.WorkspaceRoot, appHost, false, CancellationToken.None);
+
+        Assert.Equal(AgentInstructionsFileChange.SkippedUnsupportedEncoding, change);
+        Assert.Equal(original, await File.ReadAllBytesAsync(GetFilePath(workspace)));
+    }
+
     private static string GetFilePath(TemporaryWorkspace workspace) =>
         Path.Combine(workspace.WorkspaceRoot.FullName, AgentInstructionsFile.FileName);
 

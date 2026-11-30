@@ -37,7 +37,8 @@ internal enum AgentInstructionsFileChange
 
     /// <summary>
     /// The file is neither UTF-8 nor UTF-16 or UTF-32 with a byte order mark, so it can't be rewritten without
-    /// losing text and is left untouched.
+    /// losing text and is left untouched. Text holding a NUL character, such as UTF-16 saved without a byte
+    /// order mark, counts as an unrecognized encoding.
     /// </summary>
     SkippedUnsupportedEncoding
 }
@@ -444,7 +445,18 @@ internal static class AgentInstructionsFile
         var preambleLength = encoding.Preamble.Length;
         try
         {
-            return (encoding.GetString(bytes, preambleLength, bytes.Length - preambleLength), encoding);
+            var text = encoding.GetString(bytes, preambleLength, bytes.Length - preambleLength);
+            // Markdown never holds U+0000, but a UTF-16 or UTF-32 file saved without a BOM decodes as
+            // valid UTF-8 when its text is ASCII: "# A" in UTF-16 LE is the bytes 23 00 20 00 41 00, which
+            // UTF-8 reads as "#\0 \0A\0". Appending UTF-8 text to it would mix two encodings in one file,
+            // so a NUL means the encoding was not recognized and the file is left alone. Guessing the
+            // encoding from the NUL positions instead would misread files that are simply not text.
+            if (text.Contains('\0'))
+            {
+                return null;
+            }
+
+            return (text, encoding);
         }
         catch (DecoderFallbackException)
         {

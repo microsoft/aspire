@@ -838,7 +838,10 @@ internal sealed class NewCommand : BaseCommand
         // so all template runtimes share one start flow, and a template that ships its own AGENTS.md keeps it
         // with the Aspire section appended. A chained agent init then adds its skills plugin note to that section.
         // The file is best-effort here: a write failure is reported but doesn't fail the app that was created.
+        // `--suppress-agent-init` opts out of every agent asset, so it also leaves AGENTS.md untouched. Declining
+        // the agent init prompt only skips the agent configuration; the file is still useful to any agent.
         if (templateResult.ExitCode == CliExitCodes.Success &&
+            parseResult.GetValue(s_suppressAgentInitOption) is not true &&
             AgentInstructionsFile.GetConfiguredAppHostPath(workspaceRoot) is { } appHostPath)
         {
             await AgentInstructionsFile.WriteAndReportAsync(InteractionService, workspaceRoot, appHostPath, aspireSkillsPluginRegistered: false, cancellationToken);
