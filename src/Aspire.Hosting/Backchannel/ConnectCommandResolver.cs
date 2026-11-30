@@ -3,6 +3,7 @@
 
 #pragma warning disable ASPIRECONNECT001 // Snapshot publishing consumes the experimental connect command annotation.
 
+using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Logging;
 
@@ -11,8 +12,11 @@ namespace Aspire.Hosting.Backchannel;
 /// <summary>
 /// Resolves a resource's <see cref="ConnectCommandAnnotation"/> into the command shown by tooling.
 /// </summary>
-internal static class ConnectCommandResolver
+internal static partial class ConnectCommandResolver
 {
+    [GeneratedRegex("^[a-zA-Z0-9][a-zA-Z0-9_.-]+$")]
+    private static partial Regex ContainerNameRegex();
+
     /// <summary>
     /// Resolves the connect command for a resource, or returns <see langword="null"/> when the resource has none or it
     /// cannot be resolved without blocking (for example, before its endpoints are allocated).
@@ -41,6 +45,17 @@ internal static class ConnectCommandResolver
         // container when emulated have no container otherwise.
         if (annotation.Location == ConnectCommandLocation.Container && !resource.IsContainer())
         {
+            return null;
+        }
+
+        // The container name is written unquoted into a host command line. Aspire generates names such as
+        // cache-abcdefgh, but WithContainerName accepts any text, and a name with shell metacharacters such as
+        // "db;rm x" would make the printed command run something else on the host. Docker and Podman only accept
+        // [a-zA-Z0-9][a-zA-Z0-9_.-]+ (see https://github.com/moby/moby/blob/master/daemon/names/names.go), so such a
+        // container cannot exist and the entry is omitted.
+        if (annotation.Location == ConnectCommandLocation.Container && !ContainerNameRegex().IsMatch(resourceId))
+        {
+            logger.LogDebug("Connect command for resource '{ResourceName}' is not shown: container name '{ContainerName}' is not a valid container name.", resource.Name, resourceId);
             return null;
         }
 
@@ -117,7 +132,9 @@ internal static class ConnectCommandResolver
         {
             try
             {
-                return await getContainerRuntimeName(cancellationToken).ConfigureAwait(false);
+                // WaitAsync observes this request's token even when the returned task is a shared probe that was
+                // started with another caller's token and would otherwise keep this request waiting after it is cancelled.
+                return await getContainerRuntimeName(cancellationToken).WaitAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
             {

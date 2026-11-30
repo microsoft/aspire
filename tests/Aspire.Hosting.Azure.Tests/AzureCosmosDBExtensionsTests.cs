@@ -35,6 +35,8 @@ public class AzureCosmosDBExtensionsTests(ITestOutputHelper output)
         Assert.Equal("curl -sS http://localhost:18081/", await connect.Command.GetValueAsync(TestContext.Current.CancellationToken));
         Assert.Equal("<curl options>, for example -i", connect.Append);
         Assert.Equal("Reaches the emulator gateway. If the host does not trust its HTTPS certificate, such as a custom self-signed one, append --cacert <certificate file>. Data requests need signed authorization headers, so use an SDK or the Data Explorer to query data.", connect.Note);
+        // The MCP resource listing truncates descriptive text longer than 256 characters.
+        Assert.InRange(connect.Note?.Length ?? 0, 1, 256);
     }
 
     [Fact]

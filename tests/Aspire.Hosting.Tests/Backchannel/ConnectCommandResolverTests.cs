@@ -303,6 +303,42 @@ public class ConnectCommandResolverTests
     }
 
     [Fact]
+    public async Task PropagatesCallerCancellationWhileAwaitingSharedContainerRuntimeDetection()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("db", "image")
+            .WithConnectCommand("client", ConnectCommandLocation.Container, ReferenceExpression.Create($"exec client"));
+        using var cts = new CancellationTokenSource();
+
+        // The shared probe was started by another caller, so it never observes this request's token.
+        var sharedProbe = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ConnectCommandResolver.ResolveAsync(
+            container.Resource,
+            "db-abcdefgh",
+            _ =>
+            {
+                cts.Cancel();
+                return sharedProbe.Task;
+            },
+            NullLogger.Instance,
+            cts.Token)).DefaultTimeout();
+    }
+
+    [Theory]
+    [InlineData("db;touch x")]
+    [InlineData("db $(id)")]
+    [InlineData("-db")]
+    public async Task OmitsContainerCommandWhenContainerNameIsNotAValidContainerName(string containerName)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("db", "image")
+            .WithConnectCommand("client", ConnectCommandLocation.Container, ReferenceExpression.Create($"exec client"));
+
+        Assert.Null(await ResolveAsync(container.Resource, containerName, "docker"));
+    }
+
+    [Fact]
     public async Task ReturnsNullWithoutAnnotation()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
