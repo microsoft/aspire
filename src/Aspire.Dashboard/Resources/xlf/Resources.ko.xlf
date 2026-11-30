@@ -22,10 +22,25 @@
         <target state="translated">{0}({1}에 마지막으로 실행)</target>
         <note>{0} is the health status like "Unhealthy", {1} is the local time when the health check ran</note>
       </trans-unit>
+      <trans-unit id="HomeActivityBucketErrorTraceHint">
+        <source>View traces with error spans that started in this interval.</source>
+        <target state="new">View traces with error spans that started in this interval.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="HomeActivityBucketTooltip">
         <source>{0} · {1} requests, {2} failed</source>
         <target state="translated">{0} · 요청 {1}개, {2}개 실패</target>
         <note>{0} is the bucket start time, {1} is the request count, and {2} is the failed request count.</note>
+      </trans-unit>
+      <trans-unit id="HomeActivityBucketTraceCaveat">
+        <source>Some traces may not include a request counted in this bar.</source>
+        <target state="translated">일부 추적에는 이 막대에서 집계된 요청이 포함되지 않을 수 있습니다.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HomeActivityBucketTraceHint">
+        <source>View traces with spans that started in this interval.</source>
+        <target state="translated">이 기간에 시작된 범위가 있는 추적을 봅니다.</target>
+        <note />
       </trans-unit>
       <trans-unit id="HomeActivityChartLabel">
         <source>Requests per 30 seconds over the last 15 minutes</source>
@@ -251,6 +266,11 @@
         <source>Running</source>
         <target state="translated">실행 중</target>
         <note />
+      </trans-unit>
+      <trans-unit id="HomeSingleRequestCount">
+        <source>{0} request</source>
+        <target state="translated">{0} 요청</target>
+        <note>{0} is the request count, which is one.</note>
       </trans-unit>
       <trans-unit id="HomeSlowestEndpoints">
         <source>Slowest endpoints</source>
@@ -643,8 +663,8 @@
         <note />
       </trans-unit>
       <trans-unit id="ResourceOverviewOpenConsole">
-        <source>Open console</source>
-        <target state="translated">콘솔 열기</target>
+        <source>Expand console logs</source>
+        <target state="translated">콘솔 로그 확장</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceOverviewPageTitle">
@@ -771,6 +791,11 @@
         <source>Tags</source>
         <target state="translated">태그</target>
         <note />
+      </trans-unit>
+      <trans-unit id="ResourceTagsLimitReached">
+        <source>Can't add this tag. The limit is {0} tag assignments per application. Remove an existing tag assignment first.</source>
+        <target state="translated">이 태그를 추가할 수 없습니다. 제한은 애플리케이션당 {0} 태그 할당입니다. 먼저 기존 태그 할당을 제거합니다.</target>
+        <note>{0} is the maximum number of user-added resource tag assignments.</note>
       </trans-unit>
       <trans-unit id="ResourceTagsRemove">
         <source>Remove tag {0}</source>
@@ -929,12 +954,12 @@
       </trans-unit>
       <trans-unit id="ResourcesGraphTagActionsButton">
         <source>Tag actions for {0}</source>
-        <target state="new">Tag actions for {0}</target>
+        <target state="translated">{0}에 대한 태그 작업</target>
         <note>Accessible label and tooltip for the cog on a graph tag label. {0} is the tag name.</note>
       </trans-unit>
       <trans-unit id="ResourcesGraphTagNoCommands">
         <source>No commands for this group</source>
-        <target state="new">No commands for this group</target>
+        <target state="translated">이 그룹에 대한 명령 없음</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcesGraphZoomInButton">
