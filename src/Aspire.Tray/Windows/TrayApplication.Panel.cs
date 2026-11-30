@@ -184,9 +184,18 @@ internal sealed unsafe partial class TrayApplication
         var width = (int)Math.Round(TrayPanel.Width * scale);
         var height = (int)Math.Round(_panel.Scene.Height * scale);
 
-        // The taskbar is on the edge where the work area is smaller than the monitor.
         int x, y;
-        if (work.Top > info.Monitor.Top)
+        var workarea = new PanelRect(work.Left, work.Top, work.Right - work.Left, work.Bottom - work.Top);
+        if (workarea.Contains(center.X, center.Y))
+        {
+            // Overflow icons are inside the work area; anchor above them so the icon remains clickable.
+            var placement = WindowsTrayPanelPlacement.PlaceAboveAnchor(workarea,
+                new(anchor.Left, anchor.Top, anchor.Right - anchor.Left, anchor.Bottom - anchor.Top), width, height, margin);
+            x = (int)Math.Round(placement.X);
+            y = (int)Math.Round(placement.Y);
+        }
+        // The taskbar is on the edge where the work area is smaller than the monitor.
+        else if (work.Top > info.Monitor.Top)
         {
             x = center.X - width / 2;
             y = work.Top + margin;
