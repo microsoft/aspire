@@ -145,6 +145,7 @@ internal static class AuxiliaryBackchannelCapabilities
     public const string V3 = "aux.v3";  // 13.4+ with batched console log streaming
     public const string ResourceSnapshotVersions_V1 = "resource-snapshot-versions.v1";
     public const string ResourceInventory_V1 = "resource-inventory.v1";
+    public const string StopResourceCleanup_V1 = "stop-resource-cleanup.v1";
 }
 ```
 
@@ -181,6 +182,12 @@ When a `healthy` or `up` wait stops because the resource reached a terminal stat
 Older AppHosts omit `ExitCode`, and their `healthy` wait returns only `ErrorMessage` when it stops. For those AppHosts the CLI reads the exit code from the resource snapshot watch and, if the watch has not caught up after a short grace period, from a `GetResourceSnapshotsAsync` read bounded by the wait timeout.
 
 When the requested name is a display name shared by several replicas, the AppHost does not wait and returns `Success = false` with `ResourceAmbiguous = true`. The CLI reports that as a failure that asks for an exact instance name and never resolves it as a completion. Older AppHosts omit `ResourceAmbiguous`; for them the CLI confirms a display-name match against a full `GetResourceSnapshotsAsync` read before treating it as a single resource.
+
+### Stop Resource Cleanup Compatibility
+
+When the AppHost advertises `stop-resource-cleanup.v1`, `StopAsync(StopAppHostRequest)` honors `WaitForResourceCleanup = true`: the AppHost asks DCP to clean up the application resources, waits until DCP reports the cleanup complete, responds with `StopAppHostResponse.ResourcesCleanedUp`, and then stops itself. The client bounds the wait with its cancellation token; the AppHost still stops when the wait is canceled. `aspire stop --wait` uses this to return only after resources such as fixed-name containers are gone.
+
+Older AppHosts ignore `WaitForResourceCleanup` and stop without waiting. Without the capability, the CLI does not send the request, stops the AppHost normally, and reports that the teardown could not be confirmed.
 
 ### Compatibility Matrix
 
