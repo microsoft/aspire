@@ -685,11 +685,14 @@ internal sealed partial class StopCommand : BaseCommand
         if (_waitForResourceTeardown)
         {
             teardown = await TearDownResourcesAsync(connection, appHostIdentifier, cancellationToken).ConfigureAwait(false);
-            if (teardown is ResourceTeardownOutcome.TornDown or ResourceTeardownOutcome.NotConfirmed or ResourceTeardownOutcome.TimedOut or ResourceTeardownOutcome.DeliveryUncertain)
+            if (teardown is ResourceTeardownOutcome.TornDown or ResourceTeardownOutcome.NotConfirmed or ResourceTeardownOutcome.TimedOut
+                or ResourceTeardownOutcome.DeliveryUncertain or ResourceTeardownOutcome.RequestNotSent)
             {
                 // The AppHost received the teardown request, or may have, and then stops itself once its resource
                 // cleanup is over. It may already have closed the connection, and requesting the stop again over that
-                // connection could fail even though the stop is underway, so the RPC stop is skipped.
+                // connection could fail even though the stop is underway, so the RPC stop is skipped. A request that
+                // was not sent lost its connection, and another caller's cleanup may be running: a stop request
+                // could not be sent either, and must not be, so it is skipped too.
                 requestRpcStopAsync = static _ => Task.FromResult(true);
             }
         }
@@ -702,11 +705,15 @@ internal sealed partial class StopCommand : BaseCommand
         // - When this caller's wait timed out, or it cannot tell whether the AppHost received its request (for example,
         //   its connection dropped while the request was in flight), the AppHost may legitimately stay up for another
         //   caller. It is never signaled; if it does not exit, it is left running.
+        // - When the request was not sent because this caller's connection was lost first (RequestNotSent), the request
+        //   did not start a cleanup, but another caller's request may have, and that caller is still waiting on it.
+        //   Only the AppHost can tell, and it can no longer be asked over this connection, so it is treated the same.
         // - When the teardown completed (TornDown or NotConfirmed), the AppHost stops itself shortly after replying. The
         //   regular stop only runs once the observation is over: it finds the AppHost gone and cleans up its launcher,
         //   or escalates for an AppHost that did not exit, by which time every reply has long been sent.
-        // A teardown that never started (CleanupNotStarted) has no waiter to interrupt, so the regular stop runs directly.
-        var leftForSharedTeardown = teardown is ResourceTeardownOutcome.TimedOut or ResourceTeardownOutcome.DeliveryUncertain;
+        // A teardown the AppHost rejected (CleanupNotStarted) proves that it has no shared cleanup and so no waiter to
+        // interrupt, and the regular stop runs directly.
+        var leftForSharedTeardown = teardown is ResourceTeardownOutcome.TimedOut or ResourceTeardownOutcome.DeliveryUncertain or ResourceTeardownOutcome.RequestNotSent;
         var observeFirst = useConnectionOnly
             || (appHostInfo is not null && (leftForSharedTeardown || teardown is ResourceTeardownOutcome.TornDown or ResourceTeardownOutcome.NotConfirmed));
         var stopped = await InteractionService.ShowStatusAsync(
@@ -795,10 +802,17 @@ internal sealed partial class StopCommand : BaseCommand
             _logger.LogDebug("Timed out waiting for the resources of AppHost {AppHostIdentifier} to be torn down.", appHostIdentifier);
             return ResourceTeardownOutcome.TimedOut;
         }
-        catch (Exception ex) when (ex is AppHostRequestNotSentException or RemoteMethodNotFoundException)
+        catch (AppHostRequestNotSentException ex)
         {
-            // The AppHost never received the request, or rejected it without starting a resource cleanup, so the
-            // regular stop below must still request the stop.
+            // This request never reached the AppHost, but that does not prove the AppHost has no resource cleanup in
+            // progress: another `stop --wait` caller's request may have started one and still be waiting on it.
+            _logger.LogDebug(ex, "The request to tear down the resources of AppHost {AppHostIdentifier} was not sent.", appHostIdentifier);
+            return ResourceTeardownOutcome.RequestNotSent;
+        }
+        catch (RemoteMethodNotFoundException ex)
+        {
+            // The AppHost replied that it does not handle the request, so it cannot be running a resource cleanup shared
+            // with other callers, and the regular stop below must still request the stop.
             _logger.LogDebug(ex, "AppHost {AppHostIdentifier} did not start tearing down its resources.", appHostIdentifier);
             return ResourceTeardownOutcome.CleanupNotStarted;
         }
@@ -941,8 +955,14 @@ internal sealed partial class StopCommand : BaseCommand
         TimedOut,
         Unsupported,
 
-        /// <summary>The request failed without the AppHost starting a resource cleanup.</summary>
+        /// <summary>The AppHost rejected the request, so it is not running a resource cleanup.</summary>
         CleanupNotStarted,
+
+        /// <summary>
+        /// The request was not sent because the connection was lost. The AppHost may still be running a resource
+        /// cleanup that another caller requested.
+        /// </summary>
+        RequestNotSent,
 
         /// <summary>The request failed, and the AppHost may have received it and started a resource cleanup.</summary>
         DeliveryUncertain

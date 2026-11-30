@@ -1971,6 +1971,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData(nameof(ConnectionLostException))]
     [InlineData(nameof(RemoteInvocationException))]
+    [InlineData(nameof(AppHostRequestNotSentException))]
     public async Task StopCommand_Wait_ReportsUnconfirmedTeardownWithoutRequestingStopWhenDeliveryIsUncertain(string failure)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -1979,9 +1980,12 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var appHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost", "AppHost.csproj");
         var connection = CreateConnection(appHostPath, int.MaxValue - 1);
         connection.SocketPath = CreateMatchingSocketFile(appHostPath, workspace, 1);
-        Exception exception = failure == nameof(ConnectionLostException)
-            ? new ConnectionLostException()
-            : new RemoteInvocationException("The resource cleanup failed.", errorCode: -32000, errorData: null);
+        Exception exception = failure switch
+        {
+            nameof(ConnectionLostException) => new ConnectionLostException(),
+            nameof(AppHostRequestNotSentException) => new AppHostRequestNotSentException("The request was not sent.", new ObjectDisposedException("connection")),
+            _ => new RemoteInvocationException("The resource cleanup failed.", errorCode: -32000, errorData: null)
+        };
         connection.StopAppHostAndWaitForResourceCleanupHandler = _ => Task.FromException<bool>(exception);
         monitor.AddConnection(connection.SocketPath, connection);
 
@@ -2005,10 +2009,77 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task StopCommand_Wait_StopsAppHostWhenTeardownRequestWasNotSent()
+    public async Task StopCommand_Wait_LeavesAppHostRunningWhenTeardownRequestWasNotSent()
     {
-        // The AppHost never received the teardown request, so no other caller can be waiting on a cleanup it started,
-        // and the regular stop must still stop it. A real child process makes the stop observable.
+        // A second `stop --wait` caller whose connection is lost before it sends its teardown request: the request did
+        // not start a cleanup, but the first caller's request may have, and that caller is still waiting for the
+        // cleanup to finish. Signaling or killing the AppHost would disconnect that caller before it gets its result,
+        // so the AppHost is only observed. A real child process makes a regression that signals or kills it observable.
+        using var appHostProcess = TestProcesses.StartLongRunning();
+        try
+        {
+            using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+            var interactionService = new TestInteractionService();
+            var monitor = new TestAuxiliaryBackchannelMonitor();
+            var timeProvider = new FakeTimeProvider();
+            var appHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost", "AppHost.csproj");
+            var connection = CreateConnection(appHostPath, appHostProcess.Id);
+            connection.SocketPath = CreateMatchingSocketFile(appHostPath, workspace, 1);
+            connection.StopAppHostAndWaitForResourceCleanupHandler = _ => Task.FromException<bool>(
+                new AppHostRequestNotSentException("The request was not sent.", new ObjectDisposedException("connection")));
+            monitor.AddConnection(connection.SocketPath, connection);
+
+            var appHostIdentifier = Path.Combine("AppHost", "AppHost.csproj");
+            var stoppingStatus = string.Format(CultureInfo.CurrentCulture, StopCommandStrings.StoppingAppHost, appHostIdentifier);
+            interactionService.ShowStatusGateAsync = statusText =>
+            {
+                // The exit monitor polls on the injected clock. Advancing it by the whole monitor window on each read
+                // lets the window elapse without a real wait, while the process is still alive.
+                if (statusText == stoppingStatus)
+                {
+                    timeProvider.AutoAdvanceAmount = TimeSpan.FromSeconds(10);
+                }
+
+                return Task.CompletedTask;
+            };
+
+            var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestProcessExecutionFactory(), interactive: false, options =>
+            {
+                options.TimeProvider = timeProvider;
+            });
+            using var provider = services.BuildServiceProvider();
+            var command = provider.GetRequiredService<RootCommand>();
+
+            var exitCode = await command.Parse("stop --wait --non-interactive").InvokeAsync().DefaultTimeout();
+
+            Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+            Assert.False(appHostProcess.HasExited);
+            Assert.Equal(1, connection.StopAppHostAndWaitForResourceCleanupCallCount);
+            Assert.Equal(0, connection.StopAppHostCallCount);
+            Assert.Equal(0, Assert.IsType<TestAppHostSocket>(connection.Socket).TryDeleteCallCount);
+            Assert.Empty(interactionService.DisplayedSuccess);
+            Assert.Equal(
+                [
+                    string.Format(CultureInfo.CurrentCulture, StopCommandStrings.ResourceTeardownNotConfirmed, appHostIdentifier),
+                    string.Format(CultureInfo.CurrentCulture, StopCommandStrings.AppHostLeftRunningDuringResourceTeardown, appHostIdentifier, "--wait")
+                ],
+                interactionService.DisplayedErrors);
+        }
+        finally
+        {
+            if (!appHostProcess.HasExited)
+            {
+                appHostProcess.Kill(entireProcessTree: true);
+                await appHostProcess.WaitForExitAsync().DefaultTimeout();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task StopCommand_Wait_StopsAppHostWhenItRejectsTeardownRequest()
+    {
+        // The AppHost replied that it does not handle the teardown request, so it cannot be running a cleanup shared
+        // with another caller, and the regular stop must still stop it. A real child process makes the stop observable.
         using var appHostProcess = TestProcesses.StartLongRunning();
         try
         {
@@ -2018,8 +2089,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
             var appHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost", "AppHost.csproj");
             var connection = CreateConnection(appHostPath, appHostProcess.Id);
             connection.SocketPath = CreateMatchingSocketFile(appHostPath, workspace, 1);
-            connection.StopAppHostAndWaitForResourceCleanupHandler = _ => Task.FromException<bool>(
-                new AppHostRequestNotSentException("The request was not sent.", new ObjectDisposedException("connection")));
+            connection.StopAppHostAndWaitForResourceCleanupHandler = _ => Task.FromException<bool>(CreateRemoteMethodNotFoundException());
             monitor.AddConnection(connection.SocketPath, connection);
 
             var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestProcessExecutionFactory(), interactive: false);
@@ -2315,6 +2385,16 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
             }
         };
     }
+
+    // StreamJsonRpc raises RemoteMethodNotFoundException when the AppHost replies that it has no such method, and its
+    // constructor is not public, so the test creates it the way the library does.
+    private static RemoteMethodNotFoundException CreateRemoteMethodNotFoundException()
+        => (RemoteMethodNotFoundException)Activator.CreateInstance(
+            typeof(RemoteMethodNotFoundException),
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic,
+            binder: null,
+            args: ["The method was not found.", "StopAsync", StreamJsonRpc.Protocol.JsonRpcErrorCode.MethodNotFound, null, null],
+            culture: null)!;
 
     private static string CreateMatchingSocketFile(string appHostPath, TemporaryWorkspace workspace, int instanceId)
     {
