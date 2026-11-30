@@ -686,6 +686,38 @@ public class ListConsoleLogsToolTests
         Assert.Equal("replica b failure binding port", ExtractCodeBlockContent(text).ReplaceLineEndings("\n"));
     }
 
+    [Fact]
+    public async Task ListConsoleLogsTool_TailWithSearch_OrdersUntimestampedMatchesByPrecedingReplicaTimestamp()
+    {
+        // The untimestamped continuation line from replica a matches the search, but the timestamped
+        // line it continues doesn't. It must still be ordered at 00:00:03, so it is newer than replica b's
+        // 00:00:01 failure that arrives later.
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var connection = new TestAppHostAuxiliaryBackchannel
+        {
+            LogLines =
+            [
+                new ResourceLogLine { ResourceName = "api-service-abc", LineNumber = 1, Content = "2026-01-01T00:00:03.0000000Z replica a unhandled exception", IsError = true },
+                new ResourceLogLine { ResourceName = "api-service-abc", LineNumber = 2, Content = "   at ReplicaA.Startup() failure", IsError = true },
+                new ResourceLogLine { ResourceName = "api-service-def", LineNumber = 1, Content = "2026-01-01T00:00:01.0000000Z replica b failure binding port", IsError = true }
+            ]
+        };
+        monitor.AddConnection("socket.hash1", connection);
+        var tool = new ListConsoleLogsTool(monitor, NullLogger<ListConsoleLogsTool>.Instance);
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["resourceName"] = JsonSerializer.SerializeToElement("api-service"),
+            ["search"] = JsonSerializer.SerializeToElement("failure"),
+            ["limit"] = JsonSerializer.SerializeToElement(1)
+        };
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.StartsWith("Returned latest 1 console log. Earlier 1 console log not returned because of the limit of 1.", text, StringComparison.Ordinal);
+        Assert.Equal("at ReplicaA.Startup() failure", ExtractCodeBlockContent(text).ReplaceLineEndings("\n"));
+    }
+
     [Theory]
     [InlineData("tail", 200, 200, 'a', 1000)]
     [InlineData("head", 200, 200, 'a', 1000)]
