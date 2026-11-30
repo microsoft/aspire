@@ -338,6 +338,31 @@ public class ConnectCommandResolverTests
         Assert.Null(await ResolveAsync(container.Resource, containerName, "docker"));
     }
 
+    [Theory]
+    [InlineData("my runtime")]
+    [InlineData("nerdctl")]
+    public async Task OmitsContainerCommandWhenContainerRuntimeIsNotBuiltIn(string runtime)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("db", "image")
+            .WithConnectCommand("client", ConnectCommandLocation.Container, ReferenceExpression.Create($"exec client"));
+
+        Assert.Null(await ResolveAsync(container.Resource, "db-abcdefgh", runtime));
+    }
+
+    [Fact]
+    public async Task UsesWslcAsContainerRuntimeExecutable()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("db", "image")
+            .WithConnectCommand("client", ConnectCommandLocation.Container, ReferenceExpression.Create($"exec client"));
+
+        var connect = await ResolveAsync(container.Resource, "db-abcdefgh", "wslc");
+
+        Assert.NotNull(connect);
+        Assert.StartsWith("wslc exec -i db-abcdefgh ", connect.Command);
+    }
+
     [Fact]
     public async Task ReturnsNullWithoutAnnotation()
     {

@@ -5,6 +5,7 @@
 
 using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.Backchannel;
@@ -96,6 +97,15 @@ internal static partial class ConnectCommandResolver
             var runtime = await GetContainerRuntimeNameAsync(resource, getContainerRuntimeName, logger, cancellationToken).ConfigureAwait(false);
             if (runtime is null)
             {
+                return null;
+            }
+
+            // The runtime name becomes the executable of a `{runtime} exec -i` command line. Only the built-in
+            // runtimes are known to be on PATH under that name and to accept Docker-compatible `exec` syntax; a custom
+            // keyed IContainerRuntime selected through ASPIRE_CONTAINER_RUNTIME guarantees neither, so omit the entry.
+            if (runtime is not (KnownContainerRuntimes.Docker or KnownContainerRuntimes.Podman or KnownContainerRuntimes.Wslc))
+            {
+                logger.LogDebug("Connect command for resource '{ResourceName}' is not shown: container runtime '{Runtime}' is not a built-in runtime.", resource.Name, runtime);
                 return null;
             }
 
