@@ -3,6 +3,7 @@
 
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Aspire.Cli.EndToEnd.Tests.Helpers;
 using Aspire.Cli.Resources;
 using Aspire.TestUtilities;
@@ -101,6 +102,68 @@ public sealed class StartStopTests(ITestOutputHelper output)
         await auto.TypeAsync("ASPIRE_CLI_START_TIMEOUT=5 aspire start --format json");
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(2));
+
+        await auto.AspireStopAsync(counter);
+    }
+
+    [Fact]
+    [CaptureWorkspaceOnFailure]
+    public async Task StartShowsDetachedChildStartupStatusWithElapsedTime()
+    {
+        const string releaseFileName = "release-build";
+
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
+        var projectName = $"BlockedBuild_{Guid.NewGuid():N}";
+        var workspace = TemporaryWorkspace.Create(output);
+
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, workspace: workspace);
+        var counter = new SequenceCounter();
+        var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
+
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
+        await auto.AspireNewCSharpEmptyAppHostAsync(projectName, counter);
+
+        // The detached child builds the AppHost, so blocking compilation holds startup before the
+        // AppHost backchannel exists. The only way the foreground can show the build status is by
+        // reading the child's status file. The timeout keeps a broken test from hanging the build forever.
+        var projectDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, projectName);
+        File.WriteAllText(
+            Path.Combine(projectDirectory, "Directory.Build.targets"),
+            $$"""
+            <Project>
+              <Target Name="WaitForTestToReleaseBuild" BeforeTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true'">
+                <Exec Command="timeout 300 sh -c 'until [ -f {{releaseFileName}} ]; do sleep 0.2; done'" />
+              </Target>
+            </Project>
+            """);
+
+        await auto.RunCommandAsync($"cd {AspireCliShellCommandHelpers.QuoteBashArg(projectName)}", counter);
+
+        await auto.TypeAsync("aspire start");
+        await auto.EnterAsync();
+
+        // Whether the child reports the combined restore/build status or the build phase depends on
+        // whether restore printed output, so accept either. Elapsed time appears after 5 seconds.
+        var childBuildStatusWithElapsedTime = new CellPatternSearcher().FindPattern(
+            $@"({Regex.Escape(InteractionServiceStrings.RestoringAndBuildingAppHost)}|{Regex.Escape(InteractionServiceStrings.BuildingAppHost)}) \(\d+s\)");
+        await auto.WaitUntilAsync(
+            s => childBuildStatusWithElapsedTime.Search(s).Count > 0,
+            TimeSpan.FromMinutes(3),
+            description: "waiting for the detached child's build status with elapsed time");
+
+        File.WriteAllText(Path.Combine(projectDirectory, releaseFileName), string.Empty);
+
+        await auto.WaitUntilTextAsync(RunCommandStrings.AppHostStartedSuccessfully, timeout: TimeSpan.FromMinutes(3));
+        await auto.WaitForSuccessPromptAsync(counter);
+
+        // The launcher deletes the status file once startup finishes. Requiring the child log to exist
+        // proves the search covers the logs directory where the status file was created.
+        await auto.RunCommandAsync(
+            "find \"$HOME\" -name 'cli_*_detach-child_*.log' 2>/dev/null | grep -q . && ! find \"$HOME\" -name 'cli_*_detach-child_*.status' 2>/dev/null | grep -q .",
+            counter);
 
         await auto.AspireStopAsync(counter);
     }
