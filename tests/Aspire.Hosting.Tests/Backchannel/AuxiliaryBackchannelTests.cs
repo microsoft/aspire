@@ -521,9 +521,21 @@ public class AuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
         {
             OnStopAndWaitForResourceCleanupAsync = async cancellationToken =>
             {
-                using var registration = cancellationToken.Register(cleanupCanceled.SetResult);
                 cleanupStarted.SetResult();
-                await Task.Delay(Timeout.Infinite, cancellationToken);
+
+                // The cancellation is recorded when the delay observes it, not from a separate token registration: the
+                // token runs its callbacks newest first, so the delay's continuation could resume synchronously, leave
+                // this method, and dispose such a registration before its callback ran.
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    cleanupCanceled.SetResult();
+                    throw;
+                }
+
                 return true;
             }
         };
