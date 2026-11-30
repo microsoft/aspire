@@ -86,6 +86,20 @@ public class TrayPanelTests
             target => Assert.True(target.HitBounds.IsEmpty || panel.Viewport.Contains(target.HitBounds)));
     }
 
+    [Fact]
+    public void MaxHeightBelowMinimumRowHeightKeepsFooterControlsVisible()
+    {
+        var panel = new TrayPanel(TrayPanelSamples.Many(), TrayPanelPalette.Light) { MaxHeight = 116 };
+        var scene = panel.Scene;
+        var bounds = new PanelRect(0, 0, scene.Width, scene.Height);
+        var footer = scene.Targets.Where(target => target.Kind is PanelTargetKind.Documentation or PanelTargetKind.Settings or PanelTargetKind.Quit).ToList();
+
+        Assert.Equal(116, panel.MaxHeight);
+        Assert.Equal(116, scene.Height);
+        Assert.Equal(3, footer.Count);
+        Assert.All(footer, target => Assert.True(bounds.Contains(target.HitBounds)));
+    }
+
     [Theory]
     [MemberData(nameof(SampleNames))]
     public void SiblingTargetsDoNotOverlapAndButtonsSitInsideTheirRow(string name)

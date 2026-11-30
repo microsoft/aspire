@@ -113,13 +113,13 @@ internal sealed class TrayPanel
         }
     }
 
-    /// <summary>The tallest the panel may be, usually the work area height minus a margin.</summary>
+    /// <summary>The tallest the panel may be, usually the work area height minus a margin. The header and footer remain visible when less space is available than a full row requires.</summary>
     public double MaxHeight
     {
         get => _maxHeight;
         set
         {
-            value = Math.Max(HeaderHeight + FooterHeight + RowHeight, value);
+            value = Math.Max(HeaderHeight + FooterHeight, value);
             if (_maxHeight != value)
             {
                 _maxHeight = value;
