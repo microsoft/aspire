@@ -483,7 +483,7 @@ internal sealed class TrayPanel
             return false;
         }
 
-        var thumbHeight = Math.Min(trackHeight, Math.Max(ScrollbarMinimumThumbHeight, _viewport.Height * _viewport.Height / _contentHeight));
+        var thumbHeight = Math.Min(trackHeight, Math.Max(ScrollbarMinimumThumbHeight, trackHeight * _viewport.Height / _contentHeight));
         trackTravel = trackHeight - thumbHeight;
         var thumbTop = trackTop + (trackTravel == 0 ? 0 : trackTravel * _scroll / scrollRange);
         thumb = new(Width - 7, thumbTop, 4, thumbHeight);
