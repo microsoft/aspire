@@ -483,6 +483,55 @@ public class TrayPanelTests
     }
 
     [Fact]
+    public void ClickingScrollbarTrackPagesTheList()
+    {
+        var panel = new TrayPanel(TrayPanelSamples.Many(), TrayPanelPalette.Light) { MaxHeight = 480 };
+        var x = TrayPanel.Width - 5;
+        var y = panel.Viewport.Bottom - 10;
+
+        panel.PointerDown(x, y);
+        var response = panel.PointerUp(x, y);
+
+        Assert.True(panel.ScrollOffset > 0);
+        Assert.Null(response.Action);
+    }
+
+    [Fact]
+    public void DraggingScrollbarThumbScrollsTheList()
+    {
+        var panel = new TrayPanel(TrayPanelSamples.Many(), TrayPanelPalette.Light) { MaxHeight = 480 };
+        var x = TrayPanel.Width - 5;
+        var thumbY = panel.Viewport.Y + 8;
+        var trackBottom = panel.Viewport.Bottom - 5;
+
+        panel.PointerDown(x, thumbY);
+        var moved = panel.PointerMoved(x, trackBottom);
+        var response = panel.PointerUp(x, trackBottom);
+
+        Assert.True(moved.Redraw);
+        Assert.True(panel.ScrollOffset > 0);
+        Assert.Null(response.Action);
+    }
+
+    [Fact]
+    public void StateUpdatesAreDeferredWhileDraggingTheScrollbar()
+    {
+        var state = TrayPanelSamples.Many();
+        var panel = new TrayPanel(state, TrayPanelPalette.Light) { MaxHeight = 480 };
+        var x = TrayPanel.Width - 5;
+        var thumbY = panel.Viewport.Y + 8;
+
+        panel.PointerDown(x, thumbY);
+        var next = TrayPanelSamples.Empty();
+        Assert.False(panel.Update(next));
+        Assert.Same(state, panel.State);
+
+        panel.PointerUp(x, thumbY);
+
+        Assert.Same(next, panel.State);
+    }
+
+    [Fact]
     public void RowsScrolledOutOfViewCannotBeClicked()
     {
         var state = TrayPanelSamples.Many();
