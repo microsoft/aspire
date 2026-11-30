@@ -1856,7 +1856,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             StandardErrorCallback = buildOutputCollector.AppendError,
         };
 
-        var buildExitCode = await AppHostHelper.BuildAppHostAsync(_runner, _interactionService, effectiveAppHostFile, noRestore, buildEnvironment, buildOptions, showElapsedTime: true, cancellationToken);
+        var buildExitCode = await AppHostHelper.BuildAppHostAsync(_runner, _interactionService, effectiveAppHostFile, noRestore, buildEnvironment, GetRestoreProgressTargetsPath(noRestore, buildEnvironment), buildOptions, showElapsedTime: true, cancellationToken);
         buildActivity.SetAppHostBuildExitCode(buildExitCode);
 
         if (buildExitCode == 0)
@@ -2529,6 +2529,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 effectiveAppHostFile,
                 noRestore: false,
                 env: env,
+                GetRestoreProgressTargetsPath(noRestore: false, env),
                 buildOptions,
                 showElapsedTime: false,
                 cancellationToken);
@@ -2756,6 +2757,25 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
     private bool HasEnvironmentOverride(IReadOnlyDictionary<string, string> env, string name)
         => !string.IsNullOrWhiteSpace(GetEffectiveEnvironmentValue(env, name));
+
+    private string? GetRestoreProgressTargetsPath(bool noRestore, IDictionary<string, string> env)
+    {
+        if (noRestore)
+        {
+            return null;
+        }
+
+        // The targets file is injected through CustomBeforeMicrosoftCommonTargets. Replacing a value the
+        // user already set would skip their targets, so the CLI detects restore from output text instead.
+        const string name = RestoreProgressTargets.CustomBeforeMicrosoftCommonTargetsName;
+        var existingValue = env.TryGetValue(name, out var value) ? value : _environment.GetEnvironmentVariable(name);
+        if (!string.IsNullOrWhiteSpace(existingValue))
+        {
+            return null;
+        }
+
+        return RestoreProgressTargets.GetOrCreateTargetsFile(_executionContext.CacheDirectory, _logger);
+    }
 
     private string? GetEffectiveEnvironmentValue(IReadOnlyDictionary<string, string> env, string name)
         => env.TryGetValue(name, out var value) ? value : _environment.GetEnvironmentVariable(name);
