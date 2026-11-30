@@ -1,0 +1,52 @@
+{
+  "run_id": 46358946093,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/46358946093",
+  "run_scope": "main",
+  "analyzed_at": "2026-11-30T06:19:56Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22745,
+    "title": "Localized file check-in by OneLocBuild Task: Build definition ID 1602: Build ID 3149000",
+    "author": "dotnet-oneloc-localization[bot]",
+    "state": "closed",
+    "head_branch": "locfiles/0d023dd8-061f-4400-adcd-a96c5447b2d1",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22745",
+    "merged_at": "2026-11-30T05:20:36Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "01cedd581765451712f20c7c041987ee60ad47c1",
+    "failed_sha": "8585ca9b0c6badfdf656e212b9f31c088d3a896e",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "8585ca9b0c6badfdf656e212b9f31c088d3a896e",
+        "message": "Localized file check-in by OneLocBuild Task: Build definition ID 1602: Build ID 3148731 (#22745) This is the pull request automatically created by the OneLocBuild task in the build process to check-in localized files generated based upon translation source files (.lcl files) handed-back from the downstream localization pipeline. If there are issues in translations, visit https://aka.ms/icxLocBug and log bugs for fixes. The OneLocBuild wiki is https://aka.ms/onelocbuild and the localization proce",
+        "html_url": "https://github.com/microsoft/aspire/commit/8585ca9b0c6badfdf656e212b9f31c088d3a896e",
+        "pull_request": {
+          "number": 22745,
+          "title": "Localized file check-in by OneLocBuild Task: Build definition ID 1602: Build ID 3149000",
+          "url": "https://github.com/microsoft/aspire/pull/22745",
+          "merged_at": "2026-11-30T05:20:36Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 141650132282,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/46358946093/job/141650132282",
+      "classification": "transient-infra",
+      "reason": "Hosted runner lost communication with the server; no test failures observed.",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "hosted-runner-lost-communication-windows-template-tests"
+  ]
+}
