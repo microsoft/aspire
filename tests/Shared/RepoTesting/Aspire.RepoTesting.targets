@@ -106,6 +106,8 @@
     <!-- Referenced by VersionOverride in copied test projects and playgrounds that consume Npgsql 11. -->
     <PropertyForHelixRun Include="MicrosoftExtensionsDependencyInjectionAbstractionsVersion" />
     <PropertyForHelixRun Include="MicrosoftExtensionsLoggingAbstractionsVersion" />
+    <!-- Referenced by PackageVersion updates in copied projects that use Npgsql EF Core on net10.0. -->
+    <PropertyForHelixRun Include="Npgsql10Version" />
   </ItemGroup>
 
   <Target Name="_UpdateArchiveSourcePath"

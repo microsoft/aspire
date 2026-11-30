@@ -19,10 +19,16 @@
     <ProjectReference Include="..\..\Playground.ServiceDefaults\Playground.ServiceDefaults.csproj" />
 
     <PackageReference Include="Microsoft.Azure.SignalR" />
+  </ItemGroup>
 
-    <!-- Npgsql 11 raises these to 11.0.0 even on net10.0; .NET 11 includes them in the shared framework. Remove when net10.0 is dropped. -->
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" VersionOverride="$(MicrosoftExtensionsDependencyInjectionAbstractionsVersion)" Condition="'$(TargetFramework)' == 'net10.0'" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" VersionOverride="$(MicrosoftExtensionsLoggingAbstractionsVersion)" Condition="'$(TargetFramework)' == 'net10.0'" />
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <!-- Npgsql EF needs to match the same major version as the underlying Npgsql assemblies. -->
+    <!-- This is to override CentralPackageTransitivePinningEnabled -->
+    <PackageVersion Update="Npgsql.OpenTelemetry" Version="$(Npgsql10Version)" />
+
+    <!-- Npgsql raises these versions to 11 even on net10; net11 includes them in the shared framework. -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" VersionOverride="$(MicrosoftExtensionsDependencyInjectionAbstractionsVersion)" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" VersionOverride="$(MicrosoftExtensionsLoggingAbstractionsVersion)" />
   </ItemGroup>
 
 </Project>

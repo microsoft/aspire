@@ -8,6 +8,8 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
     <MicrosoftFluentUIAspNetCoreComponentsVersion>5.1.0</MicrosoftFluentUIAspNetCoreComponentsVersion>
     <MicrosoftFluentUIAspNetCoreComponentsIsPreview>false</MicrosoftFluentUIAspNetCoreComponentsIsPreview>
+    <!-- The Npgsql version used when using Npgsql EF Core on net10. Historically, the major versions need to match between Npgsql and EF Core. -->
+    <Npgsql10Version>10.0.4</Npgsql10Version>
   </PropertyGroup>
   <ItemGroup>
     <!-- Azure SDK for .NET dependencies -->
