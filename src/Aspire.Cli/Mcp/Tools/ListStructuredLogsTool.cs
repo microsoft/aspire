@@ -40,7 +40,7 @@ internal sealed class ListStructuredLogsTool(IDashboardInfoProvider dashboardInf
             },
             "severity": {
               "type": "string",
-              "enum": ["Trace", "Debug", "Information", "Warning", "Error", "Critical"],
+              "enum": [{{string.Join(", ", s_severities.Select(static s => $"\"{s}\""))}}],
               "description": "Minimum severity of the logs to return. For example, 'Warning' returns Warning, Error and Critical logs."
             },
             "limit": {

@@ -666,7 +666,7 @@ public class ListStructuredLogsToolTests
         var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
 
         var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
-        Assert.StartsWith("Returned latest 2 log entries. Earlier 3 log entries not returned because of size limits.", text, StringComparison.Ordinal);
+        Assert.StartsWith("Returned latest 2 log entries. Earlier 3 log entries not returned because of the limit of 2.", text, StringComparison.Ordinal);
         var logs = JsonNode.Parse(text[text.IndexOf('[')..(text.LastIndexOf(']') + 1)])!.AsArray();
         Assert.Equal(["message 3", "message 4"], logs.Select(log => log!["message"]!.GetValue<string>()));
     }
@@ -788,6 +788,26 @@ public class ListStructuredLogsToolTests
         Assert.Equal(
             messages[6..].Select(message => $"{message[..1365]}...[TRUNCATED]"),
             logs.Select(log => log!["message"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task ListStructuredLogsTool_ShortensMessage_WhenCutFallsInsideSurrogatePair()
+    {
+        // An emoji is a surrogate pair, two chars. After the leading "a", every 2,048-char cut ends between the two
+        // halves of a pair, and measuring such a string must not fail the call. Each emoji is written as the
+        // 12-byte escape 😀, so 341 emoji fit the 4,096-byte message budget after the "a".
+        const string emoji = "😀";
+        var message = "a" + string.Concat(Enumerable.Repeat(emoji, 3000));
+        using var handler = CreateHandler(CreateLogsResponse([message]));
+        var tool = CreateTool(CreateMonitorWithDashboard(), new MockHttpClientFactory(handler));
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).DefaultTimeout();
+
+        Assert.True(result.IsError is null or false);
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.StartsWith("Returned 1 log entry.", text, StringComparison.Ordinal);
+        var log = Assert.Single(JsonNode.Parse(text[text.IndexOf('[')..(text.LastIndexOf(']') + 1)])!.AsArray());
+        Assert.Equal($"a{string.Concat(Enumerable.Repeat(emoji, 341))}...[TRUNCATED]", log!["message"]!.GetValue<string>());
     }
 
     [Fact]

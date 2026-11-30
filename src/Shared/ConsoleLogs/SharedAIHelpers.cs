@@ -1220,13 +1220,39 @@ internal static class SharedAIHelpers
     /// </remarks>
     private static int GetSerializedLength(ReadOnlySpan<char> value)
     {
-        return JsonEncodedText.Encode(value, s_jsonSerializerOptions.Encoder).EncodedUtf8Bytes.Length;
+        // JsonEncodedText.Encode throws on invalid UTF-16, so a lone surrogate would fail the whole tool call. One comes
+        // from cutting a string between the two halves of a surrogate pair, such as an emoji (LimitLength and the prefix
+        // search in LimitSerializedLength both cut at a char count), or from the producer. The JSON writer that produces the
+        // response doesn't fail: it writes a lone surrogate as the escaped replacement character "�", six bytes.
+        // So measure the valid runs with Encode and count each lone surrogate at that size.
+        const int LoneSurrogateLength = 6;
+
+        var length = 0;
+        var runStart = 0;
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+            {
+                i++;
+            }
+            else if (char.IsSurrogate(value[i]))
+            {
+                length += JsonEncodedText.Encode(value[runStart..i], s_jsonSerializerOptions.Encoder).EncodedUtf8Bytes.Length + LoneSurrogateLength;
+                runStart = i + 1;
+            }
+        }
+
+        return length + JsonEncodedText.Encode(value[runStart..], s_jsonSerializerOptions.Encoder).EncodedUtf8Bytes.Length;
     }
 
     /// <summary>
     /// Limits a string so that its serialized size, as measured by <see cref="GetSerializedLength"/>, is at most
     /// <paramref name="maximumLength"/> UTF-8 bytes, appending a truncation marker if needed.
     /// </summary>
+    /// <remarks>
+    /// The marker is appended after the prefix is fitted, so a shortened value is up to <see cref="TruncatedMarker"/>'s
+    /// length (14 bytes) longer than <paramref name="maximumLength"/>. The budget calculations that use this leave room for it.
+    /// </remarks>
     [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(value))]
     private static string? LimitSerializedLength(string? value, int maximumLength)
     {
@@ -1366,7 +1392,7 @@ internal static class SharedAIHelpers
 
         dtos.Reverse();
 
-        return (dtos, GetLimitSummary(totalValues, dtos.Count, itemName, pluralItemName));
+        return (dtos, GetLimitSummary(totalValues, dtos.Count, trimmedItems.Count, limit, fromEnd: true, itemName, pluralItemName));
     }
 
     /// <summary>
@@ -1384,10 +1410,14 @@ internal static class SharedAIHelpers
     {
         Debug.Assert(totalValues >= values.Count, "Total values should be large or equal to the values passed into the method.");
 
+        var trimmedItems = values.Count <= limit
+            ? values
+            : values[..limit];
+
         var currentTokenCount = 0;
         var dtos = new List<TResult>();
 
-        foreach (var value in values.Take(limit))
+        foreach (var value in trimmedItems)
         {
             var dto = convertToDto(value);
             var tokenCount = estimateTokenSize(dto);
@@ -1401,24 +1431,35 @@ internal static class SharedAIHelpers
             currentTokenCount += tokenCount;
         }
 
-        var message = totalValues == dtos.Count
-            ? $"Returned {ToQuantity(dtos.Count, itemName, pluralItemName)}."
-            : $"Returned first {ToQuantity(dtos.Count, itemName, pluralItemName)}. Later {ToQuantity(totalValues - dtos.Count, itemName, pluralItemName)} not returned because of size limits.";
-
-        return (dtos, message);
+        return (dtos, GetLimitSummary(totalValues, dtos.Count, trimmedItems.Count, limit, fromEnd: false, itemName, pluralItemName));
     }
 
     /// <summary>
-    /// Gets a summary message describing how many items were returned vs total.
+    /// Gets a summary message describing how many items were returned vs total, and which bound left the rest out.
     /// </summary>
-    public static string GetLimitSummary(int totalValues, int returnedCount, string itemName, string pluralItemName)
+    /// <remarks>
+    /// Examples:
+    /// <c>Returned latest 2 log entries. Earlier 3 log entries not returned because of the limit of 2.</c>
+    /// <c>Returned first 40 console logs. Later 960 console logs not returned because of size limits.</c>
+    /// The reason tells an agent what to change: a larger limit only helps when the count limit, not the response
+    /// size budget, left items out. Items can also be missing before the limit applies (for example, a source that
+    /// keeps only its latest items), and then no reason is given.
+    /// </remarks>
+    private static string GetLimitSummary(int totalValues, int returnedCount, int candidateCount, int limit, bool fromEnd, string itemName, string pluralItemName)
     {
         if (totalValues == returnedCount)
         {
             return $"Returned {ToQuantity(returnedCount, itemName, pluralItemName)}.";
         }
 
-        return $"Returned latest {ToQuantity(returnedCount, itemName, pluralItemName)}. Earlier {ToQuantity(totalValues - returnedCount, itemName, pluralItemName)} not returned because of size limits.";
+        var reason = returnedCount < candidateCount
+            ? " because of size limits"
+            : candidateCount == limit
+                ? string.Create(CultureInfo.InvariantCulture, $" because of the limit of {limit}")
+                : string.Empty;
+        var (returnedPosition, omittedPosition) = fromEnd ? ("latest", "Earlier") : ("first", "Later");
+
+        return $"Returned {returnedPosition} {ToQuantity(returnedCount, itemName, pluralItemName)}. {omittedPosition} {ToQuantity(totalValues - returnedCount, itemName, pluralItemName)} not returned{reason}.";
     }
 
     /// <summary>

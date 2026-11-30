@@ -694,7 +694,7 @@ public class ListTracesToolTests
         var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
 
         var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
-        Assert.StartsWith("Returned latest 2 traces. Earlier 3 traces not returned because of size limits.", text, StringComparison.Ordinal);
+        Assert.StartsWith("Returned latest 2 traces. Earlier 3 traces not returned because of the limit of 2.", text, StringComparison.Ordinal);
         var traces = JsonNode.Parse(text[text.IndexOf('[')..(text.LastIndexOf(']') + 1)])!.AsArray();
         Assert.Equal(["trace3", "trace4"], traces.Select(trace => trace!["traceId"]!.GetValue<string>()));
     }
@@ -828,6 +828,32 @@ public class ListTracesToolTests
 
         // 512 bytes hold 170 three-byte characters.
         Assert.Equal($"{new string((char)(0x4E00 + 19), 170)}...[TRUNCATED]", traces[^1]!["title"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task ListTracesTool_ShortensTitle_WithoutSplittingSurrogatePair()
+    {
+        // An emoji is a surrogate pair written as the 12-byte escape 😀. The search for the longest prefix
+        // that fits 512 bytes measures prefixes ending between the two halves of a pair, which must not fail the call,
+        // and the result must not end with half a pair: 42 emoji fit after the "a".
+        const string emoji = "😀";
+        var span = new OtlpSpanJson
+        {
+            TraceId = "trace01",
+            SpanId = "root01",
+            Name = "a" + string.Concat(Enumerable.Repeat(emoji, 3000)),
+            StartTimeUnixNano = 1706540400000000000,
+            EndTimeUnixNano = 1706540400100000000
+        };
+        using var handler = CreateHandler(CreateTracesResponse(CreateResourceSpans("api", span)), ["api"]);
+        var tool = CreateTool(CreateMonitorWithDashboard(), new MockHttpClientFactory(handler));
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).DefaultTimeout();
+
+        Assert.True(result.IsError is null or false);
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        var trace = Assert.Single(JsonNode.Parse(text[text.IndexOf('[')..(text.LastIndexOf(']') + 1)])!.AsArray());
+        Assert.Equal($"a{string.Concat(Enumerable.Repeat(emoji, 42))}...[TRUNCATED]", trace!["title"]!.GetValue<string>());
     }
 
     [Fact]

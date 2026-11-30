@@ -23,6 +23,10 @@ internal sealed class ListConsoleLogsTool(IAuxiliaryBackchannelMonitor auxiliary
 
     private static readonly string[] s_positions = [TailPosition, HeadPosition];
 
+    // PriorityQueue dequeues the smallest priority first; inverting the order makes its root the latest kept entry,
+    // which is the one to evict when an earlier match arrives.
+    private static readonly Comparer<HeadSortKey> s_headSortKeyDescending = Comparer<HeadSortKey>.Create(static (x, y) => y.CompareTo(x));
+
     private static readonly JsonElement s_inputSchema = JsonDocument.Parse(
         $$"""
         {
@@ -116,7 +120,7 @@ internal sealed class ListConsoleLogsTool(IAuxiliaryBackchannelMonitor auxiliary
                 //
                 // Only the limit smallest keys are kept, in a max-heap, so memory is bounded by limit rather than
                 // by the size of the log.
-                var headEntries = new PriorityQueue<LogEntry, HeadSortKey>(limit + 1, HeadSortKeyDescendingComparer.Instance);
+                var headEntries = new PriorityQueue<LogEntry, HeadSortKey>(limit + 1, s_headSortKeyDescending);
                 var lastTimestampByReplica = new Dictionary<string, DateTime>(StringComparer.Ordinal);
                 var totalLogsCount = 0;
                 var arrivalIndex = 0L;
@@ -171,27 +175,22 @@ internal sealed class ListConsoleLogsTool(IAuxiliaryBackchannelMonitor auxiliary
             else
             {
                 var logEntries = new LogEntries(maximumEntryCount: SharedAIHelpers.ConsoleLogsLimit) { BaseLineNumber = 1 };
+                var totalLogsCount = 0;
 
-                // Collect logs from the backchannel
+                // Filter before buffering: the buffer keeps only the latest ConsoleLogsLimit lines, so filtering
+                // afterwards would lose a match followed by that many non-matching lines and return nothing.
                 await foreach (var logLine in connection.GetResourceLogsAsync(resourceName, follow: false, cancellationToken).ConfigureAwait(false))
                 {
-                    logEntries.InsertSorted(logParser.CreateLogEntry(logLine.Content, logLine.IsError, resourceName));
+                    var entry = logParser.CreateLogEntry(logLine.Content, logLine.IsError, resourceName);
+                    if (Matches(entry, fragments))
+                    {
+                        totalLogsCount++;
+                        logEntries.InsertSorted(entry);
+                    }
                 }
-
-                var entries = logEntries.GetEntries().ToList();
-                if (fragments.Length > 0)
-                {
-                    entries = entries.Where(e => Matches(e, fragments)).ToList();
-                }
-
-                // When search is applied, total reflects matching entries. Otherwise, use the
-                // last line number which represents the total lines collected by the LogEntries buffer.
-                var totalLogsCount = string.IsNullOrEmpty(search)
-                    ? (entries.Count == 0 ? 0 : entries.Last().LineNumber)
-                    : entries.Count;
 
                 (trimmedItems, limitMessage) = SharedAIHelpers.GetLimitFromEndWithSummary(
-                    entries,
+                    logEntries.GetEntries().ToList(),
                     totalLogsCount,
                     limit,
                     SharedAIHelpers.CompactListTokenLength,
@@ -257,18 +256,6 @@ internal sealed class ListConsoleLogsTool(IAuxiliaryBackchannelMonitor auxiliary
         {
             var result = Timestamp.CompareTo(other.Timestamp);
             return result != 0 ? result : ArrivalIndex.CompareTo(other.ArrivalIndex);
-        }
-    }
-
-    // PriorityQueue dequeues the smallest priority first; inverting the order makes its root the latest kept entry,
-    // which is the one to evict when an earlier match arrives.
-    private sealed class HeadSortKeyDescendingComparer : IComparer<HeadSortKey>
-    {
-        public static readonly HeadSortKeyDescendingComparer Instance = new();
-
-        public int Compare(HeadSortKey x, HeadSortKey y)
-        {
-            return y.CompareTo(x);
         }
     }
 }

@@ -529,9 +529,9 @@ public class ListConsoleLogsToolTests
     }
 
     [Theory]
-    [InlineData(null, "Returned latest 2 console logs. Earlier 3 console logs not returned because of size limits.", "line 4\nline 5")]
-    [InlineData("tail", "Returned latest 2 console logs. Earlier 3 console logs not returned because of size limits.", "line 4\nline 5")]
-    [InlineData("head", "Returned first 2 console logs. Later 3 console logs not returned because of size limits.", "line 1\nline 2")]
+    [InlineData(null, "Returned latest 2 console logs. Earlier 3 console logs not returned because of the limit of 2.", "line 4\nline 5")]
+    [InlineData("tail", "Returned latest 2 console logs. Earlier 3 console logs not returned because of the limit of 2.", "line 4\nline 5")]
+    [InlineData("head", "Returned first 2 console logs. Later 3 console logs not returned because of the limit of 2.", "line 1\nline 2")]
     public async Task ListConsoleLogsTool_ReturnsLinesFromChosenEndUpToLimit(string? from, string expectedSummary, string expectedLines)
     {
         var monitor = new TestAuxiliaryBackchannelMonitor();
@@ -556,6 +556,35 @@ public class ListConsoleLogsToolTests
         var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
         Assert.StartsWith(expectedSummary, text, StringComparison.Ordinal);
         Assert.Equal(expectedLines, ExtractCodeBlockContent(text).ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task ListConsoleLogsTool_Tail_FindsMatchFollowedByMoreLinesThanTheBuffer()
+    {
+        // The tail buffer keeps the latest 2,000 lines; a match followed by more non-matching lines than that
+        // must still be found, so search is applied before buffering.
+        var lines = new List<ResourceLogLine>
+        {
+            new() { ResourceName = "api-service", LineNumber = 1, Content = "fail: connection refused", IsError = true }
+        };
+        lines.AddRange(Enumerable.Range(2, 2010).Select(index => new ResourceLogLine { ResourceName = "api-service", LineNumber = index, Content = $"line {index}", IsError = false }));
+
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var connection = new TestAppHostAuxiliaryBackchannel { LogLines = lines };
+        monitor.AddConnection("socket.hash1", connection);
+        var tool = new ListConsoleLogsTool(monitor, NullLogger<ListConsoleLogsTool>.Instance);
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["resourceName"] = JsonSerializer.SerializeToElement("api-service"),
+            ["search"] = JsonSerializer.SerializeToElement("fail"),
+            ["limit"] = JsonSerializer.SerializeToElement(1)
+        };
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.StartsWith("Returned 1 console log.", text, StringComparison.Ordinal);
+        Assert.Equal("fail: connection refused", ExtractCodeBlockContent(text));
     }
 
     [Fact]
@@ -585,7 +614,7 @@ public class ListConsoleLogsToolTests
         var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
 
         var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
-        Assert.StartsWith("Returned first 1 console log. Later 1 console log not returned because of size limits.", text, StringComparison.Ordinal);
+        Assert.StartsWith("Returned first 1 console log. Later 1 console log not returned because of the limit of 1.", text, StringComparison.Ordinal);
         Assert.Equal("fail: first", ExtractCodeBlockContent(text));
     }
 
@@ -618,7 +647,7 @@ public class ListConsoleLogsToolTests
         var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
 
         var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
-        Assert.StartsWith("Returned first 3 console logs. Later 2 console logs not returned because of size limits.", text, StringComparison.Ordinal);
+        Assert.StartsWith("Returned first 3 console logs. Later 2 console logs not returned because of the limit of 3.", text, StringComparison.Ordinal);
         Assert.Equal(
             "replica b failed to bind port\nreplica b exited\nreplica a started",
             ExtractCodeBlockContent(text).ReplaceLineEndings("\n"));
@@ -653,7 +682,7 @@ public class ListConsoleLogsToolTests
         var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
 
         var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
-        Assert.StartsWith("Returned first 1 console log. Later 1 console log not returned because of size limits.", text, StringComparison.Ordinal);
+        Assert.StartsWith("Returned first 1 console log. Later 1 console log not returned because of the limit of 1.", text, StringComparison.Ordinal);
         Assert.Equal("replica b failure binding port", ExtractCodeBlockContent(text).ReplaceLineEndings("\n"));
     }
 
