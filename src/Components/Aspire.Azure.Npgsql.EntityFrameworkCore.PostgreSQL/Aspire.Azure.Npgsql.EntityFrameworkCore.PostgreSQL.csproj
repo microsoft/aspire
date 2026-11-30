@@ -19,4 +19,8 @@
     <ProjectReference Include="..\Aspire.Npgsql.EntityFrameworkCore.PostgreSQL\Aspire.Npgsql.EntityFrameworkCore.PostgreSQL.csproj" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <PackageVersion Update="Npgsql.OpenTelemetry" Version="11.0.0" />
+  </ItemGroup>
+
 </Project>
