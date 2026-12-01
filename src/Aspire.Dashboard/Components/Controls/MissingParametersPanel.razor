@@ -156,7 +156,7 @@
                                                              Accept="@field.ViewModel.Input.FileFilter"
                                                              Multiple="@field.ViewModel.Input.AllowMultipleFiles"
                                                              MaximumFileSize="@GetMaxFileSize(field.ViewModel)"
-                                                             Disabled="@IsEditorDisabled(editor)"
+                                                             Disabled="@(IsEditorDisabled(editor) || _pendingFileInputChanges > 0)"
                                                              OnInputFileChange="@(args => OnInputFileChangeAsync(editor, args))" />
                                         }
                                         @if (field.ViewModel.FileReferences.Count > 0)
@@ -182,7 +182,7 @@
                                                       Appearance="ButtonAppearance.Primary"
                                                       Class="aspire-button"
                                                       IconStart="@(new Icons.Regular.Size16.FolderOpen())"
-                                                      Disabled="@IsEditorDisabled(editor)"
+                                                      Disabled="@(IsEditorDisabled(editor) || _pendingFileInputChanges > 0)"
                                                       OnClick="@(() => OnFileButtonClickAsync(editor))">
                                             @GetFileButtonText(editor)
                                         </FluentButton>
