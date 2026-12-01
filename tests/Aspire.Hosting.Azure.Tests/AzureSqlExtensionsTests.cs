@@ -128,6 +128,81 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
         }
     }
 
+    [Fact]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
+    public async Task RunAsEmulatorWithDataVolumePersistsStateBetweenContainerRecreations()
+    {
+        const string databaseName = "persisted-db";
+        const string password = "Test-Passw0rd!";
+        const string persistedValue = "survives-recreation";
+
+        string? volumeName = null;
+
+        try
+        {
+            using var builder1 = TestDistributedApplicationBuilder.Create(testOutputHelper);
+            var sql1 = builder1.AddAzureSqlServer("sql");
+            var generatedVolumeName = VolumeNameGenerator.Generate(sql1, nameof(RunAsEmulatorWithDataVolumePersistsStateBetweenContainerRecreations));
+            volumeName = generatedVolumeName;
+            DockerUtils.AttemptDeleteDockerVolume(generatedVolumeName, throwOnFailure: true);
+
+            var password1 = builder1.AddParameter("password", password, secret: true);
+            sql1.RunAsEmulator(container => container.WithPassword(password1).WithDataVolume(generatedVolumeName));
+            var database1 = sql1.AddDatabase("db", databaseName);
+
+            using (var app1 = builder1.Build())
+            {
+                using var startupTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+                await app1.StartAsync(startupTimeout.Token);
+
+                using var databaseTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+                await app1.ResourceNotifications.WaitForResourceHealthyAsync(database1.Resource.Name, databaseTimeout.Token);
+
+                await using var connection = new SqlConnection(await database1.Resource.ConnectionStringExpression.GetValueAsync(databaseTimeout.Token));
+                await connection.OpenAsync(databaseTimeout.Token);
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    CREATE TABLE [PersistenceCheck] ([Value] nvarchar(100) NOT NULL);
+                    INSERT INTO [PersistenceCheck] ([Value]) VALUES (@value);
+                    """;
+                command.Parameters.AddWithValue("@value", persistedValue);
+                await command.ExecuteNonQueryAsync(databaseTimeout.Token);
+
+                await app1.StopAsync();
+            }
+
+            using var builder2 = TestDistributedApplicationBuilder.Create(testOutputHelper);
+            var sql2 = builder2.AddAzureSqlServer("sql");
+            var password2 = builder2.AddParameter("password", password, secret: true);
+            sql2.RunAsEmulator(container => container.WithPassword(password2).WithDataVolume(generatedVolumeName));
+            var database2 = sql2.AddDatabase("db", databaseName);
+
+            using (var app2 = builder2.Build())
+            {
+                using var startupTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+                await app2.StartAsync(startupTimeout.Token);
+
+                using var databaseTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+                await app2.ResourceNotifications.WaitForResourceHealthyAsync(database2.Resource.Name, databaseTimeout.Token);
+
+                await using var connection = new SqlConnection(await database2.Resource.ConnectionStringExpression.GetValueAsync(databaseTimeout.Token));
+                await connection.OpenAsync(databaseTimeout.Token);
+                await using var command = connection.CreateCommand();
+                command.CommandText = "SELECT [Value] FROM [PersistenceCheck]";
+                Assert.Equal(persistedValue, await command.ExecuteScalarAsync(databaseTimeout.Token));
+
+                await app2.StopAsync();
+            }
+        }
+        finally
+        {
+            if (volumeName is not null)
+            {
+                DockerUtils.AttemptDeleteDockerVolume(volumeName);
+            }
+        }
+    }
+
     [Theory]
     // [InlineData(true, true)] this scenario is covered in RoleAssignmentTests.SqlSupport. The output doesn't match the pattern here because the role assignment isn't generated
     [InlineData(true, false)]
