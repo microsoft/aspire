@@ -386,6 +386,11 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     public GetDashboardInfoResponse? DashboardInfoResponse { get; set; }
 
     /// <summary>
+    /// Gets or sets a handler that replaces GetDashboardInfoV2Async, for example to simulate an AppHost that never replies.
+    /// </summary>
+    public Func<CancellationToken, Task<GetDashboardInfoResponse?>>? GetDashboardInfoV2Handler { get; set; }
+
+    /// <summary>
     /// Gets the number of times GetDashboardInfoV2Async or GetDashboardUrlsAsync was called.
     /// </summary>
     public int DashboardInfoRequestCount => _dashboardInfoRequestCount;
@@ -394,6 +399,11 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     public async Task<GetDashboardInfoResponse?> GetDashboardInfoV2Async(CancellationToken cancellationToken = default)
     {
         Interlocked.Increment(ref _dashboardInfoRequestCount);
+        if (GetDashboardInfoV2Handler is not null)
+        {
+            return await GetDashboardInfoV2Handler(cancellationToken).ConfigureAwait(false);
+        }
+
         if (DashboardInfoResponse is not null)
         {
             return DashboardInfoResponse;

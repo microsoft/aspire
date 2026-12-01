@@ -180,7 +180,7 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
         {
             // Get dashboard info and resource snapshots in parallel. One dashboard read serves both the dashboard
             // links and the telemetry status lookup, so the lookup costs no extra backchannel round trip.
-            var dashboardInfoTask = connection.GetDashboardInfoV2Async(cancellationToken);
+            var dashboardInfoTask = DashboardInfoLookup.GetAsync(connection, DashboardInfoLookup.Timeout, logger, cancellationToken);
             var snapshotsTask = connection.GetResourceSnapshotsAsync(includeHidden: true, cancellationToken);
 
             await Task.WhenAll(dashboardInfoTask, snapshotsTask).ConfigureAwait(false);

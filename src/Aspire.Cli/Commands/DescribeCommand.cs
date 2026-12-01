@@ -187,7 +187,7 @@ internal sealed class DescribeCommand : BaseCommand
         // When a specific resource is requested, always include hidden resources
         // so the user can describe any resource by name.
         var effectiveIncludeHidden = includeHidden || resourceName is not null;
-        var dashboardInfoTask = connection.GetDashboardInfoV2Async(cancellationToken);
+        var dashboardInfoTask = DashboardInfoLookup.GetAsync(connection, DashboardInfoLookup.Timeout, _logger, cancellationToken);
         using var resourceWatcher = new ResourceSnapshotWatcher(
             connection,
             _resourceSnapshotWatcherLogger,
@@ -232,7 +232,13 @@ internal sealed class DescribeCommand : BaseCommand
         }
         else
         {
-            return CommandResult.FromExitCode(await ExecuteSnapshotAsync(dashboardInfo, resourceWatcher.GetResources().ToList(), allSnapshots, dashboardBaseUrl, resourceName, format, includeDisabledCommands, cancellationToken));
+            // Derive the displayed rows from the same capture as allSnapshots. Reading the watcher again could include
+            // a replica that appeared in between, and that replica would then be missing from the per-service workload
+            // count used to attribute telemetry.
+            var displayedSnapshots = effectiveIncludeHidden
+                ? allSnapshots.ToList()
+                : allSnapshots.Where(snapshot => !ResourceSnapshotMapper.IsHiddenResource(snapshot)).ToList();
+            return CommandResult.FromExitCode(await ExecuteSnapshotAsync(dashboardInfo, displayedSnapshots, allSnapshots, dashboardBaseUrl, resourceName, format, includeDisabledCommands, cancellationToken));
         }
     }
 
