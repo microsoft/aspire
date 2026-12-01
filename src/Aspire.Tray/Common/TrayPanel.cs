@@ -827,19 +827,21 @@ internal sealed class TrayPanel
         // The banner sits 8 px below the header bar and 8 px above the list.
         var noticeHeight = notice is null ? 0d : (noticeSingleLine ? 34d : 50d) + 16;
         var availableNoticeHeight = _maxHeight - HeaderHeight - FooterHeight;
+        // Keep the notice from consuming the list viewport in a constrained panel.
+        var maximumNoticeHeight = availableNoticeHeight - Math.Min(RowHeight, availableNoticeHeight);
         var compactNotice = false;
-        if (noticeHeight > availableNoticeHeight)
+        if (noticeHeight > maximumNoticeHeight)
         {
-            if (!noticeSingleLine && availableNoticeHeight >= 50)
+            if (!noticeSingleLine && maximumNoticeHeight >= 50)
             {
                 noticeSingleLine = true;
                 noticeHeight = 50;
             }
-            else if (availableNoticeHeight >= CompactNoticeMinimumHeight)
+            else if (maximumNoticeHeight >= CompactNoticeMinimumHeight)
             {
                 noticeSingleLine = true;
                 compactNotice = true;
-                noticeHeight = availableNoticeHeight;
+                noticeHeight = maximumNoticeHeight;
             }
             else
             {

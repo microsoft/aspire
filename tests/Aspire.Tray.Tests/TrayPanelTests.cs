@@ -87,17 +87,25 @@ public class TrayPanelTests
     }
 
     [Fact]
-    public void MaxHeightBelowMinimumRowHeightKeepsFooterControlsVisible()
+    public void MaxHeightBelowMinimumRowHeightKeepsAppHostsAndFooterAccessible()
     {
-        var panel = new TrayPanel(TrayPanelSamples.Many(), TrayPanelPalette.Light) { MaxHeight = 116 };
+        var state = TrayPanelSamples.Many();
+        var panel = new TrayPanel(state, TrayPanelPalette.Light) { MaxHeight = 116 };
         var scene = panel.Scene;
         var bounds = new PanelRect(0, 0, scene.Width, scene.Height);
         var footer = scene.Targets.Where(target => target.Kind is PanelTargetKind.Documentation or PanelTargetKind.Settings or PanelTargetKind.Quit).ToList();
 
         Assert.Equal(116, panel.MaxHeight);
         Assert.Equal(116, scene.Height);
+        Assert.True(panel.Viewport.Height > 0);
         Assert.Equal(3, footer.Count);
         Assert.All(footer, target => Assert.True(bounds.Contains(target.HitBounds)));
+        foreach (var host in state.AppHosts)
+        {
+            panel.Focus(Target(panel, PanelTargetKind.Row, host).Key);
+
+            Assert.False(Target(panel, PanelTargetKind.Row, host).HitBounds.IsEmpty);
+        }
     }
 
     [Theory]
@@ -1032,10 +1040,11 @@ public class TrayPanelTests
     }
 
     [Theory]
-    [InlineData(138, true)]
-    [InlineData(116, true)]
+    [InlineData(160, true)]
+    [InlineData(138, false)]
+    [InlineData(116, false)]
     [InlineData(100, false)]
-    public void ConstrainedHeightKeepsNoticeOutOfFooter(double maxHeight, bool noticeVisible)
+    public void ConstrainedHeightPrioritizesListOverNotice(double maxHeight, bool noticeVisible)
     {
         var state = TrayPanelSamples.Errors() with
         {
