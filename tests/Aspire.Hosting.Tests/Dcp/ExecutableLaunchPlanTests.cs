@@ -40,6 +40,9 @@ public class ExecutableLaunchPlanTests
         var firstSalt = GetHandshakeSalt(rendered[0].Resource.DcpResource);
         Assert.StartsWith("inherited:", firstSalt, StringComparison.Ordinal);
         Assert.All(rendered, build => Assert.Equal(firstSalt, GetHandshakeSalt(build.Resource.DcpResource)));
+        Assert.All(rendered, build => Assert.Equal(
+            [$"--property:{HandshakeSalt}=inherited"],
+            build.Resource.DcpResource.Spec.Args!));
 
         var customizedBuild = new ExecutableResource("__dotnet-project-build-2", "dotnet", ".");
         customizedBuild.Annotations.Add(new EnvironmentCallbackAnnotation((EnvironmentCallbackContext context) =>
@@ -58,6 +61,39 @@ public class ExecutableLaunchPlanTests
         var nextSalt = GetHandshakeSalt(resource.DcpResource);
         Assert.StartsWith("inherited:", nextSalt, StringComparison.Ordinal);
         Assert.NotEqual(firstSalt, nextSalt);
+        Assert.Equal([$"--property:{HandshakeSalt}=inherited"], resource.DcpResource.Spec.Args!);
+    }
+
+    [Fact]
+    public async Task ManagedBuildPinsEmptySaltPropertyWhenNoSaltIsConfigured()
+    {
+        var isolation = new MsBuildNodeReuseIsolation();
+        isolation.StartDcpRun([]);
+        var history = new SecretRedactionHistory();
+
+        var rendered = await RenderExecutableAsync(new ExecutableResource("__dotnet-project-build", "dotnet", "."), isolation, history);
+
+        Assert.StartsWith(":", GetHandshakeSalt(rendered.Resource.DcpResource), StringComparison.Ordinal);
+        Assert.Equal([$"--property:{HandshakeSalt}="], rendered.Resource.DcpResource.Spec.Args!);
+        Assert.Equal([GetHandshakeSalt(rendered.Resource.DcpResource)], history.AddValuesAndSnapshot([]));
+    }
+
+    [Fact]
+    public async Task MissingIsolationKeepsManagedBuildEnvironmentAndArguments()
+    {
+        var history = new SecretRedactionHistory();
+        var configured = new ExecutableResource("__dotnet-project-build", "dotnet", ".");
+        configured.Annotations.Add(new EnvironmentCallbackAnnotation((EnvironmentCallbackContext context) =>
+            context.EnvironmentVariables[HandshakeSalt] = "configured"));
+
+        var configuredResult = await RenderExecutableAsync(configured, null, history);
+        var inheritedResult = await RenderExecutableAsync(new ExecutableResource("__dotnet-project-build-1", "dotnet", "."), null, history);
+
+        Assert.Equal("configured", GetHandshakeSalt(configuredResult.Resource.DcpResource));
+        Assert.Null(configuredResult.Resource.DcpResource.Spec.Args);
+        Assert.Empty(inheritedResult.Resource.DcpResource.Spec.Env!);
+        Assert.Null(inheritedResult.Resource.DcpResource.Spec.Args);
+        Assert.Empty(history.AddValuesAndSnapshot([]));
     }
 
     [Theory]
@@ -499,7 +535,7 @@ public class ExecutableLaunchPlanTests
 
     private static async Task<(RenderedModelResource<Executable> Resource, ExecutableLaunchPlan Plan)> RenderExecutableAsync(
         ExecutableResource resource,
-        MsBuildNodeReuseIsolation isolation,
+        MsBuildNodeReuseIsolation? isolation,
         SecretRedactionHistory history)
     {
         var executionConfiguration = await ExecutionConfigurationBuilder.Create(resource)

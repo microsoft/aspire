@@ -751,11 +751,18 @@ public sealed class DcpHostNotificationTests
             dcpHost.EnsureDcpHostRunning();
 
             var spec = new ExecutableSpec();
-            dcpHost.MsBuildNodeReuseIsolation.Apply(
-                new ExecutableResource("__dotnet-project-build", "dotnet", "."),
-                spec,
-                new SecretRedactionHistory());
-            Assert.StartsWith($"{inheritedSalt}:", Assert.Single(spec.Env!).Value, StringComparison.Ordinal);
+            if (dcpHost.MsBuildNodeReuseIsolation is { } isolation)
+            {
+                isolation.Apply(
+                    new ExecutableResource("__dotnet-project-build", "dotnet", "."),
+                    spec,
+                    new SecretRedactionHistory());
+                Assert.StartsWith($"{inheritedSalt}:", Assert.Single(spec.Env!).Value, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Null(spec.Env);
+            }
 
             // Shut down without waiting for the launcher result, as an AppHost that stops right after starting DCP would.
             fileSystemService.Dispose();

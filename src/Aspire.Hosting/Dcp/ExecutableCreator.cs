@@ -23,9 +23,9 @@ internal sealed class ExecutableCreator(
     IConfiguration configuration,
     DistributedApplicationOptions distributedApplicationOptions,
     ExecutableLaunchPolicy launchPolicy,
-    MsBuildNodeReuseIsolation msBuildNodeReuseIsolation,
     SecretRedactionHistory secretRedactionHistory,
-    ILogger<ExecutableCreator> logger) : IObjectCreator<Executable, ContainerNetworkEndpointContext>
+    ILogger<ExecutableCreator> logger,
+    MsBuildNodeReuseIsolation? msBuildNodeReuseIsolation = null) : IObjectCreator<Executable, ContainerNetworkEndpointContext>
 {
     private readonly DcpNameGenerator _nameGenerator = nameGenerator;
     private readonly DistributedApplicationModel _model = model;
@@ -35,7 +35,7 @@ internal sealed class ExecutableCreator(
     private readonly IConfiguration _configuration = configuration;
     private readonly DistributedApplicationOptions _distributedApplicationOptions = distributedApplicationOptions;
     private readonly ExecutableLaunchPolicy _launchPolicy = launchPolicy;
-    private readonly MsBuildNodeReuseIsolation _msBuildNodeReuseIsolation = msBuildNodeReuseIsolation;
+    private readonly MsBuildNodeReuseIsolation? _msBuildNodeReuseIsolation = msBuildNodeReuseIsolation;
     private readonly SecretRedactionHistory _secretRedactionHistory = secretRedactionHistory;
     private readonly ILogger<ExecutableCreator> _logger = logger;
 
@@ -241,7 +241,7 @@ internal sealed class ExecutableCreator(
         RenderedModelResource<Executable> renderedResource,
         ExecutableLaunchPlan plan,
         ExecutablePemCertificates? pemCertificates,
-        MsBuildNodeReuseIsolation msBuildNodeReuseIsolation,
+        MsBuildNodeReuseIsolation? msBuildNodeReuseIsolation,
         SecretRedactionHistory secretRedactionHistory,
         ILogger logger)
     {
@@ -263,7 +263,7 @@ internal sealed class ExecutableCreator(
         spec.Env = plan.EnvironmentVariables
             .Select(static variable => new EnvVar { Name = variable.Key, Value = variable.Value })
             .ToList();
-        msBuildNodeReuseIsolation.Apply(renderedResource.ModelResource, spec, secretRedactionHistory);
+        msBuildNodeReuseIsolation?.Apply(renderedResource.ModelResource, spec, secretRedactionHistory);
         spec.PemCertificates = pemCertificates;
 
         executable.Metadata.Annotations?.Remove(Executable.LaunchConfigurationsAnnotation);
