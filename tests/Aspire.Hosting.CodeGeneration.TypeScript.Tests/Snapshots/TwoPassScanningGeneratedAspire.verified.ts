@@ -36149,7 +36149,7 @@ export interface ParameterResource {
      *
      * This method returns `null` for unresolved parameters, parameters with initialization errors, and optional
      * parameters that resolved without a value.
-     * @returns The current parameter value, or `null` if the parameter does not currently have a non-empty value.
+     * @returns The current value, including an empty string, or `null` if no value is available.
      */
     tryGetCurrentValue(): Promise<string | null>;
     /**
@@ -36599,7 +36599,7 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      *
      * This method returns `null` for unresolved parameters, parameters with initialization errors, and optional
      * parameters that resolved without a value.
-     * @returns The current parameter value, or `null` if the parameter does not currently have a non-empty value.
+     * @returns The current value, including an empty string, or `null` if no value is available.
      */
     tryGetCurrentValue(): Promise<string | null>;
     /**
@@ -37840,7 +37840,7 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      *
      * This method returns `null` for unresolved parameters, parameters with initialization errors, and optional
      * parameters that resolved without a value.
-     * @returns The current parameter value, or `null` if the parameter does not currently have a non-empty value.
+     * @returns The current value, including an empty string, or `null` if no value is available.
      */
     async tryGetCurrentValue(): Promise<string | null> {
         const rpcArgs: Record<string, unknown> = { context: this._handle };

@@ -200,7 +200,7 @@ public class ParameterResource : Resource, IExpressionValue
     /// Attempts to get the current value for this parameter without waiting for unresolved input.
     /// </summary>
     /// <param name="value">When this method returns <see langword="true"/>, contains the current parameter value.</param>
-    /// <returns><see langword="true"/> if the parameter currently has a non-empty value; otherwise, <see langword="false"/>.</returns>
+    /// <returns><see langword="true"/> if the parameter currently has a value, including an empty string; otherwise, <see langword="false"/>.</returns>
     /// <remarks>
     /// This method returns <see langword="false"/> for unresolved parameters, parameters with initialization errors, and optional
     /// parameters that resolved without a value.
@@ -219,13 +219,13 @@ public class ParameterResource : Resource, IExpressionValue
             }
 
             value = valueTask.Result;
-            return !string.IsNullOrEmpty(value);
+            return value is not null;
         }
 
         try
         {
             value = _lazyValue.Value;
-            return !string.IsNullOrEmpty(value);
+            return value is not null;
         }
         catch (Exception)
         {
@@ -239,7 +239,7 @@ public class ParameterResource : Resource, IExpressionValue
     /// <summary>
     /// Gets the current value for this parameter without waiting for unresolved input.
     /// </summary>
-    /// <returns>The current parameter value, or <see langword="null"/> if the parameter does not currently have a non-empty value.</returns>
+    /// <returns>The current value, including an empty string, or <see langword="null"/> if no value is available.</returns>
     /// <remarks>
     /// This method returns <see langword="null"/> for unresolved parameters, parameters with initialization errors, and optional
     /// parameters that resolved without a value.

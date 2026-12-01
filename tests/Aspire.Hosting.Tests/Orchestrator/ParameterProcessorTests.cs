@@ -151,8 +151,14 @@ public class ParameterProcessorTests
         var notificationService = ResourceNotificationServiceTestHelpers.Create();
         var processor = CreateParameterProcessor(notificationService: notificationService, interactionService: interactionService);
 
+        Assert.True(parameter.TryGetCurrentValue(out var configuredValue));
+        Assert.Equal("", configuredValue);
+
         await processor.InitializeParametersAsync([parameter]).DefaultTimeout();
 
+        Assert.True(parameter.TryGetCurrentValue(out var initializedValue));
+        Assert.Equal("", initializedValue);
+        Assert.Equal("", parameter.TryGetCurrentValue());
         Assert.True(notificationService.TryGetCurrentState(parameter.Name, out var state));
         Assert.Equal(KnownResourceStates.Running, state.Snapshot.State?.Text);
         AssertParameterValueProperty(state.Snapshot, "", isSensitive: connectionString);
@@ -179,6 +185,9 @@ public class ParameterProcessorTests
         Assert.NotNull(parameter.WaitForValueTcs);
         Assert.True(parameter.WaitForValueTcs.Task.IsCompletedSuccessfully);
         Assert.Null(await parameter.WaitForValueTcs.Task.DefaultTimeout());
+        Assert.False(parameter.TryGetCurrentValue(out var currentValue));
+        Assert.Null(currentValue);
+        Assert.Null(parameter.TryGetCurrentValue());
         Assert.False(interactionService.Interactions.Reader.TryRead(out _));
 
         await updates.MoveNextAsync().DefaultTimeout();
