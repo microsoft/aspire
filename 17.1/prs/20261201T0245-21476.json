@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "The CLI no longer aborts AppHost discovery when checking a process fails with an access-denied error.",
+  "mergedAt": "2026-12-01T02:45:27Z",
+  "number": 21476,
+  "runDate": "2026-12-01T06:06:06Z",
+  "status": "included",
+  "title": "Don't abort AppHost discovery when a process check is access-denied"
+}

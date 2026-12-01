@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "Test-only changes",
+  "mergedAt": "2026-12-01T02:26:08Z",
+  "number": 22803,
+  "runDate": "2026-12-01T06:06:06Z",
+  "status": "excluded",
+  "title": "Prevent Kafka startup script copy race"
+}

@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "The legacy Resources filter popup no longer renders outside the viewport when the resource graph is disabled.",
+  "mergedAt": "2026-12-01T05:17:29Z",
+  "number": 21518,
+  "runDate": "2026-12-01T06:06:06Z",
+  "status": "included",
+  "title": "Keep the legacy Resources filter popup inside the viewport when the resource graph is disabled"
+}

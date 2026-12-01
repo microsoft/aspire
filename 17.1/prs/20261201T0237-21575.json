@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "Single-file AppHost templates now ship logging defaults that suppress noisy ASP.NET Core and DCP information logs, matching project AppHost templates.",
+  "mergedAt": "2026-12-01T02:37:00Z",
+  "number": 21575,
+  "runDate": "2026-12-01T06:06:06Z",
+  "status": "included",
+  "title": "Add logging defaults to single-file AppHost templates"
+}

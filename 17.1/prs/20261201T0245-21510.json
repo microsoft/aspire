@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "Kubernetes HorizontalPodAutoscaler v2 manifests now include only the metric source that was configured, producing valid output.",
+  "mergedAt": "2026-12-01T02:45:14Z",
+  "number": 21510,
+  "runDate": "2026-12-01T06:06:06Z",
+  "status": "included",
+  "title": "Emit only the configured metric source for Kubernetes HPA v2 metrics"
+}

@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "The `aspire doctor` dev-certificate warning now cites the correct version.",
+  "mergedAt": "2026-12-01T03:13:39Z",
+  "number": 21542,
+  "runDate": "2026-12-01T06:06:06Z",
+  "status": "included",
+  "title": "Fix aspire doctor dev-cert version warning citing the wrong version"
+}

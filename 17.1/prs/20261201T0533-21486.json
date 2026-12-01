@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "The interaction file input now keeps its browse button after files are uploaded.",
+  "mergedAt": "2026-12-01T05:33:37Z",
+  "number": 21486,
+  "runDate": "2026-12-01T06:06:06Z",
+  "status": "included",
+  "title": "Keep the interaction file input browse button after uploading files"
+}

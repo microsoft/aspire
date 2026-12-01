@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [],
+  "description": "Resources blocked on missing parameter values now show Unresolved parameters and list the parameters they are waiting for, updating as values arrive.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "⏳",
+  "firstMergedAt": "2026-12-01T03:16:00Z",
+  "lastMergedAt": "2026-12-01T03:16:00Z",
+  "name": "Resources waiting for parameters shown during startup",
+  "owner": "JamesNK",
+  "prs": [
+    22291
+  ]
+}

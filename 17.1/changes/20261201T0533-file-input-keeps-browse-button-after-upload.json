@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "The interaction file input now keeps its browse button after files are uploaded.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "📎",
+  "firstMergedAt": "2026-12-01T05:33:37Z",
+  "lastMergedAt": "2026-12-01T05:33:37Z",
+  "name": "File input keeps browse button after upload",
+  "owner": "davidfowl",
+  "prs": [
+    21486
+  ]
+}

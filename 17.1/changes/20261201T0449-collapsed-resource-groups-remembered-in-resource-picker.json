@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "The dashboard resource picker now remembers which resource groups you collapsed.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "📁",
+  "firstMergedAt": "2026-12-01T04:49:52Z",
+  "lastMergedAt": "2026-12-01T04:49:52Z",
+  "name": "Collapsed resource groups remembered in resource picker",
+  "owner": "JamesNK",
+  "prs": [
+    22746
+  ]
+}

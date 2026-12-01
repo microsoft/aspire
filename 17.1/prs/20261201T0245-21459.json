@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "Cleaning up the legacy bundle layout no longer deletes the running dashboard's data directories, which caused telemetry API failures.",
+  "mergedAt": "2026-12-01T02:45:37Z",
+  "number": 21459,
+  "runDate": "2026-12-01T06:06:06Z",
+  "status": "included",
+  "title": "Preserve dashboard data during bundle legacy layout cleanup"
+}

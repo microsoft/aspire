@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "Container registry logins are now serialized so concurrent pushes cannot overwrite each other's credentials.",
+  "mergedAt": "2026-12-01T02:45:49Z",
+  "number": 21458,
+  "runDate": "2026-12-01T06:06:06Z",
+  "status": "included",
+  "title": "Serialize container registry logins to avoid credential overwrite races"
+}

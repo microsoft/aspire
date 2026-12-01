@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "The CLI no longer aborts AppHost discovery when checking a process fails with an access-denied error.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔎",
+  "firstMergedAt": "2026-12-01T02:45:27Z",
+  "lastMergedAt": "2026-12-01T02:45:27Z",
+  "name": "AppHost discovery tolerates access-denied processes",
+  "owner": "davidfowl",
+  "prs": [
+    21476
+  ]
+}

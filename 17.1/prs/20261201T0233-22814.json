@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-only changes",
+  "mergedAt": "2026-12-01T02:33:45Z",
+  "number": 22814,
+  "runDate": "2026-12-01T06:06:06Z",
+  "status": "excluded",
+  "title": "test(dashboard): fix canvas cadence timeout after resume"
+}

@@ -1,0 +1,19 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "TypeScript and other polyglot AppHosts can now pass resource handles, such as Azure Key Vault secrets, to APIs that take non-resource interface parameters like `withEnvironment`.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🌉",
+  "firstMergedAt": "2026-12-01T02:37:11Z",
+  "lastMergedAt": "2026-12-01T02:37:11Z",
+  "name": "Polyglot resource handles work with non-resource parameters",
+  "owner": "davidfowl",
+  "prs": [
+    21485
+  ]
+}

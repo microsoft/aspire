@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "The dashboard resource picker now remembers which resource groups you collapsed.",
+  "mergedAt": "2026-12-01T04:49:52Z",
+  "number": 22746,
+  "runDate": "2026-12-01T06:06:06Z",
+  "status": "included",
+  "title": "Remember collapsed resource groups in dashboard resource picker"
+}

@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "CI build fix",
+  "mergedAt": "2026-12-01T02:23:32Z",
+  "number": 22774,
+  "runDate": "2026-12-01T06:06:06Z",
+  "status": "excluded",
+  "title": "Fix CLI PDB output collisions in Windows CI"
+}

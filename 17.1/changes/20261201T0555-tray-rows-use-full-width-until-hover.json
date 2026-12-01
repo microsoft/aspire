@@ -1,0 +1,19 @@
+{
+  "area": "Other",
+  "areaEmoji": "📦",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "Tray AppHost names and paths use the full row width until hovered, when actions appear and text is constrained.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "↔️",
+  "firstMergedAt": "2026-12-01T05:55:37Z",
+  "lastMergedAt": "2026-12-01T05:55:37Z",
+  "name": "Tray rows use full width until hover",
+  "owner": "davidfowl",
+  "prs": [
+    22790
+  ]
+}

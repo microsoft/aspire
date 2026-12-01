@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "Tray AppHost names and paths use the full row width until hovered, when actions appear and text is constrained.",
+  "mergedAt": "2026-12-01T05:55:37Z",
+  "number": 22790,
+  "runDate": "2026-12-01T06:06:06Z",
+  "status": "included",
+  "title": "Use full tray row width until hover"
+}
