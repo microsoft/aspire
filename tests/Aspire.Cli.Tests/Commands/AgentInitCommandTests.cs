@@ -1366,8 +1366,8 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
         }
         else
         {
-            // Copilot also reads .claude/settings.local.json, so its own local file keeps it enabled
-            // and only Claude's registration depends on the Claude setting.
+            // Copilot also reads .claude/settings.local.json, so its own higher-priority local file keeps it
+            // enabled and only Claude's plugin check depends on the Claude setting.
             await AgentConfigurationTestContext.WriteAsync(copilotLocal, enabled);
             await AgentConfigurationTestContext.WriteAsync(
                 Path.Combine(context.Project.FullName, ".claude", "settings.local.json"), projectEnabled ? enabled : disabled);
@@ -1408,8 +1408,8 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
         await AgentConfigurationTestContext.WriteAsync(
             context.Copilot.GetIntegrationConfigPath(AgentConfigurationScope.Global, context.Project),
             """{"enabledPlugins":{"aspire@aspire-skills":true}}""");
-        // A global registration doesn't read project settings, so it succeeds and only the project-scope
-        // cleanup check sees this file.
+        // With no skill sources configured, registration leaves the saved settings unchanged, so only the
+        // project-scope cleanup check reads this file.
         var projectLocal = Path.Combine(context.Project.FullName, ".github", "copilot", "settings.local.json");
         await AgentConfigurationTestContext.WriteAsync(projectLocal, settings);
         var interaction = new TestInteractionService();
