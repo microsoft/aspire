@@ -102,7 +102,8 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
         FileLoggerProvider fileLoggerProvider;
         using (var provider = services.BuildServiceProvider())
         {
-            var parseResult = provider.GetRequiredService<RootCommand>().Parse("ps --format json");
+            // Use the exact command line the VS Code extension polls.
+            var parseResult = provider.GetRequiredService<RootCommand>().Parse("ps --format json --nologo");
             var exitCode = await parseResult.InvokeAsync().DefaultTimeout();
 
             Assert.Equal(CliExitCodes.Success, exitCode);

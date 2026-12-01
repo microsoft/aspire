@@ -139,14 +139,16 @@ public class ProgramTests(ITestOutputHelper outputHelper)
         Assert.Null(result);
     }
 
+    // The rows with --nologo match the command lines the VS Code extension runs on each poll.
     [Theory]
     [InlineData("ps", CliExitCodes.Success, true)]
-    [InlineData("ps --format json", CliExitCodes.Success, true)]
+    [InlineData("ps --format json --nologo", CliExitCodes.Success, true)]
     [InlineData("describe", CliExitCodes.Success, true)]
-    [InlineData("ls --format json", CliExitCodes.Success, true)]
-    [InlineData("ls --format json --stream", CliExitCodes.Success, true)]
-    [InlineData("extension get-apphosts", CliExitCodes.Success, true)]
-    [InlineData("config info --json", CliExitCodes.Success, true)]
+    [InlineData("describe --format json --nologo --apphost App.AppHost.csproj --apphost-pid 1234", CliExitCodes.Success, true)]
+    [InlineData("ls --format json --nologo", CliExitCodes.Success, true)]
+    [InlineData("ls --format json --stream --nologo", CliExitCodes.Success, true)]
+    [InlineData("extension get-apphosts --nologo", CliExitCodes.Success, true)]
+    [InlineData("config info --json --nologo", CliExitCodes.Success, true)]
     [InlineData("--version", CliExitCodes.Success, true)]
     [InlineData("extension get-apphosts", CliExitCodes.FailedToFindProject, false)]
     [InlineData("config list", CliExitCodes.Success, false)]
