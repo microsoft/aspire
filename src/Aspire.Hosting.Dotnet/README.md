@@ -187,9 +187,12 @@ builds instead of a shared traversal build. Build environment variables are not 
 configure the same variable with `WithEnvironment` as well when it is needed at runtime. The same build-only
 values are applied when the project is published through the .NET SDK container targets.
 On Windows, Aspire composes the configured or inherited `MSBUILDNODEHANDSHAKESALT` value with the current
-run's salt only in the coordinated build or rebuild process environment. The build also receives the original
-value as an MSBuild global property, so `$(MSBUILDNODEHANDSHAKESALT)` evaluates the same as it does for the
-project's launch metadata, IDE launches, and `dotnet run --no-build`.
+run's salt only in the coordinated build or rebuild process environment. The build and Aspire's query of the
+built project's launch properties both receive the original value as an MSBuild global property, so
+`$(MSBUILDNODEHANDSHAKESALT)` evaluates to that value in both and ignores a value assigned in the project or its
+imports. IDE launches and file-based app launches (`dotnet run --file --no-build`) don't receive this property for
+an inherited salt and use a project-assigned value instead, so don't assign `MSBUILDNODEHANDSHAKESALT` in a
+project whose output paths depend on it.
 
 IDE debugging with `WithBuildEnvironment` requires a launcher that advertises
 `project-with-external-build.v1` and consumes the coordinated build context. Aspire rejects legacy

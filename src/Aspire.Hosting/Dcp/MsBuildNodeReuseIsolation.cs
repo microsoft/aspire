@@ -23,14 +23,14 @@ namespace Aspire.Hosting.Dcp;
 /// </remarks>
 internal sealed class MsBuildNodeReuseIsolation
 {
-    internal const string HandshakeSaltEnvironmentVariable = "MSBUILDNODEHANDSHAKESALT";
+    internal const string HandshakeSaltEnvironmentVariable = MsBuildNodeHandshakeSalt.EnvironmentVariableName;
 
     private static readonly StringComparer s_environmentVariableComparer = StringComparers.CurrentOSEnvironmentVariableName;
 
     private RunState? _runState;
 
     public static MsBuildNodeReuseIsolation? CreateForCurrentPlatform() =>
-        OperatingSystem.IsWindows() ? new MsBuildNodeReuseIsolation() : null;
+        MsBuildNodeHandshakeSalt.IsPerRunIsolationEnabled ? new MsBuildNodeReuseIsolation() : null;
 
     public void StartDcpRun(IEnumerable<KeyValuePair<string, string>> environment)
     {
@@ -77,13 +77,14 @@ internal sealed class MsBuildNodeReuseIsolation
         var effectiveSalt = $"{originalSalt}:{runState.Nonce}";
 
         // MSBuild also exposes every environment variable as a project property, so the composed salt would leak into
-        // evaluation as $(MSBUILDNODEHANDSHAKESALT). Other evaluations of the same project, such as the TargetPath
-        // query, IDE launches, and `dotnet run --no-build`, see only the original value. Pin the original value as a
-        // global property, which takes precedence over environment-derived properties, so the build evaluates the
-        // project exactly as those consumers do. The handshake reads the environment variable directly, so the
-        // composed salt still isolates the workers.
+        // evaluation as $(MSBUILDNODEHANDSHAKESALT). Pin the original value as a global property, which takes precedence
+        // over environment-derived properties, so the build evaluates the original value instead. A global property
+        // also overrides values assigned by the project or its imports, so DotnetProjectRunPropertiesResolver applies
+        // the same pin when it queries the built project's TargetPath; otherwise such a project could be launched from
+        // a different output path than the one the build wrote. The handshake reads the environment variable directly,
+        // so the composed salt still isolates the workers.
         // https://learn.microsoft.com/visualstudio/msbuild/how-to-use-environment-variables-in-a-build
-        var propertyArgument = MsBuildResponseFileFactory.CreatePropertyArgument(HandshakeSaltEnvironmentVariable, originalSalt ?? string.Empty);
+        var propertyArgument = MsBuildNodeHandshakeSalt.CreateOriginalValuePropertyArgument(originalSalt);
         (spec.Args ??= []).Add(propertyArgument);
 
         // Backchannel redaction matches complete values, and the original salt might contain a secret.
