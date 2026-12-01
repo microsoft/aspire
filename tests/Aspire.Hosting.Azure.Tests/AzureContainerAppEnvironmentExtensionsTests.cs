@@ -1,4 +1,4 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRECOMPUTE003 // Type is for evaluation purposes only and is subject to change or removal in future updates.
@@ -9,6 +9,7 @@ using Aspire.Hosting.Azure.AppContainers;
 using Aspire.Hosting.Pipelines;
 using System.Runtime.CompilerServices;
 using Aspire.Hosting.Utils;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.Azure.Tests;
@@ -560,7 +561,7 @@ public class AzureContainerAppEnvironmentExtensionsTests(ITestOutputHelper outpu
         using var app = builder.Build();
 
         // Publishing will stop the app when it is done.
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
 
         var mainBicepPath = Path.Combine(workspace.Path, "main.bicep");
         Assert.True(File.Exists(mainBicepPath), $"Expected publish to produce '{mainBicepPath}'.");
@@ -598,7 +599,7 @@ public class AzureContainerAppEnvironmentExtensionsTests(ITestOutputHelper outpu
         using var app = builder.Build();
 
         // Publishing will stop the app when it is done.
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
 
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
         var job = Assert.Single(model.Resources, r => r.Name == "myjob");

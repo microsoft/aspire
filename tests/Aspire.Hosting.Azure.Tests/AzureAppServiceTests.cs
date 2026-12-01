@@ -1,4 +1,4 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
@@ -11,6 +11,7 @@ using Aspire.Hosting.Foundry;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Utils;
 using Aspire.TestUtilities;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -258,7 +259,7 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
         var reporter = app.Services.GetRequiredService<IPipelineActivityReporter>() as TestPipelineActivityReporter;
         Assert.NotNull(reporter);
 
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
 
         Assert.Contains(reporter.CompletedSteps, step =>
             step.StepTitle == "validate-appservice-config-env" &&
@@ -294,7 +295,7 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
         var reporter = app.Services.GetRequiredService<IPipelineActivityReporter>() as TestPipelineActivityReporter;
         Assert.NotNull(reporter);
 
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
 
         Assert.Contains(reporter.CompletedSteps, step =>
             step.StepTitle == "validate-appservice-config-env" &&
@@ -328,7 +329,7 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
         var reporter = app.Services.GetRequiredService<IPipelineActivityReporter>() as TestPipelineActivityReporter;
         Assert.NotNull(reporter);
 
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
 
         Assert.Contains(reporter.CompletedSteps, step =>
             step.StepTitle == "validate-appservice-config-env" &&
@@ -626,7 +627,7 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
 
         var mainBicepPath = Path.Combine(workspace.Path, "main.bicep");
         Assert.True(File.Exists(mainBicepPath), $"Expected publish to produce '{mainBicepPath}'.");
@@ -824,7 +825,7 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
         using var app = builder.Build();
 
         // Publishing will stop the app when it is done
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
 
         var verifySettings = new VerifySettings();
         verifySettings.ScrubLines(line => line.Contains("\"path\"") && line.Contains(".csproj"));
@@ -1217,7 +1218,7 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
 
         var expression = env.Resource.GetEndpointPropertyExpression(project.GetEndpoint("http").Property(property));
 
-        Assert.Equal(expected, await expression.GetValueAsync(default));
+        Assert.Equal(expected, await expression.GetValueAsync(default).DefaultTimeout());
     }
 
     [Fact]
