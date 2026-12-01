@@ -294,6 +294,11 @@
         <target state="translated">As cópias só são removidas quando o plugin de habilidades do Aspire está configurado e habilitado no escopo selecionado para todos os agentes selecionados.</target>
         <note />
       </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesSettingsUnreadable">
+        <source>Copies were kept because agent settings could not be read: {0}</source>
+        <target state="new">Copies were kept because agent settings could not be read: {0}</target>
+        <note>{0} is the error message, which includes the settings file path.</note>
+      </trans-unit>
       <trans-unit id="InitCommand_SkillCopyBehindLink">
         <source>It is reached through a linked folder that may be shared. Remove it manually if it is no longer needed.</source>
         <target state="translated">Ele é acessado por meio de uma pasta vinculada que pode ser compartilhada. Remova-o manualmente se não for mais necessário.</target>

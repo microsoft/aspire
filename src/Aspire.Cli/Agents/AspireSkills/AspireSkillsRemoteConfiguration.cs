@@ -148,30 +148,25 @@ internal static class AspireSkillsRemoteConfiguration
         {
             return;
         }
-        var settings = new List<JsonObject>();
-        var foundTarget = false;
-        // A single file can occupy more than one layer (for example, COPILOT_HOME
-        // can point at the project settings directory). Keep each occurrence in order.
-        foreach (var path in settingsPaths)
-        {
-            if (string.Equals(path, targetPath, StringComparisons.FileSystemPath))
-            {
-                settings.Add(root);
-                foundTarget = true;
-            }
-            else if (await edit.ReadObjectForEditAsync(path, cancellationToken) is { } config)
-            {
-                settings.Add(config);
-            }
-        }
+        var paths = settingsPaths.ToArray();
+        var settings = await ReadSettingsAsync(paths, targetPath, edit, cancellationToken);
 
-        if (!foundTarget)
+        // Only layers that outrank the target can override the enable written to it. A single
+        // file can occupy more than one layer (for example, COPILOT_HOME can point at the
+        // project settings directory), so start after the target's last position.
+        var targetIndex = Array.FindLastIndex(paths, path => string.Equals(path, targetPath, StringComparisons.FileSystemPath));
+        var higherSettings = new List<JsonObject>();
+        foreach (var path in paths.Skip(targetIndex + 1))
         {
-            throw new InvalidOperationException("The selected plugin configuration is missing from the settings layers.");
+            if (!string.Equals(path, targetPath, StringComparisons.FileSystemPath) &&
+                await edit.ReadObjectForEditAsync(path, cancellationToken) is { } config)
+            {
+                higherSettings.Add(config);
+            }
         }
 
         // Leave marketplace policy enforcement to the client rather than matching its rules.
-        foreach (var config in settings)
+        foreach (var config in settings.Append(root))
         {
             foreach (var policy in new[] { "strictKnownMarketplaces", "blockedMarketplaces" })
             {
@@ -183,44 +178,42 @@ internal static class AspireSkillsRemoteConfiguration
         }
         foreach (var skillSource in sources)
         {
-            ApplyPlugin(root, settings, skillSource);
+            ApplyPlugin(root, settings, higherSettings, skillSource);
         }
     }
 
-    private static void ApplyPlugin(JsonObject root, IReadOnlyList<JsonObject> settings, SkillSource skillSource)
+    private static void ApplyPlugin(
+        JsonObject root, IReadOnlyList<JsonObject> settings, IReadOnlyList<JsonObject> higherSettings, SkillSource skillSource)
     {
         var marketplaceName = skillSource.Marketplace!;
         var pluginNames = skillSource.GetPluginNames().ToArray();
+        var rootPlugins = OptionalObject(root, "enabledPlugins");
         foreach (var pluginName in pluginNames)
         {
-            bool? enabled = null;
+            // Validate the value in every layer, including outranked ones, so malformed settings
+            // fail registration instead of being ignored.
             foreach (var config in settings)
             {
-                var plugins = OptionalObject(config, "enabledPlugins");
-                var value = plugins is null ? null : Boolean(plugins, pluginName);
-                if (ReferenceEquals(config, root))
+                if (OptionalObject(config, "enabledPlugins") is { } plugins)
                 {
-                    if (value is false)
-                    {
-                        throw ExistingConfiguration($"enabledPlugins.{pluginName}");
-                    }
-
-                    // The requested registration supplies true at the target's position in the
-                    // settings stack, but must not overwrite an explicit disable in that file.
-                    value ??= true;
+                    Boolean(plugins, pluginName);
                 }
-
-                enabled = value ?? enabled;
             }
 
-            if (enabled is false)
+            // Never overwrite an explicit disable in the target. A lower-precedence disable is
+            // fine because the target's enable wins, but the last explicit value in a higher
+            // layer still decides whether the plugin is active.
+            var higherValue = higherSettings
+                .Select(config => OptionalObject(config, "enabledPlugins") is { } plugins ? Boolean(plugins, pluginName) : null)
+                .LastOrDefault(value => value is not null);
+            if (rootPlugins is not null && Boolean(rootPlugins, pluginName) is false || higherValue is false)
             {
                 throw ExistingConfiguration($"enabledPlugins.{pluginName}");
             }
         }
 
         JsonObject? selectedSource = null;
-        foreach (var config in settings.Where(config => !ReferenceEquals(config, root)).Append(root))
+        foreach (var config in settings.Append(root))
         {
             var marketplaces = OptionalObject(config, "extraKnownMarketplaces");
             if (marketplaces is not null && marketplaces.TryGetPropertyValue(marketplaceName, out var marketplaceNode))

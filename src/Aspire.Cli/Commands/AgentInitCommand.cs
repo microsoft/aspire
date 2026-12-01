@@ -19,6 +19,7 @@ using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
+using Microsoft.Extensions.Logging;
 using Spectre.Console;
 
 namespace Aspire.Cli.Commands;
@@ -38,6 +39,7 @@ internal sealed class AgentInitCommand : BaseCommand
     private readonly ICliHostEnvironment _hostEnvironment;
     private readonly IConfigurationService _configurationService;
     private readonly IProjectLocator _projectLocator;
+    private readonly ILogger<AgentInitCommand> _logger;
     private static readonly string[] s_skillChoices =
         [CommonAgentApplicators.AspireSkillName, SkillDefinition.PlaywrightCli.Name, SkillDefinition.DotnetInspect.Name];
 
@@ -63,6 +65,7 @@ internal sealed class AgentInitCommand : BaseCommand
         _hostEnvironment = services.HostEnvironment;
         _configurationService = configurationService;
         _projectLocator = projectLocator;
+        _logger = services.LoggerFactory.CreateLogger<AgentInitCommand>();
         Options.Add(s_workspaceRootOption);
         Options.Add(s_mcpOption);
         Options.Add(s_removeSkillCopiesOption);
@@ -507,7 +510,7 @@ internal sealed class AgentInitCommand : BaseCommand
             // clients whose Aspire setup already exists at the resolved scope.
             await ConfigureTelemetryHooksForAspireSetupAsync(selectedClients, [], workspaceRoot, scope, cancellationToken);
 
-            DisplayRequestedSkillCopiesKept(selectedClients, workspaceRoot, scope, removeSkillCopiesBinding, cancellationToken);
+            DisplayRequestedSkillCopiesKept(selectedClients, workspaceRoot, scope, removeSkillCopiesBinding, settingsError: null, cancellationToken);
             InteractionService.DisplaySubtleMessage(AgentCommandStrings.InitCommand_NoConfigurationSelected);
             return new(CliExitCodes.Success, selectedClients, []);
         }
@@ -548,7 +551,7 @@ internal sealed class AgentInitCommand : BaseCommand
             cancellationToken.ThrowIfCancellationRequested();
             registrationResults = await AgentConfiguration.ApplyRemoteAsync(selectedClients, workspaceRoot, scope, skillSources, cancellationToken);
 
-            var aspireSkillsReplaceCopies = AspireSkillsReplaceSkillCopies(registrationResults, selectedClients, workspaceRoot);
+            var (aspireSkillsReplaceCopies, settingsError) = AspireSkillsReplaceSkillCopies(registrationResults, selectedClients, workspaceRoot);
             var skillCopiesToRemove = aspireSkillsReplaceCopies
                 ? FindSkillCopiesAtSelectedScope(selectedClients, workspaceRoot, scope, cancellationToken)
                 : [];
@@ -565,7 +568,7 @@ internal sealed class AgentInitCommand : BaseCommand
             }
             else if (skillCopiesToRemove.Length > 0 && !deleteSkillCopies)
             {
-                DisplaySkillCopiesKept(skillCopiesToRemove, workspaceRoot, explainPluginRequirement: false);
+                DisplaySkillCopiesKept(skillCopiesToRemove, workspaceRoot, explanation: null);
             }
             foreach (var failure in skillCopyFailures)
             {
@@ -574,12 +577,12 @@ internal sealed class AgentInitCommand : BaseCommand
             }
             if (!aspireSkillsReplaceCopies)
             {
-                DisplayRequestedSkillCopiesKept(selectedClients, workspaceRoot, scope, removeSkillCopiesBinding, cancellationToken);
+                DisplayRequestedSkillCopiesKept(selectedClients, workspaceRoot, scope, removeSkillCopiesBinding, settingsError, cancellationToken);
             }
         }
         else
         {
-            DisplayRequestedSkillCopiesKept(selectedClients, workspaceRoot, scope, removeSkillCopiesBinding, cancellationToken);
+            DisplayRequestedSkillCopiesKept(selectedClients, workspaceRoot, scope, removeSkillCopiesBinding, settingsError: null, cancellationToken);
         }
 
         // --- Phase 3: Apply copied skill files at each unique destination ---
@@ -796,11 +799,11 @@ internal sealed class AgentInitCommand : BaseCommand
             .SelectMany(static result => result.Clients);
     }
 
-    private static async Task<bool> HasExistingAspireSetupAsync(
+    private async Task<bool> HasExistingAspireSetupAsync(
         IAgentClient client, DirectoryInfo workspaceRoot, AgentConfigurationScope scope, CancellationToken cancellationToken)
     {
         // Invalid plugin settings report no registration, so a valid MCP registration is still found.
-        if (HasAspireSkillsRegistration(client, workspaceRoot, scope))
+        if (HasAspireSkillsRegistration(client, workspaceRoot, scope).Registered)
         {
             return true;
         }
@@ -1079,16 +1082,32 @@ internal sealed class AgentInitCommand : BaseCommand
         return hasErrors;
     }
 
-    private static bool AspireSkillsReplaceSkillCopies(IReadOnlyList<AgentTargetResult> registrationResults,
+    private (bool Replace, string? SettingsError) AspireSkillsReplaceSkillCopies(IReadOnlyList<AgentTargetResult> registrationResults,
         IReadOnlyList<IAgentClient> selectedClients, DirectoryInfo workspaceRoot)
     {
-        // The saved configuration proves the replacement lives at the selected scope, but project or managed
-        // settings can still disable it even for global copies, so check the merged project settings too.
-        return !registrationResults.Any(static result => result.Status is AgentConfigurationStatus.Failed) &&
-            selectedClients.All(client => registrationResults.Any(result =>
-                result.Clients.Contains(client) && result.Configuration is { } configuration &&
-                ConfigurationContainsAspireSkills(client, configuration)) &&
-                HasAspireSkillsRegistration(client, workspaceRoot, AgentConfigurationScope.Project));
+        if (registrationResults.Any(static result => result.Status is AgentConfigurationStatus.Failed))
+        {
+            return (false, null);
+        }
+
+        foreach (var client in selectedClients)
+        {
+            if (!registrationResults.Any(result => result.Clients.Contains(client) && result.Configuration is { } configuration &&
+                ConfigurationContainsAspireSkills(client, configuration)))
+            {
+                return (false, null);
+            }
+
+            // The saved configuration proves the replacement lives at the selected scope, but project or managed
+            // settings can still disable it even for global copies, so check the merged project settings too.
+            var (registered, settingsError) = HasAspireSkillsRegistration(client, workspaceRoot, AgentConfigurationScope.Project);
+            if (!registered)
+            {
+                return (false, settingsError);
+            }
+        }
+
+        return (true, null);
     }
 
     private string[] FindSkillCopiesAtSelectedScope(IReadOnlyList<IAgentClient> selectedClients, DirectoryInfo workspaceRoot,
@@ -1102,7 +1121,7 @@ internal sealed class AgentInitCommand : BaseCommand
     // Copies are only removed once the Aspire skills plugin replaces them. When --remove-skill-copies
     // was passed but that did not happen, report the kept copies instead of ignoring the request silently.
     private void DisplayRequestedSkillCopiesKept(IReadOnlyList<IAgentClient> selectedClients, DirectoryInfo workspaceRoot,
-        AgentConfigurationScope scope, PromptBinding<bool> removeSkillCopiesBinding, CancellationToken cancellationToken)
+        AgentConfigurationScope scope, PromptBinding<bool> removeSkillCopiesBinding, string? settingsError, CancellationToken cancellationToken)
     {
         if (removeSkillCopiesBinding.Resolve() is not (true, true))
         {
@@ -1112,19 +1131,21 @@ internal sealed class AgentInitCommand : BaseCommand
         var skillDirectories = FindSkillCopiesAtSelectedScope(selectedClients, workspaceRoot, scope, cancellationToken);
         if (skillDirectories.Length > 0)
         {
-            DisplaySkillCopiesKept(skillDirectories, workspaceRoot, explainPluginRequirement: true);
+            DisplaySkillCopiesKept(skillDirectories, workspaceRoot, settingsError is null
+                ? AgentCommandStrings.InitCommand_SkillCopiesRequirePlugin
+                : string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_SkillCopiesSettingsUnreadable, settingsError));
         }
     }
 
-    private void DisplaySkillCopiesKept(IEnumerable<string> skillDirectories, DirectoryInfo workspaceRoot, bool explainPluginRequirement)
+    private void DisplaySkillCopiesKept(IEnumerable<string> skillDirectories, DirectoryInfo workspaceRoot, string? explanation)
     {
         var kept = string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_KeptSkillCopies,
             string.Join(", ", skillDirectories.Select(directory => AgentPath.GetDisplayPath(directory, workspaceRoot, ExecutionContext))));
         InteractionService.DisplayMessage(KnownEmojis.FileFolder, string.Join(Environment.NewLine,
         [
             kept.EscapeMarkup(),
-            .. explainPluginRequirement
-                ? [$"[dim]{AgentCommandStrings.InitCommand_SkillCopiesRequirePlugin.EscapeMarkup()}[/]"]
+            .. explanation is not null
+                ? [$"[dim]{explanation.EscapeMarkup()}[/]"]
                 : Array.Empty<string>()
         ]), allowMarkup: true);
     }
@@ -1248,18 +1269,20 @@ internal sealed class AgentInitCommand : BaseCommand
             enabled.TryGetValue<bool>(out var isEnabled) && isEnabled;
     }
 
-    private static bool HasAspireSkillsRegistration(IAgentClient client, DirectoryInfo workspaceRoot,
+    private (bool Registered, string? SettingsError) HasAspireSkillsRegistration(IAgentClient client, DirectoryInfo workspaceRoot,
         AgentConfigurationScope scope)
     {
         try
         {
             // Configured sources can enable unrelated plugins that would not replace the copied Aspire skills.
-            return client.HasIntegrationRegistration(workspaceRoot, scope, [SkillSource.BuiltIn]);
+            return (client.HasIntegrationRegistration(workspaceRoot, scope, [SkillSource.BuiltIn]), null);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             // Unreadable settings cannot prove the agent still has Aspire skills, so keep the copies.
-            return false;
+            // Report the error because a malformed settings file otherwise looks like a missing plugin.
+            _logger.LogWarning(ex, "Could not read {Agent} settings to confirm the Aspire skills plugin.", client.Id);
+            return (false, ex.Message);
         }
     }
 

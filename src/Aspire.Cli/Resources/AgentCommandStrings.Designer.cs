@@ -601,6 +601,15 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Copies were kept because agent settings could not be read: {0}.
+        /// </summary>
+        internal static string InitCommand_SkillCopiesSettingsUnreadable {
+            get {
+                return ResourceManager.GetString("InitCommand_SkillCopiesSettingsUnreadable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to It is reached through a linked folder that may be shared. Remove it manually if it is no longer needed..
         /// </summary>
         internal static string InitCommand_SkillCopyBehindLink {

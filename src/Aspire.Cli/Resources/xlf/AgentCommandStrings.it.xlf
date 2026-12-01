@@ -294,6 +294,11 @@
         <target state="translated">Le copie vengono rimosse solo quando il plug-in delle competenze di Aspire è configurato e abilitato nell'ambito selezionato per ogni agente selezionato.</target>
         <note />
       </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesSettingsUnreadable">
+        <source>Copies were kept because agent settings could not be read: {0}</source>
+        <target state="new">Copies were kept because agent settings could not be read: {0}</target>
+        <note>{0} is the error message, which includes the settings file path.</note>
+      </trans-unit>
       <trans-unit id="InitCommand_SkillCopyBehindLink">
         <source>It is reached through a linked folder that may be shared. Remove it manually if it is no longer needed.</source>
         <target state="translated">È accessibile tramite una cartella collegata che può essere condivisa. Rimuoverla manualmente se non è più necessaria.</target>

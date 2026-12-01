@@ -611,17 +611,17 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
         var userPath = client.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project);
         var target = client.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
         const string user = """{"enabledPlugins":{"aspire@aspire-skills":false,"other@marketplace":true},"autoUpdate":false}""";
-        await AgentConfigurationTestContext.WriteAsync(userPath, user);
+        await AgentConfigurationTestContext.WriteAsync(userPath, user).DefaultTimeout();
         if (existingTarget)
         {
-            await AgentConfigurationTestContext.WriteAsync(target, """{"enabledPlugins":{"aspire@aspire-skills":true},"model":"preserved"}""");
+            await AgentConfigurationTestContext.WriteAsync(target, """{"enabledPlugins":{"aspire@aspire-skills":true},"model":"preserved"}""").DefaultTimeout();
         }
 
-        var results = await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [client]);
+        var results = await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [client]).DefaultTimeout();
 
         Assert.Equal(AgentConfigurationStatus.Configured, Assert.Single(results).Status);
-        Assert.Equal(user, await File.ReadAllTextAsync(userPath));
-        var project = JsonNode.Parse(await File.ReadAllTextAsync(target))!;
+        Assert.Equal(user, await File.ReadAllTextAsync(userPath).DefaultTimeout());
+        var project = JsonNode.Parse(await File.ReadAllTextAsync(target).DefaultTimeout())!;
         Assert.True(project["enabledPlugins"]!["aspire@aspire-skills"]!.GetValue<bool>());
         if (existingTarget)
         {
@@ -640,14 +640,14 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
         var higher = Path.Combine(_context.Project.FullName, overridePath);
         const string disabled = """{"enabledPlugins":{"aspire@aspire-skills":false}}""";
         const string existing = """{"enabledPlugins":{"aspire@aspire-skills":true},"model":"preserved"}""";
-        await AgentConfigurationTestContext.WriteAsync(target, existing);
-        await AgentConfigurationTestContext.WriteAsync(higher, disabled);
+        await AgentConfigurationTestContext.WriteAsync(target, existing).DefaultTimeout();
+        await AgentConfigurationTestContext.WriteAsync(higher, disabled).DefaultTimeout();
 
-        var results = await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [client]);
+        var results = await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [client]).DefaultTimeout();
 
         Assert.Equal(AgentConfigurationStatus.Failed, Assert.Single(results).Status);
-        Assert.Equal(existing, await File.ReadAllTextAsync(target));
-        Assert.Equal(disabled, await File.ReadAllTextAsync(higher));
+        Assert.Equal(existing, await File.ReadAllTextAsync(target).DefaultTimeout());
+        Assert.Equal(disabled, await File.ReadAllTextAsync(higher).DefaultTimeout());
         Assert.False(client.HasIntegrationRegistration(_context.Project, AgentConfigurationScope.Project, _context.Sources));
     }
 
@@ -658,12 +658,12 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
         var target = _context.Copilot.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
         var lower = Path.Combine(_context.Project.FullName, ".claude", "settings.json");
         const string disabled = """{"enabledPlugins":{"aspire@aspire-skills":false}}""";
-        await AgentConfigurationTestContext.WriteAsync(lower, disabled);
+        await AgentConfigurationTestContext.WriteAsync(lower, disabled).DefaultTimeout();
 
-        var results = await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.Copilot]);
+        var results = await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.Copilot]).DefaultTimeout();
 
         Assert.Equal(AgentConfigurationStatus.Configured, Assert.Single(results).Status);
-        Assert.Equal(disabled, await File.ReadAllTextAsync(lower));
+        Assert.Equal(disabled, await File.ReadAllTextAsync(lower).DefaultTimeout());
         Assert.True(AgentConfiguration.ReadObject(target)!["enabledPlugins"]!["aspire@aspire-skills"]!.GetValue<bool>());
         Assert.True(_context.Copilot.HasIntegrationRegistration(_context.Project, AgentConfigurationScope.Project, _context.Sources));
     }
@@ -676,12 +676,12 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
         var target = _context.Copilot.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
         var lower = Path.Combine(_context.Project.FullName, claudePath);
         const string disabled = """{"enabledPlugins":{"aspire@aspire-skills":false}}""";
-        await AgentConfigurationTestContext.WriteAsync(lower, disabled);
+        await AgentConfigurationTestContext.WriteAsync(lower, disabled).DefaultTimeout();
 
-        var results = await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.Copilot]);
+        var results = await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.Copilot]).DefaultTimeout();
 
         Assert.Equal(AgentConfigurationStatus.Configured, Assert.Single(results).Status);
-        Assert.Equal(disabled, await File.ReadAllTextAsync(lower));
+        Assert.Equal(disabled, await File.ReadAllTextAsync(lower).DefaultTimeout());
         Assert.True(AgentConfiguration.ReadObject(target)!["enabledPlugins"]!["aspire@aspire-skills"]!.GetValue<bool>());
         Assert.True(_context.Copilot.HasIntegrationRegistration(_context.Project, AgentConfigurationScope.Project, _context.Sources));
     }
@@ -694,12 +694,12 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
         var client = _context.Clients.Single(client => string.Equals(client.Id, clientId, StringComparisons.AgentClientId));
         var target = client.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
         const string disabled = """{"enabledPlugins":{"aspire@aspire-skills":false}}""";
-        await AgentConfigurationTestContext.WriteAsync(target, disabled);
+        await AgentConfigurationTestContext.WriteAsync(target, disabled).DefaultTimeout();
 
-        var results = await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [client]);
+        var results = await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [client]).DefaultTimeout();
 
         Assert.Equal(AgentConfigurationStatus.Failed, Assert.Single(results).Status);
-        Assert.Equal(disabled, await File.ReadAllTextAsync(target));
+        Assert.Equal(disabled, await File.ReadAllTextAsync(target).DefaultTimeout());
     }
 
     [Theory]
@@ -713,22 +713,22 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
         _context.Configuration["skillSources:team:repository"] = "example/team";
         _context.Configuration["skillSources:team:plugins:0"] = "api";
         _context.Configuration["skillSources:team:plugins:1"] = "web";
-        var client = _context.Clients.Single(value => value.Id == clientId);
+        var client = _context.Clients.Single(value => string.Equals(value.Id, clientId, StringComparisons.AgentClientId));
         var user = client.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project);
         var target = client.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
         const string userContent = """{"enabledPlugins":{"api@team":false,"web@team":true}}""";
-        await AgentConfigurationTestContext.WriteAsync(user, userContent);
+        await AgentConfigurationTestContext.WriteAsync(user, userContent).DefaultTimeout();
         if (higherDisable)
         {
             await AgentConfigurationTestContext.WriteAsync(
                 Path.Combine(Path.GetDirectoryName(target)!, "settings.local.json"),
-                """{"enabledPlugins":{"web@team":false}}""");
+                """{"enabledPlugins":{"web@team":false}}""").DefaultTimeout();
         }
 
-        var results = await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [client]);
+        var results = await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [client]).DefaultTimeout();
 
         Assert.Equal(higherDisable ? AgentConfigurationStatus.Failed : AgentConfigurationStatus.Configured, Assert.Single(results).Status);
-        Assert.Equal(userContent, await File.ReadAllTextAsync(user));
+        Assert.Equal(userContent, await File.ReadAllTextAsync(user).DefaultTimeout());
         if (higherDisable)
         {
             Assert.False(File.Exists(target));
@@ -748,10 +748,10 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
     [InlineData("claude", true)]
     public async Task Plugins_ManagedSettingOverridesProjectLocalSetting(string clientId, bool managedEnabled)
     {
-        var client = _context.Clients.Single(value => value.Id == clientId);
+        var client = _context.Clients.Single(value => string.Equals(value.Id, clientId, StringComparisons.AgentClientId));
         var target = client.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
         var local = Path.Combine(Path.GetDirectoryName(target)!, "settings.local.json");
-        var managedDirectory = clientId == "copilot"
+        var managedDirectory = string.Equals(clientId, "copilot", StringComparisons.AgentClientId)
             ? AgentPath.GetManagedSettingsDirectory(_context.ExecutionContext, _context.Environment, "GitHubCopilot", "github-copilot")
             : _context.ClaudeManagedDirectory;
         var managed = Path.Combine(managedDirectory, "managed-settings.json");
@@ -759,19 +759,54 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
         var managedContent = managedEnabled
             ? """{"enabledPlugins":{"aspire@aspire-skills":true}}"""
             : disabled;
-        await AgentConfigurationTestContext.WriteAsync(local, disabled);
-        await AgentConfigurationTestContext.WriteAsync(managed, managedContent);
+        await AgentConfigurationTestContext.WriteAsync(local, disabled).DefaultTimeout();
+        await AgentConfigurationTestContext.WriteAsync(managed, managedContent).DefaultTimeout();
 
-        var results = await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [client]);
+        var results = await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [client]).DefaultTimeout();
 
         Assert.Equal(managedEnabled ? AgentConfigurationStatus.Configured : AgentConfigurationStatus.Failed, Assert.Single(results).Status);
-        Assert.Equal(disabled, await File.ReadAllTextAsync(local));
-        Assert.Equal(managedContent, await File.ReadAllTextAsync(managed));
+        Assert.Equal(disabled, await File.ReadAllTextAsync(local).DefaultTimeout());
+        Assert.Equal(managedContent, await File.ReadAllTextAsync(managed).DefaultTimeout());
         Assert.Equal(managedEnabled, File.Exists(target));
         if (managedEnabled)
         {
             Assert.True(client.HasIntegrationRegistration(_context.Project, AgentConfigurationScope.Project, _context.Sources));
         }
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task Claude_ManagedFragmentOverridesManagedSettings(bool managedEnabled, bool fragmentEnabled)
+    {
+        var target = _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
+        var managed = Path.Combine(_context.ClaudeManagedDirectory, "managed-settings.json");
+        var fragment = Path.Combine(_context.ClaudeManagedDirectory, "managed-settings.d", "team.json");
+        const string enabled = """{"enabledPlugins":{"aspire@aspire-skills":true}}""";
+        const string disabled = """{"enabledPlugins":{"aspire@aspire-skills":false}}""";
+        await AgentConfigurationTestContext.WriteAsync(managed, managedEnabled ? enabled : disabled).DefaultTimeout();
+        await AgentConfigurationTestContext.WriteAsync(fragment, fragmentEnabled ? enabled : disabled).DefaultTimeout();
+
+        var results = await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.ClaudeCode]).DefaultTimeout();
+
+        Assert.Equal(fragmentEnabled ? AgentConfigurationStatus.Configured : AgentConfigurationStatus.Failed, Assert.Single(results).Status);
+        Assert.Equal(fragmentEnabled, File.Exists(target));
+        Assert.Equal(fragmentEnabled,
+            _context.ClaudeCode.HasIntegrationRegistration(_context.Project, AgentConfigurationScope.Project, _context.Sources));
+    }
+
+    [Fact]
+    public async Task Copilot_LocalEnableOverridesClaudeLocalDisable()
+    {
+        var copilotLocal = Path.Combine(_context.Project.FullName, ".github", "copilot", "settings.local.json");
+        var claudeLocal = Path.Combine(_context.Project.FullName, ".claude", "settings.local.json");
+        await AgentConfigurationTestContext.WriteAsync(claudeLocal, """{"enabledPlugins":{"aspire@aspire-skills":false}}""").DefaultTimeout();
+        await AgentConfigurationTestContext.WriteAsync(copilotLocal, """{"enabledPlugins":{"aspire@aspire-skills":true}}""").DefaultTimeout();
+
+        var results = await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.Copilot]).DefaultTimeout();
+
+        Assert.Equal(AgentConfigurationStatus.Configured, Assert.Single(results).Status);
+        Assert.True(_context.Copilot.HasIntegrationRegistration(_context.Project, AgentConfigurationScope.Project, _context.Sources));
     }
 
     [Theory]

@@ -294,6 +294,11 @@
         <target state="translated">복사본은 선택된 모든 에이전트에 대해, 지정된 범위에서 Aspire 기술 플러그인이 구성되고 사용하도록 설정된 경우에만 제거됩니다.</target>
         <note />
       </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesSettingsUnreadable">
+        <source>Copies were kept because agent settings could not be read: {0}</source>
+        <target state="new">Copies were kept because agent settings could not be read: {0}</target>
+        <note>{0} is the error message, which includes the settings file path.</note>
+      </trans-unit>
       <trans-unit id="InitCommand_SkillCopyBehindLink">
         <source>It is reached through a linked folder that may be shared. Remove it manually if it is no longer needed.</source>
         <target state="translated">공유할 수 있는 연결된 폴더를 통해 도달합니다. 더 이상 필요하지 않은 경우 수동으로 제거하세요.</target>

@@ -294,6 +294,11 @@
         <target state="translated">コピーは、選択したエージェントごとに選択したスコープで Aspire スキル プラグインが構成され、有効になっている場合にのみ削除されます。</target>
         <note />
       </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesSettingsUnreadable">
+        <source>Copies were kept because agent settings could not be read: {0}</source>
+        <target state="new">Copies were kept because agent settings could not be read: {0}</target>
+        <note>{0} is the error message, which includes the settings file path.</note>
+      </trans-unit>
       <trans-unit id="InitCommand_SkillCopyBehindLink">
         <source>It is reached through a linked folder that may be shared. Remove it manually if it is no longer needed.</source>
         <target state="translated">共有できるリンク フォルダーを介してアクセスされます。不要になった場合は、手動で削除します。</target>

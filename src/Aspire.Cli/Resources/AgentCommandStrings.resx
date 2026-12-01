@@ -302,6 +302,10 @@
   <data name="InitCommand_SkillCopiesRequirePlugin" xml:space="preserve">
     <value>Copies are only removed when the Aspire skills plugin is configured and enabled at the selected scope for every selected agent.</value>
   </data>
+  <data name="InitCommand_SkillCopiesSettingsUnreadable" xml:space="preserve">
+    <value>Copies were kept because agent settings could not be read: {0}</value>
+    <comment>{0} is the error message, which includes the settings file path.</comment>
+  </data>
   <data name="InitCommand_FailedTarget" xml:space="preserve">
     <value>Failed to configure Aspire plugin:
   {0}</value>

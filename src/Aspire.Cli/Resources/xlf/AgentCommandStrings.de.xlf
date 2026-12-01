@@ -294,6 +294,11 @@
         <target state="translated">Kopien werden nur entfernt, wenn das Plug-In für Aspire-Skills im ausgewählten Bereich für alle ausgewählten Agents konfiguriert und aktiviert ist.</target>
         <note />
       </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesSettingsUnreadable">
+        <source>Copies were kept because agent settings could not be read: {0}</source>
+        <target state="new">Copies were kept because agent settings could not be read: {0}</target>
+        <note>{0} is the error message, which includes the settings file path.</note>
+      </trans-unit>
       <trans-unit id="InitCommand_SkillCopyBehindLink">
         <source>It is reached through a linked folder that may be shared. Remove it manually if it is no longer needed.</source>
         <target state="translated">Der Zugriff erfolgt über einen verknüpften Ordner, der möglicherweise freigegeben ist. Entfernen Sie den Ordner manuell, wenn er nicht mehr benötigt wird.</target>

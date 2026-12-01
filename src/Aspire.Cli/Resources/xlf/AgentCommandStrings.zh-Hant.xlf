@@ -294,6 +294,11 @@
         <target state="translated">只有在每個選取的代理程式都已在選取的範圍內設定並啟用 Aspire 技能外掛程式時，才會移除複製的技能。</target>
         <note />
       </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesSettingsUnreadable">
+        <source>Copies were kept because agent settings could not be read: {0}</source>
+        <target state="new">Copies were kept because agent settings could not be read: {0}</target>
+        <note>{0} is the error message, which includes the settings file path.</note>
+      </trans-unit>
       <trans-unit id="InitCommand_SkillCopyBehindLink">
         <source>It is reached through a linked folder that may be shared. Remove it manually if it is no longer needed.</source>
         <target state="translated">您可以透過可能共用的連結資料夾存取此項目。如果不再需要，請手動移除。</target>
