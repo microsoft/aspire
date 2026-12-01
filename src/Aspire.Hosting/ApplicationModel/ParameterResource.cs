@@ -506,7 +506,7 @@ public class ParameterResource : Resource, IExpressionValue
 
     private static TaskCompletionSource<string?> CreateWaitForValueTcs() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    internal static bool IsMissing([NotNullWhen(false)] string? value) => value is null;
+    private static bool IsMissing([NotNullWhen(false)] string? value) => value is null;
 
     private static bool IsMissingValueTask(Task<string?> task)
     {

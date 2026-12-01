@@ -28,7 +28,7 @@ public static class OpenAIExtensions
         var defaultApiKeyParameter = builder.AddParameter($"{name}-openai-apikey", () =>
         {
             var configKey = $"Parameters:{name}-openai-apikey";
-            var value = builder.Configuration.GetValueWithNormalizedKey(configKey, fallbackOnEmpty: true);
+            var value = builder.Configuration.GetValueWithNormalizedKey(configKey);
             
             return value ??
                 Environment.GetEnvironmentVariable("OPENAI_API_KEY") ??
