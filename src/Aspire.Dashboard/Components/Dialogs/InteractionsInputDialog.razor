@@ -41,7 +41,7 @@
                                                  Immediate="true"
                                                  MessageCondition="@(_ => false)"
                                                  AutoComplete="off"
-                                                 Disabled="input.ViewModel.InputDisabled || _pendingFileInputChanges > 0"
+                                                 Disabled="input.ViewModel.InputDisabled"
                                                  aria-describedby="@input.DescriptionId"
                                                  Maxlength="@InteractionHelpers.GetMaxLength(input.ViewModel.Input.MaxLength)" />
                             </InteractionInputField>
@@ -232,7 +232,7 @@
                                     <FluentButton Id="@inputId" Appearance="ButtonAppearance.Primary" Class="aspire-button"
                                                   AutoFocus="@IsFirstInput(input.ViewModel)"
                                                   IconStart="@(new Icons.Regular.Size16.FolderOpen())"
-                                                  Disabled="input.ViewModel.InputDisabled"
+                                                  Disabled="input.ViewModel.InputDisabled || _pendingFileInputChanges > 0"
                                                   aria-label="@input.ViewModel.Input.Label"
                                                   aria-describedby="@(input.ViewModel.Input.Required ? $"{inputId}-required {input.DescriptionId}".TrimEnd() : input.DescriptionId)">
                                         @GetFileButtonText(input.ViewModel)

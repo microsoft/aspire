@@ -741,6 +741,65 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         });
     }
 
+    [Fact]
+    public async Task Render_ControllingChoiceChangedDuringFileReplacement_SendsUpdateWithReplacementId()
+    {
+        var getCut = SetUpDialog(out var dialogService);
+        var replacementStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var replacement = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dashboardClient = new TestDashboardClient
+        {
+            OnUploadFileAsync = name =>
+            {
+                if (name == "first.txt")
+                {
+                    return Task.FromResult("first-id");
+                }
+
+                replacementStarted.SetResult();
+                return replacement.Task;
+            }
+        };
+        var updates = new List<(string Choice, string File, bool UpdateState)>();
+        var interaction = CreateChoiceViewModel(allowCustomChoice: true).Interaction;
+        interaction.InputsDialog.InputItems[0].UpdateStateOnChange = true;
+        interaction.InputsDialog.InputItems.Add(new InteractionInput { Name = "file", Label = "File", InputType = InputType.File });
+        await dialogService.ShowDialogAsync<InteractionsInputDialog>(new InteractionsInputsDialogViewModel
+        {
+            Interaction = interaction,
+            Message = string.Empty,
+            DashboardClient = dashboardClient,
+            OnSubmitCallback = (request, update) =>
+            {
+                var inputs = request.InputsDialog.InputItems;
+                updates.Add((inputs[0].Value, inputs[1].Value, update));
+                return Task.CompletedTask;
+            }
+        }, new DialogParameters { Title = "Upload" });
+        var cut = getCut();
+        var fileInput = cut.FindComponent<FluentInputFile>().Instance;
+        await cut.InvokeAsync(() => fileInput.OnInputFileChange.InvokeAsync(new InputFileChangeEventArgs([new TestBrowserFile("first.txt")])));
+        var upload = cut.InvokeAsync(() => fileInput.OnInputFileChange.InvokeAsync(new InputFileChangeEventArgs([new TestBrowserFile("replacement.txt")])));
+
+        try
+        {
+            await replacementStarted.Task.WaitAsync(DefaultWaitTimeout);
+            Assert.Equal((1, "file"), Assert.Single(dashboardClient.ClearedFileInputs));
+            var optionId = cut.Find("fluent-option[text='Blue']").Id;
+            await cut.Find("fluent-dropdown[type='combobox']").FocusInAsync(new());
+            await cut.Find("fluent-dropdown[type='combobox']").TriggerEventAsync("ondropdownchange", new DropdownEventArgs { SelectedOptions = optionId });
+            await cut.Find("fluent-dropdown[type='combobox']").FocusOutAsync(new());
+            Assert.Empty(updates);
+        }
+        finally
+        {
+            replacement.SetResult("replacement-id");
+        }
+        await upload;
+
+        Assert.Equal(("blue", """[{"Id":"replacement-id","Name":"replacement.txt"}]""", true), Assert.Single(updates));
+    }
+
     [Theory]
     [InlineData(InteractionHelpers.MaxFileCount, true)]
     [InlineData(InteractionHelpers.MaxFileCount + 1, false)]
@@ -855,15 +914,5 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
             DashboardClient = new TestDashboardClient(),
             OnSubmitCallback = onSubmit ?? ((_, _) => Task.CompletedTask)
         };
-    }
-
-    private sealed class TestBrowserFile(string name) : IBrowserFile
-    {
-        public string Name { get; } = name;
-        public DateTimeOffset LastModified { get; } = DateTimeOffset.UnixEpoch;
-        public long Size => 0;
-        public string ContentType => "text/plain";
-
-        public Stream OpenReadStream(long maxAllowedSize = 512000, CancellationToken cancellationToken = default) => new MemoryStream();
     }
 }

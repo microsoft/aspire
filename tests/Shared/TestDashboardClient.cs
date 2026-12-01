@@ -46,6 +46,7 @@ public class TestDashboardClient : IDashboardClient
     public Func<string, CancellationToken, Task>? BeforeConsoleLogBatchAsync { get; set; }
     public Func<WatchTerminalsUpdate, Task>? BeforeTerminalUpdateAsync { get; set; }
     public Func<CancellationToken, Task>? BeforeResourceSubscriptionAsync { get; set; }
+    public Func<string, Task<string>>? OnUploadFileAsync { get; set; }
     public Action<WatchTerminalsUpdate>? OnTerminalUpdateProcessed { get; set; }
     public int TerminalSubscriptionCount => Volatile.Read(ref _terminalSubscriptionCount);
     public int ActiveTerminalSubscriptionCount => Volatile.Read(ref _activeTerminalSubscriptionCount);
@@ -118,7 +119,7 @@ public class TestDashboardClient : IDashboardClient
 
     public Task<string> UploadFileAsync(Stream fileStream, string fileName, long expectedSize, int interactionId, string inputName, CancellationToken cancellationToken)
     {
-        return Task.FromResult(Guid.NewGuid().ToString("N"));
+        return OnUploadFileAsync?.Invoke(fileName) ?? Task.FromResult(Guid.NewGuid().ToString("N"));
     }
 
     public Task ClearInputFilesAsync(int interactionId, string inputName, CancellationToken cancellationToken)

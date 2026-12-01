@@ -27,6 +27,7 @@ public partial class MissingParametersPanel : IAsyncDisposable
     private InputViewModel? _saveInput;
     private bool _saveToUserSecrets;
     private int _pendingFileInputChanges;
+    private InteractionsInputsDialogViewModel? _deferredInputUpdate;
 
     [Inject]
     public required IStringLocalizer<Resources.Resources> Loc { get; init; }
@@ -231,11 +232,10 @@ public partial class MissingParametersPanel : IAsyncDisposable
         }
 
         Interlocked.Increment(ref _pendingFileInputChanges);
-        await InvokeAsync(StateHasChanged);
-
         var semaphoreEntered = false;
         try
         {
+            await InvokeAsync(StateHasChanged);
             await _fileInputChangeSemaphore.WaitAsync(_disposalCts.Token);
             semaphoreEntered = true;
 
@@ -314,7 +314,14 @@ public partial class MissingParametersPanel : IAsyncDisposable
                 _fileInputChangeSemaphore.Release();
             }
 
-            Interlocked.Decrement(ref _pendingFileInputChanges);
+            if (Interlocked.Decrement(ref _pendingFileInputChanges) == 0 && _deferredInputUpdate is { } deferred)
+            {
+                _deferredInputUpdate = null;
+                if (!_disposalCts.IsCancellationRequested && ReferenceEquals(deferred, Interaction))
+                {
+                    await SendInputUpdateAsync(deferred);
+                }
+            }
             await InvokeAsync(StateHasChanged);
         }
     }
@@ -331,20 +338,33 @@ public partial class MissingParametersPanel : IAsyncDisposable
 
     // A controlling input tells the AppHost about its changes so that it reloads the inputs that depend on it, otherwise
     // a required dependent input can't be completed. It's the same in-progress update the inputs dialog sends.
-    private async Task OnInputChangedAsync(InputViewModel input)
+    private Task OnInputChangedAsync(InputViewModel input)
     {
-        if (input.Input.UpdateStateOnChange && Interaction is { } interaction)
+        if (!input.Input.UpdateStateOnChange || Interaction is not { } interaction)
         {
-            try
-            {
-                await interaction.OnSubmitCallback(interaction.Interaction, true);
-            }
-            catch (Exception ex)
-            {
-                // This runs for each change the user makes, and the AppHost can be gone by then. An exception in an event
-                // callback would take down the circuit. The form keeps what was typed, and submitting reports a failure.
-                Logger.LogDebug(ex, "Error sending parameter input update for interaction {InteractionId}.", interaction.Interaction.InteractionId);
-            }
+            return Task.CompletedTask;
+        }
+
+        if (_pendingFileInputChanges > 0)
+        {
+            _deferredInputUpdate = interaction;
+            return Task.CompletedTask;
+        }
+
+        return SendInputUpdateAsync(interaction);
+    }
+
+    private async Task SendInputUpdateAsync(InteractionsInputsDialogViewModel interaction)
+    {
+        try
+        {
+            await interaction.OnSubmitCallback(interaction.Interaction, true);
+        }
+        catch (Exception ex)
+        {
+            // This runs for each change the user makes, and the AppHost can be gone by then. An exception in an event
+            // callback would take down the circuit. The form keeps what was typed, and submitting reports a failure.
+            Logger.LogDebug(ex, "Error sending parameter input update for interaction {InteractionId}.", interaction.Interaction.InteractionId);
         }
     }
 

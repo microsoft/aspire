@@ -1071,35 +1071,83 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
         Assert.Equal("File input 'File' accepts at most 1 file.", exception.Status.Detail);
     }
 
-    [Fact]
-    public async Task ClearInputFiles_AllowsReplacingUploadedFiles()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ClearInputFiles_WaitsForSubmissionValidation(bool acceptSubmission)
     {
-        var dashboardServiceData = CreateDashboardServiceData();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         using var fileSystemService = new TestFileSystemService();
         using var fileUploadStore = CreateFileUploadStore(fileSystemService);
-        fileUploadStore.StartInteraction(1, [("File", 1)]);
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var interactionService = new InteractionService(NullLogger<InteractionService>.Instance, new DistributedApplicationOptions(),
+            services, new ConfigurationBuilder().Build(), fileUploadStore, new InteractionServiceConsumerState());
+        using var dashboardServiceData = CreateDashboardServiceData(interactionService: interactionService, fileUploadStore: fileUploadStore);
         var dashboardService = CreateDashboardService(dashboardServiceData, fileUploadStore: fileUploadStore);
+        var validating = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishValidation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var input = new InteractionInput { Name = "File", InputType = InputType.File, Required = true };
+        var resultTask = interactionService.PromptInputAsync("Upload", null, input, new InputsDialogInteractionOptions
+        {
+            ValidationCallback = async context =>
+            {
+                validating.SetResult();
+                await finishValidation.Task.WaitAsync(cts.Token);
+                var file = Assert.Single(input.GetFiles());
+                Assert.Equal("first.txt", file.Name);
+                Assert.True(File.Exists(file.FilePath));
+                if (!acceptSubmission)
+                {
+                    context.AddValidationError(input, "Choose another file.");
+                }
+            }
+        }, cts.Token);
+        var interactionId = Assert.Single(interactionService.GetCurrentInteractions()).InteractionId;
+        var (fileId, path) = fileUploadStore.CreateEntry("first.txt", interactionId, input.Name);
+        fileUploadStore.CompleteUpload(interactionId, fileId);
+        var request = new WatchInteractionsRequestUpdate
+        {
+            InteractionId = interactionId,
+            InputsDialog = new InteractionInputsDialog
+            {
+                InputItems = { new Aspire.DashboardService.Proto.V1.InteractionInput { Name = input.Name, InputType = Aspire.DashboardService.Proto.V1.InputType.File, Value = $"[{{\"Id\":\"{fileId}\"}}]" } }
+            }
+        };
+        var submission = dashboardServiceData.SendInteractionRequestAsync(request, cts.Token);
+        await validating.Task.WaitAsync(cts.Token);
 
-        var firstContext = TestServerCallContext.Create();
-        var firstRequestStream = new TestAsyncStreamReader<UploadFileChunk>(firstContext);
-        firstRequestStream.AddMessage(new UploadFileChunk { FileName = "first.txt", InteractionId = 1, InputName = "File" });
-        firstRequestStream.Complete();
-        var firstResponse = await dashboardService.UploadFile(firstRequestStream, firstContext);
-        var firstFilePath = Assert.IsType<string>(fileUploadStore.GetFilePath(firstResponse.FileId, 1, "File"));
+        var clear = dashboardService.ClearInputFiles(new ClearInputFilesRequest { InteractionId = interactionId, InputName = input.Name }, TestServerCallContext.Create());
+        try
+        {
+            Assert.False(clear.IsCompleted);
+            Assert.True(File.Exists(path));
+        }
+        finally
+        {
+            finishValidation.SetResult();
+        }
+        await submission.WaitAsync(cts.Token);
 
-        await dashboardService.ClearInputFiles(new ClearInputFilesRequest { InteractionId = 1, InputName = "File" }, TestServerCallContext.Create());
-
-        Assert.False(File.Exists(firstFilePath));
-        Assert.Empty(fileUploadStore.GetCompletedFiles(1, "File"));
-
-        var replacementContext = TestServerCallContext.Create();
-        var replacementRequestStream = new TestAsyncStreamReader<UploadFileChunk>(replacementContext);
-        replacementRequestStream.AddMessage(new UploadFileChunk { FileName = "replacement.txt", InteractionId = 1, InputName = "File" });
-        replacementRequestStream.Complete();
-        var replacementResponse = await dashboardService.UploadFile(replacementRequestStream, replacementContext);
-
-        Assert.Equal("replacement.txt", Assert.Single(fileUploadStore.GetCompletedFiles(1, "File")).Name);
-        Assert.NotEqual(firstResponse.FileId, replacementResponse.FileId);
+        if (acceptSubmission)
+        {
+            var error = await Assert.ThrowsAsync<RpcException>(() => clear.WaitAsync(cts.Token));
+            Assert.Equal(StatusCode.FailedPrecondition, error.StatusCode);
+            var result = await resultTask.WaitAsync(cts.Token);
+            Assert.False(result.Canceled);
+            using var files = result.Data.GetFiles();
+            Assert.Equal(path, Assert.Single(files).FilePath);
+            Assert.True(File.Exists(path));
+        }
+        else
+        {
+            await clear.WaitAsync(cts.Token);
+            Assert.False(File.Exists(path));
+            var (replacementId, _) = fileUploadStore.CreateEntry("replacement.txt", interactionId, input.Name);
+            fileUploadStore.CompleteUpload(interactionId, replacementId);
+            Assert.Equal("replacement.txt", Assert.Single(fileUploadStore.GetCompletedFiles(interactionId, input.Name)).Name);
+            await cts.CancelAsync();
+            Assert.True((await resultTask).Canceled);
+        }
     }
 
     [Fact]
@@ -1374,16 +1422,34 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
             new InteractionServiceConsumerState());
         using var dashboardServiceData = CreateDashboardServiceData(interactionService: interactionService, fileUploadStore: fileUploadStore);
         var input = new InteractionInput { Name = "File", InputType = InputType.File };
-        var resultTask = interactionService.PromptInputAsync("Upload", "Select a file", input);
+        var textInput = new InteractionInput { Name = "Text", InputType = InputType.Text };
+        var resultTask = interactionService.PromptInputsAsync("Upload", "Select a file", [input, textInput]);
         var interaction = Assert.Single(interactionService.GetCurrentInteractions());
         var (fileId, _) = fileUploadStore.CreateEntry("document.txt", interaction.InteractionId, input.Name);
         fileUploadStore.CompleteUpload(interaction.InteractionId, fileId);
+        await dashboardServiceData.ClearInputFilesAsync(interaction.InteractionId, input.Name, CancellationToken.None);
+        var (replacementId, _) = fileUploadStore.CreateEntry("replacement.txt", interaction.InteractionId, input.Name);
+        fileUploadStore.CompleteUpload(interaction.InteractionId, replacementId);
         var request = new WatchInteractionsRequestUpdate
         {
             InteractionId = interaction.InteractionId,
-            InputsDialog = new InteractionInputsDialog()
+            ResponseUpdate = true,
+            InputsDialog = new InteractionInputsDialog
+            {
+                InputItems =
+                {
+                    new Aspire.DashboardService.Proto.V1.InteractionInput { Name = input.Name, InputType = Aspire.DashboardService.Proto.V1.InputType.File, Value = $"[{{\"Id\":\"{fileId}\"}}]" },
+                    new Aspire.DashboardService.Proto.V1.InteractionInput { Name = textInput.Name, InputType = Aspire.DashboardService.Proto.V1.InputType.Text, Value = "updated" }
+                }
+            }
         };
 
+        // A queued dependency update can arrive after the file selection has changed.
+        await dashboardServiceData.SendInteractionRequestAsync(request, CancellationToken.None);
+        Assert.Equal("updated", textInput.Value);
+        Assert.False(resultTask.IsCompleted);
+
+        request.ResponseUpdate = false;
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             dashboardServiceData.SendInteractionRequestAsync(request, CancellationToken.None));
 

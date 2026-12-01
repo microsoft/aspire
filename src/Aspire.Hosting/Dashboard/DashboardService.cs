@@ -525,7 +525,7 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
         }
     }
 
-    public override Task<ClearInputFilesResponse> ClearInputFiles(ClearInputFilesRequest request, ServerCallContext context)
+    public override async Task<ClearInputFilesResponse> ClearInputFiles(ClearInputFilesRequest request, ServerCallContext context)
     {
         if (request.InteractionId <= 0)
         {
@@ -538,14 +538,14 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
 
         try
         {
-            fileUploadStore.ClearInputFiles(request.InteractionId, request.InputName);
+            await serviceData.ClearInputFilesAsync(request.InteractionId, request.InputName, context.CancellationToken).ConfigureAwait(false);
         }
         catch (InvalidOperationException ex)
         {
             throw new RpcException(new Status(StatusCode.FailedPrecondition, ex.Message));
         }
 
-        return Task.FromResult(new ClearInputFilesResponse());
+        return new ClearInputFilesResponse();
     }
 
     public override async Task<UploadFileResponse> UploadFile(IAsyncStreamReader<UploadFileChunk> requestStream, ServerCallContext context)

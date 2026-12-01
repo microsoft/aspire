@@ -47,6 +47,7 @@ public partial class InteractionsInputDialog : IAsyncDisposable
     private MarkdownProcessor _markdownProcessor = default!;
     private IJSObjectReference? _jsModule;
     private int _pendingFileInputChanges;
+    private bool _inputUpdateDeferred;
 
     protected override void OnInitialized()
     {
@@ -152,7 +153,14 @@ public partial class InteractionsInputDialog : IAsyncDisposable
 
             if (inputModel.Input.UpdateStateOnChange)
             {
-                _ = Content.OnSubmitCallback(Content.Interaction, true);
+                if (_pendingFileInputChanges > 0)
+                {
+                    _inputUpdateDeferred = true;
+                }
+                else
+                {
+                    _ = Content.OnSubmitCallback(Content.Interaction, true);
+                }
             }
         }
         else
@@ -258,11 +266,10 @@ public partial class InteractionsInputDialog : IAsyncDisposable
     private async Task OnInputFileChangeAsync(InputViewModel inputModel, InputFileChangeEventArgs args)
     {
         Interlocked.Increment(ref _pendingFileInputChanges);
-        await InvokeAsync(StateHasChanged);
-
         var semaphoreEntered = false;
         try
         {
+            await InvokeAsync(StateHasChanged);
             await _fileInputChangeSemaphore.WaitAsync(_disposalCts.Token);
             semaphoreEntered = true;
 
@@ -322,7 +329,15 @@ public partial class InteractionsInputDialog : IAsyncDisposable
                 _fileInputChangeSemaphore.Release();
             }
 
-            Interlocked.Decrement(ref _pendingFileInputChanges);
+            // A dependency update sends the whole form, including file IDs. Wait until all selections are current.
+            if (Interlocked.Decrement(ref _pendingFileInputChanges) == 0 && _inputUpdateDeferred)
+            {
+                _inputUpdateDeferred = false;
+                if (!_disposalCts.IsCancellationRequested)
+                {
+                    _ = Content.OnSubmitCallback(Content.Interaction, true);
+                }
+            }
             await InvokeAsync(StateHasChanged);
         }
     }
