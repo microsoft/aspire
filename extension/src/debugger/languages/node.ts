@@ -132,8 +132,9 @@ export async function findInspectorWaitingProcessIds(
     inspectorArgument: string,
     query: LaunchedChildProcessQuery,
     launcherPid: number = process.pid,
-    knownProcessIds: readonly number[] = []): Promise<InspectorWaitingProcessIds> {
-    const processes = await query.listProcesses(undefined, inspectorWaitingProcessQueryTimeoutMs);
+    knownProcessIds: readonly number[] = [],
+    queryTimeoutMs = inspectorWaitingProcessQueryTimeoutMs): Promise<InspectorWaitingProcessIds> {
+    const processes = await query.listProcesses(undefined, queryTimeoutMs);
     const candidatePids = new Set<number>(findDescendantProcessIds(launcherPid, false, processes) ?? []);
     for (const pid of knownProcessIds) {
         if (processes.some(candidate => candidate.pid === pid)) {
@@ -154,7 +155,7 @@ export async function findInspectorWaitingProcessIds(
         }
         else {
             try {
-                candidate = await query.getProcess(pid, undefined, inspectorWaitingProcessQueryTimeoutMs);
+                candidate = await query.getProcess(pid, undefined, queryTimeoutMs);
             }
             catch (error) {
                 if (!isProcessGoneError(error)) {
@@ -175,7 +176,7 @@ export async function findInspectorWaitingProcessIds(
         // produced the listing itself, whose `ps -p` lookup fails with a generic error on macOS. Only processes
         // a later listing still shows remain unidentified; if that listing fails, nothing is confirmed gone.
         try {
-            const stillListed = new Set((await query.listProcesses(undefined, inspectorWaitingProcessQueryTimeoutMs)).map(listed => listed.pid));
+            const stillListed = new Set((await query.listProcesses(undefined, queryTimeoutMs)).map(listed => listed.pid));
             return { matches, unidentified: unidentified.filter(pid => stillListed.has(pid)) };
         }
         catch {
@@ -238,7 +239,13 @@ export async function stopInspectorWaitingProcesses(
         try {
             // Unidentified processes are followed too: stopping a POSIX wrapper can reparent its runtime outside
             // the extension host's tree. Like every known process, they are only signalled once a listing matches them.
-            const found = await findInspectorWaitingProcessIds(inspectorArgument, query, options.launcherPid ?? process.pid, [...knownProcessIds, ...signalled, ...unidentified]);
+            const queryTimeoutMs = Math.max(1, Math.min(inspectorWaitingProcessQueryTimeoutMs, deadline - clock.now()));
+            const found = await findInspectorWaitingProcessIds(
+                inspectorArgument,
+                query,
+                options.launcherPid ?? process.pid,
+                [...knownProcessIds, ...signalled, ...unidentified],
+                queryTimeoutMs);
             running = [...found.matches];
             unidentified = found.unidentified;
             listed = true;

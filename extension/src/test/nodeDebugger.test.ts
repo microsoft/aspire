@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { getSupportedCapabilities } from '../capabilities';
 import { AspireDebugSession } from '../debugger/AspireDebugSession';
 import { denoAppHostInspectorAttachTimeoutMs, findInspectorWaitingProcessIds, getDenoAppHostLaunchFailureMessage, hasCommandLineArgument, inspectorWaitingProcessSettleTimeoutMs, nodeDebuggerExtension, stopInspectorWaitingProcesses } from '../debugger/languages/node';
-import { LaunchedChildProcess, LaunchedChildProcessClock } from '../debugger/launchedChildProcessDiscovery';
+import { LaunchedChildProcess, LaunchedChildProcessClock, LaunchedChildProcessQuery } from '../debugger/launchedChildProcessDiscovery';
 import { launchMethodDirect, launchMethodPackageManager } from '../debugger/languages/javascriptRuntime';
 import { AspireResourceExtendedDebugConfiguration, NodeLaunchConfiguration } from '../dcp/types';
 
@@ -301,6 +301,26 @@ suite('Node Debugger Tests', () => {
         assert.deepStrictEqual(killed, []);
         assert.deepStrictEqual(result, { stopped: [], running: [], unidentified: [] });
         assert.strictEqual(clock.now(), inspectorWaitingProcessSettleTimeoutMs);
+    });
+
+    test('limits Windows process queries to the remaining cleanup window', async () => {
+        const argument = '--inspect-wait=127.0.0.1:1234';
+        const queryTimeouts: number[] = [];
+        const query: LaunchedChildProcessQuery = {
+            canTrustListedProcessIdentity: true,
+            listProcesses: async (_cancellationToken, timeoutMs) => {
+                queryTimeouts.push(timeoutMs ?? 0);
+                return [{ pid: 10, parentPid: 1, executable: 'Code.exe', command: 'Code.exe --type=extensionHost' }];
+            },
+        };
+
+        await stopInspectorWaitingProcesses(argument, query, createFakeClock(), {
+            launcherPid: 10,
+            settleTimeoutMs: 2_000,
+            isSpawnSettled: () => true,
+        });
+
+        assert.deepStrictEqual(queryTimeouts, [2_000]);
     });
 
     test('reports a Deno AppHost that is still running after cleanup instead of claiming it stopped', async () => {

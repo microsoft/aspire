@@ -3567,6 +3567,7 @@ var builder = Aspire.Hosting.DistributedApplication.CreateBuilder(args);
     }
 
     test('stopDebugging waits for tracked resource cleanup before resolving', async () => {
+        const clock = sinon.useFakeTimers({ shouldClearNativeTimers: true });
         sinon.stub(vscode.debug, 'stopDebugging').resolves();
         const aspireDebugSession = new AspireDebugSession(
             createParentDebugSessionForCleanup() as unknown as vscode.DebugSession,
@@ -3574,17 +3575,17 @@ var builder = Aspire.Hosting.DistributedApplication.CreateBuilder(args);
             {} as any,
             { isDebugConfigEnvironmentLoggingEnabled: () => false } as any,
             () => { });
-        let finishCleanup!: () => void;
-        aspireDebugSession.trackPendingResourceCleanup('deno', () => new Promise<void>(resolve => { finishCleanup = resolve; }));
+        aspireDebugSession.trackPendingResourceCleanup('deno', () => new Promise<void>(resolve => setTimeout(resolve, 12_000)));
 
         let stopped = false;
         const shutdown = aspireDebugSession.stopDebugging().then(() => { stopped = true; });
-        await new Promise(resolve => setImmediate(resolve));
+        await clock.tickAsync(11_999);
         assert.strictEqual(stopped, false, 'Shutdown resolved while resource cleanup was still running');
 
-        finishCleanup();
+        await clock.tickAsync(1);
         await shutdown;
         assert.strictEqual(stopped, true);
+        clock.restore();
     });
 
     test('stopDebugging keeps reporting and retrying resource cleanup until the process is confirmed gone', async () => {
