@@ -2,8 +2,12 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
+#pragma warning disable ASPIRECONTAINERRUNTIME001 // The connect command uses the configured container runtime.
 
+using Aspire.Hosting.Publishing;
+using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -362,6 +366,32 @@ public class ConnectCommandResolverTests
 
         Assert.NotNull(connect);
         Assert.StartsWith("wslc exec -i db-abcdefgh ", connect.Command);
+    }
+
+    // WslcContainerRuntime throws when constructed on any other OS.
+    public static TheoryData<string> BuiltInContainerRuntimes => OperatingSystem.IsWindows()
+        ? new() { KnownContainerRuntimes.Docker, KnownContainerRuntimes.Podman, KnownContainerRuntimes.Wslc }
+        : new() { KnownContainerRuntimes.Docker, KnownContainerRuntimes.Podman };
+
+    [Theory]
+    [MemberData(nameof(BuiltInContainerRuntimes))]
+    public async Task ContainerRuntimeCommandIsTheRuntimeExecutable(string runtimeName)
+    {
+        var runner = new TestProcessRunner();
+        IContainerRuntime runtime = runtimeName switch
+        {
+            KnownContainerRuntimes.Docker => new DockerContainerRuntime(NullLogger<DockerContainerRuntime>.Instance, runner),
+            KnownContainerRuntimes.Podman => new PodmanContainerRuntime(NullLogger<PodmanContainerRuntime>.Instance, runner),
+            KnownContainerRuntimes.Wslc => new WslcContainerRuntime(NullLogger<WslcContainerRuntime>.Instance, runner),
+            _ => throw new ArgumentOutOfRangeException(nameof(runtimeName))
+        };
+
+        // The executable is protected on ContainerRuntimeBase, so read it from the process the runtime starts.
+        await runtime.CheckIfRunningAsync(TestContext.Current.CancellationToken);
+        var executable = runner.ProcessSpecs[0].ExecutablePath;
+
+        Assert.Equal(runtimeName, executable);
+        Assert.Equal(executable, ConnectCommandResolver.GetContainerRuntimeCommand(runtime));
     }
 
     [Fact]

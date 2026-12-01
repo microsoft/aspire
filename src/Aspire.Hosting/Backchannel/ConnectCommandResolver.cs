@@ -2,9 +2,11 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRECONNECT001 // Snapshot publishing consumes the experimental connect command annotation.
+#pragma warning disable ASPIRECONTAINERRUNTIME001 // The container command starts with the configured container runtime.
 
 using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Publishing;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
@@ -170,6 +172,17 @@ internal static partial class ConnectCommandResolver
     }
 
     /// <summary>
+    /// Returns the command that starts <paramref name="runtime"/> on the command line, such as <c>docker</c>.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="IContainerRuntime"/> exposes only a display name; the executable is a protected member of
+    /// <c>ContainerRuntimeBase</c>. The built-in display names (<c>Docker</c>, <c>Podman</c>, <c>WSLc</c>) lowercase to
+    /// their executables, and the built-in runtime check in <see cref="ResolveAsync"/> relies on that. A test pins the
+    /// mapping so that renaming a display name fails a test instead of silently dropping every container connect command.
+    /// </remarks>
+    internal static string GetContainerRuntimeCommand(IContainerRuntime runtime) => runtime.Name.ToLowerInvariant();
+
+    /// <summary>
     /// Wraps an in-container script so that it runs with the container's environment and forwards appended arguments.
     /// </summary>
     /// <remarks>
@@ -187,8 +200,11 @@ internal static partial class ConnectCommandResolver
         // -i forwards stdin so interactive clients stay open and piped input (for example a SQL script read with
         // psql -f -) reaches the client. -t is deliberately omitted: a TTY fails when stdin is not a terminal, as in
         // agent pipelines, and translates output line endings to CRLF.
-        // See https://docs.docker.com/reference/cli/docker/container/exec/ and
-        // https://docs.podman.io/en/latest/markdown/podman-exec.1.html.
+        // Docker, Podman and WSLc all accept `exec -i <container> <command> [args...]`.
+        // See https://docs.docker.com/reference/cli/docker/container/exec/,
+        // https://docs.podman.io/en/latest/markdown/podman-exec.1.html and, for WSLc, which documents no options
+        // for exec yet, the argument list in
+        // https://github.com/microsoft/WSL/blob/master/src/windows/wslc/commands/ContainerExecCommand.cpp.
         return $"{runtime} exec -i {containerName} sh -c '{quotedScript} \"$@\"' sh";
     }
 

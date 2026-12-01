@@ -1273,7 +1273,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             async ct =>
             {
                 var runtime = await serviceProvider.GetRequiredService<IContainerRuntimeResolver>().ResolveAsync(ct).ConfigureAwait(false);
-                return runtime.Name.ToLowerInvariant();
+                return ConnectCommandResolver.GetContainerRuntimeCommand(runtime);
             },
             logger,
             cancellationToken).ConfigureAwait(false);
