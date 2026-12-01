@@ -7,6 +7,7 @@ using Aspire.Dashboard.Configuration;
 using Aspire.Hosting;
 using Aspire.Otlp.Serialization;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -245,6 +246,50 @@ public class TelemetryApiTests
         var response = await httpClient.GetAsync($"/api/telemetry/logs?severity=Error&limit={int.MaxValue}").DefaultTimeout();
 
         // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var content = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryApiResponse);
+        Assert.NotNull(content);
+    }
+
+    [Theory]
+    [InlineData("Warnng", false)]
+    [InlineData("Warnng", true)]
+    [InlineData("None", false)]
+    [InlineData("3", false)]
+    public async Task GetLogs_WithUnknownSeverity_Returns400(string severity, bool follow)
+    {
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper, config =>
+        {
+            config[DashboardConfigNames.DashboardFrontendAuthModeName.ConfigKey] = FrontendAuthMode.Unsecured.ToString();
+        });
+        await app.StartAsync().DefaultTimeout();
+
+        using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.FrontendSingleEndPointAccessor().EndPoint}");
+
+        // ResponseHeadersRead so the follow case fails here instead of hanging if the endpoint started streaming.
+        var url = follow ? $"/api/telemetry/logs?severity={severity}&follow=true" : $"/api/telemetry/logs?severity={severity}";
+        using var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).DefaultTimeout();
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>().DefaultTimeout();
+        Assert.NotNull(problem);
+        Assert.Equal("Invalid severity", problem.Title);
+        Assert.Equal($"The severity value '{severity}' is not valid. Valid values are: Trace, Debug, Information, Warning, Error, Critical.", problem.Detail);
+    }
+
+    [Fact]
+    public async Task GetLogs_WithSeverityInAnotherCase_Returns200()
+    {
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper, config =>
+        {
+            config[DashboardConfigNames.DashboardFrontendAuthModeName.ConfigKey] = FrontendAuthMode.Unsecured.ToString();
+        });
+        await app.StartAsync().DefaultTimeout();
+
+        using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.FrontendSingleEndPointAccessor().EndPoint}");
+
+        var response = await httpClient.GetAsync("/api/telemetry/logs?severity=warning").DefaultTimeout();
+
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var content = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryApiResponse);
         Assert.NotNull(content);
