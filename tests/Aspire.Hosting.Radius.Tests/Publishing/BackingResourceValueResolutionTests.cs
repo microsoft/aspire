@@ -1448,10 +1448,16 @@ public class BackingResourceValueResolutionTests
     /// </summary>
     private sealed class SelfReferentialConnectionStringResource : Resource, IResourceWithConnectionString
     {
-        public SelfReferentialConnectionStringResource(string name, ParameterResource inner)
+        public SelfReferentialConnectionStringResource(string name, ParameterResource condition)
             : base(name)
         {
-            ConnectionStringExpression = ReferenceExpression.Create($"{inner};{new ConnectionStringReference(this, false)}");
+            // The classifier walks both branches, but evaluation must fail on the condition
+            // before it follows the cycle. This keeps the test independent of sibling evaluation order.
+            ConnectionStringExpression = ReferenceExpression.CreateConditional(
+                condition,
+                "primary",
+                ReferenceExpression.Create($"{new ConnectionStringReference(this, false)}"),
+                ReferenceExpression.Create($"secondary"));
         }
 
         public ReferenceExpression ConnectionStringExpression { get; }
