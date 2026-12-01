@@ -201,10 +201,14 @@ public class ReferenceExpression : IExpressionValue, IManifestExpressionProvider
             return null;
         }
 
-        var args = new object?[ValueProviders.Count];
-        for (var i = 0; i < ValueProviders.Count; i++)
+        var values = await ConcurrentValueResolver.ResolveAllAsync(
+            ValueProviders,
+            (valueProvider, ct) => valueProvider.GetValueAsync(context, ct),
+            cancellationToken).ConfigureAwait(false);
+        var args = new object?[values.Length];
+        for (var i = 0; i < values.Length; i++)
         {
-            args[i] = await ValueProviders[i].GetValueAsync(context, cancellationToken).ConfigureAwait(false);
+            args[i] = values[i];
 
             // Apply string format if needed
             var stringFormat = _stringFormats[i];
