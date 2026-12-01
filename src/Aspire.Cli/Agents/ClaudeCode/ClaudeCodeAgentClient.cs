@@ -75,13 +75,79 @@ internal sealed class ClaudeCodeAgentClient(
         return Path.Combine(directory, "settings.json");
     }
 
-    public Task UpdateIntegrationConfigAsync(
+    public async Task UpdateIntegrationConfigAsync(
         JsonObject config, DirectoryInfo workspaceRoot, AgentConfigurationScope scope,
         AgentConfiguration edit, IReadOnlyList<SkillSource> sources, CancellationToken cancellationToken)
-        => AspireSkillsRemoteConfiguration.ApplyPluginAsync(config,
-            GetSettingsFiles(workspaceRoot, scope,
-                edit.GetJsonFilesForEdit(Path.Combine(ManagedSettingsDirectory, "managed-settings.d"))),
-            GetIntegrationConfigPath(scope, workspaceRoot), edit, sources, cancellationToken);
+    {
+        if (sources.Count == 0)
+        {
+            return;
+        }
+
+        var targetPath = GetIntegrationConfigPath(scope, workspaceRoot);
+        var managedSettingsDirectory = ManagedSettingsDirectory;
+        var managedSettingsFragments = edit.GetJsonFilesForEdit(
+            Path.Combine(managedSettingsDirectory, "managed-settings.d")).ToArray();
+        var settingsPaths = GetSettingsFiles(workspaceRoot, scope,
+            managedSettingsFragments).ToArray();
+        var cacheDirectory = environment.GetEnvironmentVariable("CLAUDE_CODE_PLUGIN_CACHE_DIR");
+        var configDirectory = ClaudeCodePaths.GetConfigDirectory(context, environment);
+        var userSettingsPath = Path.Combine(configDirectory, "settings.json");
+        var cacheSettingsPaths = new[]
+        {
+            userSettingsPath,
+            Path.Combine(managedSettingsDirectory, "managed-settings.json")
+        }.Concat(managedSettingsFragments);
+        var variableComparison = environment.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        foreach (var path in cacheSettingsPaths.Distinct(StringComparers.FileSystemPath))
+        {
+            var settings = string.Equals(path, targetPath, StringComparisons.FileSystemPath)
+                ? config : await edit.ReadObjectForEditAsync(path, cancellationToken);
+            if (settings is not null &&
+                AspireSkillsRemoteConfiguration.OptionalObject(settings, "env") is { } variables)
+            {
+                foreach (var (name, node) in variables)
+                {
+                    if (string.Equals(name, "CLAUDE_CODE_PLUGIN_CACHE_DIR", variableComparison))
+                    {
+                        ArgumentNullException.ThrowIfNull(node);
+                        cacheDirectory = node.GetValue<string>();
+                    }
+                    else if (string.Equals(name, "CLAUDE_CONFIG_DIR", variableComparison))
+                    {
+                        ArgumentNullException.ThrowIfNull(node);
+                        var value = node.GetValue<string>();
+                        configDirectory = string.IsNullOrEmpty(value)
+                            ? Path.Combine(context.HomeDirectory.FullName, ClaudeCodePaths.ConfigDirectoryName)
+                            : Path.GetFullPath(value, context.WorkingDirectory.FullName);
+                    }
+                }
+            }
+        }
+
+        string pluginDirectory;
+        if (string.IsNullOrEmpty(cacheDirectory))
+        {
+            pluginDirectory = Path.Combine(configDirectory, "plugins");
+        }
+        else
+        {
+            // Claude expands "~\..." only on Windows and preserves backslashes in Unix path names.
+            var homeRelative = cacheDirectory.StartsWith("~/", StringComparison.Ordinal) ||
+                environment.IsWindows() && cacheDirectory.StartsWith(@"~\", StringComparison.Ordinal);
+            var expanded = cacheDirectory == "~" ? context.HomeDirectory.FullName
+                : homeRelative ? Path.Join(context.HomeDirectory.FullName, cacheDirectory[2..])
+                : cacheDirectory;
+            pluginDirectory = Path.GetFullPath(expanded, context.WorkingDirectory.FullName);
+        }
+        // Settings override this client-owned opt-out, so read and track it without modifying it.
+        // https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs
+        var knownMarketplaces = await edit.ReadObjectForEditAsync(
+            Path.Combine(pluginDirectory, "known_marketplaces.json"), cancellationToken);
+        await AspireSkillsRemoteConfiguration.ApplyPluginAsync(
+            config, settingsPaths, targetPath, edit, sources, knownMarketplaces,
+            marketplaceAlias: "additionalMarketplaces", cancellationToken);
+    }
 
     public string GetMcpConfigPath(AgentConfigurationScope scope, DirectoryInfo workspaceRoot)
         => scope is AgentConfigurationScope.Project ? Path.Combine(workspaceRoot.FullName, ".mcp.json")

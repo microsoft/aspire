@@ -142,13 +142,28 @@ internal static class AspireSkillsRemoteConfiguration
 
     public static async Task ApplyPluginAsync(
         JsonObject root, IEnumerable<string> settingsPaths, string targetPath,
-        AgentConfiguration edit, IReadOnlyList<SkillSource> sources, CancellationToken cancellationToken)
+        AgentConfiguration edit, IReadOnlyList<SkillSource> sources, JsonObject? knownMarketplaces,
+        string? marketplaceAlias,
+        CancellationToken cancellationToken)
     {
         if (sources.Count == 0)
         {
             return;
         }
-        var settings = await ReadSettingsAsync(settingsPaths, targetPath, edit, cancellationToken);
+        var settings = await ReadSettingsAsync(settingsPaths, excludedPath: null, edit, cancellationToken);
+        var original = await edit.ReadObjectForEditAsync(targetPath, cancellationToken);
+        var originalMarketplaceAlias = marketplaceAlias;
+        if (marketplaceAlias is null && original is not null &&
+            !original.ContainsKey("extraKnownMarketplaces") && root.ContainsKey("extraKnownMarketplaces"))
+        {
+            // A preceding Claude client can have materialized the original alias in this shared target.
+            originalMarketplaceAlias = "additionalMarketplaces";
+        }
+        if (marketplaceAlias is not null)
+        {
+            CopyMarketplaceAlias(root, original, marketplaceAlias);
+        }
+
         // Leave marketplace policy enforcement to the client rather than matching its rules.
         foreach (var config in settings.Append(root))
         {
@@ -162,15 +177,50 @@ internal static class AspireSkillsRemoteConfiguration
         }
         foreach (var skillSource in sources)
         {
-            ApplyPlugin(root, settings, skillSource);
+            ApplyPlugin(root, original, settings, knownMarketplaces, marketplaceAlias, originalMarketplaceAlias, skillSource);
         }
     }
 
-    private static void ApplyPlugin(JsonObject root, IReadOnlyList<JsonObject> settings, SkillSource skillSource)
+    private static void CopyMarketplaceAlias(JsonObject root, JsonObject? original, string marketplaceAlias)
+    {
+        if (original is null || original.ContainsKey("extraKnownMarketplaces") ||
+            OptionalObject(original, marketplaceAlias) is not { } aliases)
+        {
+            return;
+        }
+
+        // The canonical key hides the alias in Claude. Copy all entries, including unrelated
+        // marketplaces, before adding the canonical key to the target.
+        // https://code.claude.com/docs/en/settings-reference#marketplace-key-aliases
+        var target = Object(root, "extraKnownMarketplaces");
+        foreach (var (name, value) in aliases)
+        {
+            var copy = value?.DeepClone();
+            if (copy is JsonObject marketplace && !marketplace.ContainsKey("autoUpdate") &&
+                target[name] is JsonObject existing && Boolean(existing, "autoUpdate") is false)
+            {
+                // A preceding client may already have found an opt-out for this shared target.
+                marketplace["autoUpdate"] = false;
+            }
+            target[name] = copy;
+        }
+    }
+
+    private static void ApplyPlugin(
+        JsonObject root, JsonObject? original, IReadOnlyList<JsonObject> settings,
+        JsonObject? knownMarketplaces, string? marketplaceAlias, string? originalMarketplaceAlias, SkillSource skillSource)
     {
         var marketplaceName = skillSource.Marketplace!;
         var pluginNames = skillSource.GetPluginNames().ToArray();
         JsonObject? selectedSource = null;
+        var cachedAutoUpdateDisabled = false;
+        if (knownMarketplaces is not null && knownMarketplaces.TryGetPropertyValue(marketplaceName, out var knownNode))
+        {
+            ArgumentNullException.ThrowIfNull(knownNode);
+            cachedAutoUpdateDisabled = Boolean(knownNode.AsObject(), "autoUpdate") is false;
+        }
+        var settingsAutoUpdateDisabled = false;
+        bool? effectiveSettingsAutoUpdate = null;
         foreach (var config in settings.Append(root))
         {
             var plugins = OptionalObject(config, "enabledPlugins");
@@ -182,11 +232,19 @@ internal static class AspireSkillsRemoteConfiguration
                 }
             }
 
-            var marketplaces = OptionalObject(config, "extraKnownMarketplaces");
+            var marketplaces = GetMarketplaceSettings(config, marketplaceAlias);
             if (marketplaces is not null && marketplaces.TryGetPropertyValue(marketplaceName, out var marketplaceNode))
             {
                 ArgumentNullException.ThrowIfNull(marketplaceNode);
-                var source = OptionalObject(marketplaceNode.AsObject(), "source");
+                var marketplace = marketplaceNode.AsObject();
+                if (!ReferenceEquals(config, root))
+                {
+                    var preference = Boolean(marketplace, "autoUpdate");
+                    settingsAutoUpdateDisabled |= preference is false;
+                    effectiveSettingsAutoUpdate = preference;
+                }
+
+                var source = OptionalObject(marketplace, "source");
                 ArgumentNullException.ThrowIfNull(source);
 
                 if (!IsMatchingSource(source, skillSource))
@@ -202,6 +260,11 @@ internal static class AspireSkillsRemoteConfiguration
             }
         }
 
+        // Claude 2.1.228 and later take the highest-priority marketplace entry as a whole;
+        // if it omits autoUpdate, the cache applies even when a lower-priority entry specifies it.
+        // https://code.claude.com/docs/en/settings-reference#extraknownmarketplaces
+        var autoUpdateDisabled = settingsAutoUpdateDisabled ||
+            (effectiveSettingsAutoUpdate is null && cachedAutoUpdateDisabled);
         if (selectedSource is null)
         {
             selectedSource = SkillSource.IsGitHubRepository(skillSource.Repository!)
@@ -222,8 +285,17 @@ internal static class AspireSkillsRemoteConfiguration
             };
         }
 
-        // No autoUpdate opt-in and no installedPlugins/cache metadata: registration is not
-        // acquisition. Existing entries, including explicit false, were checked above.
+        var target = targetMarketplaces[marketplaceName]!.AsObject();
+        var originalMarketplaces = original is null ? null : GetMarketplaceSettings(original, originalMarketplaceAlias);
+        var originalMarketplace = originalMarketplaces is null ? null : OptionalObject(originalMarketplaces, marketplaceName);
+        if (originalMarketplace?.ContainsKey("autoUpdate") is not true)
+        {
+            // A shared target can be processed by both clients. Reconsider defaults added
+            // by the first client if the second client finds an explicit opt-out, but keep
+            // an opt-out already found by the first client.
+            target["autoUpdate"] = autoUpdateDisabled ? false : Boolean(target, "autoUpdate") ?? true;
+        }
+
         var targetPlugins = Object(root, "enabledPlugins");
         foreach (var pluginName in pluginNames)
         {
@@ -234,13 +306,18 @@ internal static class AspireSkillsRemoteConfiguration
         }
     }
 
+    private static JsonObject? GetMarketplaceSettings(JsonObject config, string? marketplaceAlias)
+        => config.ContainsKey("extraKnownMarketplaces")
+            ? OptionalObject(config, "extraKnownMarketplaces")
+            : marketplaceAlias is null ? null : OptionalObject(config, marketplaceAlias);
+
     public static async Task<IReadOnlyList<JsonObject>> ReadSettingsAsync(
-        IEnumerable<string> paths, string targetPath, AgentConfiguration edit, CancellationToken cancellationToken)
+        IEnumerable<string> paths, string? excludedPath, AgentConfiguration edit, CancellationToken cancellationToken)
     {
         var settings = new List<JsonObject>();
         foreach (var path in paths.Distinct(StringComparers.FileSystemPath))
         {
-            if (!string.Equals(path, targetPath, StringComparisons.FileSystemPath) &&
+            if (!string.Equals(path, excludedPath, StringComparisons.FileSystemPath) &&
                 await edit.ReadObjectForEditAsync(path, cancellationToken) is { } root)
             {
                 settings.Add(root);
