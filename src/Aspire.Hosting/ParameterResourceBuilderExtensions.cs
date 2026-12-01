@@ -324,7 +324,7 @@ public static class ParameterResourceBuilderExtensions
         configurationKey ??= $"Parameters:{name}";
         
         // Use the shared helper to get the value with normalization support
-        var value = configuration.GetValueWithNormalizedKey(configurationKey);
+        var value = configuration.GetValueWithNormalizedKey(configurationKey, fallbackOnEmpty: false);
         
         return value
             ?? parameterDefault?.GetDefaultValue()

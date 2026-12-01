@@ -235,14 +235,13 @@ internal static class IConfigurationExtensions
     /// </remarks>
     /// <param name="configuration">The <see cref="IConfiguration"/> this method extends.</param>
     /// <param name="configKey">The configuration key to look up.</param>
+    /// <param name="fallbackOnEmpty">Whether an empty exact value triggers the underscore fallback, as a missing value does.</param>
     /// <returns>The configuration value, or <see langword="null"/> if not found.</returns>
-    public static string? GetValueWithNormalizedKey(this IConfiguration configuration, string configKey)
+    public static string? GetValueWithNormalizedKey(this IConfiguration configuration, string configKey, bool fallbackOnEmpty)
     {
-        // First try to get the value with the exact configuration key
         var value = configuration[configKey];
 
-        // If not found, try with underscores as a fallback
-        if (string.IsNullOrEmpty(value))
+        if (value is null || (fallbackOnEmpty && value.Length == 0))
         {
             var normalizedKey = configKey.Replace("-", "_", StringComparison.Ordinal);
             value = configuration[normalizedKey];

@@ -1651,28 +1651,26 @@ public class AddParameterTests
         Assert.Equal("test-storage-account", await parameterResource.GetValueAsync(default));
     }
 
-    [Fact]
-    public async Task ParameterWithDashInName_PrefersDashConfigurationOverUnderscore()
+    [Theory]
+    [InlineData("dash-value", "underscore-value")]
+    [InlineData("", "underscore-value")]
+    [InlineData("", null)]
+    public async Task ParameterWithDashInName_PrefersDashConfigurationOverUnderscore(string exactValue, string? aliasValue)
     {
-        // Arrange
         var appBuilder = DistributedApplication.CreateBuilder();
-        
-        // Set both versions, dash version should take precedence
         appBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Parameters:storage-account-name"] = "dash-value",
-            ["Parameters:storage_account_name"] = "underscore-value"
+            ["Parameters:storage-account-name"] = exactValue,
+            ["Parameters:storage_account_name"] = aliasValue
         });
 
-        // Act
         appBuilder.AddParameter("storage-account-name");
 
         using var app = appBuilder.Build();
         var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
         var parameterResource = Assert.Single(appModel.Resources.OfType<ParameterResource>());
 
-        // Assert - should prefer the exact match (with dash)
-        Assert.Equal("dash-value", await parameterResource.GetValueAsync(default));
+        Assert.Equal(exactValue, await parameterResource.GetValueAsync(default));
     }
 
     [Fact]

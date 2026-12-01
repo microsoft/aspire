@@ -2456,6 +2456,7 @@ public class ParameterProcessorTests
     [InlineData(true, "Parameters:testParam", null, "old-value")]
     [InlineData(true, "Parameters:testParam", "", "")]
     [InlineData(false, "Parameters:testParam", "", "")]
+    [InlineData(true, "Parameters:test-param", "", "")]
     public async Task InitializeParametersAsync_AfterChangingSavedValue_ReloadsExpectedDeploymentState(bool required, string configurationKey, string? value, string? expectedValue)
     {
         var stateManager = new CapturingMockDeploymentStateManager();
