@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Microsoft.AspNetCore.InternalTesting;
 
 namespace Aspire.Hosting.Tests;
 [Trait("Partition", "5")]
@@ -177,6 +178,33 @@ public class ReferenceExpressionTests
         Assert.Equal("""{"myjson":"myvalue","api_uri":"Hello World"}""", await expr.GetValueAsync(default));
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task IndependentValueFailuresReportLowestIndexRegardlessOfOrder(bool useExpressionResolver, bool higherIndexFailsFirst)
+    {
+        var first = new GatedValue("first");
+        var second = new GatedValue("second");
+        var expression = ReferenceExpression.Create($"{first}-{second}");
+        var context = new ValueProviderContext();
+
+        Task read = useExpressionResolver
+            ? ExpressionResolver.ResolveAsync(expression, context, CancellationToken.None).AsTask()
+            : expression.GetValueAsync(context, CancellationToken.None).AsTask();
+
+        // The earlier failure cancels the remaining read. The later provider ignores that cancellation and
+        // fails on its own, so its failure is an independent fault that arrives after cancellation.
+        var (earlier, later) = higherIndexFailsFirst ? (second, first) : (first, second);
+        earlier.Fail();
+        await later.Canceled.DefaultTimeout();
+        later.Fail();
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => read).DefaultTimeout();
+        Assert.Equal("first failed", ex.Message);
+    }
+
     private sealed class Value : IValueProvider, IManifestExpressionProvider
     {
         public string ValueExpression => "{value}";
@@ -329,5 +357,25 @@ public class ReferenceExpressionTests
 
         // Two identical conditionals should produce the same hash-based name
         Assert.Equal(conditional1.ValueExpression, conditional2.ValueExpression);
+    }
+
+    private sealed class GatedValue(string name) : IValueProvider, IManifestExpressionProvider
+    {
+        private readonly TaskCompletionSource<string?> _value = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _canceled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public string ValueExpression => $"{{{name}}}";
+
+        public Task Canceled => _canceled.Task;
+
+        public void Fail() => _value.SetException(new InvalidOperationException($"{name} failed"));
+
+        public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default)
+        {
+            // The returned value deliberately ignores the token, like a provider running a callback that
+            // doesn't observe cancellation. The registration only lets the test see when cancellation happens.
+            cancellationToken.Register(() => _canceled.TrySetResult());
+            return new(_value.Task);
+        }
     }
 }

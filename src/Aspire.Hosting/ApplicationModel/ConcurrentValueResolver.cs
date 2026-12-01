@@ -20,8 +20,10 @@ internal static class ConcurrentValueResolver
     /// </summary>
     /// <remarks>
     /// When a read fails, the remaining reads are canceled because the combined value can no longer be produced.
-    /// The exception thrown is the lowest-index failure that wasn't caused by that cancellation, so the reported
-    /// error doesn't depend on which unrelated read happened to finish first.
+    /// The exception thrown is the lowest-index failure that wasn't caused by that cancellation, so when several
+    /// reads fail independently the reported error doesn't depend on which one failed first. A read that observes
+    /// the cancellation before reaching its own failure throws <see cref="OperationCanceledException"/> instead,
+    /// so its failure never occurs and can't be reported.
     /// </remarks>
     public static async ValueTask<TResult[]> ResolveAllAsync<TSource, TResult>(
         IReadOnlyList<TSource> sources,
@@ -57,7 +59,7 @@ internal static class ConcurrentValueResolver
             {
                 results[i] = read.Value;
             }
-            else if (read.CausedCancellation)
+            else if (read.IsFault)
             {
                 firstFailure ??= read.Failure;
             }
@@ -81,18 +83,20 @@ internal static class ConcurrentValueResolver
     {
         try
         {
-            return new(await resolve(source, failureCts.Token).ConfigureAwait(false), Failure: null, CausedCancellation: false);
+            return new(await resolve(source, failureCts.Token).ConfigureAwait(false), Failure: null, IsFault: false);
         }
         catch (Exception ex)
         {
-            // A read that fails after cancellation was requested is usually failing because of that
-            // cancellation, so it isn't treated as the cause. Concurrent failures that both observe an
-            // uncanceled token are both causes; the lowest index wins.
-            var causedCancellation = !failureCts.IsCancellationRequested;
+            // Cancellation observed after a sibling failed (or after the caller canceled) is a side effect,
+            // not a fault. Any other exception is an independent fault even when it arrives after cancellation
+            // was requested, for example from a provider that ignores the token while running a callback.
+            // Classifying by exception type rather than by timing keeps the lowest-index fault as the
+            // reported error regardless of which fault happens first.
+            var isFault = ex is not OperationCanceledException || !failureCts.IsCancellationRequested;
             failureCts.Cancel();
-            return new(default!, ExceptionDispatchInfo.Capture(ex), causedCancellation);
+            return new(default!, ExceptionDispatchInfo.Capture(ex), isFault);
         }
     }
 
-    private readonly record struct ReadResult<TResult>(TResult Value, ExceptionDispatchInfo? Failure, bool CausedCancellation);
+    private readonly record struct ReadResult<TResult>(TResult Value, ExceptionDispatchInfo? Failure, bool IsFault);
 }
