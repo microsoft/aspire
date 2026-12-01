@@ -2,12 +2,13 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Tray.Tests.Helpers;
+using Aspire.Tests.Utils;
 using Microsoft.Extensions.Time.Testing;
 using static Aspire.Tray.Tests.Helpers.TestAppHostClient;
 
 namespace Aspire.Tray.Tests;
 
-public class TrayControllerSavedStateTests
+public class TrayControllerSavedStateTests(ITestOutputHelper output)
 {
     [Theory]
     [InlineData(true, true)]
@@ -122,8 +123,9 @@ public class TrayControllerSavedStateTests
     [Fact]
     public async Task StartingRecentAppHostStaysVisibleInTrayStatusUntilDiscovered()
     {
-        using var directory = new TestTrayStateDirectory();
-        var path = directory.CreateAppHost("apphost.cs");
+        using var workspace = TemporaryWorkspace.Create(output);
+        var path = Path.Combine(workspace.Path, "apphost.cs");
+        File.WriteAllText(path, "");
         var client = new TestAppHostClient();
         var controller = new TrayController(client);
         await using var lifetime = controller.ConfigureAwait(true);

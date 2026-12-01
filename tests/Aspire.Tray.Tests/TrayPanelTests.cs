@@ -829,6 +829,8 @@ public class TrayPanelTests
             [TrayPanelSamples.Offline("/src/A/A.cs", starting: true)], "");
 
         Assert.Equal(TrayPanelPalette.Light.Warning, TrayPanel.GetHeaderStatus(state, TrayPanelPalette.Light).Dot);
+        Assert.Equal(TrayPanelPalette.Light.Warning,
+            TrayPanel.GetHeaderStatus(TrayPanelSamples.Empty() with { HasStartingAppHosts = true }, TrayPanelPalette.Light).Dot);
     }
 
     [Fact]
