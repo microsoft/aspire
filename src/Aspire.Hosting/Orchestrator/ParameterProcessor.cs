@@ -959,14 +959,14 @@ public sealed class ParameterProcessor(
             try
             {
                 var value = await parameter.GetValueAsync(cancellationToken).ConfigureAwait(false);
-                if (!string.IsNullOrEmpty(value))
+                if (!ParameterResource.IsMissing(value))
                 {
                     var slot = await deploymentStateManager.AcquireSectionAsync(parameter.ConfigurationKey, cancellationToken).ConfigureAwait(false);
                     slot.SetValue(value);
                     await deploymentStateManager.SaveSectionAsync(slot, cancellationToken).ConfigureAwait(false);
                     savedCount++;
                 }
-                else if (!parameter.Required && value is null)
+                else if (!parameter.Required)
                 {
                     // An optional null is a resolved value, not a failed resolution. Remove the old value
                     // so the next publish does not reload it from deployment state.

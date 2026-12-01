@@ -2450,11 +2450,13 @@ public class ParameterProcessorTests
     }
 
     [Theory]
-    [InlineData(false, "Parameters:testParam")]
-    [InlineData(false, "ConnectionStrings:testParam")]
-    [InlineData(false, "Custom:testParam")]
-    [InlineData(true, "Parameters:testParam")]
-    public async Task InitializeParametersAsync_AfterClearingSavedValue_ReloadsExpectedDeploymentState(bool required, string configurationKey)
+    [InlineData(false, "Parameters:testParam", null, null)]
+    [InlineData(false, "ConnectionStrings:testParam", null, null)]
+    [InlineData(false, "Custom:testParam", null, null)]
+    [InlineData(true, "Parameters:testParam", null, "old-value")]
+    [InlineData(true, "Parameters:testParam", "", "")]
+    [InlineData(false, "Parameters:testParam", "", "")]
+    public async Task InitializeParametersAsync_AfterChangingSavedValue_ReloadsExpectedDeploymentState(bool required, string configurationKey, string? value, string? expectedValue)
     {
         var stateManager = new CapturingMockDeploymentStateManager();
         var processor = CreateParameterProcessor(
@@ -2471,19 +2473,19 @@ public class ParameterProcessorTests
         await stateManager.SaveSectionAsync(section).DefaultTimeout();
         Assert.Equal("old-value", stateManager.State[configurationKey]?.GetValue<string>());
 
-        await parameter.SetValueAsync(null).DefaultTimeout();
+        await parameter.SetValueAsync(value).DefaultTimeout();
         await processor.InitializeParametersAsync(model).DefaultTimeout();
 
         // Load the serialized, flattened state through the same configuration provider as LoadDeploymentState.
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(stateManager.State.ToJsonString()));
         var configuration = new ConfigurationBuilder().AddJsonStream(stream).Build();
         var reloadedParameter = new ParameterResource("testParam", _ =>
-            configuration[configurationKey] ?? throw new MissingParameterValueException("Parameter is missing."))
+            ParameterResourceBuilderExtensions.GetParameterValue(configuration, "testParam", parameterDefault: null, configurationKey))
         {
             Required = required
         };
 
-        Assert.Equal(required ? "old-value" : null, await reloadedParameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+        Assert.Equal(expectedValue, await reloadedParameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
         Assert.Equal("retained-value", configuration[unchangedParameter.ConfigurationKey]);
     }
 
