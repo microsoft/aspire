@@ -1348,6 +1348,58 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         Assert.Contains(Path.Join("Third", "AppHost.csproj"), recordedEvents[4]);
     }
 
+    [Theory]
+    [InlineData(true, false, false, 1)]
+    [InlineData(false, true, false, 1)]
+    [InlineData(false, false, true, 1)]
+    [InlineData(true, false, false, 2)]
+    public async Task UseOrFindAppHostProjectFileStopsDisplayingProjectsWhenCancelled(
+        bool isValid, bool isPossiblyUnbuildable, bool isUnsupported, int cancelAfter)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        foreach (var name in new[] { "First", "Second" })
+        {
+            var directory = workspace.WorkspaceRoot.CreateSubdirectory(name);
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "AppHost.csproj"), "Not a real apphost");
+        }
+
+        using var cancellationSource = new CancellationTokenSource();
+        var displayedMessages = new List<string>();
+        var statusCompleted = false;
+        void RecordMessage(string message)
+        {
+            Assert.True(statusCompleted);
+            displayedMessages.Add(message);
+            if (displayedMessages.Count == cancelAfter)
+            {
+                cancellationSource.Cancel();
+            }
+        }
+
+        var interactionService = new TestInteractionService
+        {
+            ShowStatusCompletedCallback = _ => statusCompleted = true,
+            DisplaySubtleMessageCallback = RecordMessage,
+            DisplayMessageCallback = (_, message, _) => RecordMessage(message)
+        };
+        var projectFactory = new TestAppHostProjectFactory
+        {
+            ValidateAppHostCallback = _ => new AppHostValidationResult(isValid, isPossiblyUnbuildable, isUnsupported)
+        };
+        var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
+        var projectLocator = CreateProjectLocator(executionContext, interactionService: interactionService, projectFactory: projectFactory);
+
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            projectLocator.UseOrFindAppHostProjectFileAsync(
+                projectFile: null,
+                multipleAppHostProjectsFoundBehavior: MultipleAppHostProjectsFoundBehavior.None,
+                createSettingsFile: false,
+                cancellationSource.Token)).DefaultTimeout();
+
+        Assert.Equal(cancellationSource.Token, exception.CancellationToken);
+        Assert.Equal(cancelAfter, displayedMessages.Count);
+    }
+
     [Fact]
     public async Task UseOrFindAppHostProjectFileTreatsSettingsAppHostWithoutProjectHandlerAsUnsupported()
     {

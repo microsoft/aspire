@@ -563,23 +563,29 @@ internal sealed class ProjectLocator(
             // Spectre's live status owns the terminal cursor while discovery runs. Writing paths
             // during that operation corrupts wrapped output, so render the collected results only
             // after the status has restored the terminal.
+            cancellationToken.ThrowIfCancellationRequested();
             foreach (var appHostProject in results.BuildableAppHost)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var relativePath = Path.GetRelativePath(executionContext.WorkingDirectory.FullName, appHostProject.AppHostFile.FullName);
                 interactionService.DisplaySubtleMessage(relativePath);
             }
 
             foreach (var appHostProject in results.UnbuildableSuspectedAppHostProjects.OrderBy(candidate => candidate.AppHostFile.FullName, StringComparer.Ordinal))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var relativePath = Path.GetRelativePath(executionContext.WorkingDirectory.FullName, appHostProject.AppHostFile.FullName);
                 interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture, ErrorStrings.ProjectFileMayBeUnbuildableAppHost, relativePath));
             }
 
             foreach (var unsupportedProject in results.UnsupportedProjects.OrderBy(file => file.FullName, StringComparer.Ordinal))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var relativePath = Path.GetRelativePath(executionContext.WorkingDirectory.FullName, unsupportedProject.FullName);
                 interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture, ErrorStrings.ProjectFileUnsupportedInCurrentEnvironment, relativePath));
             }
+
+            cancellationToken.ThrowIfCancellationRequested();
         }
 
         return results;
