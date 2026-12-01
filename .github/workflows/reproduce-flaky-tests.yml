@@ -128,6 +128,8 @@ jobs:
 
           if [[ $ERRORS -ne 0 ]]; then exit 1; fi
 
+          python3 .github/workflows/reproduce-flaky-tests/validate_runner_matrix.py
+
           python3 - <<'PY'
           import json
           import os
@@ -159,12 +161,6 @@ jobs:
               if option not in allowed_options or not value or any(ord(char) < 32 for char in value):
                   print("::error::TEST_FILTER contains an unsupported option or invalid value.")
                   sys.exit(1)
-
-          runners_per_os = os.environ["RUNNERS_PER_OS"]
-          selected_os_count = len(os.environ["TARGET_OSES"].split(","))
-          if len(runners_per_os) > 3 or int(runners_per_os) * selected_os_count > 256:
-              print("::error::The runner matrix cannot contain more than 256 jobs.")
-              sys.exit(1)
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               print("filter_args=" + json.dumps(arguments), file=output)
