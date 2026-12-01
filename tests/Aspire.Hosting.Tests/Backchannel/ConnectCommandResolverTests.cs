@@ -329,6 +329,7 @@ public class ConnectCommandResolverTests
     [InlineData("db;touch x")]
     [InlineData("db $(id)")]
     [InlineData("-db")]
+    [InlineData("db\n")]
     public async Task OmitsContainerCommandWhenContainerNameIsNotAValidContainerName(string containerName)
     {
         using var builder = TestDistributedApplicationBuilder.Create();

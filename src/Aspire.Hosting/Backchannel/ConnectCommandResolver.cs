@@ -15,7 +15,10 @@ namespace Aspire.Hosting.Backchannel;
 /// </summary>
 internal static partial class ConnectCommandResolver
 {
-    [GeneratedRegex("^[a-zA-Z0-9][a-zA-Z0-9_.-]+$")]
+    // \z, not $: in .NET, $ also matches before a final "\n", so "db\n" would pass and the newline would end the
+    // printed `docker exec` line, running the rest of the command on the host.
+    // See https://learn.microsoft.com/dotnet/standard/base-types/anchors-in-regular-expressions.
+    [GeneratedRegex(@"^[a-zA-Z0-9][a-zA-Z0-9_.-]+\z")]
     private static partial Regex ContainerNameRegex();
 
     /// <summary>
