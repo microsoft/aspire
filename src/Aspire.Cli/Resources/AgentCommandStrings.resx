@@ -300,7 +300,7 @@
     <comment>{0} lists the copied skill folder paths, separated by commas.</comment>
   </data>
   <data name="InitCommand_SkillCopiesRequirePlugin" xml:space="preserve">
-    <value>Copies are only removed when the Aspire skills plugin is configured and enabled at the selected scope for every selected agent.</value>
+    <value>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</value>
   </data>
   <data name="InitCommand_SkillCopiesSettingsUnreadable" xml:space="preserve">
     <value>Copies were kept because agent settings could not be read: {0}</value>

@@ -1388,8 +1388,11 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
         }
     }
 
-    [Fact]
-    public async Task Remote_ReportsUnreadableProjectSettingsInsteadOfThePluginRequirement()
+    [Theory]
+    [InlineData("{")]
+    [InlineData("""{"enabledPlugins":[]}""")]
+    [InlineData("""{"enabledPlugins":{"aspire@aspire-skills":"yes"}}""")]
+    public async Task Remote_ReportsUnreadableProjectSettingsInsteadOfThePluginRequirement(string settings)
     {
         using var context = new AgentConfigurationTestContext(outputHelper);
         var skillPath = Path.Combine(context.Home.FullName, ".agents", "skills", "aspire", "SKILL.md");
@@ -1401,7 +1404,7 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
             context.Copilot.GetIntegrationConfigPath(AgentConfigurationScope.Global, context.Project),
             """{"enabledPlugins":{"aspire@aspire-skills":true}}""");
         var malformed = Path.Combine(context.Project.FullName, ".github", "copilot", "settings.local.json");
-        await AgentConfigurationTestContext.WriteAsync(malformed, "{");
+        await AgentConfigurationTestContext.WriteAsync(malformed, settings);
         var interaction = new TestInteractionService();
         using var provider = context.CreateServiceCollection(outputHelper, options =>
         {

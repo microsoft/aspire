@@ -290,8 +290,8 @@
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
-        <source>Copies are only removed when the Aspire skills plugin is configured and enabled at the selected scope for every selected agent.</source>
-        <target state="translated">복사본은 선택된 모든 에이전트에 대해, 지정된 범위에서 Aspire 기술 플러그인이 구성되고 사용하도록 설정된 경우에만 제거됩니다.</target>
+        <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
+        <target state="needs-review-translation">복사본은 선택된 모든 에이전트에 대해, 지정된 범위에서 Aspire 기술 플러그인이 구성되고 사용하도록 설정된 경우에만 제거됩니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesSettingsUnreadable">

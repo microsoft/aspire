@@ -687,13 +687,15 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
     }
 
     [Theory]
-    [InlineData("copilot")]
-    [InlineData("claude")]
-    public async Task Plugins_TargetDisableIsNotOverwritten(string clientId)
+    [InlineData("copilot", "false")]
+    [InlineData("claude", "false")]
+    [InlineData("copilot", "\"false\"")]
+    [InlineData("claude", "\"false\"")]
+    public async Task Plugins_TargetDisableIsNotOverwritten(string clientId, string value)
     {
         var client = _context.Clients.Single(client => string.Equals(client.Id, clientId, StringComparisons.AgentClientId));
         var target = client.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
-        const string disabled = """{"enabledPlugins":{"aspire@aspire-skills":false}}""";
+        var disabled = $$$"""{"enabledPlugins":{"aspire@aspire-skills":{{{value}}}}}""";
         await AgentConfigurationTestContext.WriteAsync(target, disabled).DefaultTimeout();
 
         var results = await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [client]).DefaultTimeout();

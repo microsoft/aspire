@@ -290,8 +290,8 @@
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
-        <source>Copies are only removed when the Aspire skills plugin is configured and enabled at the selected scope for every selected agent.</source>
-        <target state="translated">Копии удаляются только в том случае, если плагин навыков Aspire настроен и включен в выбранной области для каждого выбранного агента.</target>
+        <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
+        <target state="needs-review-translation">Копии удаляются только в том случае, если плагин навыков Aspire настроен и включен в выбранной области для каждого выбранного агента.</target>
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesSettingsUnreadable">

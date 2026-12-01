@@ -24,24 +24,32 @@ internal static class AspireSkillsRemoteConfiguration
         var enabled = new HashSet<string>(StringComparer.Ordinal);
         foreach (var path in settings)
         {
-            // A JSON null registers nothing, so it reads like a missing key. Other wrong types still throw
-            // InvalidOperationException from AsObject or GetValue.
+            // A JSON null registers nothing, so it reads like a missing key. Other wrong types throw
+            // InvalidOperationException from AsObject or GetValue, which is prefixed with the path so
+            // the user knows which file to repair, matching the parse errors from ReadObject.
             if (AgentConfiguration.ReadObject(path)?["enabledPlugins"] is { } pluginsNode)
             {
-                var plugins = pluginsNode.AsObject();
-                foreach (var pluginName in pluginNames)
+                try
                 {
-                    if (plugins[pluginName] is { } valueNode)
+                    var plugins = pluginsNode.AsObject();
+                    foreach (var pluginName in pluginNames)
                     {
-                        if (valueNode.GetValue<bool>())
+                        if (plugins[pluginName] is { } valueNode)
                         {
-                            enabled.Add(pluginName);
-                        }
-                        else
-                        {
-                            enabled.Remove(pluginName);
+                            if (valueNode.GetValue<bool>())
+                            {
+                                enabled.Add(pluginName);
+                            }
+                            else
+                            {
+                                enabled.Remove(pluginName);
+                            }
                         }
                     }
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or FormatException)
+                {
+                    throw new InvalidOperationException($"{path}: {ex.Message}", ex);
                 }
             }
         }
@@ -158,8 +166,7 @@ internal static class AspireSkillsRemoteConfiguration
         var higherSettings = new List<JsonObject>();
         foreach (var path in paths.Skip(targetIndex + 1))
         {
-            if (!string.Equals(path, targetPath, StringComparisons.FileSystemPath) &&
-                await edit.ReadObjectForEditAsync(path, cancellationToken) is { } config)
+            if (await edit.ReadObjectForEditAsync(path, cancellationToken) is { } config)
             {
                 higherSettings.Add(config);
             }
