@@ -49,7 +49,7 @@
                                                      Immediate="true"
                                                      AutoComplete="@(isSecret ? "one-time-code" : "off")"
                                                      TextInputType="@(isSecret && !field.ViewModel.IsSecretTextVisible ? TextInputType.Password : TextInputType.Text)"
-                                                     Disabled="@IsEditorDisabled(editor)"
+                                                     Disabled="@(IsEditorDisabled(editor) || _pendingFileInputChanges > 0)"
                                                      aria-describedby="@field.DescriptionId">
                                         <EndTemplate>
                                             @if (isSecret)
@@ -57,7 +57,7 @@
                                                 <FluentButton Appearance="ButtonAppearance.Transparent"
                                                               IconOnly="true"
                                                               Class="aspire-icon-button"
-                                                              Disabled="@IsEditorDisabled(editor)"
+                                                              Disabled="@(IsEditorDisabled(editor) || _pendingFileInputChanges > 0)"
                                                               OnClick="@(() => field.ViewModel.IsSecretTextVisible = !field.ViewModel.IsSecretTextVisible)"
                                                               data-tooltip="@ControlsStringsLoc[field.ViewModel.IsSecretTextVisible ? nameof(ControlsStrings.GridValueMaskHideValue) : nameof(ControlsStrings.GridValueMaskShowValue)]"
                                                               aria-label="@ControlsStringsLoc[field.ViewModel.IsSecretTextVisible ? nameof(ControlsStrings.GridValueMaskHideValue) : nameof(ControlsStrings.GridValueMaskShowValue)]">

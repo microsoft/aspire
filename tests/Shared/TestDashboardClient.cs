@@ -52,6 +52,7 @@ public class TestDashboardClient : IDashboardClient
     public int ResourceSubscriptionCount => Volatile.Read(ref _resourceSubscriptionCount);
     public int GetResourceCallCount => Volatile.Read(ref _getResourceCallCount);
     public int GetResourcesCallCount => Volatile.Read(ref _getResourcesCallCount);
+    public ConcurrentQueue<(int InteractionId, string InputName)> ClearedFileInputs { get; } = new();
     public event Action<DashboardConnectionState>? ConnectionStateChanged;
     public Task ReconnectAsync() => Task.CompletedTask;
 
@@ -118,6 +119,12 @@ public class TestDashboardClient : IDashboardClient
     public Task<string> UploadFileAsync(Stream fileStream, string fileName, long expectedSize, int interactionId, string inputName, CancellationToken cancellationToken)
     {
         return Task.FromResult(Guid.NewGuid().ToString("N"));
+    }
+
+    public Task ClearInputFilesAsync(int interactionId, string inputName, CancellationToken cancellationToken)
+    {
+        ClearedFileInputs.Enqueue((interactionId, inputName));
+        return Task.CompletedTask;
     }
 
     public Task<Stream> AttachTerminalAsync(string terminalId, CancellationToken cancellationToken)

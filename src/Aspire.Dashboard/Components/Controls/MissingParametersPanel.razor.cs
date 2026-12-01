@@ -21,10 +21,12 @@ public partial class MissingParametersPanel : IAsyncDisposable
     private const string SaveToUserSecretsName = ParameterInteractionState.SaveToUserSecretsInputName;
 
     private readonly CancellationTokenSource _disposalCts = new();
+    private readonly SemaphoreSlim _fileInputChangeSemaphore = new(1, 1);
     private ParameterInteractionState.PanelRegistration? _registration;
     private IReadOnlyList<ParameterEditor> _editors = [];
     private InputViewModel? _saveInput;
     private bool _saveToUserSecrets;
+    private int _pendingFileInputChanges;
 
     [Inject]
     public required IStringLocalizer<Resources.Resources> Loc { get; init; }
@@ -81,8 +83,11 @@ public partial class MissingParametersPanel : IAsyncDisposable
     // Without the interaction a file is set with its own command, from the editor's button, so it doesn't take part in
     // submitting the form. There's nothing to submit when only files are left.
     private bool IsSubmitDisabled =>
+        _pendingFileInputChanges > 0 ||
         Editors.All(IsSetByFileCommand) ||
-        Editors.Any(editor => IsEditorDisabled(editor) || (!IsSetByFileCommand(editor) && IsMissingRequiredValue(editor.ValueInput)));
+        Editors.Any(editor => IsEditorDisabled(editor) ||
+            editor.ValueInput.FileReferences.Any(file => file.ErrorMessage is not null) ||
+            (!IsSetByFileCommand(editor) && IsMissingRequiredValue(editor.ValueInput)));
 
     private bool IsSetByFileCommand(ParameterEditor editor) =>
         Interaction is null && editor.ValueInput.Input.InputType == InputType.File;
@@ -225,48 +230,93 @@ public partial class MissingParametersPanel : IAsyncDisposable
             return;
         }
 
-        var input = editor.ValueInput;
-        var maxFileSize = GetMaxFileSize(input);
-        var fileReferences = new List<FileReferenceViewModel>();
-        foreach (var file in args.GetMultipleFiles(InteractionHelpers.MaxFileCount))
+        Interlocked.Increment(ref _pendingFileInputChanges);
+        await InvokeAsync(StateHasChanged);
+
+        var semaphoreEntered = false;
+        try
         {
-            if (file.Size > maxFileSize)
+            await _fileInputChangeSemaphore.WaitAsync(_disposalCts.Token);
+            semaphoreEntered = true;
+
+            var input = editor.ValueInput;
+            var files = args.GetMultipleFiles(InteractionHelpers.MaxFileCount);
+            var fileReferences = new List<FileReferenceViewModel>();
+            if (input.FileReferences.Any(file => file.Id is not null))
             {
-                fileReferences.Add(new FileReferenceViewModel
+                try
                 {
-                    Name = file.Name,
-                    ErrorMessage = string.Format(
-                        CultureInfo.CurrentCulture,
-                        DialogsLoc[nameof(Resources.Dialogs.InteractionFileExceedsMaxSize)],
-                        FormatHelpers.FormatFileSize(maxFileSize))
-                });
-                continue;
+                    await interaction.DashboardClient.ClearInputFilesAsync(
+                        interaction.Interaction.InteractionId,
+                        input.Input.Name,
+                        _disposalCts.Token);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Logger.LogWarning(ex, "Failed to replace uploaded files for interaction input {InputName}.", input.Input.Name);
+                    fileReferences.AddRange(input.FileReferences.Where(file => file.Id is not null));
+                    fileReferences.AddRange(files.Select(file => new FileReferenceViewModel
+                    {
+                        Name = file.Name,
+                        ErrorMessage = DialogsLoc[nameof(Resources.Dialogs.InteractionFileUploadFailed)]
+                    }));
+                    input.SetFileReferences(fileReferences);
+                    await OnInputChangedAsync(input);
+                    return;
+                }
             }
 
-            try
+            var maxFileSize = GetMaxFileSize(input);
+            foreach (var file in files)
             {
-                using var stream = file.OpenReadStream(maxFileSize);
-                var fileId = await interaction.DashboardClient.UploadFileAsync(
-                    stream,
-                    file.Name,
-                    file.Size,
-                    interaction.Interaction.InteractionId,
-                    input.Input.Name,
-                    _disposalCts.Token);
-                fileReferences.Add(new FileReferenceViewModel { Id = fileId, Name = file.Name });
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                fileReferences.Add(new FileReferenceViewModel
+                if (file.Size > maxFileSize)
                 {
-                    Name = file.Name,
-                    ErrorMessage = DialogsLoc[nameof(Resources.Dialogs.InteractionFileUploadFailed)]
-                });
+                    fileReferences.Add(new FileReferenceViewModel
+                    {
+                        Name = file.Name,
+                        ErrorMessage = string.Format(
+                            CultureInfo.CurrentCulture,
+                            DialogsLoc[nameof(Resources.Dialogs.InteractionFileExceedsMaxSize)],
+                            FormatHelpers.FormatFileSize(maxFileSize))
+                    });
+                    continue;
+                }
+
+                try
+                {
+                    using var stream = file.OpenReadStream(maxFileSize);
+                    var fileId = await interaction.DashboardClient.UploadFileAsync(
+                        stream,
+                        file.Name,
+                        file.Size,
+                        interaction.Interaction.InteractionId,
+                        input.Input.Name,
+                        _disposalCts.Token);
+                    fileReferences.Add(new FileReferenceViewModel { Id = fileId, Name = file.Name });
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    fileReferences.Add(new FileReferenceViewModel
+                    {
+                        Name = file.Name,
+                        ErrorMessage = DialogsLoc[nameof(Resources.Dialogs.InteractionFileUploadFailed)]
+                    });
+                }
             }
+
+            input.SetFileReferences(fileReferences);
+            await OnInputChangedAsync(input);
         }
+        finally
+        {
+            if (semaphoreEntered)
+            {
+                _fileInputChangeSemaphore.Release();
+            }
 
-        input.SetFileReferences(fileReferences);
-        await OnInputChangedAsync(input);
+            Interlocked.Decrement(ref _pendingFileInputChanges);
+            await InvokeAsync(StateHasChanged);
+        }
     }
 
     // Without the interaction there's no file upload to attach to, so the button runs the set-parameter command, which

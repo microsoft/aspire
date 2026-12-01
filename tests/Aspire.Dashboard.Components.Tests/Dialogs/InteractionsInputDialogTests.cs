@@ -686,6 +686,7 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
     public async Task Render_FileInputAfterUpload_BrowseButtonRemainsAvailableToReplaceFiles(bool allowMultipleFiles)
     {
         var getCut = SetUpDialog(out var dialogService);
+        var dashboardClient = new TestDashboardClient();
         var interaction = new WatchInteractionsResponseUpdate
         {
             InteractionId = 1,
@@ -703,7 +704,7 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         {
             Interaction = interaction,
             Message = string.Empty,
-            DashboardClient = new TestDashboardClient(),
+            DashboardClient = dashboardClient,
             OnSubmitCallback = (_, _) => Task.CompletedTask
         };
         await dialogService.ShowDialogAsync<InteractionsInputDialog>(viewModel, new DialogParameters
@@ -724,6 +725,7 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
             var browseButton = cut.Find("fluent-button[aria-label='Artifact']");
             Assert.Equal(inputFile.Instance.AnchorId, browseButton.Id);
             Assert.Contains("Browse files", browseButton.TextContent, StringComparison.Ordinal);
+            Assert.Empty(dashboardClient.ClearedFileInputs);
         });
 
         await cut.InvokeAsync(() => inputFile.Instance.OnInputFileChange.InvokeAsync(new InputFileChangeEventArgs([new TestBrowserFile("second.txt")])));
@@ -733,6 +735,9 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
             var uploadedFile = Assert.Single(cut.FindAll(".uploaded-file-container"));
             Assert.Contains("second.txt", uploadedFile.TextContent, StringComparison.Ordinal);
             Assert.Single(cut.FindAll("fluent-button[aria-label='Artifact']"));
+            Assert.Collection(
+                dashboardClient.ClearedFileInputs,
+                clearedInput => Assert.Equal((1, "artifact"), clearedInput));
         });
     }
 

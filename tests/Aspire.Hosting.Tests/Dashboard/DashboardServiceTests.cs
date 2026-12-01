@@ -1072,6 +1072,37 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task ClearInputFiles_AllowsReplacingUploadedFiles()
+    {
+        var dashboardServiceData = CreateDashboardServiceData();
+        using var fileSystemService = new TestFileSystemService();
+        using var fileUploadStore = CreateFileUploadStore(fileSystemService);
+        fileUploadStore.StartInteraction(1, [("File", 1)]);
+        var dashboardService = CreateDashboardService(dashboardServiceData, fileUploadStore: fileUploadStore);
+
+        var firstContext = TestServerCallContext.Create();
+        var firstRequestStream = new TestAsyncStreamReader<UploadFileChunk>(firstContext);
+        firstRequestStream.AddMessage(new UploadFileChunk { FileName = "first.txt", InteractionId = 1, InputName = "File" });
+        firstRequestStream.Complete();
+        var firstResponse = await dashboardService.UploadFile(firstRequestStream, firstContext);
+        var firstFilePath = Assert.IsType<string>(fileUploadStore.GetFilePath(firstResponse.FileId, 1, "File"));
+
+        await dashboardService.ClearInputFiles(new ClearInputFilesRequest { InteractionId = 1, InputName = "File" }, TestServerCallContext.Create());
+
+        Assert.False(File.Exists(firstFilePath));
+        Assert.Empty(fileUploadStore.GetCompletedFiles(1, "File"));
+
+        var replacementContext = TestServerCallContext.Create();
+        var replacementRequestStream = new TestAsyncStreamReader<UploadFileChunk>(replacementContext);
+        replacementRequestStream.AddMessage(new UploadFileChunk { FileName = "replacement.txt", InteractionId = 1, InputName = "File" });
+        replacementRequestStream.Complete();
+        var replacementResponse = await dashboardService.UploadFile(replacementRequestStream, replacementContext);
+
+        Assert.Equal("replacement.txt", Assert.Single(fileUploadStore.GetCompletedFiles(1, "File")).Name);
+        Assert.NotEqual(firstResponse.FileId, replacementResponse.FileId);
+    }
+
+    [Fact]
     public async Task UploadFile_ExceedsConfiguredSizeLimit_ThrowsResourceExhausted()
     {
         var dashboardServiceData = CreateDashboardServiceData();

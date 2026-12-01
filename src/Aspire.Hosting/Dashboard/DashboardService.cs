@@ -525,6 +525,29 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
         }
     }
 
+    public override Task<ClearInputFilesResponse> ClearInputFiles(ClearInputFilesRequest request, ServerCallContext context)
+    {
+        if (request.InteractionId <= 0)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "A valid interaction ID is required."));
+        }
+        if (string.IsNullOrEmpty(request.InputName))
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "An input name is required."));
+        }
+
+        try
+        {
+            fileUploadStore.ClearInputFiles(request.InteractionId, request.InputName);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, ex.Message));
+        }
+
+        return Task.FromResult(new ClearInputFilesResponse());
+    }
+
     public override async Task<UploadFileResponse> UploadFile(IAsyncStreamReader<UploadFileChunk> requestStream, ServerCallContext context)
     {
         var maxTotalUploadBytes = FileUploadHelpers.GetMaxFileUploadSize(configuration);
