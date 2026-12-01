@@ -364,8 +364,8 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     }
 
     /// <summary>
-    /// Keeps the log file even if it is later marked for discard, for runs that record a side effect
-    /// worth diagnosing, such as stopping processes, without logging a warning.
+    /// Keeps the log file even if it is later marked for discard, for runs that show or record something
+    /// worth diagnosing without logging a warning, such as displaying an error or stopping processes.
     /// </summary>
     internal void RetainLogFile()
     {

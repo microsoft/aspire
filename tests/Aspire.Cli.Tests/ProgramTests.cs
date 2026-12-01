@@ -199,8 +199,8 @@ public class ProgramTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var parseResult = provider.GetRequiredService<Aspire.Cli.Commands.RootCommand>().Parse(commandLine.Split(' '));
 
-        // `--version` reports an error when combined with any other argument, but its action still runs and
-        // succeeds. The `ps` row passes no diagnostic option, so only the error check keeps its log.
+        // `--version` reports an error when combined with another option or a subcommand, but its action still
+        // runs and succeeds. The `ps` row passes no diagnostic option, so only the error check keeps its log.
         Assert.IsType<Aspire.Cli.Commands.IdentityVersionAction>(parseResult.Action);
         Assert.NotEmpty(parseResult.Errors);
         Assert.False(Program.ShouldDiscardLogOnSuccess(CliExitCodes.Success, cancellationRequested: false, parseResult));

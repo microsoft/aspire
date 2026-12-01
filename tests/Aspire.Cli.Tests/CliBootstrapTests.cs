@@ -11,6 +11,7 @@ using Aspire.Cli.Agents.Playwright;
 using Aspire.Cli.Certificates;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Npm;
 using Aspire.Cli.Tests.Acquisition;
@@ -18,6 +19,7 @@ using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
 using Aspire.Cli.Utils.EnvironmentChecker;
+using Aspire.Hosting;
 using Aspire.Shared;
 using Aspire.TestUtilities;
 using Microsoft.AspNetCore.Certificates.Generation;
@@ -45,13 +47,17 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
 
     private static async Task<IHost> BuildHostAsync(Dictionary<string, string?>? configurationValues = null)
     {
+        return await Program.BuildApplicationAsync([], CreateStartupContext(), configurationValues);
+    }
+
+    private static Program.CliStartupContext CreateStartupContext()
+    {
         var loggingOptions = Program.ParseLoggingOptions([]);
         var errorWriter = new TestStartupErrorWriter();
         var logBufferContext = new ConsoleLogBufferContext();
         var (loggerFactory, fileLoggerProvider) = Program.CreateLoggerFactory([], loggingOptions, errorWriter, logBufferContext);
         var identityChannelReader = new IdentityChannelReader(typeof(Program).Assembly);
-        var startupContext = new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, fileLoggerProvider, logBufferContext, loggerFactory.CreateLogger(Program.RootLoggerName), new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan), identityChannelReader);
-        return await Program.BuildApplicationAsync([], startupContext, configurationValues);
+        return new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, fileLoggerProvider, logBufferContext, loggerFactory.CreateLogger(Program.RootLoggerName), new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan), identityChannelReader);
     }
 
     private static string GetBakedEntryAssemblyChannel()
@@ -153,6 +159,37 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
             Assert.NotNull(verifyBundle.Target);
             Assert.Same(verifier, GetInstanceField<SigstoreVerifier>(verifyBundle.Target));
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BuildApplication_InteractionServiceUsesStartupFileLoggerProvider(bool extensionEndpointConfigured)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var aspireHome = workspace.CreateDirectory("aspire-home");
+        using var aspireHomeOverride = new EnvVarOverride(CliPathHelper.AspireHomeEnvironmentVariable, aspireHome.FullName);
+        using var startupContext = CreateStartupContext();
+        using var cancellationManager = startupContext.CancellationManager;
+
+        // A null value hides an extension endpoint inherited from the environment running the tests.
+        var configurationValues = extensionEndpointConfigured
+            ? new Dictionary<string, string?>
+            {
+                [KnownConfigNames.ExtensionEndpoint] = "localhost:1",
+                [KnownConfigNames.ExtensionToken] = "token"
+            }
+            : new Dictionary<string, string?> { [KnownConfigNames.ExtensionEndpoint] = null };
+        using var host = await Program.BuildApplicationAsync([], startupContext, configurationValues);
+
+        var interactionService = host.Services.GetRequiredService<IInteractionService>();
+        var consoleInteractionService = extensionEndpointConfigured
+            ? GetInstanceField<ConsoleInteractionService>(Assert.IsType<ExtensionInteractionService>(interactionService))
+            : Assert.IsType<ConsoleInteractionService>(interactionService);
+
+        // Showing an error or warning keeps the log through this provider. Main deletes the log through
+        // the startup provider, so a separate instance would record the retention where Main never checks.
+        Assert.Same(startupContext.FileLoggerProvider, GetInstanceField<FileLoggerProvider>(consoleInteractionService));
     }
 
     [Fact]

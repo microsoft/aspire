@@ -222,10 +222,11 @@ public class Program
     /// <see cref="ParseLoggingOptions"/>, which only recognizes the space-separated form, so inline forms
     /// such as <c>--log-level=Debug</c> also keep the log. Only explicitly passed options count, and their
     /// values are never read. The version action sets <c>ClearsParseErrors</c>, so it still runs and returns
-    /// success when parsing fails, while <c>ParseResult.Errors</c> keeps the errors. Because <c>--version</c>
-    /// reports an error whenever it is combined with another argument, only a bare <c>--version</c> can discard
-    /// its log. Implicit results are skipped because System.CommandLine creates one for options with a default
-    /// value, such as <c>--capture-profile</c>.
+    /// success when parsing fails, and System.CommandLine keeps only the errors reported on <c>--version</c>
+    /// itself. <c>--version</c> reports one when it is combined with another option or a subcommand, so those
+    /// runs keep their log. Errors for unrecognized extra tokens are cleared, so those runs can still discard it.
+    /// Implicit results are skipped because System.CommandLine creates one for options with a default value,
+    /// which includes every <c>Option&lt;bool&gt;</c>, such as <c>--debug</c> and <c>--capture-profile</c>.
     /// </remarks>
     internal static bool ShouldDiscardLogOnSuccess(int exitCode, bool cancellationRequested, ParseResult parseResult)
         => exitCode == CliExitCodes.Success

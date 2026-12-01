@@ -594,13 +594,7 @@ internal class ConsoleInteractionService : IInteractionService
 
     private void WriteEmojiMessage(IAnsiConsole target, ILogger logger, KnownEmoji emoji, string message, bool allowMarkup)
     {
-        // Messages are logged only at Information, which does not keep a one-shot command's log when it exits
-        // successfully. A command can show an error or warning and still succeed, for example when AppHost
-        // discovery reports a configured AppHost path that does not exist, so keep the log for that run.
-        if (emoji.Name == KnownEmojis.CrossMark.Name || emoji.Name == KnownEmojis.PoliceCarLight.Name)
-        {
-            _fileLoggerProvider.RetainLogFile();
-        }
+        RetainLogFileForErrorOrWarning(emoji);
 
         if (logger.IsEnabled(LogLevel.Information))
         {
@@ -614,6 +608,17 @@ internal class ConsoleInteractionService : IInteractionService
 
         var grid = ConsoleHelpers.CreateEmojiGrid(emoji, target, new Markup(displayMessage));
         target.Write(grid);
+    }
+
+    internal void RetainLogFileForErrorOrWarning(KnownEmoji emoji)
+    {
+        // Messages are logged only at Information, which does not keep a one-shot command's log when it exits
+        // successfully. A command can show an error or warning and still succeed, for example when AppHost
+        // discovery reports a configured AppHost path that does not exist, so keep the log for that run.
+        if (emoji.Name == KnownEmojis.CrossMark.Name || emoji.Name == KnownEmojis.PoliceCarLight.Name)
+        {
+            _fileLoggerProvider.RetainLogFile();
+        }
     }
 
     public void DisplayPlainText(string message)

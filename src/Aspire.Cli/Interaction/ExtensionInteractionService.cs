@@ -402,6 +402,10 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
 
     public void DisplayError(string errorMessage, bool allowMarkup = false)
     {
+        // Keep the log when the message is queued rather than when it reaches the console. The console write
+        // waits for the extension to show the message, so it never runs if the extension stops responding.
+        _consoleInteractionService.RetainLogFileForErrorOrWarning(KnownEmojis.CrossMark);
+
         // Serialize the local console write onto the same channel as the backchannel call so
         // it stays ordered with prior queued operations (e.g. DisplayLines). Otherwise the
         // synchronous Spectre write would land in the IDE debug console (via stdout/stderr
@@ -417,6 +421,7 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
 
     public void DisplayError(string errorMessage, IReadOnlyList<InteractionMessageAction> actions, bool allowMarkup = false)
     {
+        _consoleInteractionService.RetainLogFileForErrorOrWarning(KnownEmojis.CrossMark);
         var materializedActions = actions.ToArray();
         var result = _extensionTaskChannel.Writer.TryWrite(async () =>
         {
@@ -428,6 +433,7 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
 
     public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
     {
+        _consoleInteractionService.RetainLogFileForErrorOrWarning(emoji);
         var result = _extensionTaskChannel.Writer.TryWrite(async () =>
         {
             await Backchannel.DisplayMessageAsync(emoji.Name, StringUtils.RemoveMarkup(message), _cancellationToken);
@@ -438,6 +444,7 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
 
     public void DisplayMessage(KnownEmoji emoji, string message, IReadOnlyList<InteractionMessageAction> actions, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
     {
+        _consoleInteractionService.RetainLogFileForErrorOrWarning(emoji);
         var materializedActions = actions.ToArray();
         var result = _extensionTaskChannel.Writer.TryWrite(async () =>
         {
