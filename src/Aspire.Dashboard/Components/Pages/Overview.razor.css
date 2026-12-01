@@ -108,6 +108,20 @@
     margin-bottom: 10px;
 }
 
+/* Tags fit on one line next to the card title, so the card stays short. These rules must follow the base
+   .overview-card rule, which has the same specificity. */
+::deep .overview-tags-card {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--aspire-space-2) var(--aspire-space-4);
+    padding-block: 10px;
+}
+
+::deep .overview-tags-card .overview-card-header {
+    margin-bottom: 0;
+}
+
 ::deep .overview-card-header h2 {
     margin: 0;
     font-size: var(--aspire-font-size-body);
