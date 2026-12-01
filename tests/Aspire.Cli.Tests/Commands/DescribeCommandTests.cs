@@ -1538,6 +1538,56 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             output.Resources.Select(r => (r.Name!, r.TelemetryReceived)).OrderBy(r => r.Item1, StringComparer.Ordinal));
     }
 
+    [Theory]
+    // The OpenTelemetry .NET SDK reports the configured value as written; spec-following SDKs percent-decode it.
+    [InlineData("worker%2F1")]
+    [InlineData("worker/1")]
+    public async Task DescribeCommand_JsonFormat_MatchesPercentEncodedReplicaInstanceIdsAsWrittenOrDecoded(string reportedInstanceId)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var handler = CreateTelemetryResourcesHandler(
+            new ResourceInfoJson { Name = "worker", InstanceId = reportedInstanceId, HasTraces = true });
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            CreateOtlpResource("worker-1", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker%2F1"),
+            CreateOtlpResource("worker-2", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker%2F2")
+        ], configureConnection: ConfigureDashboardApi, httpClientFactory: new MockHttpClientFactory(handler));
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var output = JsonSerializer.Deserialize(string.Join("", outputWriter.Logs), ResourcesCommandJsonContext.RelaxedEscaping.ResourcesOutput);
+        Assert.NotNull(output);
+        Assert.Equal(
+            new (string, bool?)[] { ("worker-1", true), ("worker-2", false) },
+            output.Resources.Select(r => (r.Name!, r.TelemetryReceived)).OrderBy(r => r.Item1, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task DescribeCommand_JsonFormat_LeavesTelemetryUnknownWhenDecodedInstanceIdMatchesAnotherReplica()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        // worker/1 is worker-2's configured ID and also worker-1's ID after decoding, so either replica may have sent it.
+        using var handler = CreateTelemetryResourcesHandler(
+            new ResourceInfoJson { Name = "worker", InstanceId = "worker/1", HasTraces = true });
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            CreateOtlpResource("worker-1", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker%2F1"),
+            CreateOtlpResource("worker-2", "worker", serviceName: "worker", resourceAttributes: "service.instance.id=worker/1")
+        ], configureConnection: ConfigureDashboardApi, httpClientFactory: new MockHttpClientFactory(handler));
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var output = JsonSerializer.Deserialize(string.Join("", outputWriter.Logs), ResourcesCommandJsonContext.RelaxedEscaping.ResourcesOutput);
+        Assert.NotNull(output);
+        Assert.Equal(
+            new (string, bool?)[] { ("worker-1", null), ("worker-2", null) },
+            output.Resources.Select(r => (r.Name!, r.TelemetryReceived)).OrderBy(r => r.Item1, StringComparer.Ordinal));
+    }
+
     [Fact]
     public async Task DescribeCommand_JsonFormat_CountsHiddenReplicasWhenAttributingTelemetry()
     {

@@ -32,7 +32,10 @@ internal sealed class ResourceTelemetryStatus
     private readonly HashSet<string> _namesWithoutInstanceId = new(StringComparers.ResourceName);
     private readonly HashSet<string> _runtimeNames = new(StringComparers.ResourceName);
     private readonly Dictionary<string, int> _workloadCountsByServiceName = new(StringComparers.ResourceName);
-    private readonly Dictionary<string, HashSet<string>> _configuredInstancesByServiceName = new(StringComparers.ResourceName);
+    // For each service name, every instance ID a workload may report (the configured value and, when it differs, its
+    // percent-decoded form) with the number of workloads that may report it. A count above one means the ID can't be
+    // attributed to a single workload.
+    private readonly Dictionary<string, Dictionary<string, int>> _configuredInstancesByServiceName = new(StringComparers.ResourceName);
 
     private ResourceTelemetryStatus(
         IEnumerable<ResourceInfoJson> telemetryResources,
@@ -63,9 +66,18 @@ internal sealed class ResourceTelemetryStatus
                 _workloadCountsByServiceName[serviceName] = count + 1;
             }
 
-            if (configuredServiceName is not null && GetServiceInstanceId(snapshot) is { } instanceId)
+            if (configuredServiceName is not null)
             {
-                AddInstanceId(_configuredInstancesByServiceName, configuredServiceName, instanceId);
+                foreach (var instanceId in GetServiceInstanceIds(snapshot))
+                {
+                    if (!_configuredInstancesByServiceName.TryGetValue(configuredServiceName, out var configuredInstanceIds))
+                    {
+                        configuredInstanceIds = new Dictionary<string, int>(StringComparers.ResourceName);
+                        _configuredInstancesByServiceName.Add(configuredServiceName, configuredInstanceIds);
+                    }
+
+                    configuredInstanceIds[instanceId] = configuredInstanceIds.GetValueOrDefault(instanceId) + 1;
+                }
             }
         }
     }
@@ -98,15 +110,19 @@ internal sealed class ResourceTelemetryStatus
         // the values the resource was started with: they differ from the runtime resource name for persistent
         // resources (whose instance ID is the full runtime name) and when the app overrides them.
         var configuredServiceName = GetResolvedEnvironmentValue(snapshot, KnownOtelConfigNames.ServiceName);
-        var instanceId = GetServiceInstanceId(snapshot);
+        var instanceIds = GetServiceInstanceIds(snapshot);
         var hasConfiguredIdentity = false;
 
-        if (configuredServiceName is not null && instanceId is not null)
+        if (configuredServiceName is not null && instanceIds.Count > 0)
         {
             hasConfiguredIdentity = true;
-            if (_instancesByServiceName.TryGetValue(configuredServiceName, out var instanceIds) && instanceIds.Contains(instanceId))
+            if (_instancesByServiceName.TryGetValue(configuredServiceName, out var receivedIds) &&
+                instanceIds.Where(receivedIds.Contains).ToList() is { Count: > 0 } matchedIds)
             {
-                return true;
+                // A matched ID that another workload may also report (for example one replica configured as a%2F1 and
+                // another as a/1) doesn't tell which of them sent the telemetry.
+                _configuredInstancesByServiceName.TryGetValue(configuredServiceName, out var configuredIds);
+                return matchedIds.Any(id => configuredIds?.GetValueOrDefault(id) is null or <= 1) ? true : null;
             }
         }
         else if (_runtimeNames.Contains(snapshot.Name))
@@ -136,7 +152,7 @@ internal sealed class ResourceTelemetryStatus
             !_namesWithoutInstanceId.Contains(serviceName) &&
             _instancesByServiceName.TryGetValue(serviceName, out var receivedInstanceIds) &&
             _configuredInstancesByServiceName.TryGetValue(serviceName, out var configuredInstanceIds) &&
-            receivedInstanceIds.IsSubsetOf(configuredInstanceIds)
+            receivedInstanceIds.All(configuredInstanceIds.ContainsKey)
             ? false
             : null;
     }
@@ -210,14 +226,17 @@ internal sealed class ResourceTelemetryStatus
         return string.IsNullOrEmpty(value) || value.Contains("{{", StringComparison.Ordinal) ? null : value;
     }
 
-    private static string? GetServiceInstanceId(ResourceSnapshot snapshot)
+    private static IReadOnlyList<string> GetServiceInstanceIds(ResourceSnapshot snapshot)
     {
         // OTEL_RESOURCE_ATTRIBUTES is a comma-separated list of percent-encoded key=value pairs, for example
-        //   deployment.environment=dev,service.instance.id=worker-x7k2
+        //   deployment.environment=dev,service.instance.id=worker%2F1
         // https://opentelemetry.io/docs/specs/otel/resource/sdk/#specifying-resource-information-via-an-environment-variable
+        // SDKs disagree on decoding: the OpenTelemetry .NET SDK reports the value as written (worker%2F1), while others
+        // follow the spec and report worker/1. Return the value as written first and, when it differs, the decoded value,
+        // so the dashboard's identity matches whichever form the app's SDK reported.
         if (GetResolvedEnvironmentValue(snapshot, KnownOtelConfigNames.ResourceAttributes) is not { } attributes)
         {
-            return null;
+            return [];
         }
 
         foreach (var attribute in attributes.Split(',', StringSplitOptions.TrimEntries))
@@ -225,12 +244,16 @@ internal sealed class ResourceTelemetryStatus
             var separator = attribute.IndexOf('=');
             if (separator > 0 &&
                 string.Equals(attribute[..separator].Trim(), ServiceInstanceIdAttributeName, StringComparison.Ordinal) &&
-                Uri.UnescapeDataString(attribute[(separator + 1)..].Trim()) is { Length: > 0 } instanceId)
+                attribute[(separator + 1)..].Trim() is { Length: > 0 } instanceId)
             {
-                return instanceId;
+                // UnescapeDataString leaves malformed sequences such as a trailing '%' as they are.
+                var decoded = Uri.UnescapeDataString(instanceId);
+                return decoded.Length == 0 || string.Equals(decoded, instanceId, StringComparison.Ordinal)
+                    ? [instanceId]
+                    : [instanceId, decoded];
             }
         }
 
-        return null;
+        return [];
     }
 }
