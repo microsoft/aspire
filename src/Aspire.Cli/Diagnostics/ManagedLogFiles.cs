@@ -24,14 +24,24 @@ internal static partial class ManagedLogFiles
     private const int MaxPrunedLogFilesPerRun = 100;
     private const string HeaderPrefix = "# Aspire CLI managed diagnostic log: ";
 
+    // Shared by suffix validation and the name regex, so every generated name stays prunable.
+    private const string SuffixPattern = "[a-z0-9-]+";
+
     /// <summary>
     /// Generates a unique, chronologically-sortable managed log file path.
     /// </summary>
     /// <param name="logsDirectory">The directory where log files will be written.</param>
     /// <param name="timeProvider">The time provider for timestamp generation.</param>
-    /// <param name="suffix">An optional lowercase suffix inserted before <c>_managed.log</c>, such as <c>detach-child</c>.</param>
+    /// <param name="suffix">An optional suffix inserted before <c>_managed.log</c>, such as <c>detach-child</c>. It may
+    /// contain only ASCII lowercase letters, digits, and hyphens, because pruning recognizes only those names.</param>
+    /// <exception cref="ArgumentException"><paramref name="suffix"/> is empty or contains any other character.</exception>
     internal static string GenerateLogFilePath(string logsDirectory, TimeProvider timeProvider, string? suffix = null)
     {
+        if (suffix is not null && !SuffixRegex().IsMatch(suffix))
+        {
+            throw new ArgumentException("The suffix must be one or more ASCII lowercase letters, digits, or hyphens.", nameof(suffix));
+        }
+
         var timestamp = timeProvider.GetUtcNow().ToString("yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture);
         var id = Guid.NewGuid().ToString("N")[..8];
         var name = suffix is null
@@ -94,8 +104,12 @@ internal static partial class ManagedLogFiles
     // Matches names produced by GenerateLogFilePath, for example:
     //   cli_20260212T180000_1a2b3c4d_managed.log
     //   cli_20260212T180000_1a2b3c4d_detach-child_managed.log
-    [GeneratedRegex(@"^cli_[0-9]{8}T[0-9]{6}_[0-9a-f]{8}(?:_[a-z0-9-]+)?_managed\.log$")]
+    // Both regexes end with \z because $ would also match before a trailing newline.
+    [GeneratedRegex(@"^cli_[0-9]{8}T[0-9]{6}_[0-9a-f]{8}(?:_" + SuffixPattern + @")?_managed\.log\z")]
     private static partial Regex GeneratedLogFileNameRegex();
+
+    [GeneratedRegex("^" + SuffixPattern + @"\z")]
+    private static partial Regex SuffixRegex();
 
     private static bool IsManagedLogFile(FileInfo file)
     {

@@ -165,6 +165,20 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.StartsWith("Could not create log file at ", Assert.Single(errorWriter.MarkupLines));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("Detach-Child")]
+    [InlineData("detach_child")]
+    [InlineData("detach.child")]
+    [InlineData("detach/child")]
+    [InlineData("detach-child\n")]
+    public void GenerateLogFilePath_RejectsSuffixThatPruningCannotMatch(string suffix)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => ManagedLogFiles.GenerateLogFilePath("logs", TimeProvider.System, suffix));
+
+        Assert.Equal("suffix", exception.ParamName);
+    }
+
     [Fact]
     public void Constructor_PreservesManagedLogReusedAsCustomFile()
     {
@@ -438,7 +452,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     [InlineData(true, false, LogLevel.Debug, true, false, true)]
     [InlineData(true, false, null, false, true, true)]
     [InlineData(true, true, null, false, false, true)]
-    public void Dispose_DiscardsManagedLogOnlyWhenNotRetainedOrCanceled(bool discardOnDispose, bool cancelAfterMarking, LogLevel? loggedLevel, bool logException, bool retain, bool expectedExists)
+    public void DeleteLogFileIfDiscardable_DeletesManagedLogOnlyWhenMarkedAndNotRetainedOrCanceled(bool markDiscardable, bool cancelAfterMarking, LogLevel? loggedLevel, bool logException, bool retain, bool expectedExists)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logFilePath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
@@ -447,9 +461,9 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
 
         using (var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isManagedLog: true))
         {
-            if (discardOnDispose)
+            if (markDiscardable)
             {
-                provider.DiscardLogFileOnDisposeUnlessRetained(cts.Token);
+                provider.MarkLogFileDiscardableUnlessRetained(cts.Token);
             }
 
             if (cancelAfterMarking)
@@ -475,7 +489,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void Dispose_DoesNotDiscardMarkedManagedLog()
+    public void Dispose_DoesNotDeleteMarkedManagedLog()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logFilePath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
@@ -483,7 +497,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
 
         using (var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isManagedLog: true))
         {
-            provider.DiscardLogFileOnDisposeUnlessRetained(CancellationToken.None);
+            provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
         }
 
         Assert.True(File.Exists(logFilePath));
@@ -499,7 +513,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         var logFilePath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
         var errorWriter = new TestStartupErrorWriter();
         var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isManagedLog: true);
-        provider.DiscardLogFileOnDisposeUnlessRetained(CancellationToken.None);
+        provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
         ILoggerFactory loggerFactory = throwOnLoggerFactoryDispose ? new ThrowingLoggerFactory() : new LoggerFactory();
         var loggingOptions = new Program.CliLoggingOptions(null, false, workspace.Path, logFilePath, true);
         var startupContext = new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, provider, new ConsoleLogBufferContext(), loggerFactory.CreateLogger(Program.RootLoggerName), new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan), new Aspire.Cli.Acquisition.IdentityChannelReader(typeof(Program).Assembly));
@@ -523,7 +537,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         var logFilePath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
         var errorWriter = new TestStartupErrorWriter();
         var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isManagedLog: true);
-        provider.DiscardLogFileOnDisposeUnlessRetained(CancellationToken.None);
+        provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
         errorWriter.WriteMarkup("Startup warning");
         var loggerFactory = new LoggerFactory();
         var loggingOptions = new Program.CliLoggingOptions(null, false, workspace.Path, logFilePath, true);
@@ -543,7 +557,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         var logFilePath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
         var errorWriter = new TestStartupErrorWriter();
         var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isManagedLog: true);
-        provider.DiscardLogFileOnDisposeUnlessRetained(CancellationToken.None);
+        provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
         var disposable = new ActionDisposable(() =>
         {
             if (throwOnDispose)
@@ -567,24 +581,8 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.Equal(expectedExists, File.Exists(logFilePath));
     }
 
-    private sealed class ActionDisposable(Action onDispose) : IDisposable
-    {
-        public void Dispose() => onDispose();
-    }
-
-    private sealed class ThrowingLoggerFactory : ILoggerFactory
-    {
-        public void AddProvider(ILoggerProvider provider)
-        {
-        }
-
-        public ILogger CreateLogger(string categoryName) => Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
-
-        public void Dispose() => throw new InvalidOperationException("Logger factory disposal failed.");
-    }
-
     [Fact]
-    public void Dispose_DoesNotDiscardCustomLogFile()
+    public void DeleteLogFileIfDiscardable_DoesNotDeleteCustomLogFile()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "test.log");
@@ -592,7 +590,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
 
         using (var provider = new FileLoggerProvider(logFilePath, errorWriter))
         {
-            provider.DiscardLogFileOnDisposeUnlessRetained(CancellationToken.None);
+            provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
             provider.DeleteLogFileIfDiscardable();
         }
 
@@ -601,7 +599,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void Dispose_DoesNotDiscardManagedLogPathItFailedToCreate()
+    public void DeleteLogFileIfDiscardable_DoesNotDeleteManagedLogPathItFailedToCreate()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logFilePath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
@@ -610,7 +608,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
 
         using (var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isManagedLog: true))
         {
-            provider.DiscardLogFileOnDisposeUnlessRetained(CancellationToken.None);
+            provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
             provider.DeleteLogFileIfDiscardable();
         }
 
@@ -632,5 +630,21 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         }
 
         return paths;
+    }
+
+    private sealed class ActionDisposable(Action onDispose) : IDisposable
+    {
+        public void Dispose() => onDispose();
+    }
+
+    private sealed class ThrowingLoggerFactory : ILoggerFactory
+    {
+        public void AddProvider(ILoggerProvider provider)
+        {
+        }
+
+        public ILogger CreateLogger(string categoryName) => Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+
+        public void Dispose() => throw new InvalidOperationException("Logger factory disposal failed.");
     }
 }

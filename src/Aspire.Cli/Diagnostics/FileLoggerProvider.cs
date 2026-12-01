@@ -35,7 +35,7 @@ internal sealed class FileLoggerProvider : ILoggerProvider
 
     // Set once anything worth keeping is recorded. It is never cleared.
     private volatile bool _retainLogFile;
-    private CancellationToken? _discardOnDisposeUnlessCanceled;
+    private CancellationToken? _discardUnlessCanceled;
 
     private FileLoggerProvider(string logFilePath)
     {
@@ -101,21 +101,7 @@ internal sealed class FileLoggerProvider : ILoggerProvider
                 }
             }
 
-            var writer = CreateWriter(logFilePath, isManagedLog);
-            if (isManagedLog)
-            {
-                try
-                {
-                    ManagedLogFiles.WriteHeader(writer, logFilePath);
-                }
-                catch
-                {
-                    DisposeAndDeleteCreatedLogFile(writer, logFilePath);
-                    throw;
-                }
-            }
-
-            _writer = writer;
+            _writer = CreateWriter(logFilePath, isManagedLog);
             _ownsManagedLogFile = isManagedLog;
 
             _channel = CreateChannel();
@@ -154,10 +140,16 @@ internal sealed class FileLoggerProvider : ILoggerProvider
                 stream.SetLength(0);
             }
 
-            return new StreamWriter(stream, Encoding.UTF8)
+            var writer = new StreamWriter(stream, Encoding.UTF8)
             {
                 AutoFlush = true
             };
+            if (isManagedLog)
+            {
+                ManagedLogFiles.WriteHeader(writer, logFilePath);
+            }
+
+            return writer;
         }
         catch
         {
@@ -177,14 +169,14 @@ internal sealed class FileLoggerProvider : ILoggerProvider
 
     // Removes a managed log file whose setup failed, so a persistent failure, such as a full disk or a
     // filesystem that rejects chmod, cannot leave one header-less file per run that pruning never reclaims.
-    private static void DisposeAndDeleteCreatedLogFile(IDisposable resource, string logFilePath)
+    private static void DisposeAndDeleteCreatedLogFile(FileStream stream, string logFilePath)
     {
         try
         {
-            // Disposing flushes buffered text and can fail again, but StreamWriter and FileStream still
-            // close the handle. Windows cannot delete the file while that handle is open, because it was
-            // opened without FileShare.Delete.
-            resource.Dispose();
+            // Disposing flushes buffered bytes and can fail again, but FileStream still closes the handle.
+            // Windows cannot delete the file while that handle is open, because it was opened without
+            // FileShare.Delete.
+            stream.Dispose();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -340,7 +332,7 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     {
         Dispose();
 
-        if (_ownsManagedLogFile && _discardOnDisposeUnlessCanceled is { IsCancellationRequested: false } && !_retainLogFile)
+        if (_ownsManagedLogFile && _discardUnlessCanceled is { IsCancellationRequested: false } && !_retainLogFile)
         {
             try
             {
@@ -366,9 +358,9 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     /// logged, or when <see cref="RetainLogFile"/> is called. Has no effect on a custom <c>--log-file</c>
     /// or on a file this provider did not create.
     /// </remarks>
-    internal void DiscardLogFileOnDisposeUnlessRetained(CancellationToken cancellationToken)
+    internal void MarkLogFileDiscardableUnlessRetained(CancellationToken cancellationToken)
     {
-        _discardOnDisposeUnlessCanceled = cancellationToken;
+        _discardUnlessCanceled = cancellationToken;
     }
 
     /// <summary>

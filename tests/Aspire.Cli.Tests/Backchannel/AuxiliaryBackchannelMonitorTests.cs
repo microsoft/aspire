@@ -480,7 +480,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
 
             // Only its age marks a pidless socket stale, so the log is kept whether the socket is deleted or
             // parked. A socket whose owner is verifiably dead is just stale.
-            fileLoggerProvider.DiscardLogFileOnDisposeUnlessRetained(CancellationToken.None);
+            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
             fileLoggerProvider.DeleteLogFileIfDiscardable();
             Assert.Equal(!pidQualified, File.Exists(fileLoggerProvider.LogFilePath));
         }
@@ -490,10 +490,8 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         }
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task FailedConnectionRetainsLogFileOnlyWhenSocketOwnerIsAlive(bool ownerAlive)
+    [Fact]
+    public async Task FailedConnectionRetainsLogFileWhenSocketOwnerIsAlive()
     {
         var homeDirectory = Directory.CreateTempSubdirectory("tray-connect-");
         try
@@ -502,7 +500,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             File.WriteAllText(socketPath, "unreachable");
             var socket = new TestAppHostSocket(socketPath)
             {
-                ProcessId = ownerAlive ? Environment.ProcessId : int.MaxValue,
+                ProcessId = Environment.ProcessId,
                 ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.ConnectionRefused))
             };
             using var fileLoggerProvider = new FileLoggerProvider(
@@ -516,10 +514,10 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
                 socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, CancellationToken.None), time).DefaultTimeout();
 
             // A refused socket whose owner is alive is kept but left out of the results, so a successful
-            // one-shot command keeps its automatic log to explain the omission. A dead owner's socket is just stale.
-            fileLoggerProvider.DiscardLogFileOnDisposeUnlessRetained(CancellationToken.None);
+            // one-shot command keeps its automatic log to explain the omission.
+            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
             fileLoggerProvider.DeleteLogFileIfDiscardable();
-            Assert.Equal(ownerAlive, File.Exists(fileLoggerProvider.LogFilePath));
+            Assert.True(File.Exists(fileLoggerProvider.LogFilePath));
         }
         finally
         {

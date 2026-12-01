@@ -76,12 +76,13 @@ public class Program
     /// <param name="DebugMode">Whether --debug or -d was specified.</param>
     /// <param name="LogsDirectory">The directory where log files are stored.</param>
     /// <param name="LogFilePath">The full path to the current session's log file.</param>
-    /// <param name="IsManagedLogFile">Whether the CLI owns the file and may prune it later.</param>
+    /// <param name="IsManagedLogFile">Whether the CLI creates and owns the file, so it can delete it at exit after a clean one-shot run or prune it on a later run.</param>
     internal record CliLoggingOptions(LogLevel? ConsoleLogLevel, bool DebugMode, string LogsDirectory, string LogFilePath, bool IsManagedLogFile);
 
     /// <summary>
     /// Holds the objects created during early CLI startup, before DI is available.
-    /// Disposes the logger factory, file logger provider, and error writer.
+    /// Disposing it disposes the file logger provider, logger factory, and error writer, then deletes the
+    /// automatic log file only if it was marked for discard and was not retained or canceled.
     /// </summary>
     internal sealed record CliStartupContext(
         CliLoggingOptions LoggingOptions,
@@ -1497,7 +1498,7 @@ public class Program
             // cancellation is requested before then.
             if (discardLogOnSuccess)
             {
-                startupContext.FileLoggerProvider.DiscardLogFileOnDisposeUnlessRetained(cancellationManager.Token);
+                startupContext.FileLoggerProvider.MarkLogFileDiscardableUnlessRetained(cancellationManager.Token);
             }
 
             // Dispose the host here so a disposal failure that throws without logging keeps the log.

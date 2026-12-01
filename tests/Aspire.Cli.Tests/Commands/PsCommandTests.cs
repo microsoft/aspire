@@ -64,7 +64,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
             Assert.Equal(CliExitCodes.Success, exitCode);
             Assert.Single(stopper.StopRequests);
             var fileLoggerProvider = provider.GetRequiredService<FileLoggerProvider>();
-            fileLoggerProvider.DiscardLogFileOnDisposeUnlessRetained(CancellationToken.None);
+            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
             fileLoggerProvider.DeleteLogFileIfDiscardable();
         }
 
@@ -108,7 +108,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
             Assert.Equal(CliExitCodes.Success, exitCode);
             Assert.True(Program.ShouldDiscardLogOnSuccess(exitCode, cancellationRequested: false, parseResult));
             fileLoggerProvider = provider.GetRequiredService<FileLoggerProvider>();
-            fileLoggerProvider.DiscardLogFileOnDisposeUnlessRetained(CancellationToken.None);
+            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
         }
 
         Assert.True(File.Exists(logFilePath));
