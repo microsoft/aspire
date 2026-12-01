@@ -316,7 +316,7 @@ internal static class TelemetryCommandHelpers
     /// <summary>
     /// Creates an HTTP client configured for Dashboard API access.
     /// </summary>
-    public static HttpClient CreateApiClient(IHttpClientFactory factory, string apiToken)
+    public static HttpClient CreateApiClient(IHttpClientFactory factory, string? apiToken)
     {
         var client = factory.CreateClient();
         if (!string.IsNullOrEmpty(apiToken))
@@ -581,6 +581,20 @@ internal static class TelemetryCommandHelpers
     public static void DisplayNoData(IInteractionService interactionService, string dataType)
     {
         interactionService.DisplayMarkupLine($"[yellow]No {dataType} found[/]");
+    }
+
+    /// <summary>
+    /// Gets the dashboard URL to link from each row of human-readable output, or <see langword="null"/>
+    /// when stdout is not an interactive terminal.
+    /// </summary>
+    /// <remarks>
+    /// Without terminal hyperlink support, a row link is printed as <c>text (url)</c>. A reader of
+    /// redirected output (a script or an agent) cannot click it, and the URL often doubles the row's
+    /// size, so rows show only the text. <c>--format Json</c> still includes the dashboard URLs.
+    /// </remarks>
+    internal static string? GetRowLinkDashboardUrl(ICliHostEnvironment hostEnvironment, string? dashboardUrl)
+    {
+        return hostEnvironment.SupportsInteractiveOutput ? dashboardUrl : null;
     }
 
     /// <summary>

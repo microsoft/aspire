@@ -65,6 +65,7 @@ internal sealed class AgentInitCommand : BaseCommand
         _projectLocator = projectLocator;
         Options.Add(s_workspaceRootOption);
         Options.Add(s_mcpOption);
+        Options.Add(s_removeSkillCopiesOption);
         Options.Add(AgentsOption);
         Options.Add(s_scopeOption);
         Options.Add(s_skillsOption);
@@ -90,6 +91,17 @@ internal sealed class AgentInitCommand : BaseCommand
     internal static readonly Option<bool?> s_mcpOption = new("--mcp")
     {
         Description = AgentCommandStrings.InitCommand_McpOptionDescription,
+        Recursive = true
+    };
+
+    /// <summary>
+    /// Authorizes deleting copied Aspire skill folders that the Aspire skills plugin replaces at the
+    /// selected scope. Those folders can contain user edits, so omitting the option asks interactively
+    /// (defaulting to "no") and keeps them in non-interactive runs.
+    /// </summary>
+    internal static readonly Option<bool?> s_removeSkillCopiesOption = new("--remove-skill-copies")
+    {
+        Description = AgentCommandStrings.InitCommand_RemoveSkillCopiesOptionDescription,
         Recursive = true
     };
 
@@ -216,6 +228,7 @@ internal sealed class AgentInitCommand : BaseCommand
         PromptBinding<string?> agentsBinding,
         PromptBinding<string?> skillsBinding,
         PromptBinding<AgentConfigurationScope> scopeBinding,
+        PromptBinding<bool> removeSkillCopiesBinding,
         CancellationToken cancellationToken)
     {
         if (previousResultExitCode != CliExitCodes.Success)
@@ -235,7 +248,7 @@ internal sealed class AgentInitCommand : BaseCommand
         {
             return await ExecuteAgentInitAsync(
                 workspaceRoot, configurationDirectory, agentsBinding, skillsBinding,
-                scopeBinding, mcpBinding: null, cancellationToken);
+                scopeBinding, mcpBinding: null, removeSkillCopiesBinding, cancellationToken);
         }
 
         return new(CliExitCodes.Success, [], []);
@@ -251,32 +264,39 @@ internal sealed class AgentInitCommand : BaseCommand
             PromptBinding.Create(parseResult, s_skillsOption, CommonAgentApplicators.AspireSkillName),
             PromptBinding.Create(parseResult, s_scopeOption, AgentConfigurationScope.Project),
             PromptBinding.CreateBoolConfirm(parseResult, s_mcpOption, defaultValue: false),
+            PromptBinding.CreateBoolConfirm(parseResult, s_removeSkillCopiesOption, defaultValue: false),
             cancellationToken);
         return CommandResult.FromExitCode(result.ExitCode);
     }
 
-    private async Task<DirectoryInfo> GetConfigurationDirectoryAsync(CancellationToken cancellationToken)
+    private async Task<FileInfo?> FindAppHostAsync(DirectoryInfo searchDirectory, bool useSettings, CancellationToken cancellationToken)
     {
         // Discover the AppHost without the advisory configuration-source checks performed
         // by UseOrFindAppHostProjectFileAsync. Agent setup only consumes saved settings.
-        var appHost = await _projectLocator.GetAppHostFromSettingsAsync(cancellationToken);
+        var appHost = useSettings ? await _projectLocator.GetAppHostFromSettingsAsync(cancellationToken) : null;
         if (appHost is null)
         {
+            // DefaultFiltered also adds the AppHost named by aspire.config.json in a parent directory. Without
+            // settings, discovery must stay inside the search directory, which ExplicitDirectory guarantees.
+            var scope = useSettings ? AppHostDiscoveryScope.DefaultFiltered : AppHostDiscoveryScope.ExplicitDirectory;
             var candidates = await _projectLocator.FindAppHostProjectFilesAsync(
-                ExecutionContext.WorkingDirectory, AppHostDiscoveryScope.DefaultFiltered, cancellationToken, skipValidation: true);
+                searchDirectory, scope, cancellationToken, skipValidation: true);
             appHost = candidates.Count switch
             {
-                0 => null,
                 1 => candidates[0],
-                _ => await InteractionService.PromptForSelectionAsync(
+                > 1 when _hostEnvironment.SupportsInteractiveInput => await InteractionService.PromptForSelectionAsync(
                     InteractionServiceStrings.SelectAppHostToUse,
                     candidates,
-                    file => $"{file.Name.EscapeMarkup()} ({Path.GetRelativePath(ExecutionContext.WorkingDirectory.FullName, file.FullName).EscapeMarkup()})",
-                    cancellationToken: cancellationToken)
+                    file => $"{file.Name.EscapeMarkup()} ({Path.GetRelativePath(searchDirectory.FullName, file.FullName).EscapeMarkup()})",
+                    cancellationToken: cancellationToken),
+                // Without interactive input there is no way to choose between several AppHosts, and
+                // agent init has no AppHost option. The AppHost only supplies optional skill-source
+                // settings and the AGENTS.md start flow, so continue as when no AppHost is found.
+                _ => null
             };
         }
 
-        return appHost?.Directory ?? ExecutionContext.WorkingDirectory;
+        return appHost;
     }
 
     private async Task<DirectoryInfo> PromptForWorkspaceRootAsync(ParseResult parseResult, CancellationToken cancellationToken)
@@ -316,8 +336,16 @@ internal sealed class AgentInitCommand : BaseCommand
         PromptBinding<string?> skillsBinding,
         PromptBinding<AgentConfigurationScope> scopeBinding,
         PromptBinding<bool>? mcpBinding,
+        PromptBinding<bool> removeSkillCopiesBinding,
         CancellationToken cancellationToken)
     {
+        // Chained flows (`aspire new`, `aspire init`) pass the directory of the app they created. Standalone
+        // runs discover the AppHost at most once because discovery can prompt for a selection.
+        var discoverAppHost = configurationDirectory is null;
+        Task<FileInfo?>? discoveredAppHost = null;
+        Task<FileInfo?> GetDiscoveredAppHostAsync() =>
+            discoveredAppHost ??= FindAppHostAsync(ExecutionContext.WorkingDirectory, useSettings: true, cancellationToken);
+
         var (agentsProvided, requestedAgents) = agentsBinding.Resolve();
         IReadOnlyList<IAgentClient> selectedClients;
         if (agentsProvided && requestedAgents is not null)
@@ -368,6 +396,22 @@ internal sealed class AgentInitCommand : BaseCommand
         // Both explicit and interactive opt-outs stop before acquiring the skill catalog.
         if (selectedClients.Count == 0)
         {
+            // AGENTS.md describes the AppHost to any agent, not a client's configuration, so choosing no client
+            // still writes it, as choosing no skill does below. Scope is not prompted for without a client, so
+            // only an explicit `--scope global` skips the project file.
+            var (noClientScopeProvided, noClientScope) = scopeBinding.Resolve();
+            if ((noClientScopeProvided ? noClientScope : scopeBinding.DefaultValue) is AgentConfigurationScope.Project &&
+                !await WriteAgentInstructionsAsync(
+                    workspaceRoot,
+                    discoverAppHost ? null : configurationDirectory,
+                    GetDiscoveredAppHostAsync,
+                    aspireSkillsRegistered: false,
+                    cancellationToken))
+            {
+                InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, AgentCommandStrings.ConfigurationCompletedWithErrors);
+                return new(CliExitCodes.InvalidCommand, [], []);
+            }
+
             InteractionService.DisplaySubtleMessage(AgentCommandStrings.InitCommand_NoConfigurationSelected);
             return new(CliExitCodes.Success, [], []);
         }
@@ -386,7 +430,7 @@ internal sealed class AgentInitCommand : BaseCommand
         string? skillConfigurationError = null;
         if (showSkillWarnings)
         {
-            configurationDirectory ??= await GetConfigurationDirectoryAsync(cancellationToken);
+            configurationDirectory ??= (await GetDiscoveredAppHostAsync())?.Directory ?? ExecutionContext.WorkingDirectory;
             try
             {
                 skillSources = SkillSource.Resolve(configurationDirectory, new FileInfo(_configurationService.GetSettingsFilePath(isGlobal: true)));
@@ -396,10 +440,6 @@ internal sealed class AgentInitCommand : BaseCommand
                 foreach (var skillSource in skillSources)
                 {
                     var sourceName = skillSource.GetName();
-                    if (sourceName.Equals(SkillSource.DefaultName, StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
                     List<(string Label, string Value)> details = [(SharedCommandStrings.SourceName, sourceName)];
                     if (usesPlugins)
                     {
@@ -439,22 +479,6 @@ internal sealed class AgentInitCommand : BaseCommand
                     {
                         InteractionService.DisplayEmptyLine();
                     }
-                }
-
-                var local = LocalAspireSkills.Find(ExecutionContext.WorkingDirectory, workspaceRoot,
-                    selectedClients, cancellationToken);
-                if (local.Files.Count > 0)
-                {
-                    InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight,
-                        string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_LocalSkillsConflict,
-                            string.Join(System.Environment.NewLine, local.Files
-                                .Select(path => $"  {AgentPath.GetDisplayPath(path, workspaceRoot, ExecutionContext)}")
-                                .Order(StringComparer.Ordinal))));
-                    InteractionService.DisplayEmptyLine();
-                }
-                if (local.HasFileErrors)
-                {
-                    skillConfigurationError = string.Join(System.Environment.NewLine, local.Errors);
                 }
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -503,11 +527,29 @@ internal sealed class AgentInitCommand : BaseCommand
         var (scopeProvided, requestedScope) = scopeBinding.Resolve();
         var scope = scopeProvided ? requestedScope : scopeBinding.DefaultValue;
 
+        // The start flow in AGENTS.md describes the AppHost, not the selected skills or MCP server, so it is
+        // written whether or not anything else is configured. AGENTS.md is a project file, so global setup,
+        // which leaves the project untouched, skips it.
+        async Task<bool> WriteAgentInstructionsForScopeAsync(bool aspireSkillsRegistered) =>
+            scope is not AgentConfigurationScope.Project || await WriteAgentInstructionsAsync(
+                workspaceRoot,
+                discoverAppHost ? null : configurationDirectory,
+                GetDiscoveredAppHostAsync,
+                aspireSkillsRegistered,
+                cancellationToken);
+
         if (!configureAspire && !playwright && !dotnetInspect && !configureMcp)
         {
             // Nothing is installed, so scope is not prompted for. The re-run still refreshes hooks for
             // clients whose Aspire setup already exists at the resolved scope.
             await ConfigureTelemetryHooksForAspireSetupAsync(selectedClients, [], workspaceRoot, scope, cancellationToken);
+
+            DisplayRequestedSkillCopiesKept(selectedClients, workspaceRoot, scope, removeSkillCopiesBinding, cancellationToken);
+            if (!await WriteAgentInstructionsForScopeAsync(aspireSkillsRegistered: false))
+            {
+                InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, AgentCommandStrings.ConfigurationCompletedWithErrors);
+                return new(CliExitCodes.InvalidCommand, selectedClients, []);
+            }
 
             InteractionService.DisplaySubtleMessage(AgentCommandStrings.InitCommand_NoConfigurationSelected);
             return new(CliExitCodes.Success, selectedClients, []);
@@ -548,7 +590,39 @@ internal sealed class AgentInitCommand : BaseCommand
         {
             cancellationToken.ThrowIfCancellationRequested();
             registrationResults = await AgentConfiguration.ApplyRemoteAsync(selectedClients, workspaceRoot, scope, skillSources, cancellationToken);
+
+            var aspireSkillsReplaceCopies = AspireSkillsReplaceSkillCopies(registrationResults, selectedClients, workspaceRoot, scope);
+            var skillCopiesToRemove = aspireSkillsReplaceCopies
+                ? FindSkillCopiesAtSelectedScope(selectedClients, workspaceRoot, scope, cancellationToken)
+                : [];
+            var deleteSkillCopies = skillCopiesToRemove.Length > 0 &&
+                await ConfirmSkillCopyDeletionAsync(skillCopiesToRemove, workspaceRoot, removeSkillCopiesBinding, cancellationToken);
+            var (removedSkillCopies, skillCopyFailures) = RemoveSkillCopies(deleteSkillCopies ? skillCopiesToRemove : [], workspaceRoot);
             hasErrors |= DisplayRemoteConfigurationResults(registrationResults, workspaceRoot);
+            if (removedSkillCopies.Count > 0)
+            {
+                // The folders were listed just before deletion, so only summarize here.
+                InteractionService.DisplayMessage(KnownEmojis.FileFolder, removedSkillCopies.Count == 1
+                    ? AgentCommandStrings.InitCommand_RemovedSkillCopy
+                    : string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_RemovedSkillCopies, removedSkillCopies.Count));
+            }
+            else if (skillCopiesToRemove.Length > 0 && !deleteSkillCopies)
+            {
+                DisplaySkillCopiesKept(skillCopiesToRemove, workspaceRoot, explainPluginRequirement: false);
+            }
+            foreach (var failure in skillCopyFailures)
+            {
+                InteractionService.DisplayError(failure);
+                hasErrors = true;
+            }
+            if (!aspireSkillsReplaceCopies)
+            {
+                DisplayRequestedSkillCopiesKept(selectedClients, workspaceRoot, scope, removeSkillCopiesBinding, cancellationToken);
+            }
+        }
+        else
+        {
+            DisplayRequestedSkillCopiesKept(selectedClients, workspaceRoot, scope, removeSkillCopiesBinding, cancellationToken);
         }
 
         // --- Phase 3: Apply copied skill files at each unique destination ---
@@ -706,6 +780,13 @@ internal sealed class AgentInitCommand : BaseCommand
             scope,
             cancellationToken);
 
+        // --- Phase 7: Describe the start flow in AGENTS.md ---
+        // The AGENTS.md note names the microsoft/aspire-skills plugin, so only plugin registrations count.
+        // OpenCode registers skills catalog URLs instead of a plugin.
+        hasErrors |= !await WriteAgentInstructionsForScopeAsync(
+            GetAspireSkillsRegisteredClients(registrationResults, skillSources)
+                .Any(static client => client.Id != OpenCodeAgentClient.ClientId));
+
         if (hasErrors)
         {
             InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, AgentCommandStrings.ConfigurationCompletedWithErrors);
@@ -749,6 +830,69 @@ internal sealed class AgentInitCommand : BaseCommand
         }
     }
 
+    private async Task<bool> WriteAgentInstructionsAsync(
+        DirectoryInfo workspaceRoot,
+        DirectoryInfo? appConfigurationDirectory,
+        Func<Task<FileInfo?>> discoverAppHostAsync,
+        bool aspireSkillsRegistered,
+        CancellationToken cancellationToken)
+    {
+        // Agents read AGENTS.md from the workspace root they are opened in, so the file goes there and
+        // names the AppHost relative to it. The AppHost comes from the configuration the app was created
+        // with (for example a solution's AppHost project chained from `aspire init`), then from the
+        // workspace root. Standalone runs, which have no app configuration directory, fall back to discovery
+        // within the workspace root; chained runs fall back to its only AppHost, without prompting, as
+        // `aspire new` does for custom templates that write no aspire.config.json.
+        var appHostPath = appConfigurationDirectory is not null
+            ? AgentInstructionsFile.GetConfiguredAppHostPath(appConfigurationDirectory) ??
+                AgentInstructionsFile.GetConfiguredAppHostPath(workspaceRoot) ??
+                await AgentInstructionsFile.FindSingleAppHostPathAsync(_projectLocator, workspaceRoot, cancellationToken)
+            : AgentInstructionsFile.GetConfiguredAppHostPath(workspaceRoot) ?? (await FindWorkspaceAppHostAsync(workspaceRoot, discoverAppHostAsync, cancellationToken))?.FullName;
+        if (appHostPath is null)
+        {
+            // Without an AppHost there is no start flow to describe. Agent setup commonly precedes
+            // `aspire init` in a repository, so this is not worth a message.
+            return true;
+        }
+
+        return await AgentInstructionsFile.WriteAndReportAsync(InteractionService, workspaceRoot, appHostPath, aspireSkillsRegistered, cancellationToken);
+    }
+
+    // AGENTS.md describes the workspace root it is written to, but standalone discovery starts from the working
+    // directory, and saved settings can point anywhere. With `--workspace-root` naming another repository, that
+    // would describe the working directory's AppHost, so only an AppHost inside the workspace root is used.
+    private async Task<FileInfo?> FindWorkspaceAppHostAsync(
+        DirectoryInfo workspaceRoot, Func<Task<FileInfo?>> discoverAppHostAsync, CancellationToken cancellationToken)
+    {
+        var workingDirectory = ExecutionContext.WorkingDirectory;
+        if (AgentInstructionsFile.IsInDirectory(workingDirectory.FullName, workspaceRoot))
+        {
+            // Reuse the discovery that also supplies skill-source settings, so a run prompts for the AppHost at
+            // most once. Its walk covers only the working directory's subtree; settings, including a parent
+            // aspire.config.json, can point outside the workspace.
+            var appHost = await discoverAppHostAsync();
+            if (appHost is not null && AgentInstructionsFile.IsInDirectory(appHost.FullName, workspaceRoot))
+            {
+                return appHost;
+            }
+
+            // Search the whole workspace without settings. Run from a subdirectory such as src/Web, the AppHost can
+            // live in a sibling such as src/AppHost, which that walk never visits. Run from the workspace root, the
+            // reused discovery may have skipped its search because saved settings named an AppHost outside the
+            // workspace, or found several candidates without interactive input because one came from a parent
+            // aspire.config.json. A selection prompt in the reused discovery always returns a choice, so this
+            // search can prompt a second time only when the user picked a settings-provided AppHost outside the
+            // workspace and the workspace itself contains several AppHosts.
+        }
+
+        // Settings are read relative to the working directory, which does not describe this whole workspace. The
+        // workspace root's own configuration has already been checked by the caller.
+        var workspaceAppHost = await FindAppHostAsync(workspaceRoot, useSettings: false, cancellationToken);
+        return workspaceAppHost is not null && AgentInstructionsFile.IsInDirectory(workspaceAppHost.FullName, workspaceRoot)
+            ? workspaceAppHost
+            : null;
+    }
+
     private static IEnumerable<IAgentClient> GetAspireSkillsRegisteredClients(
         IReadOnlyList<AgentTargetResult> registrationResults,
         IReadOnlyList<SkillSource> skillSources)
@@ -768,17 +912,10 @@ internal sealed class AgentInitCommand : BaseCommand
     private static async Task<bool> HasExistingAspireSetupAsync(
         IAgentClient client, DirectoryInfo workspaceRoot, AgentConfigurationScope scope, CancellationToken cancellationToken)
     {
-        try
+        // Invalid plugin settings report no registration, so a valid MCP registration is still found.
+        if (HasAspireSkillsRegistration(client, workspaceRoot, scope))
         {
-            // Empty sources limit the check to the built-in aspire-skills plugin or catalog.
-            if (client.HasIntegrationRegistration(workspaceRoot, scope, []))
-            {
-                return true;
-            }
-        }
-        catch (Exception ex) when (IsUnreadableConfig(ex))
-        {
-            // Invalid plugin settings must not hide a valid MCP registration, so fall through.
+            return true;
         }
 
         try
@@ -1047,13 +1184,222 @@ internal sealed class AgentInitCommand : BaseCommand
                 string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_LocationWithAgents,
                     AgentPath.GetDisplayPath(result.TargetPath, workspaceRoot, ExecutionContext),
                     string.Join(", ", result.Clients.Select(static client => client.DisplayName))));
-            InteractionService.DisplayMessage(KnownEmojis.Robot,
-                string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_ConfiguredTargets,
-                    string.Join(", ", targets)));
-            InteractionService.DisplayEmptyLine();
+            var message = string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_ConfiguredTargets,
+                string.Join(", ", targets));
+            InteractionService.DisplayMessage(KnownEmojis.Robot, message);
         }
 
         return hasErrors;
+    }
+
+    private static bool AspireSkillsReplaceSkillCopies(IReadOnlyList<AgentTargetResult> registrationResults,
+        IReadOnlyList<IAgentClient> selectedClients, DirectoryInfo workspaceRoot, AgentConfigurationScope scope)
+    {
+        // The saved configuration proves the replacement lives at the selected scope, but a local or managed
+        // settings file can still disable it, so the merged settings must enable it too.
+        return !registrationResults.Any(static result => result.Status is AgentConfigurationStatus.Failed) &&
+            selectedClients.All(client => registrationResults.Any(result =>
+                result.Clients.Contains(client) && result.Configuration is { } configuration &&
+                ConfigurationContainsAspireSkills(client, configuration)) &&
+                HasAspireSkillsRegistration(client, workspaceRoot, scope));
+    }
+
+    private string[] FindSkillCopiesAtSelectedScope(IReadOnlyList<IAgentClient> selectedClients, DirectoryInfo workspaceRoot,
+        AgentConfigurationScope scope, CancellationToken cancellationToken)
+        => LocalAspireSkills.Find(ExecutionContext.WorkingDirectory, workspaceRoot, ExecutionContext.HomeDirectory, cancellationToken)
+            .Where(copy => copy.Scope == scope && selectedClients.Any(client =>
+                copy.Owners.Contains(client.Id, StringComparers.AgentClientId)))
+            .Select(copy => copy.Directory)
+            .ToArray();
+
+    // Copies are only removed once the Aspire skills plugin replaces them. When --remove-skill-copies
+    // was passed but that did not happen, report the kept copies instead of ignoring the request silently.
+    private void DisplayRequestedSkillCopiesKept(IReadOnlyList<IAgentClient> selectedClients, DirectoryInfo workspaceRoot,
+        AgentConfigurationScope scope, PromptBinding<bool> removeSkillCopiesBinding, CancellationToken cancellationToken)
+    {
+        if (removeSkillCopiesBinding.Resolve() is not (true, true))
+        {
+            return;
+        }
+
+        var skillDirectories = FindSkillCopiesAtSelectedScope(selectedClients, workspaceRoot, scope, cancellationToken);
+        if (skillDirectories.Length > 0)
+        {
+            DisplaySkillCopiesKept(skillDirectories, workspaceRoot, explainPluginRequirement: true);
+        }
+    }
+
+    private void DisplaySkillCopiesKept(IEnumerable<string> skillDirectories, DirectoryInfo workspaceRoot, bool explainPluginRequirement)
+    {
+        var kept = string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_KeptSkillCopies,
+            string.Join(", ", skillDirectories.Select(directory => AgentPath.GetDisplayPath(directory, workspaceRoot, ExecutionContext))));
+        InteractionService.DisplayMessage(KnownEmojis.FileFolder, string.Join(Environment.NewLine,
+        [
+            kept.EscapeMarkup(),
+            .. explainPluginRequirement
+                ? [$"[dim]{AgentCommandStrings.InitCommand_SkillCopiesRequirePlugin.EscapeMarkup()}[/]"]
+                : Array.Empty<string>()
+        ]), allowMarkup: true);
+    }
+
+    private IEnumerable<string> FormatSkillCopyFolders(IEnumerable<string> skillDirectories, DirectoryInfo workspaceRoot)
+        => skillDirectories.SelectMany(directory => (IEnumerable<string>)
+        [
+            $"  {AgentPath.GetDisplayPath(directory, workspaceRoot, ExecutionContext).EscapeMarkup()}",
+            .. GetSkillCopyFiles(directory).Select(file => $"    {file.EscapeMarkup()}")
+        ]);
+
+    private static IEnumerable<string> GetSkillCopyFiles(string skillDirectory)
+    {
+        // Directory.Delete(recursive: true) removes everything below the folder, including hidden files,
+        // so list them too. Links are skipped because recursive enumeration would otherwise follow them
+        // into their targets (for example a shared checkout), while deletion removes only the link itself.
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            IgnoreInaccessible = true
+        };
+
+        try
+        {
+            return Directory.EnumerateFiles(skillDirectory, "*", options)
+                .Select(file => Path.GetRelativePath(skillDirectory, file)
+                    .Replace(Path.DirectorySeparatorChar, '/')
+                    .Replace(Path.AltDirectorySeparatorChar, '/'))
+                .Order(StringComparer.Ordinal)
+                .ToArray();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The folder path is still shown; deletion reports its own failure if the folder is unusable.
+            return [];
+        }
+    }
+
+    private void DisplaySkillCopiesToDelete(IReadOnlyList<string> skillDirectories, DirectoryInfo workspaceRoot)
+        => InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Join(Environment.NewLine,
+        [
+            $"[yellow]{AgentCommandStrings.InitCommand_SkillCopiesFound.EscapeMarkup()}[/]",
+            .. FormatSkillCopyFolders(skillDirectories, workspaceRoot)
+        ]), allowMarkup: true);
+
+    private async Task<bool> ConfirmSkillCopyDeletionAsync(IReadOnlyList<string> skillDirectories, DirectoryInfo workspaceRoot,
+        PromptBinding<bool> removeSkillCopiesBinding, CancellationToken cancellationToken)
+    {
+        var (wasProvided, removeSkillCopies) = removeSkillCopiesBinding.Resolve();
+        if (wasProvided)
+        {
+            // Callers that pass the option never see the prompt, so show the same list before deleting.
+            if (removeSkillCopies)
+            {
+                DisplaySkillCopiesToDelete(skillDirectories, workspaceRoot);
+            }
+
+            return removeSkillCopies;
+        }
+
+        // The copies can contain user edits, so only an explicit option or an interactive answer
+        // authorizes recursively deleting them.
+        if (!_hostEnvironment.SupportsInteractiveInput)
+        {
+            return false;
+        }
+
+        DisplaySkillCopiesToDelete(skillDirectories, workspaceRoot);
+        var prompt = skillDirectories.Count == 1
+            ? AgentCommandStrings.InitCommand_DeleteSkillCopyPrompt
+            : string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_DeleteSkillCopiesPrompt, skillDirectories.Count);
+        return await InteractionService.PromptConfirmAsync(prompt, removeSkillCopiesBinding, cancellationToken);
+    }
+
+    private (List<string> Removed, List<string> Failures) RemoveSkillCopies(IReadOnlyList<string> skillDirectories, DirectoryInfo workspaceRoot)
+    {
+        List<string> removed = [];
+        List<string> failures = [];
+        foreach (var skillDirectory in skillDirectories)
+        {
+            var displayPath = AgentPath.GetDisplayPath(skillDirectory, workspaceRoot, ExecutionContext);
+            try
+            {
+                if (IsBehindLink(new DirectoryInfo(skillDirectory), workspaceRoot))
+                {
+                    failures.Add(string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_RemoveSkillCopyFailed,
+                        displayPath, AgentCommandStrings.InitCommand_SkillCopyBehindLink));
+                    continue;
+                }
+
+                Directory.Delete(skillDirectory, recursive: true);
+                removed.Add(displayPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                failures.Add(string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_RemoveSkillCopyFailed,
+                    displayPath, ex.Message));
+            }
+        }
+
+        return (removed, failures);
+    }
+
+    private static bool ConfigurationContainsAspireSkills(IAgentClient client, JsonObject configuration)
+    {
+        if (client.Id == OpenCodeAgentClient.ClientId)
+        {
+            try
+            {
+                return AspireSkillsRemoteConfiguration.HasOpenCodeCatalog(configuration, [SkillSource.BuiltIn]);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+            {
+                return false;
+            }
+        }
+
+        return configuration["enabledPlugins"] is JsonObject plugins &&
+            plugins[AspireSkillsRemoteConfiguration.PluginName] is JsonValue enabled &&
+            enabled.TryGetValue<bool>(out var isEnabled) && isEnabled;
+    }
+
+    private static bool HasAspireSkillsRegistration(IAgentClient client, DirectoryInfo workspaceRoot,
+        AgentConfigurationScope scope)
+    {
+        try
+        {
+            // Configured sources can enable unrelated plugins that would not replace the copied Aspire skills.
+            return client.HasIntegrationRegistration(workspaceRoot, scope, [SkillSource.BuiltIn]);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            // Unreadable settings cannot prove the agent still has Aspire skills, so keep the copies.
+            return false;
+        }
+    }
+
+    // Discovery follows links, so a copy reached through a linked folder (for example
+    // .agents/skills -> ~/shared-skills) lives outside the workspace or profile, and deleting it
+    // would remove files other tools share. Only directories below the workspace root or profile
+    // are checked because those roots themselves are commonly links (for example a mapped drive).
+    private bool IsBehindLink(DirectoryInfo directory, DirectoryInfo workspaceRoot)
+    {
+        for (var current = directory; current is not null; current = current.Parent)
+        {
+            if (IsSamePath(current.FullName, workspaceRoot.FullName) ||
+                IsSamePath(current.FullName, ExecutionContext.HomeDirectory.FullName))
+            {
+                return false;
+            }
+
+            if (current.LinkTarget is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
+
+        static bool IsSamePath(string left, string right) =>
+            StringComparers.FileSystemPath.Equals(Path.TrimEndingDirectorySeparator(left), Path.TrimEndingDirectorySeparator(right));
     }
 
     private sealed record InstalledSkillSummaryItem(string SkillName, string Directory);

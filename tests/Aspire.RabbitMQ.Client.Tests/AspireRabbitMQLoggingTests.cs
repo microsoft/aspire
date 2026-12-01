@@ -41,30 +41,27 @@ public class AspireRabbitMQLoggingTests
 
         builder.AddRabbitMQClient("messaging");
 
-        var tsc = new TaskCompletionSource();
         var logger = new TestLogger();
-        logger.LoggedMessage = () =>
-        {
-            // wait for at least 2 logs to be written
-            if (logger.Logs.Count == 2)
-            {
-                tsc.SetResult();
-            }
-        };
-
         builder.Services.AddSingleton<ILoggerProvider>(sp => new LoggerProvider(logger));
 
         using var host = builder.Build();
         using var connection = host.Services.GetRequiredService<IConnection>();
 
+        // RabbitMQ logs the reconnect exception before raising this event. A count of two
+        // can instead be satisfied by the disconnect error and the start of recovery.
+        var recoveryFailed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        connection.ConnectionRecoveryErrorAsync += (_, _) =>
+        {
+            recoveryFailed.TrySetResult();
+            return Task.CompletedTask;
+        };
+
         await rabbitMqContainer.StopAsync();
         await rabbitMqContainer.DisposeAsync();
 
-        await tsc.Task.WaitAsync(TimeSpan.FromMinutes(1));
+        await recoveryFailed.Task.WaitAsync(TimeSpan.FromMinutes(1));
 
         var logs = logger.Logs.ToArray();
-        Assert.True(logs.Length >= 2, "Should be at least 2 logs written.");
-
         Assert.Contains(logs, l => l.Level == LogLevel.Information && l.Message == "Performing automatic recovery");
         Assert.Contains(logs, l => l.Level == LogLevel.Error && l.Message == "Connection recovery exception.");
     }
@@ -249,7 +246,6 @@ public class AspireRabbitMQLoggingTests
     private sealed class TestLogger : ILogger
     {
         public BlockingCollection<(LogLevel Level, string Message, object? State, EventId EventId)> Logs { get; } = new();
-        public Action? LoggedMessage { get; set; }
 
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull =>
             NullLogger.Instance.BeginScope(state);
@@ -259,7 +255,6 @@ public class AspireRabbitMQLoggingTests
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
             Logs.Add((logLevel, formatter(state, exception), state, eventId));
-            LoggedMessage?.Invoke();
         }
     }
 }

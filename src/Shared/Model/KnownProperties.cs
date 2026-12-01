@@ -25,6 +25,7 @@ internal static class KnownProperties
         public const string StartTime = "resource.startTime";
         public const string StopTime = "resource.stopTime";
         public const string Source = "resource.source";
+        public const string SourcePath = "resource.sourcePath";
         public const string HealthState = "resource.healthState";
         public const string ConnectionString = "resource.connectionString";
         public const string ConnectionProperties = "resource.connectionProperties";
@@ -34,6 +35,7 @@ internal static class KnownProperties
         public const string AppArgsSensitivity = "resource.appArgsSensitivity";
         public const string ExcludeFromMcp = "resource.excludeFromMcp";
         public const string WaitingFor = "resource.waitingFor";
+        public const string UnresolvedParameters = "resource.unresolvedParameters";
         public const string TraitPrefix = "resource.trait.";
         public const string DisplayOrder = "resource.displayOrder";
     }
