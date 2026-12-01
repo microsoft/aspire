@@ -826,11 +826,16 @@ public class TrayPanelTests
     public void HeaderStatusUsesWarningDotWhileAppHostIsStarting()
     {
         var state = new TrayViewState(DiscoveryState.Live,
-            [TrayPanelSamples.Offline("/src/A/A.cs", starting: true)], "");
+            [TrayPanelSamples.Offline("/src/A/A.cs", starting: true)], "Starting 1 AppHost...");
+        var pendingStart = TrayPanelSamples.Empty() with
+        {
+            Status = "Starting 1 AppHost...",
+            HasStartingAppHosts = true
+        };
 
         Assert.Equal(TrayPanelPalette.Light.Warning, TrayPanel.GetHeaderStatus(state, TrayPanelPalette.Light).Dot);
-        Assert.Equal(TrayPanelPalette.Light.Warning,
-            TrayPanel.GetHeaderStatus(TrayPanelSamples.Empty() with { HasStartingAppHosts = true }, TrayPanelPalette.Light).Dot);
+        Assert.Equal(("Starting 1 AppHost...", TrayPanelPalette.Light.Warning),
+            TrayPanel.GetHeaderStatus(pendingStart, TrayPanelPalette.Light));
     }
 
     [Fact]
