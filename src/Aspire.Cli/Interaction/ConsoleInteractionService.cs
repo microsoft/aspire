@@ -34,6 +34,7 @@ internal class ConsoleInteractionService : IInteractionService
     private readonly ILogger _stdoutLogger;
     private readonly ILogger _stderrLogger;
     private readonly ConsoleLogBufferContext _logBufferContext;
+    private readonly FileLoggerProvider _fileLoggerProvider;
     private int _inStatus;
 
     /// <summary>
@@ -84,7 +85,7 @@ internal class ConsoleInteractionService : IInteractionService
         return true;
     }
 
-    public ConsoleInteractionService(ConsoleEnvironment consoleEnvironment, CliExecutionContext executionContext, ICliHostEnvironment hostEnvironment, IProcessPathProvider processPathProvider, ILoggerFactory loggerFactory, ConsoleLogBufferContext logBufferContext)
+    public ConsoleInteractionService(ConsoleEnvironment consoleEnvironment, CliExecutionContext executionContext, ICliHostEnvironment hostEnvironment, IProcessPathProvider processPathProvider, ILoggerFactory loggerFactory, ConsoleLogBufferContext logBufferContext, FileLoggerProvider fileLoggerProvider)
     {
         ArgumentNullException.ThrowIfNull(consoleEnvironment);
         ArgumentNullException.ThrowIfNull(executionContext);
@@ -92,6 +93,7 @@ internal class ConsoleInteractionService : IInteractionService
         ArgumentNullException.ThrowIfNull(processPathProvider);
         ArgumentNullException.ThrowIfNull(loggerFactory);
         ArgumentNullException.ThrowIfNull(logBufferContext);
+        ArgumentNullException.ThrowIfNull(fileLoggerProvider);
         _outConsole = consoleEnvironment.Out;
         _errorConsole = consoleEnvironment.Error;
         _executionContext = executionContext;
@@ -100,6 +102,7 @@ internal class ConsoleInteractionService : IInteractionService
         _stdoutLogger = loggerFactory.CreateLogger($"Aspire.Cli.Console.{CliLogFormat.Categories.Stdout}");
         _stderrLogger = loggerFactory.CreateLogger($"Aspire.Cli.Console.{CliLogFormat.Categories.Stderr}");
         _logBufferContext = logBufferContext;
+        _fileLoggerProvider = fileLoggerProvider;
     }
 
     public async Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false)
@@ -589,8 +592,16 @@ internal class ConsoleInteractionService : IInteractionService
         WriteEmojiMessage(GetConsoleOutput(consoleOverride), GetLogger(consoleOverride), emoji, message, allowMarkup);
     }
 
-    private static void WriteEmojiMessage(IAnsiConsole target, ILogger logger, KnownEmoji emoji, string message, bool allowMarkup)
+    private void WriteEmojiMessage(IAnsiConsole target, ILogger logger, KnownEmoji emoji, string message, bool allowMarkup)
     {
+        // Messages are logged only at Information, which does not keep a one-shot command's log when it exits
+        // successfully. A command can show an error or warning and still succeed, for example when AppHost
+        // discovery reports a configured AppHost path that does not exist, so keep the log for that run.
+        if (emoji.Name == KnownEmojis.CrossMark.Name || emoji.Name == KnownEmojis.PoliceCarLight.Name)
+        {
+            _fileLoggerProvider.RetainLogFile();
+        }
+
         if (logger.IsEnabled(LogLevel.Information))
         {
             // Only attempt to parse/remove markup when the message is expected to contain it.

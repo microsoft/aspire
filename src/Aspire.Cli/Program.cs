@@ -225,7 +225,7 @@ public class Program
     /// success when parsing fails, while <c>ParseResult.Errors</c> keeps the errors. Because <c>--version</c>
     /// reports an error whenever it is combined with another argument, only a bare <c>--version</c> can discard
     /// its log. Implicit results are skipped because System.CommandLine creates one for options with a default
-    /// value, such as <c>--debug</c>.
+    /// value, such as <c>--capture-profile</c>.
     /// </remarks>
     internal static bool ShouldDiscardLogOnSuccess(int exitCode, bool cancellationRequested, ParseResult parseResult)
         => exitCode == CliExitCodes.Success
@@ -1669,7 +1669,8 @@ public class Program
                 var processPathProvider = provider.GetRequiredService<IProcessPathProvider>();
                 var loggerFactory = provider.GetRequiredService<ILoggerFactory>();
                 var logBufferCtx = provider.GetRequiredService<ConsoleLogBufferContext>();
-                var consoleInteractionService = new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx);
+                var fileLoggerProvider = provider.GetRequiredService<FileLoggerProvider>();
+                var consoleInteractionService = new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx, fileLoggerProvider);
                 return new ExtensionInteractionService(consoleInteractionService,
                     provider.GetRequiredService<IExtensionBackchannel>(),
                     extensionPromptEnabled,
@@ -1686,7 +1687,8 @@ public class Program
                 var processPathProvider = provider.GetRequiredService<IProcessPathProvider>();
                 var loggerFactory = provider.GetRequiredService<ILoggerFactory>();
                 var logBufferCtx = provider.GetRequiredService<ConsoleLogBufferContext>();
-                return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx);
+                var fileLoggerProvider = provider.GetRequiredService<FileLoggerProvider>();
+                return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferCtx, fileLoggerProvider);
             });
         }
     }

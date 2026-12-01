@@ -810,7 +810,7 @@ Successful one-shot query runs delete their automatic log on exit: `aspire ps`, 
 
 * fails, is cancelled, or has a parse error
 * logs a warning, an error, or an exception
-* prints a startup warning or error
+* shows a warning or an error, including during startup
 * stops an orphaned AppHost
 * removes a stale socket left by an older AppHost version
 * cannot connect to an AppHost that may still be running
