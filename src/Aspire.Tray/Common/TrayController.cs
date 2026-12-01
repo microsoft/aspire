@@ -628,7 +628,8 @@ internal sealed class TrayController : IAsyncDisposable
             RecentAppHosts = recent,
             CanClearRecent = _savedState.AppHosts.Any(host => host.IsRecent),
             Notice = notice,
-            HasActiveAppHosts = running > 0 || starting > 0
+            HasActiveAppHosts = running > 0 || starting > 0,
+            HasStartingAppHosts = starting > 0
         });
     }
 

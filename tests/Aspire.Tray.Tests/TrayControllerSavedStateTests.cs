@@ -120,6 +120,32 @@ public class TrayControllerSavedStateTests
     }
 
     [Fact]
+    public async Task StartingRecentAppHostStaysVisibleInTrayStatusUntilDiscovered()
+    {
+        using var directory = new TestTrayStateDirectory();
+        var path = directory.CreateAppHost("apphost.cs");
+        var client = new TestAppHostClient();
+        var controller = new TrayController(client);
+        await using var lifetime = controller.ConfigureAwait(true);
+        controller.Start();
+        await client.PublishAndWaitAsync(controller, new([], DiscoveryState.Live));
+
+        controller.RequestStart(path);
+        await client.NextStartAsync();
+        client.CompleteStart(path, new(StartOutcome.Started, 0));
+        await WaitForStateAsync(controller, state => state.RecentAppHosts.Count == 0);
+
+        Assert.True(controller.State.HasActiveAppHosts);
+        Assert.True(controller.State.HasStartingAppHosts);
+        Assert.Equal(TrayIconStatus.Starting, TrayIconStatusRules.Get(controller.State));
+
+        await client.PublishAndWaitAsync(controller, new([Host(42) with { AppHostPath = path }], DiscoveryState.Live));
+
+        Assert.False(controller.State.HasStartingAppHosts);
+        Assert.Equal(TrayIconStatus.Running, TrayIconStatusRules.Get(controller.State));
+    }
+
+    [Fact]
     public async Task ObservedStartDeadlineCannotChangeAReplacementStart()
     {
         using var directory = new TestTrayStateDirectory();
