@@ -26,8 +26,15 @@ internal sealed class TestInteractionService : IInteractionService
     public Func<string, bool, bool>? ConfirmCallback { get; set; }
     public Action<string>? ShowStatusCallback { get; set; }
     public Action<string>? ShowStatusCompletedCallback { get; set; }
+
+    /// <summary>
+    /// Optional asynchronous gate awaited before a status action runs, so tests can control the order in which
+    /// concurrent operations proceed.
+    /// </summary>
+    public Func<string, Task>? ShowStatusGateAsync { get; set; }
     public Action<string>? ShowDynamicStatusCallback { get; set; }
     public Action<KnownEmoji, string, ConsoleOutput?>? DisplayMessageCallback { get; set; }
+    public Action<string>? DisplayErrorCallback { get; set; }
     public Action<string?, ConsoleOutput?>? DisplayCancellationMessageCallback { get; set; }
     public Action<string>? DisplayVersionUpdateNotificationCallback { get; set; }
     public string? LastVersionUpdateCommand { get; private set; }
@@ -88,7 +95,12 @@ internal sealed class TestInteractionService : IInteractionService
         ShowStatusCallback?.Invoke(statusText);
         try
         {
-            return await action();
+            if (ShowStatusGateAsync is { } gate)
+            {
+                await gate(statusText).ConfigureAwait(false);
+            }
+
+            return await action().ConfigureAwait(false);
         }
         finally
         {
@@ -285,6 +297,8 @@ internal sealed class TestInteractionService : IInteractionService
         {
             DisplayedErrors.Add(errorMessage);
         }
+
+        DisplayErrorCallback?.Invoke(errorMessage);
     }
 
     public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)

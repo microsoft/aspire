@@ -16,11 +16,11 @@ using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Hosting;
 using Aspire.Hosting.Utils;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
-using Microsoft.AspNetCore.InternalTesting;
 
 namespace Aspire.Cli.Tests.Projects;
 
@@ -664,7 +664,8 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var projectLocator = CreateProjectLocator(executionContext, projectFactory: projectFactory);
 
-        var ex = await Assert.ThrowsAsync<ProjectLocatorException>(async () =>{
+        var ex = await Assert.ThrowsAsync<ProjectLocatorException>(async () =>
+        {
             await projectLocator.UseOrFindAppHostProjectFileAsync(
                 projectFile: null,
                 MultipleAppHostProjectsFoundBehavior.Throw,
@@ -1294,10 +1295,17 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         await File.WriteAllTextAsync(thirdAppHost.FullName, "Not a real apphost");
 
         var events = new ConcurrentQueue<string>();
+        var gateEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowDiscovery = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var interactionService = new TestInteractionService
         {
             ShowStatusCallback = _ => events.Enqueue("status-started"),
             ShowStatusCompletedCallback = _ => events.Enqueue("status-completed"),
+            ShowStatusGateAsync = _ =>
+            {
+                gateEntered.TrySetResult();
+                return allowDiscovery.Task;
+            },
             DisplaySubtleMessageCallback = message => events.Enqueue(message),
             DisplayMessageCallback = (_, message, _) => events.Enqueue(message)
         };
@@ -1313,11 +1321,23 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var projectLocator = CreateProjectLocator(executionContext, interactionService: interactionService, projectFactory: projectFactory);
 
-        await projectLocator.UseOrFindAppHostProjectFileAsync(
+        var search = projectLocator.UseOrFindAppHostProjectFileAsync(
             projectFile: null,
             multipleAppHostProjectsFoundBehavior: MultipleAppHostProjectsFoundBehavior.None,
             createSettingsFile: false,
-            CancellationToken.None).DefaultTimeout();
+            CancellationToken.None);
+
+        try
+        {
+            await gateEntered.Task.DefaultTimeout();
+            Assert.Equal(["status-started"], events.ToArray());
+        }
+        finally
+        {
+            allowDiscovery.TrySetResult();
+        }
+
+        await search.DefaultTimeout();
 
         var recordedEvents = events.ToArray();
         Assert.Equal(5, recordedEvents.Length);

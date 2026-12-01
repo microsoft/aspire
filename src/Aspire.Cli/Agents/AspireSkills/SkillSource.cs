@@ -3,6 +3,7 @@
 
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Git;
@@ -56,6 +57,10 @@ internal sealed class SkillSource
     [Description("HTTPS skills catalog URL for OpenCode V2. Omit for sources without an OpenCode catalog.")]
     public string? OpenCodeV2Catalog { get; init; }
 
+    // Unmodeled settings must survive typed load/save cycles of aspire.config.json.
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
+
     internal string GetName() => _name;
 
     internal IEnumerable<string> GetPluginNames() => (Plugins ?? ["aspire"]).Select(plugin => $"{plugin}@{Marketplace}");
@@ -76,6 +81,8 @@ internal sealed class SkillSource
 
     internal static IReadOnlyList<SkillSource> Resolve(IConfiguration configuration)
     {
+        // Validate the registration shape for actionable errors. This does not verify
+        // the safety of content supplied by the accepted marketplace or catalog.
         var section = configuration.GetSection(SectionName);
         if (section.Value is not null)
         {

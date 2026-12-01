@@ -317,7 +317,11 @@ type ReferenceExpressionBuilderHandle = Handle<'Aspire.Hosting/Aspire.Hosting.Ap
 /** Provides context for validating a required command. */
 type RequiredCommandValidationContextHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.RequiredCommandValidationContext'>;
 
-/** Represents the result of validating a required command. */
+/**
+ * Represents the result of validating a required command.
+ *
+ * Failed validation logs a warning but does not prevent the resource from attempting to start.
+ */
 type RequiredCommandValidationResultHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.RequiredCommandValidationResult'>;
 
 /** A service to execute resource commands. */
@@ -355,11 +359,28 @@ type ResourceReadyEventHandle = Handle<'Aspire.Hosting/Aspire.Hosting.Applicatio
  */
 type ResourceStoppedEventHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceStoppedEvent'>;
 
+/**
+ * Publishes collected test results for one logical resource into the containing test run.
+ *
+ * The resource output path is established internally before startup and made available to the
+ * runtime collector. Results are accepted only while the collector is active.
+ * Framework integrations are responsible for reading and translating their own result formats.
+ */
+type ResourceTestingContextHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceTestingContext'>;
+
 /** Represents a callback context for resource URLs. */
 type ResourceUrlsCallbackContextHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsCallbackContext'>;
 
 /** Provides an ATS-first editor for resource URLs within polyglot callbacks. */
 type ResourceUrlsEditorHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsEditor'>;
+
+/**
+ * Provides the output destination for the current `aspire test` invocation.
+ *
+ * The CLI creates the directory before launching the AppHost. Runtime collectors use their own isolated output paths
+ * beneath this run directory. This is a host filesystem path, not an in-container path.
+ */
+type TestingContextHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.TestingContext'>;
 
 /** Context for {@link ResourceCommandAnnotation.UpdateState}. */
 type UpdateCommandStateContextHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.UpdateCommandStateContext'>;
@@ -746,6 +767,30 @@ export enum ResourceCommandVisibility {
     UI = "UI",
     /** The command is exposed through resource command API discovery. */
     Api = "Api",
+}
+
+/**
+ * Defines the outcomes that a resource test collector can publish.
+ *
+ * Only `Passed` and `Skipped` are non-failing outcomes.
+ * The default is `Failed`. A published timeout or cancellation fails testing;
+ * it does not cancel the containing command or change its deadline.
+ */
+export enum TestOutcome {
+    /** The test failed. */
+    Failed = "Failed",
+    /** The test passed. */
+    Passed = "Passed",
+    /** The test was skipped. */
+    Skipped = "Skipped",
+    /** The test did not reach a conclusive result. */
+    Inconclusive = "Inconclusive",
+    /** The test encountered an execution error. */
+    Error = "Error",
+    /** The test exceeded its runner's time limit. */
+    TimedOut = "TimedOut",
+    /** The test was cancelled by its runner. */
+    Cancelled = "Cancelled",
 }
 
 /** Test persistence mode enum. */
@@ -1391,6 +1436,24 @@ export interface TestNestedDto {
     counts?: Record<string, number>;
 }
 
+/**
+ * Describes an individual result published by a framework-neutral resource collector.
+ *
+ * Collectors translate their framework's results into this shape. Resource identity is supplied
+ * by the collection context, not by the result. A result does not replace the resource's process
+ * completion outcome, and no individual results are inferred from a process exit code.
+ */
+export interface TestResult {
+    /** Gets the framework-provided name of the result. */
+    name?: string;
+    /** Gets the observed outcome of the test. */
+    outcome?: TestOutcome;
+    /** Gets the observed duration, or null when the framework does not provide one. */
+    duration?: number | null;
+    /** Gets an optional framework diagnostic, such as a failure or skip reason. */
+    message?: string | null;
+}
+
 /** Resource snapshot data exposed to polyglot command state callbacks. */
 export interface UpdateCommandStateResourceSnapshot {
     /** The type of the resource. */
@@ -1732,6 +1795,11 @@ export interface UpdateTaskOptions {
     cancellationToken?: AbortSignal | CancellationToken;
 }
 
+export interface WaitForCompletionAsyncOptions {
+    /** An optional token that cancels only this wait, in addition to test-run cancellation. */
+    cancellationToken?: AbortSignal | CancellationToken;
+}
+
 export interface WaitForCompletionOptions {
     /** The exit code which is interpreted as successful. */
     exitCode?: number;
@@ -1919,9 +1987,9 @@ export interface WithImageOptions {
 }
 
 export interface WithMcpServerOptions {
-    /** An optional path to append to the endpoint URL when forming the MCP server address. Defaults to `"/mcp"`. */
+    /** An optional path to append to the endpoint URL when forming the MCP server address. Defaults to `"/mcp"`. A leading slash is added if missing. A null or empty value uses the endpoint URL without an additional path. */
     path?: string;
-    /** An optional name of the endpoint that hosts the MCP server. If not specified, defaults to the first HTTPS or HTTP endpoint. */
+    /** An optional name of the endpoint that hosts the MCP server. If not specified, selects the endpoint named `https`, falling back to the endpoint named `http`. Names are matched case-insensitively; endpoints with other names must be selected explicitly, regardless of their URI scheme. */
     endpointName?: string;
 }
 
@@ -1988,14 +2056,14 @@ export interface WithRequiredCommandValidationOptions {
     helpLink?: string;
 }
 
-export interface WithRequiredOptions {
-    /** A value indicating whether the parameter must have a value before it can be resolved. */
-    required?: boolean;
-}
-
 export interface WithTerminalOptions {
     /** An optional callback to configure the terminal options. */
     configure?: (obj: TerminalOptions) => Promise<void>;
+}
+
+export interface WithTestingOptions {
+    /** An optional asynchronous result collector that runs alongside resource execution during testing. */
+    callback?: (arg: ResourceTestingContext) => Promise<void>;
 }
 
 export interface WithUrlOptions {
@@ -7894,63 +7962,41 @@ const ReferenceExpressionBuilderPromiseImpl = $aspireCreateFluentPromiseClass<Re
 /** Provides context for validating a required command. */
 export interface RequiredCommandValidationContext {
     toJSON(): MarshalledHandle;
-    /**
-     * Gets the resolved full path to the command executable.
-     * @experimental
-     */
+    /** Gets the resolved full path to the command executable. */
     resolvedPath(): Promise<string>;
-    /**
-     * Gets the service provider for accessing application services.
-     * @experimental
-     */
+    /** Gets the service provider for accessing application services. */
     services(): ServiceProviderPromise;
-    /**
-     * Gets a cancellation token that can be used to cancel the validation.
-     * @experimental
-     */
+    /** Gets a cancellation token that can be used to cancel the validation. */
     cancellationToken(): Promise<CancellationToken>;
     /**
      * Creates a successful validation result.
      * @returns A `RequiredCommandValidationResult` indicating the command is valid.
-     * @experimental
      */
     success(): RequiredCommandValidationResultPromise;
     /**
      * Creates a failed validation result with the specified message.
      * @param validationMessage A message describing why validation failed.
      * @returns A `RequiredCommandValidationResult` indicating the command is invalid.
-     * @experimental
      */
     failure(validationMessage: string): RequiredCommandValidationResultPromise;
 }
 
 export interface RequiredCommandValidationContextPromise extends PromiseLike<RequiredCommandValidationContext> {
-    /**
-     * Gets the resolved full path to the command executable.
-     * @experimental
-     */
+    /** Gets the resolved full path to the command executable. */
     resolvedPath(): Promise<string>;
-    /**
-     * Gets the service provider for accessing application services.
-     * @experimental
-     */
+    /** Gets the service provider for accessing application services. */
     services(): ServiceProviderPromise;
-    /**
-     * Gets a cancellation token that can be used to cancel the validation.
-     * @experimental
-     */
+    /** Gets a cancellation token that can be used to cancel the validation. */
     cancellationToken(): Promise<CancellationToken>;
     /**
      * Creates a successful validation result.
      * @returns A `RequiredCommandValidationResult` indicating the command is valid.
-     * @experimental
      */
     success(): RequiredCommandValidationResultPromise;
     /**
      * Creates a failed validation result with the specified message.
      * @param validationMessage A message describing why validation failed.
      * @returns A `RequiredCommandValidationResult` indicating the command is invalid.
-     * @experimental
      */
     failure(validationMessage: string): RequiredCommandValidationResultPromise;
 }
@@ -8005,7 +8051,6 @@ class RequiredCommandValidationContextImpl implements RequiredCommandValidationC
     /**
      * Creates a successful validation result.
      * @returns A `RequiredCommandValidationResult` indicating the command is valid.
-     * @experimental
      */
     success(): RequiredCommandValidationResultPromise {
         return new RequiredCommandValidationResultPromiseImpl(this._successInternal(), this._client);
@@ -8025,7 +8070,6 @@ class RequiredCommandValidationContextImpl implements RequiredCommandValidationC
      * Creates a failed validation result with the specified message.
      * @param validationMessage A message describing why validation failed.
      * @returns A `RequiredCommandValidationResult` indicating the command is invalid.
-     * @experimental
      */
     failure(validationMessage: string): RequiredCommandValidationResultPromise {
         return new RequiredCommandValidationResultPromiseImpl(this._failureInternal(validationMessage), this._client);
@@ -8046,31 +8090,23 @@ const RequiredCommandValidationContextPromiseImpl = $aspireCreateFluentPromiseCl
 // RequiredCommandValidationResult
 // ============================================================================
 
-/** Represents the result of validating a required command. */
+/**
+ * Represents the result of validating a required command.
+ *
+ * Failed validation logs a warning but does not prevent the resource from attempting to start.
+ */
 export interface RequiredCommandValidationResult {
     toJSON(): MarshalledHandle;
-    /**
-     * Gets a value indicating whether the command validation succeeded.
-     * @experimental
-     */
+    /** Gets a value indicating whether the command validation succeeded. */
     isValid(): Promise<boolean>;
-    /**
-     * Gets an optional validation message describing why validation failed.
-     * @experimental
-     */
+    /** Gets an optional validation message describing why validation failed. */
     validationMessage(): Promise<string | null>;
 }
 
 export interface RequiredCommandValidationResultPromise extends PromiseLike<RequiredCommandValidationResult> {
-    /**
-     * Gets a value indicating whether the command validation succeeded.
-     * @experimental
-     */
+    /** Gets a value indicating whether the command validation succeeded. */
     isValid(): Promise<boolean>;
-    /**
-     * Gets an optional validation message describing why validation failed.
-     * @experimental
-     */
+    /** Gets an optional validation message describing why validation failed. */
     validationMessage(): Promise<string | null>;
 }
 
@@ -8078,7 +8114,11 @@ export interface RequiredCommandValidationResultPromise extends PromiseLike<Requ
 // RequiredCommandValidationResultImpl
 // ============================================================================
 
-/** Represents the result of validating a required command. */
+/**
+ * Represents the result of validating a required command.
+ *
+ * Failed validation logs a warning but does not prevent the resource from attempting to start.
+ */
 class RequiredCommandValidationResultImpl implements RequiredCommandValidationResult {
     constructor(private _handle: RequiredCommandValidationResultHandle, private _client: AspireClientRpc) {}
 
@@ -8618,6 +8658,228 @@ const ResourceStoppedEventPromiseImpl = $aspireCreateFluentPromiseClass<Resource
 }));
 
 // ============================================================================
+// ResourceTestingContext
+// ============================================================================
+
+/**
+ * Publishes collected test results for one logical resource into the containing test run.
+ *
+ * The resource output path is established internally before startup and made available to the
+ * runtime collector. Results are accepted only while the collector is active.
+ * Framework integrations are responsible for reading and translating their own result formats.
+ */
+export interface ResourceTestingContext {
+    toJSON(): MarshalledHandle;
+    /**
+     * Gets the context for the containing testing invocation.
+     * @experimental
+     */
+    testingContext(): TestingContextPromise;
+    /**
+     * Gets the logical resource name associated with every result published through this context.
+     * @experimental
+     */
+    resourceName(): Promise<string>;
+    /**
+     * Gets the absolute host path to this resource's private output directory.
+     *
+     * Named after the logical resource directly beneath the run directory and shared by its replicas.
+     * Configure runner report paths independently and stage artifacts here during collection.
+     * Repeated `WithTesting` calls preserve this destination.
+     * @experimental
+     */
+    outputPath(): Promise<string>;
+    /**
+     * Gets the token used to cancel collection.
+     * @experimental
+     */
+    cancellationToken(): Promise<CancellationToken>;
+    /**
+     * Waits until every replica of this resource has reached an authoritative terminal outcome.
+     *
+     * Collection starts alongside execution. Use this helper before harvesting files written at
+     * process completion. It shares the run's completion tracking, handles resources that already
+     * finished, and waits for late exit-code notifications. Collector completion itself is not awaited.
+     * The default token still observes `CancellationToken`, including command deadlines
+     * and interruption, as well as any configured collector timeout. A supplied token cannot disable
+     * this cancellation, and cancelling this wait
+     * does not cancel the shared resource-completion task or other waiters.
+     * @param options Additional options.
+     * @returns True if resource execution passed; otherwise false. Published test results do not affect this value.
+     * @experimental
+     */
+    waitForCompletionAsync(options?: WaitForCompletionAsyncOptions): Promise<boolean>;
+    /**
+     * Publishes an observed test result for this resource.
+     *
+     * Results are associated with the resource by the context. Publishing does not infer any
+     * other test results, and a passing result cannot override a resource execution failure.
+     * @param result The framework-neutral result.
+     * @experimental
+     */
+    publishResult(result: TestResult): ResourceTestingContextPromise;
+}
+
+export interface ResourceTestingContextPromise extends PromiseLike<ResourceTestingContext> {
+    /**
+     * Gets the context for the containing testing invocation.
+     * @experimental
+     */
+    testingContext(): TestingContextPromise;
+    /**
+     * Gets the logical resource name associated with every result published through this context.
+     * @experimental
+     */
+    resourceName(): Promise<string>;
+    /**
+     * Gets the absolute host path to this resource's private output directory.
+     *
+     * Named after the logical resource directly beneath the run directory and shared by its replicas.
+     * Configure runner report paths independently and stage artifacts here during collection.
+     * Repeated `WithTesting` calls preserve this destination.
+     * @experimental
+     */
+    outputPath(): Promise<string>;
+    /**
+     * Gets the token used to cancel collection.
+     * @experimental
+     */
+    cancellationToken(): Promise<CancellationToken>;
+    /**
+     * Waits until every replica of this resource has reached an authoritative terminal outcome.
+     *
+     * Collection starts alongside execution. Use this helper before harvesting files written at
+     * process completion. It shares the run's completion tracking, handles resources that already
+     * finished, and waits for late exit-code notifications. Collector completion itself is not awaited.
+     * The default token still observes `CancellationToken`, including command deadlines
+     * and interruption, as well as any configured collector timeout. A supplied token cannot disable
+     * this cancellation, and cancelling this wait
+     * does not cancel the shared resource-completion task or other waiters.
+     * @param options Additional options.
+     * @returns True if resource execution passed; otherwise false. Published test results do not affect this value.
+     * @experimental
+     */
+    waitForCompletionAsync(options?: WaitForCompletionAsyncOptions): Promise<boolean>;
+    /**
+     * Publishes an observed test result for this resource.
+     *
+     * Results are associated with the resource by the context. Publishing does not infer any
+     * other test results, and a passing result cannot override a resource execution failure.
+     * @param result The framework-neutral result.
+     * @experimental
+     */
+    publishResult(result: TestResult): ResourceTestingContextPromise;
+}
+
+// ============================================================================
+// ResourceTestingContextImpl
+// ============================================================================
+
+/**
+ * Publishes collected test results for one logical resource into the containing test run.
+ *
+ * The resource output path is established internally before startup and made available to the
+ * runtime collector. Results are accepted only while the collector is active.
+ * Framework integrations are responsible for reading and translating their own result formats.
+ */
+class ResourceTestingContextImpl implements ResourceTestingContext {
+    constructor(private _handle: ResourceTestingContextHandle, private _client: AspireClientRpc) {}
+
+    /** Serialize for JSON-RPC transport */
+    toJSON(): MarshalledHandle { return this._handle.toJSON(); }
+
+    testingContext(): TestingContextPromise {
+        const promise = (async () => {
+            const handle = await this._client.invokeCapability<TestingContextHandle>(
+                'Aspire.Hosting.ApplicationModel/ResourceTestingContext.testingContext',
+                { context: this._handle }
+            );
+            return new TestingContextImpl(handle, this._client);
+        })();
+        return new TestingContextPromiseImpl(promise, this._client, false);
+    }
+
+    async resourceName(): Promise<string> {
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting.ApplicationModel/ResourceTestingContext.resourceName',
+            { context: this._handle }
+        );
+    }
+
+    async outputPath(): Promise<string> {
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting.ApplicationModel/ResourceTestingContext.outputPath',
+            { context: this._handle }
+        );
+    }
+
+    async cancellationToken(): Promise<CancellationToken> {
+        const result = await this._client.invokeCapability<string | null>(
+            'Aspire.Hosting.ApplicationModel/ResourceTestingContext.cancellationToken',
+            { context: this._handle }
+        );
+        return CancellationToken.fromValue(result);
+    }
+
+    /**
+     * Waits until every replica of this resource has reached an authoritative terminal outcome.
+     *
+     * Collection starts alongside execution. Use this helper before harvesting files written at
+     * process completion. It shares the run's completion tracking, handles resources that already
+     * finished, and waits for late exit-code notifications. Collector completion itself is not awaited.
+     * The default token still observes `CancellationToken`, including command deadlines
+     * and interruption, as well as any configured collector timeout. A supplied token cannot disable
+     * this cancellation, and cancelling this wait
+     * does not cancel the shared resource-completion task or other waiters.
+     * @param options Additional options.
+     * @returns True if resource execution passed; otherwise false. Published test results do not affect this value.
+     * @experimental
+     */
+    async waitForCompletionAsync(options?: WaitForCompletionAsyncOptions): Promise<boolean> {
+        const cancellationToken = options?.cancellationToken;
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        if (cancellationToken !== undefined) rpcArgs.cancellationToken = CancellationToken.fromValue(cancellationToken);
+        return await this._client.invokeCapability<boolean>(
+            'Aspire.Hosting.ApplicationModel/waitForCompletionAsync',
+            rpcArgs
+        );
+    }
+
+    /** @internal */
+    async _publishResultInternal(result: TestResult): Promise<ResourceTestingContext> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle, result };
+        await this._client.invokeCapability<void>(
+            'Aspire.Hosting.ApplicationModel/publishResult',
+            rpcArgs
+        );
+        return this;
+    }
+
+    /**
+     * Publishes an observed test result for this resource.
+     *
+     * Results are associated with the resource by the context. Publishing does not infer any
+     * other test results, and a passing result cannot override a resource execution failure.
+     * @param result The framework-neutral result.
+     * @experimental
+     */
+    publishResult(result: TestResult): ResourceTestingContextPromise {
+        return new ResourceTestingContextPromiseImpl(this._publishResultInternal(result), this._client);
+    }
+
+}
+
+/** @internal */
+const ResourceTestingContextPromiseImpl = $aspireCreateFluentPromiseClass<ResourceTestingContext, ResourceTestingContextPromise>((): $aspireFluentPromiseTransitions => ({
+    ["testingContext"]: [() => TestingContextPromiseImpl, false] as const,
+    ["resourceName"]: null,
+    ["outputPath"]: null,
+    ["cancellationToken"]: null,
+    ["waitForCompletionAsync"]: null,
+    ["publishResult"]: () => ResourceTestingContextPromiseImpl,
+}));
+
+// ============================================================================
 // ResourceUrlsCallbackContext
 // ============================================================================
 
@@ -9085,6 +9347,63 @@ class TestEnvironmentContextImpl implements TestEnvironmentContext {
     };
 
 }
+
+// ============================================================================
+// TestingContext
+// ============================================================================
+
+/**
+ * Provides the output destination for the current `aspire test` invocation.
+ *
+ * The CLI creates the directory before launching the AppHost. Runtime collectors use their own isolated output paths
+ * beneath this run directory. This is a host filesystem path, not an in-container path.
+ */
+export interface TestingContext {
+    toJSON(): MarshalledHandle;
+    /**
+     * Gets the absolute host path to the unique output directory for this invocation.
+     * @experimental
+     */
+    outputPath(): Promise<string>;
+}
+
+export interface TestingContextPromise extends PromiseLike<TestingContext> {
+    /**
+     * Gets the absolute host path to the unique output directory for this invocation.
+     * @experimental
+     */
+    outputPath(): Promise<string>;
+}
+
+// ============================================================================
+// TestingContextImpl
+// ============================================================================
+
+/**
+ * Provides the output destination for the current `aspire test` invocation.
+ *
+ * The CLI creates the directory before launching the AppHost. Runtime collectors use their own isolated output paths
+ * beneath this run directory. This is a host filesystem path, not an in-container path.
+ */
+class TestingContextImpl implements TestingContext {
+    constructor(private _handle: TestingContextHandle, private _client: AspireClientRpc) {}
+
+    /** Serialize for JSON-RPC transport */
+    toJSON(): MarshalledHandle { return this._handle.toJSON(); }
+
+    async outputPath(): Promise<string> {
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting.ApplicationModel/TestingContext.outputPath',
+            { context: this._handle }
+        );
+    }
+
+}
+
+/** @internal */
+const TestingContextPromiseImpl = $aspireCreateFluentPromiseClass<TestingContext, TestingContextPromise>((): $aspireFluentPromiseTransitions => ({
+    ["outputPath"]: null,
+}));
 
 // ============================================================================
 // TestMutableCollectionContext
@@ -9969,13 +10288,13 @@ export interface DistributedApplicationBuilder {
     /**
      * Adds a .NET project resource
      * @param options Additional options.
-     * @deprecated Use addDotnetProject from the Aspire.Hosting.Dotnet package instead.
+     * @deprecated Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.
      */
     addProject(name: string, projectPath: string, options?: AddProjectOptions): ProjectResourcePromise;
     /**
      * Adds a C# application resource
      * @param options Additional options.
-     * @deprecated Use addDotnetProject from the Aspire.Hosting.Dotnet package instead.
+     * @deprecated Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.
      */
     addCSharpApp(name: string, path: string, options?: AddCSharpAppOptions): CSharpAppResourcePromise;
     /**
@@ -10193,13 +10512,13 @@ export interface DistributedApplicationBuilderPromise extends PromiseLike<Distri
     /**
      * Adds a .NET project resource
      * @param options Additional options.
-     * @deprecated Use addDotnetProject from the Aspire.Hosting.Dotnet package instead.
+     * @deprecated Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.
      */
     addProject(name: string, projectPath: string, options?: AddProjectOptions): ProjectResourcePromise;
     /**
      * Adds a C# application resource
      * @param options Additional options.
-     * @deprecated Use addDotnetProject from the Aspire.Hosting.Dotnet package instead.
+     * @deprecated Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.
      */
     addCSharpApp(name: string, path: string, options?: AddCSharpAppOptions): CSharpAppResourcePromise;
     /**
@@ -10700,7 +11019,7 @@ class DistributedApplicationBuilderImpl implements DistributedApplicationBuilder
     /**
      * Adds a .NET project resource
      * @param options Additional options.
-     * @deprecated Use addDotnetProject from the Aspire.Hosting.Dotnet package instead.
+     * @deprecated Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.
      */
     addProject(name: string, projectPath: string, options?: AddProjectOptions): ProjectResourcePromise {
         let launchProfileOrOptions = options?.launchProfileOrOptions;
@@ -10722,7 +11041,7 @@ class DistributedApplicationBuilderImpl implements DistributedApplicationBuilder
     /**
      * Adds a C# application resource
      * @param optionsBag Additional options.
-     * @deprecated Use addDotnetProject from the Aspire.Hosting.Dotnet package instead.
+     * @deprecated Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.
      */
     addCSharpApp(name: string, path: string, optionsBag?: AddCSharpAppOptions): CSharpAppResourcePromise {
         let options = optionsBag?.options;
@@ -13169,7 +13488,6 @@ export interface ContainerRegistryResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ContainerRegistryResourcePromise;
     /**
@@ -13361,18 +13679,21 @@ export interface ContainerRegistryResource {
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ContainerRegistryResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ContainerRegistryResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ContainerRegistryResourcePromise;
     /**
@@ -13381,6 +13702,34 @@ export interface ContainerRegistryResource {
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): ContainerRegistryResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ContainerRegistryResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ContainerRegistryResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -13541,7 +13890,6 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ContainerRegistryResourcePromise;
     /**
@@ -13733,18 +14081,21 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ContainerRegistryResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ContainerRegistryResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ContainerRegistryResourcePromise;
     /**
@@ -13753,6 +14104,34 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): ContainerRegistryResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ContainerRegistryResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ContainerRegistryResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -13983,7 +14362,6 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ContainerRegistryResourcePromise {
         const helpLink = options?.helpLink;
@@ -14626,6 +15004,7 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ContainerRegistryResourcePromise {
         return new ContainerRegistryResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
@@ -14645,6 +15024,7 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ContainerRegistryResourcePromise {
         return new ContainerRegistryResourcePromiseImpl(this._withTagsInternal(tags), this._client);
@@ -14664,6 +15044,7 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ContainerRegistryResourcePromise {
         return new ContainerRegistryResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
@@ -14692,6 +15073,67 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
     withTerminal(options?: WithTerminalOptions): ContainerRegistryResourcePromise {
         const configure = options?.configure;
         return new ContainerRegistryResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<ContainerRegistryResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<ContainerRegistryResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new ContainerRegistryResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ContainerRegistryResourcePromise {
+        const callback = options?.callback;
+        return new ContainerRegistryResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<ContainerRegistryResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<ContainerRegistryResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new ContainerRegistryResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ContainerRegistryResourcePromise {
+        return new ContainerRegistryResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -15315,6 +15757,8 @@ const ContainerRegistryResourcePromiseImpl = $aspireCreateFluentPromiseClass<Con
     ["withTags"]: () => ContainerRegistryResourcePromiseImpl,
     ["withDisplayOrder"]: () => ContainerRegistryResourcePromiseImpl,
     ["withTerminal"]: () => ContainerRegistryResourcePromiseImpl,
+    ["withTesting"]: () => ContainerRegistryResourcePromiseImpl,
+    ["withTestingTimeout"]: () => ContainerRegistryResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => ContainerRegistryResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => ContainerRegistryResourcePromiseImpl,
     ["getResourceName"]: null,
@@ -15559,9 +16003,12 @@ export interface ContainerResource {
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ContainerResourcePromise;
     /**
@@ -15600,7 +16047,6 @@ export interface ContainerResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ContainerResourcePromise;
     /**
@@ -16061,18 +16507,21 @@ export interface ContainerResource {
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ContainerResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ContainerResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ContainerResourcePromise;
     /**
@@ -16081,6 +16530,34 @@ export interface ContainerResource {
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): ContainerResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ContainerResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ContainerResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -16427,9 +16904,12 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ContainerResourcePromise;
     /**
@@ -16468,7 +16948,6 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ContainerResourcePromise;
     /**
@@ -16929,18 +17408,21 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ContainerResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ContainerResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ContainerResourcePromise;
     /**
@@ -16949,6 +17431,34 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): ContainerResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ContainerResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ContainerResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -17645,9 +18155,12 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ContainerResourcePromise {
         const path = options?.path;
@@ -17750,7 +18263,6 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ContainerResourcePromise {
         const helpLink = options?.helpLink;
@@ -19251,6 +19763,7 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ContainerResourcePromise {
         return new ContainerResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
@@ -19270,6 +19783,7 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ContainerResourcePromise {
         return new ContainerResourcePromiseImpl(this._withTagsInternal(tags), this._client);
@@ -19289,6 +19803,7 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ContainerResourcePromise {
         return new ContainerResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
@@ -19317,6 +19832,67 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
     withTerminal(options?: WithTerminalOptions): ContainerResourcePromise {
         const configure = options?.configure;
         return new ContainerResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<ContainerResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<ContainerResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new ContainerResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ContainerResourcePromise {
+        const callback = options?.callback;
+        return new ContainerResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<ContainerResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<ContainerResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new ContainerResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ContainerResourcePromise {
+        return new ContainerResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -20086,6 +20662,8 @@ const ContainerResourcePromiseImpl = $aspireCreateFluentPromiseClass<ContainerRe
     ["withTags"]: () => ContainerResourcePromiseImpl,
     ["withDisplayOrder"]: () => ContainerResourcePromiseImpl,
     ["withTerminal"]: () => ContainerResourcePromiseImpl,
+    ["withTesting"]: () => ContainerResourcePromiseImpl,
+    ["withTestingTimeout"]: () => ContainerResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => ContainerResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => ContainerResourcePromiseImpl,
     ["withVolume"]: () => ContainerResourcePromiseImpl,
@@ -20153,9 +20731,12 @@ export interface CSharpAppResource {
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): CSharpAppResourcePromise;
     /**
@@ -20207,7 +20788,6 @@ export interface CSharpAppResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): CSharpAppResourcePromise;
     /**
@@ -20674,18 +21254,21 @@ export interface CSharpAppResource {
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): CSharpAppResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): CSharpAppResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): CSharpAppResourcePromise;
     /**
@@ -20694,6 +21277,34 @@ export interface CSharpAppResource {
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): CSharpAppResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): CSharpAppResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): CSharpAppResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -20861,9 +21472,12 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): CSharpAppResourcePromise;
     /**
@@ -20915,7 +21529,6 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): CSharpAppResourcePromise;
     /**
@@ -21382,18 +21995,21 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): CSharpAppResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): CSharpAppResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): CSharpAppResourcePromise;
     /**
@@ -21402,6 +22018,34 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): CSharpAppResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): CSharpAppResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): CSharpAppResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -21620,9 +22264,12 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): CSharpAppResourcePromise {
         const path = options?.path;
@@ -21771,7 +22418,6 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): CSharpAppResourcePromise {
         const helpLink = options?.helpLink;
@@ -23292,6 +23938,7 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): CSharpAppResourcePromise {
         return new CSharpAppResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
@@ -23311,6 +23958,7 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): CSharpAppResourcePromise {
         return new CSharpAppResourcePromiseImpl(this._withTagsInternal(tags), this._client);
@@ -23330,6 +23978,7 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): CSharpAppResourcePromise {
         return new CSharpAppResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
@@ -23358,6 +24007,67 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
     withTerminal(options?: WithTerminalOptions): CSharpAppResourcePromise {
         const configure = options?.configure;
         return new CSharpAppResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<CSharpAppResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<CSharpAppResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new CSharpAppResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): CSharpAppResourcePromise {
+        const callback = options?.callback;
+        return new CSharpAppResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<CSharpAppResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<CSharpAppResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new CSharpAppResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): CSharpAppResourcePromise {
+        return new CSharpAppResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -24122,6 +24832,8 @@ const CSharpAppResourcePromiseImpl = $aspireCreateFluentPromiseClass<CSharpAppRe
     ["withTags"]: () => CSharpAppResourcePromiseImpl,
     ["withDisplayOrder"]: () => CSharpAppResourcePromiseImpl,
     ["withTerminal"]: () => CSharpAppResourcePromiseImpl,
+    ["withTesting"]: () => CSharpAppResourcePromiseImpl,
+    ["withTestingTimeout"]: () => CSharpAppResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => CSharpAppResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => CSharpAppResourcePromiseImpl,
     ["withVolume"]: () => CSharpAppResourcePromiseImpl,
@@ -24251,9 +24963,12 @@ export interface DotnetToolResource {
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): DotnetToolResourcePromise;
     /**
@@ -24284,7 +24999,6 @@ export interface DotnetToolResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): DotnetToolResourcePromise;
     /**
@@ -24753,18 +25467,21 @@ export interface DotnetToolResource {
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): DotnetToolResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): DotnetToolResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): DotnetToolResourcePromise;
     /**
@@ -24773,6 +25490,34 @@ export interface DotnetToolResource {
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): DotnetToolResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): DotnetToolResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): DotnetToolResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -24995,9 +25740,12 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): DotnetToolResourcePromise;
     /**
@@ -25028,7 +25776,6 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): DotnetToolResourcePromise;
     /**
@@ -25497,18 +26244,21 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): DotnetToolResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): DotnetToolResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): DotnetToolResourcePromise;
     /**
@@ -25517,6 +26267,34 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): DotnetToolResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): DotnetToolResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): DotnetToolResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -25912,9 +26690,12 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): DotnetToolResourcePromise {
         const path = options?.path;
@@ -25996,7 +26777,6 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): DotnetToolResourcePromise {
         const helpLink = options?.helpLink;
@@ -27522,6 +28302,7 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): DotnetToolResourcePromise {
         return new DotnetToolResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
@@ -27541,6 +28322,7 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): DotnetToolResourcePromise {
         return new DotnetToolResourcePromiseImpl(this._withTagsInternal(tags), this._client);
@@ -27560,6 +28342,7 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): DotnetToolResourcePromise {
         return new DotnetToolResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
@@ -27588,6 +28371,67 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
     withTerminal(options?: WithTerminalOptions): DotnetToolResourcePromise {
         const configure = options?.configure;
         return new DotnetToolResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<DotnetToolResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<DotnetToolResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new DotnetToolResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): DotnetToolResourcePromise {
+        const callback = options?.callback;
+        return new DotnetToolResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<DotnetToolResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<DotnetToolResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new DotnetToolResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): DotnetToolResourcePromise {
+        return new DotnetToolResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -28339,6 +29183,8 @@ const DotnetToolResourcePromiseImpl = $aspireCreateFluentPromiseClass<DotnetTool
     ["withTags"]: () => DotnetToolResourcePromiseImpl,
     ["withDisplayOrder"]: () => DotnetToolResourcePromiseImpl,
     ["withTerminal"]: () => DotnetToolResourcePromiseImpl,
+    ["withTesting"]: () => DotnetToolResourcePromiseImpl,
+    ["withTestingTimeout"]: () => DotnetToolResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => DotnetToolResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => DotnetToolResourcePromiseImpl,
     ["withVolume"]: () => DotnetToolResourcePromiseImpl,
@@ -28435,9 +29281,12 @@ export interface ExecutableResource {
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ExecutableResourcePromise;
     /**
@@ -28468,7 +29317,6 @@ export interface ExecutableResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ExecutableResourcePromise;
     /**
@@ -28937,18 +29785,21 @@ export interface ExecutableResource {
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ExecutableResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ExecutableResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ExecutableResourcePromise;
     /**
@@ -28957,6 +29808,34 @@ export interface ExecutableResource {
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): ExecutableResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ExecutableResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ExecutableResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -29140,9 +30019,12 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ExecutableResourcePromise;
     /**
@@ -29173,7 +30055,6 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ExecutableResourcePromise;
     /**
@@ -29642,18 +30523,21 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ExecutableResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ExecutableResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ExecutableResourcePromise;
     /**
@@ -29662,6 +30546,34 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): ExecutableResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ExecutableResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ExecutableResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -29947,9 +30859,12 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ExecutableResourcePromise {
         const path = options?.path;
@@ -30031,7 +30946,6 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ExecutableResourcePromise {
         const helpLink = options?.helpLink;
@@ -31557,6 +32471,7 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ExecutableResourcePromise {
         return new ExecutableResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
@@ -31576,6 +32491,7 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ExecutableResourcePromise {
         return new ExecutableResourcePromiseImpl(this._withTagsInternal(tags), this._client);
@@ -31595,6 +32511,7 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ExecutableResourcePromise {
         return new ExecutableResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
@@ -31623,6 +32540,67 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
     withTerminal(options?: WithTerminalOptions): ExecutableResourcePromise {
         const configure = options?.configure;
         return new ExecutableResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<ExecutableResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<ExecutableResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new ExecutableResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ExecutableResourcePromise {
+        const callback = options?.callback;
+        return new ExecutableResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<ExecutableResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<ExecutableResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new ExecutableResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ExecutableResourcePromise {
+        return new ExecutableResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -32368,6 +33346,8 @@ const ExecutableResourcePromiseImpl = $aspireCreateFluentPromiseClass<Executable
     ["withTags"]: () => ExecutableResourcePromiseImpl,
     ["withDisplayOrder"]: () => ExecutableResourcePromiseImpl,
     ["withTerminal"]: () => ExecutableResourcePromiseImpl,
+    ["withTesting"]: () => ExecutableResourcePromiseImpl,
+    ["withTestingTimeout"]: () => ExecutableResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => ExecutableResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => ExecutableResourcePromiseImpl,
     ["withVolume"]: () => ExecutableResourcePromiseImpl,
@@ -32458,7 +33438,6 @@ export interface ExternalServiceResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ExternalServiceResourcePromise;
     /**
@@ -32650,18 +33629,21 @@ export interface ExternalServiceResource {
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ExternalServiceResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ExternalServiceResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ExternalServiceResourcePromise;
     /**
@@ -32670,6 +33652,34 @@ export interface ExternalServiceResource {
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): ExternalServiceResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ExternalServiceResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ExternalServiceResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -32835,7 +33845,6 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ExternalServiceResourcePromise;
     /**
@@ -33027,18 +34036,21 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ExternalServiceResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ExternalServiceResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ExternalServiceResourcePromise;
     /**
@@ -33047,6 +34059,34 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): ExternalServiceResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ExternalServiceResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ExternalServiceResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -33301,7 +34341,6 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ExternalServiceResourcePromise {
         const helpLink = options?.helpLink;
@@ -33944,6 +34983,7 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ExternalServiceResourcePromise {
         return new ExternalServiceResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
@@ -33963,6 +35003,7 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ExternalServiceResourcePromise {
         return new ExternalServiceResourcePromiseImpl(this._withTagsInternal(tags), this._client);
@@ -33982,6 +35023,7 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ExternalServiceResourcePromise {
         return new ExternalServiceResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
@@ -34010,6 +35052,67 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
     withTerminal(options?: WithTerminalOptions): ExternalServiceResourcePromise {
         const configure = options?.configure;
         return new ExternalServiceResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<ExternalServiceResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<ExternalServiceResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new ExternalServiceResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ExternalServiceResourcePromise {
+        const callback = options?.callback;
+        return new ExternalServiceResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<ExternalServiceResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<ExternalServiceResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new ExternalServiceResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ExternalServiceResourcePromise {
+        return new ExternalServiceResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -34634,6 +35737,8 @@ const ExternalServiceResourcePromiseImpl = $aspireCreateFluentPromiseClass<Exter
     ["withTags"]: () => ExternalServiceResourcePromiseImpl,
     ["withDisplayOrder"]: () => ExternalServiceResourcePromiseImpl,
     ["withTerminal"]: () => ExternalServiceResourcePromiseImpl,
+    ["withTesting"]: () => ExternalServiceResourcePromiseImpl,
+    ["withTestingTimeout"]: () => ExternalServiceResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => ExternalServiceResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => ExternalServiceResourcePromiseImpl,
     ["getResourceName"]: null,
@@ -34708,13 +35813,14 @@ export interface ParameterResource {
      * The manifest publisher does not currently support optional parameters and throws a `DistributedApplicationException`.
      * @returns The configured resource builder.
      */
-    withOptional(): ParameterResourcePromise;
+    asOptional(): ParameterResourcePromise;
     /**
-     * Sets whether the parameter resource requires a value.
-     * @param options Additional options.
+     * Marks the parameter resource as required.
+     *
+     * Parameters are required by default. Use this method to make a parameter required again after it was marked with `AsOptional`.
      * @returns The configured resource builder.
      */
-    withRequired(options?: WithRequiredOptions): ParameterResourcePromise;
+    asRequired(): ParameterResourcePromise;
     /**
      * Sets a custom input for the parameter resource from a polyglot app host.
      * @param options Options used to customize the input for the parameter.
@@ -34744,7 +35850,6 @@ export interface ParameterResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ParameterResourcePromise;
     /**
@@ -34936,18 +36041,21 @@ export interface ParameterResource {
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ParameterResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ParameterResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ParameterResourcePromise;
     /**
@@ -34956,6 +36064,34 @@ export interface ParameterResource {
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): ParameterResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ParameterResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ParameterResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -35127,13 +36263,14 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      * The manifest publisher does not currently support optional parameters and throws a `DistributedApplicationException`.
      * @returns The configured resource builder.
      */
-    withOptional(): ParameterResourcePromise;
+    asOptional(): ParameterResourcePromise;
     /**
-     * Sets whether the parameter resource requires a value.
-     * @param options Additional options.
+     * Marks the parameter resource as required.
+     *
+     * Parameters are required by default. Use this method to make a parameter required again after it was marked with `AsOptional`.
      * @returns The configured resource builder.
      */
-    withRequired(options?: WithRequiredOptions): ParameterResourcePromise;
+    asRequired(): ParameterResourcePromise;
     /**
      * Sets a custom input for the parameter resource from a polyglot app host.
      * @param options Options used to customize the input for the parameter.
@@ -35163,7 +36300,6 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ParameterResourcePromise;
     /**
@@ -35355,18 +36491,21 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ParameterResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ParameterResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ParameterResourcePromise;
     /**
@@ -35375,6 +36514,34 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): ParameterResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ParameterResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ParameterResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -35594,10 +36761,10 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
     }
 
     /** @internal */
-    private async _withOptionalInternal(): Promise<ParameterResource> {
+    private async _asOptionalInternal(): Promise<ParameterResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
         const result = await this._client.invokeCapability<ParameterResourceHandle>(
-            'Aspire.Hosting/withOptional',
+            'Aspire.Hosting/asOptional',
             rpcArgs
         );
         return new ParameterResourceImpl(result, this._client);
@@ -35611,29 +36778,28 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      * The manifest publisher does not currently support optional parameters and throws a `DistributedApplicationException`.
      * @returns The configured resource builder.
      */
-    withOptional(): ParameterResourcePromise {
-        return new ParameterResourcePromiseImpl(this._withOptionalInternal(), this._client);
+    asOptional(): ParameterResourcePromise {
+        return new ParameterResourcePromiseImpl(this._asOptionalInternal(), this._client);
     }
 
     /** @internal */
-    private async _withRequiredInternal(required?: boolean): Promise<ParameterResource> {
+    private async _asRequiredInternal(): Promise<ParameterResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
-        if (required !== undefined) rpcArgs.required = required;
         const result = await this._client.invokeCapability<ParameterResourceHandle>(
-            'Aspire.Hosting/withRequired',
+            'Aspire.Hosting/asRequired',
             rpcArgs
         );
         return new ParameterResourceImpl(result, this._client);
     }
 
     /**
-     * Sets whether the parameter resource requires a value.
-     * @param options Additional options.
+     * Marks the parameter resource as required.
+     *
+     * Parameters are required by default. Use this method to make a parameter required again after it was marked with `AsOptional`.
      * @returns The configured resource builder.
      */
-    withRequired(options?: WithRequiredOptions): ParameterResourcePromise {
-        const required = options?.required;
-        return new ParameterResourcePromiseImpl(this._withRequiredInternal(required), this._client);
+    asRequired(): ParameterResourcePromise {
+        return new ParameterResourcePromiseImpl(this._asRequiredInternal(), this._client);
     }
 
     /** @internal */
@@ -35709,7 +36875,6 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ParameterResourcePromise {
         const helpLink = options?.helpLink;
@@ -36352,6 +37517,7 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ParameterResourcePromise {
         return new ParameterResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
@@ -36371,6 +37537,7 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ParameterResourcePromise {
         return new ParameterResourcePromiseImpl(this._withTagsInternal(tags), this._client);
@@ -36390,6 +37557,7 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ParameterResourcePromise {
         return new ParameterResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
@@ -36418,6 +37586,67 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
     withTerminal(options?: WithTerminalOptions): ParameterResourcePromise {
         const configure = options?.configure;
         return new ParameterResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<ParameterResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<ParameterResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new ParameterResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ParameterResourcePromise {
+        const callback = options?.callback;
+        return new ParameterResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<ParameterResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<ParameterResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new ParameterResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ParameterResourcePromise {
+        return new ParameterResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -37048,8 +38277,8 @@ const ParameterResourcePromiseImpl = $aspireCreateFluentPromiseClass<ParameterRe
     ["withContainerRegistry"]: () => ParameterResourcePromiseImpl,
     ["withDockerfileBaseImage"]: () => ParameterResourcePromiseImpl,
     ["withDescription"]: () => ParameterResourcePromiseImpl,
-    ["withOptional"]: () => ParameterResourcePromiseImpl,
-    ["withRequired"]: () => ParameterResourcePromiseImpl,
+    ["asOptional"]: () => ParameterResourcePromiseImpl,
+    ["asRequired"]: () => ParameterResourcePromiseImpl,
     ["withCustomInput"]: () => ParameterResourcePromiseImpl,
     ["withRequiredCommand"]: () => ParameterResourcePromiseImpl,
     ["withRequiredCommandValidation"]: () => ParameterResourcePromiseImpl,
@@ -37082,6 +38311,8 @@ const ParameterResourcePromiseImpl = $aspireCreateFluentPromiseClass<ParameterRe
     ["withTags"]: () => ParameterResourcePromiseImpl,
     ["withDisplayOrder"]: () => ParameterResourcePromiseImpl,
     ["withTerminal"]: () => ParameterResourcePromiseImpl,
+    ["withTesting"]: () => ParameterResourcePromiseImpl,
+    ["withTestingTimeout"]: () => ParameterResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => ParameterResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => ParameterResourcePromiseImpl,
     ["getResourceName"]: null,
@@ -37148,9 +38379,12 @@ export interface ProjectResource {
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ProjectResourcePromise;
     /**
@@ -37202,7 +38436,6 @@ export interface ProjectResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ProjectResourcePromise;
     /**
@@ -37669,18 +38902,21 @@ export interface ProjectResource {
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ProjectResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ProjectResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ProjectResourcePromise;
     /**
@@ -37689,6 +38925,34 @@ export interface ProjectResource {
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): ProjectResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ProjectResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ProjectResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -37856,9 +39120,12 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ProjectResourcePromise;
     /**
@@ -37910,7 +39177,6 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ProjectResourcePromise;
     /**
@@ -38377,18 +39643,21 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ProjectResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ProjectResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ProjectResourcePromise;
     /**
@@ -38397,6 +39666,34 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): ProjectResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ProjectResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ProjectResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -38616,9 +39913,12 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ProjectResourcePromise {
         const path = options?.path;
@@ -38767,7 +40067,6 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ProjectResourcePromise {
         const helpLink = options?.helpLink;
@@ -40288,6 +41587,7 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ProjectResourcePromise {
         return new ProjectResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
@@ -40307,6 +41607,7 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ProjectResourcePromise {
         return new ProjectResourcePromiseImpl(this._withTagsInternal(tags), this._client);
@@ -40326,6 +41627,7 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ProjectResourcePromise {
         return new ProjectResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
@@ -40354,6 +41656,67 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
     withTerminal(options?: WithTerminalOptions): ProjectResourcePromise {
         const configure = options?.configure;
         return new ProjectResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<ProjectResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<ProjectResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new ProjectResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ProjectResourcePromise {
+        const callback = options?.callback;
+        return new ProjectResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<ProjectResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<ProjectResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new ProjectResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ProjectResourcePromise {
+        return new ProjectResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -41118,6 +42481,8 @@ const ProjectResourcePromiseImpl = $aspireCreateFluentPromiseClass<ProjectResour
     ["withTags"]: () => ProjectResourcePromiseImpl,
     ["withDisplayOrder"]: () => ProjectResourcePromiseImpl,
     ["withTerminal"]: () => ProjectResourcePromiseImpl,
+    ["withTesting"]: () => ProjectResourcePromiseImpl,
+    ["withTestingTimeout"]: () => ProjectResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => ProjectResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => ProjectResourcePromiseImpl,
     ["withVolume"]: () => ProjectResourcePromiseImpl,
@@ -41366,9 +42731,12 @@ export interface TestDatabaseResource {
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): TestDatabaseResourcePromise;
     /**
@@ -41407,7 +42775,6 @@ export interface TestDatabaseResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): TestDatabaseResourcePromise;
     /**
@@ -41868,18 +43235,21 @@ export interface TestDatabaseResource {
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): TestDatabaseResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): TestDatabaseResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): TestDatabaseResourcePromise;
     /**
@@ -41888,6 +43258,34 @@ export interface TestDatabaseResource {
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): TestDatabaseResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): TestDatabaseResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): TestDatabaseResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -42234,9 +43632,12 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): TestDatabaseResourcePromise;
     /**
@@ -42275,7 +43676,6 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): TestDatabaseResourcePromise;
     /**
@@ -42736,18 +44136,21 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): TestDatabaseResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): TestDatabaseResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): TestDatabaseResourcePromise;
     /**
@@ -42756,6 +44159,34 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): TestDatabaseResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): TestDatabaseResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): TestDatabaseResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -43451,9 +44882,12 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): TestDatabaseResourcePromise {
         const path = options?.path;
@@ -43556,7 +44990,6 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): TestDatabaseResourcePromise {
         const helpLink = options?.helpLink;
@@ -45057,6 +46490,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): TestDatabaseResourcePromise {
         return new TestDatabaseResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
@@ -45076,6 +46510,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): TestDatabaseResourcePromise {
         return new TestDatabaseResourcePromiseImpl(this._withTagsInternal(tags), this._client);
@@ -45095,6 +46530,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): TestDatabaseResourcePromise {
         return new TestDatabaseResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
@@ -45123,6 +46559,67 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
     withTerminal(options?: WithTerminalOptions): TestDatabaseResourcePromise {
         const configure = options?.configure;
         return new TestDatabaseResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<TestDatabaseResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new TestDatabaseResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): TestDatabaseResourcePromise {
+        const callback = options?.callback;
+        return new TestDatabaseResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<TestDatabaseResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new TestDatabaseResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): TestDatabaseResourcePromise {
+        return new TestDatabaseResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -45892,6 +47389,8 @@ const TestDatabaseResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestData
     ["withTags"]: () => TestDatabaseResourcePromiseImpl,
     ["withDisplayOrder"]: () => TestDatabaseResourcePromiseImpl,
     ["withTerminal"]: () => TestDatabaseResourcePromiseImpl,
+    ["withTesting"]: () => TestDatabaseResourcePromiseImpl,
+    ["withTestingTimeout"]: () => TestDatabaseResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => TestDatabaseResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => TestDatabaseResourcePromiseImpl,
     ["withVolume"]: () => TestDatabaseResourcePromiseImpl,
@@ -46139,9 +47638,12 @@ export interface TestRedisResource {
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): TestRedisResourcePromise;
     /**
@@ -46180,7 +47682,6 @@ export interface TestRedisResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): TestRedisResourcePromise;
     /**
@@ -46657,18 +48158,21 @@ export interface TestRedisResource {
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): TestRedisResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): TestRedisResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): TestRedisResourcePromise;
     /**
@@ -46677,6 +48181,34 @@ export interface TestRedisResource {
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): TestRedisResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): TestRedisResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): TestRedisResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -47091,9 +48623,12 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): TestRedisResourcePromise;
     /**
@@ -47132,7 +48667,6 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): TestRedisResourcePromise;
     /**
@@ -47609,18 +49143,21 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): TestRedisResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): TestRedisResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): TestRedisResourcePromise;
     /**
@@ -47629,6 +49166,34 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): TestRedisResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): TestRedisResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): TestRedisResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -48392,9 +49957,12 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): TestRedisResourcePromise {
         const path = options?.path;
@@ -48497,7 +50065,6 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): TestRedisResourcePromise {
         const helpLink = options?.helpLink;
@@ -50034,6 +51601,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): TestRedisResourcePromise {
         return new TestRedisResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
@@ -50053,6 +51621,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): TestRedisResourcePromise {
         return new TestRedisResourcePromiseImpl(this._withTagsInternal(tags), this._client);
@@ -50072,6 +51641,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): TestRedisResourcePromise {
         return new TestRedisResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
@@ -50100,6 +51670,67 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
     withTerminal(options?: WithTerminalOptions): TestRedisResourcePromise {
         const configure = options?.configure;
         return new TestRedisResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<TestRedisResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<TestRedisResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new TestRedisResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): TestRedisResourcePromise {
+        const callback = options?.callback;
+        return new TestRedisResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<TestRedisResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<TestRedisResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new TestRedisResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): TestRedisResourcePromise {
+        return new TestRedisResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -51146,6 +52777,8 @@ const TestRedisResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestRedisRe
     ["withTags"]: () => TestRedisResourcePromiseImpl,
     ["withDisplayOrder"]: () => TestRedisResourcePromiseImpl,
     ["withTerminal"]: () => TestRedisResourcePromiseImpl,
+    ["withTesting"]: () => TestRedisResourcePromiseImpl,
+    ["withTestingTimeout"]: () => TestRedisResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => TestRedisResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => TestRedisResourcePromiseImpl,
     ["withVolume"]: () => TestRedisResourcePromiseImpl,
@@ -51409,9 +53042,12 @@ export interface TestVaultResource {
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): TestVaultResourcePromise;
     /**
@@ -51450,7 +53086,6 @@ export interface TestVaultResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): TestVaultResourcePromise;
     /**
@@ -51911,18 +53546,21 @@ export interface TestVaultResource {
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): TestVaultResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): TestVaultResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): TestVaultResourcePromise;
     /**
@@ -51931,6 +53569,34 @@ export interface TestVaultResource {
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): TestVaultResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): TestVaultResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): TestVaultResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -52279,9 +53945,12 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): TestVaultResourcePromise;
     /**
@@ -52320,7 +53989,6 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): TestVaultResourcePromise;
     /**
@@ -52781,18 +54449,21 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): TestVaultResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): TestVaultResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): TestVaultResourcePromise;
     /**
@@ -52801,6 +54472,34 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): TestVaultResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): TestVaultResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): TestVaultResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -53498,9 +55197,12 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): TestVaultResourcePromise {
         const path = options?.path;
@@ -53603,7 +55305,6 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): TestVaultResourcePromise {
         const helpLink = options?.helpLink;
@@ -55104,6 +56805,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): TestVaultResourcePromise {
         return new TestVaultResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
@@ -55123,6 +56825,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): TestVaultResourcePromise {
         return new TestVaultResourcePromiseImpl(this._withTagsInternal(tags), this._client);
@@ -55142,6 +56845,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): TestVaultResourcePromise {
         return new TestVaultResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
@@ -55170,6 +56874,67 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
     withTerminal(options?: WithTerminalOptions): TestVaultResourcePromise {
         const configure = options?.configure;
         return new TestVaultResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<TestVaultResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<TestVaultResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new TestVaultResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): TestVaultResourcePromise {
+        const callback = options?.callback;
+        return new TestVaultResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<TestVaultResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<TestVaultResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new TestVaultResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): TestVaultResourcePromise {
+        return new TestVaultResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -55954,6 +57719,8 @@ const TestVaultResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestVaultRe
     ["withTags"]: () => TestVaultResourcePromiseImpl,
     ["withDisplayOrder"]: () => TestVaultResourcePromiseImpl,
     ["withTerminal"]: () => TestVaultResourcePromiseImpl,
+    ["withTesting"]: () => TestVaultResourcePromiseImpl,
+    ["withTestingTimeout"]: () => TestVaultResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => TestVaultResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => TestVaultResourcePromiseImpl,
     ["withVolume"]: () => TestVaultResourcePromiseImpl,
@@ -56324,7 +58091,6 @@ export interface Resource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ResourcePromise;
     /**
@@ -56516,18 +58282,21 @@ export interface Resource {
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ResourcePromise;
     /**
@@ -56536,6 +58305,34 @@ export interface Resource {
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): ResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -56696,7 +58493,6 @@ export interface ResourcePromise extends PromiseLike<Resource> {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ResourcePromise;
     /**
@@ -56888,18 +58684,21 @@ export interface ResourcePromise extends PromiseLike<Resource> {
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ResourcePromise;
     /**
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ResourcePromise;
     /**
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ResourcePromise;
     /**
@@ -56908,6 +58707,34 @@ export interface ResourcePromise extends PromiseLike<Resource> {
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
      */
     withTerminal(options?: WithTerminalOptions): ResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
@@ -57139,7 +58966,6 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ResourcePromise {
         const helpLink = options?.helpLink;
@@ -57782,6 +59608,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
      * @param name The case-sensitive trait name.
      * @param value The trait value. Do not include secrets.
      * @returns The resource builder.
+     * @experimental
      */
     withTrait(name: string, value: string): ResourcePromise {
         return new ResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
@@ -57801,6 +59628,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
      * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
      * @param tags The tags, each up to 50 characters with single spaces between words.
      * @returns The resource builder.
+     * @experimental
      */
     withTags(tags: string[]): ResourcePromise {
         return new ResourcePromiseImpl(this._withTagsInternal(tags), this._client);
@@ -57820,6 +59648,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
      * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
      * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
      * @returns The resource builder.
+     * @experimental
      */
     withDisplayOrder(order: number): ResourcePromise {
         return new ResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
@@ -57848,6 +59677,67 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
     withTerminal(options?: WithTerminalOptions): ResourcePromise {
         const configure = options?.configure;
         return new ResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<Resource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<IResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new ResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ResourcePromise {
+        const callback = options?.callback;
+        return new ResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<Resource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<IResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new ResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ResourcePromise {
+        return new ResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -58471,6 +60361,8 @@ const ResourcePromiseImpl = $aspireCreateFluentPromiseClass<Resource, ResourcePr
     ["withTags"]: () => ResourcePromiseImpl,
     ["withDisplayOrder"]: () => ResourcePromiseImpl,
     ["withTerminal"]: () => ResourcePromiseImpl,
+    ["withTesting"]: () => ResourcePromiseImpl,
+    ["withTestingTimeout"]: () => ResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => ResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => ResourcePromiseImpl,
     ["getResourceName"]: null,
@@ -58944,9 +60836,12 @@ export interface ResourceWithEndpoints {
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ResourceWithEndpointsPromise;
     /**
@@ -59045,9 +60940,12 @@ export interface ResourceWithEndpointsPromise extends PromiseLike<ResourceWithEn
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ResourceWithEndpointsPromise;
     /**
@@ -59167,9 +61065,12 @@ class ResourceWithEndpointsImpl extends ResourceBuilderBase<IResourceWithEndpoin
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ResourceWithEndpointsPromise {
         const path = options?.path;
@@ -60611,11 +62512,13 @@ registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceLo
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceNotificationService', (handle, client) => new ResourceNotificationServiceImpl(handle as ResourceNotificationServiceHandle, client));
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceReadyEvent', (handle, client) => new ResourceReadyEventImpl(handle as ResourceReadyEventHandle, client));
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceStoppedEvent', (handle, client) => new ResourceStoppedEventImpl(handle as ResourceStoppedEventHandle, client));
+registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceTestingContext', (handle, client) => new ResourceTestingContextImpl(handle as ResourceTestingContextHandle, client));
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsCallbackContext', (handle, client) => new ResourceUrlsCallbackContextImpl(handle as ResourceUrlsCallbackContextHandle, client));
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsEditor', (handle, client) => new ResourceUrlsEditorImpl(handle as ResourceUrlsEditorHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCallbackContext', (handle, client) => new TestCallbackContextImpl(handle as TestCallbackContextHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCollectionContext', (handle, client) => new TestCollectionContextImpl(handle as TestCollectionContextHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestEnvironmentContext', (handle, client) => new TestEnvironmentContextImpl(handle as TestEnvironmentContextHandle, client));
+registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.TestingContext', (handle, client) => new TestingContextImpl(handle as TestingContextHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestMutableCollectionContext', (handle, client) => new TestMutableCollectionContextImpl(handle as TestMutableCollectionContextHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestResourceContext', (handle, client) => new TestResourceContextImpl(handle as TestResourceContextHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestReturnValueContext', (handle, client) => new TestReturnValueContextImpl(handle as TestReturnValueContextHandle, client));
