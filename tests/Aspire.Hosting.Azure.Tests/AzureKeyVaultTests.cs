@@ -1,7 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Azure.Provisioning;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Azure.Provisioning;
@@ -120,6 +122,47 @@ public class AzureKeyVaultTests(ITestOutputHelper testOutputHelper)
 
         Assert.Equal("my secret value", await secretValueTask.DefaultTimeout());
         Assert.Equal("https://myKeyVault.vault.azure.net/;my secret value", await valueTask.DefaultTimeout());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AddSecret_CannotReadFromItsOwnVaultDuringProvisioning(bool useSecretResource)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var kv = builder.AddAzureKeyVault("myKeyVault");
+        var sourceValue = builder.AddParameter("source-value", "value", secret: true);
+        var source = kv.AddSecret("source-key", sourceValue);
+        IAzureKeyVaultSecretReference reference = useSecretResource ? source.Resource : kv.GetSecret("source-key");
+        kv.AddSecret("derived-key", ReferenceExpression.Create($"prefix-{reference}"));
+        kv.Resource.ProvisioningTaskCompletionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = kv.Resource.GetBicepTemplateString();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            BicepUtilities.SetParametersAsync(new JsonObject(), kv.Resource, builder.ExecutionContext, skipKnownValues: true, cancellationToken: cts.Token)).DefaultTimeout();
+
+        Assert.Contains("Cannot read secret 'source-key' from Key Vault 'myKeyVault' while provisioning 'myKeyVault'", exception.Message);
+        Assert.False(kv.Resource.ProvisioningTaskCompletionSource.Task.IsCompleted);
+    }
+
+    [Fact]
+    public async Task KeyVaultSecretReference_CannotWaitForItsOwnerWhileResolvingOwnerParameters()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var kv = builder.AddAzureKeyVault("myKeyVault");
+        var owner = builder.AddAzureInfrastructure("owner", _ => { });
+        kv.Resource.ProvisioningTaskCompletionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        owner.Resource.ProvisioningTaskCompletionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reference = kv.GetSecret("source-key");
+        reference.SecretOwner = owner.Resource;
+        owner.Resource.Parameters["value"] = reference;
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            BicepUtilities.SetParametersAsync(new JsonObject(), owner.Resource, builder.ExecutionContext, cancellationToken: cts.Token)).DefaultTimeout();
+
+        Assert.Contains("Cannot read secret 'source-key' from Key Vault 'myKeyVault' while provisioning 'owner'", exception.Message);
     }
 
     [Fact]
