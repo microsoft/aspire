@@ -1397,6 +1397,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             // Persistent resources report their full runtime name as service.instance.id.
             new ResourceInfoJson { Name = "persistent", InstanceId = "persistent-12345678", HasTraces = true },
             new ResourceInfoJson { Name = "custom-service", InstanceId = "custom-instance", HasTraces = true });
+        TestAppHostAuxiliaryBackchannel? connection = null;
         using var provider = CreateDescribeTestServices(workspace, outputWriter,
         [
             CreateOtlpResource("api-abc", "api"),
@@ -1406,7 +1407,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             CreateOtlpResource("renamed-1a2b", "renamed", serviceName: "custom-service", resourceAttributes: "deployment.environment=dev,service.instance.id=custom-instance"),
             CreateOtlpResource("pending-9z8y", "pending", serviceName: "{{- index .Annotations \"otel-service-name\" -}}", resourceAttributes: "service.instance.id={{- index .Annotations \"otel-service-instance-id\" -}}"),
             new() { Name = "cache", DisplayName = "cache", ResourceType = "Container", State = "Running" }
-        ], configureConnection: ConfigureDashboardApi, httpClientFactory: new MockHttpClientFactory(handler));
+        ], configureConnection: c => ConfigureDashboardApi(connection = c), httpClientFactory: new MockHttpClientFactory(handler));
 
         var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --format json").InvokeAsync().DefaultTimeout();
 
@@ -1425,6 +1426,8 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
                 ("worker-def", true)
             },
             output.Resources.Select(r => (r.Name!, r.TelemetryReceived)).OrderBy(r => r.Item1, StringComparer.Ordinal));
+        // The dashboard links and the telemetry lookup share one dashboard info read.
+        Assert.Equal(1, connection?.DashboardInfoRequestCount);
     }
 
     [Fact]
@@ -1659,13 +1662,14 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         var outputWriter = new TestOutputTextWriter(outputHelper);
         using var handler = CreateTelemetryResourcesHandler(
             new ResourceInfoJson { Name = "api", InstanceId = "abc", DisplayName = "api-abc", HasTraces = true });
+        TestAppHostAuxiliaryBackchannel? connection = null;
         using var provider = CreateDescribeTestServices(workspace, outputWriter,
         [
             CreateOtlpResource("api-abc", "api"),
             CreateOtlpResource("frontend-xyz", "frontend"),
             CreateOtlpResource("worker-def", "worker", state: "Finished"),
             new() { Name = "cache", DisplayName = "cache", ResourceType = "Container", State = "Running" }
-        ], disableAnsi: true, configureConnection: ConfigureDashboardApi, httpClientFactory: new MockHttpClientFactory(handler));
+        ], disableAnsi: true, configureConnection: c => ConfigureDashboardApi(connection = c), httpClientFactory: new MockHttpClientFactory(handler));
 
         var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe").InvokeAsync().DefaultTimeout();
 
@@ -1673,6 +1677,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         var notice = Assert.Single(outputWriter.Logs, line => line.Contains("no telemetry has been received", StringComparison.Ordinal));
         Assert.EndsWith(string.Format(DescribeCommandStrings.NoTelemetryReceived, "frontend"), notice.TrimEnd());
         Assert.Single(outputWriter.Logs, line => line.Contains(DescribeCommandStrings.NoTelemetryReceivedHint, StringComparison.Ordinal));
+        Assert.Equal(1, connection?.DashboardInfoRequestCount);
     }
 
     [Fact]

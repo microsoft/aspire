@@ -1244,11 +1244,12 @@ public class ListResourcesToolTests(ITestOutputHelper outputHelper)
         {
             Content = new StringContent(resourcesJson, System.Text.Encoding.UTF8, "application/json")
         });
-        var monitor = new TestAuxiliaryBackchannelMonitor();
-        monitor.AddConnection("hash1", "socket.hash1", CreateConnectionWithDashboardApi(
+        var connection = CreateConnectionWithDashboardApi(
             CreateOtlpResource("api-abc", "api"),
             CreateOtlpResource("frontend-xyz", "frontend"),
-            new ResourceSnapshot { Name = "cache", DisplayName = "cache", ResourceType = "Container", State = "Running" }));
+            new ResourceSnapshot { Name = "cache", DisplayName = "cache", ResourceType = "Container", State = "Running" });
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection("hash1", "socket.hash1", connection);
         var tool = new ListResourcesTool(monitor, new MockHttpClientFactory(handler), NullLogger<ListResourcesTool>.Instance);
 
         var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).DefaultTimeout();
@@ -1263,6 +1264,8 @@ public class ListResourcesToolTests(ITestOutputHelper outputHelper)
         Assert.Single(
             GetResultText(result).Split('\n'),
             line => line.StartsWith("telemetry_received: false means the AppHost configured OpenTelemetry export", StringComparison.Ordinal));
+        // The dashboard links and the telemetry lookup share one dashboard info read.
+        Assert.Equal(1, connection.DashboardInfoRequestCount);
     }
 
     [Fact]

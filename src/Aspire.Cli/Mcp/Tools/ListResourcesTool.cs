@@ -178,13 +178,14 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
 
         try
         {
-            // Get dashboard URL and resource snapshots in parallel
-            var dashboardUrlsTask = connection.GetDashboardUrlsAsync(cancellationToken);
+            // Get dashboard info and resource snapshots in parallel. One dashboard read serves both the dashboard
+            // links and the telemetry status lookup, so the lookup costs no extra backchannel round trip.
+            var dashboardInfoTask = connection.GetDashboardInfoV2Async(cancellationToken);
             var snapshotsTask = connection.GetResourceSnapshotsAsync(includeHidden: true, cancellationToken);
 
-            await Task.WhenAll(dashboardUrlsTask, snapshotsTask).ConfigureAwait(false);
+            await Task.WhenAll(dashboardInfoTask, snapshotsTask).ConfigureAwait(false);
 
-            var dashboardUrls = await dashboardUrlsTask.ConfigureAwait(false);
+            var dashboardInfo = await dashboardInfoTask.ConfigureAwait(false);
             var allSnapshots = await snapshotsTask.ConfigureAwait(false);
 
             // Hidden snapshots still participate in display-name identity so a dependency on
@@ -198,15 +199,16 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
                 .ToList();
             var pageSnapshots = visibleSnapshots.Skip(offset).Take(limit).ToList();
             var telemetryStatus = await ResourceTelemetryStatus.TryGetAsync(
-                connection,
+                dashboardInfo,
                 pageSnapshots,
                 allSnapshots,
                 httpClientFactory,
                 logger,
                 cancellationToken).ConfigureAwait(false);
 
-            // Use the dashboard base URL if available
-            var dashboardBaseUrl = McpToolHelpers.StripLoginPath(dashboardUrls?.BaseUrlWithLoginToken);
+            // Use the dashboard base URL if available. DashboardUrls lists the main dashboard URL first, followed by
+            // the Codespaces URL when there is one.
+            var dashboardBaseUrl = McpToolHelpers.StripLoginPath(dashboardInfo?.DashboardUrls?.FirstOrDefault());
             // Resolve references against the whole snapshot, not just the current page: a
             // dependency on another page must retain its identity and replica ambiguity.
             var resourceIdentities = CreateResourceIdentityMap(eligibleSnapshots);

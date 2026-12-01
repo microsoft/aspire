@@ -182,11 +182,12 @@ internal sealed class DescribeCommand : BaseCommand
 
         var connection = result.Connection!;
 
-        // Get dashboard URL while the watcher loads initial snapshots.
+        // Get dashboard info while the watcher loads initial snapshots. One read serves both the dashboard links
+        // and the telemetry status lookup, so the lookup costs no extra backchannel round trip.
         // When a specific resource is requested, always include hidden resources
         // so the user can describe any resource by name.
         var effectiveIncludeHidden = includeHidden || resourceName is not null;
-        var dashboardUrlsTask = connection.GetDashboardUrlsAsync(cancellationToken);
+        var dashboardInfoTask = connection.GetDashboardInfoV2Async(cancellationToken);
         using var resourceWatcher = new ResourceSnapshotWatcher(
             connection,
             _resourceSnapshotWatcherLogger,
@@ -194,7 +195,9 @@ internal sealed class DescribeCommand : BaseCommand
             bufferUpdates: follow);
         await resourceWatcher.WaitForInitialLoadAsync(cancellationToken).ConfigureAwait(false);
 
-        var dashboardBaseUrl = TelemetryCommandHelpers.ExtractDashboardBaseUrl((await dashboardUrlsTask.ConfigureAwait(false))?.BaseUrlWithLoginToken);
+        // DashboardUrls lists the main dashboard URL first, followed by the Codespaces URL when there is one.
+        var dashboardInfo = await dashboardInfoTask.ConfigureAwait(false);
+        var dashboardBaseUrl = TelemetryCommandHelpers.ExtractDashboardBaseUrl(dashboardInfo?.DashboardUrls?.FirstOrDefault());
 
         // Pre-resolve colors for all resource names so that assignment is
         // deterministic regardless of which resources are displayed.
@@ -229,11 +232,11 @@ internal sealed class DescribeCommand : BaseCommand
         }
         else
         {
-            return CommandResult.FromExitCode(await ExecuteSnapshotAsync(connection, resourceWatcher.GetResources().ToList(), allSnapshots, dashboardBaseUrl, resourceName, format, includeDisabledCommands, cancellationToken));
+            return CommandResult.FromExitCode(await ExecuteSnapshotAsync(dashboardInfo, resourceWatcher.GetResources().ToList(), allSnapshots, dashboardBaseUrl, resourceName, format, includeDisabledCommands, cancellationToken));
         }
     }
 
-    private async Task<int> ExecuteSnapshotAsync(IAppHostAuxiliaryBackchannel connection, IReadOnlyList<ResourceSnapshot> snapshots, IReadOnlyList<ResourceSnapshot> appHostSnapshots, string? dashboardBaseUrl, string? resourceName, ResourceOutputFormat format, bool includeDisabledCommands, CancellationToken cancellationToken)
+    private async Task<int> ExecuteSnapshotAsync(GetDashboardInfoResponse? dashboardInfo, IReadOnlyList<ResourceSnapshot> snapshots, IReadOnlyList<ResourceSnapshot> appHostSnapshots, string? dashboardBaseUrl, string? resourceName, ResourceOutputFormat format, bool includeDisabledCommands, CancellationToken cancellationToken)
     {
         var allSnapshots = snapshots;
 
@@ -268,7 +271,7 @@ internal sealed class DescribeCommand : BaseCommand
         {
             // The telemetry status is a point-in-time read, so it is reported for snapshots only, not --follow.
             var telemetryStatus = await ResourceTelemetryStatus.TryGetAsync(
-                connection,
+                dashboardInfo,
                 snapshots,
                 appHostSnapshots,
                 _httpClientFactory,
@@ -292,7 +295,7 @@ internal sealed class DescribeCommand : BaseCommand
         else
         {
             DisplayResourcesTable(snapshots, dashboardBaseUrl);
-            await DisplayNoTelemetryReceivedHintAsync(connection, snapshots, appHostSnapshots, cancellationToken).ConfigureAwait(false);
+            await DisplayNoTelemetryReceivedHintAsync(dashboardInfo, snapshots, appHostSnapshots, cancellationToken).ConfigureAwait(false);
         }
 
         return CliExitCodes.Success;
@@ -450,7 +453,7 @@ internal sealed class DescribeCommand : BaseCommand
     }
 
     private async Task DisplayNoTelemetryReceivedHintAsync(
-        IAppHostAuxiliaryBackchannel connection,
+        GetDashboardInfoResponse? dashboardInfo,
         IReadOnlyList<ResourceSnapshot> snapshots,
         IReadOnlyList<ResourceSnapshot> appHostSnapshots,
         CancellationToken cancellationToken)
@@ -461,7 +464,7 @@ internal sealed class DescribeCommand : BaseCommand
             .Where(s => string.Equals(s.State, KnownResourceStates.Running, StringComparison.OrdinalIgnoreCase))
             .ToList();
         var telemetryStatus = await ResourceTelemetryStatus.TryGetAsync(
-            connection,
+            dashboardInfo,
             runningSnapshots,
             appHostSnapshots,
             _httpClientFactory,

@@ -26,16 +26,13 @@ internal sealed class ResourceTelemetryStatus
     // unresponsive dashboard degrades to "status unknown" instead of delaying the resource listing.
     private static readonly TimeSpan s_queryTimeout = TimeSpan.FromSeconds(5);
 
-    // Keep service.name and service.instance.id separate: joining them can collide when either contains a hyphen.
-    private readonly Dictionary<string, HashSet<string>> _instancesByServiceName = new(StringComparers.ResourceName);
-    private readonly HashSet<string> _serviceNamesWithTelemetry = new(StringComparers.ResourceName);
-    private readonly HashSet<string> _namesWithoutInstanceId = new(StringComparers.ResourceName);
+    // Everything known about each service.name, from both the dashboard and the AppHost. service.name and
+    // service.instance.id stay separate: joining them can collide when either contains a hyphen.
+    private readonly Dictionary<string, ServiceTelemetryState> _services = new(StringComparers.ResourceName);
+
+    // Runtime names the dashboard derives from each telemetry identity, used only when a resource's configured
+    // identity is incomplete.
     private readonly HashSet<string> _runtimeNames = new(StringComparers.ResourceName);
-    private readonly Dictionary<string, int> _workloadCountsByServiceName = new(StringComparers.ResourceName);
-    // For each service name, every instance ID a workload may report (the configured value and, when it differs, its
-    // percent-decoded form) with the number of workloads that may report it. A count above one means the ID can't be
-    // attributed to a single workload.
-    private readonly Dictionary<string, Dictionary<string, int>> _configuredInstancesByServiceName = new(StringComparers.ResourceName);
 
     private ResourceTelemetryStatus(
         IEnumerable<ResourceInfoJson> telemetryResources,
@@ -43,40 +40,26 @@ internal sealed class ResourceTelemetryStatus
     {
         foreach (var resource in telemetryResources)
         {
-            _serviceNamesWithTelemetry.Add(resource.Name);
-            if (resource.InstanceId is null)
-            {
-                _namesWithoutInstanceId.Add(resource.Name);
-            }
-            else
-            {
-                AddInstanceId(_instancesByServiceName, resource.Name, resource.InstanceId);
-            }
-
+            GetOrAddService(resource.Name).ReportedInstanceIds.Add(resource.InstanceId);
             _runtimeNames.Add(GetCompositeName(resource.Name, resource.InstanceId));
         }
 
+        // Count workloads across the whole AppHost, hidden resources included, not only the resources being
+        // displayed: a service name shared with an unlisted replica must not look like a single workload.
         foreach (var snapshot in appHostSnapshots)
         {
             var configuredServiceName = GetResolvedEnvironmentValue(snapshot, KnownOtelConfigNames.ServiceName);
-            var serviceName = configuredServiceName ?? snapshot.DisplayName;
-            if (serviceName is not null)
+            if ((configuredServiceName ?? snapshot.DisplayName) is { } serviceName)
             {
-                _workloadCountsByServiceName.TryGetValue(serviceName, out var count);
-                _workloadCountsByServiceName[serviceName] = count + 1;
+                GetOrAddService(serviceName).WorkloadCount++;
             }
 
             if (configuredServiceName is not null)
             {
+                var configuredInstanceIdCounts = GetOrAddService(configuredServiceName).ConfiguredInstanceIdCounts;
                 foreach (var instanceId in GetServiceInstanceIds(snapshot))
                 {
-                    if (!_configuredInstancesByServiceName.TryGetValue(configuredServiceName, out var configuredInstanceIds))
-                    {
-                        configuredInstanceIds = new Dictionary<string, int>(StringComparers.ResourceName);
-                        _configuredInstancesByServiceName.Add(configuredServiceName, configuredInstanceIds);
-                    }
-
-                    configuredInstanceIds[instanceId] = configuredInstanceIds.GetValueOrDefault(instanceId) + 1;
+                    configuredInstanceIdCounts[instanceId] = configuredInstanceIdCounts.GetValueOrDefault(instanceId) + 1;
                 }
             }
         }
@@ -116,13 +99,12 @@ internal sealed class ResourceTelemetryStatus
         if (configuredServiceName is not null && instanceIds.Count > 0)
         {
             hasConfiguredIdentity = true;
-            if (_instancesByServiceName.TryGetValue(configuredServiceName, out var receivedIds) &&
-                instanceIds.Where(receivedIds.Contains).ToList() is { Count: > 0 } matchedIds)
+            if (_services.TryGetValue(configuredServiceName, out var configuredService) &&
+                instanceIds.Where(id => configuredService.ReportedInstanceIds.Contains(id)).ToList() is { Count: > 0 } matchedIds)
             {
                 // A matched ID that another workload may also report (for example one replica configured as a%2F1 and
                 // another as a/1) doesn't tell which of them sent the telemetry.
-                _configuredInstancesByServiceName.TryGetValue(configuredServiceName, out var configuredIds);
-                return matchedIds.Any(id => configuredIds?.GetValueOrDefault(id) is null or <= 1) ? true : null;
+                return matchedIds.Any(id => configuredService.ConfiguredInstanceIdCounts.GetValueOrDefault(id) <= 1) ? true : null;
             }
         }
         else if (_runtimeNames.Contains(snapshot.Name))
@@ -132,7 +114,7 @@ internal sealed class ResourceTelemetryStatus
         }
 
         var serviceName = configuredServiceName ?? snapshot.DisplayName;
-        if (serviceName is null || !_serviceNamesWithTelemetry.Contains(serviceName))
+        if (serviceName is null || !_services.TryGetValue(serviceName, out var service) || service.ReportedInstanceIds.Count == 0)
         {
             return false;
         }
@@ -140,7 +122,7 @@ internal sealed class ResourceTelemetryStatus
         // Telemetry arrived under the service name but not under this resource's instance identity, for example
         // because the app's SDK reported no instance ID or generated its own (.NET's ResourceBuilder.AddService does).
         // It is this resource's telemetry when no other workload in the AppHost uses the service name.
-        if (_workloadCountsByServiceName.GetValueOrDefault(serviceName) == 1)
+        if (service.WorkloadCount == 1)
         {
             return true;
         }
@@ -149,10 +131,7 @@ internal sealed class ResourceTelemetryStatus
         // another replica's configured instance. A source without an instance ID, or with one the SDK generated,
         // can't be attributed to a replica.
         return hasConfiguredIdentity &&
-            !_namesWithoutInstanceId.Contains(serviceName) &&
-            _instancesByServiceName.TryGetValue(serviceName, out var receivedInstanceIds) &&
-            _configuredInstancesByServiceName.TryGetValue(serviceName, out var configuredInstanceIds) &&
-            receivedInstanceIds.All(configuredInstanceIds.ContainsKey)
+            service.ReportedInstanceIds.All(id => id is not null && service.ConfiguredInstanceIdCounts.ContainsKey(id))
             ? false
             : null;
     }
@@ -160,12 +139,21 @@ internal sealed class ResourceTelemetryStatus
     /// <summary>
     /// Reads which resources have sent telemetry from the dashboard of the given AppHost.
     /// </summary>
+    /// <param name="dashboardInfo">
+    /// The dashboard info the caller already read for its dashboard links, so the lookup adds no backchannel round
+    /// trip; <see langword="null"/> when it wasn't available.
+    /// </param>
+    /// <param name="snapshots">The resources whose status is wanted; the dashboard is queried only when one has OTLP configured.</param>
+    /// <param name="appHostSnapshots">Every resource in the AppHost, hidden ones included, used to count workloads per service name.</param>
+    /// <param name="httpClientFactory">The factory for the dashboard API client.</param>
+    /// <param name="logger">The logger for lookup failures, which are reported only at debug level.</param>
+    /// <param name="cancellationToken">A cancellation token.</param>
     /// <returns>
     /// The telemetry status, or <see langword="null"/> when no snapshot has OTLP configured or the dashboard
     /// telemetry API is unavailable, unreachable, or doesn't respond within a short timeout.
     /// </returns>
     internal static async Task<ResourceTelemetryStatus?> TryGetAsync(
-        IAppHostAuxiliaryBackchannel connection,
+        GetDashboardInfoResponse? dashboardInfo,
         IEnumerable<ResourceSnapshot> snapshots,
         IEnumerable<ResourceSnapshot> appHostSnapshots,
         IHttpClientFactory httpClientFactory,
@@ -177,19 +165,20 @@ internal sealed class ResourceTelemetryStatus
             return null;
         }
 
+        // An AppHost that predates the v2 backchannel reports no API URL.
+        if (dashboardInfo is null ||
+            DashboardUrls.NormalizeDashboardRequestUrl(dashboardInfo.ApiBaseUrl, stripLoginPath: false) is not { } apiBaseUrl)
+        {
+            logger.LogDebug("Dashboard telemetry API is not available; resource telemetry status is unknown.");
+            return null;
+        }
+
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(s_queryTimeout);
 
         try
         {
-            var dashboardInfo = await connection.GetDashboardInfoV2Async(timeoutCts.Token).ConfigureAwait(false);
-            if (dashboardInfo is null ||
-                DashboardUrls.NormalizeDashboardRequestUrl(dashboardInfo.ApiBaseUrl, stripLoginPath: false) is not { } apiBaseUrl)
-            {
-                logger.LogDebug("Dashboard telemetry API is not available; resource telemetry status is unknown.");
-                return null;
-            }
-
+            // The API token is null when the dashboard allows anonymous access; CreateApiClient then sends no key.
             using var client = TelemetryCommandHelpers.CreateApiClient(httpClientFactory, dashboardInfo.ApiToken);
             var telemetryResources = await TelemetryCommandHelpers.GetAllResourcesAsync(client, apiBaseUrl, timeoutCts.Token).ConfigureAwait(false);
             return new ResourceTelemetryStatus(telemetryResources, appHostSnapshots);
@@ -202,15 +191,15 @@ internal sealed class ResourceTelemetryStatus
         }
     }
 
-    private static void AddInstanceId(Dictionary<string, HashSet<string>> instancesByServiceName, string serviceName, string instanceId)
+    private ServiceTelemetryState GetOrAddService(string serviceName)
     {
-        if (!instancesByServiceName.TryGetValue(serviceName, out var instanceIds))
+        if (!_services.TryGetValue(serviceName, out var service))
         {
-            instanceIds = new HashSet<string>(StringComparers.ResourceName);
-            instancesByServiceName.Add(serviceName, instanceIds);
+            service = new ServiceTelemetryState();
+            _services.Add(serviceName, service);
         }
 
-        instanceIds.Add(instanceId);
+        return service;
     }
 
     private static string GetCompositeName(string name, string? instanceId) =>
@@ -255,5 +244,26 @@ internal sealed class ResourceTelemetryStatus
         }
 
         return [];
+    }
+
+    private sealed class ServiceTelemetryState
+    {
+        /// <summary>
+        /// Gets the instance IDs the dashboard reported telemetry under, with <see langword="null"/> for telemetry that
+        /// carried no instance ID. An empty set means the service sent no telemetry.
+        /// </summary>
+        public HashSet<string?> ReportedInstanceIds { get; } = new(StringComparers.ResourceName);
+
+        /// <summary>
+        /// Gets the number of AppHost workloads that report under the service name.
+        /// </summary>
+        public int WorkloadCount { get; set; }
+
+        /// <summary>
+        /// Gets every instance ID a workload may report (the configured value and, when it differs, its percent-decoded
+        /// form) with the number of workloads that may report it. A count above one means the ID can't be attributed
+        /// to a single workload.
+        /// </summary>
+        public Dictionary<string, int> ConfiguredInstanceIdCounts { get; } = new(StringComparers.ResourceName);
     }
 }
