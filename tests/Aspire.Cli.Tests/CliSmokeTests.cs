@@ -17,6 +17,23 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         StartInfo = { RedirectStandardOutput = true }
     };
 
+    private static RemoteInvokeOptions CreateIsolatedCliOptions(string workingDirectory, string aspireHome)
+    {
+        var options = new RemoteInvokeOptions();
+        options.StartInfo.RedirectStandardOutput = true;
+        options.StartInfo.WorkingDirectory = workingDirectory;
+        options.StartInfo.Environment[KnownConfigNames.AspireHome] = aspireHome;
+
+        // A test started from an editor terminal would otherwise route the child's output through
+        // the extension backchannel instead of the console.
+        foreach (var name in options.StartInfo.Environment.Keys.Where(AppHostLauncher.IsExtensionEnvironmentVariable).ToList())
+        {
+            options.StartInfo.Environment.Remove(name);
+        }
+
+        return options;
+    }
+
     [Theory]
     [InlineData(new string[] { }, CliExitCodes.InvalidCommand)]
     [InlineData(new[] { "-d", "--help" }, CliExitCodes.Success)]
@@ -175,25 +192,13 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var home = workspace.CreateDirectory("aspire-home");
 
-        var remoteInvokeOptions = new RemoteInvokeOptions();
-        remoteInvokeOptions.StartInfo.RedirectStandardOutput = true;
-        remoteInvokeOptions.StartInfo.WorkingDirectory = workspace.Path;
-        remoteInvokeOptions.StartInfo.Environment[KnownConfigNames.AspireHome] = home.FullName;
-
-        // A test started from an editor terminal would otherwise route the child's output through
-        // the extension backchannel instead of the console.
-        foreach (var name in remoteInvokeOptions.StartInfo.Environment.Keys.Where(AppHostLauncher.IsExtensionEnvironmentVariable).ToList())
-        {
-            remoteInvokeOptions.StartInfo.Environment.Remove(name);
-        }
-
         // A `ps` snapshot without `--follow` is rejected before any AppHost is scanned, so this
         // failure never touches AppHosts running on the machine.
         using var result = RemoteExecutor.Invoke(async () =>
         {
             var exitCode = await Program.Main(["ps", "--output", "snapshot", "--non-interactive", "--nologo"]).DefaultTimeout();
             Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
-        }, options: remoteInvokeOptions);
+        }, options: CreateIsolatedCliOptions(workspace.Path, home.FullName));
 
         outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
 
@@ -206,28 +211,19 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var home = workspace.CreateDirectory("aspire-home");
 
-        var remoteInvokeOptions = new RemoteInvokeOptions();
-        remoteInvokeOptions.StartInfo.RedirectStandardOutput = true;
-        remoteInvokeOptions.StartInfo.WorkingDirectory = workspace.Path;
-        remoteInvokeOptions.StartInfo.Environment[KnownConfigNames.AspireHome] = home.FullName;
-
-        // A test started from an editor terminal would otherwise route the child's output through
-        // the extension backchannel instead of the console.
-        foreach (var name in remoteInvokeOptions.StartInfo.Environment.Keys.Where(AppHostLauncher.IsExtensionEnvironmentVariable).ToList())
-        {
-            remoteInvokeOptions.StartInfo.Environment.Remove(name);
-        }
-
         using var result = RemoteExecutor.Invoke(async () =>
         {
             var exitCode = await Program.Main(["--version"]).DefaultTimeout();
             Assert.Equal(CliExitCodes.Success, exitCode);
-        }, options: remoteInvokeOptions);
+        }, options: CreateIsolatedCliOptions(workspace.Path, home.FullName));
 
         outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
 
+        // The CLI creates the logs directory for its automatic log, so requiring it keeps this from passing
+        // when the log was written somewhere else.
         var logsDirectory = Path.Combine(home.FullName, "logs");
-        Assert.Empty(Directory.Exists(logsDirectory) ? Directory.GetFiles(logsDirectory, "cli_*_managed.log") : []);
+        Assert.True(Directory.Exists(logsDirectory));
+        Assert.Empty(Directory.GetFiles(logsDirectory, "cli_*_managed.log"));
     }
 
     [Theory]
@@ -239,17 +235,10 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         var home = workspace.CreateDirectory("aspire-home");
         var logsDirectory = Path.Combine(home.FullName, "logs");
         var childLogPath = AppHostLauncher.GenerateChildLogFilePath(logsDirectory, TimeProvider.System);
-        var options = new RemoteInvokeOptions();
-        options.StartInfo.RedirectStandardOutput = true;
-        options.StartInfo.WorkingDirectory = workspace.Path;
-        options.StartInfo.Environment[KnownConfigNames.AspireHome] = home.FullName;
+        var options = CreateIsolatedCliOptions(workspace.Path, home.FullName);
         options.StartInfo.Environment[AppHostLauncher.ManagedLogFileEnvironmentVariable] = matchingPath
             ? childLogPath
             : Path.Combine(logsDirectory, "another.log");
-        foreach (var name in options.StartInfo.Environment.Keys.Where(AppHostLauncher.IsExtensionEnvironmentVariable).ToList())
-        {
-            options.StartInfo.Environment.Remove(name);
-        }
 
         using var result = RemoteExecutor.Invoke(async logPath =>
         {

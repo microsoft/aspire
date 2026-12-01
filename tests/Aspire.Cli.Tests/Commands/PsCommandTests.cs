@@ -71,6 +71,51 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(expectedExists, File.Exists(logFilePath));
     }
 
+    [Fact]
+    public async Task PsCommand_DeletesLogFileAfterCleanRunWithLoggingPipeline()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection("socket.hash1", new TestAppHostAuxiliaryBackchannel
+        {
+            IsInScope = true,
+            AppHostInfo = new AppHostInformation
+            {
+                AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "App1", "App1.AppHost.csproj"),
+                ProcessId = 1234
+            }
+        });
+        var logFilePath = ManagedLogFiles.GenerateLogFilePath(Path.Combine(workspace.WorkspaceRoot.FullName, "logs"), TimeProvider.System);
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.OutputTextWriter = new TestOutputTextWriter(outputHelper);
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+        });
+        services.AddSingleton(_ => new FileLoggerProvider(logFilePath, logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true));
+
+        // Route logs through the file provider at the CLI's default Debug level, so any warning, error, or
+        // exception the command logs keeps the file.
+        services.AddSingleton<ILoggerProvider>(sp => sp.GetRequiredService<FileLoggerProvider>());
+        services.AddLogging(builder => builder.AddFilter<FileLoggerProvider>(null, LogLevel.Debug));
+
+        FileLoggerProvider fileLoggerProvider;
+        using (var provider = services.BuildServiceProvider())
+        {
+            var parseResult = provider.GetRequiredService<RootCommand>().Parse("ps --format json");
+            var exitCode = await parseResult.InvokeAsync().DefaultTimeout();
+
+            Assert.Equal(CliExitCodes.Success, exitCode);
+            Assert.True(Program.ShouldDiscardLogOnSuccess(exitCode, cancellationRequested: false, parseResult));
+            fileLoggerProvider = provider.GetRequiredService<FileLoggerProvider>();
+            fileLoggerProvider.DiscardLogFileOnDisposeUnlessRetained(CancellationToken.None);
+        }
+
+        Assert.True(File.Exists(logFilePath));
+        fileLoggerProvider.DeleteLogFileIfDiscardable();
+        Assert.False(File.Exists(logFilePath));
+    }
+
     [Theory]
     [InlineData(AppHostDisplayStatus.Running, "[green]running[/]")]
     [InlineData(AppHostDisplayStatus.Stopped, "[red]stopped[/]")]

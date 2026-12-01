@@ -464,10 +464,12 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
                 ProcessId = pidQualified ? int.MaxValue : null,
                 ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.ConnectionRefused))
             };
+            using var fileLoggerProvider = new FileLoggerProvider(
+                Path.Combine(homeDirectory.FullName, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             var time = new FakeTimeProvider(DateTimeOffset.UtcNow.AddSeconds(1));
             using var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, FileLoggerProvider.CreateDisabled("unused.log"));
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, fileLoggerProvider);
 
             await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
                 socket, new ConcurrentBag<string>(), prune, CancellationToken.None), time).DefaultTimeout();
@@ -475,6 +477,12 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             Assert.Equal(prune ? 1 : 0, socket.TryDeleteCallCount);
             Assert.Equal(!prune, File.Exists(socketPath));
             Assert.Empty(monitor.Connections);
+
+            // Only its age marks a pidless socket stale, so the log is kept whether the socket is deleted or
+            // parked. A socket whose owner is verifiably dead is just stale.
+            fileLoggerProvider.DiscardLogFileOnDisposeUnlessRetained(CancellationToken.None);
+            fileLoggerProvider.DeleteLogFileIfDiscardable();
+            Assert.Equal(!pidQualified, File.Exists(fileLoggerProvider.LogFilePath));
         }
         finally
         {

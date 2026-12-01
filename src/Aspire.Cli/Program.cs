@@ -220,11 +220,11 @@ public class Program
     /// The diagnostic options are checked in the parse result rather than the raw-argument pre-parse in
     /// <see cref="ParseLoggingOptions"/>, which only recognizes the space-separated form, so inline forms
     /// such as <c>--log-level=Debug</c> also keep the log. Only explicitly passed options count, and their
-    /// values are never read. The version action clears parse errors and returns success, so an invalid
-    /// value such as <c>--log-level bogus</c>, a bare <c>--log-file</c>, or a repeated <c>--follow</c> can
-    /// reach this check alongside <c>--version</c>, where reading the value would throw. A parse result with
-    /// errors therefore keeps the log before any command reads its options. Implicit results are skipped
-    /// because System.CommandLine creates one for options with a default value, such as <c>--debug</c>.
+    /// values are never read. The version action sets <c>ClearsParseErrors</c>, so it still runs and returns
+    /// success when parsing fails, while <c>ParseResult.Errors</c> keeps the errors. Because <c>--version</c>
+    /// reports an error whenever it is combined with another argument, only a bare <c>--version</c> can discard
+    /// its log. Implicit results are skipped because System.CommandLine creates one for options with a default
+    /// value, such as <c>--debug</c>.
     /// </remarks>
     internal static bool ShouldDiscardLogOnSuccess(int exitCode, bool cancellationRequested, ParseResult parseResult)
         => exitCode == CliExitCodes.Success

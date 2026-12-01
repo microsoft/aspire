@@ -26,9 +26,10 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     private readonly Channel<string>? _channel;
     private readonly Task? _writerTask;
 
-    // True only when this instance created a new managed log file. Only that file may be deleted by
-    // DeleteLogFileIfDiscardable; custom --log-file targets and files this instance failed to create
-    // are never deleted.
+    // True only when this instance created a new managed log file and wrote its header. Only that file may
+    // be deleted by DeleteLogFileIfDiscardable; custom --log-file targets and files this instance did not
+    // create are never deleted. A managed file that was created but could not be set up is deleted during
+    // construction instead, because without its header no later run would prune it.
     private readonly bool _ownsManagedLogFile;
     private bool _disposed;
 
@@ -101,17 +102,17 @@ internal sealed class FileLoggerProvider : ILoggerProvider
             }
 
             var writer = CreateWriter(logFilePath, isManagedLog);
-            try
+            if (isManagedLog)
             {
-                if (isManagedLog)
+                try
                 {
                     ManagedLogFiles.WriteHeader(writer, logFilePath);
                 }
-            }
-            catch
-            {
-                writer.Dispose();
-                throw;
+                catch
+                {
+                    DisposeAndDeleteCreatedLogFile(writer, logFilePath);
+                    throw;
+                }
             }
 
             _writer = writer;
@@ -160,8 +161,43 @@ internal sealed class FileLoggerProvider : ILoggerProvider
         }
         catch
         {
-            stream.Dispose();
+            // CreateNew succeeded above, so a managed file at this path is one this call created.
+            if (isManagedLog)
+            {
+                DisposeAndDeleteCreatedLogFile(stream, logFilePath);
+            }
+            else
+            {
+                stream.Dispose();
+            }
+
             throw;
+        }
+    }
+
+    // Removes a managed log file whose setup failed, so a persistent failure, such as a full disk or a
+    // filesystem that rejects chmod, cannot leave one header-less file per run that pruning never reclaims.
+    private static void DisposeAndDeleteCreatedLogFile(IDisposable resource, string logFilePath)
+    {
+        try
+        {
+            // Disposing flushes buffered text and can fail again, but StreamWriter and FileStream still
+            // close the handle. Windows cannot delete the file while that handle is open, because it was
+            // opened without FileShare.Delete.
+            resource.Dispose();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Ignored so the caller rethrows the original setup error.
+        }
+
+        try
+        {
+            File.Delete(logFilePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best effort. The caller still reports the original setup error.
         }
     }
 

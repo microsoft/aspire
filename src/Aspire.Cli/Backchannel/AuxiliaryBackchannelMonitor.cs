@@ -564,6 +564,10 @@ internal sealed class AuxiliaryBackchannelMonitor(
                     logger.LogDebug("Socket connection refused (stale socket): {SocketPath}", socketPath);
                     if (pruneOrphanedSockets)
                     {
+                        // Only the socket's age marked it stale, and a live AppHost from an older version can
+                        // also refuse a connection (macOS reports ECONNREFUSED for a full backlog), so keep this
+                        // run's log file as a record of the deletion.
+                        fileLoggerProvider.RetainLogFile();
                         appHostSocket.TryDelete();
                         failedSockets.Add(socketPath);
                     }
@@ -742,7 +746,7 @@ internal sealed class AuxiliaryBackchannelMonitor(
             });
 
         // A successful one-shot command such as `aspire ps` omits this socket from its results without
-        // saying why. Only Debug lines record the reason, so keep this run's log file.
+        // saying why, and on most paths only Debug lines record the reason, so keep this run's log file.
         fileLoggerProvider.RetainLogFile();
         logger.LogDebug(
             "Socket unreachable, deferring retry for {DelaySeconds}s: {SocketPath}",

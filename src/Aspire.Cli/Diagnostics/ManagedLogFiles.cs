@@ -140,8 +140,11 @@ internal static partial class ManagedLogFiles
         }
     }
 
-    // Managed files start with "# Aspire CLI managed diagnostic log: cli_<timestamp>_<id>_managed.log".
-    // Binding the marker to the filename keeps a renamed copy from becoming another managed log.
+    // Managed files start with a header line that names the file itself, for example:
+    //   # Aspire CLI managed diagnostic log: cli_20260212T180000_1a2b3c4d_detach-child_managed.log
+    // The reader skips the UTF-8 byte order mark that StreamWriter writes first, and only the first character
+    // of the "\n" or "\r\n" line ending is checked. Binding the marker to the filename keeps a renamed copy
+    // from becoming another managed log.
     private static bool HasHeader(Stream stream, string fileName)
     {
         using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: true);
