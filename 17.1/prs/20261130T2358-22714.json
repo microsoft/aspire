@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "Test-only changes",
+  "mergedAt": "2026-11-30T23:58:16Z",
+  "number": 22714,
+  "runDate": "2026-12-01T00:09:48Z",
+  "status": "excluded",
+  "title": "Speed up CLI and dashboard tests"
+}

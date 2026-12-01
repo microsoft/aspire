@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "The CLI MCP tools `list_traces`, `list_structured_logs`, `list_console_logs`, and `list_resources` now return compact default responses so results no longer fill an agent's token budget on every call.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🗜️",
+  "firstMergedAt": "2026-11-30T23:27:59Z",
+  "lastMergedAt": "2026-11-30T23:27:59Z",
+  "name": "Compact MCP telemetry responses",
+  "owner": "sebastienros",
+  "prs": [
+    22580
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "author": "ndavidson7",
+  "comment": "Dependency version bump",
+  "mergedAt": "2026-11-30T19:06:53Z",
+  "number": 22548,
+  "runDate": "2026-12-01T00:09:48Z",
+  "status": "excluded",
+  "title": "Update Npgsql dependencies to stable .NET 11-aligned versions"
+}

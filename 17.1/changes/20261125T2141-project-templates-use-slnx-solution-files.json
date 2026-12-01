@@ -6,7 +6,9 @@
   "changeType": "Improvements",
   "communityContributors": [],
   "description": "The aspire, aspire-starter, and aspire-ts-cs-starter templates now generate a .slnx solution file instead of a .sln.",
-  "docsPrs": [],
+  "docsPrs": [
+    2255
+  ],
   "docsRequired": true,
   "emoji": "🗂️",
   "firstMergedAt": "2026-11-25T21:41:21Z",

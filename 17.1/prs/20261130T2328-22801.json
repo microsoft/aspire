@@ -1,0 +1,9 @@
+{
+  "author": "davidfowl",
+  "comment": "Tray scrollbar interaction",
+  "mergedAt": "2026-11-30T23:28:03Z",
+  "number": 22801,
+  "runDate": "2026-12-01T00:09:48Z",
+  "status": "included",
+  "title": "Make the tray scrollbar respond to pointer input"
+}

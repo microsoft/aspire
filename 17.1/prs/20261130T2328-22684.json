@@ -1,0 +1,9 @@
+{
+  "author": "sebastienros",
+  "comment": "Follow-up hardening of aspire stop --wait",
+  "mergedAt": "2026-11-30T23:28:19Z",
+  "number": 22684,
+  "runDate": "2026-12-01T00:09:48Z",
+  "status": "included",
+  "title": "Harden aspire stop --wait: shared cleanup, client-side timeout, deterministic exit code"
+}

@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "Test-only changes",
+  "mergedAt": "2026-11-30T23:58:31Z",
+  "number": 22710,
+  "runDate": "2026-12-01T00:09:48Z",
+  "status": "excluded",
+  "title": "Bind Dashboard integration test listeners to loopback"
+}

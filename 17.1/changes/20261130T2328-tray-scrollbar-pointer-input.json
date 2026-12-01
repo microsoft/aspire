@@ -1,0 +1,19 @@
+{
+  "area": "Other",
+  "areaEmoji": "📦",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "The Aspire tray scrollbar now responds to dragging the thumb and clicking the track to page through overflowed rows.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "📜",
+  "firstMergedAt": "2026-11-30T23:28:03Z",
+  "lastMergedAt": "2026-11-30T23:28:03Z",
+  "name": "Tray scrollbar responds to pointer input",
+  "owner": "davidfowl",
+  "prs": [
+    22801
+  ]
+}

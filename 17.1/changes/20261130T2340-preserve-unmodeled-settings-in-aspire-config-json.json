@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "`aspire update` no longer silently drops unrecognized keys inside nested sections of `aspire.config.json` when it rewrites the file.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🛡️",
+  "firstMergedAt": "2026-11-30T23:40:15Z",
+  "lastMergedAt": "2026-11-30T23:40:15Z",
+  "name": "Preserve custom settings in aspire.config.json",
+  "owner": "karolz-ms",
+  "prs": [
+    22436
+  ]
+}

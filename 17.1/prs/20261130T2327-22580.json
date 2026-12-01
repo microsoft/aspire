@@ -1,0 +1,9 @@
+{
+  "author": "sebastienros",
+  "comment": "Compact MCP responses",
+  "mergedAt": "2026-11-30T23:27:59Z",
+  "number": 22580,
+  "runDate": "2026-12-01T00:09:48Z",
+  "status": "included",
+  "title": "MCP: compact default responses for list_traces, list_structured_logs, list_console_logs and list_resources"
+}

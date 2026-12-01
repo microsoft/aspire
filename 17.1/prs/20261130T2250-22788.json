@@ -1,0 +1,9 @@
+{
+  "author": "eerhardt",
+  "comment": "Dependency version bump",
+  "mergedAt": "2026-11-30T22:50:43Z",
+  "number": 22788,
+  "runDate": "2026-12-01T00:09:48Z",
+  "status": "excluded",
+  "title": "Use Npgsql 11 on all TFMs with Microsoft.Extensions abstractions overrides"
+}

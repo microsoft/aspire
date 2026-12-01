@@ -1,0 +1,9 @@
+{
+  "author": "karolz-ms",
+  "comment": "Preserves unmodeled settings in aspire.config.json",
+  "mergedAt": "2026-11-30T23:40:15Z",
+  "number": 22436,
+  "runDate": "2026-12-01T00:09:48Z",
+  "status": "included",
+  "title": "Preserve unmodeled nested settings when rewriting aspire.config.json"
+}

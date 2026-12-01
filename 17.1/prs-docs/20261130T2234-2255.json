@@ -1,0 +1,9 @@
+{
+  "author": "app/aspire-repo-bot",
+  "comment": "Documents slnx templates entry (#22492)",
+  "mergedAt": "2026-11-30T22:34:07Z",
+  "number": 2255,
+  "runDate": "2026-12-01T00:09:48Z",
+  "status": "included",
+  "title": "[docs] Templates now generate .slnx solution files"
+}
