@@ -483,6 +483,70 @@ public class TrayPanelTests
     }
 
     [Fact]
+    public void ClickingScrollbarTrackPagesTheList()
+    {
+        var panel = new TrayPanel(TrayPanelSamples.Many(), TrayPanelPalette.Light) { MaxHeight = 480 };
+        var x = TrayPanel.Width - 5;
+        var y = panel.Viewport.Bottom - 10;
+
+        panel.PointerDown(x, y);
+        var response = panel.PointerUp(x, y);
+
+        Assert.True(panel.ScrollOffset > 0);
+        Assert.Null(response.Action);
+    }
+
+    [Fact]
+    public void ClickingScrollbarTrackWorksWhenContentJustExceedsViewport()
+    {
+        var panel = new TrayPanel(TrayPanelSamples.Many(count: 8), TrayPanelPalette.Light) { MaxHeight = 568 };
+        var x = TrayPanel.Width - 5;
+        var y = panel.Viewport.Bottom - 5;
+
+        panel.PointerDown(x, y);
+        var response = panel.PointerUp(x, y);
+
+        Assert.Equal(480, panel.Viewport.Height);
+        Assert.Equal(4, panel.ScrollOffset);
+        Assert.Null(response.Action);
+    }
+
+    [Fact]
+    public void DraggingScrollbarThumbScrollsTheList()
+    {
+        var panel = new TrayPanel(TrayPanelSamples.Many(), TrayPanelPalette.Light) { MaxHeight = 480 };
+        var x = TrayPanel.Width - 5;
+        var thumbY = panel.Viewport.Y + 8;
+        var trackBottom = panel.Viewport.Bottom - 5;
+
+        panel.PointerDown(x, thumbY);
+        var moved = panel.PointerMoved(x, trackBottom);
+        var response = panel.PointerUp(x, trackBottom);
+
+        Assert.True(moved.Redraw);
+        Assert.True(panel.ScrollOffset > 0);
+        Assert.Null(response.Action);
+    }
+
+    [Fact]
+    public void StateUpdatesAreDeferredWhileDraggingTheScrollbar()
+    {
+        var state = TrayPanelSamples.Many();
+        var panel = new TrayPanel(state, TrayPanelPalette.Light) { MaxHeight = 480 };
+        var x = TrayPanel.Width - 5;
+        var thumbY = panel.Viewport.Y + 8;
+
+        panel.PointerDown(x, thumbY);
+        var next = TrayPanelSamples.Empty();
+        Assert.False(panel.Update(next));
+        Assert.Same(state, panel.State);
+
+        panel.PointerUp(x, thumbY);
+
+        Assert.Same(next, panel.State);
+    }
+
+    [Fact]
     public void RowsScrolledOutOfViewCannotBeClicked()
     {
         var state = TrayPanelSamples.Many();
@@ -824,6 +888,8 @@ public class TrayPanelTests
         Assert.Equal(($"Needs attention · {location} · PID 48213", false), TrayPanel.GetRowDetail(host, live: true, showPid: true));
         Assert.Equal(($"Status unavailable · {location}", false), TrayPanel.GetRowDetail(host, live: false, showPid: false));
         Assert.Equal(("Boom.", true), TrayPanel.GetRowDetail(host with { Error = "Boom." }, live: true, showPid: false));
+        Assert.Equal(($"No resources · {location}", false),
+            TrayPanel.GetRowDetail(host with { Health = AppHostHealth.NoResources }, live: true, showPid: false));
 
         var scene = new TrayPanel(TrayPanelSamples.Errors(), TrayPanelPalette.Light).Scene;
         Assert.Contains(scene.Commands.OfType<TextCommand>(), text => text.Text == $"Unhealthy · {location} · PID 48213");
@@ -834,6 +900,7 @@ public class TrayPanelTests
     [InlineData(true, false, false, (int)AppHostHealth.Warning, (int)PanelStatusGlyph.Warning)]
     [InlineData(true, false, false, (int)AppHostHealth.Unhealthy, (int)PanelStatusGlyph.Unhealthy)]
     [InlineData(true, false, false, (int)AppHostHealth.Unknown, (int)PanelStatusGlyph.Unknown)]
+    [InlineData(true, false, false, (int)AppHostHealth.NoResources, (int)PanelStatusGlyph.Unknown)]
     [InlineData(false, false, false, (int)AppHostHealth.Healthy, (int)PanelStatusGlyph.Unknown)]
     [InlineData(true, true, false, (int)AppHostHealth.Healthy, (int)PanelStatusGlyph.Busy)]
     [InlineData(true, false, true, (int)AppHostHealth.Healthy, (int)PanelStatusGlyph.Warning)]
@@ -1415,7 +1482,7 @@ public class TrayPanelTests
         Assert.Equal("Stop", Target(panel, PanelTargetKind.Stop, running).Tooltip);
         Assert.Equal("Start", Target(panel, PanelTargetKind.Start, stopped).Tooltip);
         Assert.Equal("More actions", Target(panel, PanelTargetKind.More, running).Tooltip);
-        Assert.Equal(["Settings", "Documentation", "Quit the tray. AppHosts keep running."],
+        Assert.Equal(["Settings", "Documentation", "Quit"],
             panel.Scene.Targets.TakeLast(3).Select(target => target.Tooltip));
         Assert.All(panel.Scene.Targets.Where(target => target.Kind is PanelTargetKind.Row or PanelTargetKind.ToggleRecent or PanelTargetKind.ClearRecent),
             target => Assert.Null(target.Tooltip));
@@ -1427,17 +1494,15 @@ public class TrayPanelTests
         Assert.Equal("Close settings", panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.Settings).Tooltip);
     }
 
-    [Theory]
-    [InlineData("Quit")]
-    [InlineData("Exit")]
-    public void QuitSaysItClosesOnlyTheTray(string verb)
+    [Fact]
+    public void QuitUsesTheSameLabelForItsNameDescriptionAndTooltip()
     {
-        var panel = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light) { QuitVerb = verb };
+        var panel = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light);
         var quit = panel.Scene.Accessibility.Single(element => element.Target?.Kind == PanelTargetKind.Quit);
 
-        Assert.Equal(verb, quit.Name);
-        Assert.Equal($"{verb} the tray. AppHosts keep running.", quit.Description);
-        Assert.Equal($"{verb} the tray. AppHosts keep running.", quit.Target!.Tooltip);
+        Assert.Equal("Quit", quit.Name);
+        Assert.Equal("Quit", quit.Description);
+        Assert.Equal("Quit", quit.Target!.Tooltip);
         Assert.Equal(PanelActionKind.Quit, panel.Invoke(quit.Target.Key).Action?.Kind);
     }
 
