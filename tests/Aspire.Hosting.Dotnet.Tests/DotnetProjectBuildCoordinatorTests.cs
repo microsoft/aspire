@@ -4055,16 +4055,23 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         await app.StopAsync(stopCts.Token);
     }
 
-    [Fact]
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     [RequiresTools(["dotnet"])]
-    public async Task HandshakeSaltIsolationDoesNotChangeEvaluatedLaunchTargetPath()
+    public async Task HandshakeSaltIsolationDoesNotChangeEvaluatedLaunchTargetPath(bool projectAssignsSalt)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        // The output path depends on the evaluated salt property. If the composed per-run salt leaked into the
-        // build's evaluation, the build would write to a different directory than the one the TargetPath query
-        // reports, and the launched project would fail to start.
-        var project = CreateSentinelProject(workspace.Path, "Worker", """
+        // The output path depends on the evaluated salt property. The build and the TargetPath query must evaluate it
+        // to the same value, whether it comes from the environment (where the build sees the composed per-run salt) or
+        // from the project itself. Otherwise the build writes to a different directory than the one the query
+        // reports, and the launched project fails to start.
+        var saltAssignment = projectAssignsSalt
+            ? "<MSBUILDNODEHANDSHAKESALT>assigned-by-project</MSBUILDNODEHANDSHAKESALT>"
+            : string.Empty;
+        var project = CreateSentinelProject(workspace.Path, "Worker", $$"""
             <PropertyGroup>
+              {{saltAssignment}}
               <OutputPath>bin/salt-length-$(MSBUILDNODEHANDSHAKESALT.Length)/</OutputPath>
             </PropertyGroup>
             """);
@@ -4082,11 +4089,16 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             await app.StartAsync(startCts.Token);
         }
 
+        string workerState;
         using (var completionCts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan))
         {
-            await app.ResourceNotifications.WaitForResourceAsync("worker", KnownResourceStates.Finished, completionCts.Token);
+            workerState = await app.ResourceNotifications.WaitForResourceAsync(
+                "worker",
+                [KnownResourceStates.FailedToStart, KnownResourceStates.Exited, KnownResourceStates.Finished],
+                completionCts.Token);
         }
 
+        Assert.Equal(KnownResourceStates.Finished, workerState);
         Assert.Equal("started", File.ReadAllText(sentinel));
 
         using var stopCts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);

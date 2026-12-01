@@ -21,6 +21,7 @@ using Aspire.Hosting.Devcontainers.Codespaces;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Health;
+using Aspire.Hosting.Internal;
 using Aspire.Hosting.Lifecycle;
 using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Utils;
@@ -617,11 +618,11 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
             _innerBuilder.Services.AddSingleton<IDcpExecutor>(sp => sp.GetRequiredService<DcpExecutor>());
             _innerBuilder.Services.AddSingleton<DcpExecutorEvents>();
             _innerBuilder.Services.AddSingleton<DcpHost>();
-            if (OperatingSystem.IsWindows())
+            if (MsBuildNodeHandshakeSalt.IsPerRunIsolationEnabled)
             {
                 _innerBuilder.Services.AddSingleton(static sp =>
                     sp.GetRequiredService<DcpHost>().MsBuildNodeReuseIsolation
-                    ?? throw new InvalidOperationException("MSBuild node reuse isolation is only created on Windows."));
+                    ?? throw new InvalidOperationException("MSBuild node reuse isolation is not enabled on this platform."));
             }
             _innerBuilder.Services.AddSingleton<IDcpDependencyCheckService, DcpDependencyCheck>();
             _innerBuilder.Services.AddSingleton<DcpNameGenerator>();

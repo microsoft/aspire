@@ -69,6 +69,15 @@ internal static class DotnetProjectRunPropertiesResolver
             {
                 startInfo.ArgumentList.Add(responseFile.Argument);
             }
+        if (MsBuildNodeHandshakeSalt.IsPerRunIsolationEnabled)
+        {
+            // Aspire-managed builds run with a per-run salt in their environment and receive the original salt as a
+            // global property (see MsBuildNodeReuseIsolation in Aspire.Hosting). A global property also overrides a
+            // value assigned by the project or its imports, so apply the same original value here. Otherwise such a
+            // project would evaluate differently and report a TargetPath outside the directory the build wrote to.
+            startInfo.Environment.TryGetValue(MsBuildNodeHandshakeSalt.EnvironmentVariableName, out var originalSalt);
+            startInfo.ArgumentList.Add(MsBuildNodeHandshakeSalt.CreateOriginalValuePropertyArgument(originalSalt));
+        }
             startInfo.ArgumentList.Add("-property:GenerateFullPaths=true");
 
             using var process = new Process { StartInfo = startInfo };
