@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIRECONTAINERSHELLEXECUTION001
-
 namespace Aspire.Hosting.ApplicationModel;
 
 /// <summary>
@@ -15,6 +13,9 @@ namespace Aspire.Hosting.ApplicationModel;
 [AspireExport(ExposeProperties = true)]
 public class RedisResource(string name) : ContainerResource(name), IResourceWithConnectionString
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Redis";
+
     /// <summary>
     /// Initializes a new instance of the <see cref="RedisResource"/> class.
     /// </summary>

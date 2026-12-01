@@ -41,6 +41,12 @@
     <AspireCliChannel Condition="'$(AspireCliChannel)' == ''">local</AspireCliChannel>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(ContinuousIntegrationBuild)' == 'true' and '$(OS)' == 'Windows_NT' and $(RuntimeIdentifier.StartsWith('win-')) and '$(IsCliToolProject)' != 'true'">
+    <!-- The managed CLI build can run alongside the RID-specific publish. Arcade's default
+         SymStore path omits the RID, so use a separate directory for each converted PDB. -->
+    <ArtifactsSymStoreDirectory>$([MSBuild]::NormalizeDirectory('$(ArtifactsSymStoreDirectory)', '$(RuntimeIdentifier)'))</ArtifactsSymStoreDirectory>
+  </PropertyGroup>
+
   <ItemGroup>
     <AssemblyMetadata Include="AspireCliChannel" Value="$(AspireCliChannel)" />
   </ItemGroup>
@@ -196,6 +202,7 @@
     <Compile Include="$(SharedDir)BundleDiscovery.cs" Link="Layout\BundleDiscovery.cs" />
     <Compile Include="$(SharedDir)TerminalHostPayload.cs" Link="Layout\TerminalHostPayload.cs" />
     <Compile Include="$(SharedDir)WindowsTrayPayload.cs" Link="Layout\WindowsTrayPayload.cs" />
+    <Compile Include="$(SharedDir)LinuxTrayPayload.cs" Link="Layout\LinuxTrayPayload.cs" />
     <Compile Include="$(SharedDir)BundleVersionLease.cs" Link="Bundles\BundleVersionLease.cs" />
     <Compile Include="$(SharedDir)ChannelExtensions.cs" Link="Utils\ChannelExtensions.cs" />
     <Compile Include="$(SharedDir)CertificateFactory.cs" Link="Certificates\CertificateGeneration\CertificateFactory.cs" />
@@ -206,6 +213,8 @@
     <Compile Include="$(SharedDir)FileUploadHelpers.cs" Link="Utils\FileUploadHelpers.cs" />
     <Compile Include="$(SharedDir)AspireHomeDirectory.cs" Link="Utils\AspireHomeDirectory.cs" />
     <Compile Include="$(SharedDir)DirectoryHelper.cs" Link="Utils\DirectoryHelper.cs" />
+    <Compile Include="$(SharedDir)TemporaryStorage.cs" Link="Shared/TemporaryStorage.cs" />
+    <Compile Include="$(SharedDir)PrivateTemporaryStorage.cs" Link="Shared/PrivateTemporaryStorage.cs" />
     <Compile Include="$(SharedDir)SocketPermissionHelper.cs" Link="Utils\SocketPermissionHelper.cs" />
     <Compile Include="$(SharedDir)SocketExceptionHelpers.cs" Link="Utils\SocketExceptionHelpers.cs" />
     <Compile Include="$(SharedDir)SocketDirectoryNames.cs" Link="Utils\SocketDirectoryNames.cs" />
@@ -315,6 +324,8 @@
     <EmbeddedResource Include="Templating\Templates\java-starter\**\*" LogicalName="java-starter.%(RecursiveDir)%(Filename)%(Extension)">
       <WithCulture>false</WithCulture>
     </EmbeddedResource>
+    <!-- Repo-only .npmrc files pin the public registry for Dependabot lockfile updates; don't ship them in generated projects. -->
+    <EmbeddedResource Remove="Templating\Templates\**\.npmrc" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(Configuration)' == 'Debug'">

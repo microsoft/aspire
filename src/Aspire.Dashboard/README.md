@@ -8,29 +8,92 @@ The dashboard shows:
 - Live console logs of resources.
 - Live telemetry, such as structured logs, traces and metrics.
 
+When the resource list is collapsed, click the resource name or **All resources** in the toolbar to open
+the list below it. Selecting a resource closes the popup without expanding the sidebar.
+Shift-click and Ctrl-click (Cmd-click on macOS) keep the popup open for multi-selection, including on resource groups.
+Selecting **Select all** (or **All sources** in a standalone dashboard) always closes the popup.
+The popup includes search; filter and grouping buttons are available only in the sidebar or mobile drawer.
+
 ## Grouping resources
 
-Use **Group resources**, between **Filters** and **Collapse resource list** in the resources pane, to group
+Use **Group resources**, beside **Filters** in the resources pane, to group
 the list by **Tags**, **Resource type**, or **State**. **None** restores the default nested resource list.
-Groups can be collapsed or selected to view all of their resources together. Search matches group names as
-well as resources, and the grouping preference is remembered across navigation and reloads.
+Click a group name to select its items together, or click its chevron to expand or collapse it.
+This also works for sections like **Parameters** when grouping is set to **None**.
+Ctrl-click (Cmd-click on macOS) a selected group to remove its items from the selection. Removing the last
+selected items returns to **All resources** in Overview without restoring the previous selection.
+Shift-click a row to select the visible range from the last selected item, including expanded **Parameters** rows.
+Grouping adds no extra indentation; nested resources still indent under their parent in **None**.
+Search matches group names as well as resources, and the grouping preference is remembered across navigation and reloads.
 Tag grouping replaces the separate Tags navigation entry; resources with multiple tags appear under each tag,
 with untagged resources initially listed last. Telemetry sources keep their ungrouped list.
+The **...** menu on each group header lists commands for that group's resources. Parameter commands are
+available on individual parameter rows, not as bulk actions.
 
 When search and filters are clear, drag a group's header handle to move the entire group, or focus its
-handle and press **Alt+Up** or **Alt+Down**. Each grouping mode has its own saved order in the AppHost
-settings database. New groups are appended, and temporarily absent groups retain their position when they return.
+handle and press **Alt+Up** or **Alt+Down**. Group moves are saved per grouping mode in protected browser local storage.
+New groups follow the default sort. A saved move places the group on the chosen side of the original drop
+target, using the other neighbor from the drop position if the target is missing.
 
 With grouping set to **None** and no search or filters active, drag a resource's reorder handle to move it
 before or after a sibling. Alternatively, focus the handle and press **Alt+Up** or **Alt+Down**.
-Children stay under their parent. Order is stored alongside tags in the AppHost's application settings database
-and survives dashboard and AppHost restarts; new resources are appended to their sibling list.
+Children stay under their parent. The ungrouped pane uses AppHost display priority for its default sort,
+including for resources discovered after the dashboard opens. Resources with a priority of zero or no
+priority are sorted by type and name. Grouped views do not use display priority.
+Only custom moves are saved in protected browser local storage. The dashboard applies them to the current default order,
+so new resources are still sorted normally. A move places the resource on the chosen side of the original
+drop target. If the target is missing or no longer a sibling, the move falls back to the other neighbor
+from the drop position. If the dashboard can no longer decrypt saved moves, it uses the default order.
+Routine key rotation does not reset saved moves as long as the keys that protected them remain available.
 Persistent containers show a pin after their state and resource type.
+
+Resource rows are muted when they do not apply to the current tab or have not sent that type of
+telemetry. A visible **No logs**, **No traces**, **No metrics**, or **Not applicable** badge identifies the
+reason without relying on color. Hover or focus the row for a fuller explanation of what is unsupported
+or which telemetry is currently missing, and what selecting the resource will open. Muted rows remain selectable with the mouse
+or keyboard; opening a telemetry view without data shows its existing empty state. Availability
+updates as telemetry arrives, is cleared, or leaves the retention window, without changing the selection. If a selected resource
+sends its first telemetry after its view is opened, that view stays scoped to the selected resource.
+Trace availability includes client spans targeting a resource, even if that resource reports only
+logs or metrics rather than spans of its own.
+
+When all resources are selected, **Select all** has a filled accent background instead of
+highlighting every row. Selecting individual resources restores their row highlights and clears
+the button highlight; the all-resources scope and filters are unchanged.
+
+In the modern dashboard's **All resources** view, Console Logs, Metrics, Structured Logs, and Traces exclude hidden resources unless
+**View options > Show hidden resources** is enabled. The **Overview > Graph** view also follows this setting.
+Direct Console Logs links to individual resources work regardless of this setting.
+A trace that includes a visible resource still shows all its spans, including spans from hidden resources.
+
+## Closing detail pages
+
+Use the **Close view** (X) button at the top right of a detail page to return to its parent,
+not the previous browser history entry. Resource and parameter details return to the resource overview.
+Resource-scoped console logs, structured logs, traces and metrics return to the corresponding
+unscoped view. Resource terminal views return to the resource overview.
+Trace details return to the traces list with its resource selection and filters retained.
+Meter and instrument detail routes return to their parent metrics view.
+The same navigation works after opening a detail link directly or in a new tab; it does not stop resources
+or close their terminal sessions.
+
+On desktop, closing a detail page shows the resource list across the full canvas. Selecting a resource
+opens its details and restores the normal sidebar width. There is no separate full-canvas toggle;
+the normal sidebar can still be collapsed, reopened and resized.
+Sidebar transitions use brief, eased motion and honor the system's reduced-motion preference.
+Opening the collapsed sidebar picker scrolls the list just enough to show the first selected row
+in list order, if it is present. Focus stays in the picker search box.
+All main-tab content panels have a close button, including the all-resources overview and unscoped
+console logs, terminals, structured logs, traces and metrics. **Select all** reopens the current tab's
+content from the full-canvas list; on Overview, this shows the all-resources summary.
+On layouts that use the resource dropdown (768px wide or narrower), use that dropdown instead of X
+to open the resource drawer. Its filters and footer stay outside the scrolling resource list.
 
 ## Exporting the resource graph
 
 In **Resources > Graph**, select **Export as Mermaid** in the graph controls to open a dialog showing the generated
-Mermaid source. Use **Copy to clipboard** to copy the source or **Download** to save it as `resources.mmd`.
+Mermaid source. In the dialog footer, use **Copy to clipboard** to copy the source or **Download** to save it as `resources.mmd`.
+Long lines wrap by default. Select **Disable word wrap** in the dialog header to view them on a single line.
 The diagram includes the currently visible resources and their connections, respecting search, resource filters,
 and the **Show hidden resources** setting. Parameters are not included. Resource labels match the dashboard graph,
 including replica names; resource values, endpoints, and other configuration are not exported.
