@@ -5,6 +5,7 @@ using Aspire.Cli.Commands;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Hosting;
+using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.DotNet.RemoteExecutor;
 
@@ -27,6 +28,14 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         // A test started from an editor terminal would otherwise route the child's output through
         // the extension backchannel instead of the console.
         foreach (var name in options.StartInfo.Environment.Keys.Where(AppHostLauncher.IsExtensionEnvironmentVariable).ToList())
+        {
+            options.StartInfo.Environment.Remove(name);
+        }
+
+        // An inherited identity override, such as the ASPIRE_CLI_NUGET_SERVICE_INDEX that
+        // .github/workflows/run-tests.yml sets for this project, makes the CLI print an emulation
+        // warning, and a run that prints a warning keeps its automatic log.
+        foreach (var name in AspireCliIdentityEnvVars.IdentityEnvVarNames)
         {
             options.StartInfo.Environment.Remove(name);
         }
