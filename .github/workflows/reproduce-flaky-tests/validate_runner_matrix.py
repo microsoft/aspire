@@ -5,6 +5,7 @@ import sys
 
 MAX_RUNNERS_PER_OS = 256
 MAX_MATRIX_JOBS = 256
+MAX_ITERATIONS_PER_RUNNER = 100
 
 
 def main():
@@ -27,6 +28,15 @@ def main():
 
     if runner_count * selected_os_count > MAX_MATRIX_JOBS:
         print(f"::error::The runner matrix cannot contain more than {MAX_MATRIX_JOBS} jobs.")
+        return 1
+
+    iterations_per_runner = os.environ["ITERATIONS_PER_RUNNER"]
+    if not re.fullmatch(r"[1-9][0-9]*", iterations_per_runner):
+        print("::error::ITERATIONS_PER_RUNNER must be a positive integer.")
+        return 1
+
+    if len(iterations_per_runner) > len(str(MAX_ITERATIONS_PER_RUNNER)) or int(iterations_per_runner) > MAX_ITERATIONS_PER_RUNNER:
+        print(f"::error::ITERATIONS_PER_RUNNER must not exceed {MAX_ITERATIONS_PER_RUNNER}.")
         return 1
 
     return 0

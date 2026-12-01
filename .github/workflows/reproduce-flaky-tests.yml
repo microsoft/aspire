@@ -33,7 +33,7 @@ on:
         required: true
         default: "3"
       iterations_per_runner:
-        description: Number of test iterations each runner executes
+        description: Number of test iterations each runner executes (maximum 100)
         type: string
         required: true
         default: "3"
@@ -132,42 +132,7 @@ jobs:
           if [[ $ERRORS -ne 0 ]]; then exit 1; fi
 
           python3 .github/workflows/reproduce-flaky-tests/validate_runner_matrix.py
-
-          python3 - <<'PY'
-          import json
-          import os
-          import shlex
-          import sys
-
-          allowed_options = {
-              "--filter-class",
-              "--filter-method",
-              "--filter-namespace",
-              "--filter-not-class",
-              "--filter-not-method",
-              "--filter-not-namespace",
-              "--filter-not-trait",
-              "--filter-trait",
-          }
-
-          try:
-              arguments = shlex.split(os.environ["TEST_FILTER"])
-          except ValueError:
-              print("::error::TEST_FILTER must contain valid quoted arguments.")
-              sys.exit(1)
-
-          if not arguments or len(arguments) % 2:
-              print("::error::TEST_FILTER must contain one or more filter option/value pairs.")
-              sys.exit(1)
-
-          for option, value in zip(arguments[::2], arguments[1::2]):
-              if option not in allowed_options or not value or any(ord(char) < 32 for char in value):
-                  print("::error::TEST_FILTER contains an unsupported option or invalid value.")
-                  sys.exit(1)
-
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              print("filter_args=" + json.dumps(arguments), file=output)
-          PY
+          python3 .github/workflows/reproduce-flaky-tests/validate_test_filter.py
 
       - name: Detect CLI E2E project
         id: detect_cli_e2e

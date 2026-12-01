@@ -8,10 +8,11 @@ from pathlib import Path
 SCRIPT = Path(__file__).with_name("validate_runner_matrix.py")
 
 
-def run_validation(runners_per_os, target_oses):
+def run_validation(runners_per_os, target_oses, iterations_per_runner=3):
     env = os.environ.copy()
     env["RUNNERS_PER_OS"] = str(runners_per_os)
     env["TARGET_OSES"] = target_oses
+    env["ITERATIONS_PER_RUNNER"] = str(iterations_per_runner)
     return subprocess.run(
         [sys.executable, str(SCRIPT)],
         check=False,
@@ -61,6 +62,29 @@ class RunnerMatrixValidationTests(unittest.TestCase):
 
         self.assertEqual(1, result.returncode)
         self.assertIn("RUNNERS_PER_OS must be a positive integer", result.stdout)
+
+    def test_accepts_maximum_iterations_per_runner(self):
+        result = run_validation(1, "ubuntu-latest", 100)
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_rejects_iterations_per_runner_above_maximum(self):
+        result = run_validation(1, "ubuntu-latest", 101)
+
+        self.assertEqual(1, result.returncode)
+        self.assertIn("ITERATIONS_PER_RUNNER must not exceed 100", result.stdout)
+
+    def test_rejects_iterations_per_runner_that_overflows_windows_int(self):
+        result = run_validation(1, "ubuntu-latest", 2147483648)
+
+        self.assertEqual(1, result.returncode)
+        self.assertIn("ITERATIONS_PER_RUNNER must not exceed 100", result.stdout)
+
+    def test_rejects_non_positive_iterations_per_runner(self):
+        result = run_validation(1, "ubuntu-latest", 0)
+
+        self.assertEqual(1, result.returncode)
+        self.assertIn("ITERATIONS_PER_RUNNER must be a positive integer", result.stdout)
 
 
 if __name__ == "__main__":
