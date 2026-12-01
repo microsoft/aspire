@@ -120,6 +120,47 @@ public class ParameterProcessorTests
         Assert.False(parameterWithMissingValue.WaitForValueTcs.Task.IsCompleted);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task InitializeParametersAsync_WithExplicitEmptyRequiredValue_PassesEmptyValueToConsumer(bool connectionString, bool interactionAvailable)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var consumer = builder.AddExecutable("api", "unused", ".");
+        ParameterResource parameter;
+        string variableName;
+        if (connectionString)
+        {
+            builder.Configuration["ConnectionStrings:selector"] = "";
+            var source = builder.AddConnectionString("selector");
+            consumer.WithReference(source, optional: true);
+            parameter = Assert.IsAssignableFrom<ParameterResource>(source.Resource);
+            variableName = "ConnectionStrings__selector";
+        }
+        else
+        {
+            var source = ParameterResourceBuilderExtensions.AddParameterForPolyglot(builder, "selector", value: "");
+            variableName = "OPTIONAL_SELECTOR";
+            consumer.WithEnvironment(variableName, source);
+            parameter = source.Resource;
+        }
+
+        var interactionService = new TestInteractionService { IsAvailable = interactionAvailable };
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var processor = CreateParameterProcessor(notificationService: notificationService, interactionService: interactionService);
+
+        await processor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+        Assert.True(notificationService.TryGetCurrentState(parameter.Name, out var state));
+        Assert.Equal(KnownResourceStates.Running, state.Snapshot.State?.Text);
+        AssertParameterValueProperty(state.Snapshot, "", isSensitive: connectionString);
+        Assert.False(interactionService.Interactions.Reader.TryRead(out _));
+        var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(consumer.Resource, serviceProvider: TestServiceProvider.Instance).DefaultTimeout();
+        Assert.Equal("", config[variableName]);
+    }
+
     [Fact]
     public async Task InitializeParametersAsync_WithMissingOptionalParameterValue_DoesNotPrompt()
     {

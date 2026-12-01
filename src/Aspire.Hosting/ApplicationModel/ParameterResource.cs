@@ -99,6 +99,7 @@ public class ParameterResource : Resource, IExpressionValue
     /// <remarks>
     /// Use <see cref="ParameterResourceBuilderExtensions.AsRequired(IResourceBuilder{ParameterResource})"/> or
     /// <see cref="ParameterResourceBuilderExtensions.AsOptional(IResourceBuilder{ParameterResource})"/> to change this value.
+    /// During initialization an explicitly configured empty string counts as a value; an absent required value is unresolved.
     /// Optional parameters that do not have values resolve to <see langword="null"/> from <see cref="GetValueAsync(CancellationToken)"/>.
     /// The obsolete <see cref="Value"/> property returns an empty string for unset optional parameters because its signature is non-nullable.
     /// </remarks>
@@ -354,15 +355,23 @@ public class ParameterResource : Resource, IExpressionValue
     [AspireExport("ParameterResource.setValueAsync", MethodName = "setValueAsync")]
     public Task SetValueAsync(string? value = null, CancellationToken cancellationToken = default)
     {
-        return SetValueAsyncCore(value, expectedVersion: null, cancellationToken);
+        return SetValueAsyncCore(value, expectedVersion: null, allowEmptyValue: false, cancellationToken);
+    }
+
+    /// <summary>
+    /// Applies the initial value, preserving explicitly empty configuration for compatibility.
+    /// </summary>
+    internal Task InitializeValueAsync()
+    {
+        return SetValueAsyncCore(ValueInternal, expectedVersion: null, allowEmptyValue: true, CancellationToken.None);
     }
 
     internal Task<bool> SetValueIfVersionAsync(string? value, long expectedVersion, CancellationToken cancellationToken)
     {
-        return SetValueAsyncCore(value, expectedVersion, cancellationToken);
+        return SetValueAsyncCore(value, expectedVersion, allowEmptyValue: false, cancellationToken);
     }
 
-    private async Task<bool> SetValueAsyncCore(string? value, long? expectedVersion, CancellationToken cancellationToken)
+    private async Task<bool> SetValueAsyncCore(string? value, long? expectedVersion, bool allowEmptyValue, CancellationToken cancellationToken)
     {
         ParameterResourceValueChangedEventArgs eventArgs;
 
@@ -375,7 +384,7 @@ public class ParameterResource : Resource, IExpressionValue
             }
 
             var waitForValueTcs = GetOrCreateResettableWaitForValueTcs();
-            var missingValueException = CreateMissingValueException(value);
+            var missingValueException = allowEmptyValue && value is "" ? null : CreateMissingValueException(value);
             if (missingValueException is null)
             {
                 ValueChanging?.Invoke(this, value);

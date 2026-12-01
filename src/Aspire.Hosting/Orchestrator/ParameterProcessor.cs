@@ -210,9 +210,7 @@ public sealed class ParameterProcessor(
 
         try
         {
-            var value = parameterResource.ValueInternal;
-
-            await parameterResource.SetValueAsync(value).ConfigureAwait(false);
+            await parameterResource.InitializeValueAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {
