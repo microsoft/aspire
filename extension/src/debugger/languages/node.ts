@@ -133,8 +133,19 @@ export async function findInspectorWaitingProcessIds(
     query: LaunchedChildProcessQuery,
     launcherPid: number = process.pid,
     knownProcessIds: readonly number[] = [],
-    queryTimeoutMs = inspectorWaitingProcessQueryTimeoutMs): Promise<InspectorWaitingProcessIds> {
-    const processes = await query.listProcesses(undefined, queryTimeoutMs);
+    queryTimeoutMs = inspectorWaitingProcessQueryTimeoutMs,
+    getRemainingTimeoutMs?: () => number): Promise<InspectorWaitingProcessIds> {
+    const getQueryTimeoutMs = () => {
+        const remainingTimeoutMs = getRemainingTimeoutMs?.() ?? queryTimeoutMs;
+        const timeoutMs = Math.min(queryTimeoutMs, remainingTimeoutMs);
+        if (timeoutMs <= 0) {
+            throw new Error('Timed out while identifying Deno AppHost processes.');
+        }
+
+        return timeoutMs;
+    };
+
+    const processes = await query.listProcesses(undefined, getQueryTimeoutMs());
     const candidatePids = new Set<number>(findDescendantProcessIds(launcherPid, false, processes) ?? []);
     for (const pid of knownProcessIds) {
         if (processes.some(candidate => candidate.pid === pid)) {
@@ -148,14 +159,25 @@ export async function findInspectorWaitingProcessIds(
 
     const matches: number[] = [];
     const unidentified: number[] = [];
-    for (const pid of candidatePids) {
+    const candidates = [...candidatePids];
+    for (let index = 0; index < candidates.length; index++) {
+        const pid = candidates[index];
         let candidate: LaunchedChildProcess | undefined;
         if (query.canTrustListedProcessIdentity === true || !query.getProcess) {
             candidate = processes.find(listed => listed.pid === pid);
         }
         else {
+            let timeoutMs: number;
             try {
-                candidate = await query.getProcess(pid, undefined, queryTimeoutMs);
+                timeoutMs = getQueryTimeoutMs();
+            }
+            catch {
+                unidentified.push(...candidates.slice(index));
+                break;
+            }
+
+            try {
+                candidate = await query.getProcess(pid, undefined, timeoutMs);
             }
             catch (error) {
                 if (!isProcessGoneError(error)) {
@@ -176,7 +198,7 @@ export async function findInspectorWaitingProcessIds(
         // produced the listing itself, whose `ps -p` lookup fails with a generic error on macOS. Only processes
         // a later listing still shows remain unidentified; if that listing fails, nothing is confirmed gone.
         try {
-            const stillListed = new Set((await query.listProcesses(undefined, queryTimeoutMs)).map(listed => listed.pid));
+            const stillListed = new Set((await query.listProcesses(undefined, getQueryTimeoutMs())).map(listed => listed.pid));
             return { matches, unidentified: unidentified.filter(pid => stillListed.has(pid)) };
         }
         catch {
@@ -239,13 +261,13 @@ export async function stopInspectorWaitingProcesses(
         try {
             // Unidentified processes are followed too: stopping a POSIX wrapper can reparent its runtime outside
             // the extension host's tree. Like every known process, they are only signalled once a listing matches them.
-            const queryTimeoutMs = Math.max(1, Math.min(inspectorWaitingProcessQueryTimeoutMs, deadline - clock.now()));
             const found = await findInspectorWaitingProcessIds(
                 inspectorArgument,
                 query,
                 options.launcherPid ?? process.pid,
                 [...knownProcessIds, ...signalled, ...unidentified],
-                queryTimeoutMs);
+                inspectorWaitingProcessQueryTimeoutMs,
+                () => deadline - clock.now());
             running = [...found.matches];
             unidentified = found.unidentified;
             listed = true;
@@ -279,6 +301,10 @@ export async function stopInspectorWaitingProcesses(
 
         const remainingMs = deadline - clock.now();
         if (remainingMs <= 0) {
+            // A successful empty listing is not final while launch can still spawn the runtime. If the
+            // deadline prevents another listing, preserve that uncertainty instead of reporting success.
+            listed = false;
+            listingError = new Error('Timed out while confirming Deno AppHost process cleanup.');
             break;
         }
 

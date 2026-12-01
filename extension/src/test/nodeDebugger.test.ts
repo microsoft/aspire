@@ -246,6 +246,87 @@ suite('Node Debugger Tests', () => {
             { matches: [11], unidentified: [13] });
     });
 
+    test('recomputes the process lookup timeout and leaves unqueried processes unidentified', async () => {
+        const argument = '--inspect-wait=127.0.0.1:1234';
+        let now = 0;
+        const queryTimeouts: number[] = [];
+        const clock: LaunchedChildProcessClock = {
+            now: () => now,
+            sleep: async milliseconds => { now += milliseconds; },
+        };
+        const query: LaunchedChildProcessQuery = {
+            listProcesses: async (_cancellationToken, timeoutMs) => {
+                queryTimeouts.push(timeoutMs!);
+                now += 20;
+                return [
+                    { pid: 10, parentPid: 1, executable: '', command: '' },
+                    { pid: 21, parentPid: 10, executable: '', command: '' },
+                    { pid: 22, parentPid: 10, executable: '', command: '' },
+                    { pid: 23, parentPid: 10, executable: '', command: '' },
+                ];
+            },
+            getProcess: async (pid, _cancellationToken, timeoutMs) => {
+                queryTimeouts.push(timeoutMs!);
+                if (pid === 21) {
+                    now += 30;
+                    return { pid, parentPid: 10, executable: 'deno', command: '', commandLineArguments: ['deno', 'run', argument] };
+                }
+
+                now += timeoutMs!;
+                throw new Error('timed out');
+            },
+        };
+
+        const result = await stopInspectorWaitingProcesses(argument, query, clock, {
+            launcherPid: 10,
+            settleTimeoutMs: 100,
+            kill: () => { },
+            isSpawnSettled: () => true,
+        });
+
+        assert.deepStrictEqual(queryTimeouts, [100, 80, 50]);
+        assert.deepStrictEqual(result, { stopped: [], running: [21], unidentified: [22, 23] });
+    });
+
+    test('bounds the confirmation listing by the remaining cleanup deadline', async () => {
+        const argument = '--inspect-wait=127.0.0.1:1234';
+        let now = 0;
+        const queryTimeouts: number[] = [];
+        let listingCount = 0;
+        const query: LaunchedChildProcessQuery = {
+            listProcesses: async (_cancellationToken, timeoutMs) => {
+                queryTimeouts.push(timeoutMs!);
+                listingCount++;
+                now += listingCount === 1 ? 20 : 5;
+                return [
+                    { pid: 10, parentPid: 1, executable: '', command: '' },
+                    { pid: 21, parentPid: 10, executable: '', command: '' },
+                    { pid: 22, parentPid: 10, executable: '', command: '' },
+                ];
+            },
+            getProcess: async (pid, _cancellationToken, timeoutMs) => {
+                queryTimeouts.push(timeoutMs!);
+                now += pid === 21 ? 30 : 10;
+                if (pid === 22) {
+                    throw new Error('timed out');
+                }
+
+                return { pid, parentPid: 10, executable: 'deno', command: '', commandLineArguments: ['deno', 'run', argument] };
+            },
+        };
+
+        const result = await findInspectorWaitingProcessIds(
+            argument,
+            query,
+            10,
+            [],
+            100,
+            () => 100 - now);
+
+        assert.deepStrictEqual(queryTimeouts, [100, 80, 50, 40]);
+        assert.deepStrictEqual(result, { matches: [21], unidentified: [22] });
+    });
+
     function createFakeClock(): LaunchedChildProcessClock & { sleeps: number[] } {
         let now = 0;
         const sleeps: number[] = [];
