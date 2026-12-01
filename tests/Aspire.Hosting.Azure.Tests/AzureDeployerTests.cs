@@ -56,7 +56,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddAzureContainerRegistry("other-registry").PublishAsExisting("other-registry", "existing-rg");
 
         using var app = builder.Build();
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
         var expected = target is "publish" or "build" or "destroy"
@@ -97,7 +97,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddAzureContainerRegistry("registry");
 
         using var app = builder.Build();
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         var environment = Assert.Single(app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<AzureEnvironmentResource>());
         Assert.False(environment.ProvisioningContextTask.Task.IsCompleted);
@@ -135,7 +135,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             interaction.Inputs[0].Value = value;
             interaction.CompletionTcs.SetResult(InteractionResult.Ok(interaction.Inputs));
         }
-        await runTask.DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await runTask.DefaultTimeout();
 
         Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
         Assert.Equal([s_testTenantId.ToString(), s_testTenantId.ToString()], requestedTenants);
@@ -186,7 +186,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         }, dependsOn: AzureEnvironmentResource.CreateProvisioningContextStepName, requiredBy: loginStepName);
 
         using var app = builder.Build();
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         Assert.Equal(1, subscription.ResourceGroups.CreateOrUpdateCallCount);
         if (succeeds)
@@ -215,7 +215,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddAzureEnvironment();
 
         using var app = builder.Build();
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         Assert.Equal(0, subscription.ResourceGroups.CreateOrUpdateCallCount);
         Assert.Equal(CompletionState.CompletedWithError, reporter.ResultCompletionState);
@@ -310,7 +310,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         locationInteraction.CompletionTcs.SetResult(InteractionResult.Ok(locationInteraction.Inputs));
 
         // Wait for the run task to complete (or timeout)
-        await runTask.DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await runTask.DefaultTimeout();
     }
 
     /// <summary>
@@ -363,8 +363,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             });
 
         using var app = builder.Build();
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -418,8 +418,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         storage.AddQueue("testqueue", queueName: "test-queue");
 
         using var app = builder.Build();
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -473,8 +473,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -533,8 +533,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -599,8 +599,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -667,8 +667,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -706,7 +706,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             .WithReference(api);
 
         using var app = builder.Build();
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
 
@@ -789,8 +789,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -873,8 +873,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -950,8 +950,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddDockerfile("python-app", "python-app.Dockerfile").WithComputeEnvironment(acaEnv);
 
         using var app = builder.Build();
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         var diagnostics = string.Join(
             Environment.NewLine,
@@ -1017,7 +1017,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         parameterInputs.CompletionTcs.SetResult(InteractionResult.Ok(parameterInputs.Inputs));
 
         // Wait for the run task to complete (or timeout)
-        await runTask.DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await runTask.DefaultTimeout();
 
         var setValue = await param.Resource.GetValueAsync(default);
         Assert.Equal("resolved-test-value", setValue);
@@ -1039,8 +1039,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         Assert.Equal(0, testInteractionService.Interactions.Reader.Count);
     }
@@ -1091,7 +1091,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         parameterInputs.CompletionTcs.SetResult(InteractionResult.Ok(parameterInputs.Inputs));
 
         // Wait for the run task to complete (or timeout)
-        await runTask.DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await runTask.DefaultTimeout();
 
         var setValue = await param.Resource.GetValueAsync(default);
         Assert.Equal("9090", setValue);
@@ -1136,8 +1136,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -1198,8 +1198,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -1235,8 +1235,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         Assert.Equal(0, testInteractionService.Interactions.Reader.Count);
     }
@@ -1280,7 +1280,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         parameterInputs.CompletionTcs.SetResult(InteractionResult.Ok(parameterInputs.Inputs));
 
         // Wait for the run task to complete (or timeout)
-        await runTask.DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await runTask.DefaultTimeout();
 
         var setValue = await dependentParam.GetValueAsync(default);
         Assert.Equal("discovered-param-value", setValue);
@@ -1325,7 +1325,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         parameterInputs.CompletionTcs.SetResult(InteractionResult.Ok(parameterInputs.Inputs));
 
         // Wait for the run task to complete (or timeout)
-        await runTask.DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await runTask.DefaultTimeout();
 
         var setValue = await portParam.GetValueAsync(default);
         Assert.Equal("8080", setValue);
@@ -1408,8 +1408,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -1492,8 +1492,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         if (step == "diagnostics")
         {
@@ -1556,8 +1556,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // In diagnostics mode, verify the deployment graph shows correct dependencies
         var logs = mockActivityReporter.LoggedMessages
@@ -1593,8 +1593,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             .WithComputeEnvironment(acaEnv);
 
         using var app = builder.Build();
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         var logs = mockActivityReporter.LoggedMessages
             .Where(s => s.StepTitle == "diagnostics")
@@ -1631,8 +1631,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             .WithReference(cosmos);
 
         using var app = builder.Build();
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // In diagnostics mode, verify the deployment graph shows correct dependencies
         var logs = mockActivityReporter.LoggedMessages
@@ -1662,7 +1662,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddAzureSqlServer("sql").AddDatabase("db");
 
         using var app = builder.Build();
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         var logs = mockActivityReporter.LoggedMessages
                 .Where(m => m.LogLevel >= LogLevel.Error)
@@ -1684,7 +1684,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddAzureSqlServer("sql").AddDatabase("db");
 
         using var app = builder.Build();
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         // Collect all error-level messages from the pipeline activity reporter
         var errorLogs = mockActivityReporter.LoggedMessages
@@ -1910,8 +1910,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             File.Delete(deploymentStatePath);
         }
 
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         Assert.True(File.Exists(deploymentStatePath));
         var stateContent = await File.ReadAllTextAsync(deploymentStatePath);
@@ -1962,8 +1962,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         Assert.Equal("westus2", builder.Configuration["Azure:Location"]);
         Assert.Equal("cached-rg-test", builder.Configuration["Azure:ResourceGroup"]);
 
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Verify that the state file still exists after deployment
         Assert.True(File.Exists(deploymentStatePath));
@@ -2001,8 +2001,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             File.Delete(deploymentStatePath);
         }
 
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         Assert.False(File.Exists(deploymentStatePath));
     }
@@ -2035,8 +2035,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             File.Delete(stagingStatePath);
         }
 
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-        await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         Assert.True(File.Exists(stagingStatePath));
         var stateContent = await File.ReadAllTextAsync(stagingStatePath);
@@ -2114,7 +2114,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
             parameterInputs.CompletionTcs.SetResult(InteractionResult.Ok(parameterInputs.Inputs));
 
-            await runTask.DefaultTimeout(TestConstants.LongTimeoutDuration);
+            await runTask.DefaultTimeout();
 
             // Verify parameter values were set correctly
             Assert.Equal("secret-key-12345", await regularParam.Resource.GetValueAsync(default));
@@ -2256,7 +2256,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddContainer("api", "myimage");
 
         using var app = builder.Build();
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         // Verify the resource group was actually deleted via ARM
         Assert.True(testResourceGroup.WasDeleteCalled, "DeleteAsync should have been called on the resource group");
@@ -2277,7 +2277,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddContainer("api", "myimage");
 
         using var app = builder.Build();
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         // Verify it reported nothing to destroy
         var completedSteps = mockActivityReporter.CompletedSteps;
@@ -2305,7 +2305,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddContainer("api", "myimage");
 
         using var app = builder.Build();
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         // The pipeline should have failed with a message about --yes
         var completedSteps = mockActivityReporter.CompletedSteps;
@@ -2328,7 +2328,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddContainer("api", "myimage");
 
         using var app = builder.Build();
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         var completedSteps = mockActivityReporter.CompletedSteps;
         var loginStep = completedSteps.FirstOrDefault(s => s.StepTitle == "validate-azure-login");
@@ -2350,7 +2350,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddContainer("api", "myimage");
 
         using var app = builder.Build();
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         var completedSteps = mockActivityReporter.CompletedSteps;
         var loginStep = completedSteps.FirstOrDefault(s => s.StepTitle == "validate-azure-login");

@@ -259,7 +259,7 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
         var reporter = app.Services.GetRequiredService<IPipelineActivityReporter>() as TestPipelineActivityReporter;
         Assert.NotNull(reporter);
 
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         Assert.Contains(reporter.CompletedSteps, step =>
             step.StepTitle == "validate-appservice-config-env" &&
@@ -295,7 +295,7 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
         var reporter = app.Services.GetRequiredService<IPipelineActivityReporter>() as TestPipelineActivityReporter;
         Assert.NotNull(reporter);
 
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         Assert.Contains(reporter.CompletedSteps, step =>
             step.StepTitle == "validate-appservice-config-env" &&
@@ -329,7 +329,7 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
         var reporter = app.Services.GetRequiredService<IPipelineActivityReporter>() as TestPipelineActivityReporter;
         Assert.NotNull(reporter);
 
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         Assert.Contains(reporter.CompletedSteps, step =>
             step.StepTitle == "validate-appservice-config-env" &&
@@ -627,7 +627,7 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         var mainBicepPath = Path.Combine(workspace.Path, "main.bicep");
         Assert.True(File.Exists(mainBicepPath), $"Expected publish to produce '{mainBicepPath}'.");
@@ -825,7 +825,7 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
         using var app = builder.Build();
 
         // Publishing will stop the app when it is done
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         var verifySettings = new VerifySettings();
         verifySettings.ScrubLines(line => line.Contains("\"path\"") && line.Contains(".csproj"));

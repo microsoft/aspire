@@ -2032,7 +2032,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         using var app = builder.Build();
 
         // Publishing will stop the app when it is done
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         await VerifyFile(Path.Combine(workspace.Path, "aspire-manifest.json"));
     }
@@ -2152,7 +2152,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration));
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync().DefaultTimeout());
 
         Assert.Equal(
             "Azure Container App environments 'cae1', 'cae2' resolve to take('cae${uniqueString(resourceGroup().id)}', 24). " +
@@ -2180,7 +2180,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
     }
 
     [Fact]
@@ -2304,7 +2304,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
     }
 
     [Fact]
@@ -2329,7 +2329,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration));
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync().DefaultTimeout());
 
         Assert.Contains(
             "For environments already using 'WithUniqueResourceNaming()', rename one or more resources or configure an explicit name resolver.",
@@ -2358,7 +2358,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration));
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync().DefaultTimeout());
 
         Assert.Contains(
             "For environments using 'WithAzdResourceNaming()', remove it or configure distinct managed environment names explicitly.",
@@ -2387,7 +2387,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration));
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync().DefaultTimeout());
 
         Assert.Contains("'azd' resolve to 'cae-${resourceToken}'", exception.Message);
         Assert.Contains("'cae' resolve to take('cae-${uniqueString(resourceGroup().id)}', 60)", exception.Message);

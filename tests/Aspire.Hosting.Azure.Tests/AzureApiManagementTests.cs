@@ -2091,7 +2091,7 @@ public class AzureApiManagementTests(ITestOutputHelper output)
         apim.AddKeyVaultNamedValue("upstream-secret", vault.GetSecret("upstream-secret"));
 
         using var app = builder.Build();
-        await app.RunAsync(TestContext.Current.CancellationToken).DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync(TestContext.Current.CancellationToken).DefaultTimeout();
 
         var mainBicepPath = Path.Combine(workspace.Path, "main.bicep");
         Assert.True(File.Exists(mainBicepPath), $"Expected publish to produce '{mainBicepPath}'.");

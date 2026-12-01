@@ -26,7 +26,7 @@ public class AzureFrontDoorAppServicePrivateLinkTests(ITestOutputHelper testOutp
         frontDoor.WithOrigin(api);
 
         using var app = builder.Build();
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         await Verify(await File.ReadAllTextAsync(Path.Combine(workspace.Path, "main.bicep")), "bicep");
         Assert.True(File.Exists(Path.Combine(workspace.Path, "api", "api.bicep")));

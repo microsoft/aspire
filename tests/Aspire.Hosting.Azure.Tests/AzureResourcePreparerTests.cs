@@ -477,7 +477,7 @@ public class AzureResourcePreparerTests(ITestOutputHelper testOutputHelper)
             dependsOn: WellKnownPipelineSteps.BeforeStart);
 
         using var app = builder.Build();
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         Assert.NotNull(signalRRoleAssignments);
         Assert.Collection(signalRRoleAssignments,

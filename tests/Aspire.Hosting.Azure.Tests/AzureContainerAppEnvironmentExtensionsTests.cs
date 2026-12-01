@@ -561,7 +561,7 @@ public class AzureContainerAppEnvironmentExtensionsTests(ITestOutputHelper outpu
         using var app = builder.Build();
 
         // Publishing will stop the app when it is done.
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         var mainBicepPath = Path.Combine(workspace.Path, "main.bicep");
         Assert.True(File.Exists(mainBicepPath), $"Expected publish to produce '{mainBicepPath}'.");
@@ -599,7 +599,7 @@ public class AzureContainerAppEnvironmentExtensionsTests(ITestOutputHelper outpu
         using var app = builder.Build();
 
         // Publishing will stop the app when it is done.
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
         var job = Assert.Single(model.Resources, r => r.Name == "myjob");

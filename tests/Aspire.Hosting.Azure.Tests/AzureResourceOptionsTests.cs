@@ -40,8 +40,8 @@ public class AzureResourceOptionsTests(ITestOutputHelper output)
                 .AddDatabase("evadexdb").WithDefaultAzureSku();
 
             using var app = builder.Build();
-            await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
-            await app.WaitForShutdownAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+            await app.StartAsync().DefaultTimeout();
+            await app.WaitForShutdownAsync().DefaultTimeout();
 
             var sbBicep = await File.ReadAllTextAsync(Path.Combine(tempDir.FullName, "sb.module.bicep"));
 

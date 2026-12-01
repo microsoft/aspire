@@ -261,7 +261,7 @@ public class AzureContainerAppExpressEndpointTests(ITestOutputHelper outputHelpe
             output => output.Name == DomainOutputName && output.Resource == producerEnvironment.Resource);
         Assert.Same(producerEnvironment.Resource, domain.Resource);
 
-        await app.RunAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        await app.RunAsync().DefaultTimeout();
 
         Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
         Assert.True(File.Exists(Path.Combine(workspace.Path, "main.bicep")));
