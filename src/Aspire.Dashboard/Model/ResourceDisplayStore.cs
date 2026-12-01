@@ -78,6 +78,10 @@ public sealed class ResourceDisplayStore
     /// <summary>
     /// Collapses or expands the children of the resources with the specified <see cref="ResourceViewModel.PersistentKey"/> values.
     /// </summary>
+    /// <remarks>
+    /// The change is shown right away and kept for this circuit if it can't be saved, so collapsing still works when
+    /// browser storage is unavailable.
+    /// </remarks>
     /// <returns><see langword="false"/> if the change couldn't be saved to browser storage, otherwise <see langword="true"/>.</returns>
     public async Task<bool> SetResourcesCollapsedAsync(IEnumerable<string> persistentKeys, bool collapsed)
     {
@@ -87,46 +91,48 @@ public sealed class ResourceDisplayStore
             return true;
         }
 
-        // UpdateAsync reports no change without writing when the stored value already matches. The cached value isn't
-        // checked first because a previous change to the same keys can still be saving, and the cache doesn't include it
-        // until the save completes.
-        var result = await GetCollapsedState().ResourceNames.UpdateAsync(stored =>
-            SetCollapsed(stored, keys, collapsed, StringComparers.ResourceName) ? SettingUpdateResult.Changed : SettingUpdateResult.Unchanged).ConfigureAwait(false);
+        var result = await GetCollapsedState().ResourceNames.UpdateImmediatelyAsync(names =>
+            SetCollapsed(names, keys, collapsed, StringComparers.ResourceName) ? SettingUpdateResult.Changed : SettingUpdateResult.Unchanged).ConfigureAwait(false);
         return result != SettingUpdateResult.NotSaved;
     }
 
     /// <summary>
     /// Collapses the children of the resource with the specified <see cref="ResourceViewModel.PersistentKey"/> if they're
-    /// expanded, otherwise expands them.
+    /// displayed as expanded, otherwise expands them.
     /// </summary>
     /// <returns><see langword="false"/> if the change couldn't be saved to browser storage, otherwise <see langword="true"/>.</returns>
-    public async Task<bool> ToggleResourceCollapsedAsync(string persistentKey)
-    {
-        // The new state is worked out from the stored value under the save lock instead of the cached value. The cache
-        // doesn't include a toggle that's still saving, so a second click would repeat that toggle instead of undoing it.
-        var result = await GetCollapsedState().ResourceNames.UpdateAsync(stored =>
-        {
-            SetCollapsed(stored, [persistentKey], !stored.Contains(persistentKey, StringComparers.ResourceName), StringComparers.ResourceName);
-            return SettingUpdateResult.Changed;
-        }).ConfigureAwait(false);
-        return result != SettingUpdateResult.NotSaved;
-    }
+    public Task<bool> ToggleResourceCollapsedAsync(string persistentKey) =>
+        // The target state comes from what this circuit displays, not from storage, so a click always changes the view even
+        // when another tab has changed the stored state. A toggle that's still saving is already displayed, so a second
+        // click undoes it.
+        SetResourcesCollapsedAsync([persistentKey], !IsResourceCollapsed(persistentKey));
 
     /// <summary>
-    /// Collapses the group with the specified key in the specified grouping if it's expanded, otherwise expands it.
+    /// Collapses or expands the group with the specified key in the specified grouping.
     /// </summary>
+    /// <remarks>
+    /// Like <see cref="SetResourcesCollapsedAsync"/>, the change is shown right away and kept for this circuit if it can't be saved.
+    /// </remarks>
     /// <returns><see langword="false"/> if the change couldn't be saved to browser storage, otherwise <see langword="true"/>.</returns>
-    public async Task<bool> ToggleGroupCollapsedAsync(string grouping, string key)
+    public async Task<bool> SetGroupCollapsedAsync(string grouping, string key, bool collapsed)
     {
-        // Like ToggleResourceCollapsedAsync, the new state is worked out from the stored value under the save lock.
-        var result = await GetCollapsedState().Groups.UpdateAsync(groups =>
+        var result = await GetCollapsedState().Groups.UpdateImmediatelyAsync(groups =>
         {
             if (!groups.TryGetValue(grouping, out var keys))
             {
+                if (!collapsed)
+                {
+                    return SettingUpdateResult.Unchanged;
+                }
+
                 groups.Add(grouping, keys = []);
             }
 
-            SetCollapsed(keys, [key], !keys.Contains(key, StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
+            if (!SetCollapsed(keys, [key], collapsed, StringComparer.OrdinalIgnoreCase))
+            {
+                return SettingUpdateResult.Unchanged;
+            }
+
             if (keys.Count == 0)
             {
                 groups.Remove(grouping);
@@ -136,6 +142,14 @@ public sealed class ResourceDisplayStore
         }).ConfigureAwait(false);
         return result != SettingUpdateResult.NotSaved;
     }
+
+    /// <summary>
+    /// Collapses the group with the specified key in the specified grouping if it's displayed as expanded, otherwise expands it.
+    /// </summary>
+    /// <returns><see langword="false"/> if the change couldn't be saved to browser storage, otherwise <see langword="true"/>.</returns>
+    public Task<bool> ToggleGroupCollapsedAsync(string grouping, string key) =>
+        // Like ToggleResourceCollapsedAsync, the target state comes from what this circuit displays.
+        SetGroupCollapsedAsync(grouping, key, !IsGroupCollapsed(grouping, key));
 
     private static bool IsGroupCollapsed(Dictionary<string, List<string>> groups, string grouping, string key) =>
         groups.TryGetValue(grouping, out var keys) && keys.Contains(key, StringComparer.OrdinalIgnoreCase);

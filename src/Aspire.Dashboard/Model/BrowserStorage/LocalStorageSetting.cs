@@ -1,12 +1,14 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics;
 using Microsoft.JSInterop;
 
 namespace Aspire.Dashboard.Model.BrowserStorage;
 
 /// <summary>
-/// Keeps one application preference in memory for a circuit, publishing edits only after they are saved to browser storage.
+/// Keeps one application preference in memory for a circuit. <see cref="UpdateAsync"/> publishes an edit only after it's
+/// saved to browser storage, and <see cref="UpdateImmediatelyAsync"/> publishes it before saving it.
 /// </summary>
 /// <remarks>
 /// Each edit reads the latest stored value under a per-key lock to preserve edits saved by other tabs.
@@ -25,6 +27,7 @@ internal sealed class LocalStorageSetting<TValue> : ILocalStorageSetting where T
     private readonly Func<TValue, TValue, bool> _equals;
     private readonly Action _onChanged;
     private readonly Lock _lock = new();
+    private readonly List<Func<TValue, SettingUpdateResult>> _pendingChanges = [];
     private TValue _value;
     private Task? _loadTask;
     private long _storageVersion;
@@ -152,6 +155,49 @@ internal sealed class LocalStorageSetting<TValue> : ILocalStorageSetting where T
         return result;
     }
 
+    /// <summary>
+    /// Applies <paramref name="change"/> to the in-memory value and publishes it right away, then saves it like
+    /// <see cref="UpdateAsync"/>. The in-memory change is kept if it can't be saved, so the view stays usable while browser
+    /// storage is unavailable. A later stored value adopted from a load or another edit replaces it.
+    /// </summary>
+    /// <remarks>
+    /// <paramref name="change"/> must be idempotent, such as setting a state rather than toggling it, because it's applied
+    /// again over each stored value adopted while the save is pending. The setting's normalize function must return a new
+    /// instance, because it copies the in-memory value before the change.
+    /// </remarks>
+    public async Task<SettingUpdateResult> UpdateImmediatelyAsync(Func<TValue, SettingUpdateResult> change)
+    {
+        bool changed;
+        lock (_lock)
+        {
+            var value = _normalize(_value);
+            Debug.Assert(!ReferenceEquals(value, _value), "Normalize must return a copy for in-memory changes.");
+            changed = change(value) == SettingUpdateResult.Changed;
+            if (changed)
+            {
+                _value = value;
+            }
+            _pendingChanges.Add(change);
+        }
+
+        if (changed)
+        {
+            _onChanged();
+        }
+
+        try
+        {
+            return await UpdateAsync(change).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_lock)
+            {
+                _pendingChanges.Remove(change);
+            }
+        }
+    }
+
     private async Task LoadAsync(TaskCompletionSource loaded, Task<ILocalStorageSnapshot>? snapshot)
     {
         try
@@ -217,6 +263,13 @@ internal sealed class LocalStorageSetting<TValue> : ILocalStorageSetting where T
             if (loadVersion is null)
             {
                 _storageVersion++;
+            }
+
+            // Changes shown before they're saved stay visible until their own save completes, instead of the view
+            // briefly reverting to a stored value that doesn't include them yet.
+            foreach (var pending in _pendingChanges)
+            {
+                pending(value);
             }
 
             var changed = !_equals(_value, value);

@@ -373,17 +373,43 @@ public sealed class ResourceDisplayStoreTests
     }
 
     [Fact]
-    public async Task Collapsed_ReturnsFalseWhenNotSavedAndKeepsTheCurrentValue()
+    public async Task Collapsed_KeepsTheChangeInMemoryWhenNotSaved()
     {
         var store = await CreateLoadedStoreAsync();
+        var changedCount = 0;
+        store.Changed += () => changedCount++;
         _browser.FailWrites = true;
 
         Assert.False(await store.SetResourcesCollapsedAsync(["api_0"], collapsed: true));
-        Assert.False(store.IsResourceCollapsed("api_0"));
-        Assert.False(await store.ToggleResourceCollapsedAsync("api_0"));
+        Assert.True(store.IsResourceCollapsed("api_0"));
+        // The unsaved collapse never reached storage, so expanding it again matches the stored state.
+        Assert.True(await store.ToggleResourceCollapsedAsync("api_0"));
         Assert.False(store.IsResourceCollapsed("api_0"));
         Assert.False(await store.ToggleGroupCollapsedAsync("Tags", "web"));
+        Assert.True(store.IsGroupCollapsed("Tags", "web"));
+
+        Assert.Equal(3, changedCount);
+        Assert.Empty(_browser.Items);
+    }
+
+    [Fact]
+    public async Task Collapsed_ToggleChangesTheDisplayedStateWhenAnotherTabChangedIt()
+    {
+        var store = await CreateLoadedStoreAsync();
+        var otherTab = await CreateLoadedStoreAsync();
+        Assert.True(await otherTab.ToggleResourceCollapsedAsync("api_0"));
+        Assert.True(await otherTab.ToggleGroupCollapsedAsync("Tags", "web"));
+        Assert.False(store.IsResourceCollapsed("api_0"));
         Assert.False(store.IsGroupCollapsed("Tags", "web"));
+
+        Assert.True(await store.ToggleResourceCollapsedAsync("api_0"));
+        Assert.True(await store.ToggleGroupCollapsedAsync("Tags", "web"));
+
+        Assert.True(store.IsResourceCollapsed("api_0"));
+        Assert.True(store.IsGroupCollapsed("Tags", "web"));
+        var reloaded = await CreateLoadedStoreAsync();
+        Assert.True(reloaded.IsResourceCollapsed("api_0"));
+        Assert.True(reloaded.IsGroupCollapsed("Tags", "web"));
     }
 
     [Fact]
