@@ -213,7 +213,7 @@ internal static class AspireSkillsRemoteConfiguration
             var higherValue = higherSettings
                 .Select(config => OptionalObject(config, "enabledPlugins") is { } plugins ? Boolean(plugins, pluginName) : null)
                 .LastOrDefault(value => value is not null);
-            if (rootPlugins is not null && Boolean(rootPlugins, pluginName) is false || higherValue is false)
+            if ((rootPlugins is not null && Boolean(rootPlugins, pluginName) is false) || higherValue is false)
             {
                 throw ExistingConfiguration($"enabledPlugins.{pluginName}");
             }

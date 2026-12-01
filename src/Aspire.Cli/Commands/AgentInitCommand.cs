@@ -1097,8 +1097,9 @@ internal sealed class AgentInitCommand : BaseCommand
                 return AspireSkillsPluginState.Inactive.Instance;
             }
 
-            // The saved configuration proves the replacement lives at the selected scope, but project or managed
-            // settings can still disable it even for global copies, so check the merged project settings too.
+            // The saved configuration proves the replacement lives at the selected scope. A global registration
+            // still ranks below this workspace's project settings, which can disable it, so check the merged
+            // project settings too.
             var state = GetAspireSkillsPluginState(client, workspaceRoot, AgentConfigurationScope.Project);
             if (state is not AspireSkillsPluginState.Active)
             {
@@ -1290,9 +1291,8 @@ internal sealed class AgentInitCommand : BaseCommand
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            // Unreadable settings cannot prove the agent still has Aspire skills, so keep the copies.
-            // Return the error so the kept copies point to the settings file to repair rather than
-            // to a missing plugin.
+            // Unreadable settings cannot prove the agent still has Aspire skills. Return the error so
+            // callers that keep skill copies can name the settings to repair rather than a missing plugin.
             _logger.LogWarning(ex, "Could not read {Agent} settings to confirm the Aspire skills plugin.", client.Id);
             return new AspireSkillsPluginState.Unreadable(ex.Message);
         }
@@ -1340,7 +1340,7 @@ internal sealed class AgentInitCommand : BaseCommand
             public static Active Instance { get; } = new();
         }
 
-        // The plugin is missing or disabled, or registration did not complete.
+        // The plugin is missing or disabled, or registration failed or was not requested.
         public sealed record Inactive : AspireSkillsPluginState
         {
             public static Inactive Instance { get; } = new();
