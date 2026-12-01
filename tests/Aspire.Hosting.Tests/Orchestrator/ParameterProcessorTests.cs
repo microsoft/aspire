@@ -168,6 +168,20 @@ public class ParameterProcessorTests
     }
 
     [Fact]
+    public async Task AsRequired_AfterInitializationWithExplicitEmptyValue_PreservesValue()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var parameter = builder.AddParameter("selector", "");
+        var processor = CreateParameterProcessor();
+        await processor.InitializeParametersAsync([parameter.Resource]).DefaultTimeout();
+
+        parameter.AsOptional().AsRequired();
+
+        Assert.True(parameter.Resource.Required);
+        Assert.Equal("", await parameter.Resource.GetValueAsync(CancellationToken.None).DefaultTimeout());
+    }
+
+    [Fact]
     public async Task InitializeParametersAsync_WithMissingOptionalParameterValue_DoesNotPrompt()
     {
         var interactionService = new TestInteractionService { IsAvailable = true };
@@ -2281,8 +2295,10 @@ public class ParameterProcessorTests
         Assert.False(testInteractionService.Interactions.Reader.TryRead(out _));
     }
 
-    [Fact]
-    public async Task SetValueAsync_UpdatesCurrentValueAndDeploymentState()
+    [Theory]
+    [InlineData("programmaticValue")]
+    [InlineData("")]
+    public async Task SetValueAsync_UpdatesCurrentValueAndDeploymentState(string value)
     {
         var capturingStateManager = new CapturingMockDeploymentStateManager();
         var notificationService = ResourceNotificationServiceTestHelpers.Create();
@@ -2295,15 +2311,15 @@ public class ParameterProcessorTests
         await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
         await updates.MoveNextAsync().DefaultTimeout();
 
-        await parameterProcessor.SetValueAsync(parameter, "programmaticValue", saveToUserSecrets: true, CancellationToken.None).DefaultTimeout();
+        await parameterProcessor.SetValueAsync(parameter, value, saveToUserSecrets: true, CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal("programmaticValue", await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+        Assert.Equal(value, await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
         Assert.True(capturingStateManager.State.TryGetPropertyValue($"Parameters:{parameter.Name}", out var savedValueNode));
-        Assert.Equal("programmaticValue", savedValueNode?.GetValue<string>());
+        Assert.Equal(value, savedValueNode?.GetValue<string>());
 
         await updates.MoveNextAsync().DefaultTimeout();
         Assert.Equal(KnownResourceStates.Running, updates.Current.Snapshot.State?.Text);
-        AssertParameterValueProperty(updates.Current.Snapshot, "programmaticValue", isSensitive: false);
+        AssertParameterValueProperty(updates.Current.Snapshot, value, isSensitive: false);
     }
 
     [Fact]

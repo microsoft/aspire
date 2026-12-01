@@ -99,7 +99,7 @@ public class ParameterResource : Resource, IExpressionValue
     /// <remarks>
     /// Use <see cref="ParameterResourceBuilderExtensions.AsRequired(IResourceBuilder{ParameterResource})"/> or
     /// <see cref="ParameterResourceBuilderExtensions.AsOptional(IResourceBuilder{ParameterResource})"/> to change this value.
-    /// During initialization an explicitly configured empty string counts as a value; an absent required value is unresolved.
+    /// An empty string counts as a value; only <see langword="null"/> represents a missing value.
     /// Optional parameters that do not have values resolve to <see langword="null"/> from <see cref="GetValueAsync(CancellationToken)"/>.
     /// The obsolete <see cref="Value"/> property returns an empty string for unset optional parameters because its signature is non-nullable.
     /// </remarks>
@@ -140,7 +140,7 @@ public class ParameterResource : Resource, IExpressionValue
                         waitForValueTcs.SetResult(null);
                         eventArgs = CreateValueChangedEventArgs(value: null);
                     }
-                    else if (value && waitForValueTcs.Task is { IsCompletedSuccessfully: true, Result: null or "" })
+                    else if (value && waitForValueTcs.Task.IsCompletedSuccessfully && IsMissing(waitForValueTcs.Task.Result))
                     {
                         WaitForValueTcs = waitForValueTcs = CreateWaitForValueTcs();
                         var missingValueException = CreateMissingValueException(value: null)!;
@@ -219,13 +219,13 @@ public class ParameterResource : Resource, IExpressionValue
             }
 
             value = valueTask.Result;
-            return value is not null;
+            return !IsMissing(value);
         }
 
         try
         {
             value = _lazyValue.Value;
-            return value is not null;
+            return !IsMissing(value);
         }
         catch (Exception)
         {
@@ -258,7 +258,7 @@ public class ParameterResource : Resource, IExpressionValue
     /// <remarks>
     /// This method follows <see cref="TaskCompletionSource{TResult}.TrySetResult(TResult)"/> semantics and returns
     /// <see langword="false"/> when the parameter has already completed. Required parameters completed with <see langword="null"/>
-    /// or an empty string are faulted with <see cref="MissingParameterValueException"/>. Use <see cref="SetValueAsync(string?, CancellationToken)"/>
+    /// are faulted with <see cref="MissingParameterValueException"/>. Use <see cref="SetValueAsync(string?, CancellationToken)"/>
     /// when the value should replace an existing value and update dashboard state. To also save the value to user secrets
     /// in run mode, use <c>ParameterProcessor.SetValueAsync</c> with <c>saveToUserSecrets: true</c>.
     /// In publish mode, values are saved to deployment state during parameter initialization;
@@ -347,7 +347,7 @@ public class ParameterResource : Resource, IExpressionValue
     /// <returns>A task that completes when the value has been applied and observers have processed the change.</returns>
     /// <remarks>
     /// Setting a value directly on the resource updates dashboard state after the resource has been observed by the host.
-    /// It does not save the value to deployment state. Required parameters set to <see langword="null"/> or an empty string
+    /// It does not save the value to deployment state. Required parameters set to <see langword="null"/>
     /// are faulted with <see cref="MissingParameterValueException"/>, while optional parameters can be cleared to <see langword="null"/>.
     /// Cancellation is checked before assignment. After assignment, cancellation does not roll back the value or
     /// prevent the host from synchronizing dashboard and parameter-resolution state, even if another observer reports cancellation.
@@ -355,23 +355,15 @@ public class ParameterResource : Resource, IExpressionValue
     [AspireExport("ParameterResource.setValueAsync", MethodName = "setValueAsync")]
     public Task SetValueAsync(string? value = null, CancellationToken cancellationToken = default)
     {
-        return SetValueAsyncCore(value, expectedVersion: null, allowEmptyValue: false, cancellationToken);
-    }
-
-    /// <summary>
-    /// Applies the initial value, preserving explicitly empty configuration for compatibility.
-    /// </summary>
-    internal Task InitializeValueAsync()
-    {
-        return SetValueAsyncCore(ValueInternal, expectedVersion: null, allowEmptyValue: true, CancellationToken.None);
+        return SetValueAsyncCore(value, expectedVersion: null, cancellationToken);
     }
 
     internal Task<bool> SetValueIfVersionAsync(string? value, long expectedVersion, CancellationToken cancellationToken)
     {
-        return SetValueAsyncCore(value, expectedVersion, allowEmptyValue: false, cancellationToken);
+        return SetValueAsyncCore(value, expectedVersion, cancellationToken);
     }
 
-    private async Task<bool> SetValueAsyncCore(string? value, long? expectedVersion, bool allowEmptyValue, CancellationToken cancellationToken)
+    private async Task<bool> SetValueAsyncCore(string? value, long? expectedVersion, CancellationToken cancellationToken)
     {
         ParameterResourceValueChangedEventArgs eventArgs;
 
@@ -384,7 +376,7 @@ public class ParameterResource : Resource, IExpressionValue
             }
 
             var waitForValueTcs = GetOrCreateResettableWaitForValueTcs();
-            var missingValueException = allowEmptyValue && value is "" ? null : CreateMissingValueException(value);
+            var missingValueException = CreateMissingValueException(value);
             if (missingValueException is null)
             {
                 ValueChanging?.Invoke(this, value);
@@ -514,6 +506,8 @@ public class ParameterResource : Resource, IExpressionValue
 
     private static TaskCompletionSource<string?> CreateWaitForValueTcs() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    private static bool IsMissing([NotNullWhen(false)] string? value) => value is null;
+
     private static bool IsMissingValueTask(Task<string?> task)
     {
         return task.Exception is { InnerExceptions: [MissingParameterValueException] };
@@ -521,7 +515,7 @@ public class ParameterResource : Resource, IExpressionValue
 
     private MissingParameterValueException? CreateMissingValueException(string? value)
     {
-        if (!Required || !string.IsNullOrEmpty(value))
+        if (!Required || !IsMissing(value))
         {
             return null;
         }

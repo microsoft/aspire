@@ -722,17 +722,19 @@ public class AddParameterTests
         Assert.Null(await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
     }
 
-    [Fact]
-    public async Task ParameterTrySetValue_CompletesParameterWithProgrammaticValue()
+    [Theory]
+    [InlineData("programmatic")]
+    [InlineData("")]
+    public async Task ParameterTrySetValue_CompletesParameterWithProgrammaticValue(string assignedValue)
     {
         var parameter = new ParameterResource("test", _ => throw new MissingParameterValueException("Parameter 'test' is missing."), secret: false);
 
         Assert.False(parameter.TryGetCurrentValue(out _));
-        Assert.True(parameter.TrySetValue("programmatic"));
+        Assert.True(parameter.TrySetValue(assignedValue));
         Assert.False(parameter.TrySetValue("replacement"));
         Assert.True(parameter.TryGetCurrentValue(out var value));
-        Assert.Equal("programmatic", value);
-        Assert.Equal("programmatic", await parameter.GetValueAsync(CancellationToken.None));
+        Assert.Equal(assignedValue, value);
+        Assert.Equal(assignedValue, await parameter.GetValueAsync(CancellationToken.None));
     }
 
     [Fact]
@@ -748,41 +750,39 @@ public class AddParameterTests
         Assert.Same(exception, thrown);
     }
 
-    [Fact]
-    public async Task ParameterSetValueAsync_ReplacesCurrentValue()
+    [Theory]
+    [InlineData("second")]
+    [InlineData("")]
+    public async Task ParameterSetValueAsync_ReplacesCurrentValue(string assignedValue)
     {
         var parameter = new ParameterResource("test", _ => "initial", secret: false);
 
         Assert.True(parameter.TrySetValue("first"));
 
-        await parameter.SetValueAsync("second").DefaultTimeout();
+        await parameter.SetValueAsync(assignedValue).DefaultTimeout();
 
         Assert.True(parameter.TryGetCurrentValue(out var value));
-        Assert.Equal("second", value);
-        Assert.Equal("second", await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+        Assert.Equal(assignedValue, value);
+        Assert.Equal(assignedValue, await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    public async Task RequiredParameterSetValueAsync_WithMissingValueFaultsParameter(string? value)
+    [Fact]
+    public async Task RequiredParameterSetValueAsync_WithNullValueFaultsParameter()
     {
         var parameter = new ParameterResource("test", _ => "initial", secret: false);
 
-        await parameter.SetValueAsync(value).DefaultTimeout();
+        await parameter.SetValueAsync(null).DefaultTimeout();
 
         Assert.False(parameter.TryGetCurrentValue(out _));
         await Assert.ThrowsAsync<MissingParameterValueException>(() => parameter.GetValueAsync(CancellationToken.None).AsTask()).DefaultTimeout();
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    public async Task RequiredParameterTrySetValue_WithMissingValueFaultsParameter(string? value)
+    [Fact]
+    public async Task RequiredParameterTrySetValue_WithNullValueFaultsParameter()
     {
         var parameter = new ParameterResource("test", _ => "initial", secret: false);
 
-        Assert.True(parameter.TrySetValue(value));
+        Assert.True(parameter.TrySetValue(null));
         Assert.False(parameter.TrySetValue("replacement"));
 
         Assert.False(parameter.TryGetCurrentValue(out _));

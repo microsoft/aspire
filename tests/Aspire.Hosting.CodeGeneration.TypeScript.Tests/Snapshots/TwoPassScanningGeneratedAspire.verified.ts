@@ -36156,7 +36156,7 @@ export interface ParameterResource {
      * Sets or replaces the value for this parameter.
      *
      * Setting a value directly on the resource updates dashboard state after the resource has been observed by the host.
-     * It does not save the value to deployment state. Required parameters set to `null` or an empty string
+     * It does not save the value to deployment state. Required parameters set to `null`
      * are faulted with `MissingParameterValueException`, while optional parameters can be cleared to `null`.
      * Cancellation is checked before assignment. After assignment, cancellation does not roll back the value or
      * prevent the host from synchronizing dashboard and parameter-resolution state, even if another observer reports cancellation.
@@ -36606,7 +36606,7 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      * Sets or replaces the value for this parameter.
      *
      * Setting a value directly on the resource updates dashboard state after the resource has been observed by the host.
-     * It does not save the value to deployment state. Required parameters set to `null` or an empty string
+     * It does not save the value to deployment state. Required parameters set to `null`
      * are faulted with `MissingParameterValueException`, while optional parameters can be cleared to `null`.
      * Cancellation is checked before assignment. After assignment, cancellation does not roll back the value or
      * prevent the host from synchronizing dashboard and parameter-resolution state, even if another observer reports cancellation.
@@ -37854,7 +37854,7 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      * Sets or replaces the value for this parameter.
      *
      * Setting a value directly on the resource updates dashboard state after the resource has been observed by the host.
-     * It does not save the value to deployment state. Required parameters set to `null` or an empty string
+     * It does not save the value to deployment state. Required parameters set to `null`
      * are faulted with `MissingParameterValueException`, while optional parameters can be cleared to `null`.
      * Cancellation is checked before assignment. After assignment, cancellation does not roll back the value or
      * prevent the host from synchronizing dashboard and parameter-resolution state, even if another observer reports cancellation.

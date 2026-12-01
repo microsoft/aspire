@@ -210,7 +210,9 @@ public sealed class ParameterProcessor(
 
         try
         {
-            await parameterResource.InitializeValueAsync().ConfigureAwait(false);
+            var value = parameterResource.ValueInternal;
+
+            await parameterResource.SetValueAsync(value).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -472,7 +474,7 @@ public sealed class ParameterProcessor(
     public Task SetValueAsync(ParameterResource parameterResource, string value, bool saveToUserSecrets = false, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(parameterResource);
-        ArgumentException.ThrowIfNullOrEmpty(value);
+        ArgumentNullException.ThrowIfNull(value);
 
         return SetValueAndIgnoreResultAsync(parameterResource, value, saveToUserSecrets, ParameterValueSource.Programmatic, expectedVersion: null, cancellationToken);
     }
