@@ -320,6 +320,7 @@ internal sealed partial class MacTrayApplication
             {
                 (TrayIconStatus.Idle, new(DiscoveryState.Live, [], "")),
                 (TrayIconStatus.Running, new(DiscoveryState.Live, [running], "")),
+                (TrayIconStatus.Starting, new(DiscoveryState.Live, [running with { IsRunning = false, IsStarting = true }], "")),
                 (TrayIconStatus.Attention, new(DiscoveryState.Live, [running with { Health = AppHostHealth.Unhealthy }], "")),
                 (TrayIconStatus.Connecting, new(DiscoveryState.Connecting, [], "")),
                 (TrayIconStatus.Unavailable, new(DiscoveryState.Disconnected, [running], ""))

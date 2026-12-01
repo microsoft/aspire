@@ -49,11 +49,13 @@ public class TrayIconStatusTests
     }
 
     [Fact]
-    public void StartingAppHostsCountAsRunning()
+    public void StartingAppHostsShowTheStartingBadge()
     {
         var state = new TrayViewState(DiscoveryState.Live, [TrayPanelSamples.Offline("/src/A/A.cs", starting: true)], "");
 
-        Assert.Equal(TrayIconStatus.Running, TrayIconStatusRules.Get(state));
+        Assert.Equal(TrayIconStatus.Starting, TrayIconStatusRules.Get(state));
+        Assert.True(TrayIconStatusRules.HasBadge(TrayIconStatus.Starting));
+        Assert.False(TrayIconStatusRules.IsDimmed(TrayIconStatus.Starting));
     }
 
     [Theory]

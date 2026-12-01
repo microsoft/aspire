@@ -1609,7 +1609,8 @@ internal sealed class TrayPanel
             parts.Add($"{attention} need{(attention == 1 ? "s" : "")} attention");
         }
         return (parts.Count == 0 ? "No AppHosts running" : string.Join(" · ", parts),
-            parts.Count == 0 ? palette.Neutral : palette.Success);
+            starting > 0 ? palette.Warning
+                : parts.Count == 0 ? palette.Neutral : palette.Success);
     }
 
     private enum ListItemKind

@@ -823,6 +823,15 @@ public class TrayPanelTests
     }
 
     [Fact]
+    public void HeaderStatusUsesWarningDotWhileAppHostIsStarting()
+    {
+        var state = new TrayViewState(DiscoveryState.Live,
+            [TrayPanelSamples.Offline("/src/A/A.cs", starting: true)], "");
+
+        Assert.Equal(TrayPanelPalette.Light.Warning, TrayPanel.GetHeaderStatus(state, TrayPanelPalette.Light).Dot);
+    }
+
+    [Fact]
     public void RowDetailShowsStatusLocationAndPidOnlyForDuplicateNames()
     {
         var host = TrayPanelSamples.Running("/Users/dev/src/eShop/src/eShop.AppHost/eShop.AppHost.csproj", 48213, AppHostHealth.Warning);
