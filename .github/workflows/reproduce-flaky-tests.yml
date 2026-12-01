@@ -76,6 +76,9 @@ jobs:
       is_cli_e2e: ${{ steps.detect_cli_e2e.outputs.is_cli_e2e }}
       filter_args: ${{ steps.validate.outputs.filter_args }}
     steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       - name: Validate configuration
         id: validate
         shell: bash
