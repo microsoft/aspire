@@ -510,7 +510,7 @@ internal sealed class AgentInitCommand : BaseCommand
             // clients whose Aspire setup already exists at the resolved scope.
             await ConfigureTelemetryHooksForAspireSetupAsync(selectedClients, [], workspaceRoot, scope, cancellationToken);
 
-            DisplayRequestedSkillCopiesKept(selectedClients, workspaceRoot, scope, removeSkillCopiesBinding,
+            ExplainKeptSkillCopies(selectedClients, workspaceRoot, scope, removeSkillCopiesBinding,
                 AspireSkillsPluginState.Inactive.Instance, cancellationToken);
             InteractionService.DisplaySubtleMessage(AgentCommandStrings.InitCommand_NoConfigurationSelected);
             return new(CliExitCodes.Success, selectedClients, []);
@@ -576,11 +576,11 @@ internal sealed class AgentInitCommand : BaseCommand
                 InteractionService.DisplayError(failure);
                 hasErrors = true;
             }
-            DisplayRequestedSkillCopiesKept(selectedClients, workspaceRoot, scope, removeSkillCopiesBinding, pluginState, cancellationToken);
+            ExplainKeptSkillCopies(selectedClients, workspaceRoot, scope, removeSkillCopiesBinding, pluginState, cancellationToken);
         }
         else
         {
-            DisplayRequestedSkillCopiesKept(selectedClients, workspaceRoot, scope, removeSkillCopiesBinding,
+            ExplainKeptSkillCopies(selectedClients, workspaceRoot, scope, removeSkillCopiesBinding,
                 AspireSkillsPluginState.Inactive.Instance, cancellationToken);
         }
 
@@ -1117,19 +1117,24 @@ internal sealed class AgentInitCommand : BaseCommand
             .Select(copy => copy.Directory)
             .ToArray();
 
-    // Copies are only removed once the Aspire skills plugin replaces them. When --remove-skill-copies
-    // was passed but that did not happen, report the kept copies instead of ignoring the request silently.
-    private void DisplayRequestedSkillCopiesKept(IReadOnlyList<IAgentClient> selectedClients, DirectoryInfo workspaceRoot,
+    // Copies are only removed once the Aspire skills plugin replaces them. When that did not happen,
+    // explain why if the user asked for removal. Explain a settings error even without the request,
+    // because the plugin may be configured and the copies would otherwise be kept silently.
+    private void ExplainKeptSkillCopies(IReadOnlyList<IAgentClient> selectedClients, DirectoryInfo workspaceRoot,
         AgentConfigurationScope scope, PromptBinding<bool> removeSkillCopiesBinding, AspireSkillsPluginState pluginState, CancellationToken cancellationToken)
     {
+        var (removalProvided, removeSkillCopies) = removeSkillCopiesBinding.Resolve();
         var explanation = pluginState switch
         {
             AspireSkillsPluginState.Active => null,
+            // --remove-skill-copies=false keeps the copies regardless, so the reason is not useful.
+            _ when removalProvided && !removeSkillCopies => null,
             AspireSkillsPluginState.Unreadable unreadable =>
                 string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_SkillCopiesSettingsUnreadable, unreadable.Error),
-            _ => AgentCommandStrings.InitCommand_SkillCopiesRequirePlugin
+            AspireSkillsPluginState.Inactive when removalProvided => AgentCommandStrings.InitCommand_SkillCopiesRequirePlugin,
+            _ => null
         };
-        if (explanation is null || removeSkillCopiesBinding.Resolve() is not (true, true))
+        if (explanation is null)
         {
             return;
         }
@@ -1286,7 +1291,8 @@ internal sealed class AgentInitCommand : BaseCommand
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             // Unreadable settings cannot prove the agent still has Aspire skills, so keep the copies.
-            // Report the error because a malformed settings file otherwise looks like a missing plugin.
+            // Return the error so the kept copies point to the settings file to repair rather than
+            // to a missing plugin.
             _logger.LogWarning(ex, "Could not read {Agent} settings to confirm the Aspire skills plugin.", client.Id);
             return new AspireSkillsPluginState.Unreadable(ex.Message);
         }
@@ -1320,15 +1326,15 @@ internal sealed class AgentInitCommand : BaseCommand
 
     private sealed record InstalledSkillSummaryItem(string SkillName, string Directory);
 
-    // Whether the Aspire skills plugin replaces copied Aspire skills. The hierarchy is closed so
-    // a settings error can only accompany a plugin that is not confirmed active.
+    // Whether the Aspire skills plugin is confirmed enabled for the checked agent or agents. The
+    // hierarchy is closed so a settings error can only accompany a plugin that is not confirmed active.
     private abstract record AspireSkillsPluginState
     {
         private AspireSkillsPluginState()
         {
         }
 
-        // Every selected agent has the plugin enabled after settings precedence is applied.
+        // The checked agent or agents have the plugin enabled after settings precedence is applied.
         public sealed record Active : AspireSkillsPluginState
         {
             public static Active Instance { get; } = new();

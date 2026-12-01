@@ -1389,10 +1389,12 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("{")]
-    [InlineData("""{"enabledPlugins":[]}""")]
-    [InlineData("""{"enabledPlugins":{"aspire@aspire-skills":"yes"}}""")]
-    public async Task Remote_ReportsUnreadableProjectSettingsInsteadOfThePluginRequirement(string settings)
+    [InlineData("{", " --remove-skill-copies", true)]
+    [InlineData("""{"enabledPlugins":[]}""", " --remove-skill-copies", true)]
+    [InlineData("""{"enabledPlugins":{"aspire@aspire-skills":"yes"}}""", " --remove-skill-copies", true)]
+    [InlineData("{", "", true)]
+    [InlineData("{", " --remove-skill-copies=false", false)]
+    public async Task Remote_ReportsUnreadableProjectSettingsInsteadOfThePluginRequirement(string settings, string option, bool reported)
     {
         using var context = new AgentConfigurationTestContext(outputHelper);
         var skillPath = Path.Combine(context.Home.FullName, ".agents", "skills", "aspire", "SKILL.md");
@@ -1412,13 +1414,19 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
         }).BuildServiceProvider();
 
         var result = provider.GetRequiredService<RootCommand>().Parse(
-            "agent init --agents copilot --scope global --skills aspire --mcp=false --remove-skill-copies --non-interactive");
+            $"agent init --agents copilot --scope global --skills aspire --mcp=false{option} --non-interactive");
 
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
         Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));
-        var keptMessage = Assert.Single(interaction.DisplayedMessages, message => message.Emoji.Equals(KnownEmojis.FileFolder) &&
+        var keptMessages = interaction.DisplayedMessages.Where(message => message.Emoji.Equals(KnownEmojis.FileFolder) &&
             message.Message.StartsWith(AgentCommandStrings.InitCommand_KeptSkillCopies.Split("{0}")[0], StringComparison.Ordinal));
-        var explanation = keptMessage.Message.Split(Environment.NewLine)[1];
+        if (!reported)
+        {
+            Assert.Empty(keptMessages);
+            return;
+        }
+
+        var explanation = Assert.Single(keptMessages).Message.Split(Environment.NewLine)[1];
         Assert.StartsWith(
             $"[dim]{string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_SkillCopiesSettingsUnreadable, malformed)}: ",
             explanation, StringComparison.Ordinal);

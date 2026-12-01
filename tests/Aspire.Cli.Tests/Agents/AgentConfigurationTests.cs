@@ -725,6 +725,13 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
             await AgentConfigurationTestContext.WriteAsync(
                 Path.Combine(Path.GetDirectoryName(target)!, "settings.local.json"),
                 """{"enabledPlugins":{"web@team":false}}""").DefaultTimeout();
+            // A higher layer that only sets another plugin does not hide the lower disable.
+            var managedDirectory = string.Equals(clientId, "copilot", StringComparisons.AgentClientId)
+                ? AgentPath.GetManagedSettingsDirectory(_context.ExecutionContext, _context.Environment, "GitHubCopilot", "github-copilot")
+                : _context.ClaudeManagedDirectory;
+            await AgentConfigurationTestContext.WriteAsync(
+                Path.Combine(managedDirectory, "managed-settings.json"),
+                """{"enabledPlugins":{"api@team":true}}""").DefaultTimeout();
         }
 
         var results = await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [client]).DefaultTimeout();

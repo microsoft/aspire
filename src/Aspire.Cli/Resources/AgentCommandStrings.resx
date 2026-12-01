@@ -304,7 +304,7 @@
   </data>
   <data name="InitCommand_SkillCopiesSettingsUnreadable" xml:space="preserve">
     <value>Copies were kept because agent settings could not be read: {0}</value>
-    <comment>{0} is the error message, which includes the settings file path.</comment>
+    <comment>{0} is the error message, which usually names the settings file.</comment>
   </data>
   <data name="InitCommand_FailedTarget" xml:space="preserve">
     <value>Failed to configure Aspire plugin:
