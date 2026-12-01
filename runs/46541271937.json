@@ -1,0 +1,80 @@
+{
+  "run_id": 46541271937,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/46541271937",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-01T01:08:20Z",
+  "verdict": "flaky-test",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22710,
+    "title": "Bind Dashboard integration test listeners to loopback",
+    "author": "JamesNK",
+    "state": "closed",
+    "head_branch": "jamesnk/dashboard-test-loopback",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22710",
+    "merged_at": "2026-11-30T23:58:31Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "7595ff5e332a83f05d2586395d9745202712f271",
+    "failed_sha": "ba7dbc55afed7e3c02408d65458a6869618dc79b",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "cc46ae72c16a2e58327b678c0d27efe0677536fe",
+        "message": "Speed up CLI and dashboard tests (#22714)",
+        "html_url": "https://github.com/microsoft/aspire/commit/cc46ae72c16a2e58327b678c0d27efe0677536fe",
+        "pull_request": {
+          "number": 22714,
+          "title": "Speed up CLI and dashboard tests",
+          "url": "https://github.com/microsoft/aspire/pull/22714",
+          "merged_at": "2026-11-30T23:58:16Z"
+        }
+      },
+      {
+        "sha": "ba7dbc55afed7e3c02408d65458a6869618dc79b",
+        "message": "Bind Dashboard integration test listeners to loopback (#22710)",
+        "html_url": "https://github.com/microsoft/aspire/commit/ba7dbc55afed7e3c02408d65458a6869618dc79b",
+        "pull_request": {
+          "number": 22710,
+          "title": "Bind Dashboard integration test listeners to loopback",
+          "url": "https://github.com/microsoft/aspire/pull/22710",
+          "merged_at": "2026-11-30T23:58:31Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Dashboard.Components.Tests, Dashboard.Components, Dashboard.Com... / Dashboard.Components (windows-latest)",
+      "id": 142297950738,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/46541271937/job/142297950738",
+      "classification": "flaky-test",
+      "reason": "Single test hit a TimeoutException on a loaded Windows runner; not a deterministic failure.",
+      "failed_steps": [
+        "Run tests (Windows)"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Dashboard.Components.Tests.Layout.ResourcesLayoutActivityTests.Canvas_VisibleCadenceExpiresAndResumesWithoutPerMembershipPolling",
+      "job": "Tests / No-package tests (regular, Aspire.Dashboard.Components.Tests, Dashboard.Components, Dashboard.Com... / Dashboard.Components (windows-latest)",
+      "error": "System.TimeoutException : The operation has timed out.",
+      "stack_trace": "   at Aspire.Dashboard.Components.Tests.Layout.ResourcesLayoutActivityTests.Canvas_VisibleCadenceExpiresAndResumesWithoutPerMembershipPolling() in /_/tests/Aspire.Dashboard.Components.Tests/Layout/ResourcesLayoutActivityTests.cs:line 360\n--- End of stack trace from previous location ---",
+      "standard_output": "Temporary workspace created at: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Dashboard.Components.Tests\\Workspace\\lzifd0ul.jhn\nDisposing temporary workspace at: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Dashboard.Components.Tests\\Workspace\\lzifd0ul.jhn\n",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Timing-based TimeoutException (12s) in a cadence/timer test while the runner was CPU-loaded; differs from the prior count-mismatch assertion.",
+      "job_id": 142297950738,
+      "execution_id": "29789961-d1a0-411b-b2e1-c972346f1bc3",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "dashboard-components-resourceslayoutactivity-canvas-cadence-timeout"
+  ]
+}

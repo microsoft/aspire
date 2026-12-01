@@ -1,0 +1,29 @@
+{
+  "id": "dashboard-components-resourceslayoutactivity-canvas-cadence-timeout",
+  "type": "flaky-test",
+  "title": "ResourcesLayoutActivityTests.Canvas_VisibleCadenceExpiresAndResumesWithoutPerMembershipPolling times out on Windows",
+  "error_pattern": "System.TimeoutException : The operation has timed out.",
+  "occurrences": [
+    {
+      "run_id": 46541271937,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/46541271937",
+      "job": "Tests / No-package tests (regular, Aspire.Dashboard.Components.Tests, Dashboard.Components, Dashboard.Com... / Dashboard.Components (windows-latest)",
+      "observed_at": "2026-12-01T01:08:20Z",
+      "pr_number": 0,
+      "tests": [
+        {
+          "name": "Aspire.Dashboard.Components.Tests.Layout.ResourcesLayoutActivityTests.Canvas_VisibleCadenceExpiresAndResumesWithoutPerMembershipPolling",
+          "job_id": 142297950738,
+          "job": "Tests / No-package tests (regular, Aspire.Dashboard.Components.Tests, Dashboard.Components, Dashboard.Com... / Dashboard.Components (windows-latest)",
+          "error": "System.TimeoutException : The operation has timed out.",
+          "stack_trace": "   at Aspire.Dashboard.Components.Tests.Layout.ResourcesLayoutActivityTests.Canvas_VisibleCadenceExpiresAndResumesWithoutPerMembershipPolling() in /_/tests/Aspire.Dashboard.Components.Tests/Layout/ResourcesLayoutActivityTests.cs:line 360\n--- End of stack trace from previous location ---",
+          "standard_output": "Temporary workspace created at: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Dashboard.Components.Tests\\Workspace\\lzifd0ul.jhn\nDisposing temporary workspace at: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Dashboard.Components.Tests\\Workspace\\lzifd0ul.jhn\n",
+          "standard_error": "",
+          "result_file": "00001.trx",
+          "result_format": "trx",
+          "execution_id": "29789961-d1a0-411b-b2e1-c972346f1bc3"
+        }
+      ]
+    }
+  ]
+}
