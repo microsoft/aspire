@@ -454,75 +454,63 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
     [InlineData(true, true)]
     public async Task FailedConnectionCleanupHonorsReadOnlyForPidlessAndDeadSockets(bool pidQualified, bool prune)
     {
-        var homeDirectory = Directory.CreateTempSubdirectory("tray-connect-");
-        try
+        using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("tray-connect-"));
+        var homeDirectory = workspace.WorkspaceRoot;
+        var socketPath = Path.Combine(homeDirectory.FullName, "stale-socket");
+        File.WriteAllText(socketPath, "stale");
+        var socket = new TestAppHostSocket(socketPath)
         {
-            var socketPath = Path.Combine(homeDirectory.FullName, "stale-socket");
-            File.WriteAllText(socketPath, "stale");
-            var socket = new TestAppHostSocket(socketPath)
-            {
-                ProcessId = pidQualified ? int.MaxValue : null,
-                ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.ConnectionRefused))
-            };
-            using var fileLoggerProvider = new FileLoggerProvider(
-                Path.Combine(homeDirectory.FullName, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
-            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-            var time = new FakeTimeProvider(DateTimeOffset.UtcNow.AddSeconds(1));
-            using var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, fileLoggerProvider);
+            ProcessId = pidQualified ? int.MaxValue : null,
+            ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.ConnectionRefused))
+        };
+        using var fileLoggerProvider = new FileLoggerProvider(
+            Path.Combine(homeDirectory.FullName, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+        using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow.AddSeconds(1));
+        using var monitor = new AuxiliaryBackchannelMonitor(
+            new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, fileLoggerProvider);
 
-            await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
-                socket, new ConcurrentBag<string>(), prune, CancellationToken.None), time).DefaultTimeout();
+        await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
+            socket, new ConcurrentBag<string>(), prune, CancellationToken.None), time).DefaultTimeout();
 
-            Assert.Equal(prune ? 1 : 0, socket.TryDeleteCallCount);
-            Assert.Equal(!prune, File.Exists(socketPath));
-            Assert.Empty(monitor.Connections);
+        Assert.Equal(prune ? 1 : 0, socket.TryDeleteCallCount);
+        Assert.Equal(!prune, File.Exists(socketPath));
+        Assert.Empty(monitor.Connections);
 
-            // Only its age marks a pidless socket stale, so the log is kept whether the socket is deleted or
-            // parked. A socket whose owner is verifiably dead is just stale.
-            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-            fileLoggerProvider.DeleteLogFileIfDiscardable();
-            Assert.Equal(!pidQualified, File.Exists(fileLoggerProvider.LogFilePath));
-        }
-        finally
-        {
-            homeDirectory.Delete(recursive: true);
-        }
+        // Only its age marks a pidless socket stale, so the log is kept whether the socket is deleted or
+        // parked. A socket whose owner is verifiably dead is just stale.
+        fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+        fileLoggerProvider.DeleteLogFileIfDiscardable();
+        Assert.Equal(!pidQualified, File.Exists(fileLoggerProvider.LogFilePath));
     }
 
     [Fact]
     public async Task FailedConnectionRetainsLogFileWhenSocketOwnerIsAlive()
     {
-        var homeDirectory = Directory.CreateTempSubdirectory("tray-connect-");
-        try
+        using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("tray-connect-"));
+        var homeDirectory = workspace.WorkspaceRoot;
+        var socketPath = Path.Combine(homeDirectory.FullName, "unreachable-socket");
+        File.WriteAllText(socketPath, "unreachable");
+        var socket = new TestAppHostSocket(socketPath)
         {
-            var socketPath = Path.Combine(homeDirectory.FullName, "unreachable-socket");
-            File.WriteAllText(socketPath, "unreachable");
-            var socket = new TestAppHostSocket(socketPath)
-            {
-                ProcessId = Environment.ProcessId,
-                ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.ConnectionRefused))
-            };
-            using var fileLoggerProvider = new FileLoggerProvider(
-                Path.Combine(homeDirectory.FullName, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
-            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-            var time = new FakeTimeProvider();
-            using var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, fileLoggerProvider);
+            ProcessId = Environment.ProcessId,
+            ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.ConnectionRefused))
+        };
+        using var fileLoggerProvider = new FileLoggerProvider(
+            Path.Combine(homeDirectory.FullName, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+        using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+        var time = new FakeTimeProvider();
+        using var monitor = new AuxiliaryBackchannelMonitor(
+            new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, fileLoggerProvider);
 
-            await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
-                socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, CancellationToken.None), time).DefaultTimeout();
+        await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
+            socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, CancellationToken.None), time).DefaultTimeout();
 
-            // A refused socket whose owner is alive is kept but left out of the results, so a successful
-            // one-shot command keeps its automatic log to explain the omission.
-            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-            fileLoggerProvider.DeleteLogFileIfDiscardable();
-            Assert.True(File.Exists(fileLoggerProvider.LogFilePath));
-        }
-        finally
-        {
-            homeDirectory.Delete(recursive: true);
-        }
+        // A refused socket whose owner is alive is kept but left out of the results, so a successful
+        // one-shot command keeps its automatic log to explain the omission.
+        fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+        fileLoggerProvider.DeleteLogFileIfDiscardable();
+        Assert.True(File.Exists(fileLoggerProvider.LogFilePath));
     }
 
     [Fact]
