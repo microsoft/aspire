@@ -1265,7 +1265,9 @@ internal sealed class TrayPanel
         var buttons = host.Id.AppHostPid != 0
             ? new[] { PanelTargetKind.Dashboard, PanelTargetKind.Stop, PanelTargetKind.More }
             : [PanelTargetKind.Start, PanelTargetKind.More];
-        var textRight = RowContentRight - buttons.Length * ButtonSize - (buttons.Length - 1) * ButtonGap - 8;
+        var textRight = active
+            ? RowContentRight - buttons.Length * ButtonSize - (buttons.Length - 1) * ButtonGap - 8
+            : Width - EdgeMargin;
         var (detail, isError) = GetRowDetail(host, live, showPid);
         commands.Add(new TextCommand(new(TextLeft, top + 8, textRight - TextLeft, 18), host.DisplayName, PanelFontRole.Name, palette.TextPrimary));
         commands.Add(new TextCommand(new(TextLeft, top + 27, textRight - TextLeft, 16), detail, PanelFontRole.Body,
@@ -1286,8 +1288,7 @@ internal sealed class TrayPanel
                 _ => (PanelIcon.More, expanded ? $"Hide actions for {host.DisplayName}" : $"More actions for {host.DisplayName}",
                     expanded ? "Hide actions" : "More actions", true)
             };
-            // Buttons always keep their space so the text never reflows on hover, and they
-            // stay hit-testable: the pointer is inside the row, so they are visible, before any click.
+            // Keep targets hit-testable while their icons are hidden so hovering the row can reveal them.
             AddTarget(targets, key, bounds, name, enabled, host, tooltip: tooltip);
             if (!active)
             {

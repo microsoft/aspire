@@ -104,16 +104,34 @@ public class TrayPanelTests
         }
     }
 
-    [Theory]
-    [MemberData(nameof(SampleNames))]
-    public void RowTextNeverRunsUnderTheReservedButtons(string name)
+    [Fact]
+    public void RowTextUsesFullWidthUntilActionsAppear()
     {
-        var scene = CreatePanel(name, TrayPanelPalette.Light).Scene;
-        var buttons = scene.Targets.Where(target => target.Kind is PanelTargetKind.Dashboard or PanelTargetKind.Stop
-            or PanelTargetKind.Start or PanelTargetKind.More).Select(target => target.Bounds).ToList();
-        var texts = scene.Commands.OfType<TextCommand>().ToList();
+        var state = TrayPanelSamples.Typical();
+        var panel = new TrayPanel(state, TrayPanelPalette.Light);
+        foreach (var host in new[] { state.AppHosts[0], state.AppHosts[3] })
+        {
+            var row = Target(panel, PanelTargetKind.Row, host);
+            var (detail, _) = TrayPanel.GetRowDetail(host, live: true, showPid: false);
 
-        Assert.All(texts, text => Assert.DoesNotContain(buttons, button => button.IntersectsWith(text.Bounds)));
+            var nameText = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == host.DisplayName);
+            var detailText = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == detail);
+            Assert.Equal(TrayPanel.Width - TrayPanel.EdgeMargin - TrayPanel.TextLeft, nameText.Bounds.Width);
+            Assert.Equal(TrayPanel.Width - TrayPanel.EdgeMargin - TrayPanel.TextLeft, detailText.Bounds.Width);
+
+            Assert.True(panel.PointerMoved(row.HitBounds.X + 10, row.HitBounds.CenterY).Redraw);
+
+            nameText = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == host.DisplayName);
+            detailText = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == detail);
+            var buttons = panel.Scene.Targets.Where(target => target.Key.Host == host.Id
+                && target.Kind is PanelTargetKind.Dashboard or PanelTargetKind.Stop or PanelTargetKind.Start or PanelTargetKind.More)
+                .Select(target => target.Bounds).ToList();
+            Assert.All([nameText, detailText], text => Assert.DoesNotContain(buttons, button => button.IntersectsWith(text.Bounds)));
+
+            Assert.True(panel.PointerLeft().Redraw);
+            nameText = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == host.DisplayName);
+            Assert.Equal(TrayPanel.Width - TrayPanel.EdgeMargin - TrayPanel.TextLeft, nameText.Bounds.Width);
+        }
     }
 
     [Theory]
