@@ -31,11 +31,29 @@ internal sealed class AzureKeyVaultSecretReference(string secretName, AzureKeyVa
 
     async ValueTask<string?> IValueProvider.GetValueAsync(CancellationToken cancellationToken)
     {
+        // The secret resolver is configured when the vault finishes provisioning, and a secret written by
+        // another resource only exists once that resource has been provisioned. Wait for both, like
+        // BicepOutputReference does, so the read doesn't fail when it starts alongside other values that
+        // are still waiting for provisioning.
+        await WaitForProvisioningAsync(azureKeyVaultResource, cancellationToken).ConfigureAwait(false);
+        if (SecretOwner is IAzureResource owner)
+        {
+            await WaitForProvisioningAsync(owner, cancellationToken).ConfigureAwait(false);
+        }
+
         if (azureKeyVaultResource.SecretResolver is { } secretResolver)
         {
             return await secretResolver(this, cancellationToken).ConfigureAwait(false);
         }
 
         throw new InvalidOperationException($"Secret '{secretName}' not found in Key Vault '{azureKeyVaultResource.Name}'.");
+    }
+
+    private static async Task WaitForProvisioningAsync(IAzureResource resource, CancellationToken cancellationToken)
+    {
+        if (resource.ProvisioningTaskCompletionSource is { } provisioning)
+        {
+            await provisioning.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 }

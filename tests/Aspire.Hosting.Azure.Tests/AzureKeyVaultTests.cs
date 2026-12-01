@@ -5,6 +5,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Azure.Provisioning;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.Azure.Tests;
@@ -86,6 +87,35 @@ public class AzureKeyVaultTests(ITestOutputHelper testOutputHelper)
 
         Assert.Equal("MY_SECRET", pubishKvp.Key);
         Assert.Equal("{myKeyVault.secrets.mySecret}", pubishKvp.Value);
+    }
+
+    [Fact]
+    public async Task KeyVaultSecretReferenceWaitsForVaultAndOwnerProvisioning()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        var kv = builder.AddAzureKeyVault("myKeyVault");
+        var owner = builder.AddAzureInfrastructure("owner", _ => { });
+        kv.Resource.ProvisioningTaskCompletionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        owner.Resource.ProvisioningTaskCompletionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var secretReference = kv.Resource.GetSecret("mySecret");
+        secretReference.SecretOwner = owner.Resource;
+
+        // Expression values resolve concurrently, so the secret is read while the vault URI is still
+        // waiting for provisioning and before the secret resolver has been configured.
+        var expression = ReferenceExpression.Create($"{kv.Resource.VaultUri};{secretReference}");
+        var valueTask = expression.GetValueAsync(CancellationToken.None).AsTask();
+
+        kv.Resource.Outputs["vaultUri"] = "https://myKeyVault.vault.azure.net/";
+        kv.Resource.SecretResolver = (s, ct) => Task.FromResult<string?>("my secret value");
+        kv.Resource.ProvisioningTaskCompletionSource.SetResult();
+
+        Assert.False(valueTask.IsCompleted);
+
+        owner.Resource.ProvisioningTaskCompletionSource.SetResult();
+
+        Assert.Equal("https://myKeyVault.vault.azure.net/;my secret value", await valueTask.DefaultTimeout());
     }
 
     [Fact]
