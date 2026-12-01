@@ -5,7 +5,7 @@
 ```console
 git clone https://github.com/open-telemetry/opentelemetry-dotnet-contrib.git
 git fetch --tags
-git checkout tags/Instrumentation.ConfluentKafka-0.3.0-alpha.4
+git checkout tags/Instrumentation.ConfluentKafka-0.6.0-alpha.1
 ```
 
 ### Instructions
@@ -18,8 +18,9 @@ git checkout tags/Instrumentation.ConfluentKafka-0.3.0-alpha.4
 - Preserve the existing AOT-compatible `PropertyFetcher.AOT.cs` instead of copying the reflection-based `PropertyFetcher.cs` used upstream.
 - In `ConfluentKafkaCommon.cs`:
     - Set `InstrumentationName` to `"OpenTelemetry.Instrumentation.ConfluentKafka"`.
-    - Set `InstrumentationVersion` to `new Version(0, 3, 0, 0).ToString()`.
-    - Construct `ActivitySource` and `Meter` directly with the instrumentation name/version and the v1.44.0 telemetry schema URL instead of copying `ActivitySourceFactory.cs`, `AssemblyVersionExtensions.cs`, `MeterFactory.cs`, and `SchemaUrls.cs`.
+    - Set `InstrumentationVersion` to `new Version(0, 6, 0, 0).ToString()`.
+    - Construct `ActivitySource` and `Meter` directly with the instrumentation name/version and the v1.45.0 telemetry schema URL instead of copying `ActivitySourceFactory.cs`, `AssemblyVersionExtensions.cs`, `MeterFactory.cs`, and `SchemaUrls.cs`.
+- Omit upstream's `UseCreationContextAsParent` option, which is configured through the excluded consumer-builder extensions. Processing spans keep the upstream default of linking to the message creation context.
 - Preserve the local `InstrumentedConsumer` adaptation that records operation duration for completed empty polls (timeouts and partition EOF) without emitting message counts or spans.
 - Preserve lazy cluster-ID discovery: only start it when a span requests enrichment, including when tracing is enabled after client construction. Processing spans must respect the consumer's tracing option.
 - Remove a failed cluster-ID cache entry only if it still contains the failed task; stale waiters must not evict replacement tasks.

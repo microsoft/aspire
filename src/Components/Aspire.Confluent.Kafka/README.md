@@ -126,7 +126,7 @@ You can refer to [`ProducerBuilder<TKey, TValue>`](https://docs.confluent.io/pla
 
 ## Telemetry changes in Aspire 17.0
 
-Aspire 17.0 introduces **breaking changes to Kafka metric names, attributes, and span names and kinds**. Existing dashboards, alerts, and queries may need updating. Public .NET registration APIs and settings are unchanged.
+Aspire 17.0 adopts [OpenTelemetry messaging semantic conventions v1.45.0](https://github.com/open-telemetry/semantic-conventions/tree/v1.45.0/docs/messaging) for Kafka client telemetry. This introduces **breaking changes to Kafka metric names, attributes, and span names and kinds**. Existing dashboards, alerts, and queries may need updating. Public .NET registration APIs and settings are unchanged.
 
 ## AppHost extensions
 

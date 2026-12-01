@@ -238,7 +238,7 @@ public class OtelInstrumentationTests
             {
                 { "messaging.operation.name", "send" },
                 { "messaging.operation.type", "send" },
-                { "messaging.system", "kafka" },
+                { "messaging.system.name", "kafka" },
                 { "messaging.destination.name", $"other-topic-{Guid.NewGuid()}" },
             });
 
@@ -252,7 +252,7 @@ public class OtelInstrumentationTests
             Assert.True(measurement.Value >= 0);
             Assert.Equal("poll", measurement.Tags["messaging.operation.name"]);
             Assert.Equal("receive", measurement.Tags["messaging.operation.type"]);
-            Assert.Equal("kafka", measurement.Tags["messaging.system"]);
+            Assert.Equal("kafka", measurement.Tags["messaging.system.name"]);
             if (isPartitionEof)
             {
                 Assert.Equal(result!.Topic, measurement.Tags["messaging.destination.name"]);
@@ -442,11 +442,13 @@ public class OtelInstrumentationTests
         try
         {
             var numericActivity = await CaptureProcessActivityAsync(1234.5m);
-            Assert.Equal("1234.5", numericActivity.GetTagItem("messaging.kafka.message.key"));
+            Assert.Equal("1234.5", numericActivity.GetTagItem("kafka.message.key"));
+            Assert.Equal("kafka", numericActivity.GetTagItem("messaging.system.name"));
+            Assert.Equal(1L, numericActivity.GetTagItem("kafka.offset"));
 
             var dateActivity = await CaptureProcessActivityAsync(
                 new DateTime(2026, 7, 7, 12, 34, 56, 789, DateTimeKind.Utc).AddTicks(1234));
-            Assert.Equal("2026-07-07T12:34:56.7891234Z", dateActivity.GetTagItem("messaging.kafka.message.key"));
+            Assert.Equal("2026-07-07T12:34:56.7891234Z", dateActivity.GetTagItem("kafka.message.key"));
         }
         finally
         {
@@ -459,7 +461,19 @@ public class OtelInstrumentationTests
     {
         var activity = await CaptureProcessActivityAsync(new byte[] { 1, 2, 3 });
 
-        Assert.Null(activity.TagObjects.FirstOrDefault(tag => tag.Key == "messaging.kafka.message.key").Key);
+        Assert.Null(activity.TagObjects.FirstOrDefault(tag => tag.Key == "kafka.message.key").Key);
+    }
+
+    [Theory]
+    [InlineData(254, "\U0001F600", 254, "\U0001F600")]
+    [InlineData(255, "aa", 256, "")]
+    [InlineData(255, "\U0001F600", 255, "")]
+    public async Task MessageKeyIsTruncatedWithoutSplittingSurrogatePairs(int prefixLength, string suffix, int expectedPrefixLength, string expectedSuffix)
+    {
+        var key = new string('a', prefixLength) + suffix;
+        var activity = await CaptureProcessActivityAsync(key);
+
+        Assert.Equal(new string('a', expectedPrefixLength) + expectedSuffix, activity.GetTagItem("kafka.message.key"));
     }
 
     private static async Task<Activity> CaptureProcessActivityAsync(object key)

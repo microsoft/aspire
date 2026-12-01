@@ -131,8 +131,8 @@ public class OtelMetricsTests
 
         Assert.All(metrics.Where(metric => metric.MeterName == "OpenTelemetry.Instrumentation.ConfluentKafka"), metric =>
         {
-            Assert.Equal("0.3.0.0", metric.MeterVersion);
-            Assert.Equal("https://opentelemetry.io/schemas/1.44.0", metric.MeterSchemaUrl);
+            Assert.Equal("0.6.0.0", metric.MeterVersion);
+            Assert.Equal("https://opentelemetry.io/schemas/1.45.0", metric.MeterSchemaUrl);
         });
 
         var durationMetric = metrics.Last(metric =>

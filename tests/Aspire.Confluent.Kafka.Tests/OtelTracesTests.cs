@@ -148,9 +148,10 @@ public class OtelTracesTests
             .ToArray();
         Assert.All(topicActivities, activity =>
         {
-            Assert.Equal(cluster.ClusterId, activity.GetTagItem("messaging.kafka.cluster.id"));
-            Assert.Equal("0.3.0.0", activity.Source.Version);
-            Assert.Equal("https://opentelemetry.io/schemas/1.44.0", activity.Source.TelemetrySchemaUrl);
+            Assert.Equal("kafka", activity.GetTagItem("messaging.system.name"));
+            Assert.Equal(cluster.ClusterId, activity.GetTagItem("kafka.cluster.id"));
+            Assert.Equal("0.6.0.0", activity.Source.Version);
+            Assert.Equal("https://opentelemetry.io/schemas/1.45.0", activity.Source.TelemetrySchemaUrl);
         });
         var pollActivities = topicActivities
             .Where(activity => Equals(activity.GetTagItem("messaging.operation.name"), "poll"))
