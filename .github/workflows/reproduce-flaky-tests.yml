@@ -28,7 +28,7 @@ on:
         required: true
         default: ubuntu-latest,windows-latest
       runners_per_os:
-        description: Number of parallel runners per OS
+        description: Number of parallel runners per OS (maximum 256; 256 total jobs across all OSes)
         type: string
         required: true
         default: "3"

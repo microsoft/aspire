@@ -27,8 +27,20 @@ class RunnerMatrixValidationTests(unittest.TestCase):
 
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
 
-    def test_rejects_matrix_over_job_limit(self):
+    def test_rejects_runner_count_over_per_os_limit(self):
         result = run_validation(257, "ubuntu-latest")
+
+        self.assertEqual(1, result.returncode)
+        self.assertIn("RUNNERS_PER_OS must not exceed 256", result.stdout)
+
+    def test_rejects_runner_count_that_overflows_windows_int(self):
+        result = run_validation(2147483648, "ubuntu-latest")
+
+        self.assertEqual(1, result.returncode)
+        self.assertIn("RUNNERS_PER_OS must not exceed 256", result.stdout)
+
+    def test_rejects_matrix_over_job_limit(self):
+        result = run_validation(129, "ubuntu-latest,windows-latest")
 
         self.assertEqual(1, result.returncode)
         self.assertIn("cannot contain more than 256 jobs", result.stdout)
