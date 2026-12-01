@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -43,6 +44,35 @@ public class AtsJavaCodeGeneratorTests
 
         await Verify(JoinGeneratedFiles(files), extension: "java")
             .UseFileName("AtsGeneratedAspire");
+    }
+
+    [Fact]
+    public async Task GeneratedJava_ReportsIncompatibleReturnTypesWhenBaseAndDerivedTargetsPickDifferentExports()
+    {
+        var context = AtsCapabilityScanner.ScanAssembly(CreateInheritedMethodCollisionAssembly()).ToAtsContext();
+        using var workspace = await CreateJavaProbeWorkspaceAsync(
+            context, "aspire/CollisionBaseValue.java", "aspire/CollisionDerivedValue.java", "aspire/CollisionIndependentValue.java");
+        workspace.WriteSource(
+            "external/IndependentValueProbe.java",
+            """
+            package external;
+
+            import aspire.CollisionIndependentValue;
+
+            class IndependentValueProbe {
+                double read(CollisionIndependentValue value) {
+                    return value.getValue();
+                }
+            }
+            """);
+
+        // A per-target winner is not necessarily a legal Java override of the base wrapper's method.
+        var compile = await workspace.CompileSourcesAsync("-XDrawDiagnostics");
+
+        Assert.False(compile.TimedOut);
+        Assert.Equal(1, compile.ExitCode);
+        var error = Assert.Single(compile.StdErr.Split('\n'), line => line.Contains("compiler.err.", StringComparison.Ordinal));
+        Assert.Matches(@"^CollisionDerivedValue\.java:\d+:\d+: compiler\.err\.override\.incompatible\.ret:", error);
     }
 
     [Fact]
@@ -3754,6 +3784,47 @@ public class AtsJavaCodeGeneratorTests
         };
     }
 
+    private static Assembly CreateInheritedMethodCollisionAssembly()
+    {
+        var assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("InheritedMethodCollision"), AssemblyBuilderAccess.RunAndCollect);
+        var module = assembly.DefineDynamicModule("Exports");
+        var exportType = new CustomAttributeBuilder(typeof(AspireExportAttribute).GetConstructor(Type.EmptyTypes)!, []);
+
+        var numericValue = DefineHandle("ICollisionNumericValue", TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract);
+        var baseValue = DefineHandle("CollisionBaseValue", TypeAttributes.Public, interfaces: [numericValue]);
+        _ = DefineHandle("CollisionDerivedValue", TypeAttributes.Public, baseValue);
+        _ = DefineHandle("CollisionIndependentValue", TypeAttributes.Public, interfaces: [numericValue]);
+
+        var exports = module.DefineType("CollisionExports", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
+        // Sort the interface export first so it wins on the derived type, but not on the exact base target.
+        DefineExport("aNumericValue", numericValue, typeof(int), OpCodes.Ldc_I4_0);
+        DefineExport("zBaseTextValue", baseValue, typeof(string), OpCodes.Ldnull);
+        _ = exports.CreateType();
+
+        return assembly;
+
+        Type DefineHandle(string name, TypeAttributes attributes, Type? parent = null, Type[]? interfaces = null)
+        {
+            var type = module.DefineType(name, attributes, parent, interfaces);
+            type.SetCustomAttribute(exportType);
+            return type.CreateType()!;
+        }
+
+        void DefineExport(string id, Type receiver, Type returnType, OpCode loadValue)
+        {
+            var method = exports.DefineMethod(id, MethodAttributes.Public | MethodAttributes.Static, returnType, [receiver]);
+            method.DefineParameter(1, ParameterAttributes.None, "value");
+            method.SetCustomAttribute(new CustomAttributeBuilder(
+                typeof(AspireExportAttribute).GetConstructor([typeof(string)])!,
+                [id],
+                [typeof(AspireExportAttribute).GetProperty(nameof(AspireExportAttribute.MethodName))!],
+                ["getValue"]));
+            var il = method.GetILGenerator();
+            il.Emit(loadValue);
+            il.Emit(OpCodes.Ret);
+        }
+    }
+
     private static async Task<JavaProbeWorkspace> CreateJavaProbeWorkspaceAsync(
         AtsContext? context = null,
         params string[] additionalFiles)
@@ -3820,6 +3891,16 @@ public class AtsJavaCodeGeneratorTests
 
         public async Task CompileAsync()
         {
+            var compile = await CompileSourcesAsync();
+
+            Assert.True(compile.TimedOut is false, $"javac timed out. stdout:{Environment.NewLine}{compile.StdOut}{Environment.NewLine}stderr:{Environment.NewLine}{compile.StdErr}");
+            Assert.True(
+                compile.ExitCode == 0,
+                $"javac failed with exit code {compile.ExitCode}.{Environment.NewLine}stdout:{Environment.NewLine}{compile.StdOut}{Environment.NewLine}stderr:{Environment.NewLine}{compile.StdErr}");
+        }
+
+        public async Task<ProcessResult> CompileSourcesAsync(params string[] compilerOptions)
+        {
             var sourceFiles = Directory
                 .EnumerateFiles(_root.FullName, "*.java", SearchOption.AllDirectories)
                 .Select(path => Path.GetRelativePath(_root.FullName, path))
@@ -3830,15 +3911,10 @@ public class AtsJavaCodeGeneratorTests
             await File.WriteAllLinesAsync(sourcesFile, sourceFiles);
 
             // These probes target the minimum supported Java API level, independently of the Java 25 single-file AppHost contract.
-            var compile = await RunProcessAsync(
+            return await RunProcessAsync(
                 "javac",
-                ["--release", "21", "-d", _classes.FullName, "@sources.txt"],
+                ["--release", "21", .. compilerOptions, "-d", _classes.FullName, "@sources.txt"],
                 TimeSpan.FromSeconds(30));
-
-            Assert.True(compile.TimedOut is false, $"javac timed out. stdout:{Environment.NewLine}{compile.StdOut}{Environment.NewLine}stderr:{Environment.NewLine}{compile.StdErr}");
-            Assert.True(
-                compile.ExitCode == 0,
-                $"javac failed with exit code {compile.ExitCode}.{Environment.NewLine}stdout:{Environment.NewLine}{compile.StdOut}{Environment.NewLine}stderr:{Environment.NewLine}{compile.StdErr}");
         }
 
         public Task<ProcessResult> RunClassAsync(string className, TimeSpan timeout)
