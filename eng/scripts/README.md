@@ -28,6 +28,8 @@ Supported Quality values:
 | `--quality`      | `-q`  | Quality to download                               | `release`             |
 | `--os`           |       | Operating system (auto-detected if not specified) | auto-detect           |
 | `--arch`         |       | Architecture (auto-detected if not specified)     | auto-detect           |
+| `--install-extension` |       | Install the VS Code Marketplace pre-release extension | `false` |
+| `--use-insiders`       |       | Install the extension to VS Code Insiders (requires `--install-extension`) | `false` |
 | `--keep-archive` | `-k`  | Keep downloaded archive files after installation  | `false`               |
 | `--verbose`      | `-v`  | Enable verbose output                             | `false`               |
 | `--help`         | `-h`  | Show help message                                 |                       |
@@ -41,8 +43,14 @@ Supported Quality values:
 | `-Quality`      | Quality to download                               | `release`                                                          |
 | `-OS`           | Operating system (auto-detected if not specified) | auto-detect                                                        |
 | `-Architecture` | Architecture (auto-detected if not specified)     | auto-detect                                                        |
+| `-InstallExtension` | Install the VS Code Marketplace pre-release extension | `false` |
+| `-UseInsiders`      | Install the extension to VS Code Insiders (requires `-InstallExtension`) | `false` |
 | `-KeepArchive`  | Keep downloaded archive files after installation  | `false`                                                            |
 | `-Help`         | Show help message                                 |                                                                    |
+
+`--install-extension` / `-InstallExtension` is supported with `dev` quality and installs
+`microsoft-aspire.aspire-vscode` from the Marketplace as a pre-release, so VS Code applies
+Marketplace signature verification instead of installing a local VSIX file.
 
 ## Install Path Parameter
 

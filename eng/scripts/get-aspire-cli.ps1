@@ -45,7 +45,7 @@ $Script:IsModernPowerShell = $PSVersionTable.PSVersion.Major -ge 6 -and $PSVersi
 $Script:SupportsFileMoveOverwrite = $Script:IsModernPowerShell -and $PSVersionTable.PSVersion.Major -ge 7
 $Script:ArchiveDownloadTimeoutSec = 600
 $Script:ChecksumDownloadTimeoutSec = 120
-$Script:ExtensionArtifactName = "aspire-vscode.vsix.zip"
+$Script:ExtensionIdentifier = "microsoft-aspire.aspire-vscode"
 
 # Configuration constants
 $Script:Config = @{
@@ -145,7 +145,7 @@ PARAMETERS:
     -Version <string>           Version of the Aspire CLI to download (default: unset)
     -OS <string>                Operating system (default: auto-detect)
     -Architecture <string>      Architecture (default: auto-detect)
-    -InstallExtension           Install VS Code extension along with the CLI
+    -InstallExtension           Install the Marketplace pre-release extension along with the CLI
     -UseInsiders                Install extension to VS Code Insiders instead of VS Code (requires -InstallExtension)
     -SkipPath                   Do not add the install path to PATH environment variable (useful for portable installs)
     -SkipCompletions            Do not generate or register PowerShell completions
@@ -1124,52 +1124,10 @@ function Update-PathEnvironment {
     }
 }
 
-# Function to download VS Code extension
-function Get-AspireExtension {
-    [CmdletBinding(SupportsShouldProcess)]
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$TempDir,
-
-        [Parameter()]
-        [string]$Version,
-
-        [Parameter()]
-        [string]$Quality
-    )
-
-    Write-Message "Downloading Aspire VS Code extension" -Level Info
-
-    $extensionUrl = Get-AspireExtensionUrl -Version $Version -Quality $Quality
-    $extensionSource = $null
-    if ([string]::IsNullOrWhiteSpace($Version) -and -not [string]::IsNullOrWhiteSpace($Quality)) {
-        $extensionSource = "the $(ConvertTo-ChannelName -Quality $Quality) channel"
-    }
-    $extensionDescriptor = Get-DownloadDescriptor -Uri $extensionUrl -Source $extensionSource
-    $extensionArchive = Join-Path $TempDir $Script:ExtensionArtifactName
-
-    try {
-        if ($PSCmdlet.ShouldProcess($extensionArchive, "Download extension ($extensionDescriptor)")) {
-            Write-Message "Downloading $extensionDescriptor" -Level Info
-            Invoke-FileDownload -Uri $extensionUrl -OutputPath $extensionArchive -TimeoutSec $Script:ArchiveDownloadTimeoutSec
-            Write-Message "Successfully downloaded extension archive" -Level Verbose
-        }
-
-        return $extensionArchive
-    }
-    catch {
-        Write-Message "Failed to download extension: $($_.Exception.Message)" -Level Error
-        throw
-    }
-}
-
 # Function to install VS Code extension
 function Install-AspireExtension {
     [CmdletBinding(SupportsShouldProcess)]
     param(
-        [Parameter(Mandatory = $true)]
-        [string]$ExtensionArchive,
-
         [Parameter()]
         [switch]$UseInsiders
     )
@@ -1179,89 +1137,17 @@ function Install-AspireExtension {
 
     Write-Message "Installing Aspire extension to $vscodeName" -Level Info
 
-    # Extract the zip to get the VSIX file
-    $extractDir = Join-Path ([System.IO.Path]::GetTempPath()) "aspire-extension-$([System.Guid]::NewGuid().ToString('N').Substring(0, 8))"
+    if ($PSCmdlet.ShouldProcess($Script:ExtensionIdentifier, "Install Marketplace pre-release using $vscodeCmd")) {
+        $installArgs = @("--install-extension", $Script:ExtensionIdentifier, "--pre-release", "--force")
+        Write-Message "Running: $vscodeCmd $($installArgs -join ' ')" -Level Verbose
 
-    try {
-        if ($PSCmdlet.ShouldProcess($extractDir, "Extract extension archive")) {
-            # Expand the zip archive
-            if ($Script:IsModernPowerShell) {
-                Expand-Archive -Path $ExtensionArchive -DestinationPath $extractDir -Force -ErrorAction Stop
-            } else {
-                Add-Type -AssemblyName System.IO.Compression.FileSystem
-                [System.IO.Compression.ZipFile]::ExtractToDirectory($ExtensionArchive, $extractDir)
-            }
-
-            Write-Message "Extracted extension archive" -Level Verbose
+        # Install by Marketplace identifier so VS Code verifies the Marketplace-signed package.
+        $output = & $vscodeCmd $installArgs 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            throw "Extension installation failed with exit code $LASTEXITCODE`: $output"
         }
 
-        # Find the VSIX file
-        $vsixFile = Get-ChildItem -Path $extractDir -Filter "*.vsix" | Select-Object -First 1
-
-        if (-not $vsixFile) {
-            throw "No VSIX file found in extension archive"
-        }
-
-        Write-Message "Found VSIX file: $($vsixFile.Name)" -Level Verbose
-
-        # Install the extension
-        if ($PSCmdlet.ShouldProcess($vsixFile.FullName, "Install extension using $vscodeCmd")) {
-            $installArgs = @("--install-extension", $vsixFile.FullName, "--force")
-            Write-Message "Running: $vscodeCmd $($installArgs -join ' ')" -Level Verbose
-
-            $output = & $vscodeCmd $installArgs 2>&1
-            if ($LASTEXITCODE -ne 0) {
-                throw "Extension installation failed with exit code $LASTEXITCODE`: $output"
-            }
-
-            Write-Message "Successfully installed Aspire extension to $vscodeName" -Level Success
-        }
-    }
-    finally {
-        # Clean up extraction directory
-        if (Test-Path $extractDir) {
-            try {
-                Remove-Item -Path $extractDir -Recurse -Force -ErrorAction SilentlyContinue
-                Write-Message "Cleaned up extraction directory" -Level Verbose
-            }
-            catch {
-                Write-Message "Failed to clean up extraction directory: $($_.Exception.Message)" -Level Warning
-            }
-        }
-    }
-}
-
-# Function to construct VS Code extension URL
-function Get-AspireExtensionUrl {
-    [CmdletBinding()]
-    [OutputType([string])]
-    param(
-        [Parameter()]
-        [string]$Version,
-
-        [Parameter()]
-        [string]$Quality
-    )
-
-    $extension = "vsix.zip"
-
-    if ([string]::IsNullOrWhiteSpace($Version)) {
-        # Validate quality against supported values
-        if ($Quality -notin $Script:Config.SupportedQualities) {
-            throw "Unsupported quality '$Quality'. Supported values are: $($Script:Config.SupportedQualities -join ", ")."
-        }
-
-        $baseUrl = $Script:Config.BaseUrls[$Quality]
-        if (-not $baseUrl) {
-            throw "No base URL configured for quality: $Quality"
-        }
-
-        return "$baseUrl/aspire-vscode.$extension"
-    }
-    else {
-        # Version-based URL
-        $baseUrl = $Script:Config.BaseUrls["versioned"]
-        return "$baseUrl/$Version/aspire-vscode-$Version.$extension"
+        Write-Message "Successfully installed Aspire extension to $vscodeName" -Level Success
     }
 }
 
@@ -1542,8 +1428,7 @@ function Install-AspireCli {
 
             if (Test-VSCodeCLIDependency -UseInsiders:$UseInsiders) {
                 try {
-                    $extensionArchive = Get-AspireExtension -TempDir $tempDir -Version $Version -Quality $Quality
-                    Install-AspireExtension -ExtensionArchive $extensionArchive -UseInsiders:$UseInsiders
+                    Install-AspireExtension -UseInsiders:$UseInsiders
                 }
                 catch {
                     Write-Message "Failed to install VS Code extension: $($_.Exception.Message)" -Level Warning

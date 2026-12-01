@@ -581,45 +581,32 @@ public class ReleaseScriptPSFunctionTests(ITestOutputHelper testOutput)
 
     #endregion
 
-    #region Get-AspireExtensionUrl
-
-    [Theory]
-    [InlineData("dev", "https://aka.ms/dotnet/9/aspire/daily/aspire-vscode.vsix.zip")]
-    [InlineData("staging", "https://aka.ms/dotnet/9/aspire/rc/daily/aspire-vscode.vsix.zip")]
-    [InlineData("release", "https://aka.ms/dotnet/9/aspire/ga/daily/aspire-vscode.vsix.zip")]
-    public async Task GetAspireExtensionUrl_NoVersion_ReturnsAkaMsUrl(string quality, string expectedUrl)
-    {
-        using var env = new TestEnvironment();
-        using var cmd = new ScriptFunctionCommand(
-            s_releaseScript,
-            $"Get-AspireExtensionUrl -Quality '{quality}'",
-            env,
-            _testOutput);
-
-        var result = await cmd.ExecuteAsync();
-
-        result.EnsureSuccessful();
-        Assert.Equal(expectedUrl, result.Output.Trim());
-    }
+    #region install_aspire_extension
 
     [Fact]
-    public async Task GetAspireExtensionUrl_WithVersion_ReturnsCiDotNetUrl()
+    public async Task InstallAspireExtension_UsesMarketplacePreRelease()
     {
         using var env = new TestEnvironment();
-        var version = "13.2.0-preview.1.25366.3";
+        var capturePath = Path.Combine(env.TempDirectory, "install-args.txt");
+        var escapedCapturePath = capturePath.Replace("'", "''");
         using var cmd = new ScriptFunctionCommand(
             s_releaseScript,
-            $"Get-AspireExtensionUrl -Version '{version}' -Quality 'dev'",
+            $$"""
+            function code {
+                Set-Content -Path '{{escapedCapturePath}}' -Value $args
+                $global:LASTEXITCODE = 0
+            }
+            Install-AspireExtension
+            """,
             env,
             _testOutput);
 
         var result = await cmd.ExecuteAsync();
 
         result.EnsureSuccessful();
-        var url = result.Output.Trim();
-        Assert.Contains("ci.dot.net/public/aspire", url);
-        Assert.Contains(version, url);
-        Assert.Contains("vsix.zip", url);
+        Assert.Equal(
+            ["--install-extension", "microsoft-aspire.aspire-vscode", "--pre-release", "--force"],
+            await File.ReadAllLinesAsync(capturePath));
     }
 
     #endregion

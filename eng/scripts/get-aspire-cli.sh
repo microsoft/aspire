@@ -10,6 +10,7 @@ set -euo pipefail
 readonly USER_AGENT="get-aspire-cli.sh/1.0"
 readonly ARCHIVE_DOWNLOAD_TIMEOUT_SEC=600
 readonly CHECKSUM_DOWNLOAD_TIMEOUT_SEC=120
+readonly EXTENSION_IDENTIFIER="microsoft-aspire.aspire-vscode"
 readonly RED='\033[0;31m'
 readonly GREEN='\033[0;32m'
 readonly YELLOW='\033[1;33m'
@@ -33,7 +34,6 @@ USE_INSIDERS=false
 SKIP_PATH=false
 SKIP_COMPLETIONS=false
 DEFAULT_QUALITY="release"
-EXTENSION_ARTIFACT_NAME="aspire-vscode.vsix.zip"
 
 # Function to show help
 show_help() {
@@ -60,7 +60,7 @@ USAGE:
     --version VERSION           Version of the Aspire CLI to download (default: unset)
     --os OS                     Operating system (default: auto-detect)
     --arch ARCH                 Architecture (default: auto-detect)
-    --install-extension         Install VS Code extension along with the CLI
+    --install-extension         Install the Marketplace pre-release extension along with the CLI
     --use-insiders              Install extension to VS Code Insiders instead of VS Code (requires --install-extension)
     --skip-path                 Do not add the install path to PATH environment variable (useful for portable installs)
     --skip-completions          Do not generate or register shell completions
@@ -973,39 +973,6 @@ test_vscode_cli() {
     return 0
 }
 
-# Function to construct the URL for VS Code extension download
-construct_aspire_extension_url() {
-    local version="$1"
-    local quality="$2"
-    local base_url
-    local extension="vsix.zip"
-
-    if [[ -z "$version" ]]; then
-        # When version is not set use aka.ms URLs based on quality
-        case "$quality" in
-            dev)
-                base_url="https://aka.ms/dotnet/9/aspire/daily"
-                ;;
-            staging)
-                base_url="https://aka.ms/dotnet/9/aspire/rc/daily"
-                ;;
-            release)
-                base_url="https://aka.ms/dotnet/9/aspire/ga/daily"
-                ;;
-            *)
-                say_error "Unsupported quality '$quality'. Supported values are: dev, staging, release."
-                return 1
-                ;;
-        esac
-
-        printf "${base_url}/aspire-vscode.${extension}"
-    else
-        # When version is set, use ci.dot.net URL
-        base_url="https://ci.dot.net/public/aspire/"
-        printf "${base_url}${version}/aspire-vscode-${version}.${extension}"
-    fi
-}
-
 is_stable_version() {
     local version="$1"
 
@@ -1096,37 +1063,9 @@ construct_aspire_cli_url() {
     fi
 }
 
-# Function to download VS Code extension
-download_aspire_extension() {
-    local temp_dir="$1"
-    local version="$2"
-    local quality="$3"
-    local url extension_archive
-    local download_source=""
-
-    say_info "Downloading Aspire VS Code extension"
-
-    if ! url=$(construct_aspire_extension_url "$version" "$quality"); then
-        return 1
-    fi
-
-    extension_archive="${temp_dir}/${EXTENSION_ARTIFACT_NAME}"
-    if [[ -z "$version" && -n "$quality" ]]; then
-        download_source="the $(map_quality_to_channel "$quality") channel"
-    fi
-
-    if ! download_file "$url" "$extension_archive" "$ARCHIVE_DOWNLOAD_TIMEOUT_SEC" 5 true true "$download_source"; then
-        return 1
-    fi
-
-    say_verbose "Successfully downloaded extension archive"
-    echo "$extension_archive"
-}
-
 # Function to install VS Code extension
 install_aspire_extension() {
-    local extension_archive="$1"
-    local vscode_cmd vscode_name extract_dir vsix_file
+    local vscode_cmd vscode_name
 
     if [[ "$USE_INSIDERS" == true ]]; then
         vscode_cmd="code-insiders"
@@ -1138,53 +1077,19 @@ install_aspire_extension() {
 
     say_info "Installing Aspire extension to $vscode_name"
 
-    # Extract the zip to get the VSIX file
-    extract_dir=$(mktemp -d -t aspire-extension-XXXXXXXX)
-
-    # Extract archive
-    if [[ "$DRY_RUN" != true ]]; then
-        if command -v unzip >/dev/null 2>&1; then
-            if ! unzip -q "$extension_archive" -d "$extract_dir"; then
-                say_error "Failed to extract extension archive"
-                rm -rf "$extract_dir"
-                return 1
-            fi
-        else
-            say_error "unzip command not found"
-            rm -rf "$extract_dir"
-            return 1
-        fi
-
-        say_verbose "Extracted extension archive"
-    fi
-
-    # Find the VSIX file
-    vsix_file=$(find "$extract_dir" -name "*.vsix" | head -n 1)
-
-    if [[ -z "$vsix_file" ]]; then
-        say_error "No VSIX file found in extension archive"
-        rm -rf "$extract_dir"
-        return 1
-    fi
-
-    say_verbose "Found VSIX file: $(basename "$vsix_file")"
-
-    # Install the extension
     if [[ "$DRY_RUN" == true ]]; then
-        say_info "[DRY RUN] Would run: $vscode_cmd --install-extension $vsix_file --force"
+        say_info "[DRY RUN] Would run: $vscode_cmd --install-extension $EXTENSION_IDENTIFIER --pre-release --force"
     else
-        say_verbose "Running: $vscode_cmd --install-extension $vsix_file --force"
-        if ! "$vscode_cmd" --install-extension "$vsix_file" --force; then
+        # Install by Marketplace identifier so VS Code verifies the Marketplace-signed package.
+        say_verbose "Running: $vscode_cmd --install-extension $EXTENSION_IDENTIFIER --pre-release --force"
+        if ! "$vscode_cmd" --install-extension "$EXTENSION_IDENTIFIER" --pre-release --force; then
             say_error "Extension installation failed"
-            rm -rf "$extract_dir"
             return 1
         fi
 
         say_info "${GREEN}Successfully installed Aspire extension to $vscode_name${RESET}"
     fi
 
-    # Clean up extraction directory
-    rm -rf "$extract_dir"
     return 0
 }
 
@@ -1288,14 +1193,9 @@ download_and_install_archive() {
         say_info "Installing VS Code extension"
 
         if test_vscode_cli; then
-            if extension_archive=$(download_aspire_extension "$temp_dir" "$VERSION" "$QUALITY"); then
-                if ! install_aspire_extension "$extension_archive"; then
-                    say_warn "Failed to install VS Code extension"
-                    say_warn "The CLI was installed successfully, but the extension installation failed"
-                fi
-            else
-                say_warn "Failed to download VS Code extension"
-                say_warn "The CLI was installed successfully, but the extension download failed"
+            if ! install_aspire_extension; then
+                say_warn "Failed to install VS Code extension"
+                say_warn "The CLI was installed successfully, but the extension installation failed"
             fi
         else
             say_warn "Cannot install extension: VS Code CLI not found in PATH"
