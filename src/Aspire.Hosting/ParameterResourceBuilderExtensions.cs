@@ -4,6 +4,7 @@
 using System.Globalization;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Pipelines.Internal;
 using Aspire.Hosting.Resources;
 using Microsoft.Extensions.Configuration;
 
@@ -322,13 +323,55 @@ public static class ParameterResourceBuilderExtensions
     internal static string GetParameterValue(IConfiguration configuration, string name, ParameterDefault? parameterDefault, string? configurationKey = null)
     {
         configurationKey ??= $"Parameters:{name}";
-        
-        // Use the shared helper to get the value with normalization support
-        var value = configuration.GetValueWithNormalizedKey(configurationKey);
-        
+
+        var value = GetParameterConfigurationValue(configuration, configurationKey);
+
         return value
             ?? parameterDefault?.GetDefaultValue()
             ?? throw new MissingParameterValueException($"Parameter resource could not be used because configuration key '{configurationKey}' is missing and the Parameter has no default value.");
+    }
+
+    internal static string? GetParameterConfigurationValue(IConfiguration configuration, string configurationKey) =>
+        GetCurrentParameterConfigurationValue(configuration, configurationKey) ??
+        configuration.GetValueWithNormalizedKey(configurationKey);
+
+    internal static string? GetCurrentParameterConfigurationValue(IConfiguration configuration, string configurationKey) =>
+        configuration is IConfigurationRoot configurationRoot
+            ? GetValueFromCurrentProvidersWithNormalizedKey(configurationRoot, configurationKey)
+            : configuration.GetValueWithNormalizedKey(configurationKey);
+
+    private static string? GetValueFromCurrentProvidersWithNormalizedKey(
+        IConfigurationRoot configuration,
+        string configurationKey)
+    {
+        var value = GetValueFromCurrentProviders(configuration, configurationKey);
+        if (!string.IsNullOrEmpty(value))
+        {
+            return value;
+        }
+
+        var normalizedKey = configurationKey.Replace("-", "_", StringComparison.Ordinal);
+        return string.Equals(configurationKey, normalizedKey, StringComparison.Ordinal)
+            ? value
+            : GetValueFromCurrentProviders(configuration, normalizedKey) ?? value;
+    }
+
+    private static string? GetValueFromCurrentProviders(IConfigurationRoot configuration, string configurationKey)
+    {
+        foreach (var provider in configuration.Providers.Reverse())
+        {
+            if (provider is DeploymentStateConfigurationProvider)
+            {
+                continue;
+            }
+
+            if (provider.TryGet(configurationKey, out var value))
+            {
+                return value;
+            }
+        }
+
+        return null;
     }
 
     internal static IResourceBuilder<T> AddParameter<T>(this IDistributedApplicationBuilder builder, T resource)
@@ -363,7 +406,7 @@ public static class ParameterResourceBuilderExtensions
         return builder.AddParameter(
                 new ConnectionStringParameterResource(
                     name,
-                    _ => builder.Configuration.GetConnectionString(name) ??
+                    _ => GetParameterConfigurationValue(builder.Configuration, $"ConnectionStrings:{name}") ??
                         throw new MissingParameterValueException($"Connection string parameter resource could not be used because connection string '{name}' is missing."),
                     environmentVariableName)
                 );

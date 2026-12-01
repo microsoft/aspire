@@ -25,14 +25,16 @@ public static class OpenAIExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
 
-        var defaultApiKeyParameter = builder.AddParameter($"{name}-openai-apikey", () =>
+        var parameterName = $"{name}-openai-apikey";
+        var configurationKey = $"Parameters:{parameterName}";
+        var defaultApiKeyParameter = builder.AddParameter(parameterName, () =>
         {
-            var configKey = $"Parameters:{name}-openai-apikey";
-            var value = builder.Configuration.GetValueWithNormalizedKey(configKey);
-            
-            return value ??
+            var value = ParameterResourceBuilderExtensions.GetCurrentParameterConfigurationValue(builder.Configuration, configurationKey) ??
                 Environment.GetEnvironmentVariable("OPENAI_API_KEY") ??
-                throw new MissingParameterValueException($"OpenAI API key parameter '{name}-openai-apikey' is missing and OPENAI_API_KEY environment variable is not set.");
+                builder.Configuration.GetValueWithNormalizedKey(configurationKey);
+
+            return value ??
+                throw new MissingParameterValueException($"OpenAI API key parameter '{parameterName}' is missing and OPENAI_API_KEY environment variable is not set.");
         },
             secret: true);
         defaultApiKeyParameter.Resource.Description = """

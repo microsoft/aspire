@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.OpenAI.Tests;
 
+[Collection(nameof(OpenAIEnvironmentVariableCollection))]
 public class OpenAIExtensionTests
 {
     [Fact]
@@ -28,6 +29,88 @@ public class OpenAIExtensionTests
         Assert.Contains("Key=sk-default", modelCs);
         Assert.Contains("Model=gpt-4o-mini", modelCs);
     }
+
+    [Fact]
+    public async Task ConfiguredApiKeyOverridesEnvironmentVariable()
+    {
+        var previousValue = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+        try
+        {
+            Environment.SetEnvironmentVariable("OPENAI_API_KEY", "environment-value");
+            using var builder = TestDistributedApplicationBuilder.Create();
+            builder.Configuration["Parameters:openai-openai-apikey"] = "configured-value";
+            var parent = builder.AddOpenAI("openai");
+
+            Assert.Equal("configured-value", await parent.Resource.Key.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("OPENAI_API_KEY", previousValue);
+        }
+    }
+
+    [Fact]
+    public async Task OpenAIApiKeyEnvironmentVariableOverridesDeploymentState()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        var previousValue = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+        try
+        {
+            Environment.SetEnvironmentVariable("OPENAI_API_KEY", "environment-value");
+            string[] args =
+            [
+                "--publisher",
+                "manifest",
+                $"ASPIRE_HOME={tempDirectory.FullName}"
+            ];
+            var discoveryBuilder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
+            {
+                Args = args,
+                ProjectDirectory = tempDirectory.FullName,
+                DisableDashboard = true
+            });
+            var appHostSha = discoveryBuilder.Configuration["AppHost:DeploymentStatePathSha256"]!;
+            var statePath = Path.Combine(tempDirectory.FullName, "deployments", appHostSha, "production.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(statePath)!);
+            await File.WriteAllTextAsync(statePath, """{"Parameters:openai-openai-apikey":"cached-value"}""");
+
+            var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
+            {
+                Args = args,
+                ProjectDirectory = tempDirectory.FullName,
+                DisableDashboard = true
+            });
+            var parent = builder.AddOpenAI("openai");
+
+            Assert.Equal("environment-value", await parent.Resource.Key.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("OPENAI_API_KEY", previousValue);
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task OpenAIApiKeyEnvironmentVariableIsUsedAsFallback()
+    {
+        var previousValue = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+        try
+        {
+            Environment.SetEnvironmentVariable("OPENAI_API_KEY", "environment-value");
+            using var builder = TestDistributedApplicationBuilder.Create();
+            var parent = builder.AddOpenAI("openai");
+
+            Assert.Equal("environment-value", await parent.Resource.Key.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("OPENAI_API_KEY", previousValue);
+        }
+    }
+
+    [CollectionDefinition(nameof(OpenAIEnvironmentVariableCollection), DisableParallelization = true)]
+    public sealed class OpenAIEnvironmentVariableCollection;
 
     [Fact]
     public async Task WithEndpointUpdatesParentAndModelConnectionStrings()
@@ -55,10 +138,10 @@ public class OpenAIExtensionTests
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration["Parameters:openai-openai-apikey"] = "test-api-key";
 
-    var parent = builder.AddOpenAI("openai");
-    var model = parent.AddModel("chat", "gpt-4o-mini");
+        var parent = builder.AddOpenAI("openai");
+        var model = parent.AddModel("chat", "gpt-4o-mini");
 
-    Assert.Equal("chat", model.Resource.Name);
+        Assert.Equal("chat", model.Resource.Name);
         Assert.Equal("gpt-4o-mini", model.Resource.Model);
     }
 
@@ -83,17 +166,17 @@ public class OpenAIExtensionTests
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration["Parameters:openai-openai-apikey"] = "test-api-key";
 
-    var parent = builder.AddOpenAI("openai");
-    var openai = parent.AddModel("chat", "gpt-4o-mini");
+        var parent = builder.AddOpenAI("openai");
+        var openai = parent.AddModel("chat", "gpt-4o-mini");
 
-    // Expression should reference the parent connection string and append the model
-    var expression = openai.Resource.ConnectionStringExpression.ValueExpression;
-    Assert.Contains("{openai.connectionString}", expression);
-    Assert.Contains(";Model=gpt-4o-mini", expression);
+        // Expression should reference the parent connection string and append the model
+        var expression = openai.Resource.ConnectionStringExpression.ValueExpression;
+        Assert.Contains("{openai.connectionString}", expression);
+        Assert.Contains(";Model=gpt-4o-mini", expression);
 
-    // Resolved value includes the default endpoint
-    var resolved = await openai.Resource.ConnectionStringExpression.GetValueAsync(default);
-    Assert.Contains("Endpoint=https://api.openai.com/v1", resolved);
+        // Resolved value includes the default endpoint
+        var resolved = await openai.Resource.ConnectionStringExpression.GetValueAsync(default);
+        Assert.Contains("Endpoint=https://api.openai.com/v1", resolved);
     }
 
     [Fact]
@@ -102,19 +185,19 @@ public class OpenAIExtensionTests
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration["Parameters:openai-openai-apikey"] = "test-api-key";
 
-    var parent = builder.AddOpenAI("openai");
-    var openai = parent.AddModel("chat", "gpt-4o-mini");
+        var parent = builder.AddOpenAI("openai");
+        var openai = parent.AddModel("chat", "gpt-4o-mini");
 
-    var expression = openai.Resource.ConnectionStringExpression.ValueExpression;
+        var expression = openai.Resource.ConnectionStringExpression.ValueExpression;
 
-    // Expression uses parent reference; resolved value contains the details
-    Assert.Contains("{openai.connectionString}", expression);
-    Assert.Contains(";Model=gpt-4o-mini", expression);
+        // Expression uses parent reference; resolved value contains the details
+        Assert.Contains("{openai.connectionString}", expression);
+        Assert.Contains(";Model=gpt-4o-mini", expression);
 
-    var resolved = await openai.Resource.ConnectionStringExpression.GetValueAsync(default);
-    Assert.Contains("Endpoint=https://api.openai.com/v1", resolved);
-    Assert.Contains("Model=gpt-4o-mini", resolved);
-    Assert.Contains("Key=", resolved);
+        var resolved = await openai.Resource.ConnectionStringExpression.GetValueAsync(default);
+        Assert.Contains("Endpoint=https://api.openai.com/v1", resolved);
+        Assert.Contains("Model=gpt-4o-mini", resolved);
+        Assert.Contains("Key=", resolved);
     }
 
     [Fact]
@@ -133,7 +216,7 @@ public class OpenAIExtensionTests
 
         var connectionString = await openai.Resource.ConnectionStringExpression.GetValueAsync(default);
 
-    Assert.Equal(apiKeyParameter.Resource, parent.Resource.Key);
+        Assert.Equal(apiKeyParameter.Resource, parent.Resource.Key);
         Assert.Contains($"Key={apiKey}", connectionString);
     }
 
@@ -142,13 +225,13 @@ public class OpenAIExtensionTests
     {
         using var builder = TestDistributedApplicationBuilder.Create();
 
-    var parent = builder.AddOpenAI("openai");
-    var openai = parent.AddModel("chat", "gpt-4o-mini");
+        var parent = builder.AddOpenAI("openai");
+        var openai = parent.AddModel("chat", "gpt-4o-mini");
 
-    Assert.NotNull(parent.Resource.Key);
-    Assert.Equal("openai-openai-apikey", parent.Resource.Key.Name);
-    Assert.True(parent.Resource.Key.Secret);
-    Assert.Equal(parent.Resource.Key, parent.Resource.Key);
+        Assert.NotNull(parent.Resource.Key);
+        Assert.Equal("openai-openai-apikey", parent.Resource.Key.Name);
+        Assert.True(parent.Resource.Key.Secret);
+        Assert.Equal(parent.Resource.Key, parent.Resource.Key);
     }
 
     [Fact]
@@ -156,16 +239,16 @@ public class OpenAIExtensionTests
     {
         using var builder = TestDistributedApplicationBuilder.Create();
 
-    var apiKeyParameter = builder.AddParameter("openai-api-key", secret: true);
-    builder.Configuration["Parameters:openai-api-key"] = "test-key";
+        var apiKeyParameter = builder.AddParameter("openai-api-key", secret: true);
+        builder.Configuration["Parameters:openai-api-key"] = "test-key";
 
-    var parent = builder.AddOpenAI("openai");
-    var resource = new OpenAIModelResource("test", "gpt-4o-mini", parent.Resource);
+        var parent = builder.AddOpenAI("openai");
+        var resource = new OpenAIModelResource("test", "gpt-4o-mini", parent.Resource);
 
         Assert.Equal("test", resource.Name);
         Assert.Equal("gpt-4o-mini", resource.Model);
-    // Key is owned by the parent now; the model does not store its own key
-    Assert.Equal(parent.Resource.Key, parent.Resource.Key);
+        // Key is owned by the parent now; the model does not store its own key
+        Assert.Equal(parent.Resource.Key, parent.Resource.Key);
     }
 
     [Fact]
@@ -226,12 +309,12 @@ public class OpenAIExtensionTests
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration["Parameters:openai-openai-apikey"] = "test-api-key";
 
-    var openai = builder.AddOpenAI("openai").AddModel("chat", "gpt-4o-mini").WithHealthCheck();
+        var openai = builder.AddOpenAI("openai").AddModel("chat", "gpt-4o-mini").WithHealthCheck();
 
-    // Verify that the health check annotation is added
+        // Verify that the health check annotation is added
         var healthCheckAnnotations = openai.Resource.Annotations.OfType<HealthCheckAnnotation>().ToList();
         Assert.Single(healthCheckAnnotations);
-    Assert.Equal("chat_check", healthCheckAnnotations[0].Key);
+        Assert.Equal("chat_check", healthCheckAnnotations[0].Key);
     }
 
     [Fact]
@@ -241,7 +324,7 @@ public class OpenAIExtensionTests
         builder.Configuration["Parameters:openai-openai-apikey"] = "test-api-key";
 
         // Add the health check without explicitly calling AddHttpClient
-    var openai = builder.AddOpenAI("openai").AddModel("chat", "gpt-4o-mini").WithHealthCheck();
+        var openai = builder.AddOpenAI("openai").AddModel("chat", "gpt-4o-mini").WithHealthCheck();
 
         // Build the service provider to test dependency resolution
         var services = builder.Services.BuildServiceProvider();
@@ -261,7 +344,7 @@ public class OpenAIExtensionTests
         builder.Services.AddHttpClient();
 
         // Add the health check
-    var openai = builder.AddOpenAI("openai").AddModel("chat", "gpt-4o-mini").WithHealthCheck();
+        var openai = builder.AddOpenAI("openai").AddModel("chat", "gpt-4o-mini").WithHealthCheck();
 
         // Build the service provider to test dependency resolution
         var services = builder.Services.BuildServiceProvider();
@@ -277,7 +360,7 @@ public class OpenAIExtensionTests
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration["Parameters:openai-openai-apikey"] = "sk-test123";
 
-    var openai = builder.AddOpenAI("openai").AddModel("chat", "gpt-4o-mini");
+        var openai = builder.AddOpenAI("openai").AddModel("chat", "gpt-4o-mini");
 
         var connectionString = await openai.Resource.ConnectionStringExpression.GetValueAsync(default);
 
@@ -289,7 +372,7 @@ public class OpenAIExtensionTests
     [Fact]
     public void AddOpenAIThrowsIfBuilderIsNull()
     {
-        Assert.Throws<ArgumentNullException>(() => 
+        Assert.Throws<ArgumentNullException>(() =>
             OpenAIExtensions.AddOpenAI(null!, "test"));
     }
 
@@ -298,10 +381,10 @@ public class OpenAIExtensionTests
     {
         using var builder = TestDistributedApplicationBuilder.Create();
 
-        Assert.ThrowsAny<ArgumentException>(() => 
+        Assert.ThrowsAny<ArgumentException>(() =>
             builder.AddOpenAI(""));
-        
-        Assert.ThrowsAny<ArgumentException>(() => 
+
+        Assert.ThrowsAny<ArgumentException>(() =>
             builder.AddOpenAI(null!));
     }
 
@@ -312,10 +395,10 @@ public class OpenAIExtensionTests
 
         var parent = builder.AddOpenAI("test");
 
-        Assert.ThrowsAny<ArgumentException>(() => 
+        Assert.ThrowsAny<ArgumentException>(() =>
             parent.AddModel("model", ""));
-        
-        Assert.ThrowsAny<ArgumentException>(() => 
+
+        Assert.ThrowsAny<ArgumentException>(() =>
             parent.AddModel("model", null!));
     }
 
@@ -335,14 +418,14 @@ public class OpenAIExtensionTests
         using var builder = TestDistributedApplicationBuilder.Create();
         var parent = builder.AddOpenAI("test");
 
-        Assert.Throws<ArgumentNullException>(() => 
+        Assert.Throws<ArgumentNullException>(() =>
             parent.WithApiKey(null!));
     }
 
     [Fact]
     public void WithHealthCheckThrowsIfBuilderIsNull()
     {
-        Assert.Throws<ArgumentNullException>(() => 
+        Assert.Throws<ArgumentNullException>(() =>
             OpenAIExtensions.WithHealthCheck(null!));
     }
 
@@ -358,11 +441,11 @@ public class OpenAIExtensionTests
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration[$"Parameters:test-openai-apikey"] = "test-key";
 
-    var openai = builder.AddOpenAI("test").AddModel("chat", modelName);
+        var openai = builder.AddOpenAI("test").AddModel("chat", modelName);
 
-    Assert.Equal("chat", openai.Resource.Name);
+        Assert.Equal("chat", openai.Resource.Name);
         Assert.Equal(modelName, openai.Resource.Model);
-        
+
         var connectionString = openai.Resource.ConnectionStringExpression.ValueExpression;
         Assert.Contains($"Model={modelName}", connectionString);
     }
