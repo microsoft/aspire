@@ -763,8 +763,7 @@ internal sealed class ResourceContainerImageManager(
             IReadOnlyList<DotnetProgramBuildEnvironmentCallbackAnnotation> callbacks,
             CancellationToken cancellationToken)
     {
-        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        var unresolvedEnvironment = new Dictionary<string, object>(comparer);
+        var unresolvedEnvironment = new Dictionary<string, object>(StringComparers.CurrentOSEnvironmentVariableName);
 
         if (callbacks.Count > 0)
         {
@@ -785,7 +784,7 @@ internal sealed class ResourceContainerImageManager(
             }
         }
 
-        var environment = new Dictionary<string, string>(unresolvedEnvironment.Count, comparer);
+        var environment = new Dictionary<string, string>(unresolvedEnvironment.Count, StringComparers.CurrentOSEnvironmentVariableName);
         foreach (var (name, value) in unresolvedEnvironment)
         {
             if (value is not string stringValue)

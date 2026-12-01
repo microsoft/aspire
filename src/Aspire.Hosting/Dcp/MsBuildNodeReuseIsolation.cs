@@ -15,9 +15,7 @@ internal sealed class MsBuildNodeReuseIsolation
 {
     internal const string HandshakeSaltEnvironmentVariable = "MSBUILDNODEHANDSHAKESALT";
 
-    private static readonly StringComparer s_environmentVariableComparer = OperatingSystem.IsWindows()
-        ? StringComparer.OrdinalIgnoreCase
-        : StringComparer.Ordinal;
+    private static readonly StringComparer s_environmentVariableComparer = StringComparers.CurrentOSEnvironmentVariableName;
 
     private RunState? _runState;
 
