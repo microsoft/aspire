@@ -106,15 +106,19 @@ public class AzureKeyVaultTests(ITestOutputHelper testOutputHelper)
         // waiting for provisioning and before the secret resolver has been configured.
         var expression = ReferenceExpression.Create($"{kv.Resource.VaultUri};{secretReference}");
         var valueTask = expression.GetValueAsync(CancellationToken.None).AsTask();
+        Assert.False(valueTask.IsCompleted);
 
         kv.Resource.Outputs["vaultUri"] = "https://myKeyVault.vault.azure.net/";
         kv.Resource.SecretResolver = (s, ct) => Task.FromResult<string?>("my secret value");
         kv.Resource.ProvisioningTaskCompletionSource.SetResult();
 
-        Assert.False(valueTask.IsCompleted);
+        // Start after vault provisioning so pending vault continuations cannot hide a missing owner wait.
+        var secretValueTask = secretReference.GetValueAsync(CancellationToken.None).AsTask();
+        Assert.False(secretValueTask.IsCompleted);
 
         owner.Resource.ProvisioningTaskCompletionSource.SetResult();
 
+        Assert.Equal("my secret value", await secretValueTask.DefaultTimeout());
         Assert.Equal("https://myKeyVault.vault.azure.net/;my secret value", await valueTask.DefaultTimeout());
     }
 
