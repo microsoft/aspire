@@ -139,7 +139,8 @@ public class ProgramTests(ITestOutputHelper outputHelper)
         Assert.Null(result);
     }
 
-    // The rows with --nologo match the command lines the VS Code extension runs on each poll.
+    // The rows with --nologo, and the bare --version row, use the exact command lines the VS Code extension runs.
+    // It runs ps on a timer and probes the CLI with --version before each ps run. It runs the others when needed rather than on a timer.
     [Theory]
     [InlineData("ps", CliExitCodes.Success, true)]
     [InlineData("ps --format json --nologo", CliExitCodes.Success, true)]
