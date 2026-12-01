@@ -959,11 +959,9 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
     private async Task OnToggleCollapse(ResourceGridViewModel viewModel)
     {
-        // View model data is recreated if data updates, so the collapsed state is kept in the display store and the
-        // grid reads it from there when it refreshes.
+        // View model data is recreated if data updates, so the collapsed state is kept in the display store. The store
+        // publishes the change before saving it, and OnDisplayChanged refreshes the grid and menu buttons.
         await ShowSaveFailedIfNotSavedAsync(await DisplayStore.ToggleResourceCollapsedAsync(viewModel.Resource.PersistentKey));
-        await _dataGrid.SafeRefreshDataAsync();
-        UpdateMenuButtons();
     }
 
     private async Task ShowSaveFailedIfNotSavedAsync(bool saved)
@@ -981,9 +979,8 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
             .Where(r => _resourceByName.Values.Any(nested => nested.GetResourcePropertyValue(KnownProperties.Resource.ParentName) == r.Name))
             .ToList();
 
+        // OnDisplayChanged refreshes the grid and menu buttons when the store publishes the change.
         await ShowSaveFailedIfNotSavedAsync(await DisplayStore.SetResourcesCollapsedAsync(resourcesWithChildren.Select(r => r.PersistentKey), collapsed: !HasCollapsedResources()));
-        await _dataGrid.SafeRefreshDataAsync();
-        UpdateMenuButtons();
     }
 
     private async Task OnToggleResourceType()
