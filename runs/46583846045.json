@@ -1,0 +1,52 @@
+{
+  "run_id": 46583846045,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/46583846045",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-01T06:47:08Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 21486,
+    "title": "Keep the interaction file input browse button after uploading files",
+    "author": "davidfowl",
+    "state": "closed",
+    "head_branch": "aspireagent/fix-18663-file-input-browse",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/21486",
+    "merged_at": "2026-12-01T05:33:37Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "f94cd65f5cd5268e7dcf1c839948dfdd854b96d5",
+    "failed_sha": "6abcbe5c9a7c543e0bd601e15445614c883bb706",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "6abcbe5c9a7c543e0bd601e15445614c883bb706",
+        "message": "Keep the interaction file input browse button after uploading files (#21486) ## Description Fixes #18663 After a file was uploaded in an interaction dialog `InputType.File` input, users could no longer add or replace files. The only way to fix a wrong selection was to cancel the whole dialog. ### Root cause `InteractionsInputDialog.razor` rendered the browse `FluentButton` only in the `else` branch of `@if (FileReferences.Any(...))`. `FluentInputFile` opens the native file picker from that butto",
+        "html_url": "https://github.com/microsoft/aspire/commit/6abcbe5c9a7c543e0bd601e15445614c883bb706",
+        "pull_request": {
+          "number": 21486,
+          "title": "Keep the interaction file input browse button after uploading files",
+          "url": "https://github.com/microsoft/aspire/pull/21486",
+          "merged_at": "2026-12-01T05:33:37Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 142431131255,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/46583846045/job/142431131255",
+      "classification": "transient-infra",
+      "reason": "Hosted runner lost communication with the server; no test failures observed.",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "hosted-runner-lost-communication-windows-template-tests"
+  ]
+}
