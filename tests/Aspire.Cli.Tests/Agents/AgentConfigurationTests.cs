@@ -669,6 +669,24 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
     }
 
     [Theory]
+    [InlineData(".claude/settings.json")]
+    [InlineData(".claude/settings.local.json")]
+    public async Task Copilot_ProjectRegistrationOverridesClaudeProjectDisable(string claudePath)
+    {
+        var target = _context.Copilot.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
+        var lower = Path.Combine(_context.Project.FullName, claudePath);
+        const string disabled = """{"enabledPlugins":{"aspire@aspire-skills":false}}""";
+        await AgentConfigurationTestContext.WriteAsync(lower, disabled);
+
+        var results = await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.Copilot]);
+
+        Assert.Equal(AgentConfigurationStatus.Configured, Assert.Single(results).Status);
+        Assert.Equal(disabled, await File.ReadAllTextAsync(lower));
+        Assert.True(AgentConfiguration.ReadObject(target)!["enabledPlugins"]!["aspire@aspire-skills"]!.GetValue<bool>());
+        Assert.True(_context.Copilot.HasIntegrationRegistration(_context.Project, AgentConfigurationScope.Project, _context.Sources));
+    }
+
+    [Theory]
     [InlineData("copilot")]
     [InlineData("claude")]
     public async Task Plugins_TargetDisableIsNotOverwritten(string clientId)
