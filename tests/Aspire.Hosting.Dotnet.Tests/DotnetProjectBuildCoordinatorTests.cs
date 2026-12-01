@@ -4038,11 +4038,56 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var traversal = Assert.Single(executables, executable => executable.AppModelResourceName == DotnetProjectBuildCoordinator.BuildResourceName);
         var direct = Assert.Single(executables, executable => executable.AppModelResourceName == $"{DotnetProjectBuildCoordinator.BuildResourceName}-2");
         var saltName = MsBuildNodeReuseIsolation.HandshakeSaltEnvironmentVariable;
-        var traversalSalt = Assert.Single(traversal.Spec.Env!, variable => variable.Name == saltName).Value!;
         var directSalt = Assert.Single(direct.Spec.Env!, variable => variable.Name == saltName).Value!;
-        Assert.StartsWith("configured:", directSalt, StringComparison.Ordinal);
-        Assert.EndsWith(directSalt["configured".Length..], traversalSalt, StringComparison.Ordinal);
         Assert.Equal(directSalt, File.ReadAllText(Path.Combine(Path.GetDirectoryName(secondProject)!, "handshake-salt.txt")).TrimEnd('\r', '\n'));
+        if (OperatingSystem.IsWindows())
+        {
+            var traversalSalt = Assert.Single(traversal.Spec.Env!, variable => variable.Name == saltName).Value!;
+            Assert.StartsWith("configured:", directSalt, StringComparison.Ordinal);
+            Assert.EndsWith(directSalt["configured".Length..], traversalSalt, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Equal("configured", directSalt);
+        }
+
+        using var stopCts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
+        await app.StopAsync(stopCts.Token);
+    }
+
+    [Fact]
+    [RequiresTools(["dotnet"])]
+    public async Task HandshakeSaltIsolationDoesNotChangeEvaluatedLaunchTargetPath()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        // The output path depends on the evaluated salt property. If the composed per-run salt leaked into the
+        // build's evaluation, the build would write to a different directory than the one the TargetPath query
+        // reports, and the launched project would fail to start.
+        var project = CreateSentinelProject(workspace.Path, "Worker", """
+            <PropertyGroup>
+              <OutputPath>bin/salt-length-$(MSBUILDNODEHANDSHAKESALT.Length)/</OutputPath>
+            </PropertyGroup>
+            """);
+        var sentinel = Path.Combine(workspace.Path, "worker-ran.txt");
+
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path,
+            outputHelper).WithResourceCleanUp(true);
+        builder.AddDotnetProject("worker", project, options => options.ExcludeLaunchProfile = true)
+            .WithArgs(sentinel);
+        await using var app = builder.Build();
+
+        using (var startCts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan))
+        {
+            await app.StartAsync(startCts.Token);
+        }
+
+        using (var completionCts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan))
+        {
+            await app.ResourceNotifications.WaitForResourceAsync("worker", KnownResourceStates.Finished, completionCts.Token);
+        }
+
+        Assert.Equal("started", File.ReadAllText(sentinel));
 
         using var stopCts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
         await app.StopAsync(stopCts.Token);

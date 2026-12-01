@@ -44,7 +44,7 @@ internal sealed class DcpHost
     private string? _dcpTlsKeyFile;
     private Task? _logProcessorTask;
 
-    internal MsBuildNodeReuseIsolation MsBuildNodeReuseIsolation { get; } = new();
+    internal MsBuildNodeReuseIsolation? MsBuildNodeReuseIsolation { get; } = MsBuildNodeReuseIsolation.CreateForCurrentPlatform();
 
     public DcpHost(
         ILoggerFactory loggerFactory,
@@ -283,7 +283,7 @@ internal sealed class DcpHost
             _logger.LogError(ex, "Failed to enable orchestration logging.");
         }
 
-        MsBuildNodeReuseIsolation.StartDcpRun(dcpProcessSpec.EnvironmentVariables);
+        MsBuildNodeReuseIsolation?.StartDcpRun(dcpProcessSpec.EnvironmentVariables);
         var (dcpLauncherResult, _) = ProcessUtil.Run(dcpProcessSpec);
 
         // DCP now owns DCP_SESSION_FOLDER: the detached apiserver reads the kubeconfig there during its own cleanup,

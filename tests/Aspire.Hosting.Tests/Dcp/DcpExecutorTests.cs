@@ -73,9 +73,16 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
 
         var kubernetesService = new TestKubernetesService();
         using var app = builder.Build();
-        Assert.Same(
-            app.Services.GetRequiredService<DcpHost>().MsBuildNodeReuseIsolation,
-            app.Services.GetRequiredService<MsBuildNodeReuseIsolation>());
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Same(
+                app.Services.GetRequiredService<DcpHost>().MsBuildNodeReuseIsolation,
+                app.Services.GetRequiredService<MsBuildNodeReuseIsolation>());
+        }
+        else
+        {
+            Assert.Null(app.Services.GetService<MsBuildNodeReuseIsolation>());
+        }
         var earlyEnvironment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(build, serviceProvider: app.Services);
         Assert.Equal("first", earlyEnvironment[MsBuildNodeReuseIsolation.HandshakeSaltEnvironmentVariable]);
 
@@ -12539,9 +12546,9 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
             configuration,
             applicationOptions,
             executableLaunchPolicy,
-            msBuildNodeReuseIsolation,
             new SecretRedactionHistory(),
-            NullLogger<ExecutableCreator>.Instance);
+            NullLogger<ExecutableCreator>.Instance,
+            msBuildNodeReuseIsolation);
 
         return new DcpExecutor(
             logger ?? NullLogger<DcpExecutor>.Instance,
