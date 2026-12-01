@@ -282,7 +282,9 @@ internal sealed class ResourceContainerImageManager(
         var (localImageName, localImageTag) = context.GetLocalImageNameAndTag();
         return new ResolvedContainerBuildOptions
         {
-            OutputPath = context.OutputPath,
+            // Docker and Podman treat an empty output path as "no archive", so normalize it to unset here and
+            // let every consumer use a single null check.
+            OutputPath = string.IsNullOrEmpty(context.OutputPath) ? null : context.OutputPath,
             ImageFormat = context.ImageFormat,
             TargetPlatform = context.TargetPlatform,
             Destination = context.Destination,
@@ -379,6 +381,7 @@ internal sealed class ResourceContainerImageManager(
         logger.LogInformation("Building container image for resource {ResourceName}", resource.Name);
 
         var options = await ResolveContainerBuildOptionsAsync(resource, cancellationToken).ConfigureAwait(false);
+        ThrowIfArchiveHasNoOutputPath(resource, options);
 
         if (ResourceRequiresContainerRuntime(resource, options))
         {
@@ -441,13 +444,7 @@ internal sealed class ResourceContainerImageManager(
     {
         logger.LogInformation("Building container image for resource {ResourceName}", resource.Name);
         var options = await ResolveContainerBuildOptionsAsync(resource, cancellationToken).ConfigureAwait(false);
-        if (options.Destination == ContainerImageDestination.Archive &&
-            string.IsNullOrEmpty(options.OutputPath))
-        {
-            throw new InvalidOperationException(
-                $"Resource '{resource.Name}' has Destination set to Archive but OutputPath is not configured. " +
-                "Please set the OutputPath in the container build options.");
-        }
+        ThrowIfArchiveHasNoOutputPath(resource, options);
 
         if (!string.IsNullOrEmpty(options.OutputPath))
         {
@@ -1003,6 +1000,18 @@ internal sealed class ResourceContainerImageManager(
         }
 
         return null;
+    }
+
+    private static void ThrowIfArchiveHasNoOutputPath(IResource resource, ResolvedContainerBuildOptions options)
+    {
+        // The publish pipeline validates this too, but BuildImageAsync can be called directly. Without this
+        // check, an archive build with no output path would succeed without writing an archive.
+        if (options.Destination == ContainerImageDestination.Archive && options.OutputPath is null)
+        {
+            throw new InvalidOperationException(
+                $"Resource '{resource.Name}' has Destination set to Archive but OutputPath is not configured. " +
+                "Please set the OutputPath in the container build options.");
+        }
     }
 
     private void WarnIfCompressedArchiveExtension(IResource resource, string archivePath)

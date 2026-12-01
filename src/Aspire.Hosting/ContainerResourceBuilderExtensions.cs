@@ -650,17 +650,12 @@ public static class ContainerResourceBuilderExtensions
         // otherwise the resource's container image), so ContainerImageReference and archive builds that keep
         // these defaults name the same archive. The callback reads the annotations when it runs, so later
         // WithImage/WithImageTag calls are reflected.
-        if (context.Resource.TryGetContainerImageName(out var imageReference))
-        {
-            var (imageName, imageTag) = ResourceExtensions.SplitContainerImageNameAndTag(imageReference);
-            context.LocalImageName = imageName;
-            context.LocalImageTag = imageTag ?? "latest";
-        }
-        else
-        {
-            context.LocalImageName = context.Resource.Name.ToLowerInvariant();
-            context.LocalImageTag = "latest";
-        }
+        //
+        // Callbacks run in registration order, so a WithContainerBuildOptions callback registered before
+        // WithDockerfile/PublishAsDockerFile runs first. Fill in only the values it left unset.
+        var (imageName, imageTag) = context.GetLocalImageNameAndTag();
+        context.LocalImageName = imageName;
+        context.LocalImageTag = imageTag;
     }
 
     /// <summary>

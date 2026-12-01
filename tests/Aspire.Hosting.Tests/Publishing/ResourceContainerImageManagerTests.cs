@@ -361,6 +361,7 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
 
         using var cts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
         var imageBuilder = app.Services.GetRequiredService<IResourceContainerImageManager>();
+        await SkipIfRuntimeCannotWriteArchivesAsync(app, cts.Token);
         await imageBuilder.BuildImageAsync(container.Resource, cts.Token);
 
         // Validate that BuildImageAsync succeeded by checking the log output
@@ -405,6 +406,7 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
 
         using var cts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
         var imageBuilder = app.Services.GetRequiredService<IResourceContainerImageManager>();
+        await SkipIfRuntimeCannotWriteArchivesAsync(app, cts.Token);
         await imageBuilder.BuildImageAsync(container.Resource, cts.Token);
 
         // Validate that BuildImageAsync succeeded by checking the log output
@@ -449,6 +451,7 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
 
         using var cts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
         var imageBuilder = app.Services.GetRequiredService<IResourceContainerImageManager>();
+        await SkipIfRuntimeCannotWriteArchivesAsync(app, cts.Token);
         await imageBuilder.BuildImageAsync(container.Resource, cts.Token);
 
         IValueProvider imageReference = new ContainerImageReference(container.Resource);
@@ -963,6 +966,37 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
         {
             Assert.Empty(warnings);
         }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task BuildImageAsync_DockerfileArchiveWithoutOutputPath_ThrowsBeforeBuilding(string? outputPath)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+
+        var fakeContainerRuntime = new FakeContainerRuntime();
+        builder.Services.AddFakeContainerRuntime(fakeContainerRuntime);
+
+        using var tempDockerfileContext = await DockerfileUtils.CreateTemporaryDockerfileAsync(output);
+        var container = builder.AddDockerfile("worker", tempDockerfileContext.ContextPath, tempDockerfileContext.DockerfilePath)
+            .WithContainerBuildOptions(ctx =>
+            {
+                ctx.Destination = ContainerImageDestination.Archive;
+                ctx.OutputPath = outputPath;
+            });
+
+        using var app = builder.Build();
+
+        using var cts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
+        var imageManager = app.Services.GetRequiredService<IResourceContainerImageManager>();
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => imageManager.BuildImageAsync(container.Resource, cts.Token));
+
+        Assert.Equal(
+            "Resource 'worker' has Destination set to Archive but OutputPath is not configured. Please set the OutputPath in the container build options.",
+            exception.Message);
+        Assert.False(fakeContainerRuntime.WasBuildImageCalled);
     }
 
     [Fact]
@@ -2226,6 +2260,59 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task DockerfileResource_BuildOptionsBeforeWithDockerfile_KeepsLocalImageOverride()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+
+        using var tempDockerfileContext = await DockerfileUtils.CreateTemporaryDockerfileAsync(output);
+
+        // Callbacks run in registration order, so this callback runs before WithDockerfile's default.
+        var container = builder.AddContainer("worker", "worker-image")
+            .WithContainerBuildOptions(ctx =>
+            {
+                ctx.LocalImageName = "custom";
+                ctx.LocalImageTag = "v1";
+            })
+            .WithDockerfile(tempDockerfileContext.ContextPath, tempDockerfileContext.DockerfilePath);
+
+        using var app = builder.Build();
+
+        var logger = app.Services.GetRequiredService<ILogger<ResourceContainerImageBuilderTests>>();
+        var context = await container.Resource.ProcessContainerBuildOptionsCallbackAsync(
+            app.Services,
+            logger,
+            cancellationToken: CancellationToken.None);
+
+        Assert.Equal("custom", context.LocalImageName);
+        Assert.Equal("v1", context.LocalImageTag);
+    }
+
+    [Fact]
+    public async Task ExecutableResource_BuildOptionsBeforePublishAsDockerFile_KeepsLocalImageOverride()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+
+        using var tempDockerfileContext = await DockerfileUtils.CreateTemporaryDockerfileAsync(output);
+        builder.AddExecutable("worker", "node", tempDockerfileContext.ContextPath)
+            .WithContainerBuildOptions(ctx => ctx.LocalImageTag = "v1")
+            .PublishAsDockerFile();
+
+        using var app = builder.Build();
+
+        var container = Assert.Single(app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<ContainerResource>());
+        var logger = app.Services.GetRequiredService<ILogger<ResourceContainerImageBuilderTests>>();
+        var context = await container.ProcessContainerBuildOptionsCallbackAsync(
+            app.Services,
+            logger,
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>(),
+            CancellationToken.None);
+
+        // The default still fills in the name the Dockerfile build uses, but keeps the caller's tag.
+        Assert.Equal("worker", context.LocalImageName);
+        Assert.Equal("v1", context.LocalImageTag);
+    }
+
+    [Fact]
     public async Task DockerfileResource_WithImageOverride_DefaultMatchesBuiltImage()
     {
         using var builder = TestDistributedApplicationBuilder.Create(output);
@@ -2615,6 +2702,22 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
         Assert.NotEqual(-1, newlineIndex);
         Assert.Equal($"{containerRuntime.Name} build failed with exit code {ex.ExitCode}.", ex.Message[..newlineIndex]);
         Assert.Equal(ex.GetFormattedOutput(), ex.Message[(newlineIndex + Environment.NewLine.Length)..]);
+    }
+
+    /// <summary>
+    /// Skips a test that writes a Dockerfile image archive when the selected runtime cannot write one.
+    /// </summary>
+    /// <remarks>
+    /// The <see cref="TestFeature.ContainerRuntime"/> and <see cref="TestFeature.ContainerImageBuild"/> features
+    /// only check that Docker or Podman is on PATH. A developer machine can still select WSLc (through
+    /// ASPIRE_CONTAINER_RUNTIME or auto-detection), and WSLc rejects Dockerfile archive output by design.
+    /// </remarks>
+    private static async Task SkipIfRuntimeCannotWriteArchivesAsync(DistributedApplication app, CancellationToken cancellationToken)
+    {
+        var containerRuntime = await app.Services.GetRequiredService<IContainerRuntimeResolver>().ResolveAsync(cancellationToken);
+        Assert.SkipWhen(
+            containerRuntime is WslcContainerRuntime,
+            "The selected WSLc container runtime does not support Dockerfile image archive output. Use Docker or Podman.");
     }
 
     /// <summary>
