@@ -43,7 +43,7 @@ internal sealed class TelemetryLogsCommand : BaseCommand
     // Logs-specific option
     private static readonly Option<string?> s_severityOption = new("--severity")
     {
-        Description = TelemetryCommandStrings.SeverityOptionDescription
+        Description = string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.SeverityOptionDescription, string.Join(", ", TelemetryLogSeverity.Names))
     };
 
     public TelemetryLogsCommand(

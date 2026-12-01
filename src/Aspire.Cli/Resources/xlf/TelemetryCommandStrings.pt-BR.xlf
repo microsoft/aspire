@@ -198,9 +198,9 @@
         <note />
       </trans-unit>
       <trans-unit id="SeverityOptionDescription">
-        <source>Filter logs by minimum severity (Trace, Debug, Information, Warning, Error, Critical)</source>
-        <target state="translated">Filtrar logs por severidade mínima (Rastreamento, Depuração, Informações, Aviso, Erro, Crítico)</target>
-        <note />
+        <source>Filter logs by minimum severity ({0})</source>
+        <target state="new">Filter logs by minimum severity ({0})</target>
+        <note>{0} is a comma-separated list of the accepted severity names.</note>
       </trans-unit>
       <trans-unit id="SpansDescription">
         <source>View spans from the Dashboard telemetry API</source>

@@ -151,7 +151,8 @@
     <value>The trace ID to view. If not specified, lists all traces.</value>
   </data>
   <data name="SeverityOptionDescription" xml:space="preserve">
-    <value>Filter logs by minimum severity (Trace, Debug, Information, Warning, Error, Critical)</value>
+    <value>Filter logs by minimum severity ({0})</value>
+    <comment>{0} is a comma-separated list of the accepted severity names.</comment>
   </data>
   <data name="HasErrorOptionDescription" xml:space="preserve">
     <value>Filter by error status (true to show only errors, false to exclude errors)</value>

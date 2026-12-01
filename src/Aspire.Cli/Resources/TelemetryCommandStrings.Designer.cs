@@ -412,7 +412,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Filter logs by minimum severity (Trace, Debug, Information, Warning, Error, Critical).
+        ///   Looks up a localized string similar to Filter logs by minimum severity ({0}).
         /// </summary>
         internal static string SeverityOptionDescription {
             get {
