@@ -75,6 +75,15 @@ internal static class FormatHelpers
         return $"{value.ToUniversalTime().ToString(pattern, cultureInfo)} UTC";
     }
 
+    /// <summary>
+    /// Formats a relative-time tooltip with seconds and a date when the time is not today.
+    /// </summary>
+    public static string FormatTooltipDateTime(TimeProvider timeProvider, DateTime value, CultureInfo? cultureInfo = null) =>
+        FormatTimeWithOptionalDate(timeProvider, value, cultureInfo: cultureInfo);
+
+    public static string FormatTooltipDateTime(TimeProvider timeProvider, DateTimeOffset value, CultureInfo? cultureInfo = null) =>
+        FormatTooltipDateTime(timeProvider, value.UtcDateTime, cultureInfo);
+
     private static TimeFormat GetResolvedTimeFormat(TimeProvider timeProvider)
     {
         if (timeProvider is ITimeFormatProvider tfp)
@@ -125,7 +134,13 @@ internal static class FormatHelpers
     /// Truncates text to at most <paramref name="maxLength"/> UTF-16 code units, including the ellipsis,
     /// without splitting surrogate pairs.
     /// </summary>
-    public static string TruncateText(string? text, int maxLength)
+    public static string TruncateText(string? text, int maxLength) => TruncateText(text, maxLength, Ellipsis);
+
+    /// <summary>
+    /// Truncates text to at most <paramref name="maxLength"/> UTF-16 code units, including
+    /// <paramref name="ellipsis"/>, without splitting surrogate pairs.
+    /// </summary>
+    public static string TruncateText(string? text, int maxLength, string ellipsis)
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -137,13 +152,13 @@ internal static class FormatHelpers
             return text;
         }
 
-        var retainedLength = maxLength - Ellipsis.Length;
+        var retainedLength = maxLength - ellipsis.Length;
         if (retainedLength > 0 && char.IsHighSurrogate(text[retainedLength - 1]) && char.IsLowSurrogate(text[retainedLength]))
         {
             retainedLength--;
         }
 
-        return string.Concat(text.AsSpan(0, retainedLength), Ellipsis);
+        return string.Concat(text.AsSpan(0, retainedLength), ellipsis);
     }
 
     public static string CombineWithSeparator(string separator, params string?[] parts)

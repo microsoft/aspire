@@ -24,6 +24,11 @@ internal interface IInteractionFileUploadStore
     void CompleteUpload(int interactionId, string fileId);
 
     /// <summary>
+    /// Removes files previously uploaded for an interaction input.
+    /// </summary>
+    void ClearInputFiles(int interactionId, string inputName);
+
+    /// <summary>
     /// Gets the completed uploads for an interaction input.
     /// </summary>
     IReadOnlyList<InteractionFileUpload> GetCompletedFiles(int interactionId, string inputName);

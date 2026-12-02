@@ -7,6 +7,46 @@
         <target state="translated">Suprima a configuração do ambiente do agente de IA após a criação do projeto</target>
         <note />
       </trans-unit>
+      <trans-unit id="AgentInstructionsFileAppended">
+        <source>Added an Aspire section with the start flow of this AppHost to the existing {0}. The rest of the file was not changed.</source>
+        <target state="new">Added an Aspire section with the start flow of this AppHost to the existing {0}. The rest of the file was not changed.</target>
+        <note>{0} is the path of the AGENTS.md file.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileCreated">
+        <source>Created {0} with the start flow of this AppHost for coding agents.</source>
+        <target state="new">Created {0} with the start flow of this AppHost for coding agents.</target>
+        <note>{0} is the path of the AGENTS.md file.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileSkippedExternalLinkTarget">
+        <source>Left {0} unchanged because it links to {1}, outside this directory, which other repositories can share. Add the Aspire section to that file yourself, or replace the link with a file in this directory.</source>
+        <target state="new">Left {0} unchanged because it links to {1}, outside this directory, which other repositories can share. Add the Aspire section to that file yourself, or replace the link with a file in this directory.</target>
+        <note>{0} is the path of the AGENTS.md file. {1} is the path of the file the link points to.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileSkippedMalformedSection">
+        <source>Left {0} unchanged because its Aspire section markers are incomplete. The section must start with one closed '&lt;!-- aspire:begin --&gt;' comment and end with '{1}'; fix or remove the section to let the Aspire CLI update it.</source>
+        <target state="new">Left {0} unchanged because its Aspire section markers are incomplete. The section must start with one closed '&lt;!-- aspire:begin --&gt;' comment and end with '{1}'; fix or remove the section to let the Aspire CLI update it.</target>
+        <note>{0} is the path of the AGENTS.md file. {1} is the end marker comment.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileSkippedUnclosedCodeFence">
+        <source>Left {0} unchanged because its Aspire section markers follow a code fence that is never closed, so they may be part of an example. Close the code fence to let the Aspire CLI update the file.</source>
+        <target state="new">Left {0} unchanged because its Aspire section markers follow a code fence that is never closed, so they may be part of an example. Close the code fence to let the Aspire CLI update the file.</target>
+        <note>{0} is the path of the AGENTS.md file.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileSkippedUnsupportedEncoding">
+        <source>Left {0} unchanged because it isn't valid UTF-8 and has no UTF-16 or UTF-32 byte order mark, so rewriting it could lose text. Save it as UTF-8 to let the Aspire CLI update it.</source>
+        <target state="new">Left {0} unchanged because it isn't valid UTF-8 and has no UTF-16 or UTF-32 byte order mark, so rewriting it could lose text. Save it as UTF-8 to let the Aspire CLI update it.</target>
+        <note>{0} is the path of the AGENTS.md file.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileUpdated">
+        <source>Updated the Aspire section of {0}.</source>
+        <target state="new">Updated the Aspire section of {0}.</target>
+        <note>{0} is the path of the AGENTS.md file.</note>
+      </trans-unit>
+      <trans-unit id="AgentInstructionsFileWriteFailed">
+        <source>Failed to write {0}: {1}</source>
+        <target state="new">Failed to write {0}: {1}</target>
+        <note>{0} is the path of the AGENTS.md file. {1} is the error message.</note>
+      </trans-unit>
       <trans-unit id="AppHostNotRunning">
         <source>No running AppHost found. Use 'aspire run' to start one first.</source>
         <target state="translated">Nenhum AppHost em execução encontrado. Use "aspire run" para iniciar um primeiro.</target>
@@ -24,12 +64,12 @@
       </trans-unit>
       <trans-unit id="FetchingSource">
         <source>Fetching {0} from {1} using Git...</source>
-        <target state="new">Fetching {0} from {1} using Git...</target>
+        <target state="translated">Buscando {0} de {1} usando o Git...</target>
         <note>{0} is the localized content being fetched, such as "configuration source" or "templates". {1} is the Git repository, optionally followed by its path and ref.</note>
       </trans-unit>
       <trans-unit id="FetchingSourceWithAuthentication">
         <source>Fetching {0} from {1} using Git. Git may prompt you to authenticate.</source>
-        <target state="new">Fetching {0} from {1} using Git. Git may prompt you to authenticate.</target>
+        <target state="translated">Buscando {0} de {1} usando o Git. O Git pode solicitar que você se autentique.</target>
         <note>{0} is the localized content being fetched, such as "configuration source" or "templates". {1} is the Git repository, optionally followed by its path and ref.</note>
       </trans-unit>
       <trans-unit id="FormatOptionDescription">
@@ -39,12 +79,12 @@
       </trans-unit>
       <trans-unit id="GitFetchConfigurationSource">
         <source>configuration source</source>
-        <target state="new">configuration source</target>
+        <target state="translated">origem da configuração</target>
         <note>The content inserted into the Git-fetch notice.</note>
       </trans-unit>
       <trans-unit id="GitFetchTemplates">
         <source>templates</source>
-        <target state="new">templates</target>
+        <target state="translated">modelos</target>
         <note>The content inserted into the Git-fetch notice.</note>
       </trans-unit>
       <trans-unit id="HeaderLanguage">
@@ -144,12 +184,12 @@
       </trans-unit>
       <trans-unit id="NuGetSearchLimitWarning">
         <source>NuGet search results may be incomplete because the limit of {0} packages per feed was reached. Use narrower integration source patterns.</source>
-        <target state="new">NuGet search results may be incomplete because the limit of {0} packages per feed was reached. Use narrower integration source patterns.</target>
+        <target state="translated">Os resultados da pesquisa do NuGet podem estar incompletos porque o limite de pacotes {0} por feed foi atingido. Use padrões de origem de integração mais restritos.</target>
         <note>{0} is the maximum number of packages searched per feed.</note>
       </trans-unit>
       <trans-unit id="NuGetSearchSourceFailedWarning">
         <source>Failed to search NuGet source '{0}'. Some integrations may be missing. Check the source configuration and authentication. See the CLI logs for details.</source>
-        <target state="new">Failed to search NuGet source '{0}'. Some integrations may be missing. Check the source configuration and authentication. See the CLI logs for details.</target>
+        <target state="translated">Falha ao pesquisar a origem do NuGet '{0}'. Algumas integrações podem estar ausentes. Verifique a configuração de origem e a autenticação. Consulte os logs da CLI para obter detalhes.</target>
         <note>{0} is the redacted NuGet source name or URL.</note>
       </trans-unit>
       <trans-unit id="PipelineEnvironmentOptionDescription">
@@ -204,62 +244,62 @@
       </trans-unit>
       <trans-unit id="SourceFeed">
         <source>Package feed</source>
-        <target state="new">Package feed</target>
+        <target state="translated">Feed de pacotes</target>
         <note />
       </trans-unit>
       <trans-unit id="SourceGitPath">
         <source>Git path</source>
-        <target state="new">Git path</target>
+        <target state="translated">Caminho do Git</target>
         <note />
       </trans-unit>
       <trans-unit id="SourceGitRepository">
         <source>Git source</source>
-        <target state="new">Git source</target>
+        <target state="translated">Origem do Git</target>
         <note />
       </trans-unit>
       <trans-unit id="SourceMarketplace">
         <source>Marketplace</source>
-        <target state="new">Marketplace</target>
+        <target state="translated">Marketplace</target>
         <note />
       </trans-unit>
       <trans-unit id="SourceName">
         <source>Name</source>
-        <target state="new">Name</target>
+        <target state="translated">Nome</target>
         <note />
       </trans-unit>
       <trans-unit id="SourceOpenCodeV1Catalog">
         <source>OpenCode V1 catalog</source>
-        <target state="new">OpenCode V1 catalog</target>
+        <target state="translated">Catálogo do OpenCode V1</target>
         <note />
       </trans-unit>
       <trans-unit id="SourceOpenCodeV2Catalog">
         <source>OpenCode V2 catalog</source>
-        <target state="new">OpenCode V2 catalog</target>
+        <target state="translated">Catálogo do OpenCode V2</target>
         <note />
       </trans-unit>
       <trans-unit id="SourcePath">
         <source>Path</source>
-        <target state="new">Path</target>
+        <target state="translated">Caminho</target>
         <note />
       </trans-unit>
       <trans-unit id="SourcePatterns">
         <source>Package patterns</source>
-        <target state="new">Package patterns</target>
+        <target state="translated">Padrões de pacotes</target>
         <note />
       </trans-unit>
       <trans-unit id="SourcePlugins">
         <source>Plugins</source>
-        <target state="new">Plugins</target>
+        <target state="translated">Plugins</target>
         <note />
       </trans-unit>
       <trans-unit id="SourceRef">
         <source>Git ref</source>
-        <target state="new">Git ref</target>
+        <target state="translated">Referência do Git</target>
         <note />
       </trans-unit>
       <trans-unit id="SourceTrustWarning">
         <source>Only use sources you trust. Content from these sources can run code on your machine.</source>
-        <target state="new">Only use sources you trust. Content from these sources can run code on your machine.</target>
+        <target state="translated">Use apenas fontes confiáveis. O conteúdo dessas fontes pode executar código em seu computador.</target>
         <note />
       </trans-unit>
       <trans-unit id="UnrecognizedOptionDidYouMeanFormat">

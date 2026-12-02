@@ -249,6 +249,11 @@ public class InitCommandTests(ITestOutputHelper outputHelper)
             {
                 FindSolutionFileAsyncCallback = (_, _) => throw new InvalidOperationException("File-based initialization must not discover solutions.")
             };
+            // Pin the identity version to a stable, non-prerelease 17.0.0 so the snapshot doesn't
+            // depend on whether the CLI assembly reports a "17.0.0-pr.*" identity, which would emit
+            // the compatibility "#:property AspireUseCliBundle=true" directive. The prerelease case
+            // is covered separately by the version-dependent theories.
+            options.CliExecutionContextFactory = _ => workspace.CreateExecutionContext(identityVersion: "17.0.0");
         });
         using var serviceProvider = services.BuildServiceProvider();
         var initCommand = serviceProvider.GetRequiredService<InitCommand>();
@@ -1113,6 +1118,28 @@ public class InitCommandTests(ITestOutputHelper outputHelper)
         Assert.False(File.Exists(unselectedPath));
         Assert.False(Directory.Exists(Path.Combine(workspace.WorkspaceRoot.FullName, ".agents", "skills")));
         Assert.False(File.Exists(Path.Combine(workspace.WorkspaceRoot.FullName, ".mcp.json")));
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData(" --remove-skill-copies", true)]
+    [InlineData(" --remove-skill-copies=false", false)]
+    public async Task InitCommand_NonInteractive_RemovesSkillCopiesOnlyWhenRequested(string option, bool removed)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var skillDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, ".agents", "skills", CommonAgentApplicators.AspireSkillName);
+        Directory.CreateDirectory(skillDirectory);
+        await File.WriteAllTextAsync(Path.Combine(skillDirectory, "SKILL.md"), "My customized Aspire instructions.");
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        using var serviceProvider = services.BuildServiceProvider();
+        var command = serviceProvider.GetRequiredService<RootCommand>();
+
+        var parseResult = command.Parse($"init --non-interactive --agents copilot --scope project --skills aspire{option}");
+        var exitCode = await parseResult.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(!removed, Directory.Exists(skillDirectory));
     }
 
     [Theory]
