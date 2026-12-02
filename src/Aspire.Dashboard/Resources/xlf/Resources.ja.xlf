@@ -24,7 +24,7 @@
       </trans-unit>
       <trans-unit id="HomeActivityBucketErrorTraceHint">
         <source>View traces with error spans that started in this interval.</source>
-        <target state="new">View traces with error spans that started in this interval.</target>
+        <target state="translated">この間隔に開始されたエラー スパンを含むトレースを表示します。</target>
         <note />
       </trans-unit>
       <trans-unit id="HomeActivityBucketTooltip">
