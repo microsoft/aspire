@@ -3,22 +3,20 @@
 
 namespace Aspire.Hosting.Dcp;
 
-/// <summary>
-/// Specifies which endpoints to process when creating AllocatedEndpoint info.
-/// </summary>
-[Flags]
-internal enum AllocatedEndpointsMode
-{
-    Workload = 0x1,
-    ContainerTunnel = 0x2,
-    All = 0xFF
-}
-
 internal interface IDcpExecutor
 {
     Task RunApplicationAsync(CancellationToken cancellationToken);
 
     Task StopAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Stops the application and waits until DCP reports that its resources were cleaned up.
+    /// </summary>
+    /// <returns>
+    /// <see langword="true"/> when DCP confirmed the cleanup; <see langword="false"/> when the cleanup could not be
+    /// confirmed, for example because a stop was already in progress or the wait was canceled.
+    /// </returns>
+    Task<bool> StopAndWaitForResourceCleanupAsync(CancellationToken cancellationToken);
 
     IResourceReference GetResource(string resourceName);
 

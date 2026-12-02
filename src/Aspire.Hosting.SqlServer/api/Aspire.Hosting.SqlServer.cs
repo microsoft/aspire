@@ -10,26 +10,47 @@ namespace Aspire.Hosting
 {
     public static partial class SqlServerBuilderExtensions
     {
-        [AspireExport("addDatabase", Description = "Adds a SQL Server database resource")]
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerDatabaseResource> AddDatabase(this ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerServerResource> builder, string name, string? databaseName = null) { throw null; }
 
-        [AspireExport("addSqlServer", Description = "Adds a SQL Server container resource")]
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerServerResource> AddSqlServer(this IDistributedApplicationBuilder builder, string name, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource>? password = null, int? port = null) { throw null; }
 
-        [AspireExport("withCreationScript", Description = "Defines the SQL script used to create the database")]
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerDatabaseResource> WithCreationScript(this ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerDatabaseResource> builder, string script) { throw null; }
 
-        [AspireExport("withDataBindMount", Description = "Adds a bind mount for the SQL Server data folder")]
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerServerResource> WithDataBindMount(this ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerServerResource> builder, string source, bool isReadOnly = false) { throw null; }
 
-        [AspireExport("withDataVolume", Description = "Adds a named volume for the SQL Server data folder")]
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerServerResource> WithDataVolume(this ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerServerResource> builder, string? name = null, bool isReadOnly = false) { throw null; }
 
-        [AspireExport("withHostPort", Description = "Sets the host port for the SQL Server resource")]
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerServerResource> WithHostPort(this ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerServerResource> builder, int? port) { throw null; }
 
-        [AspireExport("withPassword", Description = "Configures the password for the SQL Server resource")]
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerServerResource> WithPassword(this ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerServerResource> builder, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> password) { throw null; }
+
+        [AspireExport(RunSyncOnBackgroundThread = true)]
+        public static ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerServerResource> WithRepl(this ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerServerResource> builder, System.Action<SqlServerReplOptions>? configure = null) { throw null; }
+
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the WithRepl overload with an optional configuration callback.")]
+        public static ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerServerResource> WithRepl(this ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerServerResource> builder) { throw null; }
+    }
+
+    public static partial class SqlServerReplCommand
+    {
+        [AspireValue("SqlServerReplCommand")]
+        public const string Version17 = "/opt/mssql-tools/bin/sqlcmd";
+        [AspireValue("SqlServerReplCommand")]
+        public const string Version18 = "/opt/mssql-tools18/bin/sqlcmd";
+    }
+
+    [AspireExport]
+    public sealed partial class SqlServerReplOptions
+    {
+        [AspireExport]
+        public string Command { get { throw null; } set { } }
     }
 }
 
@@ -37,7 +58,7 @@ namespace Aspire.Hosting.ApplicationModel
 {
     [System.Diagnostics.DebuggerDisplay("Type = {GetType().Name,nq}, Name = {Name}, Database = {DatabaseName}")]
     [AspireExport(ExposeProperties = true)]
-    public partial class SqlServerDatabaseResource : Resource, IResourceWithParent<SqlServerServerResource>, IResourceWithParent, IResource, IResourceWithConnectionString, IManifestExpressionProvider, IValueProvider, IValueWithReferences
+    public partial class SqlServerDatabaseResource : Resource, IResourceWithParent<SqlServerServerResource>, IResourceWithParent, IResource, IResourceWithConnectionString, IExpressionValue, IValueProvider, IManifestExpressionProvider, IValueWithReferences
     {
         public SqlServerDatabaseResource(string name, string databaseName, SqlServerServerResource parent) : base(default!) { }
 
@@ -49,13 +70,15 @@ namespace Aspire.Hosting.ApplicationModel
 
         public SqlServerServerResource Parent { get { throw null; } }
 
+        public override string ResourceTypeDisplayName { get { throw null; } }
+
         public ReferenceExpression UriExpression { get { throw null; } }
 
         System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties() { throw null; }
     }
 
     [AspireExport(ExposeProperties = true)]
-    public partial class SqlServerServerResource : ContainerResource, IResourceWithConnectionString, IResource, IManifestExpressionProvider, IValueProvider, IValueWithReferences
+    public partial class SqlServerServerResource : ContainerResource, IResourceWithConnectionString, IResource, IExpressionValue, IValueProvider, IManifestExpressionProvider, IValueWithReferences
     {
         public SqlServerServerResource(string name, ParameterResource password) : base(default!, default) { }
 
@@ -72,6 +95,8 @@ namespace Aspire.Hosting.ApplicationModel
         public EndpointReferenceExpression Port { get { throw null; } }
 
         public EndpointReference PrimaryEndpoint { get { throw null; } }
+
+        public override string ResourceTypeDisplayName { get { throw null; } }
 
         public ReferenceExpression UriExpression { get { throw null; } }
 

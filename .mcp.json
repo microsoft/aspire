@@ -1,15 +1,10 @@
 {
   "servers": {
-    "aspire": {
-      "type": "stdio",
-      "command": "aspire",
-      "args": ["agent", "mcp"]
-    },
     "hex1b": {
       "type": "stdio",
       "command": "dnx",
       "args": [
-        "Hex1b.McpServer@0.133.0",
+        "Hex1b.McpServer@0.176.0",
         "--yes"
       ]
     },

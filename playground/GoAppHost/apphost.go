@@ -3,7 +3,6 @@
 //
 // To run:
 //
-//	aspire config set features:experimentalPolyglot:go true --global
 //	aspire run
 package main
 
@@ -14,13 +13,13 @@ import (
 )
 
 func main() {
-	builder, err := aspire.CreateBuilder(nil)
+	builder, err := aspire.CreateBuilder()
 	if err != nil {
 		log.Fatalf("Failed to create builder: %v", err)
 	}
 
 	// Add your resources here, for example:
-	// cache := builder.AddRedis("cache", nil, nil)
+	// cache := builder.AddRedis("cache")
 	// if cache.Err() != nil {
 	//     log.Fatalf("Failed to add Redis: %v", cache.Err())
 	// }
@@ -30,7 +29,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("Failed to build: %v", err)
 	}
-	if err := app.Run(nil); err != nil {
+	if err := app.Run(); err != nil {
 		log.Fatalf("Failed to run: %v", err)
 	}
 }

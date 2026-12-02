@@ -4,22 +4,25 @@ using Microsoft.Extensions.Hosting;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
+builder.AddDockerComposeEnvironment("compose");
+
 var pass = builder.AddParameter("pass", "p@ssw0rd1");
 
 var cache = builder
     .AddRedis("cache")
     .WithPassword(pass);
 
-var weatherapi = builder.AddProject<Projects.AspireWithNode_AspNetCoreApi>("weatherapi");
+var weatherapi = builder.AddDotnetProject("weatherapi", "../AspireWithNode.AspNetCoreApi/AspireWithNode.AspNetCoreApi.csproj");
 
 var frontend = builder.AddJavaScriptApp("frontend", "../NodeFrontend", "watch")
+    .WithPnpm()
     .WithReference(weatherapi)
     .WaitFor(weatherapi)
     .WithReference(cache)
     .WaitFor(cache)
     .WithHttpEndpoint(env: "PORT")
     .WithExternalHttpEndpoints()
-    .PublishAsDockerFile();
+    .PublishAsPackageScript("start");
 
 var launchProfile = builder.Configuration["DOTNET_LAUNCH_PROFILE"];
 
@@ -47,7 +50,7 @@ if (builder.Environment.IsDevelopment() && launchProfile == "https")
 // dashboard launch experience, Refer to Directory.Build.props for the path to
 // the dashboard binary (defaults to the Aspire.Dashboard bin output in the
 // artifacts dir).
-builder.AddProject<Projects.Aspire_Dashboard>(KnownResourceNames.AspireDashboard);
+builder.AddDotnetProject(KnownResourceNames.AspireDashboard, "../../../src/Aspire.Dashboard/Aspire.Dashboard.csproj");
 #endif
 
 builder.Build().Run();

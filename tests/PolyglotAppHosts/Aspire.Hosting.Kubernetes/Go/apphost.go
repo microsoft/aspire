@@ -7,36 +7,38 @@ import (
 )
 
 func main() {
-	builder, err := aspire.CreateBuilder(nil)
+	builder, err := aspire.CreateBuilder()
 	if err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 
 	helmNamespace := builder.AddParameter("helm-namespace")
 	helmReleaseName := builder.AddParameter("helm-release-name")
+	helmChartName := builder.AddParameter("helm-chart-name")
 	helmChartVersion := builder.AddParameter("helm-chart-version")
+	helmChartDescription := builder.AddParameter("helm-chart-description")
+	persistentVolumeStorageClass := builder.AddParameter("persistent-volume-storage-class")
+	persistentVolumeCapacity := builder.AddParameter("persistent-volume-capacity")
 
 	kubernetes := builder.AddKubernetesEnvironment("kube")
 	kubernetes.WithHelm(&aspire.WithHelmOptions{
 		Configure: func(helm aspire.HelmChartOptions) {
 			helm.WithNamespace("validation-namespace")
 			helm.WithReleaseName("validation-release")
+			helm.WithChartName("validation-kubernetes")
 			helm.WithChartVersion("1.2.3")
+			helm.WithChartDescription("Validation Helm Chart")
 			helm.WithNamespace(helmNamespace)
 			helm.WithReleaseName(helmReleaseName)
+			helm.WithChartName(helmChartName)
 			helm.WithChartVersion(helmChartVersion)
+			helm.WithChartDescription(helmChartDescription)
 		},
 	})
 	kubernetes.WithProperties(func(environment aspire.KubernetesEnvironmentResource) {
-		environment.SetHelmChartName("validation-kubernetes")
-		_, _ = environment.HelmChartName()
-		environment.SetHelmChartVersion("1.2.3")
-		_, _ = environment.HelmChartVersion()
-		environment.SetHelmChartDescription("Validation Helm Chart")
-		_, _ = environment.HelmChartDescription()
 		environment.SetDefaultStorageType("pvc")
 		_, _ = environment.DefaultStorageType()
-		environment.SetDefaultStorageClassName("fast-storage")
+		environment.SetDefaultStorageClassName(aspire.StringPtr("fast-storage"))
 		_, _ = environment.DefaultStorageClassName()
 		environment.SetDefaultStorageSize("5Gi")
 		_, _ = environment.DefaultStorageSize()
@@ -47,11 +49,10 @@ func main() {
 		environment.SetDefaultServiceType("LoadBalancer")
 		_, _ = environment.DefaultServiceType()
 	})
-	_, _ = kubernetes.HelmChartName()
 	_, _ = kubernetes.DefaultStorageClassName()
 	_, _ = kubernetes.DefaultServiceType()
 	if err = kubernetes.Err(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 
 	gateway := kubernetes.AddGateway("public-gateway")
@@ -62,21 +63,39 @@ func main() {
 	ingress.WithHostname("ingress.example.com")
 	ingress.WithTls("ingress-tls")
 
+	persistentVolume := kubernetes.AddPersistentVolume("data")
+	persistentVolume.WithStorageClass("fast-storage")
+	persistentVolume.WithCapacity("5Gi")
+	_, _ = persistentVolume.GetResourceName()
+
+	parameterizedPersistentVolume := kubernetes.AddPersistentVolume("parameterized-data")
+	parameterizedPersistentVolume.WithStorageClassParam(persistentVolumeStorageClass)
+	parameterizedPersistentVolume.WithCapacityParam(persistentVolumeCapacity)
+
 	serviceContainer := builder.AddContainer("kube-service", "redis:alpine")
+	serviceContainer.WithComputeEnvironment(kubernetes)
 	_ = serviceContainer.PublishAsKubernetesService(func(service aspire.KubernetesResource) {
 		_, _ = service.Name()
-		serviceParent := service.Parent()
-		_, _ = serviceParent.HelmChartName()
+		_ = service.Parent()
+		_ = service.AddManifest("keda.sh/v1alpha1", "ScaledObject", "kube-service-scaler", &aspire.AddManifestOptions{
+			Configure: func(manifest aspire.KubernetesManifestResource) {
+				manifest.WithLabel("example.com/custom", "true")
+				manifest.WithAnnotation("example.com/source", "go")
+				manifest.WithField("spec.scaleTargetRef.kind", "Deployment")
+				manifest.WithField("spec.scaleTargetRef.name", "kube-service")
+				manifest.WithField("spec.maxReplicaCount", 3)
+			},
+		})
 	})
 	if err = serviceContainer.Err(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 
 	app, err := builder.Build()
 	if err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
-	if err := app.Run(nil); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+	if err := app.Run(); err != nil {
+		log.Fatal(aspire.FormatError(err))
 	}
 }

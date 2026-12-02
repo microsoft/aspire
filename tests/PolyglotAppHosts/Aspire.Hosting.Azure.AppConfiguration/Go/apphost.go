@@ -7,17 +7,26 @@ import (
 )
 
 func main() {
-	builder, err := aspire.CreateBuilder(nil)
+	builder, err := aspire.CreateBuilder()
 	if err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 
 	appConfig := builder.AddAzureAppConfiguration("appconfig")
+	appConfig.ConfigureInfrastructure(func(infrastructure aspire.AzureResourceInfrastructure) {
+		store := infrastructure.GetAppConfigurationStore()
+		if err := store.SetDisableLocalAuth(true).Err(); err != nil {
+			log.Fatal(aspire.FormatError(err))
+		}
+		if _, err := store.DisableLocalAuth(); err != nil {
+			log.Fatal(aspire.FormatError(err))
+		}
+	})
 	if err = appConfig.Err(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 
-	appConfig.WithRoleAssignments(appConfig, []aspire.AzureAppConfigurationRole{
+	appConfig.WithAppConfigurationRoleAssignments(appConfig, []aspire.AzureAppConfigurationRole{
 		aspire.AzureAppConfigurationRoleAppConfigurationDataOwner,
 		aspire.AzureAppConfigurationRoleAppConfigurationDataReader,
 	})
@@ -30,18 +39,18 @@ func main() {
 			emulator.WithDataVolume(&aspire.WithDataVolumeOptions{
 				Name: aspire.StringPtr("appconfig-data"),
 			})
-			emulator.WithHostPort(8483)
+			emulator.WithHostPort(aspire.IntPtr(8483))
 		},
 	})
 	if err = appConfig.Err(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 
 	app, err := builder.Build()
 	if err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
-	if err := app.Run(nil); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+	if err := app.Run(); err != nil {
+		log.Fatal(aspire.FormatError(err))
 	}
 }

@@ -4,8 +4,8 @@
 using System.CommandLine;
 using System.Globalization;
 using System.Net;
-using System.Net.Http.Json;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Mcp.Tools;
 using Aspire.Cli.Resources;
@@ -94,6 +94,14 @@ internal static class TelemetryCommandHelpers
     };
 
     /// <summary>
+    /// Full-text search option for filtering across all telemetry fields.
+    /// </summary>
+    internal static Option<string?> CreateSearchOption() => new("--search")
+    {
+        Description = TelemetryCommandStrings.SearchOptionDescription
+    };
+
+    /// <summary>
     /// Dashboard URL option for connecting directly to a standalone dashboard.
     /// </summary>
     internal static Option<string?> CreateDashboardUrlOption() => new("--dashboard-url")
@@ -154,10 +162,8 @@ internal static class TelemetryCommandHelpers
         if (!HasJsonContentType(response))
         {
             var mediaType = response.Content.Headers.ContentType?.MediaType ?? "(none)";
-            throw new HttpRequestException(
-                HttpRequestError.InvalidResponse,
+            throw new TelemetryApiResponseException(
                 string.Format(CultureInfo.InvariantCulture, TelemetryCommandStrings.UnexpectedContentType, mediaType),
-                inner: null,
                 response.StatusCode);
         }
     }
@@ -176,7 +182,6 @@ internal static class TelemetryCommandHelpers
     /// When <c>true</c>, a missing Dashboard API is a hard error.
     /// When <c>false</c>, a missing Dashboard API is non-fatal and the method returns success with <c>null</c> base URL and token.
     /// </param>
-    /// <param name="logFilePath">The path to the current session's log file, displayed alongside errors.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A <see cref="DashboardApiResult"/> with the resolved connection and dashboard API info.</returns>
     public static async Task<DashboardApiResult> GetDashboardApiAsync(
@@ -188,40 +193,50 @@ internal static class TelemetryCommandHelpers
         string? dashboardUrl,
         string? apiKey,
         bool requireDashboard,
-        string logFilePath,
         CancellationToken cancellationToken)
     {
         // Validate mutual exclusivity of --apphost and --dashboard-url
         if (projectFile is not null && dashboardUrl is not null)
         {
             interactionService.DisplayError(TelemetryCommandStrings.DashboardUrlAndAppHostExclusive);
-            return DashboardApiResult.Failure(ExitCodeConstants.InvalidCommand);
+            return DashboardApiResult.Failure(CliExitCodes.InvalidCommand);
         }
 
         // Direct dashboard URL mode — bypass AppHost discovery
         if (dashboardUrl is not null)
         {
             // Extract login token before normalizing the URL
-            var loginToken = McpToolHelpers.ExtractLoginToken(dashboardUrl);
+            var loginToken = DashboardUrls.ExtractDashboardLoginToken(dashboardUrl);
 
             // Normalize login URLs (e.g., http://localhost:18888/login?t=abc) to base URL
-            dashboardUrl = McpToolHelpers.StripLoginPath(dashboardUrl) ?? dashboardUrl;
+            var displayDashboardUrl = McpToolHelpers.StripLoginPath(dashboardUrl);
+            var requestDashboardUrl = DashboardUrls.NormalizeDashboardRequestUrl(dashboardUrl, stripLoginPath: true);
 
-            if (!UrlHelper.IsHttpUrl(dashboardUrl))
+            if (requestDashboardUrl is null || !UrlHelper.IsHttpUrl(requestDashboardUrl))
             {
                 DisplayTelemetryError(
                     interactionService,
                     new TelemetryErrorInfo(
-                        string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardUrlInvalid, dashboardUrl),
-                        TelemetryCommandStrings.DashboardUrlInvalidHint),
-                    logFilePath);
-                return DashboardApiResult.Failure(ExitCodeConstants.InvalidCommand);
+                        string.Format(
+                            CultureInfo.CurrentCulture,
+                            TelemetryCommandStrings.DashboardUrlInvalid,
+                            displayDashboardUrl ?? TelemetryCommandStrings.InvalidDashboardUrlDisplayValue),
+                        TelemetryCommandStrings.DashboardUrlInvalidHint));
+                return DashboardApiResult.Failure(CliExitCodes.InvalidCommand);
             }
+
+            dashboardUrl = requestDashboardUrl;
 
             // If no explicit --api-key was provided but a login token was found in the URL,
             // exchange the login token for an API key via the dashboard.
+            if (loginToken is not null)
+            {
+                dashboardUrl = DashboardUrls.RemoveDashboardLoginToken(dashboardUrl) ?? dashboardUrl;
+            }
             if (apiKey is null && loginToken is not null)
             {
+                // The browser login token is sent in the request body below. Do not carry the same
+                // one-time secret onto the validation endpoint or later telemetry requests.
                 var exchangeResult = await ExchangeLoginTokenForApiKeyAsync(httpClientFactory, dashboardUrl, loginToken, logger, cancellationToken).ConfigureAwait(false);
 
                 if (!exchangeResult.Success)
@@ -229,25 +244,25 @@ internal static class TelemetryCommandHelpers
                     var errorInfo = exchangeResult.FailureKind switch
                     {
                         TokenExchangeFailureKind.ConnectionError => new TelemetryErrorInfo(
-                            string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardConnectionFailed, dashboardUrl),
+                            string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardConnectionFailed, displayDashboardUrl),
                             TelemetryCommandStrings.DashboardConnectionFailedHint),
                         TokenExchangeFailureKind.ApiNotEnabled => new TelemetryErrorInfo(
-                            string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardApiNotEnabled, dashboardUrl),
+                            string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardApiNotEnabled, displayDashboardUrl),
                             TelemetryCommandStrings.DashboardApiNotEnabledHint),
                         _ => new TelemetryErrorInfo(
                             TelemetryCommandStrings.DashboardLoginTokenFailed,
                             TelemetryCommandStrings.DashboardLoginTokenFailedHint,
                             TelemetryCommandStrings.DashboardLoginTokenFailedAnonymousHint),
                     };
-                    DisplayTelemetryError(interactionService, errorInfo, logFilePath);
-                    return DashboardApiResult.Failure(ExitCodeConstants.DashboardFailure);
+                    DisplayTelemetryError(interactionService, errorInfo);
+                    return DashboardApiResult.Failure(CliExitCodes.DashboardFailure);
                 }
 
                 apiKey = exchangeResult.ApiKey;
             }
 
             var token = apiKey ?? string.Empty;
-            return new DashboardApiResult(true, null, dashboardUrl, token, dashboardUrl, 0);
+            return new DashboardApiResult(true, null, dashboardUrl, token, displayDashboardUrl, 0);
         }
 
         var result = await connectionResolver.ResolveConnectionAsync(
@@ -273,19 +288,21 @@ internal static class TelemetryCommandHelpers
                     interactionService,
                     new TelemetryErrorInfo(
                         TelemetryCommandStrings.DashboardNotAvailable,
-                        TelemetryCommandStrings.DashboardNotAvailableHint),
-                    logFilePath);
-                return DashboardApiResult.Failure(ExitCodeConstants.DashboardFailure);
+                        TelemetryCommandStrings.DashboardNotAvailableHint));
+                return DashboardApiResult.Failure(CliExitCodes.DashboardFailure);
             }
 
             // Dashboard is optional — return success with null API info
             return new DashboardApiResult(true, connection, null, null, null, 0);
         }
 
-        // Extract dashboard base URL (without /login path) for hyperlinks
+        var apiBaseUrl = DashboardUrls.NormalizeDashboardRequestUrl(dashboardInfo.ApiBaseUrl, stripLoginPath: false) ?? string.Empty;
+
+        // Extract dashboard base URL (without /login path) for hyperlinks.
+        // Preserve the original hostname (e.g. *.dev.localhost) for display URLs.
         var extractedDashboardUrl = ExtractDashboardBaseUrl(dashboardInfo.DashboardUrls?.FirstOrDefault());
 
-        return new DashboardApiResult(true, connection, dashboardInfo.ApiBaseUrl, dashboardInfo.ApiToken, extractedDashboardUrl, 0);
+        return new DashboardApiResult(true, connection, apiBaseUrl, dashboardInfo.ApiToken, extractedDashboardUrl, 0);
     }
 
     /// <summary>
@@ -299,7 +316,7 @@ internal static class TelemetryCommandHelpers
     /// <summary>
     /// Creates an HTTP client configured for Dashboard API access.
     /// </summary>
-    public static HttpClient CreateApiClient(IHttpClientFactory factory, string apiToken)
+    public static HttpClient CreateApiClient(IHttpClientFactory factory, string? apiToken)
     {
         var client = factory.CreateClient();
         if (!string.IsNullOrEmpty(apiToken))
@@ -310,12 +327,12 @@ internal static class TelemetryCommandHelpers
     }
 
     /// <summary>
-    /// Displays a telemetry error with a structured format: error message, optional hint, and log file path.
+    /// Displays a telemetry error with a structured format: error message and optional hints.
+    /// The CLI log file path is displayed centrally by BaseCommand on non-zero exit.
     /// </summary>
     public static void DisplayTelemetryError(
         IInteractionService interactionService,
-        TelemetryErrorInfo errorInfo,
-        string logFilePath)
+        TelemetryErrorInfo errorInfo)
     {
         interactionService.DisplayError(errorInfo.Error);
 
@@ -323,8 +340,6 @@ internal static class TelemetryCommandHelpers
         {
             interactionService.DisplayMessage(KnownEmojis.Information, hint);
         }
-
-        interactionService.DisplayMessage(KnownEmojis.PageFacingUp, string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.SeeLogsAt, logFilePath));
     }
 
     /// <summary>
@@ -344,7 +359,11 @@ internal static class TelemetryCommandHelpers
             return await GetDashboardApiErrorAsync(ex, baseUrl, httpClientFactory, logger, cancellationToken);
         }
 
-        return new TelemetryErrorInfo(string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.FailedToFetchTelemetry, ex.Message));
+        return new TelemetryErrorInfo(
+            string.Format(
+                CultureInfo.CurrentCulture,
+                TelemetryCommandStrings.FailedToFetchTelemetry,
+                GetBoundedHttpFailureReason(ex)));
     }
 
     /// <summary>
@@ -357,6 +376,9 @@ internal static class TelemetryCommandHelpers
         ILogger logger,
         CancellationToken cancellationToken)
     {
+        var displayDashboardUrl = McpToolHelpers.SanitizeDashboardRequestUrl(dashboardBaseUrl) ??
+            TelemetryCommandStrings.ConfiguredDashboardDisplayValue;
+
         if (ex.StatusCode == HttpStatusCode.Unauthorized)
         {
             return new TelemetryErrorInfo(TelemetryCommandStrings.DashboardAuthFailed, TelemetryCommandStrings.DashboardAuthFailedHint, TelemetryCommandStrings.DashboardAuthFailedAnonymousHint);
@@ -374,18 +396,25 @@ internal static class TelemetryCommandHelpers
                 {
                     // API is not enabled
                     return new TelemetryErrorInfo(
-                        string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardApiNotEnabled, dashboardBaseUrl),
+                        string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardApiNotEnabled, displayDashboardUrl),
                         TelemetryCommandStrings.DashboardApiNotEnabledHint);
                 }
             }
-            catch (Exception probeEx)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                logger.LogDebug(probeEx, "Dashboard probe failed for {Url}", dashboardBaseUrl);
+                throw;
+            }
+            catch (Exception probeException)
+            {
+                logger.LogDebug(
+                    "Dashboard probe failed for {Url}: {Diagnostic}",
+                    displayDashboardUrl,
+                    McpToolHelpers.GetBoundedExceptionDiagnostic(probeException));
             }
 
             // Dashboard base URL is also not reachable — wrong URL
             return new TelemetryErrorInfo(
-                string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardUrlNotReachable, dashboardBaseUrl),
+                string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardUrlNotReachable, displayDashboardUrl),
                 TelemetryCommandStrings.DashboardUrlNotReachableHint);
         }
 
@@ -393,11 +422,15 @@ internal static class TelemetryCommandHelpers
         {
             // No HTTP status — connection refused or network error
             return new TelemetryErrorInfo(
-                string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardConnectionFailed, dashboardBaseUrl),
+                string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardConnectionFailed, displayDashboardUrl),
                 TelemetryCommandStrings.DashboardConnectionFailedHint);
         }
 
-        return new TelemetryErrorInfo(string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.FailedToFetchTelemetry, ex.Message));
+        return new TelemetryErrorInfo(
+            string.Format(
+                CultureInfo.CurrentCulture,
+                TelemetryCommandStrings.FailedToFetchTelemetry,
+                GetBoundedHttpFailureReason(ex)));
     }
 
     /// <summary>
@@ -429,6 +462,9 @@ internal static class TelemetryCommandHelpers
         ILogger logger,
         CancellationToken cancellationToken)
     {
+        var displayDashboardUrl = McpToolHelpers.SanitizeDashboardRequestUrl(dashboardBaseUrl) ??
+            TelemetryCommandStrings.ConfiguredDashboardDisplayValue;
+
         try
         {
             using var client = httpClientFactory.CreateClient();
@@ -446,18 +482,47 @@ internal static class TelemetryCommandHelpers
             var result = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryValidateTokenResponse, cancellationToken).ConfigureAwait(false);
             return new TokenExchangeResult(true, result?.ApiKey);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (HttpRequestException ex)
         {
-            logger.LogDebug(ex, "Failed to exchange login token for API key at {Url}", dashboardBaseUrl);
+            logger.LogDebug(
+                "Failed to exchange login token for API key at {Url}: {Diagnostic}",
+                displayDashboardUrl,
+                McpToolHelpers.GetBoundedExceptionDiagnostic(ex));
             return TokenExchangeResult.ConnectionError;
         }
         catch (Exception ex)
         {
-            logger.LogDebug(ex, "Failed to exchange login token for API key at {Url}", dashboardBaseUrl);
+            logger.LogDebug(
+                "Failed to exchange login token for API key at {Url}: {Diagnostic}",
+                displayDashboardUrl,
+                McpToolHelpers.GetBoundedExceptionDiagnostic(ex));
             return TokenExchangeResult.Failed;
         }
     }
 
+    private static string GetBoundedHttpFailureReason(HttpRequestException exception)
+    {
+        if (exception is TelemetryApiResponseException telemetryApiException)
+        {
+            // Only diagnostics created from validated response metadata are trusted here.
+            // Arbitrary HttpRequestException messages can include authenticated request URLs.
+            return telemetryApiException.BoundedReason;
+        }
+
+        return exception.StatusCode is { } statusCode
+            ? $"HTTP {(int)statusCode} ({statusCode})"
+            : $"request error ({exception.HttpRequestError})";
+    }
+
+    /// <summary>
+    /// Resolves an OTLP resource name from the dashboard telemetry resources API into resource filters used by
+    /// CLI telemetry commands, telemetry export, and telemetry MCP tools. A unique composite name identifies one
+    /// replica, an ambiguous composite name is rejected, and a base resource name resolves all matching replicas.
+    /// </summary>
     public static bool TryResolveResourceNames(
         string? resourceName,
         IList<ResourceInfoJson> resources,
@@ -476,30 +541,31 @@ internal static class TelemetryCommandHelpers
             return false;
         }
 
-        // First, try exact match on display name (full instance name like "catalogservice-abc123")
-        var exactMatch = resources.FirstOrDefault(r =>
-            string.Equals(r.GetCompositeName(), resourceName, StringComparison.OrdinalIgnoreCase));
-        if (exactMatch is not null)
+        var matches = OtlpHelpers.ResolveResourceNameMatches(resourceName, ToOtlpResources(resources));
+        if (matches.Count > 0)
         {
-            resolvedResources = [exactMatch.GetCompositeName()];
-            return true;
-        }
-
-        // Then, try matching by base name to find all replicas
-        var matchingReplicas = resources
-            .Where(r => string.Equals(r.Name, resourceName, StringComparison.OrdinalIgnoreCase))
-            .Select(r => r.GetCompositeName())
-            .ToList();
-
-        if (matchingReplicas.Count > 0)
-        {
-            resolvedResources = matchingReplicas;
+            resolvedResources = matches
+                .Select(r => GetResourceFilterName(r.ResourceName, r.InstanceId))
+                .ToList();
             return true;
         }
 
         // No match found
         resolvedResources = null;
         return false;
+    }
+
+    /// <summary>
+    /// Gets the name the dashboard telemetry API resolves to exactly one resource: the composite
+    /// <c>{resourceName}-{instanceId}</c> for a replica, or the resource name when it has no instance ID.
+    /// </summary>
+    /// <remarks>
+    /// The dashboard rejects the whole query with 404 when a name matches more than one resource, so a replica
+    /// must be named by its composite name: its base name matches every replica of the resource.
+    /// </remarks>
+    public static string GetResourceFilterName(string resourceName, string? instanceId)
+    {
+        return instanceId is null ? resourceName : $"{resourceName}-{instanceId}";
     }
 
     public static async Task<ResourceInfoJson[]> GetAllResourcesAsync(HttpClient client, string baseUrl, CancellationToken cancellationToken)
@@ -531,24 +597,42 @@ internal static class TelemetryCommandHelpers
     }
 
     /// <summary>
+    /// Gets the dashboard URL to link from each row of human-readable output, or <see langword="null"/>
+    /// when stdout is not an interactive terminal.
+    /// </summary>
+    /// <remarks>
+    /// Without terminal hyperlink support, a row link is printed as <c>text (url)</c>. A reader of
+    /// redirected output (a script or an agent) cannot click it, and the URL often doubles the row's
+    /// size, so rows show only the text. <c>--format Json</c> still includes the dashboard URLs.
+    /// </remarks>
+    internal static string? GetRowLinkDashboardUrl(ICliHostEnvironment hostEnvironment, string? dashboardUrl)
+    {
+        return hostEnvironment.SupportsInteractiveOutput ? dashboardUrl : null;
+    }
+
+    /// <summary>
     /// Creates a Spectre Console hyperlink markup for a trace detail in the Dashboard.
     /// </summary>
+    /// <param name="interactionService">The interaction service to determine link support.</param>
     /// <param name="dashboardUrl">The base dashboard URL.</param>
     /// <param name="traceId">The trace ID.</param>
     /// <param name="displayText">The text to display (defaults to shortened trace ID).</param>
     /// <param name="spanId">Optional span ID to highlight in the trace detail view.</param>
-    /// <returns>A Spectre markup string with hyperlink, or plain text if dashboardUrl is null.</returns>
-    public static string FormatTraceLink(string? dashboardUrl, string traceId, string? displayText = null, string? spanId = null)
+    /// <returns>
+    /// A Spectre markup string with hyperlink when the console supports links and dashboardUrl is non-null;
+    /// or just the display text if links are unsupported, dashboardUrl is null, or traceId is empty.
+    /// </returns>
+    public static string FormatTraceLink(IInteractionService interactionService, string? dashboardUrl, string traceId, string? displayText = null, string? spanId = null)
     {
         var text = displayText ?? OtlpHelpers.ToShortenedId(traceId);
         if (string.IsNullOrEmpty(dashboardUrl) || string.IsNullOrEmpty(traceId))
         {
-            return text;
+            return text.EscapeMarkup();
         }
 
         // Dashboard trace detail URL: /traces/detail/{traceId}
         var url = DashboardUrls.CombineUrl(dashboardUrl, DashboardUrls.TraceDetailUrl(traceId, spanId));
-        return $"[link={url}]{text}[/]";
+        return MarkupHelpers.SafeLink(interactionService, url, text);
     }
 
     /// <summary>
@@ -567,12 +651,12 @@ internal static class TelemetryCommandHelpers
     {
         return severityNumber switch
         {
-            >= 21 => "CRIT",
-            >= 17 => "FAIL",
-            >= 13 => "WARN",
-            >= 9 => "INFO",
-            >= 5 => "DBUG",
-            >= 1 => "TRCE",
+            >= 21 => CliLogFormat.FileLevelTokens.Critical,
+            >= 17 => CliLogFormat.FileLevelTokens.Error,
+            >= 13 => CliLogFormat.FileLevelTokens.Warning,
+            >= 9 => CliLogFormat.FileLevelTokens.Information,
+            >= 5 => CliLogFormat.FileLevelTokens.Debug,
+            >= 1 => CliLogFormat.FileLevelTokens.Trace,
             _ => "-"
         };
     }
@@ -597,13 +681,35 @@ internal static class TelemetryCommandHelpers
     /// <summary>
     /// Reads lines from an HTTP streaming response, yielding each complete line as it arrives.
     /// </summary>
+    public static IAsyncEnumerable<string> ReadLinesAsync(this StreamReader reader, CancellationToken cancellationToken)
+    {
+        return reader.ReadLinesAsync(onError: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Reads complete lines, stopping if the optional error handler returns true and propagating unhandled errors.
+    /// </summary>
     public static async IAsyncEnumerable<string> ReadLinesAsync(
         this StreamReader reader,
+        Func<Exception, bool>? onError,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
         {
-            var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+            string? line;
+            try
+            {
+                line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (onError is not null)
+            {
+                if (!onError(ex))
+                {
+                    throw;
+                }
+
+                yield break;
+            }
             if (line is null)
             {
                 yield break;
@@ -617,12 +723,46 @@ internal static class TelemetryCommandHelpers
     }
 
     /// <summary>
-    /// Converts an array of <see cref="ResourceInfoJson"/> to a list of <see cref="IOtlpResource"/> for use with <see cref="OtlpHelpers.GetResourceName"/>.
+    /// Reads complete lines from an HTTP streaming response and reports expected disconnects.
     /// </summary>
-    public static IReadOnlyList<IOtlpResource> ToOtlpResources(ResourceInfoJson[] resources)
+    public static async IAsyncEnumerable<string> ReadLinesWithDisconnectHandlingAsync(
+        this StreamReader reader,
+        IInteractionService interactionService,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var result = new IOtlpResource[resources.Length];
-        for (var i = 0; i < resources.Length; i++)
+        await foreach (var line in reader.ReadLinesAsync(OnError, cancellationToken).ConfigureAwait(false))
+        {
+            yield return line;
+        }
+
+        bool OnError(Exception ex)
+        {
+            if (ex is IOException ioException &&
+                (ioException is HttpIOException { HttpRequestError: HttpRequestError.ResponseEnded } ||
+                SocketExceptionHelpers.IsConnectionReset(ioException)))
+            {
+                // Dashboard shutdown can truncate a chunked NDJSON response instead of sending its
+                // final chunk. Treat the closed follow stream like a backchannel disconnect, but
+                // keep request failures, invalid telemetry, and other I/O failures as errors.
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    interactionService.DisplayRawText(TelemetryCommandStrings.DashboardConnectionLost, ConsoleOutput.Error);
+                }
+
+                return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Converts resource information to a list of <see cref="IOtlpResource"/> values.
+    /// </summary>
+    public static IReadOnlyList<IOtlpResource> ToOtlpResources(IList<ResourceInfoJson> resources)
+    {
+        var result = new IOtlpResource[resources.Count];
+        for (var i = 0; i < resources.Count; i++)
         {
             result[i] = new SimpleOtlpResource(resources[i].Name, resources[i].InstanceId);
         }
@@ -651,6 +791,18 @@ internal static class TelemetryCommandHelpers
 
         var otlpResource = new SimpleOtlpResource(resource.GetServiceName(), resource.GetServiceInstanceId());
         return OtlpHelpers.GetResourceName(otlpResource, allResources);
+    }
+
+    private sealed class TelemetryApiResponseException(
+        string boundedReason,
+        HttpStatusCode statusCode)
+        : HttpRequestException(
+            HttpRequestError.InvalidResponse,
+            boundedReason,
+            inner: null,
+            statusCode)
+    {
+        public string BoundedReason { get; } = boundedReason;
     }
 }
 

@@ -63,7 +63,8 @@ public static class NatsBuilderExtensions
 
         builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(nats, async (@event, ct) =>
         {
-            var connectionString = await nats.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false)
+            var valueContext = ValueProviderContext.ForHost(builder.ExecutionContext, nats);
+            var connectionString = await nats.ConnectionStringExpression.GetValueAsync(valueContext, ct).ConfigureAwait(false)
             ?? throw new DistributedApplicationException($"ConnectionStringAvailableEvent was published for the '{nats.Name}' resource but the connection string was null.");
 
             var options = NatsOpts.Default with
@@ -76,8 +77,8 @@ public static class NatsBuilderExtensions
                 Url = connectionString,
                 AuthOpts = new()
                 {
-                    Username = await nats.UserNameReference.GetValueAsync(ct).ConfigureAwait(false),
-                    Password = await nats.PasswordParameter!.GetValueAsync(ct).ConfigureAwait(false),
+                    Username = await nats.UserNameReference.GetValueAsync(valueContext, ct).ConfigureAwait(false),
+                    Password = await nats.PasswordParameter!.GetValueAsync(valueContext, ct).ConfigureAwait(false),
                 }
             };
 
@@ -97,6 +98,7 @@ public static class NatsBuilderExtensions
             .WithEndpoint(targetPort: 4222, port: port, name: NatsServerResource.PrimaryEndpointName)
             .WithImage(NatsContainerImageTags.Image, NatsContainerImageTags.Tag)
             .WithImageRegistry(NatsContainerImageTags.Registry)
+            .WithIconName("MailMultiple")
             .WithHealthCheck(healthCheckKey)
             .WithArgs(context =>
             {
@@ -107,7 +109,10 @@ public static class NatsBuilderExtensions
             });
     }
 
-    [AspireExport("addNats", Description = "Adds a NATS server resource to the application model.")]
+    /// <summary>
+    /// Adds a NATS server resource to the application model.
+    /// </summary>
+    [AspireExport("addNats")]
     internal static IResourceBuilder<NatsServerResource> AddNatsForPolyglot(
         this IDistributedApplicationBuilder builder,
         [ResourceName] string name,
@@ -143,7 +148,8 @@ public static class NatsBuilderExtensions
     /// </summary>
     /// <param name="builder">The resource builder.</param>
     /// <returns>The <see cref="IResourceBuilder{T}"/>.</returns>
-    [AspireExport(Description = "Configures the NATS resource to enable JetStream.")]
+    /// <ats-returns>The resource builder.</ats-returns>
+    [AspireExport]
     public static IResourceBuilder<NatsServerResource> WithJetStream(this IResourceBuilder<NatsServerResource> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -158,7 +164,8 @@ public static class NatsBuilderExtensions
     /// <param name="name">The name of the volume. Defaults to an auto-generated name based on the application and resource names.</param>
     /// <param name="isReadOnly">A flag that indicates if this is a read-only volume.</param>
     /// <returns>The <see cref="IResourceBuilder{T}"/>.</returns>
-    [AspireExport(Description = "Adds a persistent data volume to the NATS resource.")]
+    /// <ats-returns>The resource builder.</ats-returns>
+    [AspireExport]
     public static IResourceBuilder<NatsServerResource> WithDataVolume(this IResourceBuilder<NatsServerResource> builder, string? name = null, bool isReadOnly = false)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -175,7 +182,8 @@ public static class NatsBuilderExtensions
     /// <param name="source">The source directory on the host to mount into the container.</param>
     /// <param name="isReadOnly">A flag that indicates if this is a read-only mount.</param>
     /// <returns>The <see cref="IResourceBuilder{T}"/>.</returns>
-    [AspireExport(Description = "Mounts a host directory as the NATS data directory.")]
+    /// <ats-returns>The resource builder.</ats-returns>
+    [AspireExport]
     public static IResourceBuilder<NatsServerResource> WithDataBindMount(this IResourceBuilder<NatsServerResource> builder, string source, bool isReadOnly = false)
     {
         ArgumentNullException.ThrowIfNull(builder);

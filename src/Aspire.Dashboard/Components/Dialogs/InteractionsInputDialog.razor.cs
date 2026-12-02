@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.Interaction;
 using Aspire.Dashboard.Model.Markdown;
@@ -22,7 +23,7 @@ public partial class InteractionsInputDialog : IAsyncDisposable
     public InteractionsInputsDialogViewModel Content { get; set; } = default!;
 
     [CascadingParameter]
-    public FluentDialog Dialog { get; set; } = default!;
+    public IDialogInstance Dialog { get; set; } = default!;
 
     [Inject]
     public required IStringLocalizer<ControlsStrings> ControlsStringsLoc { get; init; }
@@ -33,13 +34,20 @@ public partial class InteractionsInputDialog : IAsyncDisposable
     [Inject]
     public required IJSRuntime JS { get; init; }
 
+    [Inject]
+    public required ILogger<InteractionsInputDialog> Logger { get; init; }
+
+    private readonly CancellationTokenSource _disposalCts = new();
+    private readonly SemaphoreSlim _fileInputChangeSemaphore = new(1, 1);
     private InteractionsInputsDialogViewModel? _content;
     private EditContext _editContext = default!;
     private ValidationMessageStore _validationMessages = default!;
     private List<InputViewModel> _inputDialogInputViewModels = default!;
-    private Dictionary<InputViewModel, FluentComponentBase?> _elementRefs = default!;
+    private Dictionary<InputViewModel, IFluentComponentBase?> _elementRefs = default!;
     private MarkdownProcessor _markdownProcessor = default!;
     private IJSObjectReference? _jsModule;
+    private int _pendingFileInputChanges;
+    private bool _inputUpdateDeferred;
 
     protected override void OnInitialized()
     {
@@ -84,30 +92,14 @@ public partial class InteractionsInputDialog : IAsyncDisposable
     {
         if (firstRender)
         {
-            _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Dialogs/InteractionsInputDialog.razor.js");
-
-            // Focus the first input when the dialog loads.
-            if (_inputDialogInputViewModels.Count > 0 && _elementRefs.TryGetValue(_inputDialogInputViewModels[0], out var firstInputElement))
-            {
-                if (firstInputElement is FluentInputBase<string> textInput)
-                {
-                    textInput.FocusAsync();
-                }
-                else if (firstInputElement is FluentInputBase<bool> boolInput)
-                {
-                    boolInput.FocusAsync();
-                }
-                else if (firstInputElement is FluentInputBase<int?> numberInput)
-                {
-                    numberInput.FocusAsync();
-                }
-                else if (firstInputElement is FluentInputBase<SelectViewModel<string>> selectInput)
-                {
-                    selectInput.FocusAsync();
-                }
-            }
+            _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", $"./{Assets["Components/Dialogs/InteractionsInputDialog.razor.js"]}");
         }
     }
+
+    // The dialog focuses its first [autofocus] element when it opens. Fluent inputs only get their
+    // inner control in a queued update, so focusing them from .NET on first render can run too early.
+    private bool IsFirstInput(InputViewModel inputViewModel) =>
+        _inputDialogInputViewModels.Count > 0 && _inputDialogInputViewModels[0] == inputViewModel;
 
     private void AddValidationErrorsFromModel()
     {
@@ -132,31 +124,48 @@ public partial class InteractionsInputDialog : IAsyncDisposable
 
         foreach (var inputModel in _inputDialogInputViewModels)
         {
-            var field = GetFieldIdentifier(inputModel);
-            if (IsMissingRequiredValue(inputModel))
-            {
-                _validationMessages.Add(field, $"{inputModel.Input.Label} is required.");
-            }
+            ValidateInput(inputModel);
         }
 
         _editContext.NotifyValidationStateChanged();
     }
 
-    private void InputValueChanged(FieldIdentifier field)
+    private void ValidateInput(InputViewModel inputModel)
     {
+        var field = GetFieldIdentifier(inputModel);
         _validationMessages.Clear(field);
 
+        if (IsMissingRequiredValue(inputModel))
+        {
+            _validationMessages.Add(field, $"{inputModel.Input.Label} is required.");
+        }
+        foreach (var erroredFile in inputModel.FileReferences.Where(f => f.ErrorMessage is not null))
+        {
+            _validationMessages.Add(field, $"{erroredFile.Name}: {erroredFile.ErrorMessage}");
+        }
+    }
+
+    private void InputValueChanged(FieldIdentifier field)
+    {
         if (field.Model is InputViewModel inputModel)
         {
-            if (IsMissingRequiredValue(inputModel))
-            {
-                _validationMessages.Add(field, $"{inputModel.Input.Label} is required.");
-            }
+            ValidateInput(inputModel);
 
             if (inputModel.Input.UpdateStateOnChange)
             {
-                _ = Content.OnSubmitCallback(Content.Interaction, true);
+                if (_pendingFileInputChanges > 0)
+                {
+                    _inputUpdateDeferred = true;
+                }
+                else
+                {
+                    _ = Content.OnSubmitCallback(Content.Interaction, true);
+                }
             }
+        }
+        else
+        {
+            _validationMessages.Clear(field);
         }
 
         _editContext.NotifyValidationStateChanged();
@@ -180,14 +189,55 @@ public partial class InteractionsInputDialog : IAsyncDisposable
             string.IsNullOrWhiteSpace(inputModel.Value);
     }
 
+    private void OnChoiceTextChanged(InputViewModel inputModel, string? text)
+    {
+        // Fluent also reports the display label after selection. Don't replace the submitted key
+        // with that label (for example, selecting "Blue" must keep the value "blue").
+        if (inputModel.SelectedOption?.Name == text)
+        {
+            return;
+        }
+
+        // Fluent restores the selected option's text on blur. Represent custom text with a
+        // standalone option so losing focus doesn't restore an earlier selection.
+        text ??= string.Empty;
+        inputModel.SelectedOption = inputModel.SelectOptions.FirstOrDefault(option => option.Name == text)
+            ?? new SelectViewModel<string> { Id = text, Name = text };
+        UpdateChoiceValueState(inputModel);
+    }
+
+    private void OnChoiceSelectionChanged(InputViewModel inputModel, IEnumerable<SelectViewModel<string>> options)
+    {
+        inputModel.SelectedOption = options.FirstOrDefault();
+        UpdateChoiceValueState(inputModel);
+    }
+
+    private void UpdateChoiceValueState(InputViewModel inputModel)
+    {
+        // An unmatched native selection isn't a request to clear the typed value.
+        inputModel.SelectedOption ??= inputModel.SelectOptions.FirstOrDefault(option => option.Id == inputModel.Value)
+            ?? new SelectViewModel<string> { Id = inputModel.Value, Name = inputModel.Value };
+
+        if (inputModel.Value != inputModel.SelectedOption.Id)
+        {
+            inputModel.Value = inputModel.SelectedOption.Id;
+            _editContext.NotifyFieldChanged(GetFieldIdentifier(inputModel));
+        }
+    }
+
     private async Task SubmitAsync()
     {
+        if (_pendingFileInputChanges > 0)
+        {
+            return;
+        }
+
         // The workflow is:
         // 1. Validate the model that required fields are present.
         // 2. Run submit callback. Sends input values to the server.
         // 3. If validation on the server passes, a completion dialog is send back to the client which closes the dialog.
         // 4. If validation fails, the server sends back validation errors which are displayed in the dialog.
-        if (_editContext.Validate())
+        if (await _editContext.ValidateAsync())
         {
             await Content.OnSubmitCallback(Content.Interaction, false);
         }
@@ -196,6 +246,115 @@ public partial class InteractionsInputDialog : IAsyncDisposable
     private async Task CancelAsync()
     {
         await Dialog.CancelAsync();
+    }
+
+    private static long GetMaxFileSize(InputViewModel inputModel) =>
+        inputModel.Input.MaxFileSize > 0 ? inputModel.Input.MaxFileSize : InputViewModel.DefaultMaxUploadedFileBytes;
+
+    private string GetFileButtonText(InputViewModel inputModel)
+    {
+        if (!string.IsNullOrEmpty(inputModel.Input.Placeholder))
+        {
+            return inputModel.Input.Placeholder;
+        }
+
+        return inputModel.Input.AllowMultipleFiles
+            ? Loc[nameof(Resources.Dialogs.InteractionFilePlaceholderMultiple)]
+            : Loc[nameof(Resources.Dialogs.InteractionFilePlaceholder)];
+    }
+
+    private async Task OnInputFileChangeAsync(InputViewModel inputModel, InputFileChangeEventArgs args)
+    {
+        Interlocked.Increment(ref _pendingFileInputChanges);
+        var semaphoreEntered = false;
+        try
+        {
+            await InvokeAsync(StateHasChanged);
+            await _fileInputChangeSemaphore.WaitAsync(_disposalCts.Token);
+            semaphoreEntered = true;
+
+            var files = args.GetMultipleFiles(InteractionHelpers.MaxFileCount);
+            var fileReferences = new List<FileReferenceViewModel>();
+            if (inputModel.FileReferences.Any(file => file.Id is not null))
+            {
+                try
+                {
+                    await Content.DashboardClient.ClearInputFilesAsync(
+                        Content.Interaction.InteractionId,
+                        inputModel.Input.Name,
+                        _disposalCts.Token);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Logger.LogWarning(ex, "Failed to replace uploaded files for interaction input {InputName}.", inputModel.Input.Name);
+                    fileReferences.AddRange(inputModel.FileReferences.Where(file => file.Id is not null));
+                    fileReferences.AddRange(files.Select(file => new FileReferenceViewModel
+                    {
+                        Name = file.Name,
+                        ErrorMessage = Loc[nameof(Resources.Dialogs.InteractionFileUploadFailed)]
+                    }));
+                    UpdateFileReferences(inputModel, fileReferences);
+                    return;
+                }
+            }
+
+            var maxFileSize = GetMaxFileSize(inputModel);
+
+            foreach (var file in files)
+            {
+                if (file.Size > maxFileSize)
+                {
+                    fileReferences.Add(new FileReferenceViewModel { Name = file.Name, ErrorMessage = string.Format(CultureInfo.CurrentCulture, Loc[nameof(Resources.Dialogs.InteractionFileExceedsMaxSize)], FormatHelpers.FormatFileSize(maxFileSize)) });
+                    continue;
+                }
+
+                try
+                {
+                    using var stream = file.OpenReadStream(maxFileSize);
+                    var fileId = await Content.DashboardClient.UploadFileAsync(stream, file.Name, file.Size, Content.Interaction.InteractionId, inputModel.Input.Name, _disposalCts.Token);
+                    fileReferences.Add(new FileReferenceViewModel { Id = fileId, Name = file.Name });
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    fileReferences.Add(new FileReferenceViewModel { Name = file.Name, ErrorMessage = Loc[nameof(Resources.Dialogs.InteractionFileUploadFailed)] });
+                }
+            }
+
+            UpdateFileReferences(inputModel, fileReferences);
+        }
+        finally
+        {
+            if (semaphoreEntered)
+            {
+                _fileInputChangeSemaphore.Release();
+            }
+
+            // A dependency update sends the whole form, including file IDs. Wait until all selections are current.
+            if (Interlocked.Decrement(ref _pendingFileInputChanges) == 0 && _inputUpdateDeferred)
+            {
+                _inputUpdateDeferred = false;
+                if (!_disposalCts.IsCancellationRequested)
+                {
+                    _ = Content.OnSubmitCallback(Content.Interaction, true);
+                }
+            }
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private void UpdateFileReferences(InputViewModel inputModel, List<FileReferenceViewModel> fileReferences)
+    {
+        inputModel.SetFileReferences(fileReferences);
+
+        var field = GetFieldIdentifier(inputModel);
+        _validationMessages.Clear(field);
+
+        foreach (var erroredFile in fileReferences.Where(file => file.ErrorMessage is not null))
+        {
+            _validationMessages.Add(field, $"{erroredFile.Name}: {erroredFile.ErrorMessage}");
+        }
+
+        _editContext.NotifyValidationStateChanged();
     }
 
     private async Task ToggleSecretTextVisibilityAsync(InputViewModel inputModel)
@@ -217,6 +376,8 @@ public partial class InteractionsInputDialog : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _disposalCts.Cancel();
+        _disposalCts.Dispose();
         await JSInteropHelpers.SafeDisposeAsync(_jsModule);
     }
 }

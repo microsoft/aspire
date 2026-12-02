@@ -7,16 +7,16 @@ import (
 )
 
 func main() {
-	builder, err := aspire.CreateBuilder(nil)
+	builder, err := aspire.CreateBuilder()
 	if err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 
 	adminUsername := builder.AddParameter("keycloak-admin-user")
 	adminPassword := builder.AddParameter("keycloak-admin-password", &aspire.AddParameterOptions{Secret: aspire.BoolPtr(true)})
 
 	keycloak := builder.AddKeycloak("keycloak", &aspire.AddKeycloakOptions{
-		Port:          aspire.Float64Ptr(8080),
+		Port:          aspire.IntPtr(8080),
 		AdminUsername: &adminUsername,
 		AdminPassword: &adminPassword,
 	})
@@ -36,7 +36,9 @@ func main() {
 		WithDisabledFeatures([]string{"scripts"}).
 		WithOtlpExporter(&aspire.WithOtlpExporterOptions{Protocol: &protocol})
 
+	genericProtocol := aspire.OtlpProtocolHttpJson
 	builder.AddContainer("consumer", "nginx").
+		WithOtlpExporter(&aspire.WithOtlpExporterOptions{Protocol: &genericProtocol}).
 		WithReference(keycloak).
 		WithReference(keycloak2)
 
@@ -44,14 +46,14 @@ func main() {
 	_, _ = keycloak.Entrypoint()
 	_, _ = keycloak.ShellExecution()
 	if err = keycloak.Err(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 
 	app, err := builder.Build()
 	if err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
-	if err := app.Run(nil); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+	if err := app.Run(); err != nil {
+		log.Fatal(aspire.FormatError(err))
 	}
 }

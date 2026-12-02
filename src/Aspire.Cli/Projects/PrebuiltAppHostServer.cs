@@ -2,19 +2,24 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
-using System.Text;
-using System.Xml.Linq;
+using System.Text.Json;
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.DotNet;
 using Aspire.Cli.Layout;
 using Aspire.Cli.NuGet;
 using Aspire.Cli.Packaging;
+using Aspire.Cli.Processes;
+using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
 using Aspire.Hosting;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging;
+using Semver;
 
 namespace Aspire.Cli.Projects;
 
@@ -23,8 +28,16 @@ namespace Aspire.Cli.Projects;
 /// This is used when running in bundle mode (without .NET SDK) to avoid
 /// dynamic project generation and building.
 /// </summary>
-internal sealed class PrebuiltAppHostServer : IAppHostServerProject
+internal sealed class PrebuiltAppHostServer : IAppHostServerProject, IDisposable
 {
+    // Closure file names are owned by IntegrationClosureBuilder so generated integration
+    // projects cannot drift from the post-build reader's MSBuild contract.
+    internal const string ClosureManifestFileName = "closure-manifest.txt";
+    internal const string IntegrationProjectFileName = "IntegrationRestore.csproj";
+
+    internal const string IntegrationHostingVersionPropertyName = "AspireIntegrationHostingVersion";
+    internal const string IntegrationPackageSourcesPropertyName = "AspireIntegrationPackageSources";
+    internal const string IntegrationPackageSourceAliasPropertyName = "AspireIntegrationPackageSourceAlias";
     private readonly string _appDirectoryPath;
     private readonly string _socketPath;
     private readonly LayoutConfiguration _layout;
@@ -32,12 +45,22 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject
     private readonly IDotNetCliRunner _dotNetCliRunner;
     private readonly IDotNetSdkInstaller _sdkInstaller;
     private readonly IPackagingService _packagingService;
-    private readonly IConfigurationService _configurationService;
+    private readonly CliExecutionContext _executionContext;
+    private readonly IProcessExecutionFactory _processExecutionFactory;
+    private readonly IEnvironment _environment;
     private readonly ILogger _logger;
+    private readonly BundleLayoutLease? _layoutLease;
+    private readonly string _workloadId;
     private readonly string _workingDirectory;
+    private readonly string _projectReferencePrepareLockPath;
+    private readonly AppHostServerProjectLayoutStore _projectLayoutStore;
 
-    // Path to restored integration libraries (set during PrepareAsync)
+    private string? _contentRootPath;
     private string? _integrationLibsPath;
+    private string? _integrationProbeManifestPath;
+    private AppHostServerProjectLayout? _selectedProjectLayout;
+    private bool _supportsNativeDashboard = true;
+    private bool _supportsDirectTerminalHost = true;
 
     /// <summary>
     /// Initializes a new instance of the PrebuiltAppHostServer class.
@@ -49,8 +72,12 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject
     /// <param name="dotNetCliRunner">The .NET CLI runner for building project references.</param>
     /// <param name="sdkInstaller">The SDK installer for checking .NET SDK availability.</param>
     /// <param name="packagingService">The packaging service for channel resolution.</param>
-    /// <param name="configurationService">The configuration service for reading channel settings.</param>
+    /// <param name="executionContext">The CLI execution context providing identity channel information.</param>
+    /// <param name="processExecutionFactory">The factory used to spawn and manage the AppHost server child process.</param>
+    /// <param name="environment">The environment abstraction for OS detection.</param>
     /// <param name="logger">The logger for diagnostic output.</param>
+    /// <param name="layoutLease">The active bundle layout lease, if this server is running from a versioned bundle.</param>
+    /// <param name="workloadId">The AppHost workload identifier used to namespace generated NuGet source keys.</param>
     public PrebuiltAppHostServer(
         string appPath,
         string socketPath,
@@ -59,8 +86,12 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject
         IDotNetCliRunner dotNetCliRunner,
         IDotNetSdkInstaller sdkInstaller,
         IPackagingService packagingService,
-        IConfigurationService configurationService,
-        ILogger logger)
+        CliExecutionContext executionContext,
+        IProcessExecutionFactory processExecutionFactory,
+        IEnvironment environment,
+        ILogger logger,
+        BundleLayoutLease? layoutLease = null,
+        string? workloadId = null)
     {
         _appDirectoryPath = Path.GetFullPath(appPath);
         _socketPath = socketPath;
@@ -69,19 +100,27 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject
         _dotNetCliRunner = dotNetCliRunner;
         _sdkInstaller = sdkInstaller;
         _packagingService = packagingService;
-        _configurationService = configurationService;
+        _executionContext = executionContext;
+        _processExecutionFactory = processExecutionFactory;
+        _environment = environment;
         _logger = logger;
+        _layoutLease = layoutLease;
+        _workloadId = workloadId ?? AppHostWorkloadId.Create(_appDirectoryPath);
 
-        // Create a working directory for this app host session
-        var pathHash = SHA256.HashData(Encoding.UTF8.GetBytes(_appDirectoryPath));
-        var pathDir = Convert.ToHexString(pathHash)[..12].ToLowerInvariant();
-        var workspaceAspireDirectory = ConfigurationHelper.GetWorkspaceAspireDirectory(new DirectoryInfo(_appDirectoryPath));
-        _workingDirectory = Path.Combine(workspaceAspireDirectory.FullName, "bundle-hosts", pathDir);
+        _workingDirectory = IntegrationClosureBuilder.GetAppHostIntegrationCacheDirectory(new DirectoryInfo(_appDirectoryPath)).FullName;
         Directory.CreateDirectory(_workingDirectory);
+        _projectReferencePrepareLockPath = Path.Combine(_workingDirectory, "project-layouts", "prepare.lock");
+        _projectLayoutStore = new AppHostServerProjectLayoutStore(_workingDirectory, _logger);
     }
 
     /// <inheritdoc />
     public string AppDirectoryPath => _appDirectoryPath;
+
+    internal string? SelectedProjectLayoutFingerprint => _selectedProjectLayout?.Fingerprint;
+
+    internal string? SelectedProjectLayoutPath => _selectedProjectLayout?.LayoutPath;
+
+    internal string? IntegrationProbeManifestPath => _integrationProbeManifestPath;
 
     /// <summary>
     /// Gets the path to the aspire-managed executable (used as the server).
@@ -97,20 +136,68 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject
         return managedPath;
     }
 
+    private bool TryGetHostingVersion(string sdkVersion, [NotNullWhen(true)] out SemVersion? hostingVersion)
+    {
+        try
+        {
+            var hostingAssembly = IntegrationPackageProbeManifest.Load(_integrationProbeManifestPath).ManagedAssemblies
+                .FirstOrDefault(static assembly => assembly.Culture is null && string.Equals(assembly.Name, "Aspire.Hosting", StringComparison.OrdinalIgnoreCase));
+            if (SemVersion.TryParse(hostingAssembly?.PackageVersion, out hostingVersion))
+            {
+                return true;
+            }
+
+            var assemblyPath = hostingAssembly?.Path ?? (_integrationLibsPath is not null ? Path.Combine(_integrationLibsPath, "Aspire.Hosting.dll") : null);
+            if (assemblyPath is not null && File.Exists(assemblyPath))
+            {
+                var assemblyVersion = AssemblyName.GetAssemblyName(assemblyPath).Version;
+                hostingVersion = assemblyVersion is not null
+                    ? new SemVersion(assemblyVersion.Major, assemblyVersion.Minor, assemblyVersion.Build)
+                    : null;
+                return hostingVersion is not null;
+            }
+
+            return SemVersion.TryParse(sdkVersion, out hostingVersion);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Unable to determine the Hosting version; using the Dashboard compatibility dispatcher.");
+            hostingVersion = null;
+            return false;
+        }
+    }
+
     /// <inheritdoc />
     public async Task<AppHostServerPrepareResult> PrepareAsync(
         string sdkVersion,
         IEnumerable<IntegrationReference> integrations,
+        string? requestedChannel = null,
+        string? packageSourceOverride = null,
+        string? packageSourceOverridePattern = null,
         CancellationToken cancellationToken = default)
     {
         var integrationList = integrations.ToList();
-        var packageRefs = integrationList.Where(r => r.IsPackageReference).ToList();
-        var projectRefs = integrationList.Where(r => r.IsProjectReference).ToList();
+        var packageRefs = integrationList.Where(r => r.Source == IntegrationSource.Nuget).ToList();
+        var projectRefs = integrationList.Where(r => r.Source == IntegrationSource.Project).ToList();
+        var npmIntegrations = integrationList.Where(r => r.Source == IntegrationSource.Npm).ToList();
+        // Lifted to outer scope so the failure footer reflects the source actually used by
+        // restore, including an auto-discovered local hive, rather than only the --source value
+        // originally passed in.
+        var effectivePackageSourceOverride = packageSourceOverride;
 
         try
         {
-            // Resolve the configured channel (local settings.json → global config fallback)
-            var channelName = await ResolveChannelNameAsync(cancellationToken);
+            _selectedProjectLayout = null;
+            _contentRootPath = _workingDirectory;
+            _integrationLibsPath = null;
+            _integrationProbeManifestPath = null;
+            _supportsNativeDashboard = false;
+            _supportsDirectTerminalHost = false;
+
+            // Resolve the channel the project requests for restore (aspire.config.json#channel,
+            // with a legacy .aspire/settings.json#channel fallback). This is independent of the
+            // running CLI's identity hive (CliExecutionContext.IdentityChannel).
+            requestedChannel ??= ResolveRequestedChannel();
 
             if (projectRefs.Count > 0)
             {
@@ -122,41 +209,139 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject
                         $"Project references in settings.json require .NET SDK {minimumRequired} or later. " +
                         "Install the .NET SDK from https://dotnet.microsoft.com/download or use NuGet package versions instead.");
                 }
-
-                // Build a synthetic project with all package and project references
-                _integrationLibsPath = await BuildIntegrationProjectAsync(
-                    packageRefs, projectRefs, channelName, cancellationToken);
             }
-            else if (packageRefs.Count > 0)
+
+            IntegrationRestorePlan? restorePlan = null;
+            if (packageRefs.Count > 0 || projectRefs.Count > 0)
             {
-                // NuGet-only — use the bundled NuGet service (no SDK required)
-                _integrationLibsPath = await RestoreNuGetPackagesAsync(
-                    packageRefs, channelName, cancellationToken);
+                restorePlan = await ResolveIntegrationRestorePlanAsync(
+                    sdkVersion,
+                    requestedChannel,
+                    effectivePackageSourceOverride,
+                    packageSourceOverridePattern,
+                    cancellationToken).ConfigureAwait(false);
+                effectivePackageSourceOverride = restorePlan.EffectivePackageSourceOverride;
             }
 
-            // Generate appsettings.json after build/restore so we can use actual assembly names
-            // from the build output (project references may have custom <AssemblyName>)
-            var projectRefAssemblyNames = _integrationLibsPath is not null
-                ? await ReadProjectRefAssemblyNamesAsync(_integrationLibsPath, cancellationToken)
-                : [];
-            await GenerateAppSettingsAsync(packageRefs, projectRefAssemblyNames, cancellationToken);
+            if (packageRefs.Count > 0 && projectRefs.Count == 0)
+            {
+                _integrationProbeManifestPath = await RestoreNuGetPackagesAsync(
+                    packageRefs,
+                    restorePlan!,
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            if (projectRefs.Count > 0)
+            {
+                using var fileLock = await FileLock.AcquireAsync(_projectReferencePrepareLockPath, cancellationToken).ConfigureAwait(false);
+                _projectLayoutStore.CleanupStagingDirectories();
+
+                var closureManifest = await BuildIntegrationClosureManifestAsync(
+                    packageRefs,
+                    projectRefs,
+                    sdkVersion,
+                    restorePlan!,
+                    npmIntegrations,
+                    cancellationToken).ConfigureAwait(false);
+
+                if (closureManifest.Entries.Any(static entry => entry.IsPackageBacked))
+                {
+                    _integrationProbeManifestPath = Path.Combine(_workingDirectory, IntegrationPackageProbeManifest.FileName);
+                    await IntegrationPackageProbeManifest.WriteAsync(
+                        _integrationProbeManifestPath,
+                        closureManifest.CreatePackageProbeManifest(),
+                        cancellationToken).ConfigureAwait(false);
+                }
+
+                _selectedProjectLayout = await _projectLayoutStore.GetOrCreateAsync(closureManifest, cancellationToken).ConfigureAwait(false);
+                if (_selectedProjectLayout is not null)
+                {
+                    _integrationLibsPath = _selectedProjectLayout.IntegrationLibsPath;
+                }
+
+                await WriteAppSettingsAsync(_workingDirectory, closureManifest.AppSettingsContent, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                var appSettingsContent = CreateAppSettingsContent(packageRefs, [], npmIntegrations);
+                await WriteAppSettingsAsync(_workingDirectory, appSettingsContent, cancellationToken).ConfigureAwait(false);
+            }
+
+            // Hosting before 13.6 treats every non-aspire-managed path as a managed Dashboard DLL.
+            // Use the restored Hosting version: the server bundle does not contain its own Hosting assembly.
+            _supportsNativeDashboard = TryGetHostingVersion(sdkVersion, out var hostingVersion) &&
+                DashboardLaunchHelper.SupportsNativeDashboard(hostingVersion);
+            _supportsDirectTerminalHost = TerminalHostLaunchHelper.SupportsDirectLaunch(hostingVersion);
 
             return new AppHostServerPrepareResult(
                 Success: true,
                 Output: null,
-                ChannelName: channelName,
+                ChannelName: requestedChannel,
                 NeedsCodeGeneration: true);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (AppHostServerPrepareFailedException ex)
+        {
+            _logger.LogError(ex, "Failed to prepare prebuilt AppHost server");
+            AppendRestoreContextOnFailure(ex.Output, requestedChannel, effectivePackageSourceOverride, packageRefs);
+            return new AppHostServerPrepareResult(
+                Success: false,
+                Output: ex.Output,
+                ChannelName: requestedChannel,
+                NeedsCodeGeneration: false);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to prepare prebuilt AppHost server");
             var output = new OutputCollector();
             output.AppendError($"Failed to prepare: {ex.Message}");
+            AppendRestoreContextOnFailure(output, requestedChannel, effectivePackageSourceOverride, packageRefs);
             return new AppHostServerPrepareResult(
                 Success: false,
                 Output: output,
-                ChannelName: null,
+                ChannelName: requestedChannel,
                 NeedsCodeGeneration: false);
+        }
+    }
+
+    // Augment the failure output with the source / channel / requested versions so a user looking
+    // at the displayed error after `aspire new --source <X>` can immediately see which inputs were
+    // in play, instead of having to re-run with diagnostic logging. Called from both prepare
+    // failure paths so every restore failure surfaces the same context shape.
+    private static void AppendRestoreContextOnFailure(
+        OutputCollector output,
+        string? requestedChannel,
+        string? packageSourceOverride,
+        IReadOnlyList<IntegrationReference> packageRefs)
+    {
+        var hasOverride = !string.IsNullOrWhiteSpace(packageSourceOverride);
+        var hasChannel = !string.IsNullOrEmpty(requestedChannel);
+        if (!hasOverride && !hasChannel)
+        {
+            return;
+        }
+
+        if (hasOverride)
+        {
+            // NuGet feed URLs commonly embed credentials in UserInfo
+            // (https://name:pat@host/...) or as SAS-style tokens in the query string.
+            // This line ends up in the output users copy into bug reports and CI
+            // transcripts, so strip the credential-carrying components before display.
+            output.AppendError($"  --source: {RedactSourceForDisplay(packageSourceOverride!)}");
+        }
+
+        if (hasChannel)
+        {
+            output.AppendError($"  channel:  {requestedChannel}");
+        }
+
+        if (packageRefs.Count > 0)
+        {
+            var preview = packageRefs.Take(5).Select(static r => $"{r.Name} {r.Version}");
+            output.AppendError($"  packages: {string.Join(", ", preview)}{(packageRefs.Count > 5 ? $", … (+{packageRefs.Count - 5} more)" : string.Empty)}");
         }
     }
 
@@ -165,62 +350,271 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject
     /// </summary>
     private async Task<string> RestoreNuGetPackagesAsync(
         List<IntegrationReference> packageRefs,
-        string? channelName,
+        IntegrationRestorePlan restorePlan,
         CancellationToken cancellationToken)
     {
         _logger.LogDebug("Restoring {Count} integration packages via bundled NuGet", packageRefs.Count);
 
-        var packages = packageRefs.Select(r => (r.Name, r.Version!)).ToList();
-        using var temporaryNuGetConfig = await TryCreateTemporaryNuGetConfigAsync(channelName, cancellationToken);
-        var sources = await GetNuGetSourcesAsync(channelName, cancellationToken);
+        var packages = packageRefs
+            .Select(r => (r.Name, Version: restorePlan.GetRestoreVersion(r.Name, r.Version!)))
+            .ToList();
+        using var restoreConfiguration = await restorePlan.CreatePackageRestoreConfigurationAsync(
+            cancellationToken).ConfigureAwait(false);
 
         return await _nugetService.RestorePackagesAsync(
             packages,
             workingDirectory: _appDirectoryPath,
             targetFramework: DotNetBasedAppHostServerProject.TargetFramework,
             runtimeIdentifier: RuntimeInformation.RuntimeIdentifier,
-            sources: sources,
-            nugetConfigPath: temporaryNuGetConfig?.ConfigFile.FullName,
-            ct: cancellationToken);
+            sources: restoreConfiguration.Sources,
+            nugetConfigPaths: restoreConfiguration.ConfigPaths,
+            nugetSettingsCacheIdentity: restoreConfiguration.SettingsCacheIdentity,
+            nugetConfigOverlayCacheIdentity: restoreConfiguration.OverlayCacheIdentity,
+            additionalSensitiveSources: restoreConfiguration.SensitiveSources,
+            globalPackagesFolderOverride: restoreConfiguration.GlobalPackagesFolder,
+            ct: cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Creates a synthetic .csproj with all package and project references,
-    /// then builds it to get the full transitive DLL closure via CopyLocalLockFileAssemblies.
+    /// Writes <paramref name="content" /> only when it differs from what is already on disk.
+    /// </summary>
+    /// <remarks>
+    /// Rewriting an identical file still updates its timestamp, which MSBuild treats as a changed
+    /// input and responds to by rebuilding. Writing only on a real change keeps the incremental
+    /// build intact across launches.
+    /// </remarks>
+    internal static Task WriteIfChangedAsync(string path, string content, CancellationToken cancellationToken)
+        => GeneratedFileWriter.WriteIfChangedAsync(path, content, cancellationToken);
+
+    /// <summary>
+    /// Produces the failure message for a failed integration build, recognizing an
+    /// Aspire.Hosting package downgrade as a configuration problem rather than a build problem.
+    /// </summary>
+    /// <remarks>
+    /// The AppHost server is the CLI itself, so the synthesized project pins Aspire.Hosting to the
+    /// selected AppHost SDK version. A project reference that requires a newer Aspire.Hosting cannot
+    /// be satisfied, and NuGet reports it as a downgrade:
+    ///   error NU1605: Warning As Error: Detected package downgrade: Aspire.Hosting from 13.6.0-dev to 13.5.0
+    /// MSBuild localizes the diagnostic text, but the error code and package ID remain stable.
+    /// </remarks>
+    internal static string GetIntegrationBuildFailureMessage(OutputCollector buildOutput)
+    {
+        var hasAspireHostingPackageDowngrade = buildOutput.GetLines()
+            .Any(static l =>
+                l.Line.Contains("NU1605", StringComparison.Ordinal) &&
+                l.Line.Contains(" Aspire.Hosting ", StringComparison.OrdinalIgnoreCase));
+
+        return hasAspireHostingPackageDowngrade
+            ? string.Format(
+                CultureInfo.CurrentCulture,
+                ErrorStrings.IntegrationBuildPackageDowngradeFailed,
+                VersionHelper.GetDefaultTemplateVersion())
+            : ErrorStrings.IntegrationBuildFailed;
+    }
+
+    private async Task<(int ExitCode, OutputCollector Output)> BuildIntegrationProjectAsync(
+        string projectFilePath,
+        bool noRestore,
+        string? globalPackagesFolder,
+        string integrationHostingVersion,
+        string? integrationPackageSources,
+        string? integrationPackageSourceAlias,
+        CancellationToken cancellationToken)
+    {
+        var buildOutput = new OutputCollector();
+        // Environment-backed MSBuild properties are visible during NuGet's restore graph
+        // evaluation, including Directory.Packages.props.
+        var environmentVariables = new Dictionary<string, string>
+        {
+            [IntegrationHostingVersionPropertyName] = integrationHostingVersion
+        };
+        if (globalPackagesFolder is not null)
+        {
+            environmentVariables[CliPathHelper.NuGetPackagesEnvironmentVariable] = globalPackagesFolder;
+        }
+        if (integrationPackageSources is not null)
+        {
+            environmentVariables[IntegrationPackageSourcesPropertyName] = integrationPackageSources;
+        }
+        if (integrationPackageSourceAlias is not null)
+        {
+            environmentVariables[IntegrationPackageSourceAliasPropertyName] = integrationPackageSourceAlias;
+        }
+
+        var exitCode = await _dotNetCliRunner.BuildAsync(
+            new FileInfo(projectFilePath),
+            noRestore,
+            new ProcessInvocationOptions
+            {
+                NoAutoResponse = true,
+                StandardOutputCallback = buildOutput.AppendOutput,
+                StandardErrorCallback = buildOutput.AppendError,
+                EnvironmentVariableFilter = name =>
+                    string.Equals(name, IntegrationHostingVersionPropertyName, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, IntegrationPackageSourcesPropertyName, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, IntegrationPackageSourceAliasPropertyName, StringComparison.OrdinalIgnoreCase) ||
+                    (globalPackagesFolder is not null &&
+                        string.Equals(name, CliPathHelper.NuGetPackagesEnvironmentVariable, StringComparison.OrdinalIgnoreCase)),
+                EnvironmentVariables = environmentVariables,
+                // Referenced projects can discover credential-bearing sources that are not known until
+                // NuGet evaluates the complete restore graph. Buffer the process output without logging
+                // it so failures can be redacted against that evaluated graph before diagnostics escape.
+                SuppressLogging = true
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        return (exitCode, buildOutput);
+    }
+
+    private async Task<OutputCollector> RedactIntegrationBuildFailureOutputAsync(
+        string projectFilePath,
+        string intermediateOutputPath,
+        OutputCollector rawOutput,
+        IReadOnlyList<string> knownSensitiveSources,
+        string failureMessage,
+        CancellationToken cancellationToken)
+    {
+        var dependencyGraphSpecPath = Path.Combine(
+            intermediateOutputPath,
+            $"{Path.GetFileName(projectFilePath)}.nuget.dgspec.json");
+        var evaluatedSources = await TryReadDependencyGraphSourcesAsync(
+            dependencyGraphSpecPath,
+            cancellationToken).ConfigureAwait(false);
+
+        if (evaluatedSources is null)
+        {
+            var safeOutput = new OutputCollector();
+            safeOutput.AppendError(failureMessage);
+            return safeOutput;
+        }
+
+        // Redaction is best effort to reduce sensitive data in logs, not a security guarantee.
+        // Default log access relies on filesystem permissions: owner-only on Unix and inherited ACLs on Windows.
+        var sensitiveSources = knownSensitiveSources
+            .Concat(evaluatedSources.Where(PackageSourceOverrideMappings.HasCredentialMaterial))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        var redactedOutput = new OutputCollector();
+
+        foreach (var (stream, line) in rawOutput.GetLines())
+        {
+            var redactedLine = PackageSourceRedactor.RedactOccurrences(line, sensitiveSources);
+            if (stream == OutputLineStream.StdOut)
+            {
+                redactedOutput.AppendOutput(redactedLine);
+                _logger.LogTrace("Build output: {Output}", redactedLine);
+            }
+            else
+            {
+                redactedOutput.AppendError(redactedLine);
+                _logger.LogTrace("Build error: {Error}", redactedLine);
+            }
+        }
+
+        return redactedOutput;
+    }
+
+    private async Task<IReadOnlyList<string>?> TryReadDependencyGraphSourcesAsync(
+        string dependencyGraphSpecPath,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var stream = File.OpenRead(dependencyGraphSpecPath);
+            using var document = await JsonDocument.ParseAsync(
+                stream,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+
+            // NuGet writes one entry per evaluated project using this shape:
+            //   { "projects": { "<project path>": { "restore": { "sources": { "<source>": {} } } } } }
+            // Source URLs are JSON property names, and transitive project references can contribute
+            // entries that were not discoverable from the generated root project's settings.
+            if (!document.RootElement.TryGetProperty("projects", out var projects) ||
+                projects.ValueKind != JsonValueKind.Object)
+            {
+                _logger.LogDebug(
+                    "Integration restore dependency graph {DependencyGraphSpecPath} did not contain project metadata. Detailed build output will be omitted.",
+                    dependencyGraphSpecPath);
+                return null;
+            }
+
+            var sources = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var project in projects.EnumerateObject())
+            {
+                if (!project.Value.TryGetProperty("restore", out var restore) ||
+                    restore.ValueKind != JsonValueKind.Object ||
+                    !restore.TryGetProperty("sources", out var projectSources) ||
+                    projectSources.ValueKind != JsonValueKind.Object)
+                {
+                    _logger.LogDebug(
+                        "Integration restore dependency graph {DependencyGraphSpecPath} did not contain source metadata for project {ProjectPath}. Detailed build output will be omitted.",
+                        dependencyGraphSpecPath,
+                        project.Name);
+                    return null;
+                }
+
+                foreach (var source in projectSources.EnumerateObject())
+                {
+                    sources.Add(source.Name);
+                }
+            }
+
+            return sources.ToArray();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            _logger.LogDebug(
+                ex,
+                "Integration restore dependency graph {DependencyGraphSpecPath} could not be read. Detailed build output will be omitted.",
+                dependencyGraphSpecPath);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Creates a synthetic .csproj with the integration project references,
+    /// then builds it to get their full copied-local closure.
     /// Requires .NET SDK.
     /// </summary>
-    private async Task<string> BuildIntegrationProjectAsync(
+    private async Task<AppHostServerClosureManifest> BuildIntegrationClosureManifestAsync(
         List<IntegrationReference> packageRefs,
         List<IntegrationReference> projectRefs,
-        string? channelName,
+        string sdkVersion,
+        IntegrationRestorePlan restorePlan,
+        List<IntegrationReference> npmIntegrations,
         CancellationToken cancellationToken)
     {
         var restoreDir = Path.Combine(_workingDirectory, "integration-restore");
         Directory.CreateDirectory(restoreDir);
 
-        var outputDir = Path.Combine(restoreDir, "libs");
-        // Clean stale DLLs from previous builds to prevent leftover assemblies
-        // from removed integrations being picked up by the assembly resolver
-        if (Directory.Exists(outputDir))
+        var policyDirectory = IntegrationClosureBuilder.GetAppHostIntegrationPolicyDirectory(
+            new DirectoryInfo(_appDirectoryPath));
+        var restoreConfiguration = restorePlan.ApplyProjectRestoreConfiguration(
+            policyDirectory,
+            cancellationToken);
+        var integrationPackageSources = IntegrationClosureBuilder.CreateRestoreAdditionalProjectSourcesValue(
+            existingValue: null,
+            restoreConfiguration.PackageSourceHints);
+        var intermediateOutputPath = Path.Combine(restoreDir, "obj");
+        var resolvedPackageRefs = packageRefs
+            .Select(packageRef => (
+                packageRef.Name,
+                Version: restorePlan.GetRestoreVersion(packageRef.Name, packageRef.Version!)))
+            .ToList();
+        if (!resolvedPackageRefs.Any(static packageRef =>
+            packageRef.Name.Equals("Aspire.Hosting", StringComparison.OrdinalIgnoreCase)))
         {
-            Directory.Delete(outputDir, recursive: true);
+            resolvedPackageRefs.Insert(
+                0,
+                ("Aspire.Hosting", restorePlan.GetRestoreVersion("Aspire.Hosting", sdkVersion)));
         }
-        Directory.CreateDirectory(outputDir);
-
-        // Resolve channel sources to add via RestoreAdditionalProjectSources
-        IEnumerable<string>? channelSources = null;
-        try
-        {
-            channelSources = await GetNuGetSourcesAsync(channelName, cancellationToken);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to configure NuGet sources for integration project build");
-        }
-
-        var projectContent = GenerateIntegrationProjectFile(packageRefs, projectRefs, outputDir, channelSources);
-        var projectFilePath = Path.Combine(restoreDir, "IntegrationRestore.csproj");
-        await File.WriteAllTextAsync(projectFilePath, projectContent, cancellationToken);
+        var projectContent = GenerateIntegrationProjectFile(
+            resolvedPackageRefs,
+            projectRefs,
+            restoreDir,
+            restoreConfiguration.RootAdditionalSources);
+        var projectFilePath = Path.Combine(restoreDir, IntegrationProjectFileName);
+        await WriteIfChangedAsync(projectFilePath, projectContent, cancellationToken);
 
         // Write a Directory.Packages.props to opt out of Central Package Management
         var directoryPackagesProps = """
@@ -230,124 +624,133 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject
               </PropertyGroup>
             </Project>
             """;
-        await File.WriteAllTextAsync(
+        await WriteIfChangedAsync(
             Path.Combine(restoreDir, "Directory.Packages.props"), directoryPackagesProps, cancellationToken);
 
-        // Also write an empty Directory.Build.props/targets to prevent parent imports
-        await File.WriteAllTextAsync(
-            Path.Combine(restoreDir, "Directory.Build.props"), "<Project />", cancellationToken);
-        await File.WriteAllTextAsync(
+        // Directory.Build.props sets output paths before the SDK consumes them and also prevents
+        // parent props from affecting the generated project.
+        await WriteIfChangedAsync(
+            Path.Combine(restoreDir, "Directory.Build.props"),
+            IntegrationClosureBuilder.CreateClosureDirectoryBuildProps(
+                restoreDir,
+                intermediateOutputPath,
+                restoreConfiguration.RestoreRootConfigDirectory,
+                globalPackagesFolder: null).ToString(),
+            cancellationToken);
+
+        // Write empty Directory.Build.targets to prevent parent targets imports.
+        await WriteIfChangedAsync(
             Path.Combine(restoreDir, "Directory.Build.targets"), "<Project />", cancellationToken);
 
-        _logger.LogDebug("Building integration project with {PackageCount} packages and {ProjectCount} project references",
-            packageRefs.Count, projectRefs.Count);
+        // Restore graph generation can fail before NuGet replaces a graph from a previous build.
+        // Remove it first so failure redaction never trusts stale source metadata when deciding
+        // whether the current build output is safe to replay.
+        var dependencyGraphSpecPath = Path.Combine(
+            intermediateOutputPath,
+            $"{Path.GetFileName(projectFilePath)}.nuget.dgspec.json");
+        if (File.Exists(dependencyGraphSpecPath))
+        {
+            File.Delete(dependencyGraphSpecPath);
+        }
 
-        var buildOutput = new OutputCollector();
-        var exitCode = await _dotNetCliRunner.BuildAsync(
-            new FileInfo(projectFilePath),
+        _logger.LogDebug("Building integration project with {ProjectCount} project references", projectRefs.Count);
+
+        var (exitCode, buildOutput) = await BuildIntegrationProjectAsync(
+            projectFilePath,
             noRestore: false,
-            new ProcessInvocationOptions
-            {
-                StandardOutputCallback = buildOutput.AppendOutput,
-                StandardErrorCallback = buildOutput.AppendError
-            },
-            cancellationToken);
+            restoreConfiguration.GlobalPackagesFolder,
+            integrationHostingVersion: sdkVersion,
+            integrationPackageSources,
+            restoreConfiguration.PackageSourceAlias,
+            cancellationToken).ConfigureAwait(false);
 
         if (exitCode != 0)
         {
+            var failureMessage = GetIntegrationBuildFailureMessage(buildOutput);
+            buildOutput = await RedactIntegrationBuildFailureOutputAsync(
+                projectFilePath,
+                intermediateOutputPath,
+                buildOutput,
+                restoreConfiguration.SensitiveSources,
+                failureMessage,
+                cancellationToken).ConfigureAwait(false);
             var outputLines = string.Join(Environment.NewLine, buildOutput.GetLines().Select(l => l.Line));
             _logger.LogError("Integration project build failed. Output:\n{BuildOutput}", outputLines);
-            throw new InvalidOperationException($"Failed to build integration project. Exit code: {exitCode}");
+            throw new AppHostServerPrepareFailedException(failureMessage, buildOutput);
         }
 
-        return outputDir;
+        var projectRefAssemblyNames = await IntegrationClosureBuilder.ReadProjectRefAssemblyNamesAsync(
+            restoreDir,
+            _logger,
+            cancellationToken).ConfigureAwait(false);
+        var appSettingsContent = CreateAppSettingsContent(packageRefs, projectRefAssemblyNames, npmIntegrations);
+
+        var closureManifest = await IntegrationClosureBuilder.ReadClosureManifestAsync(
+            restoreDir,
+            Path.Combine(intermediateOutputPath, IntegrationClosureBuilder.ProjectAssetsFileName),
+            appSettingsContent,
+            ClosureFileMissingBehavior.Throw,
+            _logger,
+            cancellationToken).ConfigureAwait(false);
+
+        // ReadClosureManifestAsync only returns null in ReturnNull mode; in Throw mode any
+        // missing/inconsistent state has already raised an exception.
+        Debug.Assert(closureManifest is not null);
+
+        await File.WriteAllLinesAsync(
+            Path.Combine(restoreDir, ClosureManifestFileName),
+            closureManifest!.GetManifestLines(),
+            cancellationToken).ConfigureAwait(false);
+        return closureManifest;
     }
 
     /// <summary>
-    /// Generates a synthetic .csproj file that references all integration packages and projects.
-    /// Building this project with CopyLocalLockFileAssemblies produces the full transitive DLL closure.
+    /// Generates a synthetic .csproj file containing every integration package and project reference.
+    /// Building this project with CopyLocalLockFileAssemblies produces one NuGet-resolved closure.
     /// </summary>
     internal static string GenerateIntegrationProjectFile(
-        List<IntegrationReference> packageRefs,
+        IReadOnlyList<(string Name, string Version)> packageRefs,
         List<IntegrationReference> projectRefs,
-        string outputDir,
+        string restoreDir,
         IEnumerable<string>? additionalSources = null)
     {
-        var propertyGroup = new XElement("PropertyGroup",
-            new XElement("TargetFramework", DotNetBasedAppHostServerProject.TargetFramework),
-            new XElement("EnableDefaultItems", "false"),
-            new XElement("CopyLocalLockFileAssemblies", "true"),
-            new XElement("ProduceReferenceAssembly", "false"),
-            new XElement("EnableNETAnalyzers", "false"),
-            new XElement("GenerateDocumentationFile", "false"),
-            new XElement("OutDir", outputDir));
+        ArgumentNullException.ThrowIfNull(packageRefs);
 
-        // Add channel sources without replacing the user's nuget.config
-        if (additionalSources is not null)
+        var projectFile = IntegrationClosureBuilder.CreateClosureProjectFile(
+            restoreDir,
+            additionalSources);
+        // Without a root RID, ReferenceCopyLocalPaths includes native assets for every RID in a
+        // package. A project-local property selects the host assets without flowing to project references.
+        projectFile.AddProperty("RuntimeIdentifier", RuntimeInformation.RuntimeIdentifier);
+
+        foreach (var packageRef in packageRefs)
         {
-            var sourceList = string.Join(";", additionalSources);
-            if (sourceList.Length > 0)
-            {
-                propertyGroup.Add(new XElement("RestoreAdditionalProjectSources", sourceList));
-            }
+            ArgumentException.ThrowIfNullOrWhiteSpace(packageRef.Name);
+            ArgumentException.ThrowIfNullOrWhiteSpace(packageRef.Version);
+
+            projectFile.PackageReferences.Add(new CSharpPackageReference(
+                packageRef.Name,
+                packageRef.Version));
         }
 
-        var doc = new XDocument(
-            new XElement("Project",
-                new XAttribute("Sdk", "Microsoft.NET.Sdk"),
-                propertyGroup));
+        projectFile.ProjectReferences.AddRange(projectRefs.Select(p => new CSharpProjectReference(
+            p.Path!,
+            IsAspireProjectResource: false,
+            ReferenceOutputAssembly: true)));
 
-        if (packageRefs.Count > 0)
-        {
-            doc.Root!.Add(new XElement("ItemGroup",
-                packageRefs.Select(p =>
-                {
-                    if (p.Version is null)
-                    {
-                        throw new InvalidOperationException($"Package reference '{p.Name}' is missing a version.");
-                    }
-                    return new XElement("PackageReference",
-                        new XAttribute("Include", p.Name),
-                        new XAttribute("Version", p.Version));
-                })));
-        }
-
-        if (projectRefs.Count > 0)
-        {
-            doc.Root!.Add(new XElement("ItemGroup",
-                projectRefs.Select(p => new XElement("ProjectReference",
-                    new XAttribute("Include", p.ProjectPath!)))));
-
-            // Add a target that writes the resolved project reference assembly names to a file.
-            // This lets us discover the actual assembly names after build (which may differ from
-            // the settings.json key or csproj filename if <AssemblyName> is overridden).
-            doc.Root!.Add(
-                new XElement("Target",
-                    new XAttribute("Name", "_WriteProjectRefAssemblyNames"),
-                    new XAttribute("AfterTargets", "Build"),
-                    new XElement("WriteLinesToFile",
-                        new XAttribute("File", Path.Combine(outputDir, "_project-ref-assemblies.txt")),
-                        new XAttribute("Lines", "@(_ResolvedProjectReferencePaths->'%(Filename)')"),
-                        new XAttribute("Overwrite", "true"))));
-        }
-
-        return doc.ToString();
+        return projectFile.ToXDocument().ToString();
     }
 
     /// <summary>
-    /// Resolves the configured channel name from local project config or global config.
+    /// Resolves the channel name the <em>project requests</em> for restore — read from the
+    /// project's <c>aspire.config.json#channel</c> (or legacy <c>.aspire/settings.json#channel</c>).
+    /// This is independent of the running CLI's <see cref="CliExecutionContext.IdentityChannel"/>.
     /// </summary>
-    private async Task<string?> ResolveChannelNameAsync(CancellationToken cancellationToken)
+    internal string? ResolveRequestedChannel()
     {
         // Check aspire.config.json first, then fall back to legacy .aspire/settings.json.
         var channelName = AspireConfigFile.Load(_appDirectoryPath)?.Channel
             ?? AspireJsonConfiguration.Load(_appDirectoryPath)?.Channel;
-
-        // Fall back to global config
-        if (string.IsNullOrEmpty(channelName))
-        {
-            channelName = await _configurationService.GetConfigurationAsync("channel", cancellationToken);
-        }
 
         if (!string.IsNullOrEmpty(channelName))
         {
@@ -357,90 +760,104 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject
         return channelName;
     }
 
-    /// <summary>
-    /// Gets NuGet sources from the resolved channel for bundled restore.
-    /// </summary>
-    private async Task<IEnumerable<string>?> GetNuGetSourcesAsync(string? channelName, CancellationToken cancellationToken)
+    internal Task<IntegrationRestorePlan> ResolveIntegrationRestorePlanAsync(
+        string sdkVersion,
+        string? requestedChannel,
+        string? packageSourceOverride,
+        string? packageSourceOverridePattern,
+        CancellationToken cancellationToken)
+        => new IntegrationRestorePlanResolver(
+            _packagingService,
+            _nugetService,
+            _executionContext,
+            _logger)
+            .ResolveAsync(
+                _appDirectoryPath,
+                _workloadId,
+                sdkVersion,
+                requestedChannel,
+                packageSourceOverride,
+                packageSourceOverridePattern,
+                cancellationToken);
+
+    // Display-safe form of a NuGet source used in user-visible error footers. Delegates to the
+    // shared helper so the same redaction is applied wherever sources appear (failure context,
+    // debug logs in BundleNuGetService, etc.).
+    internal static string RedactSourceForDisplay(string source) => PackageSourceRedactor.RedactForDisplay(source);
+
+    /// <inheritdoc />
+    public async Task<AppHostServerRunResult> RunAsync(
+        int hostPid,
+        IReadOnlyDictionary<string, string>? environmentVariables,
+        string[]? additionalArgs,
+        bool debug,
+        AppHostServerRunControl? runControl)
     {
-        var sources = new List<string>();
+        var startInfo = CreateStartInfo(hostPid, environmentVariables, additionalArgs, debug);
+        var outputCollector = new OutputCollector();
+
+        // The execution local is forward-referenced by the log callbacks so they can read the
+        // child's pid per line (ProcessInvocationOptions.StandardOutputCallback is line-only). The
+        // log level + prefix differ from the dotnet-based server (#16729); keeping them here keeps
+        // this server's per-line behavior in one place. ProcessExecution publishes the child pid before
+        // it starts stdout/stderr pumps so immediate output can read ProcessId.
+        IProcessExecution execution = null!;
+
+        void OnStdout(string line)
+        {
+            // Debug retains raw server output in the default CLI file log without
+            // printing routine diagnostics during normal usage.
+            _logger.LogDebug("PrebuiltAppHostServer({ProcessId}) stdout: {Line}", execution.ProcessId, line);
+            outputCollector.AppendOutput(line);
+        }
+
+        void OnStderr(string line)
+        {
+            // The stream does not establish severity. Startup failures surface the
+            // collected output separately at Error.
+            _logger.LogDebug("PrebuiltAppHostServer({ProcessId}) stderr: {Line}", execution.ProcessId, line);
+            outputCollector.AppendError(line);
+        }
+
+        var options = new ProcessInvocationOptions
+        {
+            StandardOutputCallback = OnStdout,
+            StandardErrorCallback = OnStderr,
+            IsolateConsole = runControl?.IsolateConsole ?? false,
+            KillOnParentExit = runControl?.KillOnParentExit ?? false,
+            Lifetime = ChildProcessLifetime.AppHost,
+            GracefulShutdownSignaler = runControl?.GracefulShutdownSignaler,
+            ShutdownService = runControl?.ShutdownService,
+            KillEntireProcessTreeOnCancel = !_environment.IsWindows(),
+        };
+
+        execution = _processExecutionFactory.CreateExecution(startInfo, options);
 
         try
         {
-            var channels = await _packagingService.GetChannelsAsync(cancellationToken);
-
-            IEnumerable<PackageChannel> explicitChannels;
-            if (!string.IsNullOrEmpty(channelName))
-            {
-                var matchingChannel = channels.FirstOrDefault(c => string.Equals(c.Name, channelName, StringComparison.OrdinalIgnoreCase));
-                explicitChannels = matchingChannel is not null ? [matchingChannel] : channels.Where(c => c.Type == PackageChannelType.Explicit);
-            }
-            else
-            {
-                explicitChannels = channels.Where(c => c.Type == PackageChannelType.Explicit);
-            }
-
-            foreach (var channel in explicitChannels)
-            {
-                if (channel.Mappings is null)
-                {
-                    continue;
-                }
-
-                foreach (var mapping in channel.Mappings)
-                {
-                    if (!sources.Contains(mapping.Source, StringComparer.OrdinalIgnoreCase))
-                    {
-                        sources.Add(mapping.Source);
-                    }
-                }
-            }
+            await execution.StartAsync(CancellationToken.None).ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch
         {
-            _logger.LogWarning(ex, "Failed to get package channels, relying on nuget.config and nuget.org fallback");
+            await execution.DisposeAsync().ConfigureAwait(false);
+            throw;
         }
 
-        return sources.Count > 0 ? sources : null;
+        return new AppHostServerRunResult(_socketPath, outputCollector, execution);
     }
 
-    private async Task<TemporaryNuGetConfig?> TryCreateTemporaryNuGetConfigAsync(string? channelName, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrEmpty(channelName))
-        {
-            return null;
-        }
-
-        var channels = await _packagingService.GetChannelsAsync(cancellationToken);
-        var channel = channels.FirstOrDefault(c =>
-            c.Type == PackageChannelType.Explicit &&
-            c.Mappings is { Length: > 0 } &&
-            string.Equals(c.Name, channelName, StringComparison.OrdinalIgnoreCase));
-
-        if (channel?.Mappings is null)
-        {
-            return null;
-        }
-
-        // Materializing the temp config is required for explicit channels so that
-        // restore honors the channel's package source mappings. Let IO/XML failures
-        // surface instead of silently falling back to the caller's unmapped sources,
-        // which could otherwise restore from an unintended feed.
-        return await TemporaryNuGetConfig.CreateAsync(channel.Mappings, channel.ConfigureGlobalPackagesFolder);
-    }
-
-    /// <inheritdoc />
-    public (string SocketPath, Process Process, OutputCollector OutputCollector) Run(
+    internal ProcessStartInfo CreateStartInfo(
         int hostPid,
         IReadOnlyDictionary<string, string>? environmentVariables = null,
         string[]? additionalArgs = null,
         bool debug = false)
     {
         var serverPath = GetServerPath();
+        var contentRootPath = _contentRootPath ?? _workingDirectory;
 
-        // aspire-managed is self-contained - run directly
         var startInfo = new ProcessStartInfo(serverPath)
         {
-            WorkingDirectory = _workingDirectory,
+            WorkingDirectory = contentRootPath,
             WindowStyle = ProcessWindowStyle.Minimized,
             UseShellExecute = false,
             CreateNoWindow = true
@@ -449,7 +866,7 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject
         // Insert "server" subcommand, then remaining args
         startInfo.ArgumentList.Add("server");
         startInfo.ArgumentList.Add("--contentRoot");
-        startInfo.ArgumentList.Add(_workingDirectory);
+        startInfo.ArgumentList.Add(contentRootPath);
 
         // Add any additional arguments
         if (additionalArgs is { Length: > 0 })
@@ -462,19 +879,21 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject
 
         // Configure environment
         startInfo.Environment["REMOTE_APP_HOST_SOCKET_PATH"] = _socketPath;
-        startInfo.Environment["REMOTE_APP_HOST_PID"] = hostPid.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        startInfo.Environment[KnownConfigNames.CliProcessId] = hostPid.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        startInfo.Environment[KnownConfigNames.CliLogFilePath] = _executionContext.LogFilePath;
 
-        // Pass the integration libs path so the server can resolve assemblies via AssemblyLoader
-        if (_integrationLibsPath is not null)
-        {
-            _logger.LogDebug("Setting ASPIRE_INTEGRATION_LIBS_PATH to {Path}", _integrationLibsPath);
-            startInfo.Environment["ASPIRE_INTEGRATION_LIBS_PATH"] = _integrationLibsPath;
-        }
-        else
-        {
-            _logger.LogWarning("Integration libs path is null - assemblies may not resolve correctly");
-        }
+        // Stamp the launching CLI (hostPid) as the parent under both the RemoteHost and generic CLI
+        // key pairs. Resolve the start time once and pair it with the PID so the RemoteHost orphan
+        // detector verifies both and does not keep the server alive against a recycled PID.
+        var hostStartedUnix = ProcessStartTimeHelper.TryGetProcessStartTimeUnixMilliseconds(hostPid);
+        OrphanDetectionEnvironment.Apply(startInfo.Environment, hostPid, hostStartedUnix, KnownConfigNames.RemoteAppHostProcessId, KnownConfigNames.RemoteAppHostProcessStarted);
+        OrphanDetectionEnvironment.Apply(startInfo.Environment, hostPid, hostStartedUnix, KnownConfigNames.CliProcessId, KnownConfigNames.CliProcessStarted);
+
+        IntegrationClosureEnvironment.Apply(
+            (key, value) => startInfo.Environment[key] = value,
+            key => startInfo.Environment.Remove(key),
+            _integrationProbeManifestPath,
+            _integrationLibsPath,
+            _logger);
 
         // Set DCP and Dashboard paths from the layout
         var dcpPath = _layout.GetDcpPath();
@@ -482,12 +901,42 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject
         {
             startInfo.Environment[BundleDiscovery.DcpPathEnvVar] = dcpPath;
         }
-
-        // Set the dashboard path so the AppHost can locate and launch the dashboard binary
-        var managedPath = _layout.GetManagedPath();
-        if (managedPath is not null)
+        else
         {
-            startInfo.Environment[BundleDiscovery.DashboardPathEnvVar] = managedPath;
+            // Without this variable the AppHost falls back to the DcpCliPath assembly metadata baked in
+            // by the AppHost SDK, which points into ~/.nuget/packages. A guest-language AppHost never
+            // restores that package, so the run fails with "The Aspire orchestration component is not
+            // installed at <nuget path>" - a message that describes the fallback rather than the real
+            // problem, which is that no layout supplied DCP. Log the real cause where the CLI logs are.
+            _logger.LogWarning(
+                "No layout supplied a DCP path, so {EnvironmentVariable} was not set. The AppHost will fall back to its baked-in NuGet package path, which a guest-language AppHost does not restore.",
+                BundleDiscovery.DcpPathEnvVar);
+        }
+
+        if (DashboardLaunchHelper.GetDashboardPath(_layout, _supportsNativeDashboard) is { } dashboardPath)
+        {
+            startInfo.Environment[BundleDiscovery.DashboardPathEnvVar] = dashboardPath;
+        }
+
+        // Set explicit terminal host defaults so they remain valid when the Dashboard path is overridden.
+        // Retain inherited and apphost.run.json overrides as a pair.
+        bool HasEnvironmentOverride(string name)
+        {
+            var value = environmentVariables is not null && environmentVariables.TryGetValue(name, out var configuredValue)
+                ? configuredValue
+                : startInfo.Environment.TryGetValue(name, out var inheritedValue) ? inheritedValue : null;
+            return !string.IsNullOrWhiteSpace(value);
+        }
+
+        if (!HasEnvironmentOverride(BundleDiscovery.TerminalHostPathEnvVar) &&
+            TerminalHostLaunchHelper.GetLaunch(_layout, _supportsDirectTerminalHost) is { } terminalHost)
+        {
+            startInfo.Environment[BundleDiscovery.TerminalHostPathEnvVar] = terminalHost.Path;
+            if (environmentVariables?.ContainsKey(BundleDiscovery.TerminalHostInvocationArgsEnvVar) != true &&
+                !startInfo.Environment.ContainsKey(BundleDiscovery.TerminalHostInvocationArgsEnvVar))
+            {
+                startInfo.Environment[BundleDiscovery.TerminalHostInvocationArgsEnvVar] = terminalHost.InvocationArgs;
+            }
         }
 
         // Apply environment variables from apphost.run.json
@@ -499,63 +948,33 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject
             }
         }
 
+        _layoutLease?.AddEnvironment(startInfo);
+
         if (debug)
         {
-            startInfo.Environment["Logging__LogLevel__Default"] = "Debug";
+            startInfo.Environment[KnownConfigNames.AspireLogLevel] = "Debug";
         }
 
+        startInfo.RedirectStandardInput = true;
         startInfo.RedirectStandardOutput = true;
         startInfo.RedirectStandardError = true;
 
-        var process = Process.Start(startInfo)!;
-
-        var outputCollector = new OutputCollector();
-        process.OutputDataReceived += (_, e) =>
-        {
-            if (e.Data is not null)
-            {
-                _logger.LogTrace("PrebuiltAppHostServer({ProcessId}) stdout: {Line}", process.Id, e.Data);
-                outputCollector.AppendOutput(e.Data);
-            }
-        };
-        process.ErrorDataReceived += (_, e) =>
-        {
-            if (e.Data is not null)
-            {
-                _logger.LogTrace("PrebuiltAppHostServer({ProcessId}) stderr: {Line}", process.Id, e.Data);
-                outputCollector.AppendError(e.Data);
-            }
-        };
-
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
-
-        return (_socketPath, process, outputCollector);
+        return startInfo;
     }
 
     /// <inheritdoc />
     public string GetInstanceIdentifier() => _appDirectoryPath;
 
-    /// <summary>
-    /// Reads the project reference assembly names written by the MSBuild target during build.
-    /// </summary>
-    private async Task<List<string>> ReadProjectRefAssemblyNamesAsync(string libsPath, CancellationToken cancellationToken)
+    /// <inheritdoc />
+    public void Dispose()
     {
-        var filePath = Path.Combine(libsPath, "_project-ref-assemblies.txt");
-        if (!File.Exists(filePath))
-        {
-            _logger.LogWarning("Project reference assembly names file not found at {Path}", filePath);
-            return [];
-        }
-
-        var lines = await File.ReadAllLinesAsync(filePath, cancellationToken);
-        return lines.Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => l.Trim()).ToList();
+        _layoutLease?.Dispose();
     }
 
-    private async Task GenerateAppSettingsAsync(
+    private static string CreateAppSettingsContent(
         List<IntegrationReference> packageRefs,
         List<string> projectRefAssemblyNames,
-        CancellationToken cancellationToken)
+        List<IntegrationReference> npmIntegrations)
     {
         var atsAssemblies = new List<string> { "Aspire.Hosting" };
 
@@ -581,25 +1000,25 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject
             }
         }
 
-        var assembliesJson = string.Join(",\n      ", atsAssemblies.Select(a => $"\"{a}\""));
-        var appSettingsJson = $$"""
-            {
-              "Logging": {
-                "LogLevel": {
-                  "Default": "Information",
-                  "Microsoft.AspNetCore": "Warning",
-                  "Aspire.Hosting.Dcp": "Warning"
-                }
-              },
-              "AtsAssemblies": [
-                {{assembliesJson}}
-              ]
-            }
-            """;
-
-        await File.WriteAllTextAsync(
-            Path.Combine(_workingDirectory, "appsettings.json"),
-            appSettingsJson,
-            cancellationToken);
+        var appSettingsJson = AppHostServerAppSettingsWriter.Generate(atsAssemblies, npmIntegrations);
+        return appSettingsJson;
     }
+
+    private static async Task WriteAppSettingsAsync(string contentRootPath, string appSettingsContent, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(contentRootPath);
+        await File.WriteAllTextAsync(
+            Path.Combine(contentRootPath, "appsettings.json"),
+            appSettingsContent,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Represents a prebuilt AppHost preparation failure with captured build output.
+    /// </summary>
+    private sealed class AppHostServerPrepareFailedException(string message, OutputCollector output) : Exception(message)
+    {
+        public OutputCollector Output { get; } = output;
+    }
+
 }

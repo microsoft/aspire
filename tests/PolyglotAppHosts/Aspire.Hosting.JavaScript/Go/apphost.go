@@ -7,9 +7,9 @@ import (
 )
 
 func main() {
-	builder, err := aspire.CreateBuilder(nil)
+	builder, err := aspire.CreateBuilder()
 	if err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 
 	nodeApp := builder.AddNodeApp("node-app", "./node-app", "server.js")
@@ -36,16 +36,22 @@ func main() {
 	nodeApp.WithRunScript("dev", &aspire.WithRunScriptOptions{
 		Args: []string{"--host", "0.0.0.0"},
 	})
+	_, _ = nodeApp.Name()
+	_, _ = nodeApp.Command()
+	_, _ = nodeApp.WorkingDirectory()
 	if err = nodeApp.Err(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 
 	javaScriptApp := builder.AddJavaScriptApp("javascript-app", "./javascript-app", &aspire.AddJavaScriptAppOptions{
 		RunScriptName: aspire.StringPtr("start"),
 	})
 	javaScriptApp.WithEnvironment("NODE_ENV", "development")
+	_, _ = javaScriptApp.Name()
+	_, _ = javaScriptApp.Command()
+	_, _ = javaScriptApp.WorkingDirectory()
 	if err = javaScriptApp.Err(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 
 	viteApp := builder.AddViteApp("vite-app", "./vite-app", &aspire.AddViteAppOptions{
@@ -62,15 +68,54 @@ func main() {
 	viteApp.WithRunScript("dev", &aspire.WithRunScriptOptions{
 		Args: []string{"--host"},
 	})
+	_, _ = viteApp.Name()
+	_, _ = viteApp.Command()
+	_, _ = viteApp.WorkingDirectory()
 	if err = viteApp.Err(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
+	}
+
+	denoNodeModulesDirMode := aspire.DenoNodeModulesDirModeAuto
+	denoInspectMode := aspire.DenoInspectModeInspectWait
+	denoApp := builder.AddDenoApp("deno-app", "./deno-app", "main.ts")
+	denoApp.WithDeno(&aspire.WithDenoOptions{
+		Install:     aspire.BoolPtr(false),
+		InstallArgs: []string{"--cached-only"},
+	})
+	denoApp.WithDenoAllowAll(&aspire.WithDenoAllowAllOptions{
+		Enabled: aspire.BoolPtr(false),
+	})
+	denoApp.WithDenoAllow(aspire.DenoPermissionKindNet, []string{"localhost:8000"})
+	denoApp.WithDenoDeny(aspire.DenoPermissionKindRead, []string{"./secrets"})
+	denoApp.WithDenoConfig("./deno.json")
+	denoApp.WithDenoImportMap("./import_map.json")
+	denoApp.WithDenoLock("./deno.lock")
+	denoApp.WithDenoNoLock()
+	denoApp.WithDenoNodeModulesDir(&aspire.WithDenoNodeModulesDirOptions{
+		Mode: &denoNodeModulesDirMode,
+	})
+	denoApp.WithDenoUnstable([]string{"kv", "worker-options"})
+	denoApp.WithDenoWatch(&aspire.WithDenoWatchOptions{
+		Hmr: aspire.BoolPtr(true),
+	})
+	denoApp.WithDenoInspect(&aspire.WithDenoInspectOptions{
+		Mode:     &denoInspectMode,
+		HostPort: aspire.StringPtr("127.0.0.1:9229"),
+	})
+	denoApp.WithDenoRun()
+	denoApp.WithDenoTask("dev")
+	denoApp.WithDenoServe()
+	denoApp.WithDenoScriptArgs([]string{"--port", "8000"})
+	denoApp.WithDenoRuntimeArgs([]string{"--quiet"})
+	if err = denoApp.Err(); err != nil {
+		log.Fatal(aspire.FormatError(err))
 	}
 
 	app, err := builder.Build()
 	if err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
-	if err := app.Run(nil); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+	if err := app.Run(); err != nil {
+		log.Fatal(aspire.FormatError(err))
 	}
 }

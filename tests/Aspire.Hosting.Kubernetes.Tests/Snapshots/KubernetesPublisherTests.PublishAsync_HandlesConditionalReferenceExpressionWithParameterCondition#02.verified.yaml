@@ -1,23 +1,26 @@
-﻿---
+---
 apiVersion: "apps/v1"
 kind: "Deployment"
 metadata:
   name: "env-dashboard-deployment"
   labels:
-    app.kubernetes.io/name: "aspire-hosting-tests"
+    app.kubernetes.io/name: "{{ .Chart.Name }}"
     app.kubernetes.io/component: "env-dashboard"
     app.kubernetes.io/instance: "{{ .Release.Name }}"
 spec:
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: "aspire-hosting-tests"
+        app.kubernetes.io/name: "{{ .Chart.Name }}"
         app.kubernetes.io/component: "env-dashboard"
         app.kubernetes.io/instance: "{{ .Release.Name }}"
     spec:
       containers:
-        - image: "mcr.microsoft.com/dotnet/nightly/aspire-dashboard:latest"
+        - image: "mcr.microsoft.com/aspire/nightly/dashboard:17.0"
           name: "env-dashboard"
+          envFrom:
+            - configMapRef:
+                name: "env-dashboard-config"
           ports:
             - name: "http"
               protocol: "TCP"
@@ -31,7 +34,7 @@ spec:
           imagePullPolicy: "IfNotPresent"
   selector:
     matchLabels:
-      app.kubernetes.io/name: "aspire-hosting-tests"
+      app.kubernetes.io/name: "{{ .Chart.Name }}"
       app.kubernetes.io/component: "env-dashboard"
       app.kubernetes.io/instance: "{{ .Release.Name }}"
   replicas: 1

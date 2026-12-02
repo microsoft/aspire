@@ -52,7 +52,7 @@ internal enum AspireTemplate
 
     /// <summary>
     /// Empty (TypeScript AppHost).
-    /// Prompts: template, project name, output path, URLs. No language, Redis, or test project prompt.
+    /// Prompts: template, language, project name, output path, URLs. No Redis or test project prompt.
     /// </summary>
     TypeScriptEmptyAppHost,
 
@@ -63,10 +63,22 @@ internal enum AspireTemplate
     EmptyAppHost,
 
     /// <summary>
-    /// Empty (Java AppHost) — visible only when experimental Java support is enabled.
-    /// Prompts: template, project name, output path, URLs. No Redis or test project prompt.
+    /// Empty (Java AppHost) — visible only in the language picker when experimental Java support is enabled.
+    /// Prompts: template, language, project name, output path, URLs. No Redis or test project prompt.
     /// </summary>
     JavaEmptyAppHost,
+
+    /// <summary>
+    /// Starter App (Go API/React, Go AppHost) — visible only when experimental Go support is enabled.
+    /// Prompts: template, project name, output path, URLs, and optional Redis.
+    /// </summary>
+    GoStarter,
+
+    /// <summary>
+    /// Empty (Go AppHost) — visible only in the language picker when experimental Go support is enabled.
+    /// Prompts: template, language, project name, output path, URLs. No Redis or test project prompt.
+    /// </summary>
+    GoEmptyAppHost,
 }
 
 /// <summary>
@@ -89,6 +101,13 @@ internal static class Hex1bTestHelpers
         int height = 48,
         [CallerMemberName] string testName = "")
     {
+        // Prefer the xUnit-reported test method name so that when a [Fact]/[Theory]
+        // delegates into a private helper (e.g. *Core methods), the .cast file is
+        // still named after the public test the TRX records an outcome for. The CLI
+        // E2E recording-comment workflow joins .cast files to TRX outcomes by name;
+        // when the helper name leaks in via `[CallerMemberName]`, no TRX entry
+        // matches and the test ends up tagged "Unknown" on every PR.
+        testName = ResolveTestMethodName(testName);
         var recordingPath = GetTestResultsRecordingPath(testName, localSubDir);
 
         var builder = Hex1bTerminal.CreateBuilder()
@@ -126,6 +145,20 @@ internal static class Hex1bTestHelpers
 
         Directory.CreateDirectory(recordingsDir);
         return Path.Combine(recordingsDir, $"{testName}.cast");
+    }
+
+    /// <summary>
+    /// Resolves the test method name for naming a recording file. Prefers the xUnit-reported
+    /// <c>TestContext.Current.TestCase.TestMethodName</c> when running inside a live test
+    /// context, so a recording created from inside a private helper still gets named after
+    /// the public <c>[Fact]</c>/<c>[Theory]</c> that the TRX records an outcome for. Falls
+    /// back to the <see cref="CallerMemberNameAttribute"/>-supplied name when no test context
+    /// is available.
+    /// </summary>
+    internal static string ResolveTestMethodName(string callerMemberName)
+    {
+        var fromXunit = Xunit.TestContext.Current?.TestCase?.TestMethodName;
+        return !string.IsNullOrEmpty(fromXunit) ? fromXunit : callerMemberName;
     }
 
     /// <summary>
@@ -202,56 +235,6 @@ internal static class Hex1bTestHelpers
                 return result.Count > 0;
             }, effectiveTimeout)
             .IncrementSequence(counter);
-    }
-
-    /// <summary>
-    /// Waits for a successful command prompt, but fails fast if an error prompt is detected.
-    /// Unlike <see cref="WaitForSuccessPrompt"/>, this method also watches for error prompts
-    /// (ERR:N pattern) and throws immediately instead of waiting for the full timeout.
-    /// Use this for commands that may fail due to transient errors (e.g., CLI downloads).
-    /// </summary>
-    internal static Hex1bTerminalInputSequenceBuilder WaitForSuccessPromptFailFast(
-        this Hex1bTerminalInputSequenceBuilder builder,
-        SequenceCounter counter,
-        TimeSpan? timeout = null)
-    {
-        var effectiveTimeout = timeout ?? TimeSpan.FromSeconds(500);
-        var sawError = false;
-
-        return builder.WaitUntil(snapshot =>
-            {
-                var successSearcher = new CellPatternSearcher()
-                    .FindPattern(counter.Value.ToString())
-                    .RightText(" OK] $ ");
-
-                if (successSearcher.Search(snapshot).Count > 0)
-                {
-                    return true;
-                }
-
-                var errorSearcher = new CellPatternSearcher()
-                    .FindPattern(counter.Value.ToString())
-                    .RightText(" ERR:");
-
-                if (errorSearcher.Search(snapshot).Count > 0)
-                {
-                    sawError = true;
-                    return true;
-                }
-
-                return false;
-            }, effectiveTimeout)
-            .WaitUntil(_ =>
-            {
-                if (sawError)
-                {
-                    throw new InvalidOperationException(
-                        $"Command failed with non-zero exit code (detected ERR prompt at sequence {counter.Value}). Check the terminal recording for details.");
-                }
-
-                counter.Increment();
-                return true;
-            }, TimeSpan.FromSeconds(1));
     }
 
     /// <summary>
@@ -456,18 +439,38 @@ internal static class Hex1bTestHelpers
                 break;
 
             case AspireTemplate.TypeScriptEmptyAppHost:
-                var typeScriptEmptyAppHostSelected = new CellPatternSearcher()
-                    .Find("> Empty (TypeScript AppHost)");
-                builder.Type("Empty (TypeScript")
-                    .WaitUntil(s => typeScriptEmptyAppHostSelected.Search(s).Count > 0, TimeSpan.FromSeconds(5))
+                builder.Type("Empty AppHost")
+                    .Enter()
+                    .WaitUntil(s => waitingForAppHostLanguagePrompt.Search(s).Count > 0, TimeSpan.FromSeconds(10))
+                    .Type("TypeScript")
                     .Enter();
                 break;
 
             case AspireTemplate.JavaEmptyAppHost:
-                var javaEmptyAppHostSelected = new CellPatternSearcher()
-                    .Find("> Empty (Java AppHost)");
-                builder.Type("Empty (Java AppHost)")
-                    .WaitUntil(s => javaEmptyAppHostSelected.Search(s).Count > 0, TimeSpan.FromSeconds(5))
+                builder.Type("Empty AppHost")
+                    .Enter()
+                    .WaitUntil(s => waitingForAppHostLanguagePrompt.Search(s).Count > 0, TimeSpan.FromSeconds(10))
+                    .Type("Java")
+                    .Enter();
+                break;
+
+            case AspireTemplate.GoStarter:
+                // The list omits the C# starters when the image has no .NET SDK, so search by text instead of counting Downs.
+                var goStarterSelected = new CellPatternSearcher()
+                    .Find("> Starter App (Go API/React, Go AppHost)");
+                builder.Type("Go API")
+                    .WaitUntil(s => goStarterSelected.Search(s).Count > 0, TimeSpan.FromSeconds(5))
+                    .Enter();
+                break;
+
+            case AspireTemplate.GoEmptyAppHost:
+                var goLanguageSelected = new CellPatternSearcher()
+                    .Find("> Go");
+                builder.Type("Empty AppHost")
+                    .Enter()
+                    .WaitUntil(s => waitingForAppHostLanguagePrompt.Search(s).Count > 0, TimeSpan.FromSeconds(10))
+                    .Type("Go")
+                    .WaitUntil(s => goLanguageSelected.Search(s).Count > 0, TimeSpan.FromSeconds(5))
                     .Enter();
                 break;
         }
@@ -485,8 +488,8 @@ internal static class Hex1bTestHelpers
         builder.WaitUntil(s => waitingForUrlsPrompt.Search(s).Count > 0, TimeSpan.FromSeconds(10))
             .Enter(); // Accept default "No"
 
-        // Step 6: Redis prompt (only Starter, JsReact, PythonReact)
-        if (template is AspireTemplate.Starter or AspireTemplate.JsReact or AspireTemplate.PythonReact)
+        // Step 6: Redis prompt
+        if (template is AspireTemplate.Starter or AspireTemplate.JsReact or AspireTemplate.PythonReact or AspireTemplate.GoStarter)
         {
             var waitingForRedisPrompt = new CellPatternSearcher()
                 .Find("Use Redis Cache");
@@ -544,47 +547,6 @@ internal static class Hex1bTestHelpers
     }
 
     /// <summary>
-    /// Installs the Aspire CLI Bundle from a specific pull request's artifacts.
-    /// The bundle is a self-contained distribution that includes:
-    /// - Native AOT Aspire CLI
-    /// - .NET runtime
-    /// - Dashboard, DCP, AppHost Server (for polyglot apps)
-    /// This is required for polyglot (TypeScript, Python) AppHost scenarios which
-    /// cannot use SDK-based fallback mode.
-    /// </summary>
-    /// <param name="builder">The sequence builder.</param>
-    /// <param name="prNumber">The pull request number to download from.</param>
-    /// <param name="counter">The sequence counter for prompt detection.</param>
-    /// <returns>The builder for chaining.</returns>
-    internal static Hex1bTerminalInputSequenceBuilder InstallAspireBundleFromPullRequest(
-        this Hex1bTerminalInputSequenceBuilder builder,
-        int prNumber,
-        SequenceCounter counter)
-    {
-        // The install script may not be on main yet, so we need to fetch it from the PR's branch.
-        // Use the PR head SHA (not branch ref) to avoid CDN caching on raw.githubusercontent.com
-        // which can serve stale script content for several minutes after a push.
-        string command;
-        if (OperatingSystem.IsWindows())
-        {
-            // PowerShell: Get PR head SHA, then fetch and run install script from that SHA
-            command = $"$ref = (gh api repos/microsoft/aspire/pulls/{prNumber} --jq '.head.sha'); " +
-                      $"iex \"& {{ $(irm https://raw.githubusercontent.com/microsoft/aspire/$ref/eng/scripts/get-aspire-cli-pr.ps1) }} {prNumber}\"";
-        }
-        else
-        {
-            // Bash: Get PR head SHA, then fetch and run install script from that SHA
-            command = $"ref=$(gh api repos/microsoft/aspire/pulls/{prNumber} --jq '.head.sha') && " +
-                      $"curl -fsSL https://raw.githubusercontent.com/microsoft/aspire/$ref/eng/scripts/get-aspire-cli-pr.sh | bash -s -- {prNumber}";
-        }
-
-        return builder
-            .Type(command)
-            .Enter()
-            .WaitForSuccessPromptFailFast(counter, TimeSpan.FromSeconds(300));
-    }
-
-    /// <summary>
     /// Sources the Aspire Bundle environment after installation.
     /// Adds both the bundle's bin/ directory and root directory to PATH so the CLI
     /// is discoverable regardless of which version of the install script ran
@@ -603,7 +565,7 @@ internal static class Hex1bTestHelpers
         {
             // PowerShell environment setup for bundle
             return builder
-                .Type("$env:PATH=\"$HOME\\.aspire\\bin;$HOME\\.aspire;$env:PATH\"; $env:ASPIRE_PLAYGROUND='true'; $env:DOTNET_CLI_TELEMETRY_OPTOUT='true'; $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE='true'; $env:DOTNET_GENERATE_ASPNET_CERTIFICATE='false'")
+                .Type("$env:PATH=\"$HOME\\.aspire\\bin;$HOME\\.aspire;$env:PATH\"; $env:ASPIRE_PLAYGROUND='true'; $env:ASPIRE_CLI_TELEMETRY_OPTOUT='true'; $env:ASPIRE_DASHBOARD_TELEMETRY_OPTOUT='true'; $env:DOTNET_CLI_TELEMETRY_OPTOUT='true'; $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE='true'; $env:DOTNET_GENERATE_ASPNET_CERTIFICATE='false'")
                 .Enter()
                 .WaitForSuccessPrompt(counter);
         }
@@ -613,7 +575,7 @@ internal static class Hex1bTestHelpers
         // The install script is downloaded from raw.githubusercontent.com which has CDN caching,
         // so the old version may still be served for a while after push.
         return builder
-            .Type("export PATH=~/.aspire/bin:~/.aspire:$PATH ASPIRE_PLAYGROUND=true TERM=xterm DOTNET_CLI_TELEMETRY_OPTOUT=true DOTNET_SKIP_FIRST_TIME_EXPERIENCE=true DOTNET_GENERATE_ASPNET_CERTIFICATE=false")
+            .Type("export PATH=~/.aspire/bin:~/.aspire:$PATH ASPIRE_PLAYGROUND=true TERM=xterm ASPIRE_CLI_TELEMETRY_OPTOUT=true ASPIRE_DASHBOARD_TELEMETRY_OPTOUT=true DOTNET_CLI_TELEMETRY_OPTOUT=true DOTNET_SKIP_FIRST_TIME_EXPERIENCE=true DOTNET_GENERATE_ASPNET_CERTIFICATE=false")
             .Enter()
             .WaitForSuccessPrompt(counter);
     }

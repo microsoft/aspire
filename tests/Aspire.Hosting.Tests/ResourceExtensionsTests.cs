@@ -3,6 +3,8 @@
 
 #pragma warning disable ASPIREPIPELINES003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
+using Aspire.Dashboard.Model;
+using Aspire.Hosting.Ats;
 using Aspire.Hosting.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,6 +14,41 @@ namespace Aspire.Hosting.Tests;
 [Trait("Partition", "2")]
 public class ResourceExtensionsTests
 {
+    [Theory]
+    [InlineData("worker", "worker", null)]
+    [InlineData("worker:v1", "worker", "v1")]
+    [InlineData("team/worker:v1", "team/worker", "v1")]
+    [InlineData("localhost:5000/team/worker", "localhost:5000/team/worker", null)]
+    [InlineData("localhost:5000/team/worker:v1", "localhost:5000/team/worker", "v1")]
+    [InlineData("worker@sha256:abc", "worker@sha256:abc", null)]
+    public void SplitContainerImageNameAndTagSeparatesOnlyTheTag(string imageReference, string expectedName, string? expectedTag)
+    {
+        var (imageName, imageTag) = ResourceExtensions.SplitContainerImageNameAndTag(imageReference);
+
+        Assert.Equal(expectedName, imageName);
+        Assert.Equal(expectedTag, imageTag);
+    }
+
+    [Fact]
+    public void GetResourceTypeReturnsProjectForExecutableResourceWithProjectMetadata()
+    {
+        // An annotation-based project (e.g. DotnetProjectResource) derives from ExecutableResource but
+        // carries IProjectMetadata, so it must be classified as a project. This is what seeds the initial
+        // CustomResourceSnapshot.ResourceType with "Project" instead of "Executable".
+        var resource = new ExecutableResource("proj", "dotnet", "/app");
+        resource.Annotations.Add(new TestProjectMetadata());
+
+        Assert.Equal(KnownResourceTypes.Project, resource.GetResourceType());
+    }
+
+    [Fact]
+    public void GetResourceTypeReturnsExecutableForExecutableResourceWithoutProjectMetadata()
+    {
+        var resource = new ExecutableResource("exe", "dotnet", "/app");
+
+        Assert.Equal(KnownResourceTypes.Executable, resource.GetResourceType());
+    }
+
     [Fact]
     public void TryGetAnnotationsOfTypeReturnsFalseWhenNoAnnotations()
     {
@@ -411,7 +448,9 @@ public class ResourceExtensionsTests
             .WithImagePushOptions(callback);
         Assert.Single(containerResource.Resource.Annotations.OfType<ContainerImagePushOptionsCallbackAnnotation>());
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource extension binding and metadata behavior.
         var projectResource = builder.AddProject<Projects.ServiceA>("ServiceA")
+#pragma warning restore CS0618
             .WithImagePushOptions(callback);
         Assert.Single(projectResource.Resource.Annotations.OfType<ContainerImagePushOptionsCallbackAnnotation>());
 
@@ -502,6 +541,49 @@ public class ResourceExtensionsTests
             a => Assert.Equal("src/override2", a.SourcePath));
     }
 
+    [Fact]
+    public void WithContainerFilesExport_AcceptsDecimalFormNumericOptions()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+
+        var resource = builder.AddContainer("test-container", "nginx")
+            .WithContainerFilesExport("/app", ".", new ContainerFilesOptions
+            {
+                DefaultOwner = 1000.0,
+                DefaultGroup = 18.0,
+                Umask = 18.0
+            });
+
+        var annotation = Assert.Single(resource.Resource.Annotations.OfType<ContainerFileSystemCallbackAnnotation>());
+        Assert.Equal(1000, annotation.DefaultOwner);
+        Assert.Equal(18, annotation.DefaultGroup);
+        Assert.Equal((UnixFileMode)18, annotation.Umask);
+    }
+
+    [Theory]
+    [InlineData(double.NaN, nameof(ContainerFilesOptions.DefaultOwner))]
+    [InlineData(double.PositiveInfinity, nameof(ContainerFilesOptions.DefaultOwner))]
+    [InlineData(1000.5, nameof(ContainerFilesOptions.DefaultOwner))]
+    [InlineData(-1.0, nameof(ContainerFilesOptions.DefaultOwner))]
+    [InlineData(-1.0, nameof(ContainerFilesOptions.DefaultGroup))]
+    [InlineData(4096.0, nameof(ContainerFilesOptions.Umask))]
+    public void WithContainerFilesExport_RejectsInvalidNumericOptions(double value, string optionName)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var options = optionName switch
+        {
+            nameof(ContainerFilesOptions.DefaultOwner) => new ContainerFilesOptions { DefaultOwner = value },
+            nameof(ContainerFilesOptions.DefaultGroup) => new ContainerFilesOptions { DefaultGroup = value },
+            nameof(ContainerFilesOptions.Umask) => new ContainerFilesOptions { Umask = value },
+            _ => throw new InvalidOperationException($"Unexpected option '{optionName}'.")
+        };
+
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            builder.AddContainer("test-container", "nginx").WithContainerFilesExport("/app", ".", options));
+
+        Assert.Equal(optionName, exception.ParamName);
+    }
+
     private sealed class ComputeEnvironmentResource(string name) : Resource(name), IComputeEnvironmentResource
     {
     }
@@ -524,6 +606,11 @@ public class ResourceExtensionsTests
     private sealed class AnotherDummyAnnotation : IResourceAnnotation
     {
 
+    }
+
+    private sealed class TestProjectMetadata : IProjectMetadata
+    {
+        public string ProjectPath => "/app/project.csproj";
     }
 
     private sealed class TestContainerFilesResource(string name) : ContainerResource(name), IResourceWithContainerFiles
@@ -598,5 +685,24 @@ public class ResourceExtensionsTests
         var result = resource.Resource.GetResolvedResourceNames();
 
         Assert.Equal(["test-abc123", "test-def456"], result);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    public void ResolveEndpointsTreatsZeroPublicPortAsUnspecified(int? port)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var resource = builder.AddContainer("container", "image")
+            .WithEndpoint(name: "tcp", port: port, targetPort: 1234);
+
+        var endpoint = Assert.Single(resource.Resource.ResolveEndpoints());
+
+        Assert.Equal(1234, endpoint.TargetPort.Value);
+        Assert.False(endpoint.TargetPort.IsAllocated);
+        Assert.False(endpoint.TargetPort.IsImplicit);
+        Assert.Equal(1234, endpoint.ExposedPort.Value);
+        Assert.False(endpoint.ExposedPort.IsAllocated);
+        Assert.True(endpoint.ExposedPort.IsImplicit);
     }
 }

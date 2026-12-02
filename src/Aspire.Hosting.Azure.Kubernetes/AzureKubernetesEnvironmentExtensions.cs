@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001 // Pipeline step types used for push/deploy dependency wiring
-#pragma warning disable ASPIREAZURE001 // AzureEnvironmentResource.ProvisionInfrastructureStepName for pipeline ordering
 #pragma warning disable ASPIREAZURE003 // AzureSubnetResource used in WithSubnet extensions
 
 using Aspire.Hosting.ApplicationModel;
@@ -16,6 +14,7 @@ using Azure.Provisioning.Authorization;
 using Azure.Provisioning.ContainerRegistry;
 using Azure.Provisioning.ContainerService;
 using Azure.Provisioning.Expressions;
+using Azure.Provisioning.Network;
 using Azure.Provisioning.Resources;
 using Azure.Provisioning.Roles;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,17 +33,20 @@ public static class AzureKubernetesEnvironmentExtensions
     /// <param name="builder">The <see cref="IDistributedApplicationBuilder"/>.</param>
     /// <param name="name">The name of the AKS environment resource.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{AzureKubernetesEnvironmentResource}"/>.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
     /// <remarks>
     /// This method internally creates a Kubernetes environment for Helm-based deployment
     /// and provisions an AKS cluster via Azure Bicep. It combines the functionality of
     /// <c>AddKubernetesEnvironment</c> with Azure-specific provisioning.
+    /// The cluster uses the Standard control-plane tier by default, which includes an uptime SLA
+    /// and a cluster-management charge. Use <c>ConfigureInfrastructure</c> to select a different tier.
     /// </remarks>
     /// <example>
     /// <code>
     /// var aks = builder.AddAzureKubernetesEnvironment("aks");
     /// </code>
     /// </example>
-    [AspireExport(Description = "Adds an Azure Kubernetes Service environment resource")]
+    [AspireExport]
     public static IResourceBuilder<AzureKubernetesEnvironmentResource> AddAzureKubernetesEnvironment(
         this IDistributedApplicationBuilder builder,
         [ResourceName] string name)
@@ -58,7 +60,8 @@ public static class AzureKubernetesEnvironmentExtensions
             o => o.SupportsTargetedRoleAssignments = true);
 
         // Create the unified AKS environment resource
-        var resource = new AzureKubernetesEnvironmentResource(name, ConfigureAksInfrastructure);
+        var resource = new AzureKubernetesEnvironmentResource(name,
+            ConfigureAksInfrastructure);
 
         // Create the inner KubernetesEnvironmentResource directly so it can hold
         // Kubernetes-specific state without surfacing as a second environment in
@@ -92,10 +95,104 @@ public static class AzureKubernetesEnvironmentExtensions
         resource.Annotations.Add(new ContainerRegistryReferenceAnnotation(defaultRegistry.Resource));
         k8sEnvBuilder.WithAnnotation(new ContainerRegistryReferenceAnnotation(defaultRegistry.Resource));
 
-        // Wire ACR name as a parameter on the AKS resource so the Bicep module
-        // can create an AcrPull role assignment for the kubelet identity.
-        // The publishing context will wire this as a parameter in main.bicep.
-        resource.Parameters["acrName"] = defaultRegistry.Resource.NameOutputReference;
+        var controlPlaneIdentity = builder.CreateResourceBuilder(new AzureUserAssignedIdentityResource($"{name}-control-plane-identity"));
+        var kubeletIdentity = builder.CreateResourceBuilder(new AzureUserAssignedIdentityResource($"{name}-kubelet-identity"));
+        resource.ControlPlaneIdentity = controlPlaneIdentity.Resource;
+        resource.KubeletIdentity = kubeletIdentity.Resource;
+        resource.References.Add(controlPlaneIdentity.Resource);
+        resource.References.Add(kubeletIdentity.Resource);
+
+        // A pre-created kubelet identity outside the node resource group requires this grant
+        // before cluster creation. Explicit identity references also propagate role prerequisites.
+        // https://learn.microsoft.com/azure/aks/pre-created-kubelet-managed-identity
+        controlPlaneIdentity.WithAnnotation(new RoleAssignmentAnnotation(kubeletIdentity.Resource,
+            new HashSet<RoleDefinition>
+            {
+                new(ArmBuiltInRole.ManagedIdentityOperator.ToString(), ArmBuiltInRole.GetBuiltInRoleName(ArmBuiltInRole.ManagedIdentityOperator))
+            }));
+
+        var identitiesPrepared = false;
+        builder.Pipeline.AddStep(
+            name: $"prepare-aks-identities-{name}",
+            action: context =>
+            {
+                if (identitiesPrepared || resource.IsExcludedFromPublish())
+                {
+                    return Task.CompletedTask;
+                }
+
+                var registry = resource.TryGetLastAnnotation<ContainerRegistryReferenceAnnotation>(out var registryReference)
+                    ? registryReference.Registry as AzureContainerRegistryResource
+                    : null;
+
+                if (resource.IsExisting())
+                {
+                    resource.References.Remove(controlPlaneIdentity.Resource);
+                    resource.References.Remove(kubeletIdentity.Resource);
+
+                    if (registry is not null)
+                    {
+                        // The kubelet identity belongs to the external cluster, not this app model.
+                        // A separate role module can target the registry's scope after reading the cluster outputs.
+                        var roles = new AzureRoleAssignmentResource(
+                            $"{name}-kubelet-roles-{registry.Name}",
+                            registry,
+                            ownerResource: null,
+                            identityResource: null,
+                            infrastructure => registry.AddRoleAssignments(
+                                new KubeletRoleAssignmentsContext(infrastructure, resource, builder.ExecutionContext)));
+                        roles.References.Add(resource);
+                        context.Model.Resources.Add(roles);
+                    }
+
+                    identitiesPrepared = true;
+                    return Task.CompletedTask;
+                }
+
+                foreach (var identity in new[] { controlPlaneIdentity.Resource, kubeletIdentity.Resource })
+                {
+                    if (context.Model.Resources.Any(existing => StringComparer.OrdinalIgnoreCase.Equals(existing.Name, identity.Name)))
+                    {
+                        throw new DistributedApplicationException($"The AKS environment '{name}' requires the resource name '{identity.Name}' for its managed identity.");
+                    }
+                }
+
+                // Configuration callbacks can set the cluster's scope. Resolve it before preparing
+                // identity roles without caching the template: publishing must regenerate it after
+                // workload identities have been prepared.
+                using var template = resource.GetBicepTemplateFile();
+                controlPlaneIdentity.Resource.Scope = resource.Scope;
+                kubeletIdentity.Resource.Scope = resource.Scope;
+
+                // Resolve the final registry and subnet selections after model configuration.
+                // Standard Azure role preparation handles assignment scope and deployment ordering.
+                if (registry is not null)
+                {
+                    kubeletIdentity.WithRoleAssignments(builder.CreateResourceBuilder(registry), ContainerRegistryBuiltInRole.AcrPull);
+                }
+
+                var subnets = resource.NodePoolSubnets.Values.AsEnumerable();
+                if (resource.TryGetLastAnnotation<AksSubnetAnnotation>(out var subnet))
+                {
+                    subnets = subnets.Append(subnet.SubnetId);
+                }
+
+                foreach (var network in subnets.Select(subnet => subnet.Resource).Distinct())
+                {
+                    controlPlaneIdentity.WithAnnotation(new RoleAssignmentAnnotation((AzureProvisioningResource)network,
+                        new HashSet<RoleDefinition>
+                        {
+                            new("4d97b98b-1d4f-4787-a291-c67834d212e7", "NetworkContributor")
+                        }));
+                }
+
+                context.Model.Resources.Add(controlPlaneIdentity.Resource);
+                context.Model.Resources.Add(kubeletIdentity.Resource);
+                identitiesPrepared = true;
+
+                return Task.CompletedTask;
+            },
+            requiredBy: AzureEnvironmentResource.PrepareResourcesStepName);
 
         // Ensure push steps wait for ALL Azure provisioning to complete. Push steps
         // call registry.Endpoint.GetValueAsync() which awaits the BicepOutputReference
@@ -129,7 +226,8 @@ public static class AzureKubernetesEnvironmentExtensions
             }
         }));
 
-        return builder.AddResource(resource);
+        return builder.AddResource(resource)
+            .WithIconName("ServerMultiple");
     }
 
     /// <summary>
@@ -141,6 +239,7 @@ public static class AzureKubernetesEnvironmentExtensions
     /// <param name="minCount">The minimum node count for autoscaling. Defaults to 1.</param>
     /// <param name="maxCount">The maximum node count for autoscaling. Defaults to 3.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{AksNodePoolResource}"/> for the new node pool.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
     /// <remarks>
     /// The returned node pool resource can be passed to
     /// <see cref="KubernetesEnvironmentExtensions.WithNodePool{T}"/> on compute resources to schedule workloads on this pool.
@@ -156,7 +255,7 @@ public static class AzureKubernetesEnvironmentExtensions
     /// var gpuPool = aks.AddNodePool("gpu", "Standard_NC6s_v3", 0, 5);
     /// </code>
     /// </example>
-    [AspireExport(Description = "Adds a node pool to the AKS cluster")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the node pool configuration callback overload.")]
     public static IResourceBuilder<AksNodePoolResource> AddNodePool(
         this IResourceBuilder<AzureKubernetesEnvironmentResource> builder,
         [ResourceName] string name,
@@ -171,7 +270,51 @@ public static class AzureKubernetesEnvironmentExtensions
         ArgumentOutOfRangeException.ThrowIfNegative(maxCount);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(minCount, maxCount);
 
-        var config = new AksNodePoolConfig(name, vmSize, minCount, maxCount, AksNodePoolMode.User);
+        return builder.AddNodePool(name, options =>
+        {
+            options.VmSize = vmSize;
+            options.MinCount = minCount;
+            options.MaxCount = maxCount;
+        });
+    }
+
+    /// <summary>
+    /// Adds a node pool to the AKS cluster using a configuration callback.
+    /// </summary>
+    /// <param name="builder">The AKS environment resource builder.</param>
+    /// <param name="name">The name of the node pool.</param>
+    /// <param name="configure">A callback to configure VM size, autoscaling, and OS SKU.</param>
+    /// <returns>The resource builder for the new node pool.</returns>
+    /// <remarks>
+    /// The callback receives the node pool configuration with default VM size and node counts.
+    /// Configuration remains mutable and is validated during infrastructure generation.
+    /// Omitting the OS SKU leaves AKS to choose its default.
+    /// The returned resource can be used to schedule workloads on this pool.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The builder or callback is null.</exception>
+    /// <exception cref="ArgumentException">The name is empty or whitespace.</exception>
+    /// <example>
+    /// <code>
+    /// var workers = aks.AddNodePool("workers", pool =>
+    /// {
+    ///     pool.MinCount = 0;
+    ///     pool.MaxCount = 5;
+    ///     pool.OsSku = "AzureLinux";
+    /// });
+    /// </code>
+    /// </example>
+    [AspireExport(RunSyncOnBackgroundThread = true)]
+    public static IResourceBuilder<AksNodePoolResource> AddNodePool(
+        this IResourceBuilder<AzureKubernetesEnvironmentResource> builder,
+        [ResourceName] string name,
+        Action<AksNodePoolConfig> configure)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(configure);
+
+        var config = new AksNodePoolConfig(name, "Standard_D2s_v5", 1, 3, AksNodePoolMode.User);
+        configure(config);
         builder.Resource.NodePools.Add(config);
 
         var nodePool = new AksNodePoolResource(name, config, builder.Resource);
@@ -182,6 +325,7 @@ public static class AzureKubernetesEnvironmentExtensions
         }
 
         return builder.ApplicationBuilder.AddResource(nodePool)
+            .WithIconName("Cpu")
             .ExcludeFromManifest();
     }
 
@@ -193,6 +337,7 @@ public static class AzureKubernetesEnvironmentExtensions
     /// <param name="minCount">The minimum node count for autoscaling. Defaults to 1.</param>
     /// <param name="maxCount">The maximum node count for autoscaling. Defaults to 3.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{AzureKubernetesEnvironmentResource}"/> for chaining.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
     /// <remarks>
     /// Every AKS cluster requires exactly one system node pool for hosting system pods.
     /// By default, the system pool uses <c>Standard_D2s_v5</c>. Use this method to change
@@ -209,7 +354,7 @@ public static class AzureKubernetesEnvironmentExtensions
     ///     .WithSystemNodePool("Standard_B2s", minCount: 2, maxCount: 5);
     /// </code>
     /// </example>
-    [AspireExport(Description = "Replaces the default system node pool with a customized configuration")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the system node pool configuration callback overload.")]
     public static IResourceBuilder<AzureKubernetesEnvironmentResource> WithSystemNodePool(
         this IResourceBuilder<AzureKubernetesEnvironmentResource> builder,
         string vmSize = "Standard_D2s_v5",
@@ -222,11 +367,63 @@ public static class AzureKubernetesEnvironmentExtensions
         ArgumentOutOfRangeException.ThrowIfLessThan(maxCount, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(minCount, maxCount);
 
-        // Remove existing system pool(s) and replace with the new configuration
+        return builder.WithSystemNodePool(options =>
+        {
+            options.VmSize = vmSize;
+            options.MinCount = minCount;
+            options.MaxCount = maxCount;
+        });
+    }
+
+    /// <summary>
+    /// Replaces the system node pool using a configuration callback.
+    /// </summary>
+    /// <param name="builder">The AKS environment resource builder.</param>
+    /// <param name="configure">A callback to configure VM size, autoscaling, and OS SKU.</param>
+    /// <returns>The AKS environment resource builder for chaining.</returns>
+    /// <remarks>
+    /// Each call replaces the previous system pool configuration, starting with default VM size and node counts.
+    /// Configuration remains mutable and is validated during infrastructure generation.
+    /// Omitting the OS SKU leaves AKS to choose its default.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The builder or callback is null.</exception>
+    /// <example>
+    /// <code>
+    /// var aks = builder.AddAzureKubernetesEnvironment("aks")
+    ///     .WithSystemNodePool(pool =>
+    ///     {
+    ///         pool.VmSize = "Standard_D2as_v5";
+    ///         pool.OsSku = "AzureLinux";
+    ///     });
+    /// </code>
+    /// </example>
+    [AspireExport(RunSyncOnBackgroundThread = true)]
+    public static IResourceBuilder<AzureKubernetesEnvironmentResource> WithSystemNodePool(
+        this IResourceBuilder<AzureKubernetesEnvironmentResource> builder,
+        Action<AksNodePoolConfig> configure)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(configure);
+
+        var config = new AksNodePoolConfig("system", "Standard_D2s_v5", 1, 3, AksNodePoolMode.System);
+        configure(config);
         builder.Resource.NodePools.RemoveAll(p => p.Mode is AksNodePoolMode.System);
-        builder.Resource.NodePools.Insert(0, new AksNodePoolConfig("system", vmSize, minCount, maxCount, AksNodePoolMode.System));
+        builder.Resource.NodePools.Insert(0, config);
 
         return builder;
+    }
+
+    private static void ValidateNodePoolConfig(AksNodePoolConfig config)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(config.VmSize, nameof(config.VmSize));
+        var minimumCount = config.Mode is AksNodePoolMode.System ? 1 : 0;
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.MinCount, minimumCount, nameof(config.MinCount));
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.MaxCount, minimumCount, nameof(config.MaxCount));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(config.MinCount, config.MaxCount, nameof(config.MinCount));
+        if (config.OsSku is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(config.OsSku, nameof(config.OsSku));
+        }
     }
 
     /// <summary>
@@ -234,9 +431,11 @@ public static class AzureKubernetesEnvironmentExtensions
     /// Unlike <see cref="AzureVirtualNetworkExtensions.WithDelegatedSubnet{T}"/>, this does NOT
     /// add a service delegation to the subnet — AKS uses plain (non-delegated) subnets.
     /// </summary>
+    /// <ats-summary>Configures the AKS cluster to use a VNet subnet</ats-summary>
     /// <param name="builder">The AKS environment resource builder.</param>
     /// <param name="subnet">The subnet to use for AKS node pools.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{AzureKubernetesEnvironmentResource}"/> for chaining.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
     /// <example>
     /// <code>
     /// var vnet = builder.AddAzureVirtualNetwork("vnet", "10.0.0.0/16");
@@ -245,7 +444,7 @@ public static class AzureKubernetesEnvironmentExtensions
     ///     .WithSubnet(subnet);
     /// </code>
     /// </example>
-    [AspireExport(Description = "Configures the AKS cluster to use a VNet subnet")]
+    [AspireExport]
     public static IResourceBuilder<AzureKubernetesEnvironmentResource> WithSubnet(
         this IResourceBuilder<AzureKubernetesEnvironmentResource> builder,
         IResourceBuilder<AzureSubnetResource> subnet)
@@ -262,9 +461,11 @@ public static class AzureKubernetesEnvironmentExtensions
     /// When applied, this node pool's subnet overrides the environment-level subnet
     /// set via <see cref="WithSubnet(IResourceBuilder{AzureKubernetesEnvironmentResource}, IResourceBuilder{AzureSubnetResource})"/>.
     /// </summary>
+    /// <ats-summary>Configures an AKS node pool to use a specific VNet subnet</ats-summary>
     /// <param name="builder">The node pool resource builder.</param>
     /// <param name="subnet">The subnet to use for this node pool.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{AksNodePoolResource}"/> for chaining.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
     /// <example>
     /// <code>
     /// var vnet = builder.AddAzureVirtualNetwork("vnet", "10.0.0.0/16");
@@ -278,7 +479,7 @@ public static class AzureKubernetesEnvironmentExtensions
     ///     .WithSubnet(gpuSubnet);
     /// </code>
     /// </example>
-    [AspireExport("withNodePoolSubnet", MethodName = "withSubnet", Description = "Configures an AKS node pool to use a specific VNet subnet")]
+    [AspireExport("withNodePoolSubnet", MethodName = "withSubnet")]
     public static IResourceBuilder<AksNodePoolResource> WithSubnet(
         this IResourceBuilder<AksNodePoolResource> builder,
         IResourceBuilder<AzureSubnetResource> subnet)
@@ -303,12 +504,13 @@ public static class AzureKubernetesEnvironmentExtensions
     /// <param name="builder">The AKS environment resource builder.</param>
     /// <param name="registry">The Azure Container Registry resource builder.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{AzureKubernetesEnvironmentResource}"/> for chaining.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
     /// <remarks>
     /// If not called, a default Azure Container Registry is automatically created.
     /// The registry endpoint is flowed to the inner Kubernetes environment so that
     /// Helm deployments can push and pull images.
     /// </remarks>
-    [AspireExport(Description = "Configures the AKS environment to use a specific container registry")]
+    [AspireExport]
     public static IResourceBuilder<AzureKubernetesEnvironmentResource> WithContainerRegistry(
         this IResourceBuilder<AzureKubernetesEnvironmentResource> builder,
         IResourceBuilder<AzureContainerRegistryResource> registry)
@@ -342,11 +544,129 @@ public static class AzureKubernetesEnvironmentExtensions
         builder.Resource.KubernetesEnvironment.Annotations.Add(
             new ContainerRegistryReferenceAnnotation(registry.Resource));
 
-        // Update the acrName parameter to reference the explicit registry's output
-        // (replaces the default ACR reference set during AddAzureKubernetesEnvironment)
-        builder.Resource.Parameters["acrName"] = registry.Resource.NameOutputReference;
-
         return builder;
+    }
+
+    /// <summary>
+    /// Adds an Azure Application Gateway for Containers (AGC) <c>ApplicationLoadBalancer</c>
+    /// to this AKS environment, bound to the supplied delegated subnet. Returns a resource
+    /// builder that can be passed to <c>gateway.WithLoadBalancer(lb)</c> /
+    /// <c>ingress.WithLoadBalancer(lb)</c> to route traffic through this load balancer.
+    /// </summary>
+    /// <param name="builder">The AKS environment resource builder.</param>
+    /// <param name="name">The name of the load balancer resource. Used to derive the in-cluster
+    /// <c>ApplicationLoadBalancer</c> name (<c>alb-{name}</c>) referenced by gateway/ingress annotations.</param>
+    /// <param name="subnet">A subnet that will be associated with the AGC ALB. The subnet is
+    /// automatically delegated to <c>Microsoft.ServiceNetworking/trafficControllers</c>; this is
+    /// required by AGC and is idempotent across multiple <see cref="AddLoadBalancer"/> calls
+    /// against the same subnet.</param>
+    /// <returns>A reference to the <see cref="IResourceBuilder{AzureKubernetesLoadBalancerResource}"/>.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
+    /// <remarks>
+    /// <para>
+    /// Each AGC <c>ApplicationLoadBalancer</c> caps at 5 frontends, so applications that need
+    /// more should call <c>AddLoadBalancer</c> multiple times (each call may use the same or a
+    /// different subnet) and pin gateways/ingresses to specific load balancers via
+    /// <see cref="AzureKubernetesIngressExtensions.WithLoadBalancer(IResourceBuilder{global::Aspire.Hosting.Kubernetes.KubernetesGatewayResource}, IResourceBuilder{AzureKubernetesLoadBalancerResource})"/>.
+    /// </para>
+    /// <para>
+    /// Calling this method opts the AKS cluster into the managed Gateway API installation
+    /// (<c>ingressProfile.gatewayAPI.installation = 'Standard'</c>) and the AGC ALB controller
+    /// add-on (<c>ingressProfile.applicationLoadBalancer.enabled = true</c>). The application
+    /// load balancer property requires a preview AKS Bicep API version, so this implicitly
+    /// uses <c>2026-07-02-preview</c> for the cluster's emitted API version. Subscriptions/regions where
+    /// the AKS preview features <c>Microsoft.ContainerService/AKSGatewayAPIPreview</c> and
+    /// <c>Microsoft.ContainerService/AKSAppGatewayContainersPreview</c> are not registered will
+    /// see deployment failures.
+    /// </para>
+    /// <para>
+    /// After provisioning, a per-LB pipeline step (<c>apply-alb-crd-{name}</c>) waits for the
+    /// <c>azure-alb-external</c> GatewayClass to appear in the cluster and then
+    /// <c>kubectl apply</c>s the <c>ApplicationLoadBalancer</c> custom resource pointing at the
+    /// supplied subnet.
+    /// </para>
+    /// </remarks>
+    /// <ats-remarks />
+    /// <example>
+    /// <code>
+    /// var vnet = builder.AddAzureVirtualNetwork("vnet", "10.0.0.0/16");
+    /// var aksSubnet = vnet.AddSubnet("aks", "10.0.0.0/22");
+    /// var albSubnet = vnet.AddSubnet("alb", "10.0.4.0/24");
+    ///
+    /// var aks = builder.AddAzureKubernetesEnvironment("aks").WithSubnet(aksSubnet);
+    /// var lb = aks.AddLoadBalancer("lb", albSubnet);
+    ///
+    /// aks.AddGateway("public").WithLoadBalancer(lb);
+    /// </code>
+    /// </example>
+    [AspireExport]
+    public static IResourceBuilder<AzureKubernetesLoadBalancerResource> AddLoadBalancer(
+        this IResourceBuilder<AzureKubernetesEnvironmentResource> builder,
+        [ResourceName] string name,
+        IResourceBuilder<AzureSubnetResource> subnet)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(subnet);
+
+        // AGC requires the Gateway API CRDs, so both ingressProfile properties are
+        // enabled together. These flags drive the preview API version + property
+        // injection in ConfigureAksInfrastructure.
+        builder.Resource.GatewayApiEnabled = true;
+        builder.Resource.ApplicationLoadBalancerEnabled = true;
+
+        // Delegate the subnet to AGC. AKS node-pool subnets are non-delegated, so this
+        // delegation only applies to user-supplied ALB subnets.
+        //
+        // AzureSubnetResource emits a single delegation in its provisioning entity and honors
+        // only the last AzureSubnetServiceDelegationAnnotation on the subnet. The public annotation
+        // lets callers append several directly, so read the last one (last-write-wins) rather than
+        // assuming a single annotation — SingleOrDefault would throw when duplicates exist.
+        //
+        // If the caller had already delegated the subnet to something else (e.g.
+        // Microsoft.NetApp/volumes), AGC's required trafficControllers delegation displaces it.
+        // Capture the displaced service name first so the LB pipeline step can warn the user at
+        // deploy time that their explicit delegation was overridden. We can't log here because no
+        // ILogger is available during model construction; the resource's apply-alb-crd pipeline
+        // step has access to context.Logger. WithServiceDelegation below collapses any duplicates.
+        var existingDelegation = subnet.Resource.Annotations.OfType<AzureSubnetServiceDelegationAnnotation>().LastOrDefault();
+        var displacedDelegationServiceName =
+            existingDelegation is not null
+            && !string.Equals(existingDelegation.ServiceName, AzureSubnetServiceDelegations.ApplicationGatewayForContainers, StringComparison.OrdinalIgnoreCase)
+                ? existingDelegation.ServiceName
+                : null;
+
+        // Route through WithServiceDelegation so repeated AddLoadBalancer calls sharing a subnet
+        // stay idempotent and any existing delegations are collapsed to a single annotation.
+        subnet.WithServiceDelegation(AzureSubnetServiceDelegations.ApplicationGatewayForContainers);
+
+        var lb = new AzureKubernetesLoadBalancerResource(
+            name,
+            builder.Resource,
+            subnet.Resource.Id,
+            subnet.Resource,
+            displacedDelegationServiceName);
+
+        // Track the LB on the env so ConfigureAksInfrastructure can emit a role
+        // assignment binding the AKS-auto-created AGC controller identity to the
+        // user-supplied subnet. Done in both run and publish modes so any future
+        // run-mode introspection sees a consistent set of LBs; the subsequent
+        // run-mode early-return below skips the model registration only.
+        builder.Resource.LoadBalancers.Add(lb);
+
+        // In run mode the AKS environment is not added to the model (see
+        // AddAzureKubernetesEnvironment), so its aks-get-credentials-{name}
+        // pipeline step is never registered. Mirror that pattern here so the
+        // LB's apply-alb-crd-{name} step (which depends on aks-get-credentials)
+        // is also not registered, avoiding pipeline validation failures.
+        if (builder.ApplicationBuilder.ExecutionContext.IsRunMode)
+        {
+            return builder.ApplicationBuilder.CreateResourceBuilder(lb);
+        }
+
+        return builder.ApplicationBuilder.AddResource(lb)
+            .WithIconName("GlobeArrowForward")
+            .ExcludeFromManifest();
     }
 
     /// <summary>
@@ -356,12 +676,13 @@ public static class AzureKubernetesEnvironmentExtensions
     /// <param name="builder">The resource builder.</param>
     /// <param name="enabled"><c>true</c> to enable workload identity (the default); <c>false</c> to disable it.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{AzureKubernetesEnvironmentResource}"/> for chaining.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
     /// <remarks>
     /// This ensures the AKS cluster is configured with OIDC issuer and workload identity enabled.
     /// Workload identity is automatically wired when compute resources have an <see cref="AppIdentityAnnotation"/>,
     /// which is added by <c>WithAzureUserAssignedIdentity</c> or auto-created by <c>AzureResourcePreparer</c>.
     /// </remarks>
-    [AspireExport(Description = "Enables workload identity on the AKS cluster")]
+    [AspireExport]
     public static IResourceBuilder<AzureKubernetesEnvironmentResource> WithWorkloadIdentity(
         this IResourceBuilder<AzureKubernetesEnvironmentResource> builder,
         bool enabled = true)
@@ -373,10 +694,10 @@ public static class AzureKubernetesEnvironmentExtensions
         return builder;
     }
 
-    private static void ConfigureAksInfrastructure(AzureResourceInfrastructure infrastructure)
+    private static ContainerServiceManagedCluster CreateAksCluster(
+        AzureResourceInfrastructure infrastructure,
+        AzureKubernetesEnvironmentResource aksResource)
     {
-        var aksResource = (AzureKubernetesEnvironmentResource)infrastructure.AspireResource;
-
         // Create the AKS managed cluster
         var aks = new ContainerServiceManagedCluster(aksResource.GetBicepIdentifier())
         {
@@ -387,11 +708,32 @@ public static class AzureKubernetesEnvironmentExtensions
             Sku = new ManagedClusterSku
             {
                 Name = ManagedClusterSkuName.Base,
-                Tier = ManagedClusterSkuTier.Free
+                Tier = ManagedClusterSkuTier.Standard
             },
             DnsPrefix = $"{aksResource.Name}-dns",
             Tags = { { "aspire-resource-name", aksResource.Name } }
         };
+
+        if (aksResource.ControlPlaneIdentity is { } controlPlaneIdentity &&
+            aksResource.KubeletIdentity is { } kubeletIdentity)
+        {
+            var controlPlane = (UserAssignedIdentity)controlPlaneIdentity.AddAsExistingResource(infrastructure);
+            var kubelet = (UserAssignedIdentity)kubeletIdentity.AddAsExistingResource(infrastructure);
+            aks.ClusterIdentity = new ManagedClusterIdentity
+            {
+                IdentityType = ManagedServiceIdentityType.UserAssigned,
+                UserAssignedIdentities =
+                {
+                    [BicepFunction.Interpolate($"{controlPlane.Id}").Compile().ToString()] = new ManagedServiceIdentityUserAssignedIdentitiesValue()
+                }
+            };
+            aks.IdentityProfile["kubeletidentity"] = new ContainerServiceUserAssignedIdentity
+            {
+                ResourceId = kubelet.Id,
+                ClientId = kubelet.ClientId,
+                ObjectId = kubelet.PrincipalId
+            };
+        }
 
         if (aksResource.KubernetesVersion is not null)
         {
@@ -422,6 +764,8 @@ public static class AzureKubernetesEnvironmentExtensions
 
         foreach (var pool in aksResource.NodePools)
         {
+            ValidateNodePoolConfig(pool);
+
             var mode = pool.Mode switch
             {
                 AksNodePoolMode.System => AgentPoolMode.System,
@@ -440,6 +784,12 @@ public static class AzureKubernetesEnvironmentExtensions
                 Mode = mode,
                 OSType = ContainerServiceOSType.Linux,
             };
+
+            if (pool.OsSku is not null)
+            {
+                // Use a literal expression so newer Azure SKUs are not limited by the SDK's enum.
+                agentPool.OSSku = new StringLiteralExpression(pool.OsSku);
+            }
 
             // Per-pool subnet override, else environment default
             if (poolSubnetParams.TryGetValue(pool.Name, out var poolSubnetParam))
@@ -516,41 +866,114 @@ public static class AzureKubernetesEnvironmentExtensions
 
         infrastructure.Add(aks);
 
-        // ACR pull role assignment for kubelet identity
-        if (aksResource.DefaultContainerRegistry is not null || aksResource.TryGetLastAnnotation<ContainerRegistryReferenceAnnotation>(out _))
+        if (aksResource.GatewayApiEnabled || aksResource.ApplicationLoadBalancerEnabled)
         {
-            var acrNameParam = new ProvisioningParameter("acrName", typeof(string));
-            infrastructure.Add(acrNameParam);
+            // Only applicationLoadBalancer requires the latest preview counterpart of
+            // the SDK's stable API version. Gateway API alone uses the stable default.
+            if (aksResource.RequiresPreviewIngressApi)
+            {
+                aks.ResourceVersion = AzureKubernetesEnvironmentResource.PreviewIngressApiVersion;
+            }
 
-            var acr = ContainerRegistryService.FromExisting("acr");
-            acr.Name = acrNameParam;
-            infrastructure.Add(acr);
+            var ingressProfile = new AksPreviewIngressProfile();
+            if (aksResource.GatewayApiEnabled)
+            {
+                ingressProfile.GatewayApiInstallation = ManagedGatewayType.Standard;
+            }
+            if (aksResource.ApplicationLoadBalancerEnabled)
+            {
+                ingressProfile.ApplicationLoadBalancerEnabled = true;
+            }
+            aks.IngressProfile = ingressProfile;
+        }
 
-            // AcrPull role: 7f951dda-4ed3-4680-a7ca-43fe172d538d
-            var acrPullRoleId = BicepFunction.GetSubscriptionResourceId(
+        return aks;
+    }
+
+    private static void ConfigureAksInfrastructure(AzureResourceInfrastructure infrastructure)
+    {
+        var aksResource = (AzureKubernetesEnvironmentResource)infrastructure.AspireResource;
+        var aks = aksResource.IsExisting()
+            ? (ContainerServiceManagedCluster)aksResource.AddAsExistingResource(infrastructure)
+            : CreateAksCluster(infrastructure, aksResource);
+
+        // AGC ALB controller subnet role assignments. AKS auto-creates a managed identity
+        // for the AGC ALB add-on (`applicationloadbalancer-{cluster-name}` in the MC_*
+        // resource group) when `ingressProfile.applicationLoadBalancer.enabled` is set,
+        // but only auto-grants it permissions on resources inside MC_*. When the user
+        // supplies an ALB subnet that lives outside MC_* (e.g. in the cluster's parent
+        // RG), the controller fails with `LinkedAuthorizationFailed` on
+        // `Microsoft.Network/virtualNetworks/subnets/join/action`. We close that gap by
+        // emitting a `Network Contributor` role assignment per LB subnet, scoped to the
+        // subnet, with the principalId read back from the cluster's
+        // `properties.ingressProfile.applicationLoadBalancer.identity.objectId` output.
+        // The schema marks that identity property `readOnly`, so AKS owns the lifecycle
+        // and we just consume it after the cluster is provisioned.
+        // See https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/quickstart-deploy-application-gateway-for-containers-alb-controller-addon
+        // for the documented role bindings the addon needs.
+        if (aksResource.LoadBalancers.Count > 0)
+        {
+            // Network Contributor role: 4d97b98b-1d4f-4787-a291-c67834d212e7. Picked
+            // because it includes `Microsoft.Network/virtualNetworks/subnets/join/action`,
+            // matching the BYO-deployment guidance for AGC associations.
+            var networkContributorRoleId = BicepFunction.GetSubscriptionResourceId(
                 "Microsoft.Authorization/roleDefinitions",
-                "7f951dda-4ed3-4680-a7ca-43fe172d538d");
+                "4d97b98b-1d4f-4787-a291-c67834d212e7");
 
-            // Access kubelet identity objectId via property path
-            var kubeletObjectId = new MemberExpression(
+            var albAddonPrincipalId = new MemberExpression(
                 new MemberExpression(
                     new MemberExpression(
                         new MemberExpression(
-                            new IdentifierExpression(aks.BicepIdentifier),
-                            "properties"),
-                        "identityProfile"),
-                    "kubeletidentity"),
+                            new MemberExpression(
+                                new IdentifierExpression(aks.BicepIdentifier),
+                                "properties"),
+                            "ingressProfile"),
+                        "applicationLoadBalancer"),
+                    "identity"),
                 "objectId");
 
-            var roleAssignment = new RoleAssignment("acrPullRole")
+            // Dedupe (vnet, subnet) pairs so multiple LBs sharing a subnet only emit a
+            // single existing-resource declaration and a single role assignment.
+            var subnetExistingByKey = new Dictionary<string, SubnetResource>(StringComparer.Ordinal);
+            var assignedSubnets = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (var lb in aksResource.LoadBalancers)
             {
-                Name = BicepFunction.CreateGuid(acr.Id, aks.Id, acrPullRoleId),
-                Scope = new IdentifierExpression(acr.BicepIdentifier),
-                RoleDefinitionId = acrPullRoleId,
-                PrincipalId = kubeletObjectId,
-                PrincipalType = RoleManagementPrincipalType.ServicePrincipal
-            };
-            infrastructure.Add(roleAssignment);
+                var subnet = lb.SubnetResource
+                    ?? throw new InvalidOperationException($"AzureKubernetesLoadBalancerResource '{lb.Name}' is missing its subnet binding.");
+                var vnet = subnet.Parent;
+
+                // Reuse the canonical existing-VNet handle so emitted Bicep references
+                // match the rest of the module and we don't double-declare the resource.
+                var existingVnet = (VirtualNetwork)vnet.AddAsExistingResource(infrastructure);
+
+                var subnetIdentifier = $"{existingVnet.BicepIdentifier}_{Infrastructure.NormalizeBicepIdentifier(subnet.Name)}_existing";
+                if (!subnetExistingByKey.TryGetValue(subnetIdentifier, out var existingSubnet))
+                {
+                    existingSubnet = SubnetResource.FromExisting(subnetIdentifier);
+                    existingSubnet.Parent = existingVnet;
+                    existingSubnet.Name = subnet.SubnetName;
+                    infrastructure.Add(existingSubnet);
+                    subnetExistingByKey[subnetIdentifier] = existingSubnet;
+                }
+
+                if (!assignedSubnets.Add(subnetIdentifier))
+                {
+                    continue;
+                }
+
+                var albSubnetRole = new RoleAssignment($"albSubnetJoin_{Infrastructure.NormalizeBicepIdentifier(lb.Name)}")
+                {
+                    // GUID name keyed off subnet + cluster + role so reruns are idempotent
+                    // and parallel LBs targeting different subnets don't collide.
+                    Name = BicepFunction.CreateGuid(existingSubnet.Id, aks.Id, networkContributorRoleId),
+                    Scope = new IdentifierExpression(existingSubnet.BicepIdentifier),
+                    RoleDefinitionId = networkContributorRoleId,
+                    PrincipalId = albAddonPrincipalId,
+                    PrincipalType = RoleManagementPrincipalType.ServicePrincipal
+                };
+                infrastructure.Add(albSubnetRole);
+            }
         }
 
         // Outputs
@@ -561,17 +984,32 @@ public static class AzureKubernetesEnvironmentExtensions
         var aksId = new IdentifierExpression(aks.BicepIdentifier);
         infrastructure.Add(new ProvisioningOutput("clusterFqdn", typeof(string))
         {
-            Value = new MemberExpression(new MemberExpression(aksId, "properties"), "fqdn")
+            Value = aksResource.IsExisting()
+                ? new BinaryExpression(
+                    new BinaryExpression(
+                        new SafeMemberExpression(new MemberExpression(aksId, "properties"), "fqdn"),
+                        BinaryBicepOperator.Coalesce,
+                        new SafeMemberExpression(new MemberExpression(aksId, "properties"), "privateFQDN")),
+                    BinaryBicepOperator.Coalesce,
+                    new StringLiteralExpression(""))
+                : new MemberExpression(new MemberExpression(aksId, "properties"), "fqdn")
         });
-        // OIDC issuer URL and kubelet identity outputs are only valid when the
-        // corresponding features are enabled on the cluster.
+        // Existing clusters can omit the OIDC profile or issuer URL when OIDC is disabled.
+        // Federated credentials below still require an issuer when workload identity is used.
         if (aksResource.OidcIssuerEnabled)
         {
             infrastructure.Add(new ProvisioningOutput("oidcIssuerUrl", typeof(string))
             {
-                Value = new MemberExpression(
-                    new MemberExpression(new MemberExpression(aksId, "properties"), "oidcIssuerProfile"),
-                    "issuerURL")
+                Value = aksResource.IsExisting()
+                    ? new BinaryExpression(
+                        new SafeMemberExpression(
+                            new SafeMemberExpression(new MemberExpression(aksId, "properties"), "oidcIssuerProfile"),
+                            "issuerURL"),
+                        BinaryBicepOperator.Coalesce,
+                        new StringLiteralExpression(""))
+                    : new MemberExpression(
+                        new MemberExpression(new MemberExpression(aksId, "properties"), "oidcIssuerProfile"),
+                        "issuerURL")
             });
         }
 
@@ -662,5 +1100,27 @@ public static class AzureKubernetesEnvironmentExtensions
                 await annotation.Callback(context).ConfigureAwait(false);
             }
         }));
+    }
+
+    private sealed class KubeletRoleAssignmentsContext(
+        AzureResourceInfrastructure infrastructure,
+        AzureKubernetesEnvironmentResource cluster,
+        DistributedApplicationExecutionContext executionContext) : IAddRoleAssignmentsContext
+    {
+        public AzureResourceInfrastructure Infrastructure { get; } = infrastructure;
+
+        public IEnumerable<RoleDefinition> Roles { get; } =
+        [
+            new(ContainerRegistryBuiltInRole.AcrPull.ToString(),
+                ContainerRegistryBuiltInRole.GetBuiltInRoleName(ContainerRegistryBuiltInRole.AcrPull))
+        ];
+
+        public BicepValue<RoleManagementPrincipalType> PrincipalType => RoleManagementPrincipalType.ServicePrincipal;
+
+        public BicepValue<Guid> PrincipalId => cluster.KubeletIdentityObjectId.AsProvisioningParameter(Infrastructure, "principalId");
+
+        public BicepValue<string> PrincipalName => throw new NotSupportedException("The existing AKS kubelet identity does not expose a principal name.");
+
+        public DistributedApplicationExecutionContext ExecutionContext { get; } = executionContext;
     }
 }

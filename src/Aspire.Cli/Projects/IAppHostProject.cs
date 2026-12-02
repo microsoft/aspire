@@ -13,7 +13,8 @@ internal record AppHostValidationResult(
     bool IsValid,
     bool IsPossiblyUnbuildable = false,
     bool IsUnsupported = false,
-    string? Message = null);
+    string? Message = null,
+    string? AspireHostingVersion = null);
 
 /// <summary>
 /// Context for updating packages in an AppHost project.
@@ -31,6 +32,15 @@ internal sealed class UpdatePackagesContext
     public required Packaging.PackageChannel Channel { get; init; }
 
     /// <summary>
+    /// Gets whether a channel was selected through a command-line option or Aspire configuration.
+    /// </summary>
+    public required bool HasExplicitChannel { get; init; }
+
+    public bool DryRun { get; init; }
+
+    public bool SupportsInteractiveInput { get; init; }
+
+    /// <summary>
     /// Gets the prompt binding for confirmation prompts.
     /// Enables non-interactive confirmation via CLI options (e.g. <c>--yes</c>).
     /// </summary>
@@ -41,6 +51,11 @@ internal sealed class UpdatePackagesContext
     /// Enables non-interactive selection via CLI options (e.g. <c>--nuget-config-dir</c>).
     /// </summary>
     public required Interaction.PromptBinding<string?> NuGetConfigDirBinding { get; init; }
+
+    /// <summary>
+    /// Gets additional file edits to include in the project's confirmation and apply phase.
+    /// </summary>
+    public IReadOnlyList<UpdateStep> AdditionalUpdateSteps { get; init; } = [];
 }
 
 /// <summary>
@@ -75,9 +90,19 @@ internal sealed class AddPackageContext
     public required string PackageVersion { get; init; }
 
     /// <summary>
-    /// Gets or sets the optional NuGet source.
+    /// Gets or sets the package channel selected for this add operation.
+    /// </summary>
+    public string? RequestedChannel { get; init; }
+
+    /// <summary>
+    /// Gets or sets the optional invocation-scoped NuGet source.
     /// </summary>
     public string? Source { get; init; }
+
+    /// <summary>
+    /// Gets or sets the package pattern whose restore is owned by <see cref="Source"/>.
+    /// </summary>
+    public string? SourcePackagePattern { get; init; }
 
     /// <summary>
     /// Gets or sets the output collector for capturing stdout/stderr.
@@ -168,6 +193,11 @@ internal interface IAppHostProject
     string DisplayName { get; }
 
     /// <summary>
+    /// Gets whether this project type supports selecting a launch profile explicitly.
+    /// </summary>
+    bool SupportsLaunchProfiles { get; }
+
+    /// <summary>
     /// Gets the file patterns to search for when detecting apphosts.
     /// Examples: ["*.csproj", "*.fsproj", "apphost.cs"] or ["apphost.ts"]
     /// </summary>
@@ -214,12 +244,19 @@ internal interface IAppHostProject
 
     /// <summary>
     /// Validates that a candidate file is a valid AppHost for this project type.
-    /// This does deeper validation beyond just file pattern matching.
     /// </summary>
     /// <param name="appHostFile">The candidate AppHost file to validate.</param>
     /// <param name="cancellationToken">A cancellation token.</param>
     /// <returns>A validation result indicating if the file is valid and any additional status.</returns>
     Task<AppHostValidationResult> ValidateAppHostAsync(FileInfo appHostFile, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gets the Aspire SDK version used by the specified AppHost.
+    /// </summary>
+    /// <param name="appHostFile">The AppHost file.</param>
+    /// <param name="cancellationToken">A cancellation token.</param>
+    /// <returns>The resolved version using this project type's AppHost model, or <see langword="null"/> when the version is unknown.</returns>
+    Task<string?> GetAspireHostingVersionAsync(FileInfo appHostFile, CancellationToken cancellationToken);
 
     /// <summary>
     /// Adds a package to the AppHost project.

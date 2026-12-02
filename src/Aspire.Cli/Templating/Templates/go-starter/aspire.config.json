@@ -4,7 +4,8 @@
     "language": "go"
   },
   "packages": {
-    "Aspire.Hosting.Redis": "{{aspireVersion}}"
+    "Aspire.Hosting.Go": "{{aspireVersion}}",
+    "Aspire.Hosting.JavaScript": "{{aspireVersion}}"
   },
   "profiles": {
     "https": {

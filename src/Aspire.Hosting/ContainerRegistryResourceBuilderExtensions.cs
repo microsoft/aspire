@@ -35,7 +35,7 @@ public static class ContainerRegistryResourceBuilderExtensions
     /// </code>
     /// </example>
     [Experimental("ASPIRECOMPUTE003", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
-    [AspireExportIgnore(Reason = "Polyglot app hosts use the internal addContainerRegistry dispatcher export.")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addContainerRegistry dispatcher export.")]
     public static IResourceBuilder<ContainerRegistryResource> AddContainerRegistry(
         this IDistributedApplicationBuilder builder,
         [ResourceName] string name,
@@ -88,7 +88,7 @@ public static class ContainerRegistryResourceBuilderExtensions
     /// </code>
     /// </example>
     [Experimental("ASPIRECOMPUTE003", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
-    [AspireExportIgnore(Reason = "Polyglot app hosts use the internal addContainerRegistry dispatcher export.")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addContainerRegistry dispatcher export.")]
     public static IResourceBuilder<ContainerRegistryResource> AddContainerRegistry(
         this IDistributedApplicationBuilder builder,
         [ResourceName] string name,
@@ -115,8 +115,11 @@ public static class ContainerRegistryResourceBuilderExtensions
         return resourceBuilder;
     }
 
+    /// <summary>
+    /// Adds a container registry resource
+    /// </summary>
     [Experimental("ASPIRECOMPUTE003", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
-    [AspireExport("addContainerRegistry", Description = "Adds a container registry resource")]
+    [AspireExport("addContainerRegistry")]
     internal static IResourceBuilder<ContainerRegistryResource> AddContainerRegistryForPolyglot(
         this IDistributedApplicationBuilder builder,
         [ResourceName] string name,
@@ -173,12 +176,12 @@ public static class ContainerRegistryResourceBuilderExtensions
     /// Configure a project to use a container registry:
     /// <code>
     /// var registry = builder.AddContainerRegistry("docker-hub", "docker.io", "myusername");
-    /// var project = builder.AddProject&lt;MyProject&gt;("myproject")
+    /// var project = builder.AddDotnetProject("myproject", "../MyProject/MyProject.csproj")
     ///     .WithContainerRegistry(registry);
     /// </code>
     /// </example>
     [Experimental("ASPIRECOMPUTE003", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
-    [AspireExport(Description = "Configures a resource to use a container registry")]
+    [AspireExport]
     public static IResourceBuilder<TDestination> WithContainerRegistry<TDestination, TContainerRegistry>(
         this IResourceBuilder<TDestination> builder,
         IResourceBuilder<TContainerRegistry> registry)

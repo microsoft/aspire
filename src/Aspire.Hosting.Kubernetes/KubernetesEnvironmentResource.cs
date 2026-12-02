@@ -1,13 +1,13 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+#pragma warning disable ASPIRECOMPUTE002 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dcp.Process;
+using Aspire.Hosting.Kubernetes.Annotations;
 using Aspire.Hosting.Kubernetes.Extensions;
 using Aspire.Hosting.Kubernetes.Resources;
 using Aspire.Hosting.Pipelines;
@@ -28,24 +28,46 @@ namespace Aspire.Hosting.Kubernetes;
 /// Kubernetes cluster.
 /// </remarks>
 [AspireExport(ExposeProperties = true)]
-public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmentResource
+public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmentResource, IComputeEnvironmentWithVolumeMounts
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Kubernetes Environment";
+
+    private const int HttpRouteHostnameLimit = 16;
+    private const string HttpRouteSpecDocumentationUrl = "https://gateway-api.sigs.k8s.io/reference/api-spec/main/spec/#httproutespec";
+
     /// <summary>
     /// Gets or sets the name of the Helm chart to be generated.
     /// </summary>
-    public string HelmChartName { get; set; } = "aspire";
+    /// <remarks>
+    /// Defaults to the application name. Use
+    /// <see cref="HelmChartOptions.WithChartName(string)"/> via
+    /// <see cref="KubernetesEnvironmentExtensions.WithHelm(IResourceBuilder{KubernetesEnvironmentResource}, Action{HelmChartOptions})"/>
+    /// to customize the chart name.
+    /// </remarks>
+    internal string HelmChartName { get; set; } = "aspire";
 
     /// <summary>
     /// Gets or sets the version of the Helm chart to be generated.
     /// This property specifies the version number that will be assigned to the Helm chart,
     /// typically following semantic versioning conventions.
     /// </summary>
-    public string HelmChartVersion { get; set; } = "0.1.0";
+    /// <remarks>
+    /// Use <see cref="HelmChartOptions.WithChartVersion(string)"/> via
+    /// <see cref="KubernetesEnvironmentExtensions.WithHelm(IResourceBuilder{KubernetesEnvironmentResource}, Action{HelmChartOptions})"/>
+    /// to customize the chart version.
+    /// </remarks>
+    internal string HelmChartVersion { get; set; } = "0.1.0";
 
     /// <summary>
     /// Gets or sets the description of the Helm chart being generated.
     /// </summary>
-    public string HelmChartDescription { get; set; } = "Aspire Helm Chart";
+    /// <remarks>
+    /// Use <see cref="HelmChartOptions.WithChartDescription(string)"/> via
+    /// <see cref="KubernetesEnvironmentExtensions.WithHelm(IResourceBuilder{KubernetesEnvironmentResource}, Action{HelmChartOptions})"/>
+    /// to customize the chart description.
+    /// </remarks>
+    internal string HelmChartDescription { get; set; } = "Aspire Helm Chart";
 
     /// <summary>
     /// Determines whether to include an Aspire dashboard for telemetry visualization in this environment.
@@ -111,6 +133,10 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
     /// </remarks>
     public string? KubeConfigPath { get; set; }
 
+    // AKS destroy sets this when persisted state points to a cluster that no longer exists.
+    // Cluster-scoped cleanup must then no-op instead of falling back to ambient credentials.
+    internal bool SkipDestroyCleanup { get; set; }
+
     /// <summary>
     /// Gets or sets the parent compute environment resource that owns this Kubernetes environment.
     /// When set, resources with <c>WithComputeEnvironment</c> targeting the parent will also
@@ -127,7 +153,7 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
 
     /// <summary>
     /// Captured parameter-to-values.yaml mappings populated during publish, consumed during deploy
-    /// to resolve secret and unresolved parameter values into the environment values file.
+    /// to resolve parameter values and composite references into the environment values file.
     /// </summary>
     internal List<CapturedHelmValue> CapturedHelmValues { get; } = [];
 
@@ -168,6 +194,21 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
     /// connection strings) that can't be resolved at publish time.
     /// </summary>
     internal sealed record CapturedHelmValueProvider(string Section, string ResourceKey, string ValueKey, IValueProvider ValueProvider);
+
+    /// <summary>
+    /// A TLS secret that may need a self-signed bootstrap certificate, together with the routing
+    /// resource that requested it.
+    /// </summary>
+    /// <remarks>
+    /// The owner is carried through to deploy time because eligibility is only partially known when
+    /// the pipeline steps are built. Step factories run before any step executes (see
+    /// <c>DistributedApplicationPipeline.ResolveStepsAsync</c>), so at collection time we can only
+    /// tell whether a resource is *configured* to materialize — the actual rendered object does not
+    /// exist yet. An Ingress can still drop out later when none of its backends resolve, so the
+    /// bootstrap step re-checks the owner before creating a certificate. Without this, we would
+    /// create a secret for an Ingress that never made it into the chart.
+    /// </remarks>
+    internal sealed record TlsSecretRequest(ReferenceExpression SecretName, ReferenceExpression Hostname, IResource Owner);
 
     /// <summary>
     /// Captured value provider references populated during publish, consumed during deploy
@@ -215,6 +256,10 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
                 Description = $"Publishes the Kubernetes environment configuration for {Name}.",
                 Action = ctx => PublishAsync(ctx)
             };
+            // Depend on publish-prereq so that process-parameters has run before we
+            // resolve Helm chart annotations (chart name/version/description) that may
+            // be backed by ParameterResource values.
+            publishStep.DependsOn(WellKnownPipelineSteps.PublishPrereq);
             publishStep.RequiredBy(WellKnownPipelineSteps.Publish);
             steps.Add(publishStep);
 
@@ -260,6 +305,29 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
                 }
                 fqdnDiscoveryStep.RequiredBy(WellKnownPipelineSteps.Deploy);
                 steps.Add(fqdnDiscoveryStep);
+            }
+
+            // Pre-helm cleanup step — strip any stale non-helm Update entries from the
+            // managedFields of Gateways with TLS. Older Aspire builds patched the listener
+            // hostname with kubectl's default field manager ("kubectl-patch"); that Update
+            // entry persists in managedFields after later builds switched to
+            // --field-manager=helm, and helm's server-side apply still conflicts with the
+            // foreign Update ownership of .spec.listeners[name="https"].hostname. Removing
+            // the stale entry up front lets helm upgrade succeed without --force-conflicts.
+            // No-op on first deploy (the Gateway doesn't exist yet) and on clusters that
+            // were only ever managed by current code (no foreign managers found).
+            var gatewaysWithTls = CollectGatewaysWithTls(model, environment);
+            if (gatewaysWithTls.Count > 0)
+            {
+                var cleanupStep = new PipelineStep
+                {
+                    Name = $"gateway-field-cleanup-{environment.Name}",
+                    Description = "Removes stale foreign field-manager entries from existing Gateways so helm upgrade can re-apply",
+                    Action = ctx => CleanupGatewayFieldOwnershipAsync(ctx, environment, gatewaysWithTls)
+                };
+                cleanupStep.RequiredBy($"helm-deploy-{environment.Name}");
+                cleanupStep.DependsOn($"prepare-{environment.Name}");
+                steps.Add(cleanupStep);
             }
 
             // Expand deployment target steps for compute resources (including dashboard if enabled)
@@ -331,7 +399,6 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
     }
 
     /// <inheritdoc/>
-    [Experimental("ASPIRECOMPUTE002", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public ReferenceExpression GetHostAddressExpression(EndpointReference endpointReference)
     {
         var resource = endpointReference.Resource;
@@ -376,7 +443,8 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
         var targetComputeEnvironment = OwningComputeEnvironment ?? this;
 
         // Create a Kubernetes resource for the dashboard if enabled
-        if (DashboardEnabled && Dashboard?.Resource is KubernetesAspireDashboardResource dashboard)
+        if (DashboardEnabled && Dashboard?.Resource is KubernetesAspireDashboardResource dashboard &&
+            !dashboard.Annotations.OfType<DeploymentTargetAnnotation>().Any(a => a.ComputeEnvironment == targetComputeEnvironment))
         {
             var dashboardService = await environmentContext.CreateKubernetesResourceAsync(dashboard, executionContext, cancellationToken).ConfigureAwait(false);
             dashboardService.AddPrintSummaryStep();
@@ -393,6 +461,7 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
         // TypeScript AppHost RPC bridge (which may use a different resource instance)
         // resolve correctly.
         var deploymentTargets = new Dictionary<IResource, KubernetesResource>(new ResourceNameComparer());
+        var pendingResources = new List<(IResource Resource, IComputeEnvironmentResource ComputeEnvironment)>();
 
         foreach (var r in appModel.GetComputeResources())
         {
@@ -407,21 +476,47 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
                 continue;
             }
 
-            // Configure OTLP for resources if dashboard is enabled
-            if (DashboardEnabled && Dashboard?.Resource.OtlpGrpcEndpoint is EndpointReference otlpGrpcEndpoint)
+            // Use the resource's actual compute environment (which may be a parent
+            // like AzureKubernetesEnvironmentResource) so that GetDeploymentTargetAnnotation
+            // can match it correctly during publish.
+            var computeEnvForAnnotation = resourceComputeEnvironment ?? targetComputeEnvironment;
+
+            // This step is reachable from two pipeline executions: it is RequiredBy
+            // "before-start" (so it runs during AppHost startup) and it is also part of the
+            // publish/deploy DAG. Adding a second DeploymentTargetAnnotation on the second
+            // pass makes ResourceExtensions.GetDeploymentTargetAnnotation throw, so the step
+            // has to be idempotent. Skipping early also avoids re-running ConfigureOtlp,
+            // which would append duplicate environment variables. The already-created
+            // KubernetesResource is still recorded so ingress processing below sees it.
+            if (r.Annotations.OfType<DeploymentTargetAnnotation>().FirstOrDefault(a => a.ComputeEnvironment == computeEnvForAnnotation) is { } existingTarget)
             {
-                ConfigureOtlp(r, otlpGrpcEndpoint);
+                if (existingTarget.DeploymentTarget is KubernetesResource existingServiceResource)
+                {
+                    deploymentTargets[r] = existingServiceResource;
+                }
+
+                continue;
             }
 
+            // Configure OTLP for resources if dashboard is enabled
+            if (DashboardEnabled && Dashboard?.Resource is KubernetesAspireDashboardResource dashboardResource)
+            {
+                ConfigureOtlp(r, dashboardResource);
+            }
+
+            pendingResources.Add((r, computeEnvForAnnotation));
+        }
+
+        // Create the Kubernetes resources only after every resource has its OTLP configuration.
+        // Creating a resource eagerly creates the resources it references, so configuring OTLP
+        // in the same loop would miss resources that are referenced before they are visited.
+        foreach (var (r, computeEnvForAnnotation) in pendingResources)
+        {
             // Create a Kubernetes compute resource for the resource
             var serviceResource = await environmentContext.CreateKubernetesResourceAsync(r, executionContext, cancellationToken).ConfigureAwait(false);
             serviceResource.AddPrintSummaryStep();
 
             // Add deployment target annotation to the resource.
-            // Use the resource's actual compute environment (which may be a parent
-            // like AzureKubernetesEnvironmentResource) so that GetDeploymentTargetAnnotation
-            // can match it correctly during publish.
-            var computeEnvForAnnotation = resourceComputeEnvironment ?? targetComputeEnvironment;
             r.Annotations.Add(new DeploymentTargetAnnotation(serviceResource)
             {
                 ComputeEnvironment = computeEnvForAnnotation,
@@ -436,6 +531,9 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
 
         // Process Gateway API resources
         await ProcessGatewayResources(appModel, deploymentTargets, logger, context.CancellationToken).ConfigureAwait(false);
+
+        // Process first-class persistent volume resources
+        await ProcessPersistentVolumeResources(appModel, context.CancellationToken).ConfigureAwait(false);
     }
 
     private static IContainerRegistry? GetContainerRegistry(KubernetesEnvironmentResource environment, DistributedApplicationModel appModel)
@@ -458,26 +556,56 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
         return null;
     }
 
-    private static void ConfigureOtlp(IResource resource, EndpointReference otlpEndpoint)
+    private static void ConfigureOtlp(IResource resource, KubernetesAspireDashboardResource dashboard)
     {
-        if (resource is IResourceWithEnvironment resourceWithEnv && resource.Annotations.OfType<OtlpExporterAnnotation>().Any())
+        var otlpExporter = GetEffectiveOtlpExporterAnnotation(resource);
+
+        if (resource is IResourceWithEnvironment resourceWithEnv &&
+            otlpExporter is not null)
         {
+            var (otlpEndpoint, protocol) = otlpExporter.RequiredProtocol switch
+            {
+                OtlpProtocol.HttpProtobuf => (dashboard.OtlpHttpEndpoint, "http/protobuf"),
+                OtlpProtocol.HttpJson => (dashboard.OtlpHttpEndpoint, "http/json"),
+                _ => (dashboard.OtlpGrpcEndpoint, "grpc"),
+            };
+
             resourceWithEnv.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
             {
                 context.EnvironmentVariables[KnownOtelConfigNames.ExporterOtlpEndpoint] = otlpEndpoint;
-                context.EnvironmentVariables[KnownOtelConfigNames.ExporterOtlpProtocol] = "grpc";
+                context.EnvironmentVariables[KnownOtelConfigNames.ExporterOtlpProtocol] = protocol;
                 context.EnvironmentVariables[KnownOtelConfigNames.ServiceName] = resource.Name;
+                ApplyActivationEnvironmentVariables(resource, context.EnvironmentVariables);
                 return Task.CompletedTask;
             }));
         }
     }
 
+    private static void ApplyActivationEnvironmentVariables(
+        IResource resource,
+        IDictionary<string, object> environmentVariables)
+    {
+        if (GetEffectiveOtlpExporterAnnotation(resource) is not IReadOnlyDictionary<string, string> activationEnvironmentVariables)
+        {
+            return;
+        }
+
+        foreach (var (name, value) in activationEnvironmentVariables)
+        {
+            environmentVariables.TryAdd(name, value);
+        }
+    }
+
+    private static OtlpExporterAnnotation? GetEffectiveOtlpExporterAnnotation(IResource resource)
+        => resource.Annotations.OfType<OtlpExporterAnnotation>().LastOrDefault();
+
     /// <summary>
-    /// Resolves a <see cref="ReferenceExpression"/> to a string value. If the expression wraps
-    /// a <see cref="ParameterResource"/> that has no value yet (common during publish), returns
-    /// the parameter's name as a fallback so it can be used in Helm values.
+    /// Resolves a <see cref="ReferenceExpression"/> at deploy time. Used by pipeline steps
+    /// (e.g., TLS bootstrap, gateway address discovery) where parameter values are expected
+    /// to be available. Falls back to the format string when a parameter is missing — these
+    /// paths run after deploy and should not encounter unresolved parameters in practice.
     /// </summary>
-    private static async Task<string> ResolveExpressionAsync(ReferenceExpression expression, CancellationToken cancellationToken)
+    private static async Task<string> ResolveExpressionAtDeployTimeAsync(ReferenceExpression expression, CancellationToken cancellationToken)
     {
         try
         {
@@ -489,6 +617,119 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
         }
     }
 
+    /// <summary>
+    /// Resolves a <see cref="ReferenceExpression"/> for inclusion in a Kubernetes manifest
+    /// produced by an ingress or gateway resource. When the expression wraps one or more
+    /// <see cref="ParameterResource"/> instances that must remain deploy-time inputs
+    /// (for example, secrets or parameters without published defaults), the expression is
+    /// rendered with Helm template placeholders (such as <c>{{ .Values.parameters.ingress.ingressclass }}</c>)
+    /// and the parameters are captured for deploy-time resolution into a values override file.
+    /// </summary>
+    /// <param name="expression">The reference expression to resolve.</param>
+    /// <param name="owningResourceName">
+    /// The name of the resource (ingress or gateway) that owns this expression. Used as the
+    /// scoping segment in the generated Helm parameter path so multiple ingress/gateway resources
+    /// can reuse the same parameter name without collision.
+    /// </param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    private async Task<string> ResolveExpressionAsync(ReferenceExpression expression, string owningResourceName, CancellationToken cancellationToken)
+    {
+        if (!expression.ValueProviders.OfType<ParameterResource>().Any(ShouldCaptureAsHelmValue))
+        {
+            try
+            {
+                return (await expression.GetValueAsync(cancellationToken).ConfigureAwait(false))!;
+            }
+            catch (MissingParameterValueException)
+            {
+                // Fall through to Helm-reference substitution below.
+            }
+        }
+
+        // Parameters without published defaults may still have runtime values, but publish must
+        // preserve them as deploy-time inputs instead of leaking those values into generated YAML.
+        var owningResourceKey = owningResourceName.ToHelmValuesSectionName();
+        var args = new object[expression.ValueProviders.Count];
+
+        for (var i = 0; i < expression.ValueProviders.Count; i++)
+        {
+            args[i] = await ResolveValueProviderAsync(
+                expression.ValueProviders[i],
+                owningResourceName,
+                owningResourceKey,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        return string.Format(System.Globalization.CultureInfo.InvariantCulture, expression.Format, args);
+    }
+
+    private async Task<string> ResolveValueProviderAsync(
+        IValueProvider valueProvider,
+        string owningResourceName,
+        string owningResourceKey,
+        CancellationToken cancellationToken)
+    {
+        if (valueProvider is ParameterResource parameter)
+        {
+            if (!ShouldCaptureAsHelmValue(parameter))
+            {
+                try
+                {
+                    return (await parameter.GetValueAsync(cancellationToken).ConfigureAwait(false)) ?? string.Empty;
+                }
+                catch (MissingParameterValueException)
+                {
+                    // Fall through to Helm-reference substitution below.
+                }
+            }
+
+            // Capture the parameter so HelmDeploymentEngine writes its resolved value to
+            // the deploy-time override file, and ensure values.yaml has a placeholder so
+            // `helm template` (and `aspire publish` consumers that don't deploy via Aspire)
+            // can render the chart without `<no value>` substitutions.
+            var section = parameter.Secret ? HelmExtensions.SecretsKey : HelmExtensions.ParametersKey;
+            var valueKey = parameter.Name.ToHelmValuesSectionName();
+
+            if (!CapturedHelmValues.Any(c =>
+                    c.Section == section &&
+                    c.ResourceKey == owningResourceKey &&
+                    c.ValueKey == valueKey))
+            {
+                CapturedHelmValues.Add(new CapturedHelmValue(section, owningResourceKey, valueKey, parameter));
+            }
+
+            return parameter.Secret
+                ? valueKey.ToHelmSecretExpression(owningResourceName)
+                : valueKey.ToHelmParameterExpression(owningResourceName);
+        }
+
+        // For non-ParameterResource providers (string literals, endpoint references, etc.)
+        // resolve normally. If a nested provider throws MissingParameterValueException
+        // we intentionally let it propagate: silently substituting an empty string here
+        // would produce invalid Kubernetes manifest fields (e.g., `secretName: ""`,
+        // `hosts: [""]`) that only fail loudly at deploy time. Letting it throw surfaces
+        // the unresolved-parameter problem during publish.
+        return (await valueProvider.GetValueAsync(cancellationToken).ConfigureAwait(false)) ?? string.Empty;
+    }
+
+    private static bool ShouldCaptureAsHelmValue(ParameterResource parameter)
+        => parameter.Secret || parameter.Default is null;
+
+    private async Task<List<string>> ResolveHostnamesAsync(
+        IEnumerable<ReferenceExpression> hostnames,
+        string owningResourceName,
+        CancellationToken cancellationToken)
+    {
+        var resolvedHostnames = new List<string>();
+
+        foreach (var hostname in hostnames)
+        {
+            resolvedHostnames.Add(await ResolveExpressionAsync(hostname, owningResourceName, cancellationToken).ConfigureAwait(false));
+        }
+
+        return resolvedHostnames;
+    }
+
     private async Task ProcessIngressResources(DistributedApplicationModel model, Dictionary<IResource, KubernetesResource> deploymentTargets, ILogger logger, CancellationToken cancellationToken)
     {
         var ingressResources = model.Resources
@@ -497,10 +738,26 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
 
         foreach (var ingressResource in ingressResources)
         {
-            if (ingressResource.Routes.Count == 0 && ingressResource.DefaultBackend is null)
+            if (!ingressResource.ShouldMaterialize)
             {
-                logger.LogWarning("Ingress '{IngressName}' has no routes or default backend configured. Skipping.", ingressResource.Name);
+                logger.LogWarning(
+                    "Ingress '{IngressName}' has no path rules or default backend configured. The Ingress and its TLS certificate will not be created.",
+                    ingressResource.Name);
                 continue;
+            }
+
+            // Validate at publish time that every routed endpoint is flagged
+            // external. We do this before BuildIngressObject runs so the user
+            // sees the validation error before any partial work or warnings
+            // about missing deployment targets are emitted.
+            foreach (var path in ingressResource.Paths)
+            {
+                EndpointRoutingValidation.ThrowIfEndpointNotExternal(path.Endpoint, "Ingress", ingressResource.Name);
+            }
+
+            if (ingressResource.DefaultBackend is { } defaultBackend)
+            {
+                EndpointRoutingValidation.ThrowIfEndpointNotExternal(defaultBackend.Endpoint, "Ingress", ingressResource.Name);
             }
 
             var ingress = await BuildIngressObject(ingressResource, deploymentTargets, logger, cancellationToken).ConfigureAwait(false);
@@ -511,7 +768,7 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
         }
     }
 
-    private static async Task<Ingress?> BuildIngressObject(
+    private async Task<Ingress?> BuildIngressObject(
         KubernetesIngressResource ingressResource,
         Dictionary<IResource, KubernetesResource> deploymentTargets,
         ILogger logger,
@@ -527,27 +784,50 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
 
         if (ingressResource.IngressClassName is not null)
         {
-            ingress.Spec.IngressClassName = await ResolveExpressionAsync(ingressResource.IngressClassName, cancellationToken).ConfigureAwait(false);
+            ingress.Spec.IngressClassName = await ResolveExpressionAsync(ingressResource.IngressClassName, ingressResource.Name, cancellationToken).ConfigureAwait(false);
         }
 
         foreach (var (key, value) in ingressResource.IngressAnnotations)
         {
-            ingress.Metadata.Annotations[key] = await ResolveExpressionAsync(value, cancellationToken).ConfigureAwait(false);
+            ingress.Metadata.Annotations[key] = await ResolveExpressionAsync(value, ingressResource.Name, cancellationToken).ConfigureAwait(false);
         }
 
-        var routesByHost = ingressResource.Routes.GroupBy(r => r.Host ?? string.Empty);
+        var resolvedHostnames = await ResolveHostnamesAsync(
+            ingressResource.Hostnames,
+            ingressResource.Name,
+            cancellationToken).ConfigureAwait(false);
+        var pathsByHost = new Dictionary<string, List<IngressPathConfig>>();
 
-        foreach (var hostGroup in routesByHost)
+        foreach (var path in ingressResource.Paths)
+        {
+            if (path.Host is { } explicitHost)
+            {
+                AddPathForHost(explicitHost, path);
+            }
+            else if (resolvedHostnames.Count == 0)
+            {
+                AddPathForHost(string.Empty, path);
+            }
+            else
+            {
+                foreach (var hostname in resolvedHostnames)
+                {
+                    AddPathForHost(hostname, path);
+                }
+            }
+        }
+
+        foreach (var (host, paths) in pathsByHost)
         {
             var rule = new IngressRuleV1();
-            if (!string.IsNullOrEmpty(hostGroup.Key))
+            if (!string.IsNullOrEmpty(host))
             {
-                rule.Host = hostGroup.Key;
+                rule.Host = host;
             }
 
-            foreach (var route in hostGroup)
+            foreach (var pathRule in paths)
             {
-                var backend = ResolveIngressBackend(route.Endpoint, deploymentTargets, ingressResource.Name, logger);
+                var backend = ResolveIngressBackend(pathRule.Endpoint, deploymentTargets, ingressResource.Name, logger);
                 if (backend is null)
                 {
                     continue;
@@ -555,8 +835,8 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
 
                 rule.Http.Paths.Add(new HttpIngressPathV1
                 {
-                    Path = route.Path,
-                    PathType = route.PathType.ToKubernetesString(),
+                    Path = pathRule.Path,
+                    PathType = pathRule.PathType.ToKubernetesString(),
                     Backend = backend
                 });
             }
@@ -580,19 +860,17 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
         {
             var tlsEntry = new IngressTLSV1
             {
-                SecretName = await ResolveExpressionAsync(tls.SecretName, cancellationToken).ConfigureAwait(false),
+                SecretName = await ResolveExpressionAsync(tls.SecretName, ingressResource.Name, cancellationToken).ConfigureAwait(false),
             };
 
-            foreach (var host in tls.Hosts)
-            {
-                tlsEntry.Hosts.Add(await ResolveExpressionAsync(host, cancellationToken).ConfigureAwait(false));
-            }
+            tlsEntry.Hosts.AddRange(resolvedHostnames);
 
             ingress.Spec.Tls.Add(tlsEntry);
         }
 
-        // Auto-generate rules for TLS hosts that don't have explicit routes.
-        if (ingress.Spec.DefaultBackend is not null)
+        // A default backend remains catch-all even when hostnames are configured. Only synthesize
+        // host rules for TLS because some ingress controllers require each TLS host to have a rule.
+        if (ingress.Spec.DefaultBackend is not null && ingress.Spec.Tls.Count > 0)
         {
             var hostsWithRules = new HashSet<string>(
                 ingress.Spec.Rules
@@ -600,41 +878,37 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
                     .Select(r => r.Host!),
                 StringComparer.OrdinalIgnoreCase);
 
-            foreach (var tls in ingressResource.TlsConfigs)
+            foreach (var resolvedHost in resolvedHostnames)
             {
-                foreach (var host in tls.Hosts)
+                if (hostsWithRules.Add(resolvedHost))
                 {
-                    var resolvedHost = await ResolveExpressionAsync(host, cancellationToken).ConfigureAwait(false);
-                    if (!hostsWithRules.Contains(resolvedHost))
+                    ingress.Spec.Rules.Add(new IngressRuleV1
                     {
-                        ingress.Spec.Rules.Add(new IngressRuleV1
+                        Host = resolvedHost,
+                        Http = new HttpIngressRuleValueV1
                         {
-                            Host = resolvedHost,
-                            Http = new HttpIngressRuleValueV1
+                            Paths =
                             {
-                                Paths =
+                                new HttpIngressPathV1
                                 {
-                                    new HttpIngressPathV1
+                                    Path = "/",
+                                    PathType = IngressPathType.Prefix.ToKubernetesString(),
+                                    Backend = new IngressBackendV1
                                     {
-                                        Path = "/",
-                                        PathType = IngressPathType.Prefix.ToKubernetesString(),
-                                        Backend = new IngressBackendV1
+                                        Service = new IngressServiceBackendV1
                                         {
-                                            Service = new IngressServiceBackendV1
+                                            Name = ingress.Spec.DefaultBackend.Service.Name,
+                                            Port = new ServiceBackendPortV1
                                             {
-                                                Name = ingress.Spec.DefaultBackend.Service.Name,
-                                                Port = new ServiceBackendPortV1
-                                                {
-                                                    Name = ingress.Spec.DefaultBackend.Service.Port.Name,
-                                                    Number = ingress.Spec.DefaultBackend.Service.Port.Number
-                                                }
+                                                Name = ingress.Spec.DefaultBackend.Service.Port.Name,
+                                                Number = ingress.Spec.DefaultBackend.Service.Port.Number
                                             }
                                         }
                                     }
                                 }
                             }
-                        });
-                    }
+                        }
+                    });
                 }
             }
         }
@@ -646,6 +920,17 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
         }
 
         return ingress;
+
+        void AddPathForHost(string host, IngressPathConfig path)
+        {
+            if (!pathsByHost.TryGetValue(host, out var paths))
+            {
+                paths = [];
+                pathsByHost.Add(host, paths);
+            }
+
+            paths.Add(path);
+        }
     }
 
     private static IngressBackendV1? ResolveIngressBackend(
@@ -694,17 +979,131 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
 
         foreach (var gatewayResource in gatewayResources)
         {
-            if (gatewayResource.Routes.Count == 0)
+            if (!gatewayResource.ShouldMaterialize)
             {
-                logger.LogWarning("Gateway '{GatewayName}' has no routes configured. Skipping.", gatewayResource.Name);
+                logger.LogWarning(
+                    "Gateway '{GatewayName}' has no routes configured. The Gateway, routes, TLS certificate, and load-balancer frontend will not be created.",
+                    gatewayResource.Name);
                 continue;
+            }
+
+            // Validate that every routed endpoint is flagged external before
+            // we materialize the Gateway and HTTPRoute objects.
+            foreach (var route in gatewayResource.Routes)
+            {
+                EndpointRoutingValidation.ThrowIfEndpointNotExternal(route.Endpoint, "Gateway", gatewayResource.Name);
             }
 
             await BuildGatewayObjects(gatewayResource, deploymentTargets, logger, cancellationToken).ConfigureAwait(false);
         }
     }
 
-    private static async Task BuildGatewayObjects(
+    private async Task ProcessPersistentVolumeResources(DistributedApplicationModel model, CancellationToken cancellationToken)
+    {
+        var volumeResources = model.Resources
+            .OfType<KubernetesPersistentVolumeResource>()
+            .Where(v => v.Parent == this);
+
+        foreach (var volumeResource in volumeResources)
+        {
+            volumeResource.GeneratedClaim = await BuildPersistentVolumeClaim(volumeResource, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<PersistentVolumeClaim> BuildPersistentVolumeClaim(
+        KubernetesPersistentVolumeResource volumeResource,
+        CancellationToken cancellationToken)
+    {
+        var claim = new PersistentVolumeClaim
+        {
+            Metadata =
+            {
+                Name = volumeResource.GetClaimName(),
+            },
+            Spec = new PersistentVolumeClaimSpecV1
+            {
+                Resources = new VolumeResourceRequirementsV1(),
+            },
+        };
+
+        foreach (var (key, value) in volumeResource.VolumeAnnotations)
+        {
+            claim.Metadata.Annotations[key] = await ResolveExpressionAsync(value, volumeResource.Name, cancellationToken).ConfigureAwait(false);
+        }
+
+        // Resolve access modes, falling back to the env-wide policy when none configured.
+        if (volumeResource.AccessModes.Count == 0)
+        {
+            claim.Spec.AccessModes.Add(DefaultStorageReadWritePolicy);
+        }
+        else
+        {
+            foreach (var mode in volumeResource.AccessModes)
+            {
+                claim.Spec.AccessModes.Add(mode.ToKubernetesString());
+            }
+        }
+
+        // Capacity falls back to the env-wide default, matching the legacy emission path.
+        var capacity = volumeResource.Capacity is { } capacityExpression
+            ? await ResolveExpressionAsync(capacityExpression, volumeResource.Name, cancellationToken).ConfigureAwait(false)
+            : DefaultStorageSize;
+        claim.Spec.Resources.Requests.Add("storage", capacity);
+
+        if (volumeResource.PersistentVolumeName is { } volumeNameExpression)
+        {
+            claim.Spec.VolumeName = await ResolveExpressionAsync(volumeNameExpression, volumeResource.Name, cancellationToken).ConfigureAwait(false);
+        }
+
+        claim.Spec.StorageClassName = await ResolveStorageClass(volumeResource, cancellationToken).ConfigureAwait(false);
+
+        foreach (var annotation in volumeResource.Annotations.OfType<KubernetesPersistentVolumeCustomizationAnnotation>())
+        {
+            annotation.Configure(claim);
+        }
+
+        return claim;
+    }
+
+    private async Task<string?> ResolveStorageClass(KubernetesPersistentVolumeResource volumeResource, CancellationToken cancellationToken)
+    {
+        if (!volumeResource.ShouldRequestStorageClassName)
+        {
+            return null;
+        }
+
+        string? storageClassName;
+        if (volumeResource.StorageClassName is { } storageClassExpression)
+        {  
+            if (storageClassExpression.Format.Length == 0)
+            {
+                storageClassName = string.Empty;
+            }
+            else
+            {
+                storageClassName = await ResolveExpressionAsync(storageClassExpression, volumeResource.Name, cancellationToken).ConfigureAwait(false);
+                if (storageClassName is { Length: > 0 } && string.IsNullOrWhiteSpace(storageClassName))
+                {
+                    storageClassName = null;
+                }
+            }
+        }
+        else if (DefaultStorageClassName == "")
+        {
+            // Preserve behavior of legacy PVCs. When DefaultStorageClassName
+            // was set to an empty string and volumeResource.StorageClassName
+            // was empty or null, legacy PVCs would omit the storageClassName entirely.
+            storageClassName = null;
+        }
+        else
+        {
+            storageClassName = DefaultStorageClassName;
+        }
+
+        return storageClassName;
+    }
+
+    private async Task BuildGatewayObjects(
         KubernetesGatewayResource gatewayResource,
         Dictionary<IResource, KubernetesResource> deploymentTargets,
         ILogger logger,
@@ -719,16 +1118,36 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
 
         var gatewayName = gatewayResource.Name.ToKubernetesResourceName();
 
+        // This whole method re-runs when the deployment-target step executes a second time (once for
+        // "before-start", once in the publish/deploy DAG). GeneratedGateway is assigned so it replaces
+        // itself, but GeneratedHttpRoutes is appended to — without clearing, every route is emitted
+        // twice and the chart renders duplicate HTTPRoute objects with identical names.
+        gatewayResource.GeneratedHttpRoutes.Clear();
+
         var gateway = new GatewayV1
         {
             Metadata = { Name = gatewayName }
         };
+        var resolvedHostnames = await ResolveHostnamesAsync(
+            gatewayResource.Hostnames,
+            gatewayResource.Name,
+            cancellationToken).ConfigureAwait(false);
 
-        gateway.Spec.GatewayClassName = await ResolveExpressionAsync(gatewayResource.GatewayClassName, cancellationToken).ConfigureAwait(false);
+        if (resolvedHostnames.Count > HttpRouteHostnameLimit &&
+            gatewayResource.Routes.Any(route => route.Host is null))
+        {
+            throw new InvalidOperationException(
+                $"Gateway '{gatewayResource.Name}' configures {resolvedHostnames.Count} hostnames that would be inherited by a hostless route, " +
+                $"but Kubernetes Gateway API HTTPRoute.spec.hostnames supports at most {HttpRouteHostnameLimit} entries. " +
+                $"Define explicit host-scoped routes with WithRoute(hostname, path, endpoint) so each HTTPRoute stays within the limit. " +
+                $"See the Kubernetes Gateway API documentation: {HttpRouteSpecDocumentationUrl}");
+        }
+
+        gateway.Spec.GatewayClassName = await ResolveExpressionAsync(gatewayResource.GatewayClassName, gatewayResource.Name, cancellationToken).ConfigureAwait(false);
 
         foreach (var (key, value) in gatewayResource.GatewayAnnotations)
         {
-            gateway.Metadata.Annotations[key] = await ResolveExpressionAsync(value, cancellationToken).ConfigureAwait(false);
+            gateway.Metadata.Annotations[key] = await ResolveExpressionAsync(value, gatewayResource.Name, cancellationToken).ConfigureAwait(false);
         }
 
         gateway.Spec.Listeners.Add(new GatewayListenerV1
@@ -745,9 +1164,9 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
         var tlsListenerIndex = 0;
         foreach (var tls in gatewayResource.TlsConfigs)
         {
-            var resolvedSecretName = await ResolveExpressionAsync(tls.SecretName, cancellationToken).ConfigureAwait(false);
+            var resolvedSecretName = await ResolveExpressionAsync(tls.SecretName, gatewayResource.Name, cancellationToken).ConfigureAwait(false);
 
-            if (tls.Hosts.Count == 0)
+            if (resolvedHostnames.Count == 0)
             {
                 // No hostnames specified — create an HTTPS listener without a hostname restriction.
                 // The hostname will be discovered from the Gateway's assigned address after deployment
@@ -773,12 +1192,10 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
             }
             else
             {
-                foreach (var host in tls.Hosts)
+                foreach (var resolvedHost in resolvedHostnames)
                 {
                     var listenerName = tlsListenerIndex == 0 ? "https" : $"https-{tlsListenerIndex}";
                     tlsListenerIndex++;
-
-                    var resolvedHost = await ResolveExpressionAsync(host, cancellationToken).ConfigureAwait(false);
 
                     gateway.Spec.Listeners.Add(new GatewayListenerV1
                     {
@@ -821,6 +1238,10 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
             {
                 httpRoute.Spec.Hostnames.Add(hostGroup.Key);
             }
+            else
+            {
+                httpRoute.Spec.Hostnames.AddRange(resolvedHostnames);
+            }
 
             foreach (var route in hostGroup)
             {
@@ -832,10 +1253,10 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
 
                 var pathType = route.PathType switch
                 {
-                    IngressPathType.Exact => "Exact",
-                    IngressPathType.Prefix => "PathPrefix",
-                    IngressPathType.ImplementationSpecific => "PathPrefix",
-                    _ => throw new ArgumentOutOfRangeException(nameof(gatewayResource), route.PathType, "Unknown path type.")
+                    GatewayPathMatchType.Exact => "Exact",
+                    GatewayPathMatchType.PathPrefix => "PathPrefix",
+                    GatewayPathMatchType.RegularExpression => "RegularExpression",
+                    _ => throw new InvalidOperationException($"Unknown gateway path match type '{route.PathType}'.")
                 };
 
                 var rule = new HttpRouteRuleV1();
@@ -896,34 +1317,66 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
         };
     }
 
-    private static HashSet<(ReferenceExpression SecretName, ReferenceExpression Hostname)> CollectTlsSecrets(DistributedApplicationModel model, KubernetesEnvironmentResource environment)
+    /// <summary>
+    /// Collects the TLS secrets that may need a self-signed bootstrap certificate.
+    /// </summary>
+    /// <remarks>
+    /// Only resources configured to materialize are considered. This runs while the pipeline steps
+    /// are being built, so it cannot see whether an Ingress ultimately rendered — each entry carries
+    /// its owner so <see cref="BootstrapTlsSecretsAsync"/> can re-check that at deploy time.
+    /// </remarks>
+    internal static List<TlsSecretRequest> CollectTlsSecrets(DistributedApplicationModel model, KubernetesEnvironmentResource environment)
     {
-        var tlsSecrets = new HashSet<(ReferenceExpression SecretName, ReferenceExpression Hostname)>();
+        var tlsSecrets = new List<TlsSecretRequest>();
 
-        foreach (var gateway in model.Resources.OfType<KubernetesGatewayResource>().Where(g => g.Parent == environment))
+        var gateways = model.Resources
+            .OfType<KubernetesGatewayResource>()
+            .Where(g => g.Parent == environment && g.ShouldMaterialize);
+
+        foreach (var gateway in gateways)
         {
             foreach (var tls in gateway.TlsConfigs)
             {
-                foreach (var host in tls.Hosts)
+                foreach (var host in gateway.Hostnames)
                 {
-                    tlsSecrets.Add((tls.SecretName, host));
+                    tlsSecrets.Add(new TlsSecretRequest(tls.SecretName, host, gateway));
                 }
             }
         }
 
-        foreach (var ingress in model.Resources.OfType<KubernetesIngressResource>().Where(i => i.Parent == environment))
+        var ingresses = model.Resources
+            .OfType<KubernetesIngressResource>()
+            .Where(i => i.Parent == environment && i.ShouldMaterialize);
+
+        foreach (var ingress in ingresses)
         {
             foreach (var tls in ingress.TlsConfigs)
             {
-                foreach (var host in tls.Hosts)
+                foreach (var host in ingress.Hostnames)
                 {
-                    tlsSecrets.Add((tls.SecretName, host));
+                    tlsSecrets.Add(new TlsSecretRequest(tls.SecretName, host, ingress));
                 }
             }
         }
 
         return tlsSecrets;
     }
+
+    /// <summary>
+    /// Determines whether the routing resource that requested a TLS secret actually made it into
+    /// the rendered chart. Called at deploy time, once publish has populated the generated objects.
+    /// </summary>
+    internal static bool OwnerWasMaterialized(IResource owner) => owner switch
+    {
+        // BuildIngressObject returns null when every configured path and the default backend fail
+        // to resolve to a deployment target, so a configured Ingress can still be absent from the
+        // chart. GeneratedIngress is the authoritative signal for whether it rendered.
+        KubernetesIngressResource ingress => ingress.GeneratedIngress is not null,
+
+        // BuildGatewayObjects always emits the Gateway once it has routes, so ShouldMaterialize
+        // (already applied during collection) is sufficient for gateways.
+        _ => true,
+    };
 
     /// <summary>
     /// Collects gateway TLS configurations that have no hostnames specified and need
@@ -935,14 +1388,44 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
     {
         var results = new List<(KubernetesGatewayResource Gateway, ReferenceExpression SecretName)>();
 
-        foreach (var gateway in model.Resources.OfType<KubernetesGatewayResource>().Where(g => g.Parent == environment))
+        var gateways = model.Resources
+            .OfType<KubernetesGatewayResource>()
+            .Where(g => g.Parent == environment && g.ShouldMaterialize);
+
+        foreach (var gateway in gateways)
         {
             foreach (var tls in gateway.TlsConfigs)
             {
-                if (tls.Hosts.Count == 0)
+                if (gateway.Hostnames.Count == 0)
                 {
                     results.Add((gateway, tls.SecretName));
                 }
+            }
+        }
+
+        return results;
+    }
+
+    /// <summary>
+    /// Collects Gateway resources that have any TLS configuration, regardless of whether
+    /// hostnames are explicitly set. Used by the pre-deploy cleanup step that strips
+    /// stale foreign field-manager ownership.
+    /// </summary>
+    private static List<KubernetesGatewayResource> CollectGatewaysWithTls(
+        DistributedApplicationModel model,
+        KubernetesEnvironmentResource environment)
+    {
+        var results = new List<KubernetesGatewayResource>();
+
+        var gateways = model.Resources
+            .OfType<KubernetesGatewayResource>()
+            .Where(g => g.Parent == environment && g.ShouldMaterialize);
+
+        foreach (var gateway in gateways)
+        {
+            if (gateway.TlsConfigs.Count > 0)
+            {
+                results.Add(gateway);
             }
         }
 
@@ -972,7 +1455,23 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
         foreach (var (gateway, secretNameExpr) in gatewaysNeedingDiscovery)
         {
             var gatewayName = gateway.Name.ToKubernetesResourceName();
-            var secretName = await ResolveExpressionAsync(secretNameExpr, context.CancellationToken).ConfigureAwait(false);
+            var secretName = await ResolveExpressionAtDeployTimeAsync(secretNameExpr, context.CancellationToken).ConfigureAwait(false);
+
+            // Pre-create a placeholder bootstrap TLS secret BEFORE waiting for the Gateway
+            // address. Some controllers (notably Azure Application Gateway for Containers)
+            // refuse to program a Gateway whose HTTPS listener references a non-existent
+            // Secret — they log "Secret 'X' not found" and stop reconciling. That creates a
+            // deadlock with the FQDN discovery flow, which itself waits for the Gateway to
+            // be programmed. Uploading a self-signed placeholder up front breaks the
+            // chicken-and-egg: the Gateway can program with the placeholder cert, get an
+            // address, and we then patch the listener hostname so cert-manager can replace
+            // the placeholder with a real certificate.
+            await EnsureBootstrapTlsSecretAsync(
+                secretName,
+                hostname: "bootstrap.invalid",
+                @namespace,
+                environment,
+                context).ConfigureAwait(false);
 
             // Poll for the Gateway's assigned hostname address.
             // We use -o json and parse the full status to select Hostname-type addresses,
@@ -985,11 +1484,18 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
 
             if (string.IsNullOrEmpty(discoveredFqdn))
             {
-                context.Logger.LogWarning(
-                    "Gateway '{GatewayName}' was not assigned a hostname address after waiting. " +
-                    "TLS hostname discovery skipped. You may need to redeploy with an explicit hostname via WithHostname().",
-                    gatewayName);
-                continue;
+                // Hard failure rather than a logged warning: when the user has TLS configured
+                // without an explicit hostname, the deployment is only meaningful once the
+                // listener hostname is patched (cert-manager's gateway shim issues no
+                // certificate for a hostname-less HTTPS listener). Silently continuing
+                // produces an apparently-successful deploy that never serves valid TLS, which
+                // is far worse than failing visibly here. The user can fix this by either
+                // waiting for their controller to assign an address sooner or by passing an
+                // explicit hostname via WithHostname() / WithTls(hostname: ...).
+                throw new InvalidOperationException(
+                    $"Gateway '{gatewayName}' was not assigned a hostname address within the discovery timeout. " +
+                    "TLS hostname discovery cannot complete. Either retry the deploy (the controller may still be " +
+                    "provisioning the address) or set an explicit hostname via WithHostname().");
             }
 
             context.Logger.LogInformation(
@@ -1018,13 +1524,22 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
                 var patchJson = System.Text.Json.JsonSerializer.Serialize(patchOperations);
 
                 // Write patch to a temp file to avoid shell escaping issues with kubectl -p
-                var patchTempDir = Directory.CreateTempSubdirectory(".aspire-gateway-patch");
+                var patchTempDir = context.Services.GetRequiredService<IFileSystemService>().TempDirectory.CreateTempSubdirectory(".aspire-gateway-patch");
                 try
                 {
-                    var patchFilePath = Path.Combine(patchTempDir.FullName, "patch.json");
+                    var patchFilePath = Path.Combine(patchTempDir.Path, "patch.json");
                     await File.WriteAllTextAsync(patchFilePath, patchJson, context.CancellationToken).ConfigureAwait(false);
 
-                    var patchArgs = $"patch gateway {gatewayName} --namespace {@namespace} --type=json --patch-file \"{patchFilePath}\"";
+                    // Use --field-manager=helm so Helm becomes the registered owner of the
+                    // listener hostname field. Without this, kubectl defaults the field manager
+                    // to "kubectl-patch", and a subsequent `helm upgrade` (which uses server-side
+                    // apply with field manager "helm") fails on the next deploy with:
+                    //   conflict with "kubectl-patch" using gateway.networking.k8s.io/v1:
+                    //   .spec.listeners[name="https"].hostname
+                    // Server-side apply Apply operations conflict with foreign Update operations
+                    // recorded in managedFields, but matching manager names do not conflict.
+                    // See https://kubernetes.io/docs/reference/using-api/server-side-apply/#conflicts
+                    var patchArgs = $"patch gateway {gatewayName} --namespace {@namespace} --type=json --field-manager=helm --patch-file \"{patchFilePath}\"";
                     if (environment.KubeConfigPath is not null)
                     {
                         patchArgs += $" --kubeconfig \"{environment.KubeConfigPath}\"";
@@ -1054,7 +1569,7 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
                 }
                 finally
                 {
-                    try { patchTempDir.Delete(recursive: true); } catch { }
+                    patchTempDir.Dispose();
                 }
 
                 // Transfer field ownership to Helm using server-side apply with a minimal
@@ -1065,94 +1580,113 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
                     gatewayName, @namespace, environment, context).ConfigureAwait(false);
             }
 
-            // Check if bootstrap TLS secret already exists
-            var checkArgs = $"get secret {secretName} --namespace {@namespace}";
+            // Bootstrap TLS secret was already pre-created above. Nothing further to do
+            // here — cert-manager will replace it with a real certificate once the
+            // listener hostname is detected on the Gateway.
+        }
+    }
+
+    /// <summary>
+    /// Creates a self-signed bootstrap TLS secret with the given hostname as the CN/SAN
+    /// if it doesn't already exist. Used by the FQDN discovery flow to break the
+    /// chicken-and-egg between Gateway controllers (which need the secret to program the
+    /// Gateway) and FQDN discovery (which needs the Gateway to be programmed).
+    /// </summary>
+    private static async Task EnsureBootstrapTlsSecretAsync(
+        string secretName,
+        string hostname,
+        string @namespace,
+        KubernetesEnvironmentResource environment,
+        PipelineStepContext context)
+    {
+        var checkArgs = $"get secret {secretName} --namespace {@namespace}";
+        if (environment.KubeConfigPath is not null)
+        {
+            checkArgs += $" --kubeconfig \"{environment.KubeConfigPath}\"";
+        }
+
+        var (checkResult, checkDisposable) = ProcessUtil.Run(new ProcessSpec("kubectl")
+        {
+            Arguments = checkArgs,
+            ThrowOnNonZeroReturnCode = false,
+            InheritEnv = true,
+            OnOutputData = _ => { },
+            OnErrorData = _ => { }
+        });
+
+        await using (checkDisposable.ConfigureAwait(false))
+        {
+            var result = await checkResult.WaitAsync(context.CancellationToken).ConfigureAwait(false);
+            if (result.ExitCode == 0)
+            {
+                context.Logger.LogInformation("TLS secret '{SecretName}' already exists, skipping bootstrap.", secretName);
+                return;
+            }
+        }
+
+        context.Logger.LogInformation("Creating bootstrap TLS secret '{SecretName}' for '{Hostname}'.", secretName, hostname);
+
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var certRequest = new CertificateRequest($"CN={hostname}", ecdsa, HashAlgorithmName.SHA256);
+        var sanBuilder = new SubjectAlternativeNameBuilder();
+        sanBuilder.AddDnsName(hostname);
+        certRequest.CertificateExtensions.Add(sanBuilder.Build());
+        using var cert = certRequest.CreateSelfSigned(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(1));
+
+        var certPem = cert.ExportCertificatePem();
+        var keyPem = ecdsa.ExportECPrivateKeyPem();
+
+        var tempDir = context.Services.GetRequiredService<IFileSystemService>().TempDirectory.CreateTempSubdirectory(".aspire-tls-discovery");
+        try
+        {
+            var certPath = Path.Combine(tempDir.Path, "tls.crt");
+            var keyPath = Path.Combine(tempDir.Path, "tls.key");
+            await File.WriteAllTextAsync(certPath, certPem, context.CancellationToken).ConfigureAwait(false);
+            await File.WriteAllTextAsync(keyPath, keyPem, context.CancellationToken).ConfigureAwait(false);
+
+            var createArgs = $"create secret tls {secretName} --cert=\"{certPath}\" --key=\"{keyPath}\" --namespace {@namespace}";
             if (environment.KubeConfigPath is not null)
             {
-                checkArgs += $" --kubeconfig \"{environment.KubeConfigPath}\"";
+                createArgs += $" --kubeconfig \"{environment.KubeConfigPath}\"";
             }
 
-            var (checkResult, checkDisposable) = ProcessUtil.Run(new ProcessSpec("kubectl")
+            var (createResult, createDisposable) = ProcessUtil.Run(new ProcessSpec("kubectl")
             {
-                Arguments = checkArgs,
+                Arguments = createArgs,
                 ThrowOnNonZeroReturnCode = false,
                 InheritEnv = true,
-                OnOutputData = _ => { },
-                OnErrorData = _ => { }
+                OnOutputData = line => context.Logger.LogDebug("{Line}", line),
+                OnErrorData = line => context.Logger.LogDebug("{Line}", line)
             });
 
-            await using (checkDisposable.ConfigureAwait(false))
+            await using (createDisposable.ConfigureAwait(false))
             {
-                var result = await checkResult.WaitAsync(context.CancellationToken).ConfigureAwait(false);
-                if (result.ExitCode == 0)
+                var createExitResult = await createResult.WaitAsync(context.CancellationToken).ConfigureAwait(false);
+                if (createExitResult.ExitCode != 0)
                 {
-                    context.Logger.LogInformation("TLS secret '{SecretName}' already exists, skipping bootstrap.", secretName);
-                    continue;
+                    context.Logger.LogWarning("Failed to create bootstrap TLS secret '{SecretName}' (exit code {ExitCode}).", secretName, createExitResult.ExitCode);
+                }
+                else
+                {
+                    context.Logger.LogInformation(
+                        "Bootstrap TLS secret '{SecretName}' created for '{Hostname}'. " +
+                        "cert-manager will replace this with a real certificate once the hostname is detected on the Gateway listener.",
+                        secretName, hostname);
                 }
             }
-
-            // Create a bootstrap self-signed cert with the discovered FQDN
-            context.Logger.LogInformation("Creating bootstrap TLS secret '{SecretName}' for '{Hostname}'.", secretName, discoveredFqdn);
-
-            using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-            var certRequest = new CertificateRequest($"CN={discoveredFqdn}", ecdsa, HashAlgorithmName.SHA256);
-            var sanBuilder = new SubjectAlternativeNameBuilder();
-            sanBuilder.AddDnsName(discoveredFqdn);
-            certRequest.CertificateExtensions.Add(sanBuilder.Build());
-            using var cert = certRequest.CreateSelfSigned(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(1));
-
-            var certPem = cert.ExportCertificatePem();
-            var keyPem = ecdsa.ExportECPrivateKeyPem();
-
-            var tempDir = Directory.CreateTempSubdirectory(".aspire-tls-discovery");
-            try
-            {
-                var certPath = Path.Combine(tempDir.FullName, "tls.crt");
-                var keyPath = Path.Combine(tempDir.FullName, "tls.key");
-                await File.WriteAllTextAsync(certPath, certPem, context.CancellationToken).ConfigureAwait(false);
-                await File.WriteAllTextAsync(keyPath, keyPem, context.CancellationToken).ConfigureAwait(false);
-
-                var createArgs = $"create secret tls {secretName} --cert=\"{certPath}\" --key=\"{keyPath}\" --namespace {@namespace}";
-                if (environment.KubeConfigPath is not null)
-                {
-                    createArgs += $" --kubeconfig \"{environment.KubeConfigPath}\"";
-                }
-
-                var (createResult, createDisposable) = ProcessUtil.Run(new ProcessSpec("kubectl")
-                {
-                    Arguments = createArgs,
-                    ThrowOnNonZeroReturnCode = false,
-                    InheritEnv = true,
-                    OnOutputData = line => context.Logger.LogDebug("{Line}", line),
-                    OnErrorData = line => context.Logger.LogDebug("{Line}", line)
-                });
-
-                await using (createDisposable.ConfigureAwait(false))
-                {
-                    var createExitResult = await createResult.WaitAsync(context.CancellationToken).ConfigureAwait(false);
-                    if (createExitResult.ExitCode != 0)
-                    {
-                        context.Logger.LogWarning("Failed to create bootstrap TLS secret '{SecretName}' (exit code {ExitCode}).", secretName, createExitResult.ExitCode);
-                    }
-                    else
-                    {
-                        context.Logger.LogInformation(
-                            "Bootstrap TLS secret '{SecretName}' created for '{Hostname}'. " +
-                            "cert-manager will replace this with a real certificate once the hostname is detected on the Gateway listener.",
-                            secretName, discoveredFqdn);
-                    }
-                }
-            }
-            finally
-            {
-                try { tempDir.Delete(recursive: true); } catch { }
-            }
+        }
+        finally
+        {
+            tempDir.Dispose();
         }
     }
 
     /// <summary>
     /// Polls for the Gateway's assigned hostname address using a Polly retry pipeline.
-    /// Retries up to 60 times with 5-second delays (5 minutes total).
+    /// Retries up to 180 times with 5-second delays (~15 minutes total); see the comment on the
+    /// retry budget below. Only call this for a Gateway that is actually materialized: kubectl
+    /// failures are indistinguishable from "no address yet" here, so a Gateway that is never
+    /// created consumes the entire budget before failing.
     /// </summary>
     private static async Task<string?> DiscoverGatewayFqdnAsync(
         string gatewayName,
@@ -1160,10 +1694,15 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
         KubernetesEnvironmentResource environment,
         PipelineStepContext context)
     {
+        // AGC and other Gateway controllers can take several minutes to assign an address
+        // after the Gateway is created (AGC has been observed taking 5-10 minutes when AGC
+        // and the cluster are freshly provisioned in the same deploy). Allow up to ~15
+        // minutes (180 attempts × 5s) before giving up, matching the wait budget our E2E
+        // tests use for the same condition.
         var pipeline = new ResiliencePipelineBuilder<string?>()
             .AddRetry(new RetryStrategyOptions<string?>
             {
-                MaxRetryAttempts = 59,
+                MaxRetryAttempts = 179,
                 Delay = TimeSpan.FromSeconds(5),
                 BackoffType = DelayBackoffType.Constant,
                 ShouldHandle = new PredicateBuilder<string?>().HandleResult(r => r is null),
@@ -1324,6 +1863,201 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
     }
 
     /// <summary>
+    /// Pre-helm-deploy step: removes any non-helm Update entries from the
+    /// <c>managedFields</c> of existing Gateways with TLS configuration. Older Aspire
+    /// builds patched the listener hostname with kubectl's default field manager
+    /// (<c>kubectl-patch</c>), and that Update entry persists in the resource's
+    /// <c>managedFields</c> after later builds switched to <c>--field-manager=helm</c>.
+    /// Server-side Apply by helm conflicts with the foreign Update ownership of
+    /// <c>.spec.listeners[name="https"].hostname</c> until the foreign entry is removed,
+    /// so we strip it preemptively. No-op when the Gateway doesn't yet exist (first
+    /// deploy), when the cluster is unreachable, or when only helm-owned managedFields
+    /// entries are present.
+    /// See https://kubernetes.io/docs/reference/using-api/server-side-apply/#clearing-managedfields
+    /// </summary>
+    private static async Task CleanupGatewayFieldOwnershipAsync(
+        PipelineStepContext context,
+        KubernetesEnvironmentResource environment,
+        List<KubernetesGatewayResource> gateways)
+    {
+        var @namespace = "default";
+        if (environment.TryGetLastAnnotation<KubernetesNamespaceAnnotation>(out var nsAnnotation))
+        {
+            var resolvedNs = await nsAnnotation.Namespace.GetValueAsync(context.CancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrEmpty(resolvedNs))
+            {
+                @namespace = resolvedNs;
+            }
+        }
+
+        foreach (var gateway in gateways)
+        {
+            var gatewayName = gateway.Name.ToKubernetesResourceName();
+
+            var getArgs = $"get gateway {gatewayName} --namespace {@namespace} --show-managed-fields -o json --ignore-not-found";
+            if (environment.KubeConfigPath is not null)
+            {
+                getArgs += $" --kubeconfig \"{environment.KubeConfigPath}\"";
+            }
+
+            var stdout = new List<string>();
+            var (getResult, getDisposable) = ProcessUtil.Run(new ProcessSpec("kubectl")
+            {
+                Arguments = getArgs,
+                ThrowOnNonZeroReturnCode = false,
+                InheritEnv = true,
+                OnOutputData = stdout.Add,
+                OnErrorData = line => context.Logger.LogDebug("{Line}", line)
+            });
+
+            int getExit;
+            await using (getDisposable.ConfigureAwait(false))
+            {
+                getExit = (await getResult.WaitAsync(context.CancellationToken).ConfigureAwait(false)).ExitCode;
+            }
+
+            if (getExit != 0 || stdout.Count == 0)
+            {
+                // Gateway doesn't exist yet (first deploy) or kubectl error — nothing to do.
+                context.Logger.LogDebug("Gateway '{GatewayName}' not found or unreadable; skipping field-ownership cleanup.", gatewayName);
+                continue;
+            }
+
+            // Identify managedFields entries to remove: any Update operation by a manager
+            // other than "helm" that owns fields under .spec.listeners. We descend in
+            // reverse index order so JSON patch path indices remain stable.
+            List<int> indicesToRemove;
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(string.Join("", stdout));
+                indicesToRemove = FindForeignListenerOwnershipIndices(doc.RootElement);
+            }
+            catch (System.Text.Json.JsonException ex)
+            {
+                context.Logger.LogDebug(ex, "Could not parse Gateway '{GatewayName}' JSON for field-ownership cleanup.", gatewayName);
+                continue;
+            }
+
+            if (indicesToRemove.Count == 0)
+            {
+                continue;
+            }
+
+            // Build a JSON Patch removing each stale entry. Process highest index first so
+            // earlier removals don't shift the indices of pending operations.
+            var ops = indicesToRemove
+                .OrderByDescending(i => i)
+                .Select(i => new
+                {
+                    op = "remove",
+                    path = $"/metadata/managedFields/{i}"
+                });
+            var patchJson = System.Text.Json.JsonSerializer.Serialize(ops);
+
+            var patchTempDir = context.Services.GetRequiredService<IFileSystemService>().TempDirectory.CreateTempSubdirectory(".aspire-gateway-fields");
+            try
+            {
+                var patchFilePath = Path.Combine(patchTempDir.Path, "patch.json");
+                await File.WriteAllTextAsync(patchFilePath, patchJson, context.CancellationToken).ConfigureAwait(false);
+
+                var patchArgs = $"patch gateway {gatewayName} --namespace {@namespace} --type=json --patch-file \"{patchFilePath}\"";
+                if (environment.KubeConfigPath is not null)
+                {
+                    patchArgs += $" --kubeconfig \"{environment.KubeConfigPath}\"";
+                }
+
+                var (patchResult, patchDisposable) = ProcessUtil.Run(new ProcessSpec("kubectl")
+                {
+                    Arguments = patchArgs,
+                    ThrowOnNonZeroReturnCode = false,
+                    InheritEnv = true,
+                    OnOutputData = line => context.Logger.LogDebug("{Line}", line),
+                    OnErrorData = line => context.Logger.LogDebug("{Line}", line)
+                });
+
+                await using (patchDisposable.ConfigureAwait(false))
+                {
+                    var patchExit = (await patchResult.WaitAsync(context.CancellationToken).ConfigureAwait(false)).ExitCode;
+                    if (patchExit == 0)
+                    {
+                        context.Logger.LogInformation(
+                            "Removed {Count} stale field-manager entr{Suffix} from Gateway '{GatewayName}' to allow helm upgrade.",
+                            indicesToRemove.Count,
+                            indicesToRemove.Count == 1 ? "y" : "ies",
+                            gatewayName);
+                    }
+                    else
+                    {
+                        // Best-effort cleanup: if it fails, helm upgrade may still succeed
+                        // (the user may have an explicit hostname matching the existing one)
+                        // and if it doesn't, the failure surfaces clearly via helm.
+                        context.Logger.LogDebug(
+                            "Field-ownership cleanup on Gateway '{GatewayName}' returned exit code {ExitCode}; continuing.",
+                            gatewayName, patchExit);
+                    }
+                }
+            }
+            finally
+            {
+                patchTempDir.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns the indices of <c>managedFields</c> entries that represent foreign
+    /// (non-helm) Update operations owning fields under <c>.spec.listeners</c>. These
+    /// entries are remnants of older builds that patched the Gateway with kubectl's
+    /// default field manager and conflict with helm's server-side apply on subsequent
+    /// upgrades.
+    /// </summary>
+    private static List<int> FindForeignListenerOwnershipIndices(System.Text.Json.JsonElement root)
+    {
+        var indices = new List<int>();
+
+        if (!root.TryGetProperty("metadata", out var metadata) ||
+            !metadata.TryGetProperty("managedFields", out var managedFields) ||
+            managedFields.ValueKind != System.Text.Json.JsonValueKind.Array)
+        {
+            return indices;
+        }
+
+        for (var i = 0; i < managedFields.GetArrayLength(); i++)
+        {
+            var entry = managedFields[i];
+
+            // Only target Update entries — Apply entries are part of normal SSA ownership
+            // and removing them would be destructive.
+            if (!entry.TryGetProperty("operation", out var op) ||
+                !string.Equals(op.GetString(), "Update", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // Helm's own entries are safe — both Apply and any incidental Update use the
+            // same manager name and therefore don't conflict with helm's next Apply.
+            if (entry.TryGetProperty("manager", out var mgr) &&
+                string.Equals(mgr.GetString(), "helm", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // Only remove entries that own a listener field — preserves status managers
+            // like alb-controller which legitimately update .status. The fieldsV1 path
+            // for a Gateway listener is shaped:
+            //   {"f:spec":{"f:listeners":{"k:{\"name\":\"https\"}":{"f:hostname":{}}}}}
+            if (entry.TryGetProperty("fieldsV1", out var fieldsV1) &&
+                fieldsV1.TryGetProperty("f:spec", out var fSpec) &&
+                fSpec.TryGetProperty("f:listeners", out _))
+            {
+                indices.Add(i);
+            }
+        }
+
+        return indices;
+    }
+
+    /// <summary>
     /// Transfers field ownership of the Gateway's patched hostname to Helm using server-side apply
     /// with a minimal Gateway manifest, avoiding server-populated fields like status and resourceVersion.
     /// </summary>
@@ -1401,10 +2135,10 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
                 minimal["spec"] = System.Text.Json.Nodes.JsonNode.Parse(spec.GetRawText());
             }
 
-            var tempDir = Directory.CreateTempSubdirectory(".aspire-gateway-ownership");
+            var tempDir = context.Services.GetRequiredService<IFileSystemService>().TempDirectory.CreateTempSubdirectory(".aspire-gateway-ownership");
             try
             {
-                var manifestPath = Path.Combine(tempDir.FullName, "gateway.json");
+                var manifestPath = Path.Combine(tempDir.Path, "gateway.json");
                 await File.WriteAllTextAsync(manifestPath, minimal.ToJsonString(), context.CancellationToken).ConfigureAwait(false);
 
                 var applyArgs = $"apply --server-side --field-manager=helm --force-conflicts -f \"{manifestPath}\"";
@@ -1436,7 +2170,7 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
             }
             finally
             {
-                try { tempDir.Delete(recursive: true); } catch { }
+                tempDir.Dispose();
             }
         }
         catch (System.Text.Json.JsonException ex)
@@ -1448,7 +2182,7 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
     private static async Task BootstrapTlsSecretsAsync(
         PipelineStepContext context,
         KubernetesEnvironmentResource environment,
-        HashSet<(ReferenceExpression SecretName, ReferenceExpression Hostname)> tlsSecrets)
+        List<TlsSecretRequest> tlsSecrets)
     {
         var @namespace = "default";
         if (environment.TryGetLastAnnotation<KubernetesNamespaceAnnotation>(out var nsAnnotation))
@@ -1460,10 +2194,31 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
             }
         }
 
-        foreach (var (secretNameExpr, hostnameExpr) in tlsSecrets)
+        // Re-check materialization now that publish has run. An Ingress that was configured with
+        // paths can still be dropped from the chart if none of its backends resolved, and
+        // bootstrapping a certificate for it would leave an orphaned secret in the cluster.
+        // Dedupe on (secret, hostname) so two routing resources sharing a secret only bootstrap it
+        // once, matching the behavior before owners were tracked.
+        var seen = new HashSet<(ReferenceExpression SecretName, ReferenceExpression Hostname)>();
+
+        foreach (var tlsSecret in tlsSecrets)
         {
-            var secretName = await ResolveExpressionAsync(secretNameExpr, context.CancellationToken).ConfigureAwait(false);
-            var hostname = await ResolveExpressionAsync(hostnameExpr, context.CancellationToken).ConfigureAwait(false);
+            if (!OwnerWasMaterialized(tlsSecret.Owner))
+            {
+                context.Logger.LogDebug(
+                    "Skipping TLS bootstrap for '{ResourceName}' because it was not included in the generated chart.",
+                    tlsSecret.Owner.Name);
+                continue;
+            }
+
+            if (!seen.Add((tlsSecret.SecretName, tlsSecret.Hostname)))
+            {
+                continue;
+            }
+
+            var (secretNameExpr, hostnameExpr) = (tlsSecret.SecretName, tlsSecret.Hostname);
+            var secretName = await ResolveExpressionAtDeployTimeAsync(secretNameExpr, context.CancellationToken).ConfigureAwait(false);
+            var hostname = await ResolveExpressionAtDeployTimeAsync(hostnameExpr, context.CancellationToken).ConfigureAwait(false);
 
             var checkArgs = $"get secret {secretName} --namespace {@namespace}";
             if (environment.KubeConfigPath is not null)
@@ -1502,11 +2257,11 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
             var certPem = cert.ExportCertificatePem();
             var keyPem = ecdsa.ExportECPrivateKeyPem();
 
-            var tempDir = Directory.CreateTempSubdirectory(".aspire-tls-bootstrap");
+            var tempDir = context.Services.GetRequiredService<IFileSystemService>().TempDirectory.CreateTempSubdirectory(".aspire-tls-bootstrap");
             try
             {
-                var certPath = Path.Combine(tempDir.FullName, "tls.crt");
-                var keyPath = Path.Combine(tempDir.FullName, "tls.key");
+                var certPath = Path.Combine(tempDir.Path, "tls.crt");
+                var keyPath = Path.Combine(tempDir.Path, "tls.key");
                 await File.WriteAllTextAsync(certPath, certPem, context.CancellationToken).ConfigureAwait(false);
                 await File.WriteAllTextAsync(keyPath, keyPem, context.CancellationToken).ConfigureAwait(false);
 
@@ -1540,7 +2295,7 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
             }
             finally
             {
-                try { tempDir.Delete(recursive: true); } catch { }
+                tempDir.Dispose();
             }
         }
     }

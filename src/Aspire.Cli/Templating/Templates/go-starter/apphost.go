@@ -12,35 +12,33 @@ func main() {
 		log.Fatal(aspire.FormatError(err))
 	}
 
-	// A Redis cache the API will use for read-through caching.
-	cache := builder.AddRedis("cache")
-
-	// Bootstrap step: resolve api module dependencies (creates go.sum on first
-	// run). Modeled as its own resource so the dashboard surfaces its logs and
-	// the api waits for it to exit cleanly before launching.
-	apiTidy := builder.AddExecutable("api-tidy", "go", "./api", []string{"mod", "tidy"})
-
-	// The Go HTTP API. Aspire injects:
-	//   - "ConnectionStrings__cache" so the API can dial Redis.
-	//   - "OTEL_EXPORTER_OTLP_*" env vars (via WithOtlpExporter) so traces,
-	//     metrics, and logs flow to the Aspire dashboard.
-	builder.AddExecutable("api", "go", "./api", []string{"run", "."}).
-		WaitForCompletion(apiTidy).
-		WithReference(cache).
-		WaitFor(cache).
-		WithHttpEndpoint(&aspire.WithHttpEndpointOptions{Env: aspire.StringPtr("PORT")}).
+	// Keep Go modules current and send traces, metrics, and logs to the dashboard.
+	app := builder.AddGoApp("app", "./api").
+		WithModTidy().
+		WithHttpEndpoint(aspire.HttpEndpointEnv("PORT")).
+		WithHttpHealthCheck(aspire.HttpHealthCheckPath("/health")).
 		WithExternalHttpEndpoints().
 		WithOtlpExporter()
 
-	if err := builder.Err(); err != nil {
-		log.Fatal(aspire.FormatError(err))
-	}
+	// Reference the app for Vite proxying and wait until it is healthy.
+	frontend := builder.AddViteApp("frontend", "./frontend", nil).
+		WithReference(app).
+		WaitFor(app)
 
-	app, err := builder.Build()
+	// Bundle the frontend into the app container for same-origin production serving.
+	app.PublishWithContainerFiles(frontend, "./static")
+	// {{#redis}}
+
+	// Expose cache connection properties, including CACHE_URI, to the app.
+	cache := builder.AddRedis("cache")
+	app.WithReference(cache).WaitFor(cache)
+	// {{/redis}}
+
+	application, err := builder.Build()
 	if err != nil {
 		log.Fatal(aspire.FormatError(err))
 	}
-	if err := app.Run(); err != nil {
+	if err := application.Run(); err != nil {
 		log.Fatal(aspire.FormatError(err))
 	}
 }

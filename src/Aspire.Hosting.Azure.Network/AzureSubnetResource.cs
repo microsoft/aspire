@@ -17,6 +17,7 @@ namespace Aspire.Hosting.Azure;
 /// <remarks>
 /// Use <see cref="AzureProvisioningResourceExtensions.ConfigureInfrastructure{T}(ApplicationModel.IResourceBuilder{T}, Action{AzureResourceInfrastructure})"/> to configure specific <see cref="Azure.Provisioning"/> properties.
 /// </remarks>
+/// <ats-remarks />
 [AspireExport]
 public class AzureSubnetResource : Resource, IResourceWithParent<AzureVirtualNetworkResource>
 {
@@ -84,9 +85,9 @@ public class AzureSubnetResource : Resource, IResourceWithParent<AzureVirtualNet
     internal AzureNatGatewayResource? NatGateway { get; set; }
 
     /// <summary>
-    /// Gets or sets the Network Security Group associated with the subnet.
+    /// Gets the Network Security Group associated with the subnet, including an implicitly created group.
     /// </summary>
-    internal AzureNetworkSecurityGroupResource? NetworkSecurityGroup { get; set; }
+    public AzureNetworkSecurityGroupResource? NetworkSecurityGroup { get; internal set; }
 
     private static string ThrowIfNullOrEmpty([NotNull] string? argument, [CallerArgumentExpression(nameof(argument))] string? paramName = null)
         => !string.IsNullOrEmpty(argument) ? argument : throw new ArgumentNullException(paramName);

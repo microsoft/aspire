@@ -15,7 +15,8 @@ builder.AddPythonModule("fastapi-app", "../module_only", "uvicorn")
 builder.AddPythonExecutable("fastapi-uvicorn-app", "../module_only", "uvicorn")
     .WithDebugging()
     .WithArgs("api:app", "--reload", "--host=0.0.0.0", "--port=8001")
-    .WithHttpEndpoint(targetPort: 8001);
+    .WithHttpEndpoint(targetPort: 8001)
+    .WithUv();
 
 // Flask app using Flask module directly
 builder.AddPythonModule("flask-app", "../flask_app", "flask")
@@ -41,7 +42,7 @@ builder.AddUvicornApp("uvicorn-app", "../uvicorn_app", "app:app")
 // dashboard launch experience, Refer to Directory.Build.props for the path to
 // the dashboard binary (defaults to the Aspire.Dashboard bin output in the
 // artifacts dir).
-builder.AddProject<Projects.Aspire_Dashboard>(KnownResourceNames.AspireDashboard);
+builder.AddDotnetProject(KnownResourceNames.AspireDashboard, "../../../src/Aspire.Dashboard/Aspire.Dashboard.csproj");
 #endif
 
 builder.Build().Run();

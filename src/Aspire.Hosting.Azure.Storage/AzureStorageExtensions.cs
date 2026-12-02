@@ -36,7 +36,8 @@ public static class AzureStorageExtensions
     ///
     /// These can be replaced by calling <see cref="WithRoleAssignments{T}(IResourceBuilder{T}, IResourceBuilder{AzureStorageResource}, StorageBuiltInRole[])"/>.
     /// </remarks>
-    [AspireExport(Description = "Adds an Azure Storage resource")]
+    /// <ats-remarks />
+    [AspireExport]
     public static IResourceBuilder<AzureStorageResource> AddAzureStorage(this IDistributedApplicationBuilder builder, [ResourceName] string name)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -77,7 +78,7 @@ public static class AzureStorageExtensions
                         },
                         // Set the minimum TLS version to 1.2 to ensure resources provisioned are compliant
                         // with the pending deprecation of TLS 1.0 and 1.1.
-                        MinimumTlsVersion = StorageMinimumTlsVersion.Tls1_2,
+                        MinimumTlsVersion = StorageMinimumTlsVersion.Tls12,
                         // Disable shared key access to the storage account as managed identity is configured
                         // to access the storage account by default.
                         AllowSharedKeyAccess = false,
@@ -93,43 +94,46 @@ public static class AzureStorageExtensions
                     return storageAccount;
                 });
 
-            if (azureResource.BlobContainers.Count > 0 || azureResource.DataLakeFileSystems.Count > 0)
+            var cdkBlobContainers = azureResource.BlobContainers.Select(c => c.ToProvisioningEntity())
+                .Concat(azureResource.DataLakeFileSystems.Select(fs => fs.ToProvisioningEntity()))
+                .ToList();
+            var cdkQueues = azureResource.Queues.Select(q => q.ToProvisioningEntity()).ToList();
+
+            // Bicep identifiers must be unique within the module. The child resource identifiers come from
+            // the Aspire resource names, so a container, file system, queue or storage account named "blobs" or
+            // "queues" would otherwise collide with the identifier of the corresponding service.
+            var usedIdentifiers = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { storageAccount.BicepIdentifier };
+            usedIdentifiers.UnionWith(cdkBlobContainers.Select(c => c.BicepIdentifier));
+            usedIdentifiers.UnionWith(cdkQueues.Select(q => q.BicepIdentifier));
+
+            if (cdkBlobContainers.Count > 0)
             {
                 // The provisioned resource uses "blobs" as the name for backward compatibility.
-                var blobService = new BlobService("blobs")
+                var blobService = new BlobService(GetUniqueBicepIdentifier("blobs", usedIdentifiers))
                 {
                     Parent = storageAccount
                 };
 
                 infrastructure.Add(blobService);
 
-                foreach (var blobContainer in azureResource.BlobContainers)
+                foreach (var cdkBlobContainer in cdkBlobContainers)
                 {
-                    var cdkBlobContainer = blobContainer.ToProvisioningEntity();
-                    cdkBlobContainer.Parent = blobService;
-                    infrastructure.Add(cdkBlobContainer);
-                }
-
-                foreach (var dataLakeFileSystem in azureResource.DataLakeFileSystems)
-                {
-                    var cdkBlobContainer = dataLakeFileSystem.ToProvisioningEntity();
                     cdkBlobContainer.Parent = blobService;
                     infrastructure.Add(cdkBlobContainer);
                 }
             }
 
-            if (azureResource.Queues.Count > 0)
+            if (cdkQueues.Count > 0)
             {
-                var queueService = new QueueService("queues")
+                var queueService = new QueueService(GetUniqueBicepIdentifier("queues", usedIdentifiers))
                 {
                     Parent = storageAccount
                 };
 
                 infrastructure.Add(queueService);
 
-                foreach (var queue in azureResource.Queues)
+                foreach (var cdkQueue in cdkQueues)
                 {
-                    var cdkQueue = queue.ToProvisioningEntity();
                     cdkQueue.Parent = queueService;
                     infrastructure.Add(cdkQueue);
                 }
@@ -159,6 +163,7 @@ public static class AzureStorageExtensions
         var resource = new AzureStorageResource(name, configureInfrastructure);
 
         return builder.AddResource(resource)
+            .WithIconName("HardDrive")
             .WithDefaultRoleAssignments(StorageBuiltInRole.GetBuiltInRoleName,
                 StorageBuiltInRole.StorageBlobDataContributor,
                 StorageBuiltInRole.StorageTableDataContributor,
@@ -168,13 +173,15 @@ public static class AzureStorageExtensions
     /// <summary>
     /// Configures an Azure Storage resource to be emulated using Azurite. This resource requires an <see cref="AzureStorageResource"/> to be added to the application model.
     /// </summary>
+    /// <ats-summary>Configures the Azure Storage resource to be emulated using Azurite</ats-summary>
     /// <remarks>
     /// This version of the package defaults to the <inheritdoc cref="StorageEmulatorContainerImageTags.Tag"/> tag of the <inheritdoc cref="StorageEmulatorContainerImageTags.Registry"/>/<inheritdoc cref="StorageEmulatorContainerImageTags.Image"/> container image.
     /// </remarks>
     /// <param name="builder">The Azure storage resource builder.</param>
     /// <param name="configureContainer">Callback that exposes underlying container used for emulation to allow for customization.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
-    [AspireExport(Description = "Configures the Azure Storage resource to be emulated using Azurite", RunSyncOnBackgroundThread = true)]
+    /// <ats-returns>The resource builder.</ats-returns>
+    [AspireExport(RunSyncOnBackgroundThread = true)]
     public static IResourceBuilder<AzureStorageResource> RunAsEmulator(this IResourceBuilder<AzureStorageResource> builder, Action<IResourceBuilder<AzureStorageEmulatorResource>>? configureContainer = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -211,10 +218,11 @@ public static class AzureStorageExtensions
                 // We can't use ConnectionStringAvailableEvent here because the resource doesn't have a connection string, so
                 // we use BeforeResourceStartedEvent
 
-                var blobConnectionString = await builder.Resource.GetBlobConnectionString().GetValueAsync(ct).ConfigureAwait(false) ?? throw new DistributedApplicationException($"{nameof(ConnectionStringAvailableEvent)} was published for the '{builder.Resource.Name}' resource but the connection string was null.");
+                var valueContext = ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, storage);
+                var blobConnectionString = await builder.Resource.GetBlobConnectionString().GetValueAsync(valueContext, ct).ConfigureAwait(false) ?? throw new DistributedApplicationException($"{nameof(ConnectionStringAvailableEvent)} was published for the '{builder.Resource.Name}' resource but the connection string was null.");
                 blobServiceClient = CreateBlobServiceClient(blobConnectionString);
 
-                var queueConnectionString = await builder.Resource.GetQueueConnectionString().GetValueAsync(ct).ConfigureAwait(false) ?? throw new DistributedApplicationException($"{nameof(ConnectionStringAvailableEvent)} was published for the '{builder.Resource.Name}' resource but the connection string was null.");
+                var queueConnectionString = await builder.Resource.GetQueueConnectionString().GetValueAsync(valueContext, ct).ConfigureAwait(false) ?? throw new DistributedApplicationException($"{nameof(ConnectionStringAvailableEvent)} was published for the '{builder.Resource.Name}' resource but the connection string was null.");
                 queueServiceClient = CreateQueueServiceClient(queueConnectionString);
             })
             .OnResourceReady(async (storage, @event, ct) =>
@@ -269,7 +277,7 @@ public static class AzureStorageExtensions
     /// <param name="path">Relative path to the AppHost where emulator storage is persisted between runs. Defaults to the path '.azurite/{builder.Resource.Name}'</param>
     /// <param name="isReadOnly">A flag that indicates if this is a read-only mount.</param>
     /// <returns>A builder for the <see cref="AzureStorageEmulatorResource"/>.</returns>
-    [AspireExport(Description = "Adds a bind mount for the data folder to an Azure Storage emulator resource")]
+    [AspireExport]
     public static IResourceBuilder<AzureStorageEmulatorResource> WithDataBindMount(this IResourceBuilder<AzureStorageEmulatorResource> builder, string? path = null, bool isReadOnly = false)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -284,7 +292,7 @@ public static class AzureStorageExtensions
     /// <param name="name">The name of the volume. Defaults to an auto-generated name based on the application and resource names.</param>
     /// <param name="isReadOnly">A flag that indicates if this is a read-only volume.</param>
     /// <returns>A builder for the <see cref="AzureStorageEmulatorResource"/>.</returns>
-    [AspireExport(Description = "Adds a named volume for the data folder to an Azure Storage emulator resource")]
+    [AspireExport]
     public static IResourceBuilder<AzureStorageEmulatorResource> WithDataVolume(this IResourceBuilder<AzureStorageEmulatorResource> builder, string? name = null, bool isReadOnly = false)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -298,7 +306,7 @@ public static class AzureStorageExtensions
     /// <param name="builder">Storage emulator resource builder.</param>
     /// <param name="port">Host port to use.</param>
     /// <returns></returns>
-    [AspireExport(Description = "Sets the host port for blob requests on the storage emulator")]
+    [AspireExport]
     public static IResourceBuilder<AzureStorageEmulatorResource> WithBlobPort(this IResourceBuilder<AzureStorageEmulatorResource> builder, int port)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -315,7 +323,7 @@ public static class AzureStorageExtensions
     /// <param name="builder">Storage emulator resource builder.</param>
     /// <param name="port">Host port to use.</param>
     /// <returns></returns>
-    [AspireExport(Description = "Sets the host port for queue requests on the storage emulator")]
+    [AspireExport]
     public static IResourceBuilder<AzureStorageEmulatorResource> WithQueuePort(this IResourceBuilder<AzureStorageEmulatorResource> builder, int port)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -332,7 +340,8 @@ public static class AzureStorageExtensions
     /// <param name="builder">Storage emulator resource builder.</param>
     /// <param name="port">Host port to use.</param>
     /// <returns>An <see cref="IResourceBuilder{T}"/> for the <see cref="AzureStorageEmulatorResource"/>.</returns>
-    [AspireExport(Description = "Sets the host port for table requests on the storage emulator")]
+    /// <ats-returns>The resource builder.</ats-returns>
+    [AspireExport]
     public static IResourceBuilder<AzureStorageEmulatorResource> WithTablePort(this IResourceBuilder<AzureStorageEmulatorResource> builder, int port)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -349,7 +358,8 @@ public static class AzureStorageExtensions
     /// <param name="builder">Storage emulator resource builder.</param>
     /// <param name="enable">Whether to enable API version check or not. Default is <lang>true</lang>.</param>
     /// <returns>An <see cref="IResourceBuilder{T}"/> for the <see cref="AzureStorageEmulatorResource"/>.</returns>
-    [AspireExport(Description = "Configures whether the emulator checks API version validity")]
+    /// <ats-returns>The resource builder.</ats-returns>
+    [AspireExport]
     public static IResourceBuilder<AzureStorageEmulatorResource> WithApiVersionCheck(this IResourceBuilder<AzureStorageEmulatorResource> builder, bool enable = true)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -371,10 +381,12 @@ public static class AzureStorageExtensions
     /// <summary>
     /// Creates a builder for the <see cref="AzureBlobStorageResource"/> which can be referenced to get the Azure Storage blob endpoint for the storage account.
     /// </summary>
+    /// <ats-summary>Adds an Azure Blob Storage resource</ats-summary>
     /// <param name="builder">The <see cref="IResourceBuilder{T}"/> for <see cref="AzureStorageResource"/>.</param>
     /// <param name="name">The name of the resource.</param>
     /// <returns>An <see cref="IResourceBuilder{T}"/> for the <see cref="AzureBlobStorageResource"/>.</returns>
-    [AspireExport(Description = "Adds an Azure Blob Storage resource")]
+    /// <ats-returns>The resource builder.</ats-returns>
+    [AspireExport]
     public static IResourceBuilder<AzureBlobStorageResource> AddBlobs(this IResourceBuilder<AzureStorageResource> builder, [ResourceName] string name)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -384,19 +396,25 @@ public static class AzureStorageExtensions
         {
             // If the name is the default name, use the GetBlobService method instead so we keep
             // track of the default resource.
-            return GetBlobService(builder);
+            var defaultService = GetBlobService(builder);
+            builder.Resource.ImplicitBlobService ??= defaultService;
+            return defaultService;
         }
 
-        return CreateBlobService(builder, name);
+        var service = CreateBlobService(builder, name);
+        builder.Resource.ImplicitBlobService ??= service;
+        return service;
     }
 
     /// <summary>
     /// Creates a builder for the <see cref="AzureDataLakeStorageResource"/> which can be referenced to get the Azure Data Lake endpoint for the storage account.
     /// </summary>
+    /// <ats-summary>Adds an Azure Data Lake Storage resource</ats-summary>
     /// <param name="builder">The <see cref="IResourceBuilder{T}"/> for <see cref="AzureStorageResource"/>.</param>
     /// <param name="name">The name of the resource.</param>
     /// <returns>An <see cref="IResourceBuilder{T}"/> for the <see cref="AzureDataLakeStorageResource"/>.</returns>
-    [AspireExport(Description = "Adds an Azure Data Lake Storage resource")]
+    /// <ats-returns>The resource builder.</ats-returns>
+    [AspireExport]
     public static IResourceBuilder<AzureDataLakeStorageResource> AddDataLake(this IResourceBuilder<AzureStorageResource> builder, [ResourceName] string name)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -407,10 +425,14 @@ public static class AzureStorageExtensions
         {
             // If the name is the default name, use the GetDataLakeService method instead so we keep
             // track of the default resource.
-            return GetDataLakeService(builder);
+            var defaultService = GetDataLakeService(builder);
+            builder.Resource.ImplicitDataLakeService ??= defaultService;
+            return defaultService;
         }
 
-        return CreateDataLakeService(builder, name);
+        var service = CreateDataLakeService(builder, name);
+        builder.Resource.ImplicitDataLakeService ??= service;
+        return service;
     }
 
     /// <summary>
@@ -429,7 +451,7 @@ public static class AzureStorageExtensions
     ///
     /// var blobs = builder.AddAzureStorage("storage").GetBlobService();
     ///
-    /// var myService = builder.AddProject&lt;Projects.MyService&gt;()
+    /// var myService = builder.AddDotnetProject("myservice", "../MyService/MyService.csproj")
     ///                       .WithReference(blobs, "blobs");
     /// 
     /// builder.Build().Run();
@@ -457,11 +479,13 @@ public static class AzureStorageExtensions
     /// <summary>
     /// Creates a builder for the <see cref="AzureBlobStorageContainerResource"/> which can be referenced to get the Azure Storage blob container endpoint for the storage account.
     /// </summary>
+    /// <ats-summary>Adds an Azure Blob Storage container resource</ats-summary>
     /// <param name="builder">The <see cref="IResourceBuilder{T}"/> for <see cref="AzureStorageResource"/>.</param>
     /// <param name="name">The name of the resource.</param>
     /// <param name="blobContainerName">The name of the blob container.</param>
     /// <returns>An <see cref="IResourceBuilder{T}"/> for the <see cref="AzureBlobStorageContainerResource"/>.</returns>
-    [AspireExport(Description = "Adds an Azure Blob Storage container resource")]
+    /// <ats-returns>The resource builder.</ats-returns>
+    [AspireExport]
     public static IResourceBuilder<AzureBlobStorageContainerResource> AddBlobContainer(this IResourceBuilder<AzureStorageResource> builder, [ResourceName] string name, string? blobContainerName = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -469,7 +493,8 @@ public static class AzureStorageExtensions
 
         blobContainerName ??= name;
 
-        AzureBlobStorageContainerResource resource = new(name, blobContainerName, GetBlobService(builder).Resource);
+        var parentBuilder = builder.Resource.ImplicitBlobService ??= GetBlobService(builder);
+        AzureBlobStorageContainerResource resource = new(name, blobContainerName, parentBuilder.Resource);
         builder.Resource.BlobContainers.Add(resource);
 
         string? connectionString = null;
@@ -484,21 +509,25 @@ public static class AzureStorageExtensions
 
         return builder.ApplicationBuilder
             .AddResource(resource)
+            .WithIconName("FolderOpen")
             .WithHealthCheck(healthCheckKey)
             .OnConnectionStringAvailable(async (containerResource, @event, ct) =>
             {
-                connectionString = await resource.Parent.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+                connectionString = await resource.Parent.ConnectionStringExpression.GetValueAsync(
+                    ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, containerResource), ct).ConfigureAwait(false);
             });
     }
 
     /// <summary>
     /// Creates a builder for the <see cref="AzureDataLakeStorageFileSystemResource"/> which can be referenced to get the Azure DataLake file system connection string.
     /// </summary>
+    /// <ats-summary>Adds an Azure Data Lake Storage file system resource</ats-summary>
     /// <param name="builder">The <see cref="IResourceBuilder{T}"/> for <see cref="AzureStorageResource"/>.</param>
     /// <param name="name">The name of the resource.</param>
     /// <param name="dataLakeFileSystemName">The name of the data lake file system.</param>
     /// <returns>An <see cref="IResourceBuilder{T}"/> for the <see cref="AzureDataLakeStorageFileSystemResource"/>.</returns>
-    [AspireExport(Description = "Adds an Azure Data Lake Storage file system resource")]
+    /// <ats-returns>The resource builder.</ats-returns>
+    [AspireExport]
     public static IResourceBuilder<AzureDataLakeStorageFileSystemResource> AddDataLakeFileSystem(this IResourceBuilder<AzureStorageResource> builder, [ResourceName] string name, string? dataLakeFileSystemName = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -508,11 +537,13 @@ public static class AzureStorageExtensions
 
         dataLakeFileSystemName ??= name;
 
-        AzureDataLakeStorageFileSystemResource resource = new(name, dataLakeFileSystemName, GetDataLakeService(builder).Resource);
+        var parentBuilder = builder.Resource.ImplicitDataLakeService ??= GetDataLakeService(builder);
+        AzureDataLakeStorageFileSystemResource resource = new(name, dataLakeFileSystemName, parentBuilder.Resource);
         builder.Resource.DataLakeFileSystems.Add(resource);
 
         return builder.ApplicationBuilder
-            .AddResource(resource);
+            .AddResource(resource)
+            .WithIconName("FolderOpen");
     }
 
     /// <summary>
@@ -536,7 +567,8 @@ public static class AzureStorageExtensions
         string? connectionString = null;
         builder.OnConnectionStringAvailable(async (blobStorage, @event, ct) =>
         {
-            connectionString = await blobStorage.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+            connectionString = await blobStorage.ConnectionStringExpression.GetValueAsync(
+                ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, blobStorage), ct).ConfigureAwait(false);
         });
 
         var healthCheckKey = $"{resource.Name}_check";
@@ -548,16 +580,18 @@ public static class AzureStorageExtensions
             name: healthCheckKey);
 
         return builder.ApplicationBuilder
-            .AddResource(resource).WithHealthCheck(healthCheckKey);
+            .AddResource(resource).WithIconName("FolderOpen").WithHealthCheck(healthCheckKey);
     }
 
     /// <summary>
     /// Creates a builder for the <see cref="AzureTableStorageResource"/> which can be referenced to get the Azure Storage tables endpoint for the storage account.
     /// </summary>
+    /// <ats-summary>Adds an Azure Table Storage resource</ats-summary>
     /// <param name="builder">The <see cref="IResourceBuilder{T}"/> for <see cref="AzureStorageResource"/>.</param>
     /// <param name="name">The name of the resource.</param>
     /// <returns>An <see cref="IResourceBuilder{T}"/> for the <see cref="AzureTableStorageResource"/>.</returns>
-    [AspireExport(Description = "Adds an Azure Table Storage resource")]
+    /// <ats-returns>The resource builder.</ats-returns>
+    [AspireExport]
     public static IResourceBuilder<AzureTableStorageResource> AddTables(this IResourceBuilder<AzureStorageResource> builder, [ResourceName] string name)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -569,10 +603,12 @@ public static class AzureStorageExtensions
     /// <summary>
     /// Creates a builder for the <see cref="AzureQueueStorageResource"/> which can be referenced to get the Azure Storage queues endpoint for the storage account.
     /// </summary>
+    /// <ats-summary>Adds an Azure Queue Storage resource</ats-summary>
     /// <param name="builder">The <see cref="IResourceBuilder{T}"/> for <see cref="AzureStorageResource"/>.</param>
     /// <param name="name">The name of the resource.</param>
     /// <returns>An <see cref="IResourceBuilder{T}"/> for the <see cref="AzureQueueStorageResource"/>.</returns>
-    [AspireExport(Description = "Adds an Azure Queue Storage resource")]
+    /// <ats-returns>The resource builder.</ats-returns>
+    [AspireExport]
     public static IResourceBuilder<AzureQueueStorageResource> AddQueues(this IResourceBuilder<AzureStorageResource> builder, [ResourceName] string name)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -582,10 +618,14 @@ public static class AzureStorageExtensions
         {
             // If the name is the default name, use the GetQueueService method instead so we keep
             // track of the default resource.
-            return GetQueueService(builder);
+            var defaultService = GetQueueService(builder);
+            builder.Resource.ImplicitQueueService ??= defaultService;
+            return defaultService;
         }
 
-        return CreateQueueService(builder, name);
+        var service = CreateQueueService(builder, name);
+        builder.Resource.ImplicitQueueService ??= service;
+        return service;
     }
 
     /// <summary>
@@ -605,11 +645,13 @@ public static class AzureStorageExtensions
     /// <summary>
     /// Creates a builder for the <see cref="AzureQueueStorageQueueResource"/> which can be referenced to get the Azure Storage queue for the storage account.
     /// </summary>
+    /// <ats-summary>Adds an Azure Storage queue resource</ats-summary>
     /// <param name="builder">The <see cref="IResourceBuilder{T}"/> for <see cref="AzureStorageResource"/>.</param>
     /// <param name="name">The name of the resource.</param>
     /// <param name="queueName">The name of the queue.</param>
     /// <returns>An <see cref="IResourceBuilder{T}"/> for the <see cref="AzureQueueStorageQueueResource"/>.</returns>
-    [AspireExport(Description = "Adds an Azure Storage queue resource")]
+    /// <ats-returns>The resource builder.</ats-returns>
+    [AspireExport]
     public static IResourceBuilder<AzureQueueStorageQueueResource> AddQueue(this IResourceBuilder<AzureStorageResource> builder, [ResourceName] string name, string? queueName = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -617,7 +659,8 @@ public static class AzureStorageExtensions
 
         queueName ??= name;
 
-        AzureQueueStorageQueueResource resource = new(name, queueName, builder.GetQueueService().Resource);
+        var parentBuilder = builder.Resource.ImplicitQueueService ??= builder.GetQueueService();
+        AzureQueueStorageQueueResource resource = new(name, queueName, parentBuilder.Resource);
         builder.Resource.Queues.Add(resource);
 
         string? connectionString = null;
@@ -632,10 +675,12 @@ public static class AzureStorageExtensions
 
         return builder.ApplicationBuilder
             .AddResource(resource)
+            .WithIconName("Mail")
             .WithHealthCheck(healthCheckKey)
             .OnConnectionStringAvailable(async (containerResource, @event, ct) =>
             {
-                connectionString = await resource.Parent.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+                connectionString = await resource.Parent.ConnectionStringExpression.GetValueAsync(
+                    ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, containerResource), ct).ConfigureAwait(false);
             });
     }
 
@@ -680,7 +725,7 @@ public static class AzureStorageExtensions
     /// var storage = builder.AddAzureStorage("storage");
     /// var blobs = storage.AddBlobs("blobs");
     /// 
-    /// var api = builder.AddProject&lt;Projects.Api&gt;("api")
+    /// var api = builder.AddDotnetProject("api", "../Api/Api.csproj")
     ///   .WithRoleAssignments(storage, StorageBuiltInRole.StorageBlobDataContributor)
     ///   .WithReference(blobs);
     /// </code>
@@ -709,8 +754,9 @@ public static class AzureStorageExtensions
     /// <param name="target">The target Azure Storage account.</param>
     /// <param name="roles">The storage roles to be assigned.</param>
     /// <returns>The updated <see cref="IResourceBuilder{T}"/> with the applied role assignments.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
     /// <exception cref="ArgumentException">Thrown when a role value is not a valid <see cref="AzureStorageRole"/> value.</exception>
-    [AspireExport("withStorageRoleAssignments", MethodName = "withRoleAssignments", Description = "Assigns Azure Storage roles to a resource")]
+    [AspireExport("withStorageRoleAssignments")]
     internal static IResourceBuilder<T> WithRoleAssignments<T>(
         this IResourceBuilder<T> builder,
         IResourceBuilder<AzureStorageResource> target,
@@ -754,6 +800,17 @@ public static class AzureStorageExtensions
         return builder.WithRoleAssignments(target, builtInRoles);
     }
 
+    private static string GetUniqueBicepIdentifier(string identifier, HashSet<string> usedIdentifiers)
+    {
+        var candidate = identifier;
+        for (var i = 1; !usedIdentifiers.Add(candidate); i++)
+        {
+            candidate = $"{identifier}{i}";
+        }
+
+        return candidate;
+    }
+
     private static IResourceBuilder<AzureBlobStorageResource> CreateBlobService(IResourceBuilder<AzureStorageResource> builder, string name)
     {
         var resource = new AzureBlobStorageResource(name, builder.Resource);
@@ -772,10 +829,12 @@ public static class AzureStorageExtensions
 
         return builder.ApplicationBuilder
             .AddResource(resource)
+            .WithIconName("DocumentMultiple")
             .WithHealthCheck(healthCheckKey)
             .OnConnectionStringAvailable(async (blobs, @event, ct) =>
             {
-                connectionString = await resource.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+                connectionString = await resource.ConnectionStringExpression.GetValueAsync(
+                    ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, blobs), ct).ConfigureAwait(false);
             });
     }
 
@@ -784,13 +843,15 @@ public static class AzureStorageExtensions
         var resource = new AzureDataLakeStorageResource(name, builder.Resource);
 
         return builder.ApplicationBuilder
-            .AddResource(resource);
+            .AddResource(resource)
+            .WithIconName("HardDrive");
     }
 
     private static IResourceBuilder<AzureTableStorageResource> CreateTableService(IResourceBuilder<AzureStorageResource> builder, string name)
     {
         var resource = new AzureTableStorageResource(name, builder.Resource);
-        return builder.ApplicationBuilder.AddResource(resource);
+        return builder.ApplicationBuilder.AddResource(resource)
+            .WithIconName("TableSimple");
     }
 
     private static IResourceBuilder<AzureQueueStorageResource> CreateQueueService(IResourceBuilder<AzureStorageResource> builder, string name)
@@ -811,10 +872,12 @@ public static class AzureStorageExtensions
 
         return builder.ApplicationBuilder
             .AddResource(resource)
+            .WithIconName("Mail")
             .WithHealthCheck(healthCheckKey)
             .OnConnectionStringAvailable(async (queues, @event, ct) =>
             {
-                connectionString = await resource.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+                connectionString = await resource.ConnectionStringExpression.GetValueAsync(
+                    ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, queues), ct).ConfigureAwait(false);
             });
     }
 

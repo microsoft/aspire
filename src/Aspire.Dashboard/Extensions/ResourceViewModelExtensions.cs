@@ -27,9 +27,14 @@ internal static class ResourceViewModelExtensions
         return resource.KnownState is KnownResourceState.Exited or KnownResourceState.Finished or KnownResourceState.FailedToStart;
     }
 
+    public static bool IsFailedToStart(this ResourceViewModel resource)
+    {
+        return resource.KnownState is KnownResourceState.FailedToStart;
+    }
+
     public static bool IsUnusableTransitoryState(this ResourceViewModel resource)
     {
-        return resource.KnownState is KnownResourceState.Starting or KnownResourceState.Building or KnownResourceState.Waiting or KnownResourceState.Stopping;
+        return resource.KnownState is KnownResourceState.Starting or KnownResourceState.Building or KnownResourceState.Waiting or KnownResourceState.Stopping or KnownResourceState.UnresolvedParameters;
     }
 
     public static bool IsRuntimeUnhealthy(this ResourceViewModel resource)

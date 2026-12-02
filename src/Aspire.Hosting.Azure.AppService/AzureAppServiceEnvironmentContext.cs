@@ -19,7 +19,7 @@ internal sealed class AzureAppServiceEnvironmentContext(
 
     public AzureAppServiceEnvironmentResource Environment => environment;
 
-    public IServiceProvider ServiceProvider => serviceProvider;
+    public IServiceProvider Services => serviceProvider;
 
     private readonly Dictionary<IResource, AzureAppServiceWebsiteContext> _appServices = new(new ResourceNameComparer());
     private readonly List<(string ResourceName, string[] EndpointNames)> _upgradedEndpoints = [];
@@ -77,10 +77,8 @@ internal sealed class AzureAppServiceEnvironmentContext(
             await context.ProcessAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        var provisioningResource = new AzureAppServiceWebSiteResource(resource.Name + "-website", context.BuildWebSite, resource)
-        {
-            ProvisioningBuildOptions = provisioningOptions.ProvisioningBuildOptions
-        };
+        var provisioningResource = environment.GetOrCreateWebsite(resource);
+        provisioningResource.ProvisioningBuildOptions = provisioningOptions.ProvisioningBuildOptions;
 
         // Add references to any prerequisite resources to ensure they are provisioned first
         if (resource.TryGetAnnotationsOfType<DeploymentPrerequisitesAnnotation>(out var prereqs))

@@ -4,10 +4,9 @@
 using System.CommandLine;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.DotNet;
-using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
-using Aspire.Cli.Telemetry;
+using Aspire.Cli.Secrets;
 using Aspire.Cli.Utils;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -21,21 +20,34 @@ internal sealed class DestroyCommand : PipelineCommandBase
 
     private readonly Option<bool> _yesOption;
 
-    public DestroyCommand(IDotNetCliRunner runner, IInteractionService interactionService, IProjectLocator projectLocator, AspireCliTelemetry telemetry, IFeatures features, ICliUpdateNotifier updateNotifier, CliExecutionContext executionContext, ICliHostEnvironment hostEnvironment, IAppHostProjectFactory projectFactory, IConfiguration configuration, ILogger<DestroyCommand> logger, IAnsiConsole ansiConsole)
-        : base("destroy", DestroyCommandStrings.Description, runner, interactionService, projectLocator, telemetry, features, updateNotifier, executionContext, hostEnvironment, projectFactory, configuration, logger, ansiConsole)
+    public DestroyCommand(IDotNetCliRunner runner, IProjectLocator projectLocator, IFeatures features, ICliHostEnvironment hostEnvironment, IAppHostProjectFactory projectFactory, IConfiguration configuration, IEnvironment environment, AspireSecretsStoreResolver aspireSecretsStoreResolver, ILogger<DestroyCommand> logger, IAnsiConsole ansiConsole,
+        CommonCommandServices services)
+        : base("destroy", DestroyCommandStrings.Description, runner, projectLocator, features, hostEnvironment, projectFactory, configuration, environment, aspireSecretsStoreResolver, logger, ansiConsole, services)
     {
+        TreatUnmatchedTokensAsErrors = true;
+        Options.Add(s_listStepsFormatOption);
+        Validators.Add(result =>
+        {
+            if (result.GetResult(s_listStepsFormatOption) is not null && !result.GetValue(s_listStepsOption))
+            {
+                result.AddError(SharedCommandStrings.PipelineFormatRequiresListSteps);
+            }
+        });
+
         _yesOption = new Option<bool>("--yes", "-y")
         {
             Description = DestroyCommandStrings.YesOptionDescription
         };
         Options.Add(_yesOption);
+
+        AddNonInteractiveRequiresYesValidator(this, _yesOption);
     }
 
     protected override string OperationCompletedPrefix => DestroyCommandStrings.OperationCompletedPrefix;
     protected override string OperationFailedPrefix => DestroyCommandStrings.OperationFailedPrefix;
     protected override string GetOutputPathDescription() => DestroyCommandStrings.OutputPathArgumentDescription;
 
-    protected override Task<string[]> GetRunArgumentsAsync(string? fullyQualifiedOutputPath, string[] unmatchedTokens, ParseResult parseResult, CancellationToken cancellationToken)
+    protected override Task<string[]> GetRunArgumentsAsync(string? fullyQualifiedOutputPath, string[] unmatchedTokens, string? targetStep, ParseResult parseResult, CancellationToken cancellationToken)
     {
         var baseArgs = new List<string> { "--operation", "publish", "--step", "destroy" };
 
@@ -50,7 +62,7 @@ internal sealed class DestroyCommand : PipelineCommandBase
             baseArgs.AddRange(["--yes", "true"]);
         }
 
-        var logLevel = parseResult.GetValue(s_logLevelOption);
+        var logLevel = parseResult.GetValue(s_pipelineLogLevelOption);
         if (!string.IsNullOrEmpty(logLevel))
         {
             baseArgs.AddRange(["--log-level", logLevel!]);
@@ -73,7 +85,7 @@ internal sealed class DestroyCommand : PipelineCommandBase
         return Task.FromResult<string[]>([.. baseArgs]);
     }
 
-    protected override string GetCanceledMessage() => DestroyCommandStrings.DestroyCanceled;
+    protected override string CancellationMessage => DestroyCommandStrings.DestroyCanceled;
 
     protected override string GetProgressMessage(ParseResult parseResult)
     {

@@ -2,48 +2,22 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRECERTIFICATES001
-#pragma warning disable ASPIRECONTAINERSHELLEXECUTION001
 
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Net.Sockets;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Aspire.Hosting.Dcp;
 
 /// <summary>
-/// A host resource with endpoints that containers may depend on.
+/// Handles preparation and creation of Container and ContainerExec DCP resources.
 /// </summary>
-internal record struct HostResourceWithEndpoints(
-    IResourceWithEndpoints Resource,
-    IEnumerable<EndpointAnnotation> Endpoints)
-{
-    internal static HostResourceWithEndpoints? Create(IResource resource)
-    {
-        if (resource is IResourceWithEndpoints rwe && !resource.IsContainer())
-        {
-            var endpoints = resource.Annotations.OfType<EndpointAnnotation>();
-            if (endpoints.Any())
-            {
-                return new HostResourceWithEndpoints(rwe, endpoints);
-            }
-        }
-
-        return null;
-    }
-}
-
-/// <summary>
-/// Handles preparation and creation of Container, ContainerExec, ContainerNetwork,
-/// and ContainerNetworkTunnelProxy DCP resources.
-/// </summary>
-internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCreationContext>, IObjectCreator<ContainerExec, EmptyCreationContext>
+internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetworkEndpointContext>, IObjectCreator<ContainerExec, EmptyCreationContext>
 {
     private readonly IConfiguration _configuration;
     private readonly IOptions<DcpOptions> _options;
@@ -53,8 +27,8 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
     private readonly ResourceLoggerService _loggerService;
     private readonly IDcpDependencyCheckService _dcpDependencyCheckService;
     private readonly ILogger<ContainerCreator> _logger;
-    private readonly string _normalizedApplicationName;
     private readonly DcpAppResourceStore _appResources;
+    private readonly ContainerNetworkEndpointProvisioner _containerNetworkEndpointProvisioner;
 
     public ContainerCreator(
         IConfiguration configuration,
@@ -64,9 +38,9 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
         DistributedApplicationExecutionContext executionContext,
         ResourceLoggerService loggerService,
         IDcpDependencyCheckService dcpDependencyCheckService,
-        IHostEnvironment hostEnvironment,
         ILogger<ContainerCreator> logger,
-        DcpAppResourceStore appResources)
+        DcpAppResourceStore appResources,
+        ContainerNetworkEndpointProvisioner containerNetworkEndpointProvisioner)
     {
         _configuration = configuration;
         _options = options;
@@ -76,54 +50,32 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
         _loggerService = loggerService;
         _dcpDependencyCheckService = dcpDependencyCheckService;
         _logger = logger;
-        _normalizedApplicationName = DcpExecutor.NormalizeApplicationName(hostEnvironment.ApplicationName);
         _appResources = appResources;
+        _containerNetworkEndpointProvisioner = containerNetworkEndpointProvisioner;
     }
 
-    private async Task<string> GetContainerHostNameAsync(CancellationToken cancellationToken = default)
+    internal IReadOnlyList<ContainerVolume> PrepareContainerVolumes()
     {
-        if (_configuration["AppHost:ContainerHostname"] is string hostname)
-        {
-            return hostname;
-        }
+        var volumeNames = _model.GetContainerResources()
+            .SelectMany(resource => resource.Annotations.OfType<ContainerMountAnnotation>())
+            .Where(mount => mount.Type == ContainerMountType.Volume && !string.IsNullOrEmpty(mount.Source))
+            .Select(mount => mount.Source!)
+            .Distinct(StringComparer.Ordinal);
 
-        if (_options.Value.EnableAspireContainerTunnel)
-        {
-            return KnownHostNames.DefaultContainerTunnelHostName;
-        }
+        var volumes = volumeNames
+            .Select(volumeName => ContainerVolume.Create(DcpNameGenerator.GetContainerVolumeName(volumeName), volumeName))
+            .ToArray();
 
-        var dcpInfo = await _dcpDependencyCheckService.GetDcpInfoAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-        return dcpInfo?.Containers?.HostName ?? KnownHostNames.DockerDesktopHostBridge;
-    }
+        _appResources.AddRange(volumes.Select(volume => new AppResource<ContainerVolume>(volume)));
 
-    internal void PrepareContainerNetworks()
-    {
-        var containerResources = _model.Resources.Where(mr => mr.IsContainer());
-        if (!containerResources.Any()) { return; }
-
-        var network = ContainerNetwork.Create(KnownNetworkIdentifiers.DefaultAspireContainerNetwork.Value);
-        if (containerResources.Any(cr => cr.GetContainerLifetimeType() == ContainerLifetime.Persistent))
-        {
-            network.Spec.Persistent = true;
-            network.Spec.NetworkName = $"{DcpExecutor.DefaultAspirePersistentNetworkName}-{_nameGenerator.GetProjectHashSuffix()}";
-        }
-        else
-        {
-            network.Spec.NetworkName = $"{DcpExecutor.DefaultAspireNetworkName}-{DcpNameGenerator.GetRandomNameSuffix()}";
-        }
-
-        if (!string.IsNullOrEmpty(_normalizedApplicationName))
-        {
-            var shortApplicationName = _normalizedApplicationName.Length < 32 ? _normalizedApplicationName : _normalizedApplicationName.Substring(0, 32);
-            network.Spec.NetworkName += $"-{shortApplicationName}";
-        }
-
-        _appResources.Add(new AppResource<ContainerNetwork>(network));
+        return volumes;
     }
 
     public IEnumerable<RenderedModelResource<Container>> PrepareObjects()
     {
-        var modelContainerResources = _model.GetContainerResources();
+        var modelContainerResources = _model.GetContainerResources().ToArray();
+        _containerNetworkEndpointProvisioner.ValidateContainerNameConflicts(modelContainerResources);
+
         var result = new List<RenderedModelResource<Container>>();
 
         foreach (var container in modelContainerResources)
@@ -140,9 +92,10 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
 
             ctr.Spec.ContainerName = containerObjectInstance.Name;
 
-            if (container.GetContainerLifetimeType() == ContainerLifetime.Persistent)
+            if (container.GetLifetimeType() == Lifetime.Persistent)
             {
                 ctr.Spec.Persistent = true;
+                ApplyMonitorProcess(container, ctr.Spec);
             }
 
             if (container.TryGetContainerImagePullPolicy(out var pullPolicy))
@@ -159,7 +112,7 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
 
             ctr.Annotate(CustomResource.ResourceNameAnnotation, container.Name);
             ctr.Annotate(CustomResource.OtelServiceNameAnnotation, container.Name);
-            ctr.Annotate(CustomResource.OtelServiceInstanceIdAnnotation, containerObjectInstance.Suffix);
+            ctr.Annotate(CustomResource.OtelServiceInstanceIdAnnotation, container.GetOtelServiceInstanceId(containerObjectInstance));
             DcpExecutor.SetInitialResourceState(container, ctr);
 
             var aanns = container.Annotations.OfType<ContainerNetworkAliasAnnotation>().ToImmutableArray();
@@ -194,34 +147,31 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
         return result;
     }
 
-    public bool IsReadyToCreate(RenderedModelResource<Container> resource, ContainerCreationContext cctx)
+    private static void ApplyMonitorProcess(IResource resource, ContainerSpec spec)
     {
-        // Containers are always "created" (submitted to DCP), they just get Spec.Start = false initially
-        // if explicit startup is used.
-        return true;
+        if (resource.TryGetParentProcessLifetime(out var parentProcessId, out var parentProcessTimestamp))
+        {
+            spec.MonitorPid = parentProcessId;
+            spec.MonitorTimestamp = parentProcessTimestamp;
+        }
     }
 
-    public async Task CreateObjectAsync(RenderedModelResource<Container> cr, ContainerCreationContext cctx, ILogger logger, IDcpObjectFactory factory, CancellationToken cancellationToken)
+    public bool IsReadyToCreate(RenderedModelResource<Container> resource, ContainerNetworkEndpointContext context)
     {
-        var signalServicesSpecReadyOnce = ConcurrencyUtils.Once(() => cctx.ContainerServicesSpecReady.Signal());
+        return !DcpModelUtilities.ShouldDeferCreateForExplicitStart(resource.ModelResource, resource.DcpResource.Spec.Start);
+    }
 
-        try
+    public async Task CreateObjectAsync(RenderedModelResource<Container> cr, ContainerNetworkEndpointContext context, ILogger logger, IDcpObjectFactory factory, CancellationToken cancellationToken)
+    {
+        var hostDependencies = (await GetHostDependenciesAsync(cr.ModelResource, cancellationToken).ConfigureAwait(false)).ToImmutableArray();
+
+        if (hostDependencies.Any())
         {
-            var hostDependencies = (await GetHostDependenciesAsync(cr.ModelResource, cancellationToken).ConfigureAwait(false)).ToImmutableArray();
-
-            if (hostDependencies.Any())
-            {
-                await CreateTunnelDependentContainerAsync(cr, hostDependencies, cctx, signalServicesSpecReadyOnce, factory, cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                signalServicesSpecReadyOnce();
-                await BuildAndCreateContainerAsync(cr, logger, factory, cancellationToken).ConfigureAwait(false);
-            }
+            await CreateHostDependentContainerAsync(cr, hostDependencies, context, factory, cancellationToken).ConfigureAwait(false);
         }
-        finally
+        else
         {
-            signalServicesSpecReadyOnce();
+            await BuildAndCreateContainerAsync(cr, logger, factory, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -243,7 +193,7 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
                 workingDirectory: containerExecutable.WorkingDirectory);
 
             containerExec.Annotate(CustomResource.OtelServiceNameAnnotation, containerExecutable.Name);
-            containerExec.Annotate(CustomResource.OtelServiceInstanceIdAnnotation, exeInstance.Suffix);
+            containerExec.Annotate(CustomResource.OtelServiceInstanceIdAnnotation, containerExecutable.GetOtelServiceInstanceId(exeInstance));
             containerExec.Annotate(CustomResource.ResourceNameAnnotation, containerExecutable.Name);
             DcpExecutor.SetInitialResourceState(containerExecutable, containerExec);
 
@@ -259,14 +209,9 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
         var dcpContainer = cr.DcpResource;
         var modelContainer = cr.ModelResource;
 
-        await ApplyBuildArgumentsAsync(dcpContainer, cr.ModelResource, _executionContext.ServiceProvider, cToken).ConfigureAwait(false);
+        await ApplyBuildArgumentsAsync(dcpContainer, cr.ModelResource, _executionContext, logger, cToken).ConfigureAwait(false);
 
         var spec = dcpContainer.Spec;
-
-        if (cr.ServicesProduced.Count > 0)
-        {
-            spec.Ports = BuildContainerPorts(cr);
-        }
 
         spec.VolumeMounts = BuildContainerMounts(cr.ModelResource);
 
@@ -278,9 +223,17 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
         spec.RunArgs = runArgs;
 
         var (configuration, pemCertificates, createFiles) = await BuildContainerConfiguration(cr, logger, cToken).ConfigureAwait(false);
+
         if (configuration.Exception is not null)
         {
             throw new FailedToApplyEnvironmentException($"Failed to apply configuration to container {cr.ModelResource.Name}", configuration.Exception);
+        }
+
+        // Environment callbacks can resolve proxyless endpoint ports and commit a fallback host port,
+        // so build ports afterward.
+        if (cr.ServicesProduced.Count > 0)
+        {
+            spec.Ports = BuildContainerPorts(cr);
         }
 
         var args = configuration.Arguments.ToList();
@@ -306,6 +259,38 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
         }
         spec.PemCertificates = pemCertificates;
 
+        // Configure the terminal spec if the resource has a TerminalAnnotation.
+        // Containers are always single-replica, so we use the host at index 0
+        // (TerminalAnnotation always has at least one entry). PTY allocation
+        // is implemented by DCP for Windows (ConPTY), Linux, and macOS
+        // (Unix98 /dev/ptmx); the container runtime CLI's `attach` command
+        // is what actually gets PTY-attached, so behaviour is uniform across
+        // hosts that support docker/podman.
+        if (modelContainer.TryGetAnnotationsOfType<TerminalAnnotation>(out var terminalAnnotations))
+        {
+            var terminalAnnotation = terminalAnnotations.FirstOrDefault();
+            if (terminalAnnotation is not null)
+            {
+                if (terminalAnnotation.TerminalHosts.Count > 0)
+                {
+                    spec.Terminal = new TerminalSpec
+                    {
+                        UdsPath = terminalAnnotation.TerminalHosts[0].Layout.ProducerUdsPath,
+                        // The Aspire terminal host owns the listener at UdsPath; DCP must dial it.
+                        SocketMode = "connect",
+                        Cols = terminalAnnotation.Options.Columns,
+                        Rows = terminalAnnotation.Options.Rows
+                    };
+                }
+                else
+                {
+                    logger.LogWarning(
+                        "Could not determine a producer UDS path for container resource '{ResourceName}'; terminal will not be attached.",
+                        modelContainer.Name);
+                }
+            }
+        }
+
         var dcpInfo = await _dcpDependencyCheckService.GetDcpInfoAsync(cancellationToken: cToken).ConfigureAwait(false);
         if (dcpInfo is not null)
         {
@@ -322,9 +307,6 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
         }
     }
 
-    IEnumerable<RenderedModelResource<ContainerExec>> IObjectCreator<ContainerExec, EmptyCreationContext>.PrepareObjects()
-        => _appResources.Get().OfType<RenderedModelResource<ContainerExec>>();
-
     bool IObjectCreator<ContainerExec, EmptyCreationContext>.IsReadyToCreate(RenderedModelResource<ContainerExec> resource, EmptyCreationContext context)
         => true;
 
@@ -336,110 +318,6 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
         }
 
         await factory.CreateDcpObjectsAsync([containerExe], cancellationToken).ConfigureAwait(false);
-    }
-
-    internal IEnumerable<ContainerNetworkService> CreateContainerNetworkServicesForHostResource(HostResourceWithEndpoints re)
-    {
-        var resourceLogger = _loggerService.GetLogger(re.Resource);
-        var services = new List<ContainerNetworkService>();
-        var useTunnel = _options.Value.EnableAspireContainerTunnel;
-        string tunnelProxyName = useTunnel ? GetTunnelProxyResourceName() : "";
-
-        foreach (var endpoint in re.Endpoints)
-        {
-            var (serviceName, isNew) = _nameGenerator.GetServiceName(re.Resource, endpoint, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
-            if (!isNew)
-            {
-                continue;
-            }
-
-            if (useTunnel && endpoint.Protocol != ProtocolType.Tcp)
-            {
-                resourceLogger.LogWarning("Host endpoint '{EndpointName}' on resource '{HostResource}' is referenced by a container resource, but the endpoint is using a network protocol '{Protocol}' other than TCP. Only TCP is supported for container-to-host references.", endpoint.Name, re.Resource.Name, endpoint.Protocol);
-                continue;
-            }
-
-            var svc = Service.Create(serviceName);
-            svc.Spec.AddressAllocationMode = AddressAllocationModes.Proxyless;
-            svc.Spec.Protocol = PortProtocol.FromProtocolType(endpoint.Protocol);
-
-            var serverSvc = _appResources.Get().OfType<ServiceWithModelResource>().FirstOrDefault(swr =>
-                StringComparers.ResourceName.Equals(swr.ModelResource.Name, re.Resource.Name) &&
-                StringComparers.EndpointAnnotationName.Equals(swr.EndpointAnnotation.Name, endpoint.Name)
-            );
-            if (serverSvc is null)
-            {
-                throw new InvalidDataException($"Host endpoint '{endpoint.Name}' on resource '{re.Resource.Name}' should have an associated DCP Service resource already set up");
-            }
-
-            TunnelConfiguration? tunnelConfig = null;
-            if (useTunnel)
-            {
-                tunnelConfig = new TunnelConfiguration
-                {
-                    Name = serviceName,
-                    ServerServiceName = serverSvc.DcpResource.Metadata.Name,
-                    ServerServiceNamespace = string.Empty,
-                    ClientServiceName = svc.Metadata.Name,
-                    ClientServiceNamespace = string.Empty
-                };
-            }
-
-            svc.Annotate(CustomResource.ResourceNameAnnotation, re.Resource.Name);
-            svc.Annotate(CustomResource.EndpointNameAnnotation, endpoint.Name);
-            svc.Annotate(CustomResource.ContainerNetworkAnnotation, KnownNetworkIdentifiers.DefaultAspireContainerNetwork.Value);
-            svc.Annotate(CustomResource.PrimaryServiceNameAnnotation, serverSvc.DcpResource.Metadata.Name);
-            svc.Annotate(CustomResource.ContainerTunnelInstanceName, tunnelProxyName);
-
-            var svcAppResource = new AppResource<Service>(svc);
-            services.Add(new ContainerNetworkService { ServiceResource = svcAppResource, TunnelConfig = tunnelConfig });
-        }
-
-        return services;
-    }
-
-    internal async Task<AppResource<ContainerNetworkTunnelProxy>> CreateTunnelProxyResourceAsync(List<TunnelConfiguration>? tunnels, CancellationToken cancellationToken = default)
-    {
-        Debug.Assert(_options.Value.EnableAspireContainerTunnel, "This method should only be called if the container tunnel feature is enabled.");
-        Debug.Assert(!_appResources.Get().OfType<AppResource<ContainerNetworkTunnelProxy>>().Any(), "This method should only be called if a tunnel proxy resource hasn't already been created.");
-
-        var tunnelProxy = ContainerNetworkTunnelProxy.Create(GetTunnelProxyResourceName());
-        tunnelProxy.Spec.ContainerNetworkName = KnownNetworkIdentifiers.DefaultAspireContainerNetwork.Value;
-        tunnelProxy.Spec.Aliases = [await GetContainerHostNameAsync(cancellationToken).ConfigureAwait(false)];
-        tunnelProxy.Spec.Tunnels = tunnels;
-        var tunnelAppResource = new AppResource<ContainerNetworkTunnelProxy>(tunnelProxy);
-        _appResources.Add(tunnelAppResource);
-        return tunnelAppResource;
-    }
-
-    /// <summary>
-    /// Creates the container tunnel: reads tunnel service specs from the container creation context,
-    /// creates the corresponding DCP service and tunnel proxy objects, and waits for their addresses.
-    /// </summary>
-    internal async Task CreateTunnelAsync(ContainerCreationContext cctx, IDcpObjectFactory factory, CancellationToken cancellationToken)
-    {
-        // Container creation tasks need to figure out dependencies of each container
-        // and then create Service and TunnelConfiguration definitions for each of them.
-        cctx.ContainerServicesSpecReady.Wait(cancellationToken);
-        cctx.ContainerServicesChan.Writer.Complete();
-
-        // Now create the container network services for the host resources, update the tunnel, and advertise AllocatedEndpoints.
-        var containerNetworkServices = cctx.ContainerServicesChan.Reader.ReadAllAsync(cancellationToken).ToBlockingEnumerable(cancellationToken).ToArray();
-        _appResources.AddRange(containerNetworkServices.Select(cns => cns.ServiceResource));
-        var serviceObjects = containerNetworkServices.Select(cns => cns.ServiceResource.DcpResource).ToArray();
-        await factory.CreateDcpObjectsAsync(serviceObjects, cancellationToken).ConfigureAwait(false);
-
-        var tunnels = containerNetworkServices.Where(s => s.TunnelConfig is not null).Select(s => s.TunnelConfig!).ToList();
-        Debug.Assert(tunnels.Count == containerNetworkServices.Length, "Each tunneled service should have a tunnel config");
-        await CreateTunnelProxyResourceAsync(tunnels, cancellationToken).ConfigureAwait(false);
-
-        // Create all ContainerNetworkTunnelProxy objects that have been prepared.
-        var tunnelProxies = _appResources.Get().OfType<AppResource<ContainerNetworkTunnelProxy>>().Select(r => r.DcpResource);
-        await factory.CreateDcpObjectsAsync(tunnelProxies, cancellationToken).ConfigureAwait(false);
-
-        // Container tunnel initialization can take a while if the container tunnel image needs to be built,
-        // especially if the required image pull is slow, hence 10 minute timeout here.
-        await factory.UpdateWithEffectiveAddressInfo(serviceObjects, cancellationToken, TimeSpan.FromMinutes(10)).ConfigureAwait(false);
     }
 
     internal async Task<IEnumerable<HostResourceWithEndpoints>> GetHostDependenciesAsync(IResource resource, CancellationToken cancellationToken)
@@ -466,37 +344,76 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
             }
         }
 
-        return hostDependencies;
-    }
-
-    internal async Task CreateTunnelDependentContainerAsync(RenderedModelResource<Container> cr, ImmutableArray<HostResourceWithEndpoints> hostDependencies, ContainerCreationContext cctx, Action signalServicesSpecReadyOnce, IDcpObjectFactory factory, CancellationToken cToken)
-    {
-        cToken.ThrowIfCancellationRequested();
-
-        List<ContainerNetworkService> newServices = [];
-        foreach (var dep in hostDependencies)
+        if (_options.Value.EnableAspireContainerTunnel)
         {
-            var cnetServices = CreateContainerNetworkServicesForHostResource(dep);
-            newServices.AddRange(cnetServices);
-        }
-        if (newServices.Count > 0)
-        {
-            foreach (var s in newServices)
+            var dashboardIndex = hostDependencies.FindIndex(dependency =>
+                StringComparers.ResourceName.Equals(dependency.Resource.Name, KnownResourceNames.AspireDashboard));
+            if (dashboardIndex >= 0)
             {
-                await cctx.ContainerServicesChan.Writer.WriteAsync(s, cToken).ConfigureAwait(false);
+                // Telemetry must not implicitly expose the dashboard frontend. Preserve explicit endpoint
+                // references without narrowing the endpoints exposed for ordinary host dependencies.
+                var dashboard = hostDependencies[dashboardIndex];
+                var endpoints = await GetDashboardTunnelEndpointsAsync(resource, dashboard, cancellationToken).ConfigureAwait(false);
+                hostDependencies.RemoveAll(dependency =>
+                    StringComparers.ResourceName.Equals(dependency.Resource.Name, KnownResourceNames.AspireDashboard));
+                if (endpoints.Length > 0)
+                {
+                    hostDependencies.Add(new HostResourceWithEndpoints(dashboard.Resource, endpoints));
+                }
             }
         }
 
-        signalServicesSpecReadyOnce();
-        await cctx.CreateTunnel.ConfigureAwait(false);
-
-        await BuildAndCreateContainerAsync(cr, _loggerService.GetLogger(cr.ModelResource), factory, cToken).ConfigureAwait(false);
+        return hostDependencies;
     }
 
-    private string GetTunnelProxyResourceName()
+    private async Task<EndpointAnnotation[]> GetDashboardTunnelEndpointsAsync(
+        IResource resource,
+        HostResourceWithEndpoints dashboard,
+        CancellationToken cancellationToken)
     {
-        Debug.Assert(_options.Value.EnableAspireContainerTunnel, "This method should only be called if the container tunnel feature is enabled.");
-        return KnownNetworkIdentifiers.DefaultAspireContainerNetwork.Value + "-tunnelproxy";
+        // Reuse discovery's cached callbacks without resolving values: the container-network
+        // services needed to resolve endpoint references have not been provisioned yet.
+        var context = new ExecutionConfigurationGathererContext();
+        var resourceLogger = _loggerService.GetLogger(resource);
+        await new EnvironmentVariablesExecutionConfigurationGatherer()
+            .GatherAsync(context, resource, resourceLogger, _executionContext, cancellationToken).ConfigureAwait(false);
+        await new ArgumentsExecutionConfigurationGatherer()
+            .GatherAsync(context, resource, resourceLogger, _executionContext, cancellationToken).ConfigureAwait(false);
+
+        var endpointNames = new HashSet<string>(StringComparers.EndpointAnnotationName)
+        {
+            KnownEndpointNames.OtlpGrpcEndpointName,
+            KnownEndpointNames.OtlpHttpEndpointName
+        };
+        var callerNetwork = resource.GetDefaultResourceNetwork();
+        foreach (var endpoint in context.GetEndpointReferences(_model, callerNetwork))
+        {
+            if (StringComparers.ResourceName.Equals(endpoint.Resource.Name, dashboard.Resource.Name) &&
+                (endpoint.ContextNetworkID ?? callerNetwork) == KnownNetworkIdentifiers.DefaultAspireContainerNetwork)
+            {
+                endpointNames.Add(endpoint.EndpointName);
+            }
+        }
+
+        return dashboard.Endpoints.Where(endpoint => endpointNames.Contains(endpoint.Name)).ToArray();
+    }
+
+    internal async Task CreateHostDependentContainerAsync(RenderedModelResource<Container> cr, ImmutableArray<HostResourceWithEndpoints> hostDependencies, ContainerNetworkEndpointContext context, IDcpObjectFactory factory, CancellationToken cToken)
+    {
+        cToken.ThrowIfCancellationRequested();
+
+        await _containerNetworkEndpointProvisioner
+            .EnsureEndpointsAsync(hostDependencies, context, factory, cToken)
+            .ConfigureAwait(false);
+
+        var hostEndpointAllocatedTasks = hostDependencies
+            .SelectMany(h => h.Endpoints)
+            .Where(endpoint => endpoint.Protocol == ProtocolType.Tcp)
+            .Select(e => e.AllAllocatedEndpoints.GetAllocatedEndpointAsync(KnownNetworkIdentifiers.DefaultAspireContainerNetwork, cToken))
+            .ToArray();
+        await Task.WhenAll(hostEndpointAllocatedTasks).ConfigureAwait(false);
+
+        await BuildAndCreateContainerAsync(cr, _loggerService.GetLogger(cr.ModelResource), factory, cToken).ConfigureAwait(false);
     }
 
     private async Task<(IExecutionConfigurationResult, ContainerPemCertificates?, List<ContainerCreateFileSystem>?)>
@@ -538,6 +455,7 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
             {
                 CertificatePath = ReferenceExpression.Create($"{serverAuthCertificatesBasePath}/{cert.Thumbprint}.crt"),
                 KeyPath = ReferenceExpression.Create($"{serverAuthCertificatesBasePath}/{cert.Thumbprint}.key"),
+                CertificateWithKeyPath = ReferenceExpression.Create($"{serverAuthCertificatesBasePath}/{cert.Thumbprint}.pem"),
                 PfxPath = ReferenceExpression.Create($"{serverAuthCertificatesBasePath}/{cert.Thumbprint}.pfx"),
             })
             .BuildAsync(_executionContext, resourceLogger, cancellationToken)
@@ -590,6 +508,7 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
             {
                 CertificatePath = ReferenceExpression.Create($"{serverAuthCertificatesBasePath}/{thumbprint}.crt"),
                 KeyPath = tlsCertificateConfiguration.KeyPathReference,
+                CertificateWithKeyPath = tlsCertificateConfiguration.CertificateWithKeyPathReference,
                 PfxPath = tlsCertificateConfiguration.PfxPathReference,
                 Password = tlsCertificateConfiguration.Password,
             };
@@ -618,10 +537,10 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
             var thumbprint = tlsCertificateConfiguration.Certificate.Thumbprint;
             var publicCertificatePem = tlsCertificateConfiguration.Certificate.ExportCertificatePem();
             (var keyPem, var pfxBytes) = await DeveloperCertificateService.GetKeyMaterialAsync(
-                tlsCertificateConfiguration.Certificate,
-                tlsCertificateConfiguration.Password,
-                tlsCertificateConfiguration.IsKeyPathReferenced,
-                tlsCertificateConfiguration.IsPfxPathReferenced,
+                certificate: tlsCertificateConfiguration.Certificate,
+                password: tlsCertificateConfiguration.Password,
+                needKeyPem: tlsCertificateConfiguration.IsKeyPathReferenced || tlsCertificateConfiguration.IsCertificateWithKeyPathReferenced,
+                needPfx: tlsCertificateConfiguration.IsPfxPathReferenced,
                 cancellationToken
             ).ConfigureAwait(false);
 
@@ -632,7 +551,7 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
                     Name = thumbprint + ".crt",
                     Type = ContainerFileSystemEntryType.File,
                     Contents = new string(publicCertificatePem),
-                }
+                },
             };
 
             if (keyPem is not null)
@@ -643,6 +562,16 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
                     Type = ContainerFileSystemEntryType.File,
                     Contents = new string(keyPem),
                 });
+
+                if (tlsCertificateConfiguration.IsCertificateWithKeyPathReferenced)
+                {
+                    certificateFiles.Add(new ContainerFileSystemEntry
+                    {
+                        Name = thumbprint + ".pem",
+                        Type = ContainerFileSystemEntryType.File,
+                        Contents = new string([.. keyPem, '\n', .. publicCertificatePem]),
+                    });
+                }
 
                 Array.Clear(keyPem, 0, keyPem.Length);
             }
@@ -681,7 +610,7 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
                     new()
                     {
                         Model = context.Resource,
-                        ServiceProvider = _executionContext.ServiceProvider,
+                        Services = _executionContext.Services,
                         HttpsCertificateContext = context.HttpsCertificateContext,
                     },
                     cancellationToken).ConfigureAwait(false);
@@ -731,20 +660,25 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
         return (runArgs, failedToApplyArgs);
     }
 
-    private static async Task ApplyBuildArgumentsAsync(Container dcpContainerResource, IResource modelContainerResource, IServiceProvider serviceProvider, CancellationToken cancellationToken)
+    private static async Task ApplyBuildArgumentsAsync(Container dcpContainerResource, IResource modelContainerResource, DistributedApplicationExecutionContext executionContext, ILogger logger, CancellationToken cancellationToken)
     {
         if (modelContainerResource.Annotations.OfType<DockerfileBuildAnnotation>().SingleOrDefault() is { } dockerfileBuildAnnotation)
         {
-            await DockerfileHelper.ExecuteDockerfileFactoryAsync(dockerfileBuildAnnotation, modelContainerResource, serviceProvider, cancellationToken).ConfigureAwait(false);
+            await DockerfileHelper.ExecuteDockerfileFactoryAsync(dockerfileBuildAnnotation, modelContainerResource, executionContext.Services, cancellationToken).ConfigureAwait(false);
 
             var dcpBuildArgs = new List<EnvVar>();
+            // Preserve host-facing resolution for build inputs. Caller attributes parameter waits;
+            // it does not mean these values are consumed on the container's runtime network
+            // (for example, they may be embedded in browser assets). An endpoint reference's
+            // explicitly selected network still takes precedence over this default.
+            var valueContext = ValueProviderContext.ForHost(executionContext, modelContainerResource);
 
             foreach (var buildArgument in dockerfileBuildAnnotation.BuildArguments)
             {
                 var valueString = buildArgument.Value switch
                 {
                     string stringValue => stringValue,
-                    IValueProvider valueProvider => await valueProvider.GetValueAsync(cancellationToken).ConfigureAwait(false),
+                    IValueProvider valueProvider => await valueProvider.GetValueAsync(valueContext, cancellationToken).ConfigureAwait(false),
                     bool boolValue => boolValue ? "true" : "false",
                     null => null,
                     _ => buildArgument.Value.ToString()
@@ -760,7 +694,7 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
                 var valueString = buildSecret.Value switch
                 {
                     FileInfo filePath => filePath.FullName,
-                    IValueProvider valueProvider => await valueProvider.GetValueAsync(cancellationToken).ConfigureAwait(false),
+                    IValueProvider valueProvider => await valueProvider.GetValueAsync(valueContext, cancellationToken).ConfigureAwait(false),
                     _ => throw new InvalidOperationException("Build secret can only be a parameter or a file.")
                 };
 
@@ -782,8 +716,44 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
                 Args = dcpBuildArgs,
                 Secrets = dcpBuildSecrets
             };
+
+#pragma warning disable ASPIREPIPELINES003 // ContainerBuildOptions APIs are experimental.
+            var buildOptionsContext = await modelContainerResource.ProcessContainerBuildOptionsCallbackAsync(
+                executionContext.Services,
+                logger,
+                executionContext,
+                cancellationToken).ConfigureAwait(false);
+
+            if (buildOptionsContext.TargetPlatform is { } targetPlatform)
+            {
+                dcpContainerResource.Spec.Build.Platform = ToDcpPlatformString(targetPlatform);
+            }
+#pragma warning restore ASPIREPIPELINES003
         }
     }
+
+    // Maps the publishing-side ContainerTargetPlatform enum to DCP-native ContainerPlatform string
+    // constants. The publishing type is fully qualified so the DCP layer doesn't carry a
+    // `using Aspire.Hosting.Publishing` directive.
+#pragma warning disable ASPIREPIPELINES003 // ContainerTargetPlatform is experimental.
+    private static string ToDcpPlatformString(Publishing.ContainerTargetPlatform platform)
+    {
+        var parts = new List<string>();
+        if (platform.HasFlag(Publishing.ContainerTargetPlatform.LinuxAmd64)) { parts.Add(ContainerPlatform.LinuxAmd64); }
+        if (platform.HasFlag(Publishing.ContainerTargetPlatform.LinuxArm64)) { parts.Add(ContainerPlatform.LinuxArm64); }
+        if (platform.HasFlag(Publishing.ContainerTargetPlatform.LinuxArm)) { parts.Add(ContainerPlatform.LinuxArm); }
+        if (platform.HasFlag(Publishing.ContainerTargetPlatform.Linux386)) { parts.Add(ContainerPlatform.Linux386); }
+        if (platform.HasFlag(Publishing.ContainerTargetPlatform.WindowsAmd64)) { parts.Add(ContainerPlatform.WindowsAmd64); }
+        if (platform.HasFlag(Publishing.ContainerTargetPlatform.WindowsArm64)) { parts.Add(ContainerPlatform.WindowsArm64); }
+
+        if (parts.Count == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(platform), platform, "Unknown container target platform");
+        }
+
+        return string.Join(",", parts);
+    }
+#pragma warning restore ASPIREPIPELINES003
 
     private static List<ContainerPortSpec> BuildContainerPorts(RenderedModelResource<Container> cr)
     {
@@ -798,12 +768,13 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
                 ContainerPort = ea.TargetPort,
             };
 
-            if (!ea.IsProxied && ea.Port is int)
+            if (!ea.IsProxied && ea.SpecifiedPort is int hostPort)
             {
-                portSpec.HostPort = ea.Port;
+                sp.Service.Spec.Port ??= hostPort;
+                portSpec.HostPort = hostPort;
             }
 
-            switch (sp.EndpointAnnotation.Protocol)
+            switch (ea.Protocol)
             {
                 case ProtocolType.Tcp:
                     portSpec.Protocol = PortProtocol.TCP;
@@ -813,9 +784,9 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerCrea
                     break;
             }
 
-            if (sp.EndpointAnnotation.TargetHost != KnownHostNames.Localhost)
+            if (ea.TargetHost != KnownHostNames.Localhost)
             {
-                portSpec.HostIP = sp.EndpointAnnotation.TargetHost;
+                portSpec.HostIP = ea.TargetHost;
             }
 
             ports.Add(portSpec);

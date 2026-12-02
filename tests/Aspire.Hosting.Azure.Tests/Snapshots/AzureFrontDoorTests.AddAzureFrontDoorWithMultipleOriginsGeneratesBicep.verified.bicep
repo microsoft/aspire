@@ -6,40 +6,40 @@ param api_host string
 param web_host string
 
 resource frontdoor 'Microsoft.Cdn/profiles@2025-06-01' = {
-  name: take('frontdoor-${uniqueString(resourceGroup().id)}', 90)
+  name: take('frontdoor-${uniqueString(resourceGroup().id)}', 260)
+  tags: {
+    'aspire-resource-name': 'frontdoor'
+  }
   location: 'Global'
   sku: {
     name: 'Standard_AzureFrontDoor'
   }
-  tags: {
-    'aspire-resource-name': 'frontdoor'
-  }
 }
 
 resource apiEndpoint 'Microsoft.Cdn/profiles/afdEndpoints@2025-06-01' = {
-  name: take('api-${uniqueString(resourceGroup().id)}', 46)
+  name: take('apiEndpoint-${uniqueString(resourceGroup().id)}', 46)
   location: 'Global'
   parent: frontdoor
 }
 
 resource apiOriginGroup 'Microsoft.Cdn/profiles/originGroups@2025-06-01' = {
-  name: take('api-og-${uniqueString(resourceGroup().id)}', 90)
+  name: take('apiOriginGroup-${uniqueString(resourceGroup().id)}', 90)
   properties: {
-    healthProbeSettings: {
-      probePath: '/'
-      probeProtocol: 'Https'
-    }
     loadBalancingSettings: {
       sampleSize: 4
       successfulSamplesRequired: 3
       additionalLatencyInMilliseconds: 50
+    }
+    healthProbeSettings: {
+      probePath: '/'
+      probeProtocol: 'Https'
     }
   }
   parent: frontdoor
 }
 
 resource apiOrigin 'Microsoft.Cdn/profiles/originGroups/origins@2025-06-01' = {
-  name: take('api-origin-${uniqueString(resourceGroup().id)}', 90)
+  name: take('apiOrigin-${uniqueString(resourceGroup().id, api_host)}', 90)
   properties: {
     hostName: api_host
     originHostHeader: api_host
@@ -48,17 +48,17 @@ resource apiOrigin 'Microsoft.Cdn/profiles/originGroups/origins@2025-06-01' = {
 }
 
 resource apiRoute 'Microsoft.Cdn/profiles/afdEndpoints/routes@2025-06-01' = {
-  name: take('api-route-${uniqueString(resourceGroup().id)}', 90)
+  name: take('apiRoute-${uniqueString(resourceGroup().id)}', 90)
   properties: {
-    forwardingProtocol: 'HttpsOnly'
-    httpsRedirect: 'Enabled'
-    linkToDefaultDomain: 'Enabled'
     originGroup: {
       id: apiOriginGroup.id
     }
     patternsToMatch: [
       '/*'
     ]
+    forwardingProtocol: 'HttpsOnly'
+    linkToDefaultDomain: 'Enabled'
+    httpsRedirect: 'Enabled'
   }
   parent: apiEndpoint
   dependsOn: [
@@ -67,29 +67,29 @@ resource apiRoute 'Microsoft.Cdn/profiles/afdEndpoints/routes@2025-06-01' = {
 }
 
 resource webEndpoint 'Microsoft.Cdn/profiles/afdEndpoints@2025-06-01' = {
-  name: take('web-${uniqueString(resourceGroup().id)}', 46)
+  name: take('webEndpoint-${uniqueString(resourceGroup().id)}', 46)
   location: 'Global'
   parent: frontdoor
 }
 
 resource webOriginGroup 'Microsoft.Cdn/profiles/originGroups@2025-06-01' = {
-  name: take('web-og-${uniqueString(resourceGroup().id)}', 90)
+  name: take('webOriginGroup-${uniqueString(resourceGroup().id)}', 90)
   properties: {
-    healthProbeSettings: {
-      probePath: '/'
-      probeProtocol: 'Https'
-    }
     loadBalancingSettings: {
       sampleSize: 4
       successfulSamplesRequired: 3
       additionalLatencyInMilliseconds: 50
+    }
+    healthProbeSettings: {
+      probePath: '/'
+      probeProtocol: 'Https'
     }
   }
   parent: frontdoor
 }
 
 resource webOrigin 'Microsoft.Cdn/profiles/originGroups/origins@2025-06-01' = {
-  name: take('web-origin-${uniqueString(resourceGroup().id)}', 90)
+  name: take('webOrigin-${uniqueString(resourceGroup().id, web_host)}', 90)
   properties: {
     hostName: web_host
     originHostHeader: web_host
@@ -98,17 +98,17 @@ resource webOrigin 'Microsoft.Cdn/profiles/originGroups/origins@2025-06-01' = {
 }
 
 resource webRoute 'Microsoft.Cdn/profiles/afdEndpoints/routes@2025-06-01' = {
-  name: take('web-route-${uniqueString(resourceGroup().id)}', 90)
+  name: take('webRoute-${uniqueString(resourceGroup().id)}', 90)
   properties: {
-    forwardingProtocol: 'HttpsOnly'
-    httpsRedirect: 'Enabled'
-    linkToDefaultDomain: 'Enabled'
     originGroup: {
       id: webOriginGroup.id
     }
     patternsToMatch: [
       '/*'
     ]
+    forwardingProtocol: 'HttpsOnly'
+    linkToDefaultDomain: 'Enabled'
+    httpsRedirect: 'Enabled'
   }
   parent: webEndpoint
   dependsOn: [
@@ -118,4 +118,8 @@ resource webRoute 'Microsoft.Cdn/profiles/afdEndpoints/routes@2025-06-01' = {
 
 output api_endpointUrl string = 'https://${apiEndpoint.properties.hostName}'
 
+output api_endpointId string = apiEndpoint.id
+
 output web_endpointUrl string = 'https://${webEndpoint.properties.hostName}'
+
+output web_endpointId string = webEndpoint.id

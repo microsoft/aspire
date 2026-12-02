@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Diagnostics.CodeAnalysis;
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -11,7 +10,6 @@ namespace Aspire.Hosting.Pipelines;
 /// <summary>
 /// Provides contextual information for pipeline configuration callbacks.
 /// </summary>
-[Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
 [AspireExport]
 public class PipelineConfigurationContext
 {
@@ -51,13 +49,13 @@ public class PipelineConfigurationContext
     /// <summary>
     /// Gets the pipeline editor used by polyglot callbacks.
     /// </summary>
-    [AspireExport(Description = "Gets the pipeline editor")]
+    [AspireExport]
     internal PipelineEditor Pipeline => new(Steps);
 
     /// <summary>
     /// Gets the logger facade used by polyglot callbacks.
     /// </summary>
-    [AspireExport(Description = "Gets the callback logger facade")]
+    [AspireExport]
     internal LogFacade Log => new(Logger);
 
     /// <summary>
@@ -65,7 +63,7 @@ public class PipelineConfigurationContext
     /// </summary>
     /// <param name="tag">The tag to search for.</param>
     /// <returns>A collection of steps that have the specified tag.</returns>
-    [AspireExport(Description = "Gets pipeline steps with the specified tag")]
+    [AspireExport]
     public IEnumerable<PipelineStep> GetSteps(string tag)
     {
         ArgumentNullException.ThrowIfNull(tag);

@@ -1,15 +1,17 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable CS0618 // Type or member is obsolete
-#pragma warning disable ASPIREPIPELINES001
+#pragma warning disable CS0618 // Covers legacy AddProject/AddCSharpApp behavior and compatibility contracts.
 #pragma warning disable ASPIREPIPELINES003
 #pragma warning disable ASPIRECONTAINERRUNTIME001
-#pragma warning disable ASPIRECSHARPAPPS001
 #pragma warning disable ASPIREEXTENSION001
 
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using Aspire.Hosting.Ats;
+using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Publishing;
 using Aspire.Hosting.Testing;
@@ -26,13 +28,13 @@ using Microsoft.Extensions.Hosting;
 namespace Aspire.Hosting.Tests;
 
 [Trait("Partition", "2")]
-public class ProjectResourceTests
+public class ProjectResourceTests(ITestOutputHelper outputHelper)
 {
     [Fact]
     public async Task AddProjectWithTrailingCommasInLaunchSettingsDoesNotThrow()
     {
-        using var tempDirectory = new TestTempDirectory();
-        var projectDetails = await PrepareProjectWithTrailingCommasInLaunchSettingsAsync(tempDirectory.Path).DefaultTimeout();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var projectDetails = await PrepareProjectWithTrailingCommasInLaunchSettingsAsync(workspace.WorkspaceRoot.FullName).DefaultTimeout();
 
         var appBuilder = CreateBuilder();
 
@@ -75,8 +77,8 @@ public class ProjectResourceTests
     [Fact]
     public async Task AddProjectWithInvalidLaunchSettingsShouldThrowSpecificError()
     {
-        using var tempDirectory = new TestTempDirectory();
-        var projectDetails = await PrepareProjectWithMalformedLaunchSettingsAsync(tempDirectory.Path).DefaultTimeout();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var projectDetails = await PrepareProjectWithMalformedLaunchSettingsAsync(workspace.WorkspaceRoot.FullName).DefaultTimeout();
 
         var ex = Assert.Throws<DistributedApplicationException>(() =>
         {
@@ -140,6 +142,11 @@ public class ProjectResourceTests
             {
                 Assert.Equal("OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY", env.Key);
                 Assert.Equal("in_memory", env.Value);
+            },
+            env =>
+            {
+                Assert.Equal("DOTNET_CLI_TELEMETRY_OPTOUT", env.Key);
+                Assert.Equal("true", env.Value);
             },
             env =>
             {
@@ -218,6 +225,50 @@ public class ProjectResourceTests
                 Assert.Equal("LOGGING__CONSOLE__FORMATTERNAME", env.Key);
                 Assert.Equal("simple", env.Value);
             });
+    }
+
+    [Theory]
+    [InlineData("aspire-dashboard", false)]
+    [InlineData("projectName", true)]
+    public async Task AddProjectAddsOtlpExporterEnvironmentVariablesBasedOnResourceName(string resourceName, bool expectedOtlpExporter)
+    {
+        var appBuilder = CreateBuilder(args: ["--environment", "Development", $"{KnownConfigNames.DashboardOtlpGrpcEndpointUrl}=http://localhost:18889"],
+            DistributedApplicationOperation.Run);
+
+        appBuilder.AddProject<TestProject>(resourceName, launchProfileName: null);
+        using var app = appBuilder.Build();
+
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var resource = Assert.Single(appModel.GetProjectResources());
+
+        Assert.Equal(expectedOtlpExporter, resource.Annotations.OfType<OtlpExporterAnnotation>().Any());
+
+        var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(resource, DistributedApplicationOperation.Run, TestServiceProvider.Instance).DefaultTimeout();
+
+        Assert.Equal(expectedOtlpExporter, config.ContainsKey(KnownOtelConfigNames.ExporterOtlpEndpoint));
+    }
+
+    [Fact]
+    public async Task AddProjectWithResourceAttributesKeepsServiceInstanceId()
+    {
+        var appBuilder = CreateBuilder(operation: DistributedApplicationOperation.Run);
+
+        // AddProject registers the OTLP exporter callback before any call made here, so this value is applied
+        // after the one that carries service.instance.id. The dashboard needs that id to match the telemetry of
+        // each replica to its resource.
+        appBuilder.AddProject<TestProject>("api", launchProfileName: null)
+            .WithReplicas(2)
+            .WithEnvironment("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment=dev");
+        using var app = appBuilder.Build();
+
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var resource = Assert.Single(appModel.GetProjectResources());
+
+        var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(resource, DistributedApplicationOperation.Run, TestServiceProvider.Instance).DefaultTimeout();
+
+        Assert.Equal(
+            "deployment.environment=dev,service.instance.id={{- index .Annotations \"otel-service-instance-id\" -}}",
+            config["OTEL_RESOURCE_ATTRIBUTES"]);
     }
 
     [Theory]
@@ -372,8 +423,8 @@ public class ProjectResourceTests
 
         var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(resource, DistributedApplicationOperation.Publish).DefaultTimeout();
 
-        Assert.False(config.ContainsKey("ASPNETCORE_URLS"));
-        Assert.False(config.ContainsKey("ASPNETCORE_HTTPS_PORT"));
+        Assert.False(config.ContainsKey(KnownAspNetCoreConfigNames.Urls));
+        Assert.False(config.ContainsKey(KnownAspNetCoreConfigNames.HttpsPort));
     }
 
     [Fact]
@@ -388,6 +439,49 @@ public class ProjectResourceTests
                   .WithHttpEndpoint(port: 5003, name: "dontinjectme")
                   // Should not be included in ASPNETCORE_URLS
                   .WithEndpointsInEnvironment(filter: e => e.Name != "dontinjectme")
+                  .WithEndpoint("http", e =>
+                  {
+                      e.AllocatedEndpoint = new(e, "localhost", e.Port!.Value, targetPortExpression: "p0");
+                  })
+                  .WithEndpoint("https", e =>
+                  {
+                      e.AllocatedEndpoint = new(e, "localhost", e.Port!.Value, targetPortExpression: "p1");
+                  })
+                  .WithEndpoint("http2", e =>
+                  {
+                      e.AllocatedEndpoint = new(e, "localhost", e.Port!.Value, targetPortExpression: "p2");
+                  })
+                  .WithEndpoint("dontinjectme", e =>
+                  {
+                      e.AllocatedEndpoint = new(e, "localhost", e.Port!.Value, targetPortExpression: "p3");
+                  });
+
+        using var app = appBuilder.Build();
+
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        var projectResources = appModel.GetProjectResources();
+
+        var resource = Assert.Single(projectResources);
+
+        var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(resource, DistributedApplicationOperation.Run, TestServiceProvider.Instance).DefaultTimeout();
+
+        Assert.Equal("http://localhost:p0;https://localhost:p1", config[KnownAspNetCoreConfigNames.Urls]);
+        Assert.Equal("5001", config[KnownAspNetCoreConfigNames.HttpsPort]);
+        Assert.Equal("p2", config["SOME_ENV"]);
+    }
+
+    [Fact]
+    public async Task ExcludeLaunchProfileAddsHttpOrHttpsEndpointAddsToEnvWithEndpointNameFilter()
+    {
+        var appBuilder = CreateBuilder(operation: DistributedApplicationOperation.Run);
+
+        appBuilder.AddProject<Projects.ServiceA>("projectName", launchProfileName: null)
+                  .WithHttpEndpoint(port: 5000, name: "http")
+                  .WithHttpsEndpoint(port: 5001, name: "https")
+                  .WithHttpEndpoint(port: 5002, name: "http2", env: "SOME_ENV")
+                  .WithHttpEndpoint(port: 5003, name: "dontinjectme")
+                  .WithEndpointsInEnvironment(["http", "https", "http2"])
                   .WithEndpoint("http", e =>
                   {
                       e.AllocatedEndpoint = new(e, "localhost", e.Port!.Value, targetPortExpression: "p0");
@@ -415,8 +509,8 @@ public class ProjectResourceTests
 
         var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(resource, DistributedApplicationOperation.Run, TestServiceProvider.Instance).DefaultTimeout();
 
-        Assert.Equal("http://localhost:p0;https://localhost:p1", config["ASPNETCORE_URLS"]);
-        Assert.Equal("5001", config["ASPNETCORE_HTTPS_PORT"]);
+        Assert.Equal("http://localhost:p0;https://localhost:p1", config[KnownAspNetCoreConfigNames.Urls]);
+        Assert.Equal("5001", config[KnownAspNetCoreConfigNames.HttpsPort]);
         Assert.Equal("p2", config["SOME_ENV"]);
     }
 
@@ -437,8 +531,8 @@ public class ProjectResourceTests
 
         var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(resource, DistributedApplicationOperation.Run, TestServiceProvider.Instance).DefaultTimeout();
 
-        Assert.False(config.ContainsKey("ASPNETCORE_URLS"));
-        Assert.False(config.ContainsKey("ASPNETCORE_HTTPS_PORT"));
+        Assert.False(config.ContainsKey(KnownAspNetCoreConfigNames.Urls));
+        Assert.False(config.ContainsKey(KnownAspNetCoreConfigNames.HttpsPort));
     }
 
     [Fact]
@@ -462,8 +556,8 @@ public class ProjectResourceTests
 
         var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(resource, DistributedApplicationOperation.Run, TestServiceProvider.Instance).DefaultTimeout();
 
-        Assert.Equal("http://localhost:p0", config["ASPNETCORE_URLS"]);
-        Assert.False(config.ContainsKey("ASPNETCORE_HTTPS_PORT"));
+        Assert.Equal("http://localhost:p0", config[KnownAspNetCoreConfigNames.Urls]);
+        Assert.False(config.ContainsKey(KnownAspNetCoreConfigNames.HttpsPort));
     }
 
     [Fact]
@@ -489,10 +583,10 @@ public class ProjectResourceTests
         var resource = Assert.Single(projectResources);
         var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(resource, DistributedApplicationOperation.Run, TestServiceProvider.Instance).DefaultTimeout();
 
-        Assert.Equal("https://localhost:p2;http://localhost:p0;http://localhost:p1;https://localhost:p3;https://localhost:p4", config["ASPNETCORE_URLS"]);
+        Assert.Equal("https://localhost:p2;http://localhost:p0;http://localhost:p1;https://localhost:p3;https://localhost:p4", config[KnownAspNetCoreConfigNames.Urls]);
 
         // The first https port is the one that should be used for ASPNETCORE_HTTPS_PORT
-        Assert.Equal("7144", config["ASPNETCORE_HTTPS_PORT"]);
+        Assert.Equal("7144", config[KnownAspNetCoreConfigNames.HttpsPort]);
     }
 
     [Fact]
@@ -688,14 +782,14 @@ public class ProjectResourceTests
         if (isProxied)
         {
             // When the end point is proxied, the host should be localhost and the port should match the targetPortExpression
-            Assert.Equal("http://*:p0;https://*:p1", config["ASPNETCORE_URLS"]);
+            Assert.Equal("http://*:p0;https://*:p1", config[KnownAspNetCoreConfigNames.Urls]);
         }
         else
         {
-            Assert.Equal($"http://*:{http.TargetPort};https://*:{https.TargetPort}", config["ASPNETCORE_URLS"]);
+            Assert.Equal($"http://*:{http.TargetPort};https://*:{https.TargetPort}", config[KnownAspNetCoreConfigNames.Urls]);
         }
 
-        Assert.Equal(https.Port.ToString(), config["ASPNETCORE_HTTPS_PORT"]);
+        Assert.Equal(https.Port.ToString(), config[KnownAspNetCoreConfigNames.HttpsPort]);
     }
 
     [Fact]
@@ -843,7 +937,10 @@ public class ProjectResourceTests
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: "build-projectName");
         builder.Services.AddSingleton<IContainerRuntime, FakeContainerRuntime>();
         builder.Services.AddSingleton<IContainerRuntimeResolver>(sp => (IContainerRuntimeResolver)sp.GetRequiredService<IContainerRuntime>());
-        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        var processRunner = new TestProcessRunner();
+        processRunner.EnqueueResult();
+        processRunner.EnqueueResult(output: ["/app"]);
+        builder.Services.AddSingleton<IProcessRunner>(processRunner);
 
         // Create a test container resource that implements IResourceWithContainerFiles
         var sourceContainerResource = new TestContainerFilesResource("source");
@@ -873,11 +970,12 @@ public class ProjectResourceTests
         await app.StartAsync();
         await app.WaitForShutdownAsync();
 
-        var mockImageBuilder = (MockImageBuilder)app.Services.GetRequiredService<IResourceContainerImageManager>();
-        Assert.True(mockImageBuilder.BuildImageCalled);
-        var builtImage = Assert.Single(mockImageBuilder.BuildImageResources);
-        Assert.Equal("projectName", builtImage.Name);
-        Assert.False(mockImageBuilder.PushImageCalled);
+        Assert.Collection(
+            processRunner.ProcessSpecs,
+            publish => Assert.Equal("publish", publish.ArgumentList![0]),
+            workingDirectory => Assert.Contains(
+                "-getProperty:ContainerWorkingDirectory",
+                workingDirectory.ArgumentList!));
 
         Assert.True(fakeContainerRuntime.WasTagImageCalled);
         var tagCall = Assert.Single(fakeContainerRuntime.TagImageCalls);
@@ -896,6 +994,33 @@ public class ProjectResourceTests
         var removeCall = Assert.Single(fakeContainerRuntime.RemoveImageCalls);
         Assert.StartsWith("projectname:temp-", removeCall);
         Assert.Equal(tagCall.targetImageName, removeCall);
+    }
+
+    [Fact]
+    public async Task ProjectResourceWithContainerFilesAndCustomImageManagerDelegatesCompleteBuild()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: "build-projectName");
+        var containerRuntime = new FakeContainerRuntime(isRunning: false);
+        builder.Services.AddSingleton<IContainerRuntime>(containerRuntime);
+        builder.Services.AddSingleton<IContainerRuntimeResolver>(sp => (IContainerRuntimeResolver)sp.GetRequiredService<IContainerRuntime>());
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+
+        var sourceContainer = builder.AddResource(new TestContainerFilesResource("source"))
+            .WithImage("myimage")
+            .WithAnnotation(new ContainerFilesSourceAnnotation { SourcePath = "/app/dist" });
+        builder.AddProject<TestProject>("projectName", launchProfileName: null)
+            .PublishWithContainerFiles(sourceContainer, "./wwwroot");
+
+        using var app = builder.Build();
+        await app.StartAsync();
+        await app.WaitForShutdownAsync();
+
+        var imageManager = (MockImageBuilder)app.Services.GetRequiredService<IResourceContainerImageManager>();
+        Assert.True(imageManager.BuildImageCalled);
+        Assert.Equal("projectName", Assert.Single(imageManager.BuildImageResources).Name);
+        Assert.False(containerRuntime.WasHealthCheckCalled);
+        Assert.False(containerRuntime.WasTagImageCalled);
+        Assert.False(containerRuntime.WasBuildImageCalled);
     }
 
     [Fact]
@@ -921,6 +1046,59 @@ public class ProjectResourceTests
     }
 
     [Fact]
+    public void AddProjectIsObsoleteNotExperimental()
+    {
+        var methods = typeof(ProjectResourceBuilderExtensions)
+            .GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+            .Where(method => method.Name is nameof(ProjectResourceBuilderExtensions.AddProject)
+                or nameof(ProjectResourceBuilderExtensions.AddProjectForPolyglot))
+            .ToArray();
+
+        Assert.Equal(6, methods.Count(method => method.IsPublic));
+        Assert.Single(methods, method => !method.IsPublic);
+        Assert.All(methods, method =>
+        {
+            var obsolete = method.GetCustomAttribute<ObsoleteAttribute>();
+            Assert.NotNull(obsolete);
+            Assert.False(obsolete.IsError);
+            Assert.Equal(
+                (method.IsPublic, method.IsGenericMethodDefinition) switch
+                {
+                    (true, true) => "Use AddDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead. There is no generic AddDotnetProject<TProject>; pass the project path instead of the TProject type.",
+                    (true, false) => "Use AddDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.",
+                    _ => "Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead."
+                },
+                obsolete.Message);
+            Assert.Null(method.GetCustomAttribute<ExperimentalAttribute>());
+            Assert.Equal(typeof(IResourceBuilder<ProjectResource>), method.ReturnType);
+        });
+    }
+
+    [Fact]
+    public void AddCSharpAppIsObsoleteNotExperimental()
+    {
+        var methods = typeof(ProjectResourceBuilderExtensions)
+            .GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+            .Where(method => method.Name is nameof(ProjectResourceBuilderExtensions.AddCSharpApp)
+                or nameof(ProjectResourceBuilderExtensions.AddCSharpAppForPolyglot))
+            .ToArray();
+
+        Assert.Equal(3, methods.Length);
+        Assert.All(methods, method =>
+        {
+            var obsolete = method.GetCustomAttribute<ObsoleteAttribute>();
+            Assert.NotNull(obsolete);
+            Assert.False(obsolete.IsError);
+            Assert.Equal(
+                method.IsPublic
+                    ? "Use AddDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead."
+                    : "Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.",
+                obsolete.Message);
+            Assert.Null(method.GetCustomAttribute<ExperimentalAttribute>());
+        });
+    }
+
+    [Fact]
     public void AddCSharpAppAddsSupportsDebuggingAnnotationInRunMode()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
@@ -929,6 +1107,37 @@ public class ProjectResourceTests
         var annotation = app.Resource.Annotations.OfType<SupportsDebuggingAnnotation>().SingleOrDefault();
         Assert.NotNull(annotation);
         Assert.Equal("project", annotation.LaunchConfigurationType);
+    }
+
+    [Theory]
+    [InlineData("9.0.100", true)]
+    [InlineData("10.0.100-preview.1", false)]
+    [InlineData(null, false)]
+    public async Task AddCSharpAppValidatesSelectedSdkVersion(string? version, bool expectFailure)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        builder.Services.AddSingleton<IDotnetSdkVersionProvider>(
+            new TestDotnetSdkVersionProvider(version));
+        var appResource = builder.AddCSharpApp(
+            "app",
+            Path.Combine(builder.AppHostDirectory, "app.cs"),
+            options => options.ExcludeLaunchProfile = true);
+        await using var app = builder.Build();
+
+        var publishTask = builder.Eventing.PublishAsync(
+            new BeforeResourceStartedEvent(appResource.Resource, app.Services),
+            TestContext.Current.CancellationToken);
+
+        if (expectFailure)
+        {
+            var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
+                () => publishTask);
+            Assert.Contains("only supported on .NET 10 or later", exception.Message);
+        }
+        else
+        {
+            await publishTask;
+        }
     }
 
     [Fact]
@@ -944,6 +1153,28 @@ public class ProjectResourceTests
         Assert.NotNull(rebuilder);
         Assert.True(rebuilder.TryGetLastAnnotation<NameValidationPolicyAnnotation>(out var policy));
         Assert.Same(NameValidationPolicyAnnotation.None, policy);
+    }
+
+    [Fact]
+    public void GetProjectMetadataThrowsWhenSeveralAnnotationsArePresent()
+    {
+        var resource = new ProjectResource("projectName");
+        resource.Annotations.Add(new TestProject());
+        resource.Annotations.Add(new OverrideTestProject());
+
+        var exception = Assert.Throws<InvalidOperationException>(resource.GetProjectMetadata);
+        Assert.Contains("projectName", exception.Message);
+        Assert.Contains("more than one", exception.Message);
+    }
+
+    [Fact]
+    public void GetProjectMetadataThrowsWhenTheResourceHasNoProjectMetadata()
+    {
+        var resource = new ProjectResource("projectName");
+
+        var exception = Assert.Throws<InvalidOperationException>(resource.GetProjectMetadata);
+        Assert.Contains("projectName", exception.Message);
+        Assert.Contains(nameof(IProjectMetadata), exception.Message);
     }
 
     internal static IDistributedApplicationBuilder CreateBuilder(string[]? args = null, DistributedApplicationOperation operation = DistributedApplicationOperation.Publish)
@@ -969,6 +1200,11 @@ public class ProjectResourceTests
         public string ProjectPath => "another-path";
 
         public LaunchSettings? LaunchSettings { get; set; }
+    }
+
+    private sealed class OverrideTestProject : IProjectMetadata
+    {
+        public string ProjectPath => "override-path";
     }
 
     internal abstract class BaseProjectWithProfileAndConfig : IProjectMetadata
@@ -997,7 +1233,7 @@ public class ProjectResourceTests
                     ApplicationUrl = "http://localhost:5031",
                     EnvironmentVariables = new()
                     {
-                        ["ASPNETCORE_ENVIRONMENT"] = "Development"
+                        [KnownAspNetCoreConfigNames.Environment] = "Development"
                     }
                 }
             };
@@ -1018,7 +1254,7 @@ public class ProjectResourceTests
                     ApplicationUrl = "https://localhost:7144;http://localhost:5193;http://localhost:5194;https://localhost:7145;https://localhost:7146",
                     EnvironmentVariables = new()
                     {
-                        ["ASPNETCORE_ENVIRONMENT"] = "Development"
+                        [KnownAspNetCoreConfigNames.Environment] = "Development"
                     }
                 }
             };
@@ -1039,7 +1275,7 @@ public class ProjectResourceTests
                     ApplicationUrl = "http://*:5031;https://*:5033",
                     EnvironmentVariables = new()
                     {
-                        ["ASPNETCORE_ENVIRONMENT"] = "Development"
+                        [KnownAspNetCoreConfigNames.Environment] = "Development"
                     }
                 }
             };
