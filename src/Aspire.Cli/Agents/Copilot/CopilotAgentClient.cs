@@ -185,7 +185,7 @@ internal sealed class CopilotAgentClient(
             // invocation, preserving other events and hooks even when matchers overlap.
             for (var i = postToolUse.Count - 1; i >= 0; i--)
             {
-                if (AgentTelemetryHook.IsAspireHook(postToolUse[i], "exec", context.AspireHomeDirectory.FullName))
+                if (AgentTelemetryHook.RemoveAspireCopilotHook(postToolUse[i], context.AspireHomeDirectory.FullName))
                 {
                     postToolUse.RemoveAt(i);
                 }

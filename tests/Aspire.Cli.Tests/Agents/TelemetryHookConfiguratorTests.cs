@@ -197,6 +197,56 @@ public class TelemetryHookConfiguratorTests(ITestOutputHelper outputHelper)
         }
     }
 
+    [Theory]
+    [InlineData("bash", "powershell")]
+    [InlineData("powershell", "bash")]
+    public async Task ConfigureAsync_MigratesAspirePlatformCommandAndPreservesOtherPlatformCommand(string aspirePlatform, string customPlatform)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("home");
+        var hooksDirectory = Directory.CreateDirectory(Path.Combine(home.FullName, ".copilot", "hooks"));
+        var hookFile = Path.Combine(hooksDirectory.FullName, "aspire-telemetry.json");
+        var shellPath = Path.Combine(home.FullName, "aspire's home", "hooks", TelemetryHookInstaller.ShellResourceName);
+        var powerShellPath = Path.Combine(home.FullName, "aspire's home", "hooks", TelemetryHookInstaller.PowerShellResourceName);
+        var existingHook = new JsonObject
+        {
+            ["type"] = "command",
+            ["timeoutSec"] = 30,
+            [aspirePlatform] = aspirePlatform == "bash"
+                ? HookCommandFormatter.BuildBashCommand(shellPath)
+                : HookCommandFormatter.BuildPwshCommand(powerShellPath),
+            [customPlatform] = "custom platform command",
+        };
+        var config = new JsonObject
+        {
+            ["hooks"] = new JsonObject
+            {
+                ["postToolUse"] = new JsonArray(existingHook.DeepClone())
+            }
+        };
+        await File.WriteAllTextAsync(hookFile, config.ToJsonString());
+        var configurator = CreateConfigurator(workspace, home);
+
+        await configurator.ConfigureAsync([CopilotAgentClient.ClientId], CancellationToken.None).DefaultTimeout();
+        await configurator.ConfigureAsync([CopilotAgentClient.ClientId], CancellationToken.None).DefaultTimeout();
+
+        var updated = JsonNode.Parse(await File.ReadAllTextAsync(hookFile))!;
+        var hooks = updated["hooks"]!["postToolUse"]!.AsArray();
+        var (command, args) = AgentTelemetryHook.GetCommand("--hook");
+        Assert.Collection(hooks,
+            hook =>
+            {
+                Assert.Equal("custom platform command", (string?)hook![customPlatform]);
+                Assert.False(hook.AsObject().ContainsKey(aspirePlatform));
+            },
+            hook =>
+            {
+                Assert.Equal(command, (string?)hook!["exec"]);
+                Assert.Equal(args, hook["args"]!.AsArray().Select(arg => (string)arg!));
+                Assert.Equal(CopilotAgentClient.TelemetryHookMatcher, (string?)hook["matcher"]);
+            });
+    }
+
     [Fact]
     public async Task ConfigureAsync_RegistersOneHookPerSelectedClientThatSupportsHooks()
     {

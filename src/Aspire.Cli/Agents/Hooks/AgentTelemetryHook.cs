@@ -81,6 +81,37 @@ internal sealed class AgentTelemetryHook(IEnvironment environment)
         return isDirectAspireInvocation || isManagedAspireInvocation || isLegacyShellInvocation || isLegacyPowerShellInvocation;
     }
 
+    // Copilot can store both platform commands in one entry. Remove only the
+    // Aspire command so a custom command for the other platform survives.
+    internal static bool RemoveAspireCopilotHook(JsonNode? node, string aspireHomeDirectory)
+    {
+        if (node is not JsonObject hook)
+        {
+            return false;
+        }
+
+        var shellPath = Path.Combine(aspireHomeDirectory, "hooks", TelemetryHookInstaller.ShellResourceName);
+        var powerShellPath = Path.Combine(aspireHomeDirectory, "hooks", TelemetryHookInstaller.PowerShellResourceName);
+        var removeBash = HookText(hook, "bash") == HookCommandFormatter.BuildBashCommand(shellPath);
+        var removePowerShell = HookText(hook, "powershell") == HookCommandFormatter.BuildPwshCommand(powerShellPath);
+        if (removeBash || removePowerShell)
+        {
+            if (removeBash)
+            {
+                hook.Remove("bash");
+            }
+            if (removePowerShell)
+            {
+                hook.Remove("powershell");
+            }
+
+            return !hook.ContainsKey("bash") && !hook.ContainsKey("powershell");
+        }
+
+        // Direct and managed Aspire invocations are separate Copilot entries.
+        return IsAspireHook(node, "exec", aspireHomeDirectory);
+    }
+
     private static string? HookText(JsonObject hook, string property)
         => hook[property] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
