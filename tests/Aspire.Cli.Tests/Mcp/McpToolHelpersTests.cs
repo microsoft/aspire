@@ -5,6 +5,7 @@ using System.Net;
 using Aspire.Cli.Mcp.Tools;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Dashboard.Utils;
+using Aspire.Otlp.Serialization;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
 
@@ -12,6 +13,33 @@ namespace Aspire.Cli.Tests.Mcp;
 
 public class McpToolHelpersTests
 {
+    private static readonly ResourceInfoJson[] s_telemetryResources =
+    [
+        new ResourceInfoJson { Name = "api", InstanceId = "abc" },
+        new ResourceInfoJson { Name = "api", InstanceId = "def" },
+        new ResourceInfoJson { Name = "secret" }
+    ];
+
+    [Fact]
+    public void GetTelemetryResourcesNotExcluded_ReturnsNull_WhenNoResourceWithTelemetryIsExcluded()
+    {
+        Assert.Null(McpToolHelpers.GetTelemetryResourcesNotExcluded(s_telemetryResources, []));
+        Assert.Null(McpToolHelpers.GetTelemetryResourcesNotExcluded(s_telemetryResources, ["other"]));
+    }
+
+    [Fact]
+    public void GetTelemetryResourcesNotExcluded_ReturnsOtherResourcesByUniqueName_WhenAResourceIsExcluded()
+    {
+        Assert.Equal(["api-abc", "api-def"], McpToolHelpers.GetTelemetryResourcesNotExcluded(s_telemetryResources, ["secret"]));
+        Assert.Equal(["secret"], McpToolHelpers.GetTelemetryResourcesNotExcluded(s_telemetryResources, ["api"]));
+    }
+
+    [Fact]
+    public void GetTelemetryResourcesNotExcluded_ReturnsEmpty_WhenEveryResourceIsExcluded()
+    {
+        Assert.Equal([], McpToolHelpers.GetTelemetryResourcesNotExcluded(s_telemetryResources, ["api", "secret"]));
+    }
+
     [Fact]
     public void GetBoundedExceptionDiagnostic_ReturnsOnlySafeTypeAndStatus()
     {
