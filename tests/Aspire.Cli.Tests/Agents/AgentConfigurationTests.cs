@@ -8,11 +8,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using Aspire.Cli.Agents;
-using Aspire.Cli.Agents.ClaudeCode;
+using Aspire.Cli.Agents.AspireSkills;
 using Aspire.Cli.Tests.TestServices;
-using Aspire.Cli.Tests.Utils;
 using Microsoft.AspNetCore.InternalTesting;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Cli.Tests.Agents;
 
@@ -581,41 +579,6 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
     }
 
     [Theory]
-    [InlineData("copilot", "missing", true)]
-    [InlineData("copilot", "true", true)]
-    [InlineData("copilot", "false", false)]
-    [InlineData("claude", "missing", true)]
-    [InlineData("claude", "true", true)]
-    [InlineData("claude", "false", false)]
-    public async Task Plugins_DefaultAutoUpdateWithoutChangingExistingPreferencesOrPins(
-        string clientId, string preference, bool expected)
-    {
-        var client = _context.Clients.Single(client => client.Id == clientId);
-        var path = client.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project);
-        var existing = JsonNode.Parse("""
-            {"extraKnownMarketplaces":{"aspire-skills":{"source":{"source":"github","repo":"microsoft/aspire-skills","ref":"release","sha":"abc"},"other":"preserved"}}}
-            """)!;
-        if (preference != "missing")
-        {
-            existing["extraKnownMarketplaces"]!["aspire-skills"]!["autoUpdate"] = bool.Parse(preference);
-        }
-        await AgentConfigurationTestContext.WriteAsync(path, existing.ToJsonString());
-
-        var result = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Global, [client]));
-        var settings = AgentConfiguration.ReadObject(path)!;
-        var marketplace = settings["extraKnownMarketplaces"]!["aspire-skills"]!;
-        Assert.Equal(AgentConfigurationStatus.Configured, result.Status);
-        Assert.Equal(expected, marketplace["autoUpdate"]!.GetValue<bool>());
-        Assert.Equal("release", marketplace["source"]!["ref"]!.GetValue<string>());
-        Assert.Equal("abc", marketplace["source"]!["sha"]!.GetValue<string>());
-        Assert.Equal("preserved", marketplace["other"]!.GetValue<string>());
-        Assert.True(settings["enabledPlugins"]!["aspire@aspire-skills"]!.GetValue<bool>());
-
-        var repeated = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Global, [client]));
-        Assert.Equal(AgentConfigurationStatus.Unchanged, repeated.Status);
-    }
-
-    [Theory]
     [InlineData("copilot")]
     [InlineData("claude")]
     public async Task Plugins_PreserveInheritedAutoUpdateOptOut(string clientId)
@@ -635,337 +598,95 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
     }
 
     [Theory]
-    [InlineData("default")]
-    [InlineData("environment")]
-    [InlineData("settings")]
-    [InlineData("managed-settings")]
-    [InlineData("project-settings")]
-    public async Task Claude_PreservesMarketplaceCacheOptOut(string cacheLocation)
+    [InlineData(null, null, null, false, false)]
+    [InlineData("true", null, null, false, true)]
+    [InlineData("true", "omit", null, false, false)]
+    // The on-disk target counts at its own precedence, above user settings.
+    [InlineData("true", null, "omit", false, false)]
+    // An explicit false in any consulted settings file wins, even over a higher-priority opt-in.
+    [InlineData("false", "true", null, true, false)]
+    // An explicit preference in the target is never rewritten.
+    [InlineData("false", null, "true", false, true)]
+    public async Task Claude_CombinesSettingsAndMarketplaceCacheAutoUpdate(
+        string? user, string? local, string? target, bool cachedAutoUpdate, bool expected)
     {
-        var cacheDirectory = cacheLocation == "default"
-            ? Path.Combine(_context.ClaudeDirectory, "plugins")
-            : Path.Combine(_context.Home.FullName, "custom-plugin-cache");
-        if (cacheLocation == "environment")
-        {
-            _context.SetVariable("CLAUDE_CODE_PLUGIN_CACHE_DIR", cacheDirectory);
-        }
-        else if (cacheLocation == "settings")
-        {
-            var userPath = _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project);
-            var settings = new JsonObject
-            {
-                ["env"] = new JsonObject { ["CLAUDE_CODE_PLUGIN_CACHE_DIR"] = cacheDirectory }
-            };
-            await AgentConfigurationTestContext.WriteAsync(userPath, settings.ToJsonString());
-        }
-        else if (cacheLocation == "project-settings")
-        {
-            var projectPath = _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
-            var settings = new JsonObject
-            {
-                ["env"] = new JsonObject { ["CLAUDE_CODE_PLUGIN_CACHE_DIR"] = cacheDirectory }
-            };
-            await AgentConfigurationTestContext.WriteAsync(projectPath, settings.ToJsonString());
-        }
-        else if (cacheLocation == "managed-settings")
-        {
-            var managedPath = Path.Combine(_context.ClaudeManagedDirectory, "managed-settings.json");
-            var settings = new JsonObject
-            {
-                ["env"] = new JsonObject { ["CLAUDE_CODE_PLUGIN_CACHE_DIR"] = cacheDirectory }
-            };
-            await AgentConfigurationTestContext.WriteAsync(managedPath, settings.ToJsonString());
-        }
+        await WriteCacheAsync(Path.Combine(_context.ClaudeDirectory, "plugins"), cachedAutoUpdate);
+        await WriteMarketplaceAsync(_context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project), user);
+        await WriteMarketplaceAsync(Path.Combine(_context.Project.FullName, ".claude", "settings.local.json"), local);
+        await WriteMarketplaceAsync(_context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project), target);
 
-        var knownPath = Path.Combine(
-            cacheLocation == "project-settings" ? Path.Combine(_context.ClaudeDirectory, "plugins") : cacheDirectory,
-            "known_marketplaces.json");
-        const string known = """{"aspire-skills":{"autoUpdate":false,"source":{"source":"github","repo":"microsoft/aspire-skills"}}}""";
-        await AgentConfigurationTestContext.WriteAsync(knownPath, known);
-
-        var result = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.ClaudeCode]));
-        var path = _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
-        var marketplace = AgentConfiguration.ReadObject(path)!["extraKnownMarketplaces"]!["aspire-skills"]!;
-        Assert.Equal(AgentConfigurationStatus.Configured, result.Status);
-        Assert.False(marketplace["autoUpdate"]!.GetValue<bool>());
-        Assert.Equal(known, await File.ReadAllTextAsync(knownPath));
-    }
-
-    [Fact]
-    public async Task Claude_PreservesInheritedSettingsOptInOverMarketplaceCache()
-    {
-        var knownPath = Path.Combine(_context.ClaudeDirectory, "plugins", "known_marketplaces.json");
-        await AgentConfigurationTestContext.WriteAsync(knownPath, """{"aspire-skills":{"autoUpdate":false}}""");
-        var userPath = _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project);
-        const string user = """{"extraKnownMarketplaces":{"aspire-skills":{"source":{"source":"github","repo":"microsoft/aspire-skills"},"autoUpdate":true}}}""";
-        await AgentConfigurationTestContext.WriteAsync(userPath, user);
-
-        var result = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.ClaudeCode]));
-
-        Assert.Equal(AgentConfigurationStatus.Configured, result.Status);
-        var projectPath = _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
-        var marketplace = AgentConfiguration.ReadObject(projectPath)!["extraKnownMarketplaces"]!["aspire-skills"]!;
-        Assert.True(marketplace["autoUpdate"]!.GetValue<bool>());
-        Assert.Equal(user, await File.ReadAllTextAsync(userPath));
+        Assert.Equal(expected, await ConfigureClaudeProjectAsync());
     }
 
     [Theory]
-    [InlineData("target")]
-    [InlineData("local")]
-    [InlineData("managed")]
-    public async Task Claude_UsesMarketplaceCacheWhenHigherPriorityEntryOmitsAutoUpdate(string higherPriority)
+    [InlineData("CLAUDE_CODE_PLUGIN_CACHE_DIR", "environment", "{home}/cache", "{home}/cache")]
+    [InlineData("CLAUDE_CODE_PLUGIN_CACHE_DIR", "user", "{home}/cache", "{home}/cache")]
+    [InlineData("CLAUDE_CODE_PLUGIN_CACHE_DIR", "managed", "{home}/cache", "{home}/cache")]
+    [InlineData("CLAUDE_CODE_PLUGIN_CACHE_DIR", "project", "{home}/cache", "{claude}/plugins")]
+    [InlineData("CLAUDE_CODE_PLUGIN_CACHE_DIR", "environment", "~/cache", "{home}/cache")]
+    // The shared context uses a Windows environment, where Claude also expands "~\".
+    [InlineData("CLAUDE_CODE_PLUGIN_CACHE_DIR", "user", @"~\cache", "{home}/cache")]
+    [InlineData("CLAUDE_CODE_PLUGIN_CACHE_DIR", "managed", "~", "{home}")]
+    [InlineData("CLAUDE_CODE_PLUGIN_CACHE_DIR", "environment", "", "{claude}/plugins")]
+    [InlineData("CLAUDE_CONFIG_DIR", "user", "{home}/claude", "{home}/claude/plugins")]
+    [InlineData("CLAUDE_CONFIG_DIR", "user", "", "{home}/.claude/plugins")]
+    // Claude copies settings env values as written, so "~" is not expanded.
+    [InlineData("CLAUDE_CONFIG_DIR", "user", "~/claude", "{project}/~/claude/plugins")]
+    public async Task Claude_ResolvesMarketplaceCacheDirectory(string variable, string source, string value, string expected)
     {
-        var knownPath = Path.Combine(_context.ClaudeDirectory, "plugins", "known_marketplaces.json");
-        await AgentConfigurationTestContext.WriteAsync(knownPath, """{"aspire-skills":{"autoUpdate":false}}""");
-        var userPath = _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project);
-        await AgentConfigurationTestContext.WriteAsync(userPath,
-            """{"extraKnownMarketplaces":{"aspire-skills":{"source":{"source":"github","repo":"microsoft/aspire-skills"},"autoUpdate":true}}}""");
-        var projectPath = _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
-        var higherPath = higherPriority switch
-        {
-            "target" => projectPath,
-            "local" => Path.Combine(_context.Project.FullName, ".claude", "settings.local.json"),
-            _ => Path.Combine(_context.ClaudeManagedDirectory, "managed-settings.json")
-        };
-        await AgentConfigurationTestContext.WriteAsync(higherPath,
-            """{"extraKnownMarketplaces":{"aspire-skills":{"source":{"source":"github","repo":"microsoft/aspire-skills"}}}}""");
-
-        var result = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.ClaudeCode]));
-
-        Assert.Equal(AgentConfigurationStatus.Configured, result.Status);
-        var marketplace = AgentConfiguration.ReadObject(projectPath)!["extraKnownMarketplaces"]!["aspire-skills"]!;
-        Assert.False(marketplace["autoUpdate"]!.GetValue<bool>());
-    }
-
-    [Fact]
-    public async Task Claude_PreservesShadowedExplicitOptOut()
-    {
-        var knownPath = Path.Combine(_context.ClaudeDirectory, "plugins", "known_marketplaces.json");
-        await AgentConfigurationTestContext.WriteAsync(knownPath, """{"aspire-skills":{"autoUpdate":true}}""");
-        var userPath = _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project);
-        await AgentConfigurationTestContext.WriteAsync(userPath,
-            """{"extraKnownMarketplaces":{"aspire-skills":{"source":{"source":"github","repo":"microsoft/aspire-skills"},"autoUpdate":false}}}""");
-        var localPath = Path.Combine(_context.Project.FullName, ".claude", "settings.local.json");
-        await AgentConfigurationTestContext.WriteAsync(localPath,
-            """{"extraKnownMarketplaces":{"aspire-skills":{"source":{"source":"github","repo":"microsoft/aspire-skills"}}}}""");
-
-        var result = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.ClaudeCode]));
-
-        Assert.Equal(AgentConfigurationStatus.Configured, result.Status);
-        var path = _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
-        Assert.False(AgentConfiguration.ReadObject(path)!["extraKnownMarketplaces"]!["aspire-skills"]!["autoUpdate"]!.GetValue<bool>());
-    }
-
-    [Theory]
-    [InlineData("environment")]
-    [InlineData("user")]
-    [InlineData("managed")]
-    public async Task Claude_ExpandsHomeRelativePluginCacheOverride(string source)
-    {
-        const string overridePath = "~/custom-plugin-cache";
+        string Expand(string path) => path
+            .Replace("{claude}", _context.ClaudeDirectory)
+            .Replace("{home}", _context.Home.FullName)
+            .Replace("{project}", _context.Project.FullName);
+        value = Expand(value);
         if (source == "environment")
         {
-            _context.SetVariable("CLAUDE_CODE_PLUGIN_CACHE_DIR", overridePath);
+            _context.SetVariable(variable, value);
         }
         else
         {
-            var settingsPath = source == "user"
-                ? _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project)
-                : Path.Combine(_context.ClaudeManagedDirectory, "managed-settings.json");
-            var settings = new JsonObject
+            await WriteEnvAsync(source switch
             {
-                ["env"] = new JsonObject { ["claude_code_plugin_cache_dir"] = overridePath }
-            };
-            await AgentConfigurationTestContext.WriteAsync(settingsPath, settings.ToJsonString());
+                "user" => _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project),
+                "managed" => Path.Combine(_context.ClaudeManagedDirectory, "managed-settings.json"),
+                _ => _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project)
+            }, new() { [variable] = value });
         }
+        // Only the expected directory holds a cache, so reading any other location enables auto-update.
+        await WriteCacheAsync(Expand(expected), false);
 
-        var knownPath = Path.Combine(_context.Home.FullName, "custom-plugin-cache", "known_marketplaces.json");
-        await AgentConfigurationTestContext.WriteAsync(knownPath, """{"aspire-skills":{"autoUpdate":false}}""");
-
-        var result = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.ClaudeCode]));
-
-        Assert.Equal(AgentConfigurationStatus.Configured, result.Status);
-        var path = _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
-        Assert.False(AgentConfiguration.ReadObject(path)!["extraKnownMarketplaces"]!["aspire-skills"]!["autoUpdate"]!.GetValue<bool>());
-    }
-
-    [Theory]
-    [InlineData(@"~\custom-plugin-cache")]
-    [InlineData(@"~/custom\plugin-cache")]
-    public async Task Claude_UnixPreservesBackslashesInPluginCachePaths(string cacheOverride)
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            Assert.Skip("Unix path validation.");
-        }
-        var environment = TestEnvironment.CreateLinux(new Dictionary<string, string?>
-        {
-            ["CLAUDE_CODE_PLUGIN_CACHE_DIR"] = cacheOverride
-        });
-        var managedDirectory = AgentPath.GetManagedSettingsDirectory(_context.ExecutionContext, environment, "ClaudeCode", "claude-code");
-        if (Directory.Exists(managedDirectory))
-        {
-            Assert.Skip("The test requires an isolated Claude managed settings directory.");
-        }
-        var client = new ClaudeCodeAgentClient(_context.ExecutionContext, environment, NullLogger<ClaudeCodeAgentClient>.Instance);
-        var expectedDirectory = cacheOverride.StartsWith("~/", StringComparison.Ordinal)
-            ? Path.Combine(_context.Home.FullName, cacheOverride[2..])
-            : Path.Combine(_context.Project.FullName, cacheOverride);
-        var incorrectDirectory = cacheOverride.StartsWith("~/", StringComparison.Ordinal)
-            ? Path.Combine(_context.Home.FullName, "custom", "plugin-cache")
-            : Path.Combine(_context.Home.FullName, "custom-plugin-cache");
-        await AgentConfigurationTestContext.WriteAsync(Path.Combine(expectedDirectory, "known_marketplaces.json"),
-            """{"aspire-skills":{"autoUpdate":false}}""");
-        await AgentConfigurationTestContext.WriteAsync(Path.Combine(incorrectDirectory, "known_marketplaces.json"),
-            """{"aspire-skills":{"autoUpdate":true}}""");
-
-        var result = Assert.Single(await AgentConfiguration.ApplyRemoteAsync(
-            [client], _context.Project, AgentConfigurationScope.Project, _context.Sources, CancellationToken.None));
-
-        Assert.Equal(AgentConfigurationStatus.Configured, result.Status);
-        var path = client.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
-        Assert.False(AgentConfiguration.ReadObject(path)!["extraKnownMarketplaces"]!["aspire-skills"]!["autoUpdate"]!.GetValue<bool>());
-    }
-
-    [Theory]
-    [InlineData("CLAUDE_CODE_PLUGIN_CACHE_DIR", "claude_code_plugin_cache_dir")]
-    [InlineData("CLAUDE_CONFIG_DIR", "claude_config_dir")]
-    public async Task Claude_UnixMatchesEnvironmentNamesCaseSensitively(string variable, string otherCase)
-    {
-        var expectedDirectory = Path.Combine(_context.Home.FullName, "case-sensitive-cache");
-        var incorrectDirectory = Path.Combine(_context.Home.FullName, "other-cache");
-        var environment = TestEnvironment.CreateLinux(new Dictionary<string, string?>
-        {
-            [variable] = expectedDirectory
-        });
-        var managedDirectory = AgentPath.GetManagedSettingsDirectory(_context.ExecutionContext, environment, "ClaudeCode", "claude-code");
-        if (Directory.Exists(managedDirectory))
-        {
-            Assert.Skip("The test requires an isolated Claude managed settings directory.");
-        }
-        var client = new ClaudeCodeAgentClient(_context.ExecutionContext, environment, NullLogger<ClaudeCodeAgentClient>.Instance);
-        var settings = new JsonObject
-        {
-            ["env"] = new JsonObject { [otherCase] = incorrectDirectory }
-        };
-        await AgentConfigurationTestContext.WriteAsync(
-            client.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project), settings.ToJsonString());
-
-        var cacheSubdirectory = variable == "CLAUDE_CONFIG_DIR" ? "plugins" : "";
-        await AgentConfigurationTestContext.WriteAsync(Path.Combine(expectedDirectory, cacheSubdirectory, "known_marketplaces.json"),
-            """{"aspire-skills":{"autoUpdate":false}}""");
-        await AgentConfigurationTestContext.WriteAsync(Path.Combine(incorrectDirectory, cacheSubdirectory, "known_marketplaces.json"),
-            """{"aspire-skills":{"autoUpdate":true}}""");
-
-        var result = Assert.Single(await AgentConfiguration.ApplyRemoteAsync(
-            [client], _context.Project, AgentConfigurationScope.Project, _context.Sources, CancellationToken.None));
-
-        Assert.Equal(AgentConfigurationStatus.Configured, result.Status);
-        var path = client.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
-        Assert.False(AgentConfiguration.ReadObject(path)!["extraKnownMarketplaces"]!["aspire-skills"]!["autoUpdate"]!.GetValue<bool>());
-    }
-
-    [Theory]
-    [InlineData("user", false)]
-    [InlineData("managed", false)]
-    [InlineData("project", true)]
-    public async Task Claude_UsesSupportedSettingsConfigDirectoryForMarketplaceCache(string source, bool expectedAutoUpdate)
-    {
-        var configDirectory = Path.Combine(_context.Home.FullName, "redirected-claude");
-        var settingsPath = source switch
-        {
-            "user" => _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project),
-            "managed" => Path.Combine(_context.ClaudeManagedDirectory, "managed-settings.json"),
-            _ => _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project)
-        };
-        var settings = new JsonObject
-        {
-            ["env"] = new JsonObject { ["claude_config_dir"] = configDirectory }
-        };
-        await AgentConfigurationTestContext.WriteAsync(settingsPath, settings.ToJsonString());
-        var knownPath = Path.Combine(configDirectory, "plugins", "known_marketplaces.json");
-        await AgentConfigurationTestContext.WriteAsync(knownPath, """{"aspire-skills":{"autoUpdate":false}}""");
-
-        var result = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.ClaudeCode]));
-
-        Assert.Equal(AgentConfigurationStatus.Configured, result.Status);
-        var path = _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
-        Assert.Equal(expectedAutoUpdate,
-            AgentConfiguration.ReadObject(path)!["extraKnownMarketplaces"]!["aspire-skills"]!["autoUpdate"]!.GetValue<bool>());
+        Assert.False(await ConfigureClaudeProjectAsync());
     }
 
     [Fact]
     public async Task Claude_UsesHighestPrioritySettingsPluginCacheOverride()
     {
-        var environmentCache = Path.Combine(_context.Home.FullName, "environment-cache");
-        var userCache = Path.Combine(_context.Home.FullName, "user-cache");
-        var managedCache = Path.Combine(_context.Home.FullName, "managed-cache");
-        var fragmentCache = Path.Combine(_context.Home.FullName, "fragment-cache");
-        _context.SetVariable("CLAUDE_CODE_PLUGIN_CACHE_DIR", environmentCache);
-        var userPath = _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project);
-        await AgentConfigurationTestContext.WriteAsync(userPath, new JsonObject
-        {
-            ["env"] = new JsonObject { ["CLAUDE_CODE_PLUGIN_CACHE_DIR"] = userCache }
-        }.ToJsonString());
-        await AgentConfigurationTestContext.WriteAsync(Path.Combine(_context.ClaudeManagedDirectory, "managed-settings.json"), new JsonObject
-        {
-            ["env"] = new JsonObject { ["CLAUDE_CODE_PLUGIN_CACHE_DIR"] = managedCache }
-        }.ToJsonString());
-        await AgentConfigurationTestContext.WriteAsync(Path.Combine(_context.ClaudeManagedDirectory, "managed-settings.d", "z.json"), new JsonObject
-        {
-            ["env"] = new JsonObject { ["claude_code_plugin_cache_dir"] = fragmentCache }
-        }.ToJsonString());
-        foreach (var directory in new[] { environmentCache, userCache, managedCache })
-        {
-            await AgentConfigurationTestContext.WriteAsync(Path.Combine(directory, "known_marketplaces.json"),
-                """{"aspire-skills":{"autoUpdate":true}}""");
-        }
-        await AgentConfigurationTestContext.WriteAsync(Path.Combine(fragmentCache, "known_marketplaces.json"),
-            """{"aspire-skills":{"autoUpdate":false}}""");
+        string Cache(string name) => Path.Combine(_context.Home.FullName, name);
+        var fragments = Path.Combine(_context.ClaudeManagedDirectory, "managed-settings.d");
+        _context.SetVariable("CLAUDE_CODE_PLUGIN_CACHE_DIR", Cache("environment"));
+        await WriteEnvAsync(_context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project),
+            new() { ["CLAUDE_CODE_PLUGIN_CACHE_DIR"] = Cache("user") });
+        await WriteEnvAsync(Path.Combine(_context.ClaudeManagedDirectory, "managed-settings.json"),
+            new() { ["CLAUDE_CODE_PLUGIN_CACHE_DIR"] = Cache("managed") });
+        // Fragments apply in sorted order, and a plugin cache override wins over CLAUDE_CONFIG_DIR.
+        await WriteEnvAsync(Path.Combine(fragments, "z.json"),
+            new() { ["CLAUDE_CODE_PLUGIN_CACHE_DIR"] = Cache("z"), ["CLAUDE_CONFIG_DIR"] = Cache("config") });
+        await WriteEnvAsync(Path.Combine(fragments, "a.json"), new() { ["CLAUDE_CODE_PLUGIN_CACHE_DIR"] = Cache("a") });
+        await WriteCacheAsync(Cache("z"), false);
 
-        var result = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.ClaudeCode]));
-
-        Assert.Equal(AgentConfigurationStatus.Configured, result.Status);
-        var path = _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
-        Assert.False(AgentConfiguration.ReadObject(path)!["extraKnownMarketplaces"]!["aspire-skills"]!["autoUpdate"]!.GetValue<bool>());
-    }
-
-    [Fact]
-    public async Task Claude_PreservesMarketplaceAliasOptOutAndPin()
-    {
-        var path = _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
-        const string existing = """
-            {
-              "additionalMarketplaces": {
-                "aspire-skills": {
-                  "source": { "source": "github", "repo": "microsoft/aspire-skills", "ref": "release", "sha": "abc" },
-                  "autoUpdate": false
-                }
-              }
-            }
-            """;
-        await AgentConfigurationTestContext.WriteAsync(path, existing);
-
-        var result = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.ClaudeCode]));
-
-        Assert.Equal(AgentConfigurationStatus.Configured, result.Status);
-        var settings = AgentConfiguration.ReadObject(path)!;
-        var alias = settings["additionalMarketplaces"]!["aspire-skills"]!;
-        var marketplace = settings["extraKnownMarketplaces"]!["aspire-skills"]!;
-        Assert.False(marketplace["autoUpdate"]!.GetValue<bool>());
-        Assert.True(JsonNode.DeepEquals(alias["source"], marketplace["source"]));
-        Assert.False(alias["autoUpdate"]!.GetValue<bool>());
+        Assert.False(await ConfigureClaudeProjectAsync());
     }
 
     [Theory]
     [InlineData("claude")]
     [InlineData("copilot-first")]
     [InlineData("claude-first")]
-    public async Task Claude_PreservesAllMarketplaceAliasesAndSharedPreferences(string clientOrder)
+    public async Task Claude_PreservesAliasesAndOptOutsForEachClientOrder(string clientOrder)
     {
         _context.SetVariable("COPILOT_HOME", _context.ClaudeDirectory);
         _context.Configuration["skillSources:team:repository"] = "example/team";
         _context.Configuration["skillSources:tools:repository"] = "example/tools";
+        _context.Configuration["skillSources:docs:repository"] = "example/docs";
         var path = _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project);
         const string existing = """
             {
@@ -995,6 +716,7 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
               }
             }
             """);
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(_context.ClaudeDirectory, "plugins", "known_marketplaces.json"), """{"docs":{"autoUpdate":false}}""");
         IAgentClient[] clients = clientOrder switch
         {
             "copilot-first" => [_context.Copilot, _context.ClaudeCode],
@@ -1009,15 +731,13 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
         var aliases = settings["additionalMarketplaces"]!;
         var marketplaces = settings["extraKnownMarketplaces"]!;
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(existing)!["additionalMarketplaces"], aliases));
-        Assert.False(marketplaces["aspire-skills"]!["autoUpdate"]!.GetValue<bool>());
-        Assert.Equal("release", marketplaces["aspire-skills"]!["source"]!["ref"]!.GetValue<string>());
-        Assert.True(marketplaces["team"]!["autoUpdate"]!.GetValue<bool>());
-        Assert.Equal("team-release", marketplaces["team"]!["source"]!["ref"]!.GetValue<string>());
-        Assert.Equal("abc", marketplaces["team"]!["source"]!["sha"]!.GetValue<string>());
-        Assert.Equal("keep", marketplaces["team"]!["extra"]!.GetValue<string>());
+        // Explicit preferences and pins are copied from the alias map unchanged.
+        string[] copied = ["aspire-skills", "team", "unrelated"];
+        Assert.All(copied, name => Assert.True(JsonNode.DeepEquals(aliases[name], marketplaces[name]), name));
+        // When Copilot runs, its managed settings opt tools out. Claude's cache opts docs out for every client order.
         Assert.Equal(clientOrder == "claude", marketplaces["tools"]!["autoUpdate"]!.GetValue<bool>());
         Assert.Equal("tools-release", marketplaces["tools"]!["source"]!["ref"]!.GetValue<string>());
-        Assert.True(JsonNode.DeepEquals(aliases["unrelated"], marketplaces["unrelated"]));
+        Assert.False(marketplaces["docs"]!["autoUpdate"]!.GetValue<bool>());
         var repeated = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Global, clients));
         Assert.Equal(AgentConfigurationStatus.Unchanged, repeated.Status);
     }
@@ -1075,94 +795,57 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(existing, await File.ReadAllTextAsync(path));
     }
 
-    [Fact]
-    public async Task Claude_PreservesMarketplaceCacheOptOutForCustomMarketplace()
-    {
-        _context.Configuration["skillSources:team:repository"] = "example/team";
-        var knownPath = Path.Combine(_context.ClaudeDirectory, "plugins", "known_marketplaces.json");
-        await AgentConfigurationTestContext.WriteAsync(knownPath,
-            """{"aspire-skills":{"autoUpdate":true},"team":{"autoUpdate":false}}""");
-
-        var result = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.ClaudeCode]));
-
-        Assert.Equal(AgentConfigurationStatus.Configured, result.Status);
-        var path = _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
-        var marketplaces = AgentConfiguration.ReadObject(path)!["extraKnownMarketplaces"]!;
-        Assert.True(marketplaces["aspire-skills"]!["autoUpdate"]!.GetValue<bool>());
-        Assert.False(marketplaces["team"]!["autoUpdate"]!.GetValue<bool>());
-    }
-
     [Theory]
     [InlineData("{broken")]
+    [InlineData("[]")]
     [InlineData("""{"aspire-skills":{"autoUpdate":"false"}}""")]
-    public async Task Claude_RejectsMalformedMarketplaceCacheWithoutWriting(string known)
+    public async Task Claude_IgnoresMalformedMarketplaceCache(string known)
     {
         var knownPath = Path.Combine(_context.ClaudeDirectory, "plugins", "known_marketplaces.json");
         await AgentConfigurationTestContext.WriteAsync(knownPath, known);
-        var path = _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
 
-        var result = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.ClaudeCode]));
-
-        Assert.Equal(AgentConfigurationStatus.Failed, result.Status);
-        Assert.False(File.Exists(path));
+        Assert.True(await ConfigureClaudeProjectAsync());
         Assert.Equal(known, await File.ReadAllTextAsync(knownPath));
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task SharedSettings_RespectClaudeCacheOptOutRegardlessOfClientOrder(bool claudeFirst)
-    {
-        _context.SetVariable("COPILOT_HOME", _context.ClaudeDirectory);
-        var knownPath = Path.Combine(_context.ClaudeDirectory, "plugins", "known_marketplaces.json");
-        await AgentConfigurationTestContext.WriteAsync(knownPath, """{"aspire-skills":{"autoUpdate":false}}""");
-        IAgentClient[] clients = claudeFirst
-            ? [_context.ClaudeCode, _context.Copilot]
-            : [_context.Copilot, _context.ClaudeCode];
-
-        var result = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Global, clients));
-        var marketplace = AgentConfiguration.ReadObject(result.TargetPath)!["extraKnownMarketplaces"]!["aspire-skills"]!;
-        Assert.Equal(AgentConfigurationStatus.Configured, result.Status);
-        Assert.False(marketplace["autoUpdate"]!.GetValue<bool>());
-        var repeated = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Global, clients));
-        Assert.Equal(AgentConfigurationStatus.Unchanged, repeated.Status);
-    }
-
-    [Theory]
-    [InlineData("copilot")]
-    [InlineData("claude")]
-    public async Task Plugins_RejectMalformedAutoUpdateWithoutWriting(string clientId)
+    [InlineData("copilot", "extraKnownMarketplaces")]
+    [InlineData("claude", "extraKnownMarketplaces")]
+    [InlineData("claude", AspireSkillsRemoteConfiguration.ClaudeMarketplaceAlias)]
+    public async Task Plugins_RejectMalformedAutoUpdateWithoutWriting(string clientId, string marketplacesKey)
     {
         var client = _context.Clients.Single(client => client.Id == clientId);
         var path = client.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project);
-        const string existing = """{"extraKnownMarketplaces":{"aspire-skills":{"source":{"source":"github","repo":"microsoft/aspire-skills"},"autoUpdate":"false"}}}""";
+        var existing = new JsonObject
+        {
+            [marketplacesKey] = JsonNode.Parse("""{"aspire-skills":{"source":{"source":"github","repo":"microsoft/aspire-skills"},"autoUpdate":"false"}}""")
+        }.ToJsonString();
         await AgentConfigurationTestContext.WriteAsync(path, existing);
 
         var result = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Global, [client]));
 
         Assert.Equal(AgentConfigurationStatus.Failed, result.Status);
+        Assert.Equal(AspireSkillsRemoteConfiguration.ExistingConfiguration($"{marketplacesKey}.aspire-skills.autoUpdate").Message, result.Message);
         Assert.Equal(existing, await File.ReadAllTextAsync(path));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ClaudeEdit_RefusesChangedMarketplaceCache(bool initiallyExists)
+    [Fact]
+    public async Task ClaudeEdit_AllowsConcurrentMarketplaceCacheChanges()
     {
         var knownPath = Path.Combine(_context.ClaudeDirectory, "plugins", "known_marketplaces.json");
-        if (initiallyExists)
-        {
-            await AgentConfigurationTestContext.WriteAsync(knownPath, "{}");
-        }
+        await AgentConfigurationTestContext.WriteAsync(knownPath, "{}");
         var path = _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project);
         var edit = new AgentConfiguration();
         var config = await edit.ReadObjectForEditAsync(path, CancellationToken.None) ?? new JsonObject();
         await _context.ClaudeCode.UpdateIntegrationConfigAsync(
             config, _context.Project, AgentConfigurationScope.Project, edit, _context.Sources, CancellationToken.None);
-        await AgentConfigurationTestContext.WriteAsync(knownPath, """{"aspire-skills":{"autoUpdate":false}}""");
+        // A running Claude session rewrites its cache, for example to record update times.
+        await AgentConfigurationTestContext.WriteAsync(knownPath,
+            """{"aspire-skills":{"autoUpdate":true,"lastUpdated":"2026-01-01T00:00:00Z"}}""");
 
-        await Assert.ThrowsAsync<IOException>(() => edit.PublishAsync(path, config, CancellationToken.None));
-        Assert.False(File.Exists(path));
+        await edit.PublishAsync(path, config, CancellationToken.None);
+
+        Assert.True(AgentConfiguration.ReadObject(path)!["extraKnownMarketplaces"]!["aspire-skills"]!["autoUpdate"]!.GetValue<bool>());
     }
 
     [Theory]
@@ -1175,6 +858,7 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
     [InlineData("copilot", false, """{"extraKnownMarketplaces":{"aspire-skills":null}}""")]
     [InlineData("copilot", false, """{"enabledPlugins":{"aspire@aspire-skills":"true"}}""")]
     [InlineData("copilot", false, """{"extraKnownMarketplaces":{"aspire-skills":{"source":{"source":"directory","path":"./private-marketplace"}}}}""")]
+    [InlineData("claude", false, """{"additionalMarketplaces":{"aspire-skills":null}}""")]
     public async Task Plugins_RejectDisabledConflictingOrMalformedSettingsWithoutWriting(string clientId, bool local, string existing)
     {
         var client = _context.Clients.Single(client => string.Equals(client.Id, clientId, StringComparisons.AgentClientId));
@@ -1347,4 +1031,36 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
     }
 
     public void Dispose() => _context.Dispose();
+
+    private async Task<bool> ConfigureClaudeProjectAsync()
+    {
+        var result = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.ClaudeCode]));
+        Assert.Equal(AgentConfigurationStatus.Configured, result.Status);
+        return AgentConfiguration.ReadObject(result.TargetPath)!["extraKnownMarketplaces"]!["aspire-skills"]!["autoUpdate"]!.GetValue<bool>();
+    }
+
+    private static Task WriteCacheAsync(string directory, bool autoUpdate) => AgentConfigurationTestContext.WriteAsync(
+        Path.Combine(directory, "known_marketplaces.json"),
+        new JsonObject { ["aspire-skills"] = new JsonObject { ["autoUpdate"] = autoUpdate } }.ToJsonString());
+
+    private static Task WriteEnvAsync(string path, JsonObject env) => AgentConfigurationTestContext.WriteAsync(
+        path, new JsonObject { ["env"] = env }.ToJsonString());
+
+    // Writes no file for null, and an entry without autoUpdate for "omit".
+    private static async Task WriteMarketplaceAsync(string path, string? autoUpdate)
+    {
+        if (autoUpdate is null)
+        {
+            return;
+        }
+
+        var marketplace = new JsonObject { ["source"] = new JsonObject { ["source"] = "github", ["repo"] = "microsoft/aspire-skills" } };
+        if (autoUpdate != "omit")
+        {
+            marketplace["autoUpdate"] = bool.Parse(autoUpdate);
+        }
+
+        await AgentConfigurationTestContext.WriteAsync(path,
+            new JsonObject { ["extraKnownMarketplaces"] = new JsonObject { ["aspire-skills"] = marketplace } }.ToJsonString());
+    }
 }

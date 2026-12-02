@@ -99,32 +99,45 @@ internal sealed class ClaudeCodeAgentClient(
             Path.Combine(managedSettingsDirectory, "managed-settings.json")
         }.Concat(managedSettingsFragments);
         var variableComparison = environment.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        // Settings env values override the process environment, and later files override earlier ones:
+        // user settings, then managed-settings.json, then managed-settings.d fragments. Claude ignores
+        // these variables in project and local settings, so those files are not consulted.
+        // https://code.claude.com/docs/en/settings-reference#variables-claude-code-ignores-in-env
         foreach (var path in cacheSettingsPaths.Distinct(StringComparers.FileSystemPath))
         {
             var settings = string.Equals(path, targetPath, StringComparisons.FileSystemPath)
                 ? config : await edit.ReadObjectForEditAsync(path, cancellationToken);
-            if (settings is not null &&
-                AspireSkillsRemoteConfiguration.OptionalObject(settings, "env") is { } variables)
+            // Locating the cache is best-effort, and a malformed env holds no usable override.
+            if (settings?["env"] is not JsonObject variables)
             {
-                foreach (var (name, node) in variables)
+                continue;
+            }
+
+            foreach (var (name, node) in variables)
+            {
+                if (AspireSkillsRemoteConfiguration.String(node) is not { } value)
                 {
-                    if (string.Equals(name, "CLAUDE_CODE_PLUGIN_CACHE_DIR", variableComparison))
-                    {
-                        ArgumentNullException.ThrowIfNull(node);
-                        cacheDirectory = node.GetValue<string>();
-                    }
-                    else if (string.Equals(name, "CLAUDE_CONFIG_DIR", variableComparison))
-                    {
-                        ArgumentNullException.ThrowIfNull(node);
-                        var value = node.GetValue<string>();
-                        configDirectory = string.IsNullOrEmpty(value)
-                            ? Path.Combine(context.HomeDirectory.FullName, ClaudeCodePaths.ConfigDirectoryName)
-                            : Path.GetFullPath(value, context.WorkingDirectory.FullName);
-                    }
+                    continue;
+                }
+
+                if (string.Equals(name, "CLAUDE_CODE_PLUGIN_CACHE_DIR", variableComparison))
+                {
+                    cacheDirectory = value;
+                }
+                else if (string.Equals(name, "CLAUDE_CONFIG_DIR", variableComparison))
+                {
+                    // Claude copies settings env values as written, so "~" is not expanded here,
+                    // unlike the same variable in the process environment.
+                    // https://code.claude.com/docs/en/env-vars#set-variables-in-settings-files
+                    configDirectory = value.Length == 0
+                        ? Path.Combine(context.HomeDirectory.FullName, ClaudeCodePaths.ConfigDirectoryName)
+                        : Path.GetFullPath(value, context.WorkingDirectory.FullName);
                 }
             }
         }
 
+        // A non-empty CLAUDE_CODE_PLUGIN_CACHE_DIR takes precedence over CLAUDE_CONFIG_DIR/plugins.
+        // An empty value counts as unset.
         string pluginDirectory;
         if (string.IsNullOrEmpty(cacheDirectory))
         {
@@ -140,13 +153,13 @@ internal sealed class ClaudeCodeAgentClient(
                 : cacheDirectory;
             pluginDirectory = Path.GetFullPath(expanded, context.WorkingDirectory.FullName);
         }
-        // Settings override this client-owned opt-out, so read and track it without modifying it.
+        // Claude manages this cache and rewrites it while running, so read the opt-out that /plugin
+        // cached as an untracked, best-effort hint. Settings take precedence over it.
         // https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs
-        var knownMarketplaces = await edit.ReadObjectForEditAsync(
-            Path.Combine(pluginDirectory, "known_marketplaces.json"), cancellationToken);
+        var knownMarketplaces = ReadKnownMarketplaces(Path.Combine(pluginDirectory, "known_marketplaces.json"));
         await AspireSkillsRemoteConfiguration.ApplyPluginAsync(
             config, settingsPaths, targetPath, edit, sources, knownMarketplaces,
-            marketplaceAlias: "additionalMarketplaces", cancellationToken);
+            marketplaceAlias: AspireSkillsRemoteConfiguration.ClaudeMarketplaceAlias, cancellationToken);
     }
 
     public string GetMcpConfigPath(AgentConfigurationScope scope, DirectoryInfo workspaceRoot)
@@ -360,6 +373,29 @@ internal sealed class ClaudeCodeAgentClient(
         => value is not null
             && (value.Contains(TelemetryHookInstaller.ShellResourceName, StringComparison.OrdinalIgnoreCase)
                 || value.Contains(TelemetryHookInstaller.PowerShellResourceName, StringComparison.OrdinalIgnoreCase));
+
+    private JsonObject? ReadKnownMarketplaces(string path)
+    {
+        try
+        {
+            var knownMarketplaces = AgentConfiguration.ReadObject(path);
+            if (knownMarketplaces is null)
+            {
+                logger.LogDebug("No Claude marketplace cache found at {Path}.", path);
+            }
+            else
+            {
+                logger.LogDebug("Read Claude marketplace cache at {Path}.", path);
+            }
+
+            return knownMarketplaces;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JsonException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            logger.LogDebug(ex, "Ignoring unreadable Claude marketplace cache at {Path}.", path);
+            return null;
+        }
+    }
 
     private string ManagedSettingsDirectory
         => AgentPath.GetManagedSettingsDirectory(context, environment, "ClaudeCode", "claude-code");

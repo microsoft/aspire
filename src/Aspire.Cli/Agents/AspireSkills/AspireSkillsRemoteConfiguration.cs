@@ -16,6 +16,7 @@ internal static class AspireSkillsRemoteConfiguration
     internal const string PluginName = "aspire@aspire-skills";
     internal const string Repository = "microsoft/aspire-skills";
     internal const string RepositoryUrl = "https://github.com/" + Repository;
+    internal const string ClaudeMarketplaceAlias = "additionalMarketplaces";
 
     public static bool HasPluginRegistration(IEnumerable<string> settings, IReadOnlyList<SkillSource> sources)
     {
@@ -150,14 +151,17 @@ internal static class AspireSkillsRemoteConfiguration
         {
             return;
         }
+        // Read the target from disk at its precedence position so its existing preferences and pins
+        // count like any other settings file; root holds the pending edits.
         var settings = await ReadSettingsAsync(settingsPaths, excludedPath: null, edit, cancellationToken);
         var original = await edit.ReadObjectForEditAsync(targetPath, cancellationToken);
         var originalMarketplaceAlias = marketplaceAlias;
         if (marketplaceAlias is null && original is not null &&
             !original.ContainsKey("extraKnownMarketplaces") && root.ContainsKey("extraKnownMarketplaces"))
         {
-            // A preceding Claude client can have materialized the original alias in this shared target.
-            originalMarketplaceAlias = "additionalMarketplaces";
+            // When Claude processes a target it shares with Copilot first, it copies the original
+            // alias entries to the canonical key, so read the original preferences from the alias.
+            originalMarketplaceAlias = ClaudeMarketplaceAlias;
         }
         if (marketplaceAlias is not null)
         {
@@ -184,7 +188,7 @@ internal static class AspireSkillsRemoteConfiguration
     private static void CopyMarketplaceAlias(JsonObject root, JsonObject? original, string marketplaceAlias)
     {
         if (original is null || original.ContainsKey("extraKnownMarketplaces") ||
-            OptionalObject(original, marketplaceAlias) is not { } aliases)
+            original[marketplaceAlias] is not JsonObject aliases)
         {
             return;
         }
@@ -197,9 +201,9 @@ internal static class AspireSkillsRemoteConfiguration
         {
             var copy = value?.DeepClone();
             if (copy is JsonObject marketplace && !marketplace.ContainsKey("autoUpdate") &&
-                target[name] is JsonObject existing && Boolean(existing, "autoUpdate") is false)
+                target[name] is JsonObject existing && IsExplicitlyFalse(existing["autoUpdate"]))
             {
-                // A preceding client may already have found an opt-out for this shared target.
+                // When Copilot processes this shared target first, it may already have found an opt-out.
                 marketplace["autoUpdate"] = false;
             }
             target[name] = copy;
@@ -213,12 +217,10 @@ internal static class AspireSkillsRemoteConfiguration
         var marketplaceName = skillSource.Marketplace!;
         var pluginNames = skillSource.GetPluginNames().ToArray();
         JsonObject? selectedSource = null;
-        var cachedAutoUpdateDisabled = false;
-        if (knownMarketplaces is not null && knownMarketplaces.TryGetPropertyValue(marketplaceName, out var knownNode))
-        {
-            ArgumentNullException.ThrowIfNull(knownNode);
-            cachedAutoUpdateDisabled = Boolean(knownNode.AsObject(), "autoUpdate") is false;
-        }
+        // Claude manages the marketplace cache and does not document its format, so treat it as a
+        // best-effort hint: ignore entries that are not objects with a boolean autoUpdate.
+        var cachedAutoUpdateDisabled = knownMarketplaces?[marketplaceName] is JsonObject known &&
+            IsExplicitlyFalse(known["autoUpdate"]);
         var settingsAutoUpdateDisabled = false;
         bool? effectiveSettingsAutoUpdate = null;
         foreach (var config in settings.Append(root))
@@ -235,11 +237,16 @@ internal static class AspireSkillsRemoteConfiguration
             var marketplaces = GetMarketplaceSettings(config, marketplaceAlias);
             if (marketplaces is not null && marketplaces.TryGetPropertyValue(marketplaceName, out var marketplaceNode))
             {
-                ArgumentNullException.ThrowIfNull(marketplaceNode);
-                var marketplace = marketplaceNode.AsObject();
+                // Name the key the client reads, which is the alias when the canonical key is absent.
+                var marketplacesKey = config.ContainsKey("extraKnownMarketplaces") ? "extraKnownMarketplaces" : marketplaceAlias;
+                var key = $"{marketplacesKey}.{marketplaceName}";
+                if (marketplaceNode is not JsonObject marketplace)
+                {
+                    throw ExistingConfiguration(key);
+                }
                 if (!ReferenceEquals(config, root))
                 {
-                    var preference = Boolean(marketplace, "autoUpdate");
+                    var preference = AutoUpdate(marketplace, key);
                     settingsAutoUpdateDisabled |= preference is false;
                     effectiveSettingsAutoUpdate = preference;
                 }
@@ -249,7 +256,7 @@ internal static class AspireSkillsRemoteConfiguration
 
                 if (!IsMatchingSource(source, skillSource))
                 {
-                    throw ExistingConfiguration($"extraKnownMarketplaces.{marketplaceName}.source");
+                    throw ExistingConfiguration($"{key}.source");
                 }
 
                 // Keep inherited release/commit pins unless the destination declares its own source.
@@ -260,9 +267,12 @@ internal static class AspireSkillsRemoteConfiguration
             }
         }
 
-        // Claude 2.1.228 and later take the highest-priority marketplace entry as a whole;
-        // if it omits autoUpdate, the cache applies even when a lower-priority entry specifies it.
+        // Keep an explicit false from any consulted settings file, even when a higher-priority true
+        // shadows it. This is deliberately conservative: registration never overrides an opt-out.
+        // Claude applies the highest-priority marketplace entry as a whole. When that entry omits
+        // autoUpdate, Claude uses the preference /plugin cached, even if a lower-priority entry sets autoUpdate.
         // https://code.claude.com/docs/en/settings-reference#extraknownmarketplaces
+        // https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs
         var autoUpdateDisabled = settingsAutoUpdateDisabled ||
             (effectiveSettingsAutoUpdate is null && cachedAutoUpdateDisabled);
         if (selectedSource is null)
@@ -290,12 +300,13 @@ internal static class AspireSkillsRemoteConfiguration
         var originalMarketplace = originalMarketplaces is null ? null : OptionalObject(originalMarketplaces, marketplaceName);
         if (originalMarketplace?.ContainsKey("autoUpdate") is not true)
         {
-            // A shared target can be processed by both clients. Reconsider defaults added
-            // by the first client if the second client finds an explicit opt-out, but keep
-            // an opt-out already found by the first client.
+            // Copilot and Claude can process a shared target in either order. Reconsider a default
+            // added by the first client if the second finds an explicit opt-out, but keep an opt-out
+            // the first client already found.
             target["autoUpdate"] = autoUpdateDisabled ? false : Boolean(target, "autoUpdate") ?? true;
         }
 
+        // Registration edits only settings; it writes no installed-plugin or cache metadata.
         var targetPlugins = Object(root, "enabledPlugins");
         foreach (var pluginName in pluginNames)
         {
@@ -306,10 +317,12 @@ internal static class AspireSkillsRemoteConfiguration
         }
     }
 
+    // Claude reads the alias only when the canonical key is absent. A malformed alias map holds no
+    // usable preference, so ignore it rather than failing registration.
     private static JsonObject? GetMarketplaceSettings(JsonObject config, string? marketplaceAlias)
         => config.ContainsKey("extraKnownMarketplaces")
             ? OptionalObject(config, "extraKnownMarketplaces")
-            : marketplaceAlias is null ? null : OptionalObject(config, marketplaceAlias);
+            : marketplaceAlias is null ? null : config[marketplaceAlias] as JsonObject;
 
     public static async Task<IReadOnlyList<JsonObject>> ReadSettingsAsync(
         IEnumerable<string> paths, string? excludedPath, AgentConfiguration edit, CancellationToken cancellationToken)
@@ -385,6 +398,22 @@ internal static class AspireSkillsRemoteConfiguration
         ArgumentNullException.ThrowIfNull(node, key);
         return node.GetValue<bool>();
     }
+
+    private static bool? AutoUpdate(JsonObject marketplace, string key)
+    {
+        if (!marketplace.TryGetPropertyValue("autoUpdate", out var node))
+        {
+            return null;
+        }
+
+        // A non-boolean preference has no clear intent, so refuse to guess.
+        return node is JsonValue value && value.TryGetValue<bool>(out var autoUpdate)
+            ? autoUpdate
+            : throw ExistingConfiguration($"{key}.autoUpdate");
+    }
+
+    private static bool IsExplicitlyFalse(JsonNode? node)
+        => node is JsonValue value && value.TryGetValue<bool>(out var flag) && !flag;
 
     internal static InvalidOperationException ExistingConfiguration(string key)
         => new(string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_ExistingConfigurationConflict, key));
