@@ -799,12 +799,13 @@ public class ResourcesLayoutTests : DashboardTestContext
     public async Task ExpandedTable_ParameterShowsSourceAndValueWithVisualizer(bool secret)
     {
         const string parameterValue = "example-value";
-        const string configurationKey = "Parameters:setting";
+        const string valueSource = "User secrets";
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var parameter = ModelTestHelpers.CreateResource("setting", state: KnownResourceState.Running, resourceType: KnownResourceTypes.Parameter, properties: new()
         {
             [KnownProperties.Parameter.Value] = new(KnownProperties.Parameter.Value, Value.ForString(parameterValue), secret, null, 0, null, false),
-            [KnownProperties.Resource.Source] = new(KnownProperties.Resource.Source, Value.ForString(configurationKey), false, null, 0, null, false)
+            [KnownProperties.Resource.Source] = new(KnownProperties.Resource.Source, Value.ForString("Parameters:setting"), false, null, 0, null, false),
+            [KnownProperties.Parameter.ValueSource] = new(KnownProperties.Parameter.ValueSource, Value.ForString(valueSource), false, null, 0, null, true)
         });
         var dialogService = new TestDialogService();
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true, initialResources: [parameter],
@@ -815,7 +816,7 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         const string row = "[data-resource-name='setting']";
         const string cell = row + " .resource-row-endpoints";
-        Assert.Equal(configurationKey, cut.Find($"{row} .resource-row-source").TextContent.Trim());
+        Assert.Equal(valueSource, cut.Find($"{row} .resource-row-source").TextContent.Trim());
         Assert.Null(cut.Find($"{row} .resource-row-wide-metadata").GetAttribute("aria-hidden"));
         var mask = DashboardUIHelpers.GetMaskingText(8).Text;
         var value = cut.Find($"{cell} .grid-value");

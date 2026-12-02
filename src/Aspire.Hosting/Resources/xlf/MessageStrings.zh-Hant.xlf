@@ -37,6 +37,51 @@
         <target state="translated">遺漏命令</target>
         <note />
       </trans-unit>
+      <trans-unit id="ParameterValueSourceCode">
+        <source>Code</source>
+        <target state="new">Code</target>
+        <note>The parameter value is specified in AppHost code.</note>
+      </trans-unit>
+      <trans-unit id="ParameterValueSourceCommandLine">
+        <source>Command line</source>
+        <target state="new">Command line</target>
+        <note>The parameter value comes from a command-line argument.</note>
+      </trans-unit>
+      <trans-unit id="ParameterValueSourceDefaultValue">
+        <source>Default value</source>
+        <target state="new">Default value</target>
+        <note>The parameter value is the default value specified in AppHost code.</note>
+      </trans-unit>
+      <trans-unit id="ParameterValueSourceEnvironmentVariable">
+        <source>Environment variable</source>
+        <target state="new">Environment variable</target>
+        <note>The parameter value comes from an environment variable.</note>
+      </trans-unit>
+      <trans-unit id="ParameterValueSourceGenerated">
+        <source>Generated</source>
+        <target state="new">Generated</target>
+        <note>The parameter value was generated, for example a random password.</note>
+      </trans-unit>
+      <trans-unit id="ParameterValueSourceInMemoryConfiguration">
+        <source>In-memory configuration</source>
+        <target state="new">In-memory configuration</target>
+        <note>The parameter value comes from configuration added in code.</note>
+      </trans-unit>
+      <trans-unit id="ParameterValueSourceSetByCode">
+        <source>Set by code</source>
+        <target state="new">Set by code</target>
+        <note>The parameter value was set by AppHost code while the app was running.</note>
+      </trans-unit>
+      <trans-unit id="ParameterValueSourceUserInput">
+        <source>User input</source>
+        <target state="new">User input</target>
+        <note>The parameter value was entered by a user, for example in the dashboard.</note>
+      </trans-unit>
+      <trans-unit id="ParameterValueSourceUserSecrets">
+        <source>User secrets</source>
+        <target state="new">User secrets</target>
+        <note>The parameter value comes from the AppHost's user secrets.</note>
+      </trans-unit>
       <trans-unit id="PersistentContainerWithoutUserSecrets">
         <source>Resource '{0}' has a persistent lifetime but the AppHost project does not have user secrets configured. Generated parameter values (such as passwords) may change on each restart, causing persistent containers to be recreated. Run 'aspire secret set' to initialize user secrets.</source>
         <target state="translated">資源 '{0}' 具有持久生命週期，但 AppHost 專案尚未設定使用者祕密。產生的參數值 (例如密碼) 可能會在每次重啟時變更，導致持久容器被重新建立。請執行 'aspire secret set' 以初始化使用者祕密。</target>
@@ -122,6 +167,11 @@
         <target state="translated">工作目錄</target>
         <note />
       </trans-unit>
+      <trans-unit id="ResourcePropertyParameterConfigurationKeyDisplayName">
+        <source>Configuration key</source>
+        <target state="new">Configuration key</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ResourcePropertyParameterSavedToUserSecretsDisplayName">
         <source>Saved to user secrets</source>
         <target state="new">Saved to user secrets</target>
@@ -130,6 +180,11 @@
       <trans-unit id="ResourcePropertyParameterValueDisplayName">
         <source>Value</source>
         <target state="translated">值</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourcePropertyParameterValueSourceDisplayName">
+        <source>Value source</source>
+        <target state="new">Value source</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePropertyProjectLaunchProfileDisplayName">

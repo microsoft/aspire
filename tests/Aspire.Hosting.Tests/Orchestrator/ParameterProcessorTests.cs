@@ -17,6 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Aspire.Hosting.Tests.Orchestrator;
 
@@ -2006,8 +2007,183 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(MessageStrings.ResourcePropertyParameterSavedToUserSecretsDisplayName, property.DisplayName);
         Assert.True(property.IsHighlighted);
-        Assert.Equal(1, property.SortOrder);
+        Assert.Equal(2, property.SortOrder);
         return Assert.IsType<bool>(property.Value);
+    }
+
+    [Theory]
+    [InlineData("memory", "In-memory configuration")]
+    [InlineData("commandLine", "Command line")]
+    [InlineData("environmentVariable", "Environment variable")]
+    [InlineData("appsettings.json", "appsettings.json")]
+    [InlineData("secrets.json", "User secrets")]
+    public async Task InitializeParametersAsync_PublishesValueSourceFromConfigurationProvider(string providerKind, string expectedValueSource)
+    {
+        const string parameterName = "my-param";
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        var environmentVariablePrefix = $"ASPIRE_TEST_{Guid.NewGuid():N}_";
+
+        // The base layer has an empty value for the exact key. Providers that set the exact key override it; otherwise
+        // the empty value falls back to the key with dashes normalized to underscores.
+        var configurationBuilder = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [$"Parameters:{parameterName}"] = "" });
+        switch (providerKind)
+        {
+            case "memory":
+                configurationBuilder.AddInMemoryCollection(new Dictionary<string, string?> { ["Parameters:my_param"] = "value" });
+                break;
+            case "commandLine":
+                configurationBuilder.AddCommandLine([$"--Parameters:{parameterName}=value"]);
+                break;
+            case "environmentVariable":
+                Environment.SetEnvironmentVariable($"{environmentVariablePrefix}Parameters__my_param", "value");
+                configurationBuilder.AddEnvironmentVariables(environmentVariablePrefix);
+                break;
+            default:
+                var filePath = Path.Combine(tempDirectory.FullName, providerKind);
+                await File.WriteAllTextAsync(filePath, $$"""{ "Parameters": { "{{parameterName}}": "value" } }""");
+                configurationBuilder.AddJsonFile(filePath);
+                break;
+        }
+
+        try
+        {
+            var notificationService = ResourceNotificationServiceTestHelpers.Create();
+            var parameterProcessor = CreateParameterProcessor(notificationService: notificationService);
+            var parameter = ParameterResourceBuilderExtensions.CreateParameter(configurationBuilder.Build(), parameterName, secret: false);
+
+            await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+            Assert.Equal("value", await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+            Assert.Equal(expectedValueSource, GetValueSourceProperty(notificationService, parameter));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable($"{environmentVariablePrefix}Parameters__my_param", null);
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task InitializeParametersAsync_PublishesDefaultValueSourceWhenConfigurationMissing()
+    {
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var parameterProcessor = CreateParameterProcessor(notificationService: notificationService);
+        var parameter = ParameterResourceBuilderExtensions.CreateParameter(new ConfigurationBuilder().Build(), "testParam", secret: false, defaultValue: "default");
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+        Assert.Equal(MessageStrings.ParameterValueSourceDefaultValue, GetValueSourceProperty(notificationService, parameter));
+    }
+
+    [Fact]
+    public async Task InitializeParametersAsync_PublishesGeneratedValueSourceForPersistedGeneratedDefault()
+    {
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var parameterProcessor = CreateParameterProcessor(notificationService: notificationService);
+        var configuration = new ConfigurationBuilder().Build();
+        var parameter = new ParameterResource("testParam", parameterDefault => ParameterResourceBuilderExtensions.GetParameterValue(configuration, "testParam", parameterDefault), secret: true)
+        {
+            Default = new UserSecretsParameterDefault("TestApp", "testParam", new GenerateParameterDefault(), new MockUserSecretsManager()),
+            ValueConfiguration = configuration
+        };
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+        Assert.Equal(MessageStrings.ParameterValueSourceGenerated, GetValueSourceProperty(notificationService, parameter));
+    }
+
+    [Fact]
+    public async Task AddParameter_WithValueFromCode_PublishesCodeValueSourceWithoutConfigurationKey()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Parameters:configured"] = "value" });
+        var codeParameter = builder.AddParameter("code", "value").Resource;
+        var configuredParameter = builder.AddParameter("configured").Resource;
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var parameterProcessor = CreateParameterProcessor(notificationService: notificationService);
+
+        await parameterProcessor.InitializeParametersAsync([codeParameter, configuredParameter]).DefaultTimeout();
+
+        Assert.Equal(MessageStrings.ParameterValueSourceCode, GetValueSourceProperty(notificationService, codeParameter));
+        Assert.True(notificationService.TryGetCurrentState(codeParameter.Name, out var codeEvent));
+        Assert.Null(codeEvent.Snapshot.Properties.SingleOrDefault(p => p.Name == CustomResourceKnownProperties.Source));
+
+        Assert.Equal(MessageStrings.ParameterValueSourceInMemoryConfiguration, GetValueSourceProperty(notificationService, configuredParameter));
+        Assert.True(notificationService.TryGetCurrentState(configuredParameter.Name, out var configuredEvent));
+        var sourceProperty = Assert.Single(configuredEvent.Snapshot.Properties, p => p.Name == CustomResourceKnownProperties.Source);
+        Assert.Equal("Parameters:configured", sourceProperty.Value);
+        Assert.Equal(MessageStrings.ResourcePropertyParameterConfigurationKeyDisplayName, sourceProperty.DisplayName);
+    }
+
+    [Fact]
+    public async Task ValueSourceProperty_UpdatedWhenValueChanges()
+    {
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var parameterProcessor = CreateParameterProcessor(notificationService: notificationService);
+        var parameter = ParameterResourceBuilderExtensions.CreateParameter(
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Parameters:testParam"] = "value" }).Build(),
+            "testParam",
+            secret: false);
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+        Assert.Equal(MessageStrings.ParameterValueSourceInMemoryConfiguration, GetValueSourceProperty(notificationService, parameter));
+
+        await parameterProcessor.SetParameterCoreAsync(parameter, CreateSetParameterArguments("userValue"), CancellationToken.None).DefaultTimeout();
+        Assert.Equal(MessageStrings.ParameterValueSourceUserInput, GetValueSourceProperty(notificationService, parameter));
+
+        await parameter.SetValueAsync("codeValue").DefaultTimeout();
+        Assert.Equal(MessageStrings.ParameterValueSourceSetByCode, GetValueSourceProperty(notificationService, parameter));
+
+        await parameterProcessor.DeleteParameterCoreAsync(parameter, CreateDeleteParameterArguments(), CancellationToken.None).DefaultTimeout();
+        Assert.Null(GetValueSourceProperty(notificationService, parameter));
+    }
+
+    [Fact]
+    public async Task StartTimeStamp_SetWhenValueResolvesAndClearedWhenValueMissing()
+    {
+        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 5, 10, 18, 34, 22, TimeSpan.Zero));
+        var startTime = timeProvider.GetUtcNow().UtcDateTime;
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var parameterProcessor = CreateParameterProcessor(notificationService: notificationService, timeProvider: timeProvider);
+        var parameter = ParameterResourceBuilderExtensions.CreateParameter(
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Parameters:testParam"] = "value" }).Build(),
+            "testParam",
+            secret: false);
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+        Assert.Equal(startTime, GetStartTimeStamp(notificationService, parameter));
+
+        timeProvider.Advance(TimeSpan.FromMinutes(1));
+        await parameterProcessor.SetParameterCoreAsync(parameter, CreateSetParameterArguments("userValue"), CancellationToken.None).DefaultTimeout();
+        Assert.Equal(startTime, GetStartTimeStamp(notificationService, parameter));
+
+        await parameterProcessor.DeleteParameterCoreAsync(parameter, CreateDeleteParameterArguments(), CancellationToken.None).DefaultTimeout();
+        Assert.Null(GetStartTimeStamp(notificationService, parameter));
+
+        await parameterProcessor.SetParameterCoreAsync(parameter, CreateSetParameterArguments("newValue"), CancellationToken.None).DefaultTimeout();
+        Assert.Equal(timeProvider.GetUtcNow().UtcDateTime, GetStartTimeStamp(notificationService, parameter));
+    }
+
+    private static DateTime? GetStartTimeStamp(ResourceNotificationService notificationService, ParameterResource parameter)
+    {
+        Assert.True(notificationService.TryGetCurrentState(parameter.Name, out var resourceEvent));
+        return resourceEvent.Snapshot.StartTimeStamp;
+    }
+
+    private static string? GetValueSourceProperty(ResourceNotificationService notificationService, ParameterResource parameter)
+    {
+        Assert.True(notificationService.TryGetCurrentState(parameter.Name, out var resourceEvent));
+        var property = resourceEvent.Snapshot.Properties.SingleOrDefault(p => p.Name == KnownProperties.Parameter.ValueSource);
+        if (property is null)
+        {
+            return null;
+        }
+
+        Assert.Equal(MessageStrings.ResourcePropertyParameterValueSourceDisplayName, property.DisplayName);
+        Assert.True(property.IsHighlighted);
+        Assert.Equal(1, property.SortOrder);
+        return Assert.IsType<string>(property.Value);
     }
 
     private static InteractionInputCollection CreateSetParameterArguments(string? value, string? saveToUserSecrets = null)
@@ -2049,7 +2225,8 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
         DistributedApplicationExecutionContext? executionContext = null,
         IDeploymentStateManager? deploymentStateManager = null,
         IUserSecretsManager? userSecretsManager = null,
-        SecretRedactionHistory? secretRedactionHistory = null)
+        SecretRedactionHistory? secretRedactionHistory = null,
+        TimeProvider? timeProvider = null)
     {
         return new ParameterProcessor(
             notificationService ?? ResourceNotificationServiceTestHelpers.Create(),
@@ -2063,7 +2240,8 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
             // Mirror the DI wiring in DistributedApplicationBuilder so tests can observe assignment-time secret
             // recording. Left null by default (property is a no-op then), matching a processor created outside the
             // AppHost container.
-            SecretRedactionHistory = secretRedactionHistory
+            SecretRedactionHistory = secretRedactionHistory,
+            TimeProvider = timeProvider ?? TimeProvider.System
         };
     }
 

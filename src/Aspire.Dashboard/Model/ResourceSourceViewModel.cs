@@ -19,6 +19,11 @@ internal sealed record ResourceSourceViewModel(string value, string originalValu
 
     internal static ResourceSourceViewModel? GetSourceViewModel(ResourceViewModel resource)
     {
+        if (resource.IsParameter)
+        {
+            return GetParameterSourceViewModel(resource);
+        }
+
         var properties = resource.GetPropertiesAsDictionary();
 
         var source = ResourceSource.GetSourceModel(resource.ResourceType, properties);
@@ -47,6 +52,27 @@ internal sealed record ResourceSourceViewModel(string value, string originalValu
             contentAfterValue: commandLineInfo.Arguments,
             valueToVisualize: $"{source.OriginalValue} {commandLineInfo.ArgumentsString}",
             tooltip: $"{source.OriginalValue} {commandLineInfo.TooltipString}");
+    }
+
+    private static ResourceSourceViewModel? GetParameterSourceViewModel(ResourceViewModel resource)
+    {
+        // A parameter's source is where its current value came from, such as "User secrets" or "appsettings.json".
+        // Parameters also publish their configuration key as the resource source, but that key is shown in the
+        // properties grid instead. A parameter without a value has no value source.
+        if (!resource.Properties.TryGetValue(KnownProperties.Parameter.ValueSource, out var property) ||
+            !property.Value.TryConvertToString(out var valueSource) ||
+            string.IsNullOrEmpty(valueSource))
+        {
+            return null;
+        }
+
+        return new ResourceSourceViewModel(
+            value: valueSource,
+            originalValue: valueSource,
+            property: property,
+            contentAfterValue: null,
+            valueToVisualize: valueSource,
+            tooltip: valueSource);
     }
 
     private static CommandLineInfo? GetCommandLineInfo(ResourceViewModel resourceViewModel)

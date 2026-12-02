@@ -14,8 +14,6 @@ namespace Aspire.Dashboard.Components.Controls;
 
 public partial class ParameterOverview : ComponentBase
 {
-    private const string SaveToUserSecretsName = "SaveToUserSecrets";
-
     private string? _resourceName;
     private MarkdownProcessor _markdownProcessor = null!;
 
@@ -89,10 +87,9 @@ public partial class ParameterOverview : ComponentBase
         // The command's inputs are resource metadata shared with every other tab showing this resource, and the view
         // models write the user's draft to the input they wrap. Each editor gets its own copy, on every update, so
         // another tab can't overwrite this editor's value.
-        var valueInput = SetCommand?.ArgumentInputs.FirstOrDefault(input =>
-            !string.Equals(input.Name, SaveToUserSecretsName, StringComparisons.InteractionInputName))?.Clone();
+        var valueInput = ParameterValueHelpers.GetValueInput(SetCommand)?.Clone();
         var saveInput = SetCommand?.ArgumentInputs.FirstOrDefault(input =>
-            string.Equals(input.Name, SaveToUserSecretsName, StringComparisons.InteractionInputName))?.Clone();
+            string.Equals(input.Name, ParameterInteractionState.SaveToUserSecretsInputName, StringComparisons.InteractionInputName))?.Clone();
 
         if (Resource.Properties.TryGetValue(KnownProperties.Parameter.Value, out var property))
         {

@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Runtime.ExceptionServices;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.Resources;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using static Aspire.Hosting.Resources.MessageStrings;
 
@@ -178,6 +179,18 @@ public class ParameterResource : Resource, IExpressionValue
     }
 
     internal TaskCompletionSource<string?>? WaitForValueTcs { get; set; }
+
+    /// <summary>
+    /// The configuration that the value callback reads <see cref="ConfigurationKey"/> from before falling back to
+    /// <see cref="Default"/>. Used to report where the value came from. <see langword="null"/> when the callback
+    /// doesn't read configuration or the parameter was created by code that doesn't describe its callback.
+    /// </summary>
+    internal IConfiguration? ValueConfiguration { get; set; }
+
+    /// <summary>
+    /// Indicates that the value callback returns a value specified in AppHost code without reading configuration.
+    /// </summary>
+    internal bool IsValueFromCode { get; set; }
 
     internal long ValueChangeVersion
     {
@@ -355,15 +368,24 @@ public class ParameterResource : Resource, IExpressionValue
     [AspireExport("ParameterResource.setValueAsync", MethodName = "setValueAsync")]
     public Task SetValueAsync(string? value = null, CancellationToken cancellationToken = default)
     {
-        return SetValueAsyncCore(value, expectedVersion: null, cancellationToken);
+        return SetValueAsyncCore(value, expectedVersion: null, valueSource: null, cancellationToken);
     }
 
-    internal Task<bool> SetValueIfVersionAsync(string? value, long expectedVersion, CancellationToken cancellationToken)
+    /// <summary>
+    /// Sets or replaces the value and reports <paramref name="valueSource"/> to value-change observers as the place
+    /// the value came from. A <see langword="null"/> source means the value was set by AppHost code.
+    /// </summary>
+    internal Task SetValueFromSourceAsync(string? value, string? valueSource, CancellationToken cancellationToken)
     {
-        return SetValueAsyncCore(value, expectedVersion, cancellationToken);
+        return SetValueAsyncCore(value, expectedVersion: null, valueSource, cancellationToken);
     }
 
-    private async Task<bool> SetValueAsyncCore(string? value, long? expectedVersion, CancellationToken cancellationToken)
+    internal Task<bool> SetValueIfVersionAsync(string? value, long expectedVersion, string? valueSource, CancellationToken cancellationToken)
+    {
+        return SetValueAsyncCore(value, expectedVersion, valueSource, cancellationToken);
+    }
+
+    private async Task<bool> SetValueAsyncCore(string? value, long? expectedVersion, string? valueSource, CancellationToken cancellationToken)
     {
         ParameterResourceValueChangedEventArgs eventArgs;
 
@@ -381,7 +403,7 @@ public class ParameterResource : Resource, IExpressionValue
             {
                 ValueChanging?.Invoke(this, value);
                 waitForValueTcs.SetResult(value);
-                eventArgs = CreateValueChangedEventArgs(value);
+                eventArgs = CreateValueChangedEventArgs(value, valueSource);
             }
             else
             {
@@ -421,11 +443,11 @@ public class ParameterResource : Resource, IExpressionValue
         return NotifyValueChangedAsync(eventArgs, cancellationToken);
     }
 
-    private ParameterResourceValueChangedEventArgs CreateValueChangedEventArgs(string? value) =>
-        new(++_valueChangeVersion, value, exception: null);
+    private ParameterResourceValueChangedEventArgs CreateValueChangedEventArgs(string? value, string? valueSource = null) =>
+        new(++_valueChangeVersion, value, exception: null, valueSource);
 
     private ParameterResourceValueChangedEventArgs CreateValueChangedEventArgs(Exception exception) =>
-        new(++_valueChangeVersion, value: null, exception);
+        new(++_valueChangeVersion, value: null, exception, valueSource: null);
 
     private void NotifyValueChangedInBackground(ParameterResourceValueChangedEventArgs eventArgs)
     {
@@ -534,13 +556,23 @@ public class ParameterResource : Resource, IExpressionValue
         };
     }
 
+    internal static ResourcePropertySnapshot CreateValueSourceSnapshotProperty(string valueSource)
+    {
+        return new(KnownProperties.Parameter.ValueSource, valueSource)
+        {
+            DisplayName = ResourcePropertyParameterValueSourceDisplayName,
+            IsHighlighted = true,
+            SortOrder = 1
+        };
+    }
+
     internal static ResourcePropertySnapshot CreateSavedToUserSecretsSnapshotProperty(bool isSaved)
     {
         return new(KnownProperties.Parameter.SavedToUserSecrets, isSaved)
         {
             DisplayName = ResourcePropertyParameterSavedToUserSecretsDisplayName,
             IsHighlighted = true,
-            SortOrder = 1
+            SortOrder = 2
         };
     }
 
@@ -643,11 +675,14 @@ public class ParameterResource : Resource, IExpressionValue
     }
 }
 
-internal sealed class ParameterResourceValueChangedEventArgs(long version, string? value, Exception? exception)
+internal sealed class ParameterResourceValueChangedEventArgs(long version, string? value, Exception? exception, string? valueSource)
 {
     public long Version { get; } = version;
 
     public string? Value { get; } = value;
 
     public Exception? Exception { get; } = exception;
+
+    // Where the value came from, or null when it was set by AppHost code.
+    public string? ValueSource { get; } = valueSource;
 }

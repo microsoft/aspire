@@ -96,6 +96,14 @@ public partial class OverviewStatusCard
         _properties.Add(new(KnownProperties.Resource.ResourceTypeDisplayName, Loc[nameof(ResourceStrings.ResourcesTypeColumnHeader)], resource.ResourceTypeDisplayName));
         if (resource.IsParameter)
         {
+            AddStartTime(resource);
+
+            // A parameter's source is a description such as "User secrets" or "appsettings.json", not a path or
+            // command, so it is shown as plain text.
+            if (ResourceSourceViewModel.GetSourceViewModel(resource) is { } parameterSource)
+            {
+                _properties.Add(new(KnownProperties.Resource.Source, Loc[nameof(ResourceStrings.ResourcesSourceColumnHeader)], parameterSource.Value));
+            }
             return;
         }
 
@@ -105,11 +113,7 @@ public partial class OverviewStatusCard
                 Loc[nameof(ResourceStrings.ResourcePersistentLifetime)], StatusPropertyKind.Lifetime,
                 Loc[nameof(ResourceStrings.ResourcePersistentLifetimeDescription)]));
         }
-        if (resource.StartTimeStamp is { } start)
-        {
-            _properties.Add(new(KnownProperties.Resource.StartTime, Loc[nameof(ResourceStrings.ResourcesDetailsStartTimeProperty)], FormatHelpers.FormatTimeWithOptionalDate(TimeProvider, start),
-                RawValue: resource.GetResourcePropertyValue(KnownProperties.Resource.StartTime) ?? start.ToString("O", CultureInfo.InvariantCulture)));
-        }
+        AddStartTime(resource);
         if (resource.StopTimeStamp is { } stop)
         {
             _properties.Add(new(KnownProperties.Resource.StopTime, Loc[nameof(ResourceStrings.ResourcesDetailsStopTimeProperty)], FormatHelpers.FormatTimeWithOptionalDate(TimeProvider, stop)));
@@ -133,6 +137,15 @@ public partial class OverviewStatusCard
     // Live resource updates replace the property model, so keep the reveal choice on the card.
     private void OnSourceMaskedChanged(StatusProperty property) =>
         _revealedSourcePropertyName = property.IsValueMasked ? null : property.SourceProperty?.Name;
+
+    private void AddStartTime(ResourceViewModel resource)
+    {
+        if (resource.StartTimeStamp is { } start)
+        {
+            _properties.Add(new(KnownProperties.Resource.StartTime, Loc[nameof(ResourceStrings.ResourcesDetailsStartTimeProperty)], FormatHelpers.FormatTimeWithOptionalDate(TimeProvider, start),
+                RawValue: resource.GetResourcePropertyValue(KnownProperties.Resource.StartTime) ?? start.ToString("O", CultureInfo.InvariantCulture)));
+        }
+    }
 
     private string FormatName(ResourceViewModel resource) => ResourceViewModel.GetResourceName(resource, Resources);
 

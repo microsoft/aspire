@@ -438,6 +438,7 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
             // describe/watch redaction set from startup, independent of any backchannel connection, while keeping
             // ParameterProcessor's public constructor unchanged (https://github.com/microsoft/aspire/issues/19241).
             parameterProcessor.SecretRedactionHistory = sp.GetRequiredService<SecretRedactionHistory>();
+            parameterProcessor.TimeProvider = sp.GetRequiredService<TimeProvider>();
             return parameterProcessor;
         });
         _innerBuilder.Services.AddSingleton<IDistributedApplicationEventing>(Eventing);

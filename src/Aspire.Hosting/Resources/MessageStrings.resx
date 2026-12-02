@@ -172,11 +172,53 @@
   <data name="ResourcePropertyExecutableWorkingDirectoryDisplayName" xml:space="preserve">
     <value>Working directory</value>
   </data>
+  <data name="ResourcePropertyParameterConfigurationKeyDisplayName" xml:space="preserve">
+    <value>Configuration key</value>
+  </data>
   <data name="ResourcePropertyParameterSavedToUserSecretsDisplayName" xml:space="preserve">
     <value>Saved to user secrets</value>
   </data>
   <data name="ResourcePropertyParameterValueDisplayName" xml:space="preserve">
     <value>Value</value>
+  </data>
+  <data name="ResourcePropertyParameterValueSourceDisplayName" xml:space="preserve">
+    <value>Value source</value>
+  </data>
+  <data name="ParameterValueSourceCode" xml:space="preserve">
+    <value>Code</value>
+    <comment>The parameter value is specified in AppHost code.</comment>
+  </data>
+  <data name="ParameterValueSourceCommandLine" xml:space="preserve">
+    <value>Command line</value>
+    <comment>The parameter value comes from a command-line argument.</comment>
+  </data>
+  <data name="ParameterValueSourceDefaultValue" xml:space="preserve">
+    <value>Default value</value>
+    <comment>The parameter value is the default value specified in AppHost code.</comment>
+  </data>
+  <data name="ParameterValueSourceEnvironmentVariable" xml:space="preserve">
+    <value>Environment variable</value>
+    <comment>The parameter value comes from an environment variable.</comment>
+  </data>
+  <data name="ParameterValueSourceGenerated" xml:space="preserve">
+    <value>Generated</value>
+    <comment>The parameter value was generated, for example a random password.</comment>
+  </data>
+  <data name="ParameterValueSourceInMemoryConfiguration" xml:space="preserve">
+    <value>In-memory configuration</value>
+    <comment>The parameter value comes from configuration added in code.</comment>
+  </data>
+  <data name="ParameterValueSourceSetByCode" xml:space="preserve">
+    <value>Set by code</value>
+    <comment>The parameter value was set by AppHost code while the app was running.</comment>
+  </data>
+  <data name="ParameterValueSourceUserInput" xml:space="preserve">
+    <value>User input</value>
+    <comment>The parameter value was entered by a user, for example in the dashboard.</comment>
+  </data>
+  <data name="ParameterValueSourceUserSecrets" xml:space="preserve">
+    <value>User secrets</value>
+    <comment>The parameter value comes from the AppHost's user secrets.</comment>
   </data>
   <data name="ResourcePropertyProjectLaunchProfileDisplayName" xml:space="preserve">
     <value>Launch profile</value>

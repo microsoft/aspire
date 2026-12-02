@@ -84,6 +84,7 @@ internal static class KnownProperties
     {
         public const string Value = "Value";
         public const string SavedToUserSecrets = "parameter.savedToUserSecrets";
+        public const string ValueSource = "parameter.valueSource";
     }
 
     public static class Tool

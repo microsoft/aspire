@@ -47,6 +47,12 @@ public sealed class ParameterProcessor(
     internal SecretRedactionHistory? SecretRedactionHistory { get; set; }
 
     /// <summary>
+    /// Clock used for the parameter start time. Assigned by DI after construction for the same reason as
+    /// <see cref="SecretRedactionHistory"/>.
+    /// </summary>
+    internal TimeProvider TimeProvider { get; set; } = TimeProvider.System;
+
+    /// <summary>
     /// Initializes parameter resources and handles unresolved parameters if interaction service is available.
     /// </summary>
     /// <param name="parameterResources">The parameter resources to initialize.</param>
@@ -210,9 +216,14 @@ public sealed class ParameterProcessor(
 
         try
         {
+            // A value that's already available was set by code before the parameter was processed.
+            var valueSetByCode = parameterResource.WaitForValueTcs?.Task.IsCompletedSuccessfully == true;
             var value = parameterResource.ValueInternal;
+            var valueSource = valueSetByCode
+                ? MessageStrings.ParameterValueSourceSetByCode
+                : ParameterValueSourceResolver.GetValueSource(parameterResource, userSecretsManager.FilePath);
 
-            await parameterResource.SetValueAsync(value).ConfigureAwait(false);
+            await parameterResource.SetValueFromSourceAsync(value, valueSource, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -237,7 +248,7 @@ public sealed class ParameterProcessor(
 
             if (ex is MissingParameterValueException && interactionService.IsAvailable)
             {
-                await UpdateParameterStateAsync(parameterResource, ex.Message, new(KnownResourceStates.ValueMissing, KnownResourceStateStyles.Warn)).ConfigureAwait(false);
+                await UpdateParameterStateAsync(parameterResource, ex.Message, new(KnownResourceStates.ValueMissing, KnownResourceStateStyles.Warn), valueSource: null).ConfigureAwait(false);
             }
         }
 
@@ -282,7 +293,11 @@ public sealed class ParameterProcessor(
             if (eventArgs.Exception is null)
             {
                 OnParameterResolved(_unresolvedParameters, parameterResource);
-                await UpdateParameterStateAsync(parameterResource, eventArgs.Value, KnownResourceStates.Running).ConfigureAwait(false);
+                await UpdateParameterStateAsync(
+                    parameterResource,
+                    eventArgs.Value,
+                    KnownResourceStates.Running,
+                    eventArgs.Value is null ? null : eventArgs.ValueSource ?? MessageStrings.ParameterValueSourceSetByCode).ConfigureAwait(false);
                 return;
             }
 
@@ -293,12 +308,12 @@ public sealed class ParameterProcessor(
                     _ = EnsureParameterResolutionTaskRunningAsync();
                 }
 
-                await UpdateParameterStateAsync(parameterResource, eventArgs.Exception.Message, new(KnownResourceStates.ValueMissing, KnownResourceStateStyles.Warn)).ConfigureAwait(false);
+                await UpdateParameterStateAsync(parameterResource, eventArgs.Exception.Message, new(KnownResourceStates.ValueMissing, KnownResourceStateStyles.Warn), valueSource: null).ConfigureAwait(false);
                 return;
             }
 
             OnParameterResolved(_unresolvedParameters, parameterResource);
-            await UpdateParameterStateAsync(parameterResource, eventArgs.Exception.Message, new("Error initializing parameter", KnownResourceStateStyles.Error)).ConfigureAwait(false);
+            await UpdateParameterStateAsync(parameterResource, eventArgs.Exception.Message, new("Error initializing parameter", KnownResourceStateStyles.Error), valueSource: null).ConfigureAwait(false);
         }
         finally
         {
@@ -654,14 +669,17 @@ public sealed class ParameterProcessor(
         CancellationToken cancellationToken)
     {
         ObserveParameterValueChanges(parameterResource);
+        var valueSourceDisplayName = valueSource == ParameterValueSource.UserInteraction
+            ? MessageStrings.ParameterValueSourceUserInput
+            : MessageStrings.ParameterValueSourceSetByCode;
         bool valueWasSet;
         if (expectedVersion is { } version)
         {
-            valueWasSet = await parameterResource.SetValueIfVersionAsync(inputValue, version, cancellationToken).ConfigureAwait(false);
+            valueWasSet = await parameterResource.SetValueIfVersionAsync(inputValue, version, valueSourceDisplayName, cancellationToken).ConfigureAwait(false);
         }
         else
         {
-            await parameterResource.SetValueAsync(inputValue, cancellationToken).ConfigureAwait(false);
+            await parameterResource.SetValueFromSourceAsync(inputValue, valueSourceDisplayName, cancellationToken).ConfigureAwait(false);
             valueWasSet = true;
         }
 
@@ -994,7 +1012,7 @@ public sealed class ParameterProcessor(
         }
     }
 
-    private async Task UpdateParameterStateAsync(ParameterResource parameterResource, string? value, ResourceStateSnapshot? state)
+    private async Task UpdateParameterStateAsync(ParameterResource parameterResource, string? value, ResourceStateSnapshot? state, string? valueSource)
     {
         await notificationService.PublishUpdateAsync(parameterResource, s =>
         {
@@ -1002,10 +1020,23 @@ public sealed class ParameterProcessor(
                 ? s.Properties.RemoveResourceProperty(KnownProperties.Parameter.Value)
                 : s.Properties.SetResourcePropertyRange([parameterResource.CreateValueSnapshotProperty(value)]);
 
+            properties = valueSource is null
+                ? properties.RemoveResourceProperty(KnownProperties.Parameter.ValueSource)
+                : properties.SetResourcePropertyRange([ParameterResource.CreateValueSourceSnapshotProperty(valueSource)]);
+
+            // A parameter starts when its value resolves. Changing the value of a running parameter keeps the
+            // original start time, and a parameter without a value has no start time.
+            var isRunning = state?.Text == KnownResourceStates.Running;
+            var wasRunning = s.State?.Text == KnownResourceStates.Running;
+            var startTimeStamp = isRunning
+                ? (wasRunning ? s.StartTimeStamp : null) ?? TimeProvider.GetUtcNow().UtcDateTime
+                : (DateTime?)null;
+
             return s with
             {
                 Properties = properties,
-                State = state
+                State = state,
+                StartTimeStamp = startTimeStamp
             };
         }).ConfigureAwait(false);
     }

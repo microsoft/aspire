@@ -33,7 +33,9 @@ public static class ParameterResourceBuilderExtensions
                     name,
                     parameterDefault => GetParameterValue(builder.Configuration, name, parameterDefault),
                     secret)
-                );
+                {
+                    ValueConfiguration = builder.Configuration
+                });
     }
 
     /// <summary>
@@ -116,7 +118,8 @@ public static class ParameterResourceBuilderExtensions
                     parameterDefault => parameterDefault is not null ? parameterDefault.GetDefaultValue() : valueGetter(),
                     secret)
                 {
-                    Default = publishValueAsDefault ? new ConstantParameterDefault(valueGetter) : null
+                    Default = publishValueAsDefault ? new ConstantParameterDefault(valueGetter) : null,
+                    IsValueFromCode = true
                 });
     }
 
@@ -141,7 +144,8 @@ public static class ParameterResourceBuilderExtensions
                     parameterDefault => GetParameterValue(builder.Configuration, name, parameterDefault, configurationKey),
                     secret)
                 {
-                    ConfigurationKey = configurationKey
+                    ConfigurationKey = configurationKey,
+                    ValueConfiguration = builder.Configuration
                 });
     }
 
@@ -176,7 +180,8 @@ public static class ParameterResourceBuilderExtensions
         return builder.AddParameter(
             new ParameterResource(name, p => GetParameterValue(builder.Configuration, name, value), secret)
             {
-                Default = value
+                Default = value,
+                ValueConfiguration = builder.Configuration
             });
     }
 
@@ -337,9 +342,15 @@ public static class ParameterResourceBuilderExtensions
         var state = new CustomResourceSnapshot
         {
             ResourceType = KnownResourceTypes.Parameter,
-            Properties = [
-                new(CustomResourceKnownProperties.Source, resource.ConfigurationKey)
-            ],
+            // A value specified in code doesn't read configuration, so a configuration key would be misleading.
+            Properties = resource.IsValueFromCode
+                ? []
+                : [
+                    new(CustomResourceKnownProperties.Source, resource.ConfigurationKey)
+                    {
+                        DisplayName = MessageStrings.ResourcePropertyParameterConfigurationKeyDisplayName
+                    }
+                ],
             State = KnownResourceStates.Waiting
         };
 
@@ -370,7 +381,9 @@ public static class ParameterResourceBuilderExtensions
                     _ => builder.Configuration.GetConnectionString(name) ??
                         throw new MissingParameterValueException($"Connection string parameter resource could not be used because connection string '{name}' is missing."),
                     environmentVariableName)
-                );
+                {
+                    ValueConfiguration = builder.Configuration
+                });
     }
 
     /// <summary>
@@ -491,7 +504,8 @@ public static class ParameterResourceBuilderExtensions
 
         var parameterResource = new ParameterResource(name, defaultValue => GetParameterValue(builder.Configuration, name, defaultValue), secret)
         {
-            Default = parameterDefault
+            Default = parameterDefault,
+            ValueConfiguration = builder.Configuration
         };
 
         if (builder.ExecutionContext.IsRunMode)
@@ -547,7 +561,8 @@ public static class ParameterResourceBuilderExtensions
 
         return new ParameterResource(name, parameterDefault => GetParameterValue(configuration, name, parameterDefault), secret)
         {
-            Default = defaultValue is null ? null : new ConstantParameterDefault(() => defaultValue)
+            Default = defaultValue is null ? null : new ConstantParameterDefault(() => defaultValue),
+            ValueConfiguration = configuration
         };
     }
 }
