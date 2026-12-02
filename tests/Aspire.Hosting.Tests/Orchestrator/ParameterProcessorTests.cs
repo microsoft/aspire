@@ -1844,6 +1844,73 @@ public class ParameterProcessorTests
         Assert.Equal("form-value", stateManager.State[secondParameter.ConfigurationKey]?.GetValue<string>());
     }
 
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, null)]
+    public async Task InitializeParametersAsync_PublishesSavedToUserSecretsProperty(bool hasSavedState, bool userSecretsAvailable, bool? expected)
+    {
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var deploymentStateManager = new CapturingMockDeploymentStateManager();
+        var parameter = CreateParameterResource("testParam", "testValue");
+        if (hasSavedState)
+        {
+            var section = await deploymentStateManager.AcquireSectionAsync(parameter.ConfigurationKey).DefaultTimeout();
+            section.SetValue("testValue");
+            await deploymentStateManager.SaveSectionAsync(section).DefaultTimeout();
+        }
+        var parameterProcessor = CreateParameterProcessor(
+            notificationService: notificationService,
+            deploymentStateManager: deploymentStateManager,
+            userSecretsManager: new MockUserSecretsManager(isAvailable: userSecretsAvailable));
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+        Assert.Equal(expected, GetSavedToUserSecretsProperty(notificationService, parameter));
+    }
+
+    [Fact]
+    public async Task SavedToUserSecretsProperty_UpdatedWhenValueSavedAndDeleted()
+    {
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var parameterProcessor = CreateParameterProcessor(
+            notificationService: notificationService,
+            deploymentStateManager: new CapturingMockDeploymentStateManager(),
+            userSecretsManager: new MockUserSecretsManager());
+        var parameter = CreateParameterResource("testParam", "initialValue");
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+        Assert.False(GetSavedToUserSecretsProperty(notificationService, parameter));
+
+        await parameterProcessor.SetParameterCoreAsync(parameter, CreateSetParameterArguments("unsavedValue"), CancellationToken.None).DefaultTimeout();
+        Assert.False(GetSavedToUserSecretsProperty(notificationService, parameter));
+
+        await parameterProcessor.SetParameterCoreAsync(parameter, CreateSetParameterArguments("savedValue", saveToUserSecrets: "true"), CancellationToken.None).DefaultTimeout();
+        Assert.True(GetSavedToUserSecretsProperty(notificationService, parameter));
+
+        // Clearing the value without deleting it from user secrets leaves the saved value in place.
+        await parameterProcessor.DeleteParameterCoreAsync(parameter, CreateDeleteParameterArguments(), CancellationToken.None).DefaultTimeout();
+        Assert.True(GetSavedToUserSecretsProperty(notificationService, parameter));
+
+        await parameterProcessor.DeleteParameterCoreAsync(parameter, CreateDeleteParameterArguments(deleteFromUserSecrets: "true"), CancellationToken.None).DefaultTimeout();
+        Assert.False(GetSavedToUserSecretsProperty(notificationService, parameter));
+    }
+
+    private static bool? GetSavedToUserSecretsProperty(ResourceNotificationService notificationService, ParameterResource parameter)
+    {
+        Assert.True(notificationService.TryGetCurrentState(parameter.Name, out var resourceEvent));
+        var property = resourceEvent.Snapshot.Properties.SingleOrDefault(p => p.Name == KnownProperties.Parameter.SavedToUserSecrets);
+        if (property is null)
+        {
+            return null;
+        }
+
+        Assert.Equal(MessageStrings.ResourcePropertyParameterSavedToUserSecretsDisplayName, property.DisplayName);
+        Assert.True(property.IsHighlighted);
+        Assert.Equal(1, property.SortOrder);
+        return Assert.IsType<bool>(property.Value);
+    }
+
     private static InteractionInputCollection CreateSetParameterArguments(string? value, string? saveToUserSecrets = null)
     {
         return new InteractionInputCollection([

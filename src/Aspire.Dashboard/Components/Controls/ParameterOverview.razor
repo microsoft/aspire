@@ -27,7 +27,44 @@
                 }
             </div>
 
-            @if (SetCommand is not null && ValueInputViewModel is { } valueInput)
+            @if (IsReadMode)
+            {
+                <div class="parameter-value-read">
+                    <div class="parameter-value-display">
+                        <GridValue Value="@ParameterValue"
+                                   ValueDescription="@Resource.DisplayName"
+                                   EnableMasking="@IsSensitive"
+                                   @bind-IsMasked="IsValueMasked"
+                                   ContainsSecret="@IsSensitive" />
+                    </div>
+                    @if (CanEdit || DeleteCommand is not null)
+                    {
+                        <div class="parameter-value-actions">
+                            @if (CanEdit)
+                            {
+                                <FluentButton Class="aspire-button parameter-edit-button"
+                                              Appearance="ButtonAppearance.Primary"
+                                              Disabled="@IsSetCommandDisabled"
+                                              OnClick="StartEdit"
+                                              IconStart="@(new Icons.Regular.Size16.Edit())">
+                                    @ControlsStringsLoc[nameof(ControlsStrings.ParameterEditValueAction)]
+                                </FluentButton>
+                            }
+                            @if (DeleteCommand is not null)
+                            {
+                                <FluentButton Class="aspire-button parameter-delete-button"
+                                              Appearance="ButtonAppearance.Default"
+                                              Disabled="@IsDeleteCommandDisabled"
+                                              OnClick="DeleteValueAsync"
+                                              IconStart="@(new Icons.Regular.Size16.Delete())">
+                                    @ControlsStringsLoc[nameof(ControlsStrings.ParameterDeleteValueAction)]
+                                </FluentButton>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+            else if (SetCommand is not null && ValueInputViewModel is { } valueInput)
             {
                 <div class="parameter-value-form">
                     <InteractionInputField ForId="@valueInput.ElementId"
@@ -181,7 +218,13 @@
                                             aria-describedby="@input.DescriptionId" />
                         </InteractionInputField>
                     }
-                    @if (valueInput.Input.InputType != InputType.File || DeleteCommand is not null)
+                    @{
+                        // Delete is offered from read mode. It stays in the editor only when there is no read mode to
+                        // return to, which keeps it reachable when the host reports no displayable value.
+                        var canCancelEdit = ParameterValue is not null;
+                        var showDeleteInEditor = DeleteCommand is not null && !canCancelEdit;
+                    }
+                    @if (valueInput.Input.InputType != InputType.File || canCancelEdit || showDeleteInEditor)
                     {
                         <div class="parameter-value-actions">
                             @if (valueInput.Input.InputType != InputType.File)
@@ -194,7 +237,16 @@
                                     @SetCommand.GetDisplayName()
                                 </FluentButton>
                             }
-                            @if (DeleteCommand is not null)
+                            @if (canCancelEdit)
+                            {
+                                <FluentButton Class="aspire-button parameter-cancel-button"
+                                              Appearance="ButtonAppearance.Default"
+                                              Disabled="@IsCommandExecuting(Resource, SetCommand)"
+                                              OnClick="CancelEdit">
+                                    @DialogsLoc[nameof(Dialogs.InteractionButtonCancel)]
+                                </FluentButton>
+                            }
+                            @if (showDeleteInEditor)
                             {
                                 <FluentButton Class="aspire-button parameter-delete-button"
                                               Appearance="ButtonAppearance.Default"

@@ -208,6 +208,8 @@ public sealed class ParameterProcessor(
             AddSetParameterCommand(parameterResource);
         }
 
+        await PublishSavedToUserSecretsFromStateAsync(parameterResource).ConfigureAwait(false);
+
         try
         {
             var value = parameterResource.ValueInternal;
@@ -597,6 +599,7 @@ public sealed class ParameterProcessor(
                 parameterSection.Data.Clear();
                 await deploymentStateManager.DeleteSectionAsync(parameterSection, cancellationToken).ConfigureAwait(false);
                 logger.LogInformation("Parameter value deleted from deployment state for {ParameterName}.", parameterResource.Name);
+                await PublishSavedToUserSecretsAsync(parameterResource, isSaved: false).ConfigureAwait(false);
 
                 loggerService.GetLogger(parameterResource)
                     .LogInformation("Parameter resource {ResourceName} value has been deleted from user secrets.", parameterResource.Name);
@@ -681,6 +684,7 @@ public sealed class ParameterProcessor(
                 slot.SetValue(inputValue);
                 await deploymentStateManager.SaveSectionAsync(slot, cancellationToken).ConfigureAwait(false);
                 logger.LogInformation("Parameter value saved to deployment state for {ParameterName}.", parameterResource.Name);
+                await PublishSavedToUserSecretsAsync(parameterResource, isSaved: true).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -1001,6 +1005,45 @@ public sealed class ParameterProcessor(
                 Properties = properties,
                 State = state
             };
+        }).ConfigureAwait(false);
+    }
+
+    // In run mode the deployment state manager is backed by user secrets. Without a user secrets store nothing can be
+    // saved, so the property is omitted rather than always reporting false.
+    private bool IsSavedToUserSecretsTracked => executionContext.IsRunMode && userSecretsManager.IsAvailable;
+
+    private async Task PublishSavedToUserSecretsFromStateAsync(ParameterResource parameterResource)
+    {
+        if (!IsSavedToUserSecretsTracked)
+        {
+            return;
+        }
+
+        bool isSaved;
+        try
+        {
+            var parameterSection = await deploymentStateManager.AcquireSectionAsync(parameterResource.ConfigurationKey).ConfigureAwait(false);
+            isSaved = parameterSection.Data.Count > 0;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to read saved state for parameter {ParameterName}.", parameterResource.Name);
+            return;
+        }
+
+        await PublishSavedToUserSecretsAsync(parameterResource, isSaved).ConfigureAwait(false);
+    }
+
+    private async Task PublishSavedToUserSecretsAsync(ParameterResource parameterResource, bool isSaved)
+    {
+        if (!IsSavedToUserSecretsTracked)
+        {
+            return;
+        }
+
+        await notificationService.PublishUpdateAsync(parameterResource, s => s with
+        {
+            Properties = s.Properties.SetResourcePropertyRange([ParameterResource.CreateSavedToUserSecretsSnapshotProperty(isSaved)])
         }).ConfigureAwait(false);
     }
 }

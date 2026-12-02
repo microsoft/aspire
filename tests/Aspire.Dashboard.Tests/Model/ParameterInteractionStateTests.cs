@@ -240,6 +240,7 @@ public sealed class ParameterInteractionStateTests
         using var panel = state.RegisterPanel();
         panel.SetParameterNames(["first", "second"]);
 
+        Assert.True(state.TryRequestPrompt(1));
         await state.BeginInteractionAsync(panel).DefaultTimeout();
         await state.BeginInteractionAsync(panel).DefaultTimeout();
 
@@ -259,6 +260,7 @@ public sealed class ParameterInteractionStateTests
         using var panel = state.RegisterPanel();
         panel.SetParameterNames(["first"]);
 
+        Assert.True(state.TryRequestPrompt(1));
         await state.BeginInteractionAsync(panel).DefaultTimeout();
 
         Assert.Equal(0, acceptCount);
@@ -275,7 +277,7 @@ public sealed class ParameterInteractionStateTests
             return Task.CompletedTask;
         });
 
-        // The user dismissed the notification before opening the form.
+        Assert.True(state.TryRequestPrompt(1));
         state.Clear(1);
 
         using var panel = state.RegisterPanel();
@@ -286,7 +288,7 @@ public sealed class ParameterInteractionStateTests
     }
 
     [Fact]
-    public async Task BeginInteractionAsync_NextNotificationAfterCompletion_AcceptsNextNotification()
+    public async Task BeginInteractionAsync_ReplacedNotification_RequiresNewExplicitRequest()
     {
         var state = new ParameterInteractionState();
         var acceptedNotifications = new List<int>();
@@ -298,18 +300,21 @@ public sealed class ParameterInteractionStateTests
             acceptedNotifications.Add(1);
             return Task.CompletedTask;
         });
-        await state.BeginInteractionAsync(panel).DefaultTimeout();
-        state.Clear(1);
+        Assert.True(state.TryRequestPrompt(1));
 
-        // The AppHost sends a new notification when a parameter is still missing after the previous prompt.
         state.SetNotification(2, ["first"], () =>
         {
             acceptedNotifications.Add(2);
             return Task.CompletedTask;
         });
+        Assert.False(state.TryRequestPrompt(1));
+        await state.BeginInteractionAsync(panel).DefaultTimeout();
+        Assert.Empty(acceptedNotifications);
+
+        Assert.True(state.TryRequestPrompt(2));
         await state.BeginInteractionAsync(panel).DefaultTimeout();
 
-        Assert.Equal([1, 2], acceptedNotifications);
+        Assert.Equal([2], acceptedNotifications);
     }
 
     private static InteractionsInputsDialogViewModel CreateInputsInteraction(int interactionId, params string[] inputNames)

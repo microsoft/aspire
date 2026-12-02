@@ -5,6 +5,7 @@ using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.Interaction;
 using Aspire.Dashboard.Model.Markdown;
+using Aspire.Dashboard.Utils;
 using Aspire.DashboardService.Proto.V1;
 using Google.Protobuf.WellKnownTypes;
 using Microsoft.AspNetCore.Components;
@@ -24,17 +25,26 @@ public partial class ParameterOverview : ComponentBase
     [Parameter, EditorRequired]
     public required ResourceViewModel Resource { get; set; }
 
+    /// <summary>Runs a command through its regular prompt path. Returns true only when the command succeeds.</summary>
     [Parameter, EditorRequired]
-    public required Func<ResourceViewModel, CommandViewModel, Task> OnExecuteCommandAsync { get; set; }
+    public required Func<ResourceViewModel, CommandViewModel, Task<bool>> OnExecuteCommandAsync { get; set; }
 
+    /// <summary>Runs a command with supplied options. Returns true only when the command succeeds.</summary>
     [Parameter, EditorRequired]
-    public required Func<ResourceViewModel, CommandViewModel, ExecuteResourceCommandOptions, Task> OnExecuteCommandWithOptionsAsync { get; set; }
+    public required Func<ResourceViewModel, CommandViewModel, ExecuteResourceCommandOptions, Task<bool>> OnExecuteCommandWithOptionsAsync { get; set; }
 
     [Parameter, EditorRequired]
     public required Func<ResourceViewModel, CommandViewModel, bool> IsCommandExecuting { get; set; }
 
     private string? ParameterValue { get; set; }
+    private bool IsEditing { get; set; }
+    private bool IsValueMasked { get; set; } = true;
+    // A parameter with a value opens read-only until the user chooses to edit it. Without a value there is nothing
+    // to read, so the editor is shown directly.
+    private bool IsReadMode => ParameterValue is not null && !IsEditing;
+    private bool CanEdit => SetCommand is not null && ValueInputViewModel is not null;
     private bool IsSensitive { get; set; }
+    private bool? IsSavedToUserSecrets { get; set; }
     private bool IsUnresolved { get; set; }
     private CommandViewModel? SetCommand { get; set; }
     private CommandViewModel? DeleteCommand { get; set; }
@@ -91,14 +101,23 @@ public partial class ParameterOverview : ComponentBase
             }
         }
 
+        // Older hosts don't publish this property. Leave the checkbox as the host sent it in that case.
+        IsSavedToUserSecrets = Resource.Properties.TryGetValue(KnownProperties.Parameter.SavedToUserSecrets, out var savedProperty) &&
+            savedProperty.Value.TryConvertToBool(out var isSaved)
+                ? isSaved
+                : null;
+
         if (resourceChanged)
         {
+            IsEditing = false;
+            IsValueMasked = true;
             ValueInputViewModel = valueInput is null ? null : new InputViewModel(valueInput);
             SaveInputViewModel = saveInput is null ? null : new InputViewModel(saveInput);
             if (ValueInputViewModel is not null && ParameterValue is not null)
             {
                 ValueInputViewModel.Value = ParameterValue;
             }
+            ResetSaveToUserSecrets();
         }
         else
         {
@@ -113,6 +132,42 @@ public partial class ParameterOverview : ComponentBase
         }
     }
 
+    private void StartEdit()
+    {
+        if (ValueInputViewModel is not { } input || IsSetCommandDisabled)
+        {
+            return;
+        }
+
+        // Start from the current value rather than an earlier, abandoned draft. The value may also have changed in
+        // another tab or on the host since this page loaded.
+        input.Value = ParameterValue ?? string.Empty;
+        input.IsSecretTextVisible = false;
+        if (input.Input.InputType == InputType.Choice)
+        {
+            input.SelectedOption = null;
+            UpdateChoiceValueState();
+        }
+        ResetSaveToUserSecrets();
+
+        IsEditing = true;
+    }
+
+    // Default to saving when the value is already saved, so an edit updates the saved value instead of leaving the old
+    // one in user secrets to be loaded again on the next AppHost start.
+    private void ResetSaveToUserSecrets()
+    {
+        if (SaveInputViewModel is { Input.Disabled: false } saveInput && IsSavedToUserSecrets is { } isSaved)
+        {
+            saveInput.IsChecked = isSaved;
+        }
+    }
+
+    private void CancelEdit()
+    {
+        IsEditing = false;
+    }
+
     private async Task SetValueAsync()
     {
         if (SetCommand is null || ValueInputViewModel is null)
@@ -122,7 +177,10 @@ public partial class ParameterOverview : ComponentBase
 
         if (ValueInputViewModel.Input.InputType == InputType.File)
         {
-            await OnExecuteCommandAsync(Resource, SetCommand);
+            if (await OnExecuteCommandAsync(Resource, SetCommand))
+            {
+                IsEditing = false;
+            }
             return;
         }
 
@@ -140,11 +198,15 @@ public partial class ParameterOverview : ComponentBase
             arguments[SaveInputViewModel.Input.Name] = Value.ForBool(SaveInputViewModel.IsChecked);
         }
 
-        await OnExecuteCommandWithOptionsAsync(Resource, SetCommand, new ExecuteResourceCommandOptions
+        // A failed or canceled save stays in edit mode so the user can correct the value or try again.
+        if (await OnExecuteCommandWithOptionsAsync(Resource, SetCommand, new ExecuteResourceCommandOptions
         {
             Arguments = arguments,
             NonInteractive = true
-        });
+        }))
+        {
+            IsEditing = false;
+        }
     }
 
     private async Task DeleteValueAsync()

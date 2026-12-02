@@ -726,10 +726,10 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
             IsReplica: ResourcesLayout?.IsReplica(resource) == true);
     }
 
-    private Task ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command)
+    private Task<bool> ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command)
         => DashboardCommandExecutor.ExecuteAsync(resource, command, GetResourceName);
 
-    private Task ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command, ExecuteResourceCommandOptions options)
+    private Task<bool> ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command, ExecuteResourceCommandOptions options)
         => DashboardCommandExecutor.ExecuteAsync(resource, command, GetResourceName, options);
 
     public ValueTask DisposeAsync()
