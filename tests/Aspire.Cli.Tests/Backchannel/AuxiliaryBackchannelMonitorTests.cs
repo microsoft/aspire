@@ -12,6 +12,7 @@ using Aspire.Cli.Tests.TestServices;
 using Aspire.Hosting.Backchannel;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Aspire.Cli.Tests.Backchannel;
@@ -532,6 +533,111 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
             fileLoggerProvider.DeleteLogFileIfDiscardable();
             return File.Exists(fileLoggerProvider.LogFilePath);
+        }
+    }
+
+    [Fact]
+    public async Task FailedHandshakeRetainsLogFileOnlyForFirstReport()
+    {
+        var homeDirectory = CreateSocketSafeHomeDirectory();
+        try
+        {
+            var listenerPath = Path.Combine(homeDirectory.FullName, "l");
+            using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            listener.Bind(new UnixDomainSocketEndPoint(listenerPath));
+            listener.Listen();
+
+            // Accept and immediately close every connection, so the connect succeeds but the RPC handshake fails.
+            using var acceptCancellation = new CancellationTokenSource();
+            var acceptLoop = Task.Run(async () =>
+            {
+                try
+                {
+                    while (true)
+                    {
+                        using var accepted = await listener.AcceptAsync(acceptCancellation.Token).ConfigureAwait(false);
+                    }
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or SocketException or ObjectDisposedException)
+                {
+                }
+            });
+
+            var socketPath = Path.Combine(homeDirectory.FullName, "handshake-socket");
+            File.WriteAllText(socketPath, "handshake");
+            var socket = new TestAppHostSocket(socketPath)
+            {
+                ProcessId = Environment.ProcessId,
+                ConnectAsyncCallback = async cancellationToken =>
+                {
+                    var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+                    await client.ConnectAsync(new UnixDomainSocketEndPoint(listenerPath), cancellationToken).ConfigureAwait(false);
+                    return client;
+                }
+            };
+
+            Assert.True(await RunMonitorAndCheckLogRetainedAsync("first.log"));
+
+            // Logging the handshake exception would keep the log, so a later run must not log it again.
+            Assert.False(await RunMonitorAndCheckLogRetainedAsync("second.log"));
+
+            acceptCancellation.Cancel();
+            listener.Close();
+            await acceptLoop.DefaultTimeout();
+
+            async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName)
+            {
+                var fileLoggerProvider = new FileLoggerProvider(
+                    Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+                using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(fileLoggerProvider));
+                using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+                var time = new FakeTimeProvider();
+                using var monitor = new AuxiliaryBackchannelMonitor(
+                    loggerFactory.CreateLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, fileLoggerProvider);
+
+                await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
+                    socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, CancellationToken.None), time).DefaultTimeout();
+
+                Assert.Empty(monitor.Connections);
+                fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+                fileLoggerProvider.DeleteLogFileIfDiscardable();
+                return File.Exists(fileLoggerProvider.LogFilePath);
+            }
+        }
+        finally
+        {
+            homeDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TryRecordFirstReport_RemovesMarkersOnlyForDeletedSockets()
+    {
+        using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("unreachable-reports-"));
+        var logsDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "logs");
+        var markerDirectory = Path.Combine(logsDirectory, "unreachable-sockets");
+        var socketA = CreateSocketFile("a");
+        var socketB = CreateSocketFile("b");
+        var socketC = CreateSocketFile("c");
+
+        Assert.True(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketA));
+        Assert.True(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketB));
+        Assert.Equal(2, Directory.GetFiles(markerDirectory).Length);
+
+        // A marker for a deleted socket is removed the next time any socket is first reported.
+        File.Delete(socketA);
+        Assert.True(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketC));
+        Assert.Equal(2, Directory.GetFiles(markerDirectory).Length);
+
+        // The surviving markers still suppress repeat reports.
+        Assert.False(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketB));
+        Assert.False(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketC));
+
+        string CreateSocketFile(string name)
+        {
+            var path = Path.Combine(workspace.WorkspaceRoot.FullName, name);
+            File.WriteAllText(path, name);
+            return path;
         }
     }
 

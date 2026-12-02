@@ -1514,31 +1514,17 @@ public class Program
                 }
             }
 
-            // Arm deletion only after shutdown completes, so a shutdown failure that throws without
-            // logging a warning still keeps the log. The startup context deletes the file after the
-            // host and logger factory are disposed, and keeps it if anything is retained or
-            // cancellation is requested before then.
+            // Dispose the host here so disposing again at scope exit is a no-op. Deletion is armed only
+            // after shutdown and disposal complete, so a failure in either that throws without logging
+            // a warning still keeps the log. The startup context deletes the file after the logger
+            // factory is disposed, and keeps it if anything is retained or cancellation is requested
+            // before then.
+            app.Dispose();
+
             if (discardLogOnSuccess)
             {
                 startupContext.FileLoggerProvider.MarkLogFileDiscardableUnlessRetained(cancellationManager.Token);
             }
-
-            // Dispose the host here so a disposal failure that throws without logging keeps the log.
-            // Disposing again at scope exit is a no-op.
-            DisposeRetainingLogOnFailure(app, startupContext.FileLoggerProvider);
-        }
-    }
-
-    internal static void DisposeRetainingLogOnFailure(IDisposable disposable, FileLoggerProvider fileLoggerProvider)
-    {
-        try
-        {
-            disposable.Dispose();
-        }
-        catch
-        {
-            fileLoggerProvider.RetainLogFile();
-            throw;
         }
     }
 

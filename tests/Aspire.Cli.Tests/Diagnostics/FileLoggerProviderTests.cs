@@ -580,39 +580,6 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.True(File.Exists(logFilePath));
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    public void DisposeRetainingLogOnFailure_KeepsDiscardableLogOnlyWhenDisposeThrows(bool throwOnDispose, bool expectedExists)
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var logFilePath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
-        var errorWriter = new TestStartupErrorWriter();
-        var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isManagedLog: true);
-        provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-        var disposable = new ActionDisposable(() =>
-        {
-            if (throwOnDispose)
-            {
-                throw new InvalidOperationException("Host disposal failed.");
-            }
-        });
-
-        if (throwOnDispose)
-        {
-            Assert.Throws<InvalidOperationException>(() => Program.DisposeRetainingLogOnFailure(disposable, provider));
-        }
-        else
-        {
-            Program.DisposeRetainingLogOnFailure(disposable, provider);
-        }
-
-        provider.Dispose();
-        provider.DeleteLogFileIfDiscardable();
-
-        Assert.Equal(expectedExists, File.Exists(logFilePath));
-    }
-
     [Fact]
     public void DeleteLogFileIfDiscardable_DoesNotDeleteCustomLogFile()
     {
@@ -677,11 +644,6 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.NotEqual(content, updated);
         File.WriteAllText(path, updated);
         File.SetLastWriteTimeUtc(path, lastWriteTime);
-    }
-
-    private sealed class ActionDisposable(Action onDispose) : IDisposable
-    {
-        public void Dispose() => onDispose();
     }
 
     private sealed class ThrowingLoggerFactory : ILoggerFactory

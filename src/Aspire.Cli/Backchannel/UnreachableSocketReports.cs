@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.IO.Hashing;
 using System.Text;
+using Aspire.Shared;
 
 namespace Aspire.Cli.Backchannel;
 
@@ -41,7 +42,9 @@ internal static class UnreachableSocketReports
             //   638745840000000000
             //   /home/user/.aspire/cli/backchannels/auxi.sock.1a2b3c4d.12345
             var socketCreationTicks = socket.CreationTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture);
-            var markerDirectory = Directory.CreateDirectory(Path.Combine(logsDirectory, MarkerDirectoryName));
+            // Markers contain socket paths, so the directory is owner-only like the logs directory. This also
+            // creates the logs directory with owner-only access when a custom --log-file left it missing.
+            var markerDirectory = DirectoryHelper.CreateWithOwnerOnlyPermissions(Path.Combine(logsDirectory, MarkerDirectoryName));
             var markerPath = Path.Combine(markerDirectory.FullName, GetMarkerFileName(socketPath));
             if (TryReadMarker(markerPath, out var recordedTicks, out _) && recordedTicks == socketCreationTicks)
             {

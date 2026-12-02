@@ -670,8 +670,16 @@ internal sealed class AuxiliaryBackchannelMonitor(
             // _knownSocketPaths and make it look new again, so every later scan would pay a full
             // connect plus handshake, which is the unbounded-cost shape MarkUnreachable exists to
             // prevent. An AppHost that was merely mid-startup still recovers once the delay expires.
-            logger.LogError(ex, "Failed to connect to socket: {SocketPath}", socketPath);
-            MarkUnreachable(socketPath);
+            // Logging an exception keeps the log file, so only the first run that reports this socket logs the
+            // failure as an error. Polling commands would otherwise keep a log on every run.
+            if (MarkUnreachable(socketPath))
+            {
+                logger.LogError(ex, "Failed to connect to socket: {SocketPath}", socketPath);
+            }
+            else
+            {
+                logger.LogDebug("Failed to connect to previously reported socket {SocketPath}: {Message}", socketPath, ex.Message);
+            }
         }
     }
 
@@ -733,7 +741,8 @@ internal sealed class AuxiliaryBackchannelMonitor(
     /// across processes, it cannot produce a wrong liveness verdict.
     /// </para>
     /// </remarks>
-    private void MarkUnreachable(string socketPath)
+    /// <returns><see langword="true"/> when this run is the first to report the socket and keeps its log.</returns>
+    private bool MarkUnreachable(string socketPath)
     {
         var now = _timeProvider.GetUtcNow();
         var state = _unreachableSockets.AddOrUpdate(
@@ -749,7 +758,8 @@ internal sealed class AuxiliaryBackchannelMonitor(
         // saying why, and on most paths only Debug lines record the reason, so keep the log of the first run
         // that reports this socket. Polling commands would otherwise keep a log on every run and evict older
         // retained logs.
-        if (UnreachableSocketReports.TryRecordFirstReport(executionContext.LogsDirectory.FullName, socketPath))
+        var isFirstReport = UnreachableSocketReports.TryRecordFirstReport(executionContext.LogsDirectory.FullName, socketPath);
+        if (isFirstReport)
         {
             fileLoggerProvider.RetainLogFile();
         }
@@ -757,6 +767,7 @@ internal sealed class AuxiliaryBackchannelMonitor(
             "Socket unreachable, deferring retry for {DelaySeconds}s: {SocketPath}",
             state.Delay.TotalSeconds,
             socketPath);
+        return isFirstReport;
     }
 
     private void ClearUnreachable(string socketPath) => _unreachableSockets.TryRemove(socketPath, out _);
