@@ -1073,6 +1073,20 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             }
         }
 
+        // Each connect entry was checked against the secret values known when its snapshot was built. Building later
+        // snapshots can await (MCP discovery, for example), and a secret resolved meanwhile can match an earlier
+        // entry, so recheck every entry against the add-only history as it stands right before the list is returned.
+        // Unlike environment values, which were captured before any of these awaits, a connect entry's literal text
+        // can match a secret that is only resolved later.
+        var secretParameterValues = await GetResolvedSecretParameterValuesAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var result in results)
+        {
+            if (result.Connect is { } connect)
+            {
+                result.Connect = OmitConnectContainingSecretValue(connect, result.Name, secretParameterValues);
+            }
+        }
+
         return results;
 
         async Task AddResult(string resourceName)

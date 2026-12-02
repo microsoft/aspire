@@ -270,6 +270,50 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task GetResourceSnapshotsAsync_OmitsConnectCommandLineContainingSecretResolvedLaterInTheSameBatch()
+    {
+        // Each snapshot's connect entry is checked against the secret values known when that snapshot is built. A later
+        // snapshot in the same list can await MCP discovery, during which a secret can resolve; the earlier entry must
+        // still be rechecked before the list is returned.
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+
+        var secret = builder.AddParameter("dbpassword", secret: true);
+#pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
+        var db = builder.AddContainer("db", "image")
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"client --password late-s3cret"));
+#pragma warning restore ASPIRECONNECT001
+
+        // Registered after "db", so its snapshot, and the MCP discovery that resolves the secret, comes later.
+        var mcpResource = builder.AddResource(new CustomResourceWithEndpoints("mcp"))
+            .WithAnnotation(new McpServerEndpointAnnotation((resource, cancellationToken) =>
+            {
+                secret.Resource.WaitForValueTcs!.TrySetResult("late-s3cret");
+                return Task.FromResult<Uri?>(null);
+            }));
+
+        // The app is not started because starting would run the container. Published state is enough to build snapshots.
+        using var app = builder.Build();
+
+        // The secret is unresolved while the "db" snapshot is built.
+        secret.Resource.WaitForValueTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        await notificationService.PublishUpdateAsync(db.Resource, s => s with { State = new ResourceStateSnapshot("Running", null) }).DefaultTimeout();
+        await notificationService.PublishUpdateAsync(mcpResource.Resource, s => s with { State = new ResourceStateSnapshot("Running", null) }).DefaultTimeout();
+
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+
+        var result = await target.GetResourceSnapshotsAsync().DefaultTimeout();
+
+        Assert.True(secret.Resource.WaitForValueTcs.Task.IsCompletedSuccessfully);
+        Assert.Null(Assert.Single(result, r => r.Name == "db").Connect);
+    }
+
+    [Fact]
     public async Task WatchResourceSnapshotsAsync_RefreshesConnectCommandLineWhenOwnEndpointIsReallocated()
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
