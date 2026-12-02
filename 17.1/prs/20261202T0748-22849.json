@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-only flaky test fix",
+  "mergedAt": "2026-12-02T07:48:14Z",
+  "number": 22849,
+  "runDate": "2026-12-02T12:08:12Z",
+  "status": "excluded",
+  "title": "Fix flaky SQL assertions in the dashboard chart parameter test"
+}
