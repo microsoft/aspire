@@ -51,9 +51,15 @@ internal static class DeprecatedPackages
     {
         "Aspire.Azure.AI.Inference",
         "Aspire.Azure.AI.OpenAI",
+        "Aspire.Hosting.Azure.AIFoundry",
         "Aspire.Hosting.Dapr",
         "Aspire.Hosting.GitHub.Models",
-        "Aspire.Hosting.NodeJs"
+        "Aspire.Hosting.NodeJs",
+        "Aspire.MongoDB.Driver.v2",
+        "Aspire.MongoDB.Driver.v3",
+        "Aspire.Pomelo.EntityFrameworkCore.MySql",
+        "Aspire.RabbitMQ.Client.v6",
+        "Aspire.RabbitMQ.Client.v7"
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     public static bool IsDeprecated(string packageId) => s_all.Contains(packageId);
