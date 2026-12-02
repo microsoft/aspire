@@ -192,6 +192,7 @@ public class ParentProcessWatchdogTests
 
         await callerCts.CancelAsync();
         Assert.True(scope.Token.IsCancellationRequested);
+        Assert.False(scope.LauncherExited);
     }
 
     [Fact]
@@ -206,7 +207,7 @@ public class ParentProcessWatchdogTests
 
         // The monitor probes once before its first tick, so an already-dead launcher cancels promptly.
         await WaitForCancellationAsync(scope.Token);
-        Assert.True(scope.Token.IsCancellationRequested);
+        Assert.True(scope.LauncherExited);
         Assert.False(callerCts.IsCancellationRequested);
     }
 

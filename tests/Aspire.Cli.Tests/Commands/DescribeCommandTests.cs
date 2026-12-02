@@ -1494,6 +1494,43 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DescribeCommand_Follow_CallerCancellationDuringSetupIsNotReportedAsLauncherLoss()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var scanStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var monitor = new TestAuxiliaryBackchannelMonitor
+        {
+            ScanAsyncCallback = async cancellationToken =>
+            {
+                scanStarted.TrySetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+        };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.OutputTextWriter = outputWriter;
+            options.DisableAnsi = true;
+        });
+        using var launcher = new TestLauncher();
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(launcher.Id));
+        using var provider = services.BuildServiceProvider();
+        using var cts = new CancellationTokenSource();
+
+        var invocation = provider.GetRequiredService<RootCommand>()
+            .Parse("describe --follow --format json")
+            .InvokeAsync(new System.CommandLine.InvocationConfiguration(), cts.Token);
+
+        await scanStarted.Task.DefaultTimeout();
+        await cts.CancelAsync();
+
+        // The launcher is still alive, so this is the user's own cancellation and must be reported as one.
+        Assert.Equal(CliExitCodes.Cancelled, await invocation.DefaultTimeout());
+    }
+
+    [Fact]
     public async Task DescribeCommand_WithoutFollow_DoesNotArmLauncherWatchdog()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

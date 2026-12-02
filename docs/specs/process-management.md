@@ -106,7 +106,7 @@ The watchdog tears down in two stages, mirroring `aspire-managed`:
 1. Cancel the scope token so cooperative awaits unwind.
 2. After the grace period, force-exit with code 124 for operations that ignore cancellation. Disposing the scope disarms this stage, except while a cancellation callback is still blocked: disposal waits for that callback, so only the force-exit can end the wait.
 
-A launcher-triggered cancellation is a normal end of stream: `BaseCommand` maps it to a successful exit, and commands must not report it as a failure. The caller's own cancellation stays distinct — it still produces the cancelled exit code and message.
+A launcher-triggered cancellation is a normal end of stream: `BaseCommand` maps it to a successful exit, and commands must not report it as a failure. The scope token is linked to the caller's token, so `BaseCommand` checks `ParentProcessWatchdogScope.LauncherExited` rather than the token. The caller's own cancellation stays distinct — it still produces the cancelled exit code and message.
 
 Commands that cancel their own token source to stop background work (for example `ps --follow` stopping its watcher) must not dispose the scope; the force-exit backstop stays armed until `BaseCommand` disposes it.
 

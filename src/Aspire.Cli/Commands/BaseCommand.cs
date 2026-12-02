@@ -155,6 +155,8 @@ internal abstract class BaseCommand : Command
         CommandResult result;
         var stoppingMessageShown = false;
 
+        var callerCancellationToken = cancellationToken;
+
         // Arm the launcher watchdog before any command code runs. Arming it from inside ExecuteAsync
         // leaves earlier awaits (connection resolution, RPC handshake, initial state load) unwatched, so a
         // force-killed launcher could strand the command there forever. The scope owns the linked token,
@@ -236,7 +238,7 @@ internal abstract class BaseCommand : Command
             // Error messages have already been displayed by the interaction service.
             result = CommandResult.Failure(CliExitCodes.MissingRequiredArgument);
         }
-        catch (OperationCanceledException) when (launcherWatchdogScope is { IsWatchingLauncher: true } && launcherWatchdogScope.Token.IsCancellationRequested)
+        catch (OperationCanceledException) when (launcherWatchdogScope is { LauncherExited: true } && !callerCancellationToken.IsCancellationRequested)
         {
             // The launcher disappeared. This is the orphaned-command condition the watchdog exists to
             // end, so exit quietly instead of reporting a cancellation or an unexpected failure.

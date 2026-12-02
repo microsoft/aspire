@@ -69,7 +69,7 @@ internal static class ParentProcessWatchdog
                 KnownConfigNames.CliParentProcessId,
                 KnownConfigNames.CliParentProcessStartedStable,
                 KnownConfigNames.CliParentProcessStarted,
-                onParentExited: null,
+                onParentExited: scope.MarkLauncherExited,
                 pollInterval));
 
             return scope;
@@ -219,6 +219,7 @@ internal sealed class ParentProcessWatchdogScope : IAsyncDisposable
     private readonly CancellationTokenSource _operationCts;
     private readonly CancellationToken _token;
     private IAsyncDisposable? _watchdog;
+    private volatile bool _launcherExited;
 
     internal ParentProcessWatchdogScope(CancellationTokenSource operationCts)
     {
@@ -243,7 +244,15 @@ internal sealed class ParentProcessWatchdogScope : IAsyncDisposable
     /// </summary>
     public bool IsWatchingLauncher => _watchdog is not null;
 
+    /// <summary>
+    /// Gets a value indicating whether the watchdog found the launcher gone. <see cref="Token"/> is linked
+    /// to the caller's token, so its cancellation alone does not say who asked the command to stop.
+    /// </summary>
+    public bool LauncherExited => _launcherExited;
+
     internal void Arm(IAsyncDisposable? watchdog) => _watchdog = watchdog;
+
+    internal void MarkLauncherExited() => _launcherExited = true;
 
     /// <summary>
     /// Requests cancellation of <see cref="Token"/> without disarming the watchdog, so the force-exit
