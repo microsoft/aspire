@@ -29,10 +29,6 @@
   "thirdPartyNotices": "https://aka.ms/aspire/third-party-notices",
   "groupIdentity": "Aspire.Starter.TypeScript.CSharp",
   "guids": [
-    "80B24B1B-1E78-4FCB-BDC9-13678F1789F4",
-    "9FEB877E-015D-4E20-AE63-06C596E242E4",
-    "AC2DB38C-F5AD-4CEF-BC4C-04AE6EE86C9F",
-    "EB6E56D3-85C9-43D0-A65C-775F4C780950",
     "98048C9C-BF28-46BA-A98E-63767EE5E3A8"
   ],
   "sources": [
@@ -43,7 +39,7 @@
         {
           "condition": "(hostIdentifier != \"dotnetcli\" && hostIdentifier != \"dotnetcli-preview\")",
           "exclude": [
-            "*.sln"
+            "*.slnx"
           ]
         }
       ]
@@ -56,19 +52,15 @@
       "datatype": "choice",
       "choices": [
         {
-          "choice": "net8.0",
-          "description": "Target net8.0"
-        },
-        {
-          "choice": "net9.0",
-          "description": "Target net9.0"
-        },
-        {
           "choice": "net10.0",
           "description": "Target net10.0"
+        },
+        {
+          "choice": "net11.0",
+          "description": "Target net11.0"
         }
       ],
-      "replaces": "net8.0",
+      "replaces": "net10.0",
       "defaultValue": "net10.0"
     },
     "hostIdentifier": {
@@ -299,7 +291,7 @@
     "LocalhostTld": {
       "type": "parameter",
       "datatype": "bool",
-      "isEnabled": "Framework == net10.0",
+      "isEnabled": "(Framework == net10.0 || Framework == net11.0)",
       "defaultValue": "false",
       "displayName": "Use the .dev.localhost TLD in the application URL",
       "description": "Whether to combine the project name with the .dev.localhost TLD in the application URL for local development, e.g. https://myapp.dev.localhost:12345. Supported on .NET 10 and later."
@@ -345,7 +337,7 @@
   },
   "primaryOutputs": [
     {
-      "path": "Aspire-StarterApplication.1.sln",
+      "path": "Aspire-StarterApplication.1.slnx",
       "condition": "(hostIdentifier == \"dotnetcli\" || hostIdentifier == \"dotnetcli-preview\")"
     },
     {

@@ -1,12 +1,11 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-
-#pragma warning disable ASPIREPERSISTENCE001 // Resource lifetime APIs are experimental.
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
 using Aspire.TestUtilities;
 using Azure.Storage.Blobs;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
@@ -17,7 +16,7 @@ namespace Aspire.Hosting.Azure.Tests;
 public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task VerifyWaitForOnAzureStorageEmulatorForBlobsBlocksDependentResources()
     {
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
@@ -62,11 +61,11 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
 
         await pendingStart;
 
-        await app.StopAsync();
+        await app.StopAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task VerifyWaitForOnAzureStorageEmulatorForBlobContainersBlocksDependentResources()
     {
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
@@ -105,11 +104,11 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
 
         await pendingStart;
 
-        await app.StopAsync();
+        await app.StopAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task VerifyWaitForOnAzureStorageEmulatorForQueueBlocksDependentResources()
     {
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
@@ -148,11 +147,11 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
 
         await pendingStart;
 
-        await app.StopAsync();
+        await app.StopAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task VerifyAzureStorageEmulatorResource()
     {
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
@@ -162,7 +161,7 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
         var queuesResourceName = "QueuesConnection";
         var queueName = "my-queue";
 
-        using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var storage = builder.AddAzureStorage("storage").RunAsEmulator();
         var blobs = storage.AddBlobs(blobsResourceName);
         var container = storage.AddBlobContainer(blobContainerName);
@@ -171,7 +170,7 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
         var queue = storage.AddQueue(queueName);
 
         using var app = builder.Build();
-        await app.StartAsync();
+        await app.StartAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
 
         var hb = Host.CreateApplicationBuilder();
         hb.AddTestLogging(testOutputHelper);
@@ -186,7 +185,7 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
         hb.AddAzureQueue(queueName);
 
         using var host = hb.Build();
-        await host.StartAsync();
+        await host.StartAsync().DefaultTimeout();
 
         var rns = app.Services.GetRequiredService<ResourceNotificationService>();
 
@@ -208,18 +207,18 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task VerifyAzureStorageEmulator_blobcontainer_auto_created()
     {
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
 
-        using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var storage = builder.AddAzureStorage("storage").RunAsEmulator();
         var blobs = storage.AddBlobs("BlobConnection");
         var blobContainer = storage.AddBlobContainer("testblobcontainer");
 
         using var app = builder.Build();
-        await app.StartAsync();
+        await app.StartAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
 
         var rns = app.Services.GetRequiredService<ResourceNotificationService>();
         await rns.WaitForResourceHealthyAsync(blobContainer.Resource.Name, cancellationToken: cts.Token);
@@ -230,7 +229,7 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
         hb.AddAzureBlobServiceClient("BlobConnection");
 
         using var host = hb.Build();
-        await host.StartAsync();
+        await host.StartAsync().DefaultTimeout();
 
         var serviceClient = host.Services.GetRequiredService<BlobServiceClient>();
         var blobContainerClient = serviceClient.GetBlobContainerClient("testblobcontainer");
@@ -248,18 +247,18 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task VerifyAzureStorageEmulator_queue_auto_created()
     {
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
 
-        using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var storage = builder.AddAzureStorage("storage").RunAsEmulator();
         var queues = storage.AddQueues("QueueConnection");
         var queue = storage.AddQueue("testqueue");
 
         using var app = builder.Build();
-        await app.StartAsync();
+        await app.StartAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
 
         var rns = app.Services.GetRequiredService<ResourceNotificationService>();
         await rns.WaitForResourceHealthyAsync(queue.Resource.Name, cancellationToken: cts.Token);
@@ -270,7 +269,7 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
         hb.AddAzureQueueServiceClient("QueueConnection");
 
         using var host = hb.Build();
-        await host.StartAsync();
+        await host.StartAsync().DefaultTimeout();
 
         var serviceClient = host.Services.GetRequiredService<QueueServiceClient>();
         var queueClient = serviceClient.GetQueueClient("testqueue");
@@ -286,13 +285,18 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
         Assert.Equal(blobNameAndContent, peekMessage.Value.Body.ToString());
     }
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
-    public Task AzureStorageEmulator_WithPersistentLifetime_ReusesContainer()
+    [RequiresFeature(TestFeature.ContainerRuntime)]
+    public Task AzureStorageEmulator_WithPersistentLifetime_ReusesContainersAndPorts()
     {
-        return PersistentContainerTestHelpers.AssertResourceReusesContainerAsync(
+        return PersistentContainerTestHelpers.AssertResourcesReuseContainersAsync(
             testOutputHelper,
-            builder => builder.AddAzureStorage("storage").RunAsEmulator(container => container.WithPersistentLifetime()),
-            "storage");
+            builder =>
+            {
+                builder.AddAzureStorage("storage1").RunAsEmulator(container => container.WithPersistentLifetime());
+                builder.AddAzureStorage("storage2").RunAsEmulator(container => container.WithPersistentLifetime());
+            },
+            ["storage1", "storage2"],
+            compareUrls: true);
     }
 
 }

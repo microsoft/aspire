@@ -1358,60 +1358,6 @@ public static partial class AksNodeVmSizes
     }
 
     /// <summary>
-    /// VM sizes in the standardDCEDV5Family.
-    /// </summary>
-    public static class StandardDCEDV5
-    {
-        /// <summary>
-        /// Standard_DC16eds_v5 — 16 vCPUs — 64 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardDC16edsV5 = "Standard_DC16eds_v5";
-
-        /// <summary>
-        /// Standard_DC2eds_v5 — 2 vCPUs — 8 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardDC2edsV5 = "Standard_DC2eds_v5";
-
-        /// <summary>
-        /// Standard_DC32eds_v5 — 32 vCPUs — 128 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardDC32edsV5 = "Standard_DC32eds_v5";
-
-        /// <summary>
-        /// Standard_DC48eds_v5 — 48 vCPUs — 192 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardDC48edsV5 = "Standard_DC48eds_v5";
-
-        /// <summary>
-        /// Standard_DC4eds_v5 — 4 vCPUs — 16 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardDC4edsV5 = "Standard_DC4eds_v5";
-
-        /// <summary>
-        /// Standard_DC64eds_v5 — 64 vCPUs — 256 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardDC64edsV5 = "Standard_DC64eds_v5";
-
-        /// <summary>
-        /// Standard_DC8eds_v5 — 8 vCPUs — 32 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardDC8edsV5 = "Standard_DC8eds_v5";
-
-        /// <summary>
-        /// Standard_DC96eds_v5 — 96 vCPUs — 384 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardDC96edsV5 = "Standard_DC96eds_v5";
-    }
-
-    /// <summary>
     /// VM sizes in the standardDCEDV6Family.
     /// </summary>
     public static class StandardDCEDV6
@@ -1472,60 +1418,6 @@ public static partial class AksNodeVmSizes
     }
 
     /// <summary>
-    /// VM sizes in the standardDCEV5Family.
-    /// </summary>
-    public static class StandardDCEV5
-    {
-        /// <summary>
-        /// Standard_DC16es_v5 — 16 vCPUs — 64 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardDC16esV5 = "Standard_DC16es_v5";
-
-        /// <summary>
-        /// Standard_DC2es_v5 — 2 vCPUs — 8 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardDC2esV5 = "Standard_DC2es_v5";
-
-        /// <summary>
-        /// Standard_DC32es_v5 — 32 vCPUs — 128 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardDC32esV5 = "Standard_DC32es_v5";
-
-        /// <summary>
-        /// Standard_DC48es_v5 — 48 vCPUs — 192 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardDC48esV5 = "Standard_DC48es_v5";
-
-        /// <summary>
-        /// Standard_DC4es_v5 — 4 vCPUs — 16 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardDC4esV5 = "Standard_DC4es_v5";
-
-        /// <summary>
-        /// Standard_DC64es_v5 — 64 vCPUs — 256 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardDC64esV5 = "Standard_DC64es_v5";
-
-        /// <summary>
-        /// Standard_DC8es_v5 — 8 vCPUs — 32 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardDC8esV5 = "Standard_DC8es_v5";
-
-        /// <summary>
-        /// Standard_DC96es_v5 — 96 vCPUs — 384 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardDC96esV5 = "Standard_DC96es_v5";
-    }
-
-    /// <summary>
     /// VM sizes in the standardDCEV6Family.
     /// </summary>
     public static class StandardDCEV6
@@ -1583,30 +1475,6 @@ public static partial class AksNodeVmSizes
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
         public const string StandardDC96esV6 = "Standard_DC96es_v6";
-    }
-
-    /// <summary>
-    /// VM sizes in the standardDCSv2Family.
-    /// </summary>
-    public static class StandardDCSv2
-    {
-        /// <summary>
-        /// Standard_DC2s_v2 — 2 vCPUs — 8 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardDC2sV2 = "Standard_DC2s_v2";
-
-        /// <summary>
-        /// Standard_DC4s_v2 — 4 vCPUs — 16 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardDC4sV2 = "Standard_DC4s_v2";
-
-        /// <summary>
-        /// Standard_DC8_v2 — 8 vCPUs — 32 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardDC8V2 = "Standard_DC8_v2";
     }
 
     /// <summary>
@@ -1874,6 +1742,84 @@ public static partial class AksNodeVmSizes
     }
 
     /// <summary>
+    /// VM sizes in the StandardDdsv7Family.
+    /// </summary>
+    public static class StandardDdsv7
+    {
+        /// <summary>
+        /// Standard_D128ds_v7 — 128 vCPUs — 512 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD128dsV7 = "Standard_D128ds_v7";
+
+        /// <summary>
+        /// Standard_D16ds_v7 — 16 vCPUs — 64 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD16dsV7 = "Standard_D16ds_v7";
+
+        /// <summary>
+        /// Standard_D192ds_v7 — 192 vCPUs — 768 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD192dsV7 = "Standard_D192ds_v7";
+
+        /// <summary>
+        /// Standard_D248ds_v7 — 248 vCPUs — 992 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD248dsV7 = "Standard_D248ds_v7";
+
+        /// <summary>
+        /// Standard_D2ds_v7 — 2 vCPUs — 8 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD2dsV7 = "Standard_D2ds_v7";
+
+        /// <summary>
+        /// Standard_D32ds_v7 — 32 vCPUs — 128 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD32dsV7 = "Standard_D32ds_v7";
+
+        /// <summary>
+        /// Standard_D372ds_v7 — 372 vCPUs — 1488 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD372dsV7 = "Standard_D372ds_v7";
+
+        /// <summary>
+        /// Standard_D48ds_v7 — 48 vCPUs — 192 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD48dsV7 = "Standard_D48ds_v7";
+
+        /// <summary>
+        /// Standard_D4ds_v7 — 4 vCPUs — 16 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD4dsV7 = "Standard_D4ds_v7";
+
+        /// <summary>
+        /// Standard_D64ds_v7 — 64 vCPUs — 256 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD64dsV7 = "Standard_D64ds_v7";
+
+        /// <summary>
+        /// Standard_D8ds_v7 — 8 vCPUs — 32 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD8dsV7 = "Standard_D8ds_v7";
+
+        /// <summary>
+        /// Standard_D96ds_v7 — 96 vCPUs — 384 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD96dsV7 = "Standard_D96ds_v7";
+    }
+
+    /// <summary>
     /// VM sizes in the standardDDv4Family.
     /// </summary>
     public static class StandardDDv4
@@ -2138,6 +2084,78 @@ public static partial class AksNodeVmSizes
     }
 
     /// <summary>
+    /// VM sizes in the StandardDldsv7Family.
+    /// </summary>
+    public static class StandardDldsv7
+    {
+        /// <summary>
+        /// Standard_D128lds_v7 — 128 vCPUs — 256 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD128ldsV7 = "Standard_D128lds_v7";
+
+        /// <summary>
+        /// Standard_D16lds_v7 — 16 vCPUs — 32 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD16ldsV7 = "Standard_D16lds_v7";
+
+        /// <summary>
+        /// Standard_D192lds_v7 — 192 vCPUs — 384 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD192ldsV7 = "Standard_D192lds_v7";
+
+        /// <summary>
+        /// Standard_D248lds_v7 — 248 vCPUs — 496 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD248ldsV7 = "Standard_D248lds_v7";
+
+        /// <summary>
+        /// Standard_D2lds_v7 — 2 vCPUs — 4 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD2ldsV7 = "Standard_D2lds_v7";
+
+        /// <summary>
+        /// Standard_D32lds_v7 — 32 vCPUs — 64 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD32ldsV7 = "Standard_D32lds_v7";
+
+        /// <summary>
+        /// Standard_D48lds_v7 — 48 vCPUs — 96 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD48ldsV7 = "Standard_D48lds_v7";
+
+        /// <summary>
+        /// Standard_D4lds_v7 — 4 vCPUs — 8 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD4ldsV7 = "Standard_D4lds_v7";
+
+        /// <summary>
+        /// Standard_D64lds_v7 — 64 vCPUs — 128 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD64ldsV7 = "Standard_D64lds_v7";
+
+        /// <summary>
+        /// Standard_D8lds_v7 — 8 vCPUs — 16 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD8ldsV7 = "Standard_D8lds_v7";
+
+        /// <summary>
+        /// Standard_D96lds_v7 — 96 vCPUs — 192 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD96ldsV7 = "Standard_D96lds_v7";
+    }
+
+    /// <summary>
     /// VM sizes in the standardDLSv5Family.
     /// </summary>
     public static class StandardDLSv5
@@ -2249,6 +2267,318 @@ public static partial class AksNodeVmSizes
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
         public const string StandardD96lsV6 = "Standard_D96ls_v6";
+    }
+
+    /// <summary>
+    /// VM sizes in the StandardDlsv7Family.
+    /// </summary>
+    public static class StandardDlsv7
+    {
+        /// <summary>
+        /// Standard_D128ls_v7 — 128 vCPUs — 256 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD128lsV7 = "Standard_D128ls_v7";
+
+        /// <summary>
+        /// Standard_D16ls_v7 — 16 vCPUs — 32 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD16lsV7 = "Standard_D16ls_v7";
+
+        /// <summary>
+        /// Standard_D192ls_v7 — 192 vCPUs — 384 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD192lsV7 = "Standard_D192ls_v7";
+
+        /// <summary>
+        /// Standard_D248ls_v7 — 248 vCPUs — 496 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD248lsV7 = "Standard_D248ls_v7";
+
+        /// <summary>
+        /// Standard_D2ls_v7 — 2 vCPUs — 4 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD2lsV7 = "Standard_D2ls_v7";
+
+        /// <summary>
+        /// Standard_D32ls_v7 — 32 vCPUs — 64 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD32lsV7 = "Standard_D32ls_v7";
+
+        /// <summary>
+        /// Standard_D48ls_v7 — 48 vCPUs — 96 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD48lsV7 = "Standard_D48ls_v7";
+
+        /// <summary>
+        /// Standard_D4ls_v7 — 4 vCPUs — 8 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD4lsV7 = "Standard_D4ls_v7";
+
+        /// <summary>
+        /// Standard_D64ls_v7 — 64 vCPUs — 128 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD64lsV7 = "Standard_D64ls_v7";
+
+        /// <summary>
+        /// Standard_D8ls_v7 — 8 vCPUs — 16 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD8lsV7 = "Standard_D8ls_v7";
+
+        /// <summary>
+        /// Standard_D96ls_v7 — 96 vCPUs — 192 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD96lsV7 = "Standard_D96ls_v7";
+    }
+
+    /// <summary>
+    /// VM sizes in the StandardDndv6Family.
+    /// </summary>
+    public static class StandardDndv6
+    {
+        /// <summary>
+        /// Standard_D128nds_v6 — 128 vCPUs — 512 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD128ndsV6 = "Standard_D128nds_v6";
+
+        /// <summary>
+        /// Standard_D16nds_v6 — 16 vCPUs — 64 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD16ndsV6 = "Standard_D16nds_v6";
+
+        /// <summary>
+        /// Standard_D2nds_v6 — 2 vCPUs — 8 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD2ndsV6 = "Standard_D2nds_v6";
+
+        /// <summary>
+        /// Standard_D32nds_v6 — 32 vCPUs — 128 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD32ndsV6 = "Standard_D32nds_v6";
+
+        /// <summary>
+        /// Standard_D48nds_v6 — 48 vCPUs — 192 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD48ndsV6 = "Standard_D48nds_v6";
+
+        /// <summary>
+        /// Standard_D4nds_v6 — 4 vCPUs — 16 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD4ndsV6 = "Standard_D4nds_v6";
+
+        /// <summary>
+        /// Standard_D64nds_v6 — 64 vCPUs — 256 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD64ndsV6 = "Standard_D64nds_v6";
+
+        /// <summary>
+        /// Standard_D8nds_v6 — 8 vCPUs — 32 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD8ndsV6 = "Standard_D8nds_v6";
+
+        /// <summary>
+        /// Standard_D96nds_v6 — 96 vCPUs — 384 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD96ndsV6 = "Standard_D96nds_v6";
+    }
+
+    /// <summary>
+    /// VM sizes in the StandardDnldv6Family.
+    /// </summary>
+    public static class StandardDnldv6
+    {
+        /// <summary>
+        /// Standard_D128nlds_v6 — 128 vCPUs — 256 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD128nldsV6 = "Standard_D128nlds_v6";
+
+        /// <summary>
+        /// Standard_D16nlds_v6 — 16 vCPUs — 32 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD16nldsV6 = "Standard_D16nlds_v6";
+
+        /// <summary>
+        /// Standard_D2nlds_v6 — 2 vCPUs — 4 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD2nldsV6 = "Standard_D2nlds_v6";
+
+        /// <summary>
+        /// Standard_D32nlds_v6 — 32 vCPUs — 64 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD32nldsV6 = "Standard_D32nlds_v6";
+
+        /// <summary>
+        /// Standard_D48nlds_v6 — 48 vCPUs — 96 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD48nldsV6 = "Standard_D48nlds_v6";
+
+        /// <summary>
+        /// Standard_D4nlds_v6 — 4 vCPUs — 8 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD4nldsV6 = "Standard_D4nlds_v6";
+
+        /// <summary>
+        /// Standard_D64nlds_v6 — 64 vCPUs — 128 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD64nldsV6 = "Standard_D64nlds_v6";
+
+        /// <summary>
+        /// Standard_D8nlds_v6 — 8 vCPUs — 16 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD8nldsV6 = "Standard_D8nlds_v6";
+
+        /// <summary>
+        /// Standard_D96nlds_v6 — 96 vCPUs — 192 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD96nldsV6 = "Standard_D96nlds_v6";
+    }
+
+    /// <summary>
+    /// VM sizes in the StandardDnlv6Family.
+    /// </summary>
+    public static class StandardDnlv6
+    {
+        /// <summary>
+        /// Standard_D128nls_v6 — 128 vCPUs — 256 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD128nlsV6 = "Standard_D128nls_v6";
+
+        /// <summary>
+        /// Standard_D16nls_v6 — 16 vCPUs — 32 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD16nlsV6 = "Standard_D16nls_v6";
+
+        /// <summary>
+        /// Standard_D2nls_v6 — 2 vCPUs — 4 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD2nlsV6 = "Standard_D2nls_v6";
+
+        /// <summary>
+        /// Standard_D32nls_v6 — 32 vCPUs — 64 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD32nlsV6 = "Standard_D32nls_v6";
+
+        /// <summary>
+        /// Standard_D48nls_v6 — 48 vCPUs — 96 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD48nlsV6 = "Standard_D48nls_v6";
+
+        /// <summary>
+        /// Standard_D4nls_v6 — 4 vCPUs — 8 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD4nlsV6 = "Standard_D4nls_v6";
+
+        /// <summary>
+        /// Standard_D64nls_v6 — 64 vCPUs — 128 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD64nlsV6 = "Standard_D64nls_v6";
+
+        /// <summary>
+        /// Standard_D8nls_v6 — 8 vCPUs — 16 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD8nlsV6 = "Standard_D8nls_v6";
+
+        /// <summary>
+        /// Standard_D96nls_v6 — 96 vCPUs — 192 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD96nlsV6 = "Standard_D96nls_v6";
+    }
+
+    /// <summary>
+    /// VM sizes in the StandardDnv6Family.
+    /// </summary>
+    public static class StandardDnv6
+    {
+        /// <summary>
+        /// Standard_D128ns_v6 — 128 vCPUs — 512 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD128nsV6 = "Standard_D128ns_v6";
+
+        /// <summary>
+        /// Standard_D16ns_v6 — 16 vCPUs — 64 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD16nsV6 = "Standard_D16ns_v6";
+
+        /// <summary>
+        /// Standard_D2ns_v6 — 2 vCPUs — 8 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD2nsV6 = "Standard_D2ns_v6";
+
+        /// <summary>
+        /// Standard_D32ns_v6 — 32 vCPUs — 128 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD32nsV6 = "Standard_D32ns_v6";
+
+        /// <summary>
+        /// Standard_D48ns_v6 — 48 vCPUs — 192 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD48nsV6 = "Standard_D48ns_v6";
+
+        /// <summary>
+        /// Standard_D4ns_v6 — 4 vCPUs — 16 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD4nsV6 = "Standard_D4ns_v6";
+
+        /// <summary>
+        /// Standard_D64ns_v6 — 64 vCPUs — 256 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD64nsV6 = "Standard_D64ns_v6";
+
+        /// <summary>
+        /// Standard_D8ns_v6 — 8 vCPUs — 32 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD8nsV6 = "Standard_D8ns_v6";
+
+        /// <summary>
+        /// Standard_D96ns_v6 — 96 vCPUs — 384 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD96nsV6 = "Standard_D96ns_v6";
     }
 
     /// <summary>
@@ -3077,6 +3407,84 @@ public static partial class AksNodeVmSizes
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
         public const string StandardD96sV6 = "Standard_D96s_v6";
+    }
+
+    /// <summary>
+    /// VM sizes in the StandardDsv7Family.
+    /// </summary>
+    public static class StandardDsv7
+    {
+        /// <summary>
+        /// Standard_D128s_v7 — 128 vCPUs — 512 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD128sV7 = "Standard_D128s_v7";
+
+        /// <summary>
+        /// Standard_D16s_v7 — 16 vCPUs — 64 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD16sV7 = "Standard_D16s_v7";
+
+        /// <summary>
+        /// Standard_D192s_v7 — 192 vCPUs — 768 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD192sV7 = "Standard_D192s_v7";
+
+        /// <summary>
+        /// Standard_D248s_v7 — 248 vCPUs — 992 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD248sV7 = "Standard_D248s_v7";
+
+        /// <summary>
+        /// Standard_D2s_v7 — 2 vCPUs — 8 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD2sV7 = "Standard_D2s_v7";
+
+        /// <summary>
+        /// Standard_D32s_v7 — 32 vCPUs — 128 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD32sV7 = "Standard_D32s_v7";
+
+        /// <summary>
+        /// Standard_D372s_v7 — 372 vCPUs — 1488 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD372sV7 = "Standard_D372s_v7";
+
+        /// <summary>
+        /// Standard_D48s_v7 — 48 vCPUs — 192 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD48sV7 = "Standard_D48s_v7";
+
+        /// <summary>
+        /// Standard_D4s_v7 — 4 vCPUs — 16 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD4sV7 = "Standard_D4s_v7";
+
+        /// <summary>
+        /// Standard_D64s_v7 — 64 vCPUs — 256 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD64sV7 = "Standard_D64s_v7";
+
+        /// <summary>
+        /// Standard_D8s_v7 — 8 vCPUs — 32 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD8sV7 = "Standard_D8s_v7";
+
+        /// <summary>
+        /// Standard_D96s_v7 — 96 vCPUs — 384 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardD96sV7 = "Standard_D96s_v7";
     }
 
     /// <summary>
@@ -4646,60 +5054,6 @@ public static partial class AksNodeVmSizes
     }
 
     /// <summary>
-    /// VM sizes in the standardECEDV5Family.
-    /// </summary>
-    public static class StandardECEDV5
-    {
-        /// <summary>
-        /// Standard_EC128eds_v5 — 128 vCPUs — 768 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardEC128edsV5 = "Standard_EC128eds_v5";
-
-        /// <summary>
-        /// Standard_EC16eds_v5 — 16 vCPUs — 128 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardEC16edsV5 = "Standard_EC16eds_v5";
-
-        /// <summary>
-        /// Standard_EC2eds_v5 — 2 vCPUs — 16 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardEC2edsV5 = "Standard_EC2eds_v5";
-
-        /// <summary>
-        /// Standard_EC32eds_v5 — 32 vCPUs — 256 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardEC32edsV5 = "Standard_EC32eds_v5";
-
-        /// <summary>
-        /// Standard_EC48eds_v5 — 48 vCPUs — 384 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardEC48edsV5 = "Standard_EC48eds_v5";
-
-        /// <summary>
-        /// Standard_EC4eds_v5 — 4 vCPUs — 32 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardEC4edsV5 = "Standard_EC4eds_v5";
-
-        /// <summary>
-        /// Standard_EC64eds_v5 — 64 vCPUs — 512 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardEC64edsV5 = "Standard_EC64eds_v5";
-
-        /// <summary>
-        /// Standard_EC8eds_v5 — 8 vCPUs — 64 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardEC8edsV5 = "Standard_EC8eds_v5";
-    }
-
-    /// <summary>
     /// VM sizes in the StandardECEDV6Family.
     /// </summary>
     public static class StandardECEDV6
@@ -4745,60 +5099,6 @@ public static partial class AksNodeVmSizes
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
         public const string StandardEC8edsV6 = "Standard_EC8eds_v6";
-    }
-
-    /// <summary>
-    /// VM sizes in the standardECEV5Family.
-    /// </summary>
-    public static class StandardECEV5
-    {
-        /// <summary>
-        /// Standard_EC128es_v5 — 128 vCPUs — 768 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardEC128esV5 = "Standard_EC128es_v5";
-
-        /// <summary>
-        /// Standard_EC16es_v5 — 16 vCPUs — 128 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardEC16esV5 = "Standard_EC16es_v5";
-
-        /// <summary>
-        /// Standard_EC2es_v5 — 2 vCPUs — 16 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardEC2esV5 = "Standard_EC2es_v5";
-
-        /// <summary>
-        /// Standard_EC32es_v5 — 32 vCPUs — 256 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardEC32esV5 = "Standard_EC32es_v5";
-
-        /// <summary>
-        /// Standard_EC48es_v5 — 48 vCPUs — 384 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardEC48esV5 = "Standard_EC48es_v5";
-
-        /// <summary>
-        /// Standard_EC4es_v5 — 4 vCPUs — 32 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardEC4esV5 = "Standard_EC4es_v5";
-
-        /// <summary>
-        /// Standard_EC64es_v5 — 64 vCPUs — 512 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardEC64esV5 = "Standard_EC64es_v5";
-
-        /// <summary>
-        /// Standard_EC8es_v5 — 8 vCPUs — 64 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardEC8esV5 = "Standard_EC8es_v5";
     }
 
     /// <summary>
@@ -4871,30 +5171,6 @@ public static partial class AksNodeVmSizes
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
         public const string StandardEC96iasV5 = "Standard_EC96ias_v5";
-    }
-
-    /// <summary>
-    /// VM sizes in the standardECIEDV5Family.
-    /// </summary>
-    public static class StandardECIEDV5
-    {
-        /// <summary>
-        /// Standard_EC128ieds_v5 — 128 vCPUs — 768 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardEC128iedsV5 = "Standard_EC128ieds_v5";
-    }
-
-    /// <summary>
-    /// VM sizes in the standardECIEV5Family.
-    /// </summary>
-    public static class StandardECIEV5
-    {
-        /// <summary>
-        /// Standard_EC128ies_v5 — 128 vCPUs — 768 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardEC128iesV5 = "Standard_EC128ies_v5";
     }
 
     /// <summary>
@@ -5282,6 +5558,90 @@ public static partial class AksNodeVmSizes
     }
 
     /// <summary>
+    /// VM sizes in the StandardEdsv7Family.
+    /// </summary>
+    public static class StandardEdsv7
+    {
+        /// <summary>
+        /// Standard_E128ds_v7 — 128 vCPUs — 1024 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE128dsV7 = "Standard_E128ds_v7";
+
+        /// <summary>
+        /// Standard_E16ds_v7 — 16 vCPUs — 128 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE16dsV7 = "Standard_E16ds_v7";
+
+        /// <summary>
+        /// Standard_E192ds_v7 — 192 vCPUs — 1536 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE192dsV7 = "Standard_E192ds_v7";
+
+        /// <summary>
+        /// Standard_E20ds_v7 — 20 vCPUs — 160 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE20dsV7 = "Standard_E20ds_v7";
+
+        /// <summary>
+        /// Standard_E248ds_v7 — 248 vCPUs — 1888 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE248dsV7 = "Standard_E248ds_v7";
+
+        /// <summary>
+        /// Standard_E2ds_v7 — 2 vCPUs — 16 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE2dsV7 = "Standard_E2ds_v7";
+
+        /// <summary>
+        /// Standard_E32ds_v7 — 32 vCPUs — 256 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE32dsV7 = "Standard_E32ds_v7";
+
+        /// <summary>
+        /// Standard_E372ids_v7 — 372 vCPUs — 2832 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE372idsV7 = "Standard_E372ids_v7";
+
+        /// <summary>
+        /// Standard_E48ds_v7 — 48 vCPUs — 384 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE48dsV7 = "Standard_E48ds_v7";
+
+        /// <summary>
+        /// Standard_E4ds_v7 — 4 vCPUs — 32 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE4dsV7 = "Standard_E4ds_v7";
+
+        /// <summary>
+        /// Standard_E64ds_v7 — 64 vCPUs — 512 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE64dsV7 = "Standard_E64ds_v7";
+
+        /// <summary>
+        /// Standard_E8ds_v7 — 8 vCPUs — 64 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE8dsV7 = "Standard_E8ds_v7";
+
+        /// <summary>
+        /// Standard_E96ds_v7 — 96 vCPUs — 768 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE96dsV7 = "Standard_E96ds_v7";
+    }
+
+    /// <summary>
     /// VM sizes in the standardEDv4Family.
     /// </summary>
     public static class StandardEDv4
@@ -5480,18 +5840,6 @@ public static partial class AksNodeVmSizes
     }
 
     /// <summary>
-    /// VM sizes in the standardEISv3Family.
-    /// </summary>
-    public static class StandardEISv3
-    {
-        /// <summary>
-        /// Standard_E64is_v3 — 64 vCPUs — 432 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardE64isV3 = "Standard_E64is_v3";
-    }
-
-    /// <summary>
     /// VM sizes in the standardEISv5Family.
     /// </summary>
     public static class StandardEISv5
@@ -5504,18 +5852,6 @@ public static partial class AksNodeVmSizes
     }
 
     /// <summary>
-    /// VM sizes in the standardEIv3Family.
-    /// </summary>
-    public static class StandardEIv3
-    {
-        /// <summary>
-        /// Standard_E64i_v3 — 64 vCPUs — 432 GB RAM
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardE64iV3 = "Standard_E64i_v3";
-    }
-
-    /// <summary>
     /// VM sizes in the standardEIv5Family.
     /// </summary>
     public static class StandardEIv5
@@ -5525,6 +5861,126 @@ public static partial class AksNodeVmSizes
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
         public const string StandardE104iV5 = "Standard_E104i_v5";
+    }
+
+    /// <summary>
+    /// VM sizes in the StandardEndv6Family.
+    /// </summary>
+    public static class StandardEndv6
+    {
+        /// <summary>
+        /// Standard_E128nds_v6 — 128 vCPUs — 1024 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE128ndsV6 = "Standard_E128nds_v6";
+
+        /// <summary>
+        /// Standard_E16nds_v6 — 16 vCPUs — 128 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE16ndsV6 = "Standard_E16nds_v6";
+
+        /// <summary>
+        /// Standard_E2nds_v6 — 2 vCPUs — 16 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE2ndsV6 = "Standard_E2nds_v6";
+
+        /// <summary>
+        /// Standard_E32nds_v6 — 32 vCPUs — 256 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE32ndsV6 = "Standard_E32nds_v6";
+
+        /// <summary>
+        /// Standard_E48nds_v6 — 48 vCPUs — 384 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE48ndsV6 = "Standard_E48nds_v6";
+
+        /// <summary>
+        /// Standard_E4nds_v6 — 4 vCPUs — 32 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE4ndsV6 = "Standard_E4nds_v6";
+
+        /// <summary>
+        /// Standard_E64nds_v6 — 64 vCPUs — 512 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE64ndsV6 = "Standard_E64nds_v6";
+
+        /// <summary>
+        /// Standard_E8nds_v6 — 8 vCPUs — 64 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE8ndsV6 = "Standard_E8nds_v6";
+
+        /// <summary>
+        /// Standard_E96nds_v6 — 96 vCPUs — 768 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE96ndsV6 = "Standard_E96nds_v6";
+    }
+
+    /// <summary>
+    /// VM sizes in the StandardEnv6Family.
+    /// </summary>
+    public static class StandardEnv6
+    {
+        /// <summary>
+        /// Standard_E128ns_v6 — 128 vCPUs — 1024 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE128nsV6 = "Standard_E128ns_v6";
+
+        /// <summary>
+        /// Standard_E16ns_v6 — 16 vCPUs — 128 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE16nsV6 = "Standard_E16ns_v6";
+
+        /// <summary>
+        /// Standard_E2ns_v6 — 2 vCPUs — 16 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE2nsV6 = "Standard_E2ns_v6";
+
+        /// <summary>
+        /// Standard_E32ns_v6 — 32 vCPUs — 256 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE32nsV6 = "Standard_E32ns_v6";
+
+        /// <summary>
+        /// Standard_E48ns_v6 — 48 vCPUs — 384 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE48nsV6 = "Standard_E48ns_v6";
+
+        /// <summary>
+        /// Standard_E4ns_v6 — 4 vCPUs — 32 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE4nsV6 = "Standard_E4ns_v6";
+
+        /// <summary>
+        /// Standard_E64ns_v6 — 64 vCPUs — 512 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE64nsV6 = "Standard_E64ns_v6";
+
+        /// <summary>
+        /// Standard_E8ns_v6 — 8 vCPUs — 64 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE8nsV6 = "Standard_E8ns_v6";
+
+        /// <summary>
+        /// Standard_E96ns_v6 — 96 vCPUs — 768 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE96nsV6 = "Standard_E96ns_v6";
     }
 
     /// <summary>
@@ -6209,6 +6665,90 @@ public static partial class AksNodeVmSizes
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
         public const string StandardE96sV6 = "Standard_E96s_v6";
+    }
+
+    /// <summary>
+    /// VM sizes in the StandardEsv7Family.
+    /// </summary>
+    public static class StandardEsv7
+    {
+        /// <summary>
+        /// Standard_E128s_v7 — 128 vCPUs — 1024 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE128sV7 = "Standard_E128s_v7";
+
+        /// <summary>
+        /// Standard_E16s_v7 — 16 vCPUs — 128 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE16sV7 = "Standard_E16s_v7";
+
+        /// <summary>
+        /// Standard_E192s_v7 — 192 vCPUs — 1536 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE192sV7 = "Standard_E192s_v7";
+
+        /// <summary>
+        /// Standard_E20s_v7 — 20 vCPUs — 160 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE20sV7 = "Standard_E20s_v7";
+
+        /// <summary>
+        /// Standard_E248s_v7 — 248 vCPUs — 1888 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE248sV7 = "Standard_E248s_v7";
+
+        /// <summary>
+        /// Standard_E2s_v7 — 2 vCPUs — 16 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE2sV7 = "Standard_E2s_v7";
+
+        /// <summary>
+        /// Standard_E32s_v7 — 32 vCPUs — 256 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE32sV7 = "Standard_E32s_v7";
+
+        /// <summary>
+        /// Standard_E372is_v7 — 372 vCPUs — 2832 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE372isV7 = "Standard_E372is_v7";
+
+        /// <summary>
+        /// Standard_E48s_v7 — 48 vCPUs — 384 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE48sV7 = "Standard_E48s_v7";
+
+        /// <summary>
+        /// Standard_E4s_v7 — 4 vCPUs — 32 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE4sV7 = "Standard_E4s_v7";
+
+        /// <summary>
+        /// Standard_E64s_v7 — 64 vCPUs — 512 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE64sV7 = "Standard_E64s_v7";
+
+        /// <summary>
+        /// Standard_E8s_v7 — 8 vCPUs — 64 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE8sV7 = "Standard_E8s_v7";
+
+        /// <summary>
+        /// Standard_E96s_v7 — 96 vCPUs — 768 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardE96sV7 = "Standard_E96s_v7";
     }
 
     /// <summary>
@@ -7820,6 +8360,84 @@ public static partial class AksNodeVmSizes
     }
 
     /// <summary>
+    /// VM sizes in the standardLaosv5Family.
+    /// </summary>
+    public static class StandardLaosv5
+    {
+        /// <summary>
+        /// Standard_L128aos_v5 — 128 vCPUs — 1024 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL128aosV5 = "Standard_L128aos_v5";
+
+        /// <summary>
+        /// Standard_L12aos_v5 — 12 vCPUs — 96 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL12aosV5 = "Standard_L12aos_v5";
+
+        /// <summary>
+        /// Standard_L160iaos_v5 — 160 vCPUs — 1040 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL160iaosV5 = "Standard_L160iaos_v5";
+
+        /// <summary>
+        /// Standard_L16aos_v5 — 16 vCPUs — 128 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL16aosV5 = "Standard_L16aos_v5";
+
+        /// <summary>
+        /// Standard_L24aos_v5 — 24 vCPUs — 192 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL24aosV5 = "Standard_L24aos_v5";
+
+        /// <summary>
+        /// Standard_L2aos_v5 — 2 vCPUs — 16 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL2aosV5 = "Standard_L2aos_v5";
+
+        /// <summary>
+        /// Standard_L32aos_v5 — 32 vCPUs — 256 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL32aosV5 = "Standard_L32aos_v5";
+
+        /// <summary>
+        /// Standard_L48aos_v5 — 48 vCPUs — 384 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL48aosV5 = "Standard_L48aos_v5";
+
+        /// <summary>
+        /// Standard_L4aos_v5 — 4 vCPUs — 32 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL4aosV5 = "Standard_L4aos_v5";
+
+        /// <summary>
+        /// Standard_L64aos_v5 — 64 vCPUs — 512 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL64aosV5 = "Standard_L64aos_v5";
+
+        /// <summary>
+        /// Standard_L8aos_v5 — 8 vCPUs — 64 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL8aosV5 = "Standard_L8aos_v5";
+
+        /// <summary>
+        /// Standard_L96aos_v5 — 96 vCPUs — 768 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL96aosV5 = "Standard_L96aos_v5";
+    }
+
+    /// <summary>
     /// VM sizes in the standardLASv3Family.
     /// </summary>
     public static class StandardLASv3
@@ -7919,6 +8537,78 @@ public static partial class AksNodeVmSizes
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
         public const string StandardL96asV4 = "Standard_L96as_v4";
+    }
+
+    /// <summary>
+    /// VM sizes in the standardLasv5Family.
+    /// </summary>
+    public static class StandardLasv5
+    {
+        /// <summary>
+        /// Standard_L128as_v5 — 128 vCPUs — 1024 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL128asV5 = "Standard_L128as_v5";
+
+        /// <summary>
+        /// Standard_L160ias_v5 — 160 vCPUs — 1280 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL160iasV5 = "Standard_L160ias_v5";
+
+        /// <summary>
+        /// Standard_L16as_v5 — 16 vCPUs — 128 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL16asV5 = "Standard_L16as_v5";
+
+        /// <summary>
+        /// Standard_L2as_v5 — 2 vCPUs — 16 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL2asV5 = "Standard_L2as_v5";
+
+        /// <summary>
+        /// Standard_L32as_v5 — 32 vCPUs — 256 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL32asV5 = "Standard_L32as_v5";
+
+        /// <summary>
+        /// Standard_L48as_v5 — 48 vCPUs — 384 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL48asV5 = "Standard_L48as_v5";
+
+        /// <summary>
+        /// Standard_L4as_v5 — 4 vCPUs — 32 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL4asV5 = "Standard_L4as_v5";
+
+        /// <summary>
+        /// Standard_L64as_v5 — 64 vCPUs — 512 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL64asV5 = "Standard_L64as_v5";
+
+        /// <summary>
+        /// Standard_L80as_v5 — 80 vCPUs — 640 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL80asV5 = "Standard_L80as_v5";
+
+        /// <summary>
+        /// Standard_L8as_v5 — 8 vCPUs — 64 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL8asV5 = "Standard_L8as_v5";
+
+        /// <summary>
+        /// Standard_L96as_v5 — 96 vCPUs — 768 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardL96asV5 = "Standard_L96as_v5";
     }
 
     /// <summary>
@@ -8275,6 +8965,18 @@ public static partial class AksNodeVmSizes
     public static class StandardMDSHighMemoryv3
     {
         /// <summary>
+        /// Standard_M416ds_10_v3 — 416 vCPUs — 9496 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardM416ds10V3 = "Standard_M416ds_10_v3";
+
+        /// <summary>
+        /// Standard_M416ds_12_v3 — 416 vCPUs — 11400 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardM416ds12V3 = "Standard_M416ds_12_v3";
+
+        /// <summary>
         /// Standard_M416ds_6_v3 — 416 vCPUs — 5696 GB RAM — Premium SSD
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
@@ -8285,6 +8987,12 @@ public static partial class AksNodeVmSizes
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
         public const string StandardM416ds8V3 = "Standard_M416ds_8_v3";
+
+        /// <summary>
+        /// Standard_M416ds_9_v3 — 416 vCPUs — 8568 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardM416ds9V3 = "Standard_M416ds_9_v3";
 
         /// <summary>
         /// Standard_M624ds_12_v3 — 624 vCPUs — 11400 GB RAM — Premium SSD
@@ -8599,6 +9307,18 @@ public static partial class AksNodeVmSizes
     public static class StandardMSHighMemoryv3
     {
         /// <summary>
+        /// Standard_M416s_10_v3 — 416 vCPUs — 9496 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardM416s10V3 = "Standard_M416s_10_v3";
+
+        /// <summary>
+        /// Standard_M416s_12_v3 — 416 vCPUs — 11400 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardM416s12V3 = "Standard_M416s_12_v3";
+
+        /// <summary>
         /// Standard_M416s_6_v3 — 416 vCPUs — 5696 GB RAM — Premium SSD
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
@@ -8609,6 +9329,12 @@ public static partial class AksNodeVmSizes
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
         public const string StandardM416s8V3 = "Standard_M416s_8_v3";
+
+        /// <summary>
+        /// Standard_M416s_9_v3 — 416 vCPUs — 8568 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardM416s9V3 = "Standard_M416s_9_v3";
 
         /// <summary>
         /// Standard_M624s_12_v3 — 624 vCPUs — 11400 GB RAM — Premium SSD
@@ -8671,6 +9397,12 @@ public static partial class AksNodeVmSizes
         public const string StandardM12sV3 = "Standard_M12s_v3";
 
         /// <summary>
+        /// Standard_M16s_v3 — 16 vCPUs — 256 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardM16sV3 = "Standard_M16s_v3";
+
+        /// <summary>
         /// Standard_M176s_3_v3 — 176 vCPUs — 2794 GB RAM — Premium SSD
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
@@ -8687,6 +9419,12 @@ public static partial class AksNodeVmSizes
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
         public const string StandardM24sV3 = "Standard_M24s_v3";
+
+        /// <summary>
+        /// Standard_M32ts_v3 — 32 vCPUs — 512 GB RAM — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardM32tsV3 = "Standard_M32ts_v3";
 
         /// <summary>
         /// Standard_M48s_1_v3 — 48 vCPUs — 974 GB RAM — Premium SSD
@@ -8843,6 +9581,66 @@ public static partial class AksNodeVmSizes
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
         public const string StandardNCC40adsH100V5 = "Standard_NCC40ads_H100_v5";
+    }
+
+    /// <summary>
+    /// VM sizes in the StandardNCdsRTXPRO6000BSEv6XLFamily.
+    /// </summary>
+    public static class StandardNCdsRTXPRO6000BSEv6XL
+    {
+        /// <summary>
+        /// Standard_NC144ds_xl_RTXPRO6000BSE_v6 — 144 vCPUs — 516 GB RAM — 1 GPU(s) — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardNC144dsXlRTXPRO6000BSEV6 = "Standard_NC144ds_xl_RTXPRO6000BSE_v6";
+
+        /// <summary>
+        /// Standard_NC144lds_xl_RTXPRO6000BSE_v6 — 144 vCPUs — 264 GB RAM — 1 GPU(s) — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardNC144ldsXlRTXPRO6000BSEV6 = "Standard_NC144lds_xl_RTXPRO6000BSE_v6";
+
+        /// <summary>
+        /// Standard_NC24lds_xl_RTXPRO6000BSE_v6 — 24 vCPUs — 72 GB RAM — 1 GPU(s) — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardNC24ldsXlRTXPRO6000BSEV6 = "Standard_NC24lds_xl_RTXPRO6000BSE_v6";
+
+        /// <summary>
+        /// Standard_NC288ds_xl_RTXPRO6000BSE_v6 — 288 vCPUs — 1032 GB RAM — 2 GPU(s) — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardNC288dsXlRTXPRO6000BSEV6 = "Standard_NC288ds_xl_RTXPRO6000BSE_v6";
+
+        /// <summary>
+        /// Standard_NC288lds_xl_RTXPRO6000BSE_v6 — 288 vCPUs — 516 GB RAM — 2 GPU(s) — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardNC288ldsXlRTXPRO6000BSEV6 = "Standard_NC288lds_xl_RTXPRO6000BSE_v6";
+
+        /// <summary>
+        /// Standard_NC36ds_xl_RTXPRO6000BSE_v6 — 36 vCPUs — 132 GB RAM — 1 GPU(s) — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardNC36dsXlRTXPRO6000BSEV6 = "Standard_NC36ds_xl_RTXPRO6000BSE_v6";
+
+        /// <summary>
+        /// Standard_NC36lds_xl_RTXPRO6000BSE_v6 — 36 vCPUs — 72 GB RAM — 1 GPU(s) — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardNC36ldsXlRTXPRO6000BSEV6 = "Standard_NC36lds_xl_RTXPRO6000BSE_v6";
+
+        /// <summary>
+        /// Standard_NC72ds_xl_RTXPRO6000BSE_v6 — 72 vCPUs — 264 GB RAM — 1 GPU(s) — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardNC72dsXlRTXPRO6000BSEV6 = "Standard_NC72ds_xl_RTXPRO6000BSE_v6";
+
+        /// <summary>
+        /// Standard_NC72lds_xl_RTXPRO6000BSE_v6 — 72 vCPUs — 132 GB RAM — 1 GPU(s) — Premium SSD
+        /// </summary>
+        [AspireValue("AksNodeVmSizes")]
+        public const string StandardNC72ldsXlRTXPRO6000BSEV6 = "Standard_NC72lds_xl_RTXPRO6000BSE_v6";
     }
 
     /// <summary>
@@ -9065,12 +9863,6 @@ public static partial class AksNodeVmSizes
         /// </summary>
         [AspireValue("AksNodeVmSizes")]
         public const string StandardNV24adsV710V5 = "Standard_NV24ads_V710_v5";
-
-        /// <summary>
-        /// Standard_NV28adms_V710_v5 — 28 vCPUs — 160 GB RAM — Premium SSD
-        /// </summary>
-        [AspireValue("AksNodeVmSizes")]
-        public const string StandardNV28admsV710V5 = "Standard_NV28adms_V710_v5";
 
         /// <summary>
         /// Standard_NV4ads_V710_v5 — 4 vCPUs — 16 GB RAM — Premium SSD

@@ -52,6 +52,12 @@ await builder.build().run();
 The method executes the package as `go run .` from the directory containing `go.mod`.
 Pass runtime arguments via `.WithAppArgs(...)` and pre-start module commands via `.WithModTidy()`, `.WithModVendor()`, `.WithModDownload()`, or `.WithVetTool()`.
 
+### Certificate trust
+
+On macOS and Windows, Go apps and pre-start Go tools (`WithModTidy`, `WithModVendor`, `WithModDownload`, and `WithVetTool`) default to `CertificateTrustScope.System`, so the certificate bundle Aspire generates contains the system root certificates as well as the development certificate and any custom certificate authorities. Since [Go 1.27](https://go.dev/doc/go1.27), Go on those platforms uses only the certificates from `SSL_CERT_FILE` and `SSL_CERT_DIR` when either is set, instead of adding them to the system roots. On Linux, the default stays `CertificateTrustScope.Append`. Use `.WithCertificateTrustScope(...)` to choose a different scope.
+
+**Limitation:** on macOS and Windows, Go 1.26 and earlier ignore `SSL_CERT_FILE` and `SSL_CERT_DIR` for standard TLS certificate verification, and so do Go 1.27 modules that keep the older behavior (for example, modules that declare an older `go` version). In that case Aspire's generated bundle has no effect, whatever the trust scope. The development certificate must be trusted in the operating system's certificate store or loaded explicitly by the application.
+
 ### Build flags
 
 Build-time compiler options are parameters of `AddGoApp` itself:
@@ -83,6 +89,26 @@ VS Code debugging is enabled automatically by `AddGoApp`. Install the
 Aspire "Start Debugging" flow. The extension launches its own `dlv-dap` process; the application
 continues to run as `go run .` and no extra setup is required.
 
+To attach later, use **Attach debugger** on a running Go resource in the Aspire VS Code
+resources tree. Local `AddGoApp` launches retain symbol tables and DWARF debug information by default,
+including when the AppHost was started with `aspire start` rather than from an IDE. No opt-in is required.
+Existing linker options in ambient, resource-provided, or persisted `GOFLAGS` are preserved
+and receive defaults that retain symbols and DWARF information. Explicit `-s` and `-w` choices remain
+authoritative, including the rule that `-s` implies `-w` unless overridden with `-w=false`.
+A binary without the required symbols cannot support source attachment.
+If the `go env` settings probe fails, a warning is logged and startup continues with the default
+debugger flags, preserving inherited `GOFLAGS` unless the resource explicitly overrides it.
+Settings stored only in Go's persisted environment file cannot be recovered when the probe fails.
+If a valid linker flag contains both single and double quotes, `GOFLAGS` is left unchanged and a
+warning is logged rather than preventing startup. Automatic debug-information retention is skipped
+for that resource.
+`GOFLAGS` supplied through a secret parameter retains its sensitivity when merged, including
+when assigned as a parameter builder in an environment callback, and is redacted from `aspire describe` output.
+When supplying custom `ldFlags`, include `-s=false -w=false` and avoid `-s` or `-w` if you need
+source breakpoints. Set `gcFlags: "all=-N -l"` for predictable stepping without compiler
+optimizations or inlining. Attachment and detachment do not restart the resource or AppHost.
+Published Docker builds keep their configured linker flags.
+
 #### GoLand or VS Code attach mode (headless Delve server)
 
 Use `WithDelveServer` when you need GoLand or a VS Code "attach to remote" configuration. The
@@ -90,7 +116,7 @@ application is replaced by a headless Delve server:
 
 ```csharp
 builder.AddGoApp("api", "../go-api")
-    .WithDelveServer(port: 2345)
+    .WithDelveServer()
     .WithHttpEndpoint(port: 8080);
 ```
 
@@ -98,6 +124,63 @@ This launches:
 ```sh
 dlv --headless=true --listen=127.0.0.1:2345 --api-version=2 debug .
 ```
+
+The default accepts one debugger client. To keep the server available after a debugger disconnects
+or allow multiple debugger clients, opt in with `AcceptMultiClient`. Configure additional Delve
+server flags with `DelveServerOptions`:
+
+```csharp
+builder.AddGoApp("api", "../go-api")
+    .WithDelveServer(new DelveServerOptions
+    {
+        AcceptMultiClient = true,
+        ContinueOnStart = true,
+        Log = true,
+        LogOutput = "rpc,dap,debugger"
+    });
+```
+
+For a TypeScript AppHost, pass the same options as an object:
+
+```typescript
+const api = await builder.addGoApp("api", "../go-api");
+await api.withDelveServer({
+    acceptMultiClient: true,
+    continueOnStart: true,
+    log: true,
+    logOutput: "rpc,dap,debugger",
+});
+```
+
+| Option | Default | Delve behavior |
+|---|---|---|
+| `Port` | `2345` | Sets the loopback listener port. |
+| `AcceptMultiClient` | `false` | Passes `--accept-multiclient` when enabled. |
+| `OnlySameUser` | `null` | Passes `--only-same-user=true` or `--only-same-user=false` when set. |
+| `ContinueOnStart` | `false` | Passes `--continue` when enabled. |
+| `Log` | `false` | Passes `--log` when enabled. |
+| `LogOutput` | `null` | Passes `--log-output=<components>` when logging is enabled and components are specified. |
+
+Set `ContinueOnStart` to `true` when you want the Go application to run immediately under Delve and
+attach a debugger later.
+
+If an IDE fails to attach, enable Delve logging first and inspect the resource logs. Some IDE and
+remote-environment combinations can cause Delve to reject the connection because it appears to come
+from a different operating system user. If the logs show that the same-user check is failing, you
+can disable that check:
+
+```csharp
+builder.AddGoApp("api", "../go-api")
+    .WithDelveServer(new DelveServerOptions
+    {
+        OnlySameUser = false,
+        Log = true,
+        LogOutput = "rpc,dap,debugger"
+    });
+```
+
+`OnlySameUser = false` maps to `--only-same-user=false`. Use it only when needed; the Delve listener
+remains bound to `127.0.0.1`.
 
 **GoLand** — create a **Go Remote** run/debug configuration (**Edit | Run Configurations**):
 - **Host**: `localhost`
@@ -113,6 +196,23 @@ dlv --headless=true --listen=127.0.0.1:2345 --api-version=2 debug .
   "host": "localhost",
   "port": 2345
 }
+```
+
+**Zed** — add to `debug.json`:
+```json
+[
+  {
+    "label": "Attach to api",
+    "adapter": "Delve",
+    "request": "attach",
+    "mode": "remote",
+    "tcp_connection": {
+      "host": "127.0.0.1",
+      "port": 2345
+    },
+    "stopOnEntry": false
+  }
+]
 ```
 
 Start the debug configuration after the resource appears as running in the Aspire dashboard.

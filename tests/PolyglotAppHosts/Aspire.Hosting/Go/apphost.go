@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log"
 
 	"apphost/modules/aspire"
@@ -9,17 +10,42 @@ import (
 func main() {
 	builder, err := aspire.CreateBuilder()
 	if err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 
 	// ===================================================================
 	// Factory methods on builder
 	// ===================================================================
 
+	aks := builder.AddAzureKubernetesEnvironment("aks")
+	aks.ConfigureInfrastructure(func(infrastructure aspire.AzureResourceInfrastructure) {
+		cluster := infrastructure.GetContainerServiceManagedCluster()
+		if err := cluster.SetIsRbacEnabled(true).Err(); err != nil {
+			log.Fatal(aspire.FormatError(err))
+		}
+		if _, err := cluster.IsRbacEnabled(); err != nil {
+			log.Fatal(aspire.FormatError(err))
+		}
+	})
+	aks.WithSystemNodePool(func(pool *aspire.AksNodePoolConfig) {
+		pool.OsSku = aspire.StringPtr("AzureLinux")
+	})
+	aks.AddNodePool("workers", func(pool *aspire.AksNodePoolConfig) {
+		pool.VmSize = aspire.AksNodeVmSizes.StandardDSv5.StandardD2sV5
+		pool.OsSku = aspire.StringPtr("AzureLinux")
+	})
+	aks.AddPersistentVolume("aks-data").WithCapacity("20Gi")
+	if aks.Err() != nil {
+		log.Fatal(aspire.FormatError(aks.Err()))
+	}
+
 	// AddContainer (pre-existing)
 	container := builder.AddContainer("mycontainer", "nginx")
+	container.WithTags([]string{"Backend", "API"}).WithTags([]string{"Service"}).
+		WithTrait("Owner", "Finance").WithTrait("Owner", "Platform").
+		WithDisplayOrder(10)
 	if err = container.Err(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 	genericOtlpProtocol := aspire.OtlpProtocolHttpJson
 	container.WithOtlpExporter(&aspire.WithOtlpExporterOptions{Protocol: &genericOtlpProtocol})
@@ -28,13 +54,13 @@ func main() {
 		Tag:   aspire.StringPtr("stable-alpine"),
 	})
 	if err = taggedContainer.Err(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 
 	// AddDockerfile
 	dockerContainer := builder.AddDockerfile("dockerapp", "./app")
 	if err = dockerContainer.Err(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 	dockerfileFactory := func(factoryContext aspire.DockerfileFactoryContext) string {
 		_ = factoryContext.Resource()
@@ -46,7 +72,7 @@ ENTRYPOINT ["dotnet", "App.dll"]
 	dockerFactoryContainer := builder.AddDockerfileFactory("dockerfactoryapp", "./app", dockerfileFactory,
 		&aspire.AddDockerfileFactoryOptions{Stage: aspire.StringPtr("runtime")})
 	if err = dockerFactoryContainer.Err(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 	configureDockerfileBuilder := func(dockerfileContext aspire.DockerfileBuilderCallbackContext) {
 		dockerfileBuilder := dockerfileContext.Builder()
@@ -62,7 +88,7 @@ ENTRYPOINT ["dotnet", "App.dll"]
 	dockerBuilderContainer := builder.AddDockerfileBuilder("dockerbuilderapp", "./app", configureDockerfileBuilder,
 		&aspire.AddDockerfileBuilderOptions{Stage: aspire.StringPtr("runtime")})
 	if err = dockerBuilderContainer.Err(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 	dockerContainer.WithDockerfileBuilder("./app", configureDockerfileBuilder,
 		&aspire.WithDockerfileBuilderOptions{Stage: aspire.StringPtr("runtime")})
@@ -72,19 +98,19 @@ ENTRYPOINT ["dotnet", "App.dll"]
 	// AddExecutable (pre-existing)
 	exe := builder.AddExecutable("myexe", "echo", ".", []string{"hello"})
 	if err = exe.Err(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 
-	// AddProject (pre-existing)
-	project := builder.AddProject("myproject", "./src/MyProject", &aspire.AddProjectOptions{
-		LaunchProfileOrOptions: "https",
+	// AddDotnetProject
+	project := builder.AddDotnetProject("myproject", "./src/MyProject", &aspire.AddDotnetProjectOptions{
+		Options: &aspire.DotnetProjectOptions{LaunchProfileName: aspire.StringPtr("https")},
 	})
 	if err = project.Err(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
-	projectWithoutLaunchProfile := builder.AddProject("myproject-noprofile", "./src/MyProject")
+	projectWithoutLaunchProfile := builder.AddDotnetProject("myproject-noprofile", "./src/MyProject")
 	if err = projectWithoutLaunchProfile.Err(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 	// ATS exports ReferenceEnvironmentInjectionFlags as a DTO-shaped object in TypeScript.
 	referenceEnvironmentOptions := &aspire.ReferenceEnvironmentInjectionOptions{
@@ -93,28 +119,62 @@ ENTRYPOINT ["dotnet", "App.dll"]
 	}
 	project.WithReferenceEnvironment(referenceEnvironmentOptions)
 
-	// AddCSharpApp
-	csharpApp := builder.AddCSharpApp("csharpapp", "./src/CSharpApp")
+	// AddDotnetProject for a C# app
+	csharpApp := builder.AddDotnetProject("csharpapp", "./src/CSharpApp")
 	if err = csharpApp.Err(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 
 	// AddContainer
 	cache := builder.AddRedis("cache")
 	if err = cache.Err(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 
 	// AddDotnetTool
 	tool := builder.AddDotnetTool("mytool", "dotnet-ef")
 	if err = tool.Err(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 
 	// AddParameterFromConfiguration
 	configParam := builder.AddParameterFromConfiguration("myconfig", "MyConfig:Key")
 	secretParam := builder.AddParameterFromConfiguration("mysecret", "MyConfig:Secret",
 		&aspire.AddParameterFromConfigurationOptions{Secret: aspire.BoolPtr(true)})
+	optionalParam := builder.AddParameter("optional-parameter").AsOptional()
+	optionalParam.AsRequired().AsOptional()
+	if err = optionalParam.Err(); err != nil {
+		log.Fatal(aspire.FormatError(err))
+	}
+	var optionalValue *string
+	optionalValue, err = optionalParam.TryGetCurrentValue()
+	if err != nil {
+		log.Fatal(aspire.FormatError(err))
+	}
+	if optionalValue != nil {
+		log.Fatal("Expected an unset optional parameter")
+	}
+	if err = optionalParam.SetValueAsync(&aspire.SetValueAsyncOptions{Value: aspire.StringPtr("configured")}); err != nil {
+		log.Fatal(aspire.FormatError(err))
+	}
+	optionalValue, err = optionalParam.TryGetCurrentValue()
+	if err != nil {
+		log.Fatal(aspire.FormatError(err))
+	}
+	if optionalValue == nil || *optionalValue != "configured" {
+		log.Fatal("Expected the configured optional parameter value")
+	}
+	if err = optionalParam.SetValueAsync(); err != nil {
+		log.Fatal(aspire.FormatError(err))
+	}
+	optionalValue, err = optionalParam.TryGetCurrentValue()
+	if err != nil {
+		log.Fatal(aspire.FormatError(err))
+	}
+	if optionalValue != nil {
+		log.Fatal("Expected the optional parameter to be cleared")
+	}
+	container.WithEnvironment("OPTIONAL_PARAMETER", optionalParam)
 	generatedParam := builder.AddParameterWithGeneratedValue("generated-secret",
 		&aspire.GenerateParameterDefault{
 			MinLength:  24,
@@ -133,8 +193,8 @@ ENTRYPOINT ["dotnet", "App.dll"]
 	customInputParam := builder.AddParameter("custom-input")
 	customInputParam.WithCustomInput(&aspire.ParameterCustomInputOptions{
 		InputType:   &customInputType,
-		Label:       "Worker Count",
-		Placeholder: "Enter number (1-10)",
+		Label:       aspire.StringPtr("Worker Count"),
+		Placeholder: aspire.StringPtr("Enter number (1-10)"),
 		Options: map[string]string{
 			"one": "One",
 			"two": "Two",
@@ -168,6 +228,26 @@ ENTRYPOINT ["dotnet", "App.dll"]
 		},
 	})
 
+	// WithContainerFilesCallback — build entries dynamically via the context factory methods
+	container.WithContainerFilesCallback("/usr/lib/aspire/container-files", func(filesCtx aspire.ContainerFileSystemCallbackContext, _ *aspire.CancellationToken) []aspire.ContainerFileSystemItem {
+		filesServices := filesCtx.Services()
+		filesLoggerFactory := filesServices.GetLoggerFactory()
+		filesLogger := filesLoggerFactory.CreateLogger("ValidationAppHost.ContainerFilesCallback")
+		_ = filesLogger.LogInformation("ContainerFilesCallback services")
+
+		appConfig := filesCtx.CreateFile("app.conf", &aspire.CreateFileOptions{Contents: aspire.StringPtr("key=value"), Mode: aspire.IntPtr(0o644)})
+		nestedConfig := filesCtx.CreateFile("nested.conf", &aspire.CreateFileOptions{Contents: aspire.StringPtr("nested=true")})
+		confDir := filesCtx.CreateDirectory("conf.d", []aspire.ContainerFileSystemItem{nestedConfig}, &aspire.CreateDirectoryOptions{Mode: aspire.IntPtr(0o755)})
+		cert := filesCtx.CreateCertificateFile("server.pem", &aspire.CreateCertificateFileOptions{Contents: aspire.StringPtr("-----BEGIN CERTIFICATE-----")})
+		return []aspire.ContainerFileSystemItem{appConfig, confDir, cert}
+	}, &aspire.WithContainerFilesCallbackOptions{
+		Options: &aspire.ContainerFilesOptions{
+			DefaultOwner: aspire.Float64Ptr(1000),
+			DefaultGroup: aspire.Float64Ptr(1000),
+			Umask:        aspire.Float64Ptr(0o022),
+		},
+	})
+
 	// WithImageRegistry
 	container.WithImageRegistry("docker.io")
 
@@ -177,12 +257,12 @@ ENTRYPOINT ["dotnet", "App.dll"]
 
 	dockerContainer.WithHttpEndpoint(&aspire.WithHttpEndpointOptions{
 		Name:       aspire.StringPtr("http"),
-		TargetPort: aspire.Float64Ptr(80),
+		TargetPort: aspire.IntPtr(80),
 	})
 
 	endpoint := dockerContainer.GetEndpoint("http")
 	if endpoint.Err() != nil {
-		log.Fatalf(aspire.FormatError(endpoint.Err()))
+		log.Fatal(aspire.FormatError(endpoint.Err()))
 	}
 	expr := aspire.RefExpr("Host=%v", endpoint)
 	endpointHost := endpoint.Property(aspire.EndpointPropertyHost)
@@ -254,7 +334,7 @@ ENTRYPOINT ["dotnet", "App.dll"]
 			Data:        map[string]string{"custom": "value"},
 		}
 	}); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 
 	// WithIconName
@@ -262,6 +342,9 @@ ENTRYPOINT ["dotnet", "App.dll"]
 	container.WithIconName("Database", &aspire.WithIconNameOptions{
 		IconVariant: &iconVariant,
 	})
+
+	// WithResourceTypeDisplayName
+	container.WithResourceTypeDisplayName("Validation Service")
 
 	// WithHttpProbe
 	container.WithHttpProbe(aspire.ProbeTypeLiveness, &aspire.WithHttpProbeOptions{
@@ -282,6 +365,15 @@ ENTRYPOINT ["dotnet", "App.dll"]
 	// WithRequiredCommand
 	container.WithRequiredCommand("docker")
 
+	// WithRequiredCommandValidation
+	container.WithRequiredCommandValidation("docker", func(validationCtx aspire.RequiredCommandValidationContext) aspire.RequiredCommandValidationResult {
+		validationServices := validationCtx.Services()
+		validationLoggerFactory := validationServices.GetLoggerFactory()
+		validationLogger := validationLoggerFactory.CreateLogger("ValidationAppHost.RequiredCommandValidation")
+		_ = validationLogger.LogInformation("RequiredCommandValidation services")
+		return validationCtx.Success()
+	})
+
 	// ===================================================================
 	// DotnetToolResourceExtensions — all With-tool methods are fluent
 	// ===================================================================
@@ -294,7 +386,7 @@ ENTRYPOINT ["dotnet", "App.dll"]
 		WithToolSource("https://api.nuget.org/v3/index.json").
 		WithToolVersion("8.0.0")
 	if err = tool.Err(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 
 	// publishAsDockerFile
@@ -399,7 +491,7 @@ ENTRYPOINT ["dotnet", "App.dll"]
 	_, _ = builderConfiguration.Exists("MyConfig:Key")
 
 	builderExecutionContext := builder.ExecutionContext()
-	executionContextServiceProvider := builderExecutionContext.ServiceProvider()
+	executionContextServiceProvider := builderExecutionContext.Services()
 	_ = executionContextServiceProvider.GetDistributedApplicationModel()
 	resourceCommandService := executionContextServiceProvider.GetResourceCommandService()
 
@@ -542,14 +634,11 @@ ENTRYPOINT ["dotnet", "App.dll"]
 	_ = container.WithHealthCheck("custom_check")
 	_ = container.WithHttpHealthCheck()
 	_ = container.WithHttpHealthCheck()
-	updateCommandState := func(args ...any) any {
-		if len(args) == 0 {
-			return aspire.ResourceCommandStateDisabled
-		}
-		ctx, ok := args[0].(aspire.UpdateCommandStateContext)
-		if !ok {
-			return aspire.ResourceCommandStateDisabled
-		}
+	updateCommandState := func(ctx aspire.UpdateCommandStateContext) aspire.ResourceCommandState {
+		updateStateServices := ctx.Services()
+		updateStateLoggerFactory := updateStateServices.GetLoggerFactory()
+		updateStateLogger := updateStateLoggerFactory.CreateLogger("ValidationAppHost.UpdateCommandState")
+		_ = updateStateLogger.LogInformation("UpdateCommandState services")
 		snapshot, err := ctx.ResourceSnapshot()
 		if err != nil || snapshot.HealthStatus == nil {
 			return aspire.ResourceCommandStateDisabled
@@ -566,12 +655,22 @@ ENTRYPOINT ["dotnet", "App.dll"]
 			UpdateState: updateCommandState,
 		},
 	})
+	validateCommandArguments := func(ctx aspire.InputsDialogValidationContext) {
+		validationServices := ctx.Services()
+		validationLoggerFactory := validationServices.GetLoggerFactory()
+		validationLogger := validationLoggerFactory.CreateLogger("ValidationAppHost.ValidateCommandArguments")
+		_ = validationLogger.LogInformation("Validate command arguments services")
+	}
 	_ = container.WithCommand("echo", "Echo", func(ctx aspire.ExecuteCommandContext) *aspire.ExecuteCommandResult {
-		commandArguments, err := ctx.Arguments().ToArray()
+		echoServices := ctx.Services()
+		echoLoggerFactory := echoServices.GetLoggerFactory()
+		echoLogger := echoLoggerFactory.CreateLogger("ValidationAppHost.EchoCommand")
+		_ = echoLogger.LogInformation("Echo command services")
+		message, err := ctx.Arguments().Value("message")
 		if err != nil {
-			return &aspire.ExecuteCommandResult{Success: false, ErrorMessage: aspire.StringPtr(aspire.FormatError(err))}
+			return &aspire.ExecuteCommandResult{Success: false, Message: aspire.StringPtr(aspire.FormatError(err))}
 		}
-		return &aspire.ExecuteCommandResult{Success: commandArguments[0].Value == "hello"}
+		return &aspire.ExecuteCommandResult{Success: message == "hello"}
 	}, &aspire.WithCommandOptions{
 		CommandOptions: &aspire.CommandOptions{
 			Arguments: []*aspire.InteractionInput{
@@ -581,26 +680,261 @@ ENTRYPOINT ["dotnet", "App.dll"]
 					Required:  aspire.BoolPtr(true),
 				},
 			},
+			ValidateArguments: validateCommandArguments,
 		},
 	})
 	_ = container.WithCommand("restart", "Restart", func(ctx aspire.ExecuteCommandContext) *aspire.ExecuteCommandResult {
 		cancellationToken, err := ctx.CancellationToken()
 		if err != nil {
-			return &aspire.ExecuteCommandResult{Success: false, ErrorMessage: aspire.StringPtr(aspire.FormatError(err))}
+			return &aspire.ExecuteCommandResult{Success: false, Message: aspire.StringPtr(aspire.FormatError(err))}
 		}
 		result, err := resourceCommandService.ExecuteCommandAsync(container, "echo", &aspire.ExecuteCommandAsyncOptions{Arguments: map[string]string{"message": "hello"}, CancellationToken: cancellationToken})
 		if err != nil {
-			return &aspire.ExecuteCommandResult{Success: false, ErrorMessage: aspire.StringPtr(aspire.FormatError(err))}
+			return &aspire.ExecuteCommandResult{Success: false, Message: aspire.StringPtr(aspire.FormatError(err))}
 		}
 
 		return result
 	})
 
+	container.WithHttpsCertificateConfiguration(func(certCtx aspire.HttpsCertificateConfigurationCallbackAnnotationContext) {
+		certificatePath := certCtx.CertificatePath()
+		keyPath := certCtx.KeyPath()
+		certArgs := certCtx.Arguments()
+		_ = certArgs.Add("--certificate")
+		_ = certArgs.Add(certificatePath)
+		_ = certArgs.Add("--key")
+		_ = certArgs.Add(keyPath)
+		certEnv := certCtx.Environment()
+		_ = certEnv.Set("Kestrel__Certificates__Path", certificatePath)
+		_ = certEnv.Set("Kestrel__Certificates__KeyPath", keyPath)
+	})
+
+	_ = container.SubscribeHttpsEndpointsUpdate(func(httpsCtx aspire.HttpsEndpointUpdateCallbackContext) {
+		httpsServices := httpsCtx.Services()
+		httpsLoggerFactory := httpsServices.GetLoggerFactory()
+		httpsLogger := httpsLoggerFactory.CreateLogger("ValidationAppHost.HttpsEndpointsUpdate")
+		_ = httpsLogger.LogInformation("HttpsEndpointsUpdate services")
+	})
+
+	_ = container.WithContainerBuildOptions(func(buildCtx aspire.ContainerBuildOptionsCallbackContext) {
+		destination := aspire.ContainerImageDestinationRegistry
+		imageFormat := aspire.ContainerImageFormatOci
+		targetPlatform := aspire.ContainerTargetPlatformLinuxAmd64
+		buildCtx.SetDestination(&destination).
+			SetImageFormat(&imageFormat).
+			SetTargetPlatform(&targetPlatform).
+			SetOutputPath(aspire.StringPtr("./artifacts/container-image")).
+			SetLocalImageName(aspire.StringPtr("validation-image")).
+			SetLocalImageTag(aspire.StringPtr("latest"))
+		buildServices := buildCtx.Services()
+		buildLoggerFactory := buildServices.GetLoggerFactory()
+		buildLogger := buildLoggerFactory.CreateLogger("ValidationAppHost.ContainerBuildOptions")
+		_ = buildLogger.LogInformation("ContainerBuildOptions services")
+	})
+
+	// Test bench for the polyglot IInteractionService API: prompts for a region, then dynamically
+	// loads the available zones for that region into a second choice input. Reached via the command's
+	// service provider (Services().GetInteractionService()), which only prompts when the
+	// interaction service is available (the interactive dashboard path).
+	_ = container.WithCommand("pick-zone", "Pick Zone", func(ctx aspire.ExecuteCommandContext) *aspire.ExecuteCommandResult {
+		interactionService := ctx.Services().GetInteractionService()
+
+		available, err := interactionService.IsAvailable()
+		if err != nil {
+			return &aspire.ExecuteCommandResult{Success: false, Message: aspire.StringPtr(aspire.FormatError(err))}
+		}
+		if !available {
+			return &aspire.ExecuteCommandResult{Success: true, Message: aspire.StringPtr("Interaction service is not available.")}
+		}
+
+		regionInput := interactionService.CreateChoiceInput("region", &aspire.CreateChoiceInputOptions{
+			Choices: []*aspire.InteractionChoiceOption{{Value: "us", Label: "United States"}, {Value: "eu", Label: "Europe"}},
+		})
+
+		zoneInput := interactionService.CreateChoiceInput("zone").WithDynamicLoading(func(loadContext aspire.InteractionInputLoadContext) {
+			region, _ := loadContext.Inputs().Value("region")
+			zones := []*aspire.InteractionChoiceOption{{Value: "us-east", Label: "US East"}, {Value: "us-west", Label: "US West"}}
+			if region == "eu" {
+				zones = []*aspire.InteractionChoiceOption{{Value: "eu-west", Label: "EU West"}, {Value: "eu-north", Label: "EU North"}}
+			}
+			_ = loadContext.Input().SetChoiceOptions(zones)
+		})
+
+		result := interactionService.PromptInputs("Pick a zone", "Choose a region, then pick a zone from the dynamically loaded options.", []aspire.InteractionInputBuilder{regionInput, zoneInput})
+
+		canceled, err := result.Canceled()
+		if err != nil {
+			return &aspire.ExecuteCommandResult{Success: false, Message: aspire.StringPtr(aspire.FormatError(err))}
+		}
+		return &aspire.ExecuteCommandResult{Success: !canceled, Canceled: aspire.BoolPtr(canceled)}
+	})
+
+	// Exhaustive coverage of the remaining IInteractionService surface so every newly added member is
+	// exercised by the polyglot typecheck: all prompt overloads, every input factory and builder method,
+	// the dynamic-loading context accessors/setters, and the option/result DTO fields.
+	_ = container.WithCommand("interaction-showcase", "Interaction Showcase", func(ctx aspire.ExecuteCommandContext) *aspire.ExecuteCommandResult {
+		interactionService := ctx.Services().GetInteractionService()
+
+		available, err := interactionService.IsAvailable()
+		if err != nil {
+			return &aspire.ExecuteCommandResult{Success: false, Message: aspire.StringPtr(aspire.FormatError(err))}
+		}
+		if !available {
+			return &aspire.ExecuteCommandResult{Success: true, Message: aspire.StringPtr("Interaction service is not available.")}
+		}
+
+		confirmIntent := aspire.MessageIntentConfirmation
+		confirmation, err := interactionService.PromptConfirmation("Confirm", "Proceed?", &aspire.PromptConfirmationOptions{
+			Options: &aspire.InteractionMessageBoxOptions{
+				PrimaryButtonText:     aspire.StringPtr("Yes"),
+				SecondaryButtonText:   aspire.StringPtr("No"),
+				ShowSecondaryButton:   aspire.BoolPtr(true),
+				ShowDismiss:           aspire.BoolPtr(true),
+				EnableMessageMarkdown: aspire.BoolPtr(true),
+				Intent:                &confirmIntent,
+			},
+		})
+		if err != nil {
+			return &aspire.ExecuteCommandResult{Success: false, Message: aspire.StringPtr(aspire.FormatError(err))}
+		}
+
+		infoIntent := aspire.MessageIntentInformation
+		messageBox, err := interactionService.PromptMessageBox("Notice", "Read this.", &aspire.PromptMessageBoxOptions{
+			Options: &aspire.InteractionMessageBoxOptions{PrimaryButtonText: aspire.StringPtr("OK"), Intent: &infoIntent},
+		})
+		if err != nil {
+			return &aspire.ExecuteCommandResult{Success: false, Message: aspire.StringPtr(aspire.FormatError(err))}
+		}
+
+		warnIntent := aspire.MessageIntentWarning
+		notification, err := interactionService.PromptNotification("Heads up", "Something happened.", &aspire.PromptNotificationOptions{
+			Options: &aspire.InteractionNotificationOptions{
+				Intent:      &warnIntent,
+				LinkText:    aspire.StringPtr("Learn more"),
+				LinkUrl:     aspire.StringPtr("https://aspire.dev"),
+				ShowDismiss: aspire.BoolPtr(true),
+			},
+		})
+		if err != nil {
+			return &aspire.ExecuteCommandResult{Success: false, Message: aspire.StringPtr(aspire.FormatError(err))}
+		}
+
+		progress, err := interactionService.PromptProgress("Completing **work**...", &aspire.PromptProgressOptions{
+			Options: &aspire.InteractionProgressOptions{
+				Title:                 aspire.StringPtr("Progress"),
+				PrimaryButtonText:     aspire.StringPtr("Cancel"),
+				EnableMessageMarkdown: aspire.BoolPtr(true),
+				Work: func(progressContext aspire.ProgressContext) {
+					_, _ = progressContext.CancellationToken()
+				},
+			},
+		})
+		if err != nil {
+			return &aspire.ExecuteCommandResult{Success: false, Message: aspire.StringPtr(aspire.FormatError(err))}
+		}
+
+		textInput := interactionService.CreateTextInput("name", &aspire.CreateTextInputOptions{
+			Options: &aspire.CreateInteractionInputOptions{
+				Label:                     aspire.StringPtr("Name"),
+				Description:               aspire.StringPtr("Your **name**"),
+				EnableDescriptionMarkdown: aspire.BoolPtr(true),
+				Required:                  aspire.BoolPtr(true),
+				Placeholder:               aspire.StringPtr("Jane Doe"),
+				Value:                     aspire.StringPtr("Jane"),
+				MaxLength:                 aspire.IntPtr(64),
+				Disabled:                  aspire.BoolPtr(false),
+			},
+		})
+		secretInput := interactionService.CreateSecretInput("password", &aspire.CreateSecretInputOptions{
+			Options: &aspire.CreateInteractionInputOptions{Required: aspire.BoolPtr(true)},
+		})
+		booleanInput := interactionService.CreateBooleanInput("enabled", &aspire.CreateBooleanInputOptions{
+			Options: &aspire.CreateInteractionInputOptions{Value: aspire.StringPtr("true")},
+		})
+		numberInput := interactionService.CreateNumberInput("count", &aspire.CreateNumberInputOptions{
+			Options: &aspire.CreateInteractionInputOptions{Value: aspire.StringPtr("1")},
+		})
+		choiceInput := interactionService.CreateChoiceInput("color", &aspire.CreateChoiceInputOptions{
+			Choices: []*aspire.InteractionChoiceOption{{Value: "r", Label: "Red"}, {Value: "g", Label: "Green"}},
+			Options: &aspire.CreateInteractionInputOptions{AllowCustomChoice: aspire.BoolPtr(true)},
+		})
+		presetInput := interactionService.CreateTextInput("greeting").WithValue("hello")
+		sizeInput := interactionService.CreateChoiceInput("size").WithChoiceOptions([]*aspire.InteractionChoiceOption{{Value: "s", Label: "Small"}, {Value: "l", Label: "Large"}})
+		dependentInput := interactionService.CreateChoiceInput("shade").WithDynamicLoading(func(loadContext aspire.InteractionInputLoadContext) {
+			input := loadContext.Input()
+			inputName, _ := input.GetName()
+			color, _ := loadContext.Inputs().Value("color")
+			shades := []*aspire.InteractionChoiceOption{{Value: "lime", Label: "Lime"}, {Value: "forest", Label: "Forest"}}
+			if color == "r" {
+				shades = []*aspire.InteractionChoiceOption{{Value: "crimson", Label: "Crimson"}, {Value: "scarlet", Label: "Scarlet"}}
+			}
+			_ = input.SetChoiceOptions(shades)
+			_ = input.SetValue(inputName)
+		}, &aspire.WithDynamicLoadingOptions{
+			Options: &aspire.DynamicLoadingOptions{AlwaysLoadOnStart: aspire.BoolPtr(true), DependsOnInputs: []string{"color"}},
+		})
+
+		single, err := interactionService.PromptInput("Single input", "Enter a value.", interactionService.CreateTextInput("solo"), &aspire.PromptInputOptions{
+			Options: &aspire.InteractionInputsDialogOptions{
+				PrimaryButtonText: aspire.StringPtr("Save"),
+				ValidationCallback: func(validationContext aspire.InputsDialogValidationContext) {
+					solo, _ := validationContext.Inputs().Value("solo")
+					if solo == "" {
+						_ = validationContext.AddValidationError("solo", "A value is required.")
+					}
+				},
+			},
+		})
+		if err != nil {
+			return &aspire.ExecuteCommandResult{Success: false, Message: aspire.StringPtr(aspire.FormatError(err))}
+		}
+
+		multi := interactionService.PromptInputs("Multiple inputs", "Fill out the form.",
+			[]aspire.InteractionInputBuilder{textInput, secretInput, booleanInput, numberInput, choiceInput, presetInput, sizeInput, dependentInput},
+			&aspire.PromptInputsOptions{
+				Options: &aspire.InteractionInputsDialogOptions{
+					PrimaryButtonText:     aspire.StringPtr("Submit"),
+					EnableMessageMarkdown: aspire.BoolPtr(true),
+					ValidationCallback: func(validationContext aspire.InputsDialogValidationContext) {
+						name, _ := validationContext.Inputs().Value("name")
+						if name == "bad" {
+							_ = validationContext.AddValidationError("name", "Name cannot be 'bad'.")
+						}
+					},
+				},
+			})
+
+		selectedColor, _ := multi.Inputs().Value("color")
+		soloValue := ""
+		if single.Input != nil && single.Input.Value != nil {
+			soloValue = *single.Input.Value
+		}
+
+		multiCanceled, err := multi.Canceled()
+		if err != nil {
+			return &aspire.ExecuteCommandResult{Success: false, Message: aspire.StringPtr(aspire.FormatError(err))}
+		}
+
+		success := !confirmation.Canceled &&
+			confirmation.Value != nil && *confirmation.Value &&
+			!messageBox.Canceled &&
+			!notification.Canceled &&
+			!progress.Canceled &&
+			!single.Canceled &&
+			!multiCanceled
+
+		return &aspire.ExecuteCommandResult{
+			Success:  success,
+			Canceled: aspire.BoolPtr(multiCanceled),
+			Message:  aspire.StringPtr(fmt.Sprintf("color=%s solo=%s", selectedColor, soloValue)),
+		}
+	})
+
 	app, err := builder.Build()
 	if err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 	if err := app.Run(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 }

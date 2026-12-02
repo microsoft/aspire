@@ -56,6 +56,7 @@ internal sealed class ConsoleActivityLogger
 
     private const string InProgressSymbol = "→";
     private const string InfoSymbol = "i";
+    private const string AzureDevOpsLoggingCommandPrefix = "##vso[";
     private const int SummaryTimelineWidth = 28;
     private const int SummaryTimelineTicks = 4;
 
@@ -298,7 +299,7 @@ internal sealed class ConsoleActivityLogger
                     var warningText = warningSteps == 1
                         ? string.Format(CultureInfo.CurrentCulture, ConsoleActivityLoggerStrings.SummaryWarningsSingular, warningSteps)
                         : string.Format(CultureInfo.CurrentCulture, ConsoleActivityLoggerStrings.SummaryWarningsPlural, warningSteps);
-                    summaryParts.Add($"[yellow]{ConsoleHelpers.FormatEmojiPrefix(KnownEmojis.Warning, _console, suppressColor: true)}{warningText}[/]");
+                    summaryParts.Add($"[yellow]{ConsoleHelpers.FormatEmojiPrefix(KnownEmojis.PoliceCarLight, _console, suppressColor: true)}{warningText}[/]");
                 }
                 if (failedSteps > 0)
                 {
@@ -463,7 +464,7 @@ internal sealed class ConsoleActivityLogger
         var timelineLabel = SharedCommandStrings.PipelineStepTimelineLabel;
         var totalTimeline = orderedRecords.Max(r => r.EndOffset > TimeSpan.Zero ? r.EndOffset : r.Duration);
         var durationWidth = Math.Max(10, orderedRecords.Max(r => FormatSummaryDuration(r.Duration, totalTimeline).Length));
-        var nameWidth = Math.Max(timelineLabel.Length, orderedRecords.Max(r => GetIndentedDisplayName(r).RemoveMarkup().Length));
+        var nameWidth = Math.Max(timelineLabel.Length, orderedRecords.Max(r => StringUtils.RemoveMarkup(GetIndentedDisplayName(r)).Length));
         var renderTimeline = ShouldRenderTimeline(durationWidth, nameWidth, totalTimeline);
         var timelinePrefix = $"  {new string(' ', durationWidth)}    {new string(' ', nameWidth)}  ";
         var timelineLabelPrefix = $"  {new string(' ', durationWidth)}    {timelineLabel.PadRight(nameWidth)}  ";
@@ -490,7 +491,7 @@ internal sealed class ConsoleActivityLogger
             };
             var symbol = _enableColor ? $"[{GetStateColor(rec.State)}]{stateSymbol}[/]" : stateSymbol;
             var displayName = GetIndentedDisplayName(rec);
-            var plainDisplayName = displayName.RemoveMarkup();
+            var plainDisplayName = StringUtils.RemoveMarkup(displayName);
             // Pad based on visible (plain-text) width, then re-append the markup name so tags render correctly.
             var padding = renderTimeline ? Math.Max(0, nameWidth - plainDisplayName.Length) : 0;
             var name = displayName + new string(' ', padding);
@@ -779,6 +780,14 @@ internal sealed class ConsoleActivityLogger
                     markup.Append(symbol).Append(' ').Append(highlightedLine);
                 }
                 var markupString = markup.ToString();
+                if (StringUtils.RemoveMarkup(line).Contains(AzureDevOpsLoggingCommandPrefix, StringComparison.Ordinal))
+                {
+                    // Spectre hard-wraps at the console width. A line break inside an Azure DevOps
+                    // logging command makes the agent reject it, so write these lines unwrapped.
+                    _console.Profile.Out.Writer.WriteLine(StringUtils.RemoveMarkup(markupString));
+                    continue;
+                }
+
                 try
                 {
                     _console.MarkupLine(markupString);

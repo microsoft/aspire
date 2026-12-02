@@ -110,9 +110,8 @@ internal static class ResourceSnapshotMapper
 
         // Include only API-visible enabled commands by default; the include-disabled stream
         // also surfaces UI-only commands for UI consumers. Hidden commands are never emitted.
-        // Capture each command's registration index (before filtering) and stamp it as
-        // RegistrationOrder so consumers can sort by (RegistrationOrder, Name); keys are sorted
-        // alphabetically only for a stable JSON shape.
+        // Capture each command's index (before filtering) and stamp it as SortOrder so consumers
+        // can sort by (SortOrder, Name).
         var commands = snapshot.Commands
             .Select((command, index) => (command, index))
             .Where(c => IsCommandVisibleForConsumer(c.command.Visibility, includeDisabledCommands) && IsCommandVisibleToConsumer(c.command.State, includeDisabledCommands))
@@ -125,7 +124,7 @@ internal static class ResourceSnapshotMapper
                     Description = c.command.Description,
                     Visibility = IsDefaultCommandVisibility(c.command.Visibility) ? null : c.command.Visibility,
                     State = c.command.State,
-                    RegistrationOrder = c.index,
+                    SortOrder = c.index,
                     ArgumentInputs = c.command.ArgumentInputs.Length > 0
                         ? c.command.ArgumentInputs.Select(MapCommandArgumentInput).ToArray()
                         : null
@@ -150,6 +149,7 @@ internal static class ResourceSnapshotMapper
             Name = snapshot.Name,
             DisplayName = snapshot.DisplayName,
             ResourceType = snapshot.ResourceType,
+            ResourceTypeDisplayName = snapshot.ResourceTypeDisplayName,
             State = snapshot.State,
             WaitingFor = waitingFor,
             StateStyle = snapshot.StateStyle,
@@ -235,7 +235,10 @@ internal static class ResourceSnapshotMapper
         return string.Equals(visibility, KnownCommandVisibility.Default, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool IsCommandVisibleToApi(string? visibility)
+    /// <summary>
+    /// Returns whether the command is available to API consumers.
+    /// </summary>
+    internal static bool IsCommandVisibleToApi(string? visibility)
     {
         return visibility?.Split(',').Any(static value => string.Equals(value.Trim(), KnownCommandVisibility.Api, StringComparison.OrdinalIgnoreCase)) is true;
     }
@@ -246,7 +249,10 @@ internal static class ResourceSnapshotMapper
             || (includeDisabledCommands && visibility?.Split(',').Any(static value => string.Equals(value.Trim(), KnownCommandVisibility.UI, StringComparison.OrdinalIgnoreCase)) is true);
     }
 
-    private static bool IsCommandVisibleToConsumer(string state, bool includeDisabledCommands)
+    /// <summary>
+    /// Returns whether the command state can be exposed to the consumer.
+    /// </summary>
+    internal static bool IsCommandVisibleToConsumer(string state, bool includeDisabledCommands)
     {
         return string.Equals(state, KnownCommandState.Enabled, StringComparison.OrdinalIgnoreCase)
             || (includeDisabledCommands && string.Equals(state, KnownCommandState.Disabled, StringComparison.OrdinalIgnoreCase));
@@ -277,7 +283,10 @@ internal static class ResourceSnapshotMapper
         return string.Equals(input.InputType, nameof(InputType.SecretText), StringComparison.OrdinalIgnoreCase);
     }
 
-    private static ResourceCommandArgumentDynamicLoadingJson? MapDynamicLoading(ResourceSnapshotCommandArgumentDynamicLoading? dynamicLoading)
+    /// <summary>
+    /// Projects dynamic loading dependencies without including argument values.
+    /// </summary>
+    internal static ResourceCommandArgumentDynamicLoadingJson? MapDynamicLoading(ResourceSnapshotCommandArgumentDynamicLoading? dynamicLoading)
     {
         return dynamicLoading is null
             ? null

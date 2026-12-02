@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREPIPELINES003
-#pragma warning disable ASPIREPIPELINES001
 
 using System.Globalization;
 using Aspire.Hosting.ApplicationModel;
@@ -11,6 +10,7 @@ using Aspire.Hosting.Docker.Resources.ComposeNodes;
 using Aspire.Hosting.Docker.Resources.ServiceNodes;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Publishing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.Docker;
@@ -88,7 +88,7 @@ internal sealed class DockerComposePublishingContext(
                 {
                     var dockerfileContext = new DockerfileFactoryContext
                     {
-                        Services = executionContext.ServiceProvider,
+                        Services = executionContext.Services,
                         Resource = serviceResource.TargetResource,
                         CancellationToken = cancellationToken
                     };
@@ -98,7 +98,8 @@ internal sealed class DockerComposePublishingContext(
                     await dockerfileBuildAnnotation.EmitDockerfileArtifactsAsync(dockerfileContext, resourceDockerfilePath).ConfigureAwait(false);
                 }
 
-                var composeService = await serviceResource.BuildComposeServiceAsync().ConfigureAwait(false);
+                var composeService = await serviceResource.BuildComposeServiceAsync(
+                    executionContext.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()).ConfigureAwait(false);
 
                 HandleComposeFileVolumes(serviceResource, composeFile);
 
@@ -111,7 +112,7 @@ internal sealed class DockerComposePublishingContext(
                 {
                     foreach (var a in fsAnnotations)
                     {
-                        var files = await a.Callback(new() { Model = serviceResource.TargetResource, ServiceProvider = executionContext.ServiceProvider }, CancellationToken.None).ConfigureAwait(false);
+                        var files = await a.Callback(new() { Model = serviceResource.TargetResource, Services = executionContext.Services }, CancellationToken.None).ConfigureAwait(false);
                         foreach (var file in files)
                         {
                             HandleComposeFileConfig(composeFile, composeService, file, a.DefaultOwner, a.DefaultGroup, a.Umask ?? DefaultUmask, a.DestinationPath);

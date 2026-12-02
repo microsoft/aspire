@@ -13,26 +13,46 @@ namespace Aspire.Cli;
 /// <param name="Name">The feature flag name (without the "features." prefix).</param>
 /// <param name="Description">A description of what the feature does.</param>
 /// <param name="DefaultValue">The default value if not explicitly configured.</param>
-internal sealed record FeatureMetadata(string Name, string Description, bool DefaultValue);
+/// <param name="Hidden">
+/// When <c>true</c>, the feature is omitted from user-facing surfaces (the <c>aspire config</c>
+/// available-features listing and <c>aspire config info</c> / its generated VS Code schemas). The
+/// flag still works if set directly in configuration; hiding only removes it from discovery.
+/// </param>
+/// <param name="ProjectOnly">Whether the feature requires explicit project configuration.</param>
+internal sealed record FeatureMetadata(string Name, string Description, bool DefaultValue, bool Hidden = false, bool ProjectOnly = false);
 
 // this is a copy of Shared/KnownResourceNames.cs
 internal static class KnownFeatures
 {
     public static string FeaturePrefix => "features";
+    public static string ConfigSourceEnabled => "configSourceEnabled";
     public static string UpdateNotificationsEnabled => "updateNotificationsEnabled";
     public static string ShowDeprecatedPackages => "showDeprecatedPackages";
     public static string StagingChannelEnabled => "stagingChannelEnabled";
     public static string DefaultWatchEnabled => "defaultWatchEnabled";
+    public static string TestCommandEnabled => "testCommandEnabled";
     public static string ShowAllTemplates => "showAllTemplates";
-    public static string ExperimentalPolyglotRust => "experimentalPolyglot:rust";
-    public static string ExperimentalPolyglotJava => "experimentalPolyglot:java";
-    public static string ExperimentalPolyglotGo => "experimentalPolyglot:go";
-    public static string ExperimentalPolyglotPython => "experimentalPolyglot:python";
+    public static string ExperimentalPolyglotRust => "experimentalPolyglotRust";
+    public static string ExperimentalPolyglotJava => "experimentalPolyglotJava";
+    public static string ExperimentalPolyglotPython => "experimentalPolyglotPython";
+    public static string ExperimentalHostingIntegrations => "experimentalHostingIntegrations";
+    public static string AppHostServerV2 => "appHostServerV2";
+
+    // Server selection is an AppHost migration, not an ambient CLI preference.
+    // A global flag must not silently switch existing applications.
+    public static bool IsAppHostServerV2Enabled(AspireConfigFile? config)
+        => config?.Features is { } features && features.TryGetValue(AppHostServerV2, out var enabled) && enabled;
     public static string NuGetSignatureVerificationEnabled => "nugetSignatureVerificationEnabled";
-    public static string AspireSkillsRemoteFetchEnabled => "aspireSkillsRemoteFetchEnabled";
+    public static string PolyglotIntegrationFilterEnabled => "polyglotIntegrationFilterEnabled";
+    public static string GitWorktreeIsolationEnabled => "gitWorktreeIsolationEnabled";
 
     private static readonly Dictionary<string, FeatureMetadata> s_featureMetadata = new()
     {
+        [ConfigSourceEnabled] = new(
+            ConfigSourceEnabled,
+            "Enable Git-backed configuration source discovery, template inheritance, update checks, and refresh",
+            DefaultValue: true),
+
         [UpdateNotificationsEnabled] = new(
             UpdateNotificationsEnabled,
             "Check if update notifications are disabled and set version check environment variable",
@@ -53,6 +73,11 @@ internal static class KnownFeatures
             "Enable or disable watch mode by default when running Aspire applications for automatic restarts on file changes",
             DefaultValue: false),
 
+        [TestCommandEnabled] = new(
+            TestCommandEnabled,
+            "Enable or disable the preview 'aspire test' command",
+            DefaultValue: false),
+
         [ShowAllTemplates] = new(
             ShowAllTemplates,
             "Show all available templates including experimental ones in 'aspire new' and 'aspire init' commands",
@@ -68,24 +93,35 @@ internal static class KnownFeatures
             "Enable or disable experimental Java language support for polyglot Aspire applications",
             DefaultValue: false),
 
-        [ExperimentalPolyglotGo] = new(
-            ExperimentalPolyglotGo,
-            "Enable or disable experimental Go language support for polyglot Aspire applications",
-            DefaultValue: false),
-
         [ExperimentalPolyglotPython] = new(
             ExperimentalPolyglotPython,
             "Enable or disable experimental Python language support for polyglot Aspire applications",
             DefaultValue: false),
 
+        [ExperimentalHostingIntegrations] = new(
+            ExperimentalHostingIntegrations,
+            "Enable experimental hosting integrations authored outside .NET",
+            DefaultValue: false),
+
+        [AppHostServerV2] = new(
+            AppHostServerV2,
+            "Use AppHost Server v2 for this AppHost. Requires an explicit project configuration setting.",
+            DefaultValue: false,
+            ProjectOnly: true),
+
         [NuGetSignatureVerificationEnabled] = new(
             NuGetSignatureVerificationEnabled,
-            "Enable or disable defaulting the DOTNET_NUGET_SIGNATURE_VERIFICATION environment variable for spawned processes",
+            "Enable or disable defaulting the DOTNET_NUGET_SIGNATURE_VERIFICATION environment variable for NuGet operations",
             DefaultValue: true),
 
-        [AspireSkillsRemoteFetchEnabled] = new(
-            AspireSkillsRemoteFetchEnabled,
-            "(Preview) Allow the Aspire CLI to download the aspire-skills bundle from GitHub. When disabled (the 13.4 default), the CLI only uses the cached bundle and the embedded snapshot baked into the CLI; toggle on to opt in to the remote fetch path.",
+        [PolyglotIntegrationFilterEnabled] = new(
+            PolyglotIntegrationFilterEnabled,
+            "(Experimental) Restrict 'aspire add', 'aspire integration list', and 'aspire integration search' in non-C# AppHosts to integrations carrying the 'polyglot' NuGet tag. Disabled by default because no remote feed resolves the tag usefully today: Azure DevOps Artifacts feeds ignore 'tags:' query scoping, and nuget.org returns no first-party integrations for it. The filter fails closed, so enabling it against a remote feed hides every integration. Enable it only against a local package source or hive, where the tag is read from the nuspec.",
+            DefaultValue: false),
+
+        [GitWorktreeIsolationEnabled] = new(
+            GitWorktreeIsolationEnabled,
+            "Run AppHosts discovered in linked Git worktrees in isolated mode unless --isolated is explicitly specified",
             DefaultValue: false)
     };
 
@@ -111,6 +147,23 @@ internal static class KnownFeatures
     public static IEnumerable<string> GetAllFeatureNames()
     {
         return s_featureMetadata.Keys.OrderBy(name => name);
+    }
+
+    /// <summary>
+    /// Resolves external hosting integration opt-in for the target AppHost.
+    /// </summary>
+    public static bool IsHostingIntegrationsEnabled(IFeatures features, AspireConfigFile config)
+    {
+        if (IsAppHostServerV2Enabled(config))
+        {
+            return true;
+        }
+        // --apphost can target a different directory than the CLI's configuration scope.
+        // Honor that AppHost's explicit setting before falling back to CLI/global settings.
+        return config.Features is { } projectFeatures
+            && projectFeatures.TryGetValue(ExperimentalHostingIntegrations, out var enabled)
+            ? enabled
+            : features.IsFeatureEnabled(ExperimentalHostingIntegrations, defaultValue: false);
     }
 
     /// <summary>

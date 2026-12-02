@@ -297,6 +297,78 @@ impl std::fmt::Display for ProbeType {
     }
 }
 
+/// ContainerImageDestination
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ContainerImageDestination {
+    #[default]
+    #[serde(rename = "Registry")]
+    Registry,
+    #[serde(rename = "Archive")]
+    Archive,
+}
+
+impl std::fmt::Display for ContainerImageDestination {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Registry => write!(f, "Registry"),
+            Self::Archive => write!(f, "Archive"),
+        }
+    }
+}
+
+/// ContainerImageFormat
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ContainerImageFormat {
+    #[default]
+    #[serde(rename = "Docker")]
+    Docker,
+    #[serde(rename = "Oci")]
+    Oci,
+}
+
+impl std::fmt::Display for ContainerImageFormat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Docker => write!(f, "Docker"),
+            Self::Oci => write!(f, "Oci"),
+        }
+    }
+}
+
+/// ContainerTargetPlatform
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ContainerTargetPlatform {
+    #[default]
+    #[serde(rename = "LinuxAmd64")]
+    LinuxAmd64,
+    #[serde(rename = "LinuxArm64")]
+    LinuxArm64,
+    #[serde(rename = "AllLinux")]
+    AllLinux,
+    #[serde(rename = "LinuxArm")]
+    LinuxArm,
+    #[serde(rename = "Linux386")]
+    Linux386,
+    #[serde(rename = "WindowsAmd64")]
+    WindowsAmd64,
+    #[serde(rename = "WindowsArm64")]
+    WindowsArm64,
+}
+
+impl std::fmt::Display for ContainerTargetPlatform {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::LinuxAmd64 => write!(f, "LinuxAmd64"),
+            Self::LinuxArm64 => write!(f, "LinuxArm64"),
+            Self::AllLinux => write!(f, "AllLinux"),
+            Self::LinuxArm => write!(f, "LinuxArm"),
+            Self::Linux386 => write!(f, "Linux386"),
+            Self::WindowsAmd64 => write!(f, "WindowsAmd64"),
+            Self::WindowsArm64 => write!(f, "WindowsArm64"),
+        }
+    }
+}
+
 /// EndpointProperty
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EndpointProperty {
@@ -317,6 +389,10 @@ pub enum EndpointProperty {
     HostAndPort,
     #[serde(rename = "TlsEnabled")]
     TlsEnabled,
+    #[serde(rename = "BrowserOrigins")]
+    BrowserOrigins,
+    #[serde(rename = "PrimaryBrowserOrigin")]
+    PrimaryBrowserOrigin,
 }
 
 impl std::fmt::Display for EndpointProperty {
@@ -330,6 +406,8 @@ impl std::fmt::Display for EndpointProperty {
             Self::TargetPort => write!(f, "TargetPort"),
             Self::HostAndPort => write!(f, "HostAndPort"),
             Self::TlsEnabled => write!(f, "TlsEnabled"),
+            Self::BrowserOrigins => write!(f, "BrowserOrigins"),
+            Self::PrimaryBrowserOrigin => write!(f, "PrimaryBrowserOrigin"),
         }
     }
 }
@@ -348,6 +426,8 @@ pub enum InputType {
     Boolean,
     #[serde(rename = "Number")]
     Number,
+    #[serde(rename = "File")]
+    File,
 }
 
 impl std::fmt::Display for InputType {
@@ -358,6 +438,7 @@ impl std::fmt::Display for InputType {
             Self::Choice => write!(f, "Choice"),
             Self::Boolean => write!(f, "Boolean"),
             Self::Number => write!(f, "Number"),
+            Self::File => write!(f, "File"),
         }
     }
 }
@@ -380,6 +461,37 @@ impl std::fmt::Display for HealthStatus {
             Self::Unhealthy => write!(f, "Unhealthy"),
             Self::Degraded => write!(f, "Degraded"),
             Self::Healthy => write!(f, "Healthy"),
+        }
+    }
+}
+
+/// MessageIntent
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MessageIntent {
+    #[default]
+    #[serde(rename = "None")]
+    None,
+    #[serde(rename = "Success")]
+    Success,
+    #[serde(rename = "Warning")]
+    Warning,
+    #[serde(rename = "Error")]
+    Error,
+    #[serde(rename = "Information")]
+    Information,
+    #[serde(rename = "Confirmation")]
+    Confirmation,
+}
+
+impl std::fmt::Display for MessageIntent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::None => write!(f, "None"),
+            Self::Success => write!(f, "Success"),
+            Self::Warning => write!(f, "Warning"),
+            Self::Error => write!(f, "Error"),
+            Self::Information => write!(f, "Information"),
+            Self::Confirmation => write!(f, "Confirmation"),
         }
     }
 }
@@ -494,6 +606,40 @@ impl std::fmt::Display for UrlDisplayLocation {
     }
 }
 
+/// TestOutcome
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TestOutcome {
+    #[default]
+    #[serde(rename = "Failed")]
+    Failed,
+    #[serde(rename = "Passed")]
+    Passed,
+    #[serde(rename = "Skipped")]
+    Skipped,
+    #[serde(rename = "Inconclusive")]
+    Inconclusive,
+    #[serde(rename = "Error")]
+    Error,
+    #[serde(rename = "TimedOut")]
+    TimedOut,
+    #[serde(rename = "Cancelled")]
+    Cancelled,
+}
+
+impl std::fmt::Display for TestOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Failed => write!(f, "Failed"),
+            Self::Passed => write!(f, "Passed"),
+            Self::Skipped => write!(f, "Skipped"),
+            Self::Inconclusive => write!(f, "Inconclusive"),
+            Self::Error => write!(f, "Error"),
+            Self::TimedOut => write!(f, "TimedOut"),
+            Self::Cancelled => write!(f, "Cancelled"),
+        }
+    }
+}
+
 /// TestPersistenceMode
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TestPersistenceMode {
@@ -548,65 +694,92 @@ impl std::fmt::Display for TestResourceStatus {
 /// InteractionInput
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct InteractionInput {
-    #[serde(rename = "Name")]
+    #[serde(rename = "name", alias = "Name")]
     pub name: String,
-    #[serde(rename = "Label", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "label", alias = "Label", skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
-    #[serde(rename = "Description", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "description", alias = "Description", skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    #[serde(rename = "EnableDescriptionMarkdown", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "enableDescriptionMarkdown", alias = "EnableDescriptionMarkdown", skip_serializing_if = "Option::is_none")]
     pub enable_description_markdown: Option<bool>,
-    #[serde(rename = "InputType")]
+    #[serde(rename = "inputType", alias = "InputType")]
     pub input_type: InputType,
-    #[serde(rename = "Required", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "required", alias = "Required", skip_serializing_if = "Option::is_none")]
     pub required: Option<bool>,
-    #[serde(rename = "Options")]
+    #[serde(rename = "options", alias = "Options")]
     pub options: Vec<Value>,
-    #[serde(rename = "DynamicLoading", skip_serializing_if = "Option::is_none")]
-    pub dynamic_loading: Option<Value>,
-    #[serde(rename = "Value")]
-    pub value: String,
-    #[serde(rename = "Placeholder", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "value", alias = "Value")]
+    pub value: Option<String>,
+    #[serde(rename = "placeholder", alias = "Placeholder", skip_serializing_if = "Option::is_none")]
     pub placeholder: Option<String>,
-    #[serde(rename = "AllowCustomChoice", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "allowCustomChoice", alias = "AllowCustomChoice", skip_serializing_if = "Option::is_none")]
     pub allow_custom_choice: Option<bool>,
-    #[serde(rename = "Disabled")]
+    #[serde(rename = "disabled", alias = "Disabled")]
     pub disabled: bool,
-    #[serde(rename = "MaxLength", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "maxLength", alias = "MaxLength", skip_serializing_if = "Option::is_none")]
     pub max_length: Option<f64>,
+    #[serde(rename = "allowMultipleFiles", alias = "AllowMultipleFiles", skip_serializing_if = "Option::is_none")]
+    pub allow_multiple_files: Option<bool>,
+    #[serde(rename = "fileFilter", alias = "FileFilter", skip_serializing_if = "Option::is_none")]
+    pub file_filter: Option<String>,
+    #[serde(rename = "maxFileSize", alias = "MaxFileSize", skip_serializing_if = "Option::is_none")]
+    pub max_file_size: Option<f64>,
 }
 
 impl InteractionInput {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("Name".to_string(), serde_json::to_value(&self.name).unwrap_or(Value::Null));
+        map.insert("name".to_string(), serde_json::to_value(&self.name).unwrap_or(Value::Null));
         if let Some(ref v) = self.label {
-            map.insert("Label".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("label".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.description {
-            map.insert("Description".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("description".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.enable_description_markdown {
-            map.insert("EnableDescriptionMarkdown".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("enableDescriptionMarkdown".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        map.insert("InputType".to_string(), serde_json::to_value(&self.input_type).unwrap_or(Value::Null));
+        map.insert("inputType".to_string(), serde_json::to_value(&self.input_type).unwrap_or(Value::Null));
         if let Some(ref v) = self.required {
-            map.insert("Required".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("required".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        map.insert("Options".to_string(), serde_json::to_value(&self.options).unwrap_or(Value::Null));
-        if let Some(ref v) = self.dynamic_loading {
-            map.insert("DynamicLoading".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
-        }
-        map.insert("Value".to_string(), serde_json::to_value(&self.value).unwrap_or(Value::Null));
+        map.insert("options".to_string(), serde_json::to_value(&self.options).unwrap_or(Value::Null));
+        map.insert("value".to_string(), serde_json::to_value(&self.value).unwrap_or(Value::Null));
         if let Some(ref v) = self.placeholder {
-            map.insert("Placeholder".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("placeholder".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.allow_custom_choice {
-            map.insert("AllowCustomChoice".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("allowCustomChoice".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        map.insert("Disabled".to_string(), serde_json::to_value(&self.disabled).unwrap_or(Value::Null));
+        map.insert("disabled".to_string(), serde_json::to_value(&self.disabled).unwrap_or(Value::Null));
         if let Some(ref v) = self.max_length {
-            map.insert("MaxLength".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("maxLength".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.allow_multiple_files {
+            map.insert("allowMultipleFiles".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.file_filter {
+            map.insert("fileFilter".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.max_file_size {
+            map.insert("maxFileSize".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        map
+    }
+}
+
+/// RunConfiguration
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RunConfiguration {
+    #[serde(rename = "watchEnabled", alias = "WatchEnabled", skip_serializing_if = "Option::is_none")]
+    pub watch_enabled: Option<bool>,
+}
+
+impl RunConfiguration {
+    pub fn to_map(&self) -> HashMap<String, Value> {
+        let mut map = HashMap::new();
+        if let Some(ref v) = self.watch_enabled {
+            map.insert("watchEnabled".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         map
     }
@@ -615,18 +788,18 @@ impl InteractionInput {
 /// AddContainerOptions
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AddContainerOptions {
-    #[serde(rename = "Image")]
+    #[serde(rename = "image", alias = "Image")]
     pub image: String,
-    #[serde(rename = "Tag", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "tag", alias = "Tag", skip_serializing_if = "Option::is_none")]
     pub tag: Option<String>,
 }
 
 impl AddContainerOptions {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("Image".to_string(), serde_json::to_value(&self.image).unwrap_or(Value::Null));
+        map.insert("image".to_string(), serde_json::to_value(&self.image).unwrap_or(Value::Null));
         if let Some(ref v) = self.tag {
-            map.insert("Tag".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("tag".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         map
     }
@@ -635,11 +808,11 @@ impl AddContainerOptions {
 /// ContainerFilesOptions
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ContainerFilesOptions {
-    #[serde(rename = "DefaultOwner", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "defaultOwner", alias = "DefaultOwner", skip_serializing_if = "Option::is_none")]
     pub default_owner: Option<f64>,
-    #[serde(rename = "DefaultGroup", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "defaultGroup", alias = "DefaultGroup", skip_serializing_if = "Option::is_none")]
     pub default_group: Option<f64>,
-    #[serde(rename = "Umask", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "umask", alias = "Umask", skip_serializing_if = "Option::is_none")]
     pub umask: Option<f64>,
 }
 
@@ -647,13 +820,13 @@ impl ContainerFilesOptions {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
         if let Some(ref v) = self.default_owner {
-            map.insert("DefaultOwner".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("defaultOwner".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.default_group {
-            map.insert("DefaultGroup".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("defaultGroup".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.umask {
-            map.insert("Umask".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("umask".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         map
     }
@@ -662,35 +835,35 @@ impl ContainerFilesOptions {
 /// CreateBuilderOptions
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CreateBuilderOptions {
-    #[serde(rename = "Args")]
+    #[serde(rename = "args", alias = "Args")]
     pub args: Vec<String>,
-    #[serde(rename = "ProjectDirectory")]
-    pub project_directory: String,
-    #[serde(rename = "AppHostFilePath")]
-    pub app_host_file_path: String,
-    #[serde(rename = "ContainerRegistryOverride")]
-    pub container_registry_override: String,
-    #[serde(rename = "DisableDashboard")]
+    #[serde(rename = "projectDirectory", alias = "ProjectDirectory")]
+    pub project_directory: Option<String>,
+    #[serde(rename = "appHostFilePath", alias = "AppHostFilePath")]
+    pub app_host_file_path: Option<String>,
+    #[serde(rename = "containerRegistryOverride", alias = "ContainerRegistryOverride")]
+    pub container_registry_override: Option<String>,
+    #[serde(rename = "disableDashboard", alias = "DisableDashboard")]
     pub disable_dashboard: bool,
-    #[serde(rename = "DashboardApplicationName")]
-    pub dashboard_application_name: String,
-    #[serde(rename = "AllowUnsecuredTransport")]
+    #[serde(rename = "dashboardApplicationName", alias = "DashboardApplicationName")]
+    pub dashboard_application_name: Option<String>,
+    #[serde(rename = "allowUnsecuredTransport", alias = "AllowUnsecuredTransport")]
     pub allow_unsecured_transport: bool,
-    #[serde(rename = "EnableResourceLogging")]
+    #[serde(rename = "enableResourceLogging", alias = "EnableResourceLogging")]
     pub enable_resource_logging: bool,
 }
 
 impl CreateBuilderOptions {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("Args".to_string(), serde_json::to_value(&self.args).unwrap_or(Value::Null));
-        map.insert("ProjectDirectory".to_string(), serde_json::to_value(&self.project_directory).unwrap_or(Value::Null));
-        map.insert("AppHostFilePath".to_string(), serde_json::to_value(&self.app_host_file_path).unwrap_or(Value::Null));
-        map.insert("ContainerRegistryOverride".to_string(), serde_json::to_value(&self.container_registry_override).unwrap_or(Value::Null));
-        map.insert("DisableDashboard".to_string(), serde_json::to_value(&self.disable_dashboard).unwrap_or(Value::Null));
-        map.insert("DashboardApplicationName".to_string(), serde_json::to_value(&self.dashboard_application_name).unwrap_or(Value::Null));
-        map.insert("AllowUnsecuredTransport".to_string(), serde_json::to_value(&self.allow_unsecured_transport).unwrap_or(Value::Null));
-        map.insert("EnableResourceLogging".to_string(), serde_json::to_value(&self.enable_resource_logging).unwrap_or(Value::Null));
+        map.insert("args".to_string(), serde_json::to_value(&self.args).unwrap_or(Value::Null));
+        map.insert("projectDirectory".to_string(), serde_json::to_value(&self.project_directory).unwrap_or(Value::Null));
+        map.insert("appHostFilePath".to_string(), serde_json::to_value(&self.app_host_file_path).unwrap_or(Value::Null));
+        map.insert("containerRegistryOverride".to_string(), serde_json::to_value(&self.container_registry_override).unwrap_or(Value::Null));
+        map.insert("disableDashboard".to_string(), serde_json::to_value(&self.disable_dashboard).unwrap_or(Value::Null));
+        map.insert("dashboardApplicationName".to_string(), serde_json::to_value(&self.dashboard_application_name).unwrap_or(Value::Null));
+        map.insert("allowUnsecuredTransport".to_string(), serde_json::to_value(&self.allow_unsecured_transport).unwrap_or(Value::Null));
+        map.insert("enableResourceLogging".to_string(), serde_json::to_value(&self.enable_resource_logging).unwrap_or(Value::Null));
         map
     }
 }
@@ -698,21 +871,21 @@ impl CreateBuilderOptions {
 /// HttpsCertificateInfo
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HttpsCertificateInfo {
-    #[serde(rename = "Subject")]
+    #[serde(rename = "subject", alias = "Subject")]
     pub subject: String,
-    #[serde(rename = "Issuer")]
+    #[serde(rename = "issuer", alias = "Issuer")]
     pub issuer: String,
-    #[serde(rename = "Thumbprint", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "thumbprint", alias = "Thumbprint", skip_serializing_if = "Option::is_none")]
     pub thumbprint: Option<String>,
 }
 
 impl HttpsCertificateInfo {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("Subject".to_string(), serde_json::to_value(&self.subject).unwrap_or(Value::Null));
-        map.insert("Issuer".to_string(), serde_json::to_value(&self.issuer).unwrap_or(Value::Null));
+        map.insert("subject".to_string(), serde_json::to_value(&self.subject).unwrap_or(Value::Null));
+        map.insert("issuer".to_string(), serde_json::to_value(&self.issuer).unwrap_or(Value::Null));
         if let Some(ref v) = self.thumbprint {
-            map.insert("Thumbprint".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("thumbprint".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         map
     }
@@ -721,20 +894,20 @@ impl HttpsCertificateInfo {
 /// CertificateTrustExecutionConfigurationExportData
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CertificateTrustExecutionConfigurationExportData {
-    #[serde(rename = "Scope")]
+    #[serde(rename = "scope", alias = "Scope")]
     pub scope: CertificateTrustScope,
-    #[serde(rename = "CertificateSubjects")]
+    #[serde(rename = "certificateSubjects", alias = "CertificateSubjects")]
     pub certificate_subjects: Vec<String>,
-    #[serde(rename = "CustomBundlePaths")]
+    #[serde(rename = "customBundlePaths", alias = "CustomBundlePaths")]
     pub custom_bundle_paths: Vec<String>,
 }
 
 impl CertificateTrustExecutionConfigurationExportData {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("Scope".to_string(), serde_json::to_value(&self.scope).unwrap_or(Value::Null));
-        map.insert("CertificateSubjects".to_string(), serde_json::to_value(&self.certificate_subjects).unwrap_or(Value::Null));
-        map.insert("CustomBundlePaths".to_string(), serde_json::to_value(&self.custom_bundle_paths).unwrap_or(Value::Null));
+        map.insert("scope".to_string(), serde_json::to_value(&self.scope).unwrap_or(Value::Null));
+        map.insert("certificateSubjects".to_string(), serde_json::to_value(&self.certificate_subjects).unwrap_or(Value::Null));
+        map.insert("customBundlePaths".to_string(), serde_json::to_value(&self.custom_bundle_paths).unwrap_or(Value::Null));
         map
     }
 }
@@ -742,35 +915,38 @@ impl CertificateTrustExecutionConfigurationExportData {
 /// HttpsCertificateExecutionConfigurationExportData
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HttpsCertificateExecutionConfigurationExportData {
-    #[serde(rename = "Subject")]
+    #[serde(rename = "subject", alias = "Subject")]
     pub subject: String,
-    #[serde(rename = "Thumbprint", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "thumbprint", alias = "Thumbprint", skip_serializing_if = "Option::is_none")]
     pub thumbprint: Option<String>,
-    #[serde(rename = "KeyPathExpression")]
+    #[serde(rename = "keyPathExpression", alias = "KeyPathExpression")]
     pub key_path_expression: String,
-    #[serde(rename = "PfxPathExpression")]
+    #[serde(rename = "pfxPathExpression", alias = "PfxPathExpression")]
     pub pfx_path_expression: String,
-    #[serde(rename = "IsKeyPathReferenced")]
+    #[serde(rename = "isKeyPathReferenced", alias = "IsKeyPathReferenced")]
     pub is_key_path_referenced: bool,
-    #[serde(rename = "IsPfxPathReferenced")]
+    #[serde(rename = "isCertificateWithKeyPathReferenced", alias = "IsCertificateWithKeyPathReferenced")]
+    pub is_certificate_with_key_path_referenced: bool,
+    #[serde(rename = "isPfxPathReferenced", alias = "IsPfxPathReferenced")]
     pub is_pfx_path_referenced: bool,
-    #[serde(rename = "Password", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "password", alias = "Password", skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
 }
 
 impl HttpsCertificateExecutionConfigurationExportData {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("Subject".to_string(), serde_json::to_value(&self.subject).unwrap_or(Value::Null));
+        map.insert("subject".to_string(), serde_json::to_value(&self.subject).unwrap_or(Value::Null));
         if let Some(ref v) = self.thumbprint {
-            map.insert("Thumbprint".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("thumbprint".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        map.insert("KeyPathExpression".to_string(), serde_json::to_value(&self.key_path_expression).unwrap_or(Value::Null));
-        map.insert("PfxPathExpression".to_string(), serde_json::to_value(&self.pfx_path_expression).unwrap_or(Value::Null));
-        map.insert("IsKeyPathReferenced".to_string(), serde_json::to_value(&self.is_key_path_referenced).unwrap_or(Value::Null));
-        map.insert("IsPfxPathReferenced".to_string(), serde_json::to_value(&self.is_pfx_path_referenced).unwrap_or(Value::Null));
+        map.insert("keyPathExpression".to_string(), serde_json::to_value(&self.key_path_expression).unwrap_or(Value::Null));
+        map.insert("pfxPathExpression".to_string(), serde_json::to_value(&self.pfx_path_expression).unwrap_or(Value::Null));
+        map.insert("isKeyPathReferenced".to_string(), serde_json::to_value(&self.is_key_path_referenced).unwrap_or(Value::Null));
+        map.insert("isCertificateWithKeyPathReferenced".to_string(), serde_json::to_value(&self.is_certificate_with_key_path_referenced).unwrap_or(Value::Null));
+        map.insert("isPfxPathReferenced".to_string(), serde_json::to_value(&self.is_pfx_path_referenced).unwrap_or(Value::Null));
         if let Some(ref v) = self.password {
-            map.insert("Password".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("password".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         map
     }
@@ -779,23 +955,343 @@ impl HttpsCertificateExecutionConfigurationExportData {
 /// HealthCheckResult
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HealthCheckResult {
-    #[serde(rename = "Status")]
+    #[serde(rename = "status", alias = "Status")]
     pub status: HealthStatus,
-    #[serde(rename = "Description", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "description", alias = "Description", skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "data", alias = "Data", skip_serializing_if = "Option::is_none")]
     pub data: Option<HashMap<String, String>>,
 }
 
 impl HealthCheckResult {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("Status".to_string(), serde_json::to_value(&self.status).unwrap_or(Value::Null));
+        map.insert("status".to_string(), serde_json::to_value(&self.status).unwrap_or(Value::Null));
         if let Some(ref v) = self.description {
-            map.insert("Description".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("description".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.data {
-            map.insert("Data".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("data".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        map
+    }
+}
+
+/// InteractionChoiceOption
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct InteractionChoiceOption {
+    #[serde(rename = "value", alias = "Value")]
+    pub value: String,
+    #[serde(rename = "label", alias = "Label")]
+    pub label: String,
+}
+
+impl InteractionChoiceOption {
+    pub fn to_map(&self) -> HashMap<String, Value> {
+        let mut map = HashMap::new();
+        map.insert("value".to_string(), serde_json::to_value(&self.value).unwrap_or(Value::Null));
+        map.insert("label".to_string(), serde_json::to_value(&self.label).unwrap_or(Value::Null));
+        map
+    }
+}
+
+/// CreateInteractionInputOptions
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CreateInteractionInputOptions {
+    #[serde(rename = "label", alias = "Label", skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(rename = "description", alias = "Description", skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(rename = "enableDescriptionMarkdown", alias = "EnableDescriptionMarkdown", skip_serializing_if = "Option::is_none")]
+    pub enable_description_markdown: Option<bool>,
+    #[serde(rename = "required", alias = "Required", skip_serializing_if = "Option::is_none")]
+    pub required: Option<bool>,
+    #[serde(rename = "placeholder", alias = "Placeholder", skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<String>,
+    #[serde(rename = "value", alias = "Value", skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    #[serde(rename = "allowCustomChoice", alias = "AllowCustomChoice", skip_serializing_if = "Option::is_none")]
+    pub allow_custom_choice: Option<bool>,
+    #[serde(rename = "disabled", alias = "Disabled", skip_serializing_if = "Option::is_none")]
+    pub disabled: Option<bool>,
+    #[serde(rename = "maxLength", alias = "MaxLength", skip_serializing_if = "Option::is_none")]
+    pub max_length: Option<f64>,
+    #[serde(rename = "maxFileSize", alias = "MaxFileSize", skip_serializing_if = "Option::is_none")]
+    pub max_file_size: Option<f64>,
+    #[serde(rename = "allowMultipleFiles", alias = "AllowMultipleFiles", skip_serializing_if = "Option::is_none")]
+    pub allow_multiple_files: Option<bool>,
+    #[serde(rename = "fileFilter", alias = "FileFilter", skip_serializing_if = "Option::is_none")]
+    pub file_filter: Option<String>,
+}
+
+impl CreateInteractionInputOptions {
+    pub fn to_map(&self) -> HashMap<String, Value> {
+        let mut map = HashMap::new();
+        if let Some(ref v) = self.label {
+            map.insert("label".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.description {
+            map.insert("description".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.enable_description_markdown {
+            map.insert("enableDescriptionMarkdown".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.required {
+            map.insert("required".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.placeholder {
+            map.insert("placeholder".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.value {
+            map.insert("value".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.allow_custom_choice {
+            map.insert("allowCustomChoice".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.disabled {
+            map.insert("disabled".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.max_length {
+            map.insert("maxLength".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.max_file_size {
+            map.insert("maxFileSize".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.allow_multiple_files {
+            map.insert("allowMultipleFiles".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.file_filter {
+            map.insert("fileFilter".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        map
+    }
+}
+
+/// DynamicLoadingOptions
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DynamicLoadingOptions {
+    #[serde(rename = "alwaysLoadOnStart", alias = "AlwaysLoadOnStart", skip_serializing_if = "Option::is_none")]
+    pub always_load_on_start: Option<bool>,
+    #[serde(rename = "dependsOnInputs", alias = "DependsOnInputs", skip_serializing_if = "Option::is_none")]
+    pub depends_on_inputs: Option<Vec<String>>,
+}
+
+impl DynamicLoadingOptions {
+    pub fn to_map(&self) -> HashMap<String, Value> {
+        let mut map = HashMap::new();
+        if let Some(ref v) = self.always_load_on_start {
+            map.insert("alwaysLoadOnStart".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.depends_on_inputs {
+            map.insert("dependsOnInputs".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        map
+    }
+}
+
+/// InteractionMessageBoxOptions
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct InteractionMessageBoxOptions {
+    #[serde(rename = "primaryButtonText", alias = "PrimaryButtonText", skip_serializing_if = "Option::is_none")]
+    pub primary_button_text: Option<String>,
+    #[serde(rename = "secondaryButtonText", alias = "SecondaryButtonText", skip_serializing_if = "Option::is_none")]
+    pub secondary_button_text: Option<String>,
+    #[serde(rename = "showSecondaryButton", alias = "ShowSecondaryButton", skip_serializing_if = "Option::is_none")]
+    pub show_secondary_button: Option<bool>,
+    #[serde(rename = "showDismiss", alias = "ShowDismiss", skip_serializing_if = "Option::is_none")]
+    pub show_dismiss: Option<bool>,
+    #[serde(rename = "enableMessageMarkdown", alias = "EnableMessageMarkdown", skip_serializing_if = "Option::is_none")]
+    pub enable_message_markdown: Option<bool>,
+    #[serde(rename = "intent", alias = "Intent", skip_serializing_if = "Option::is_none")]
+    pub intent: Option<MessageIntent>,
+}
+
+impl InteractionMessageBoxOptions {
+    pub fn to_map(&self) -> HashMap<String, Value> {
+        let mut map = HashMap::new();
+        if let Some(ref v) = self.primary_button_text {
+            map.insert("primaryButtonText".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.secondary_button_text {
+            map.insert("secondaryButtonText".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.show_secondary_button {
+            map.insert("showSecondaryButton".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.show_dismiss {
+            map.insert("showDismiss".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.enable_message_markdown {
+            map.insert("enableMessageMarkdown".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.intent {
+            map.insert("intent".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        map
+    }
+}
+
+/// InteractionNotificationOptions
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct InteractionNotificationOptions {
+    #[serde(rename = "primaryButtonText", alias = "PrimaryButtonText", skip_serializing_if = "Option::is_none")]
+    pub primary_button_text: Option<String>,
+    #[serde(rename = "secondaryButtonText", alias = "SecondaryButtonText", skip_serializing_if = "Option::is_none")]
+    pub secondary_button_text: Option<String>,
+    #[serde(rename = "showSecondaryButton", alias = "ShowSecondaryButton", skip_serializing_if = "Option::is_none")]
+    pub show_secondary_button: Option<bool>,
+    #[serde(rename = "showDismiss", alias = "ShowDismiss", skip_serializing_if = "Option::is_none")]
+    pub show_dismiss: Option<bool>,
+    #[serde(rename = "enableMessageMarkdown", alias = "EnableMessageMarkdown", skip_serializing_if = "Option::is_none")]
+    pub enable_message_markdown: Option<bool>,
+    #[serde(rename = "intent", alias = "Intent", skip_serializing_if = "Option::is_none")]
+    pub intent: Option<MessageIntent>,
+    #[serde(rename = "linkText", alias = "LinkText", skip_serializing_if = "Option::is_none")]
+    pub link_text: Option<String>,
+    #[serde(rename = "linkUrl", alias = "LinkUrl", skip_serializing_if = "Option::is_none")]
+    pub link_url: Option<String>,
+}
+
+impl InteractionNotificationOptions {
+    pub fn to_map(&self) -> HashMap<String, Value> {
+        let mut map = HashMap::new();
+        if let Some(ref v) = self.primary_button_text {
+            map.insert("primaryButtonText".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.secondary_button_text {
+            map.insert("secondaryButtonText".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.show_secondary_button {
+            map.insert("showSecondaryButton".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.show_dismiss {
+            map.insert("showDismiss".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.enable_message_markdown {
+            map.insert("enableMessageMarkdown".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.intent {
+            map.insert("intent".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.link_text {
+            map.insert("linkText".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.link_url {
+            map.insert("linkUrl".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        map
+    }
+}
+
+/// InteractionInputsDialogOptions
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct InteractionInputsDialogOptions {
+    #[serde(rename = "primaryButtonText", alias = "PrimaryButtonText", skip_serializing_if = "Option::is_none")]
+    pub primary_button_text: Option<String>,
+    #[serde(rename = "secondaryButtonText", alias = "SecondaryButtonText", skip_serializing_if = "Option::is_none")]
+    pub secondary_button_text: Option<String>,
+    #[serde(rename = "showSecondaryButton", alias = "ShowSecondaryButton", skip_serializing_if = "Option::is_none")]
+    pub show_secondary_button: Option<bool>,
+    #[serde(rename = "showDismiss", alias = "ShowDismiss", skip_serializing_if = "Option::is_none")]
+    pub show_dismiss: Option<bool>,
+    #[serde(rename = "enableMessageMarkdown", alias = "EnableMessageMarkdown", skip_serializing_if = "Option::is_none")]
+    pub enable_message_markdown: Option<bool>,
+    #[serde(rename = "validationCallback", alias = "ValidationCallback", skip_serializing_if = "Option::is_none")]
+    pub validation_callback: Option<Value>,
+}
+
+impl InteractionInputsDialogOptions {
+    pub fn to_map(&self) -> HashMap<String, Value> {
+        let mut map = HashMap::new();
+        if let Some(ref v) = self.primary_button_text {
+            map.insert("primaryButtonText".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.secondary_button_text {
+            map.insert("secondaryButtonText".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.show_secondary_button {
+            map.insert("showSecondaryButton".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.show_dismiss {
+            map.insert("showDismiss".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.enable_message_markdown {
+            map.insert("enableMessageMarkdown".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.validation_callback {
+            map.insert("validationCallback".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        map
+    }
+}
+
+/// InteractionProgressOptions
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct InteractionProgressOptions {
+    #[serde(rename = "title", alias = "Title", skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(rename = "primaryButtonText", alias = "PrimaryButtonText", skip_serializing_if = "Option::is_none")]
+    pub primary_button_text: Option<String>,
+    #[serde(rename = "enableMessageMarkdown", alias = "EnableMessageMarkdown", skip_serializing_if = "Option::is_none")]
+    pub enable_message_markdown: Option<bool>,
+    #[serde(rename = "work", alias = "Work", skip_serializing_if = "Option::is_none")]
+    pub work: Option<Value>,
+}
+
+impl InteractionProgressOptions {
+    pub fn to_map(&self) -> HashMap<String, Value> {
+        let mut map = HashMap::new();
+        if let Some(ref v) = self.title {
+            map.insert("title".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.primary_button_text {
+            map.insert("primaryButtonText".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.enable_message_markdown {
+            map.insert("enableMessageMarkdown".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.work {
+            map.insert("work".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        map
+    }
+}
+
+/// BoolInteractionResult
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct BoolInteractionResult {
+    #[serde(rename = "canceled", alias = "Canceled")]
+    pub canceled: bool,
+    #[serde(rename = "value", alias = "Value", skip_serializing_if = "Option::is_none")]
+    pub value: Option<bool>,
+}
+
+impl BoolInteractionResult {
+    pub fn to_map(&self) -> HashMap<String, Value> {
+        let mut map = HashMap::new();
+        map.insert("canceled".to_string(), serde_json::to_value(&self.canceled).unwrap_or(Value::Null));
+        if let Some(ref v) = self.value {
+            map.insert("value".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        map
+    }
+}
+
+/// InputInteractionResult
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct InputInteractionResult {
+    #[serde(rename = "canceled", alias = "Canceled")]
+    pub canceled: bool,
+    #[serde(rename = "input", alias = "Input", skip_serializing_if = "Option::is_none")]
+    pub input: Option<InteractionInput>,
+}
+
+impl InputInteractionResult {
+    pub fn to_map(&self) -> HashMap<String, Value> {
+        let mut map = HashMap::new();
+        map.insert("canceled".to_string(), serde_json::to_value(&self.canceled).unwrap_or(Value::Null));
+        if let Some(ref v) = self.input {
+            map.insert("input".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         map
     }
@@ -804,36 +1300,36 @@ impl HealthCheckResult {
 /// ResourceEventDto
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ResourceEventDto {
-    #[serde(rename = "ResourceName")]
+    #[serde(rename = "resourceName", alias = "ResourceName")]
     pub resource_name: String,
-    #[serde(rename = "ResourceId")]
+    #[serde(rename = "resourceId", alias = "ResourceId")]
     pub resource_id: String,
-    #[serde(rename = "State", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "state", alias = "State", skip_serializing_if = "Option::is_none")]
     pub state: Option<String>,
-    #[serde(rename = "StateStyle", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "stateStyle", alias = "StateStyle", skip_serializing_if = "Option::is_none")]
     pub state_style: Option<String>,
-    #[serde(rename = "HealthStatus", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "healthStatus", alias = "HealthStatus", skip_serializing_if = "Option::is_none")]
     pub health_status: Option<String>,
-    #[serde(rename = "ExitCode", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "exitCode", alias = "ExitCode", skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<f64>,
 }
 
 impl ResourceEventDto {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("ResourceName".to_string(), serde_json::to_value(&self.resource_name).unwrap_or(Value::Null));
-        map.insert("ResourceId".to_string(), serde_json::to_value(&self.resource_id).unwrap_or(Value::Null));
+        map.insert("resourceName".to_string(), serde_json::to_value(&self.resource_name).unwrap_or(Value::Null));
+        map.insert("resourceId".to_string(), serde_json::to_value(&self.resource_id).unwrap_or(Value::Null));
         if let Some(ref v) = self.state {
-            map.insert("State".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("state".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.state_style {
-            map.insert("StateStyle".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("stateStyle".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.health_status {
-            map.insert("HealthStatus".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("healthStatus".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.exit_code {
-            map.insert("ExitCode".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("exitCode".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         map
     }
@@ -842,25 +1338,25 @@ impl ResourceEventDto {
 /// ParameterCustomInputOptions
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ParameterCustomInputOptions {
-    #[serde(rename = "InputType", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "inputType", alias = "InputType", skip_serializing_if = "Option::is_none")]
     pub input_type: Option<InputType>,
-    #[serde(rename = "Label")]
-    pub label: String,
-    #[serde(rename = "Description")]
-    pub description: String,
-    #[serde(rename = "EnableDescriptionMarkdown", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "label", alias = "Label")]
+    pub label: Option<String>,
+    #[serde(rename = "description", alias = "Description")]
+    pub description: Option<String>,
+    #[serde(rename = "enableDescriptionMarkdown", alias = "EnableDescriptionMarkdown", skip_serializing_if = "Option::is_none")]
     pub enable_description_markdown: Option<bool>,
-    #[serde(rename = "Options")]
+    #[serde(rename = "options", alias = "Options")]
     pub options: HashMap<String, String>,
-    #[serde(rename = "Value")]
-    pub value: String,
-    #[serde(rename = "Placeholder")]
-    pub placeholder: String,
-    #[serde(rename = "AllowCustomChoice", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "value", alias = "Value")]
+    pub value: Option<String>,
+    #[serde(rename = "placeholder", alias = "Placeholder")]
+    pub placeholder: Option<String>,
+    #[serde(rename = "allowCustomChoice", alias = "AllowCustomChoice", skip_serializing_if = "Option::is_none")]
     pub allow_custom_choice: Option<bool>,
-    #[serde(rename = "Disabled", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "disabled", alias = "Disabled", skip_serializing_if = "Option::is_none")]
     pub disabled: Option<bool>,
-    #[serde(rename = "MaxLength", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "maxLength", alias = "MaxLength", skip_serializing_if = "Option::is_none")]
     pub max_length: Option<f64>,
 }
 
@@ -868,24 +1364,24 @@ impl ParameterCustomInputOptions {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
         if let Some(ref v) = self.input_type {
-            map.insert("InputType".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("inputType".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        map.insert("Label".to_string(), serde_json::to_value(&self.label).unwrap_or(Value::Null));
-        map.insert("Description".to_string(), serde_json::to_value(&self.description).unwrap_or(Value::Null));
+        map.insert("label".to_string(), serde_json::to_value(&self.label).unwrap_or(Value::Null));
+        map.insert("description".to_string(), serde_json::to_value(&self.description).unwrap_or(Value::Null));
         if let Some(ref v) = self.enable_description_markdown {
-            map.insert("EnableDescriptionMarkdown".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("enableDescriptionMarkdown".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        map.insert("Options".to_string(), serde_json::to_value(&self.options).unwrap_or(Value::Null));
-        map.insert("Value".to_string(), serde_json::to_value(&self.value).unwrap_or(Value::Null));
-        map.insert("Placeholder".to_string(), serde_json::to_value(&self.placeholder).unwrap_or(Value::Null));
+        map.insert("options".to_string(), serde_json::to_value(&self.options).unwrap_or(Value::Null));
+        map.insert("value".to_string(), serde_json::to_value(&self.value).unwrap_or(Value::Null));
+        map.insert("placeholder".to_string(), serde_json::to_value(&self.placeholder).unwrap_or(Value::Null));
         if let Some(ref v) = self.allow_custom_choice {
-            map.insert("AllowCustomChoice".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("allowCustomChoice".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.disabled {
-            map.insert("Disabled".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("disabled".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.max_length {
-            map.insert("MaxLength".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("maxLength".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         map
     }
@@ -894,23 +1390,23 @@ impl ParameterCustomInputOptions {
 /// ReferenceEnvironmentInjectionOptions
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ReferenceEnvironmentInjectionOptions {
-    #[serde(rename = "ConnectionString")]
+    #[serde(rename = "connectionString", alias = "ConnectionString")]
     pub connection_string: bool,
-    #[serde(rename = "ConnectionProperties")]
+    #[serde(rename = "connectionProperties", alias = "ConnectionProperties")]
     pub connection_properties: bool,
-    #[serde(rename = "ServiceDiscovery")]
+    #[serde(rename = "serviceDiscovery", alias = "ServiceDiscovery")]
     pub service_discovery: bool,
-    #[serde(rename = "Endpoints")]
+    #[serde(rename = "endpoints", alias = "Endpoints")]
     pub endpoints: bool,
 }
 
 impl ReferenceEnvironmentInjectionOptions {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("ConnectionString".to_string(), serde_json::to_value(&self.connection_string).unwrap_or(Value::Null));
-        map.insert("ConnectionProperties".to_string(), serde_json::to_value(&self.connection_properties).unwrap_or(Value::Null));
-        map.insert("ServiceDiscovery".to_string(), serde_json::to_value(&self.service_discovery).unwrap_or(Value::Null));
-        map.insert("Endpoints".to_string(), serde_json::to_value(&self.endpoints).unwrap_or(Value::Null));
+        map.insert("connectionString".to_string(), serde_json::to_value(&self.connection_string).unwrap_or(Value::Null));
+        map.insert("connectionProperties".to_string(), serde_json::to_value(&self.connection_properties).unwrap_or(Value::Null));
+        map.insert("serviceDiscovery".to_string(), serde_json::to_value(&self.service_discovery).unwrap_or(Value::Null));
+        map.insert("endpoints".to_string(), serde_json::to_value(&self.endpoints).unwrap_or(Value::Null));
         map
     }
 }
@@ -918,24 +1414,24 @@ impl ReferenceEnvironmentInjectionOptions {
 /// CertificateTrustExecutionConfigurationContext
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CertificateTrustExecutionConfigurationContext {
-    #[serde(rename = "CertificateBundlePath")]
+    #[serde(rename = "certificateBundlePath", alias = "CertificateBundlePath")]
     pub certificate_bundle_path: ReferenceExpression,
-    #[serde(rename = "CertificateDirectoriesPath")]
+    #[serde(rename = "certificateDirectoriesPath", alias = "CertificateDirectoriesPath")]
     pub certificate_directories_path: ReferenceExpression,
-    #[serde(rename = "RootCertificatesPath")]
+    #[serde(rename = "rootCertificatesPath", alias = "RootCertificatesPath")]
     pub root_certificates_path: String,
-    #[serde(rename = "IsContainer", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "isContainer", alias = "IsContainer", skip_serializing_if = "Option::is_none")]
     pub is_container: Option<bool>,
 }
 
 impl CertificateTrustExecutionConfigurationContext {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("CertificateBundlePath".to_string(), serde_json::to_value(&self.certificate_bundle_path).unwrap_or(Value::Null));
-        map.insert("CertificateDirectoriesPath".to_string(), serde_json::to_value(&self.certificate_directories_path).unwrap_or(Value::Null));
-        map.insert("RootCertificatesPath".to_string(), serde_json::to_value(&self.root_certificates_path).unwrap_or(Value::Null));
+        map.insert("certificateBundlePath".to_string(), serde_json::to_value(&self.certificate_bundle_path).unwrap_or(Value::Null));
+        map.insert("certificateDirectoriesPath".to_string(), serde_json::to_value(&self.certificate_directories_path).unwrap_or(Value::Null));
+        map.insert("rootCertificatesPath".to_string(), serde_json::to_value(&self.root_certificates_path).unwrap_or(Value::Null));
         if let Some(ref v) = self.is_container {
-            map.insert("IsContainer".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("isContainer".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         map
     }
@@ -944,43 +1440,67 @@ impl CertificateTrustExecutionConfigurationContext {
 /// CommandOptions
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CommandOptions {
-    #[serde(rename = "Description")]
-    pub description: String,
-    #[serde(rename = "Parameter")]
+    #[serde(rename = "description", alias = "Description")]
+    pub description: Option<String>,
+    #[serde(rename = "parameter", alias = "Parameter")]
     pub parameter: Value,
-    #[serde(rename = "Arguments")]
+    #[serde(rename = "arguments", alias = "Arguments")]
     pub arguments: Vec<InteractionInput>,
-    #[serde(rename = "ValidateArguments")]
+    #[serde(rename = "validateArguments", alias = "ValidateArguments")]
     pub validate_arguments: Value,
-    #[serde(rename = "Visibility")]
+    #[serde(rename = "visibility", alias = "Visibility")]
     pub visibility: ResourceCommandVisibility,
-    #[serde(rename = "ConfirmationMessage")]
-    pub confirmation_message: String,
-    #[serde(rename = "IconName")]
-    pub icon_name: String,
-    #[serde(rename = "IconVariant", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "confirmationMessage", alias = "ConfirmationMessage")]
+    pub confirmation_message: Option<String>,
+    #[serde(rename = "iconName", alias = "IconName")]
+    pub icon_name: Option<String>,
+    #[serde(rename = "iconVariant", alias = "IconVariant", skip_serializing_if = "Option::is_none")]
     pub icon_variant: Option<IconVariant>,
-    #[serde(rename = "IsHighlighted")]
+    #[serde(rename = "isHighlighted", alias = "IsHighlighted")]
     pub is_highlighted: bool,
-    #[serde(rename = "UpdateState")]
+    #[serde(rename = "updateState", alias = "UpdateState")]
     pub update_state: Value,
+    #[serde(rename = "progress", alias = "Progress")]
+    pub progress: CommandProgressOptions,
 }
 
 impl CommandOptions {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("Description".to_string(), serde_json::to_value(&self.description).unwrap_or(Value::Null));
-        map.insert("Parameter".to_string(), serde_json::to_value(&self.parameter).unwrap_or(Value::Null));
-        map.insert("Arguments".to_string(), serde_json::to_value(&self.arguments).unwrap_or(Value::Null));
-        map.insert("ValidateArguments".to_string(), serde_json::to_value(&self.validate_arguments).unwrap_or(Value::Null));
-        map.insert("Visibility".to_string(), serde_json::to_value(&self.visibility).unwrap_or(Value::Null));
-        map.insert("ConfirmationMessage".to_string(), serde_json::to_value(&self.confirmation_message).unwrap_or(Value::Null));
-        map.insert("IconName".to_string(), serde_json::to_value(&self.icon_name).unwrap_or(Value::Null));
+        map.insert("description".to_string(), serde_json::to_value(&self.description).unwrap_or(Value::Null));
+        map.insert("parameter".to_string(), serde_json::to_value(&self.parameter).unwrap_or(Value::Null));
+        map.insert("arguments".to_string(), serde_json::to_value(&self.arguments).unwrap_or(Value::Null));
+        map.insert("validateArguments".to_string(), serde_json::to_value(&self.validate_arguments).unwrap_or(Value::Null));
+        map.insert("visibility".to_string(), serde_json::to_value(&self.visibility).unwrap_or(Value::Null));
+        map.insert("confirmationMessage".to_string(), serde_json::to_value(&self.confirmation_message).unwrap_or(Value::Null));
+        map.insert("iconName".to_string(), serde_json::to_value(&self.icon_name).unwrap_or(Value::Null));
         if let Some(ref v) = self.icon_variant {
-            map.insert("IconVariant".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("iconVariant".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        map.insert("IsHighlighted".to_string(), serde_json::to_value(&self.is_highlighted).unwrap_or(Value::Null));
-        map.insert("UpdateState".to_string(), serde_json::to_value(&self.update_state).unwrap_or(Value::Null));
+        map.insert("isHighlighted".to_string(), serde_json::to_value(&self.is_highlighted).unwrap_or(Value::Null));
+        map.insert("updateState".to_string(), serde_json::to_value(&self.update_state).unwrap_or(Value::Null));
+        map.insert("progress".to_string(), serde_json::to_value(&self.progress).unwrap_or(Value::Null));
+        map
+    }
+}
+
+/// CommandProgressOptions
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CommandProgressOptions {
+    #[serde(rename = "message", alias = "Message")]
+    pub message: Option<String>,
+    #[serde(rename = "title", alias = "Title")]
+    pub title: Option<String>,
+    #[serde(rename = "hideCancelButton", alias = "HideCancelButton")]
+    pub hide_cancel_button: bool,
+}
+
+impl CommandProgressOptions {
+    pub fn to_map(&self) -> HashMap<String, Value> {
+        let mut map = HashMap::new();
+        map.insert("message".to_string(), serde_json::to_value(&self.message).unwrap_or(Value::Null));
+        map.insert("title".to_string(), serde_json::to_value(&self.title).unwrap_or(Value::Null));
+        map.insert("hideCancelButton".to_string(), serde_json::to_value(&self.hide_cancel_button).unwrap_or(Value::Null));
         map
     }
 }
@@ -988,27 +1508,27 @@ impl CommandOptions {
 /// HttpCommandExportOptions
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HttpCommandExportOptions {
-    #[serde(rename = "CommandOptions", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "commandOptions", alias = "CommandOptions", skip_serializing_if = "Option::is_none")]
     pub command_options: Option<CommandOptions>,
-    #[serde(rename = "Description")]
-    pub description: String,
-    #[serde(rename = "ConfirmationMessage")]
-    pub confirmation_message: String,
-    #[serde(rename = "IconName")]
-    pub icon_name: String,
-    #[serde(rename = "IconVariant", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "description", alias = "Description")]
+    pub description: Option<String>,
+    #[serde(rename = "confirmationMessage", alias = "ConfirmationMessage")]
+    pub confirmation_message: Option<String>,
+    #[serde(rename = "iconName", alias = "IconName")]
+    pub icon_name: Option<String>,
+    #[serde(rename = "iconVariant", alias = "IconVariant", skip_serializing_if = "Option::is_none")]
     pub icon_variant: Option<IconVariant>,
-    #[serde(rename = "IsHighlighted")]
+    #[serde(rename = "isHighlighted", alias = "IsHighlighted")]
     pub is_highlighted: bool,
-    #[serde(rename = "CommandName")]
-    pub command_name: String,
-    #[serde(rename = "EndpointName")]
-    pub endpoint_name: String,
-    #[serde(rename = "MethodName")]
-    pub method_name: String,
-    #[serde(rename = "PrepareRequest", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "commandName", alias = "CommandName")]
+    pub command_name: Option<String>,
+    #[serde(rename = "endpointName", alias = "EndpointName")]
+    pub endpoint_name: Option<String>,
+    #[serde(rename = "methodName", alias = "MethodName")]
+    pub method_name: Option<String>,
+    #[serde(rename = "prepareRequest", alias = "PrepareRequest", skip_serializing_if = "Option::is_none")]
     pub prepare_request: Option<Value>,
-    #[serde(rename = "ResultMode")]
+    #[serde(rename = "resultMode", alias = "ResultMode")]
     pub result_mode: HttpCommandResultMode,
 }
 
@@ -1016,22 +1536,22 @@ impl HttpCommandExportOptions {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
         if let Some(ref v) = self.command_options {
-            map.insert("CommandOptions".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("commandOptions".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        map.insert("Description".to_string(), serde_json::to_value(&self.description).unwrap_or(Value::Null));
-        map.insert("ConfirmationMessage".to_string(), serde_json::to_value(&self.confirmation_message).unwrap_or(Value::Null));
-        map.insert("IconName".to_string(), serde_json::to_value(&self.icon_name).unwrap_or(Value::Null));
+        map.insert("description".to_string(), serde_json::to_value(&self.description).unwrap_or(Value::Null));
+        map.insert("confirmationMessage".to_string(), serde_json::to_value(&self.confirmation_message).unwrap_or(Value::Null));
+        map.insert("iconName".to_string(), serde_json::to_value(&self.icon_name).unwrap_or(Value::Null));
         if let Some(ref v) = self.icon_variant {
-            map.insert("IconVariant".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("iconVariant".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        map.insert("IsHighlighted".to_string(), serde_json::to_value(&self.is_highlighted).unwrap_or(Value::Null));
-        map.insert("CommandName".to_string(), serde_json::to_value(&self.command_name).unwrap_or(Value::Null));
-        map.insert("EndpointName".to_string(), serde_json::to_value(&self.endpoint_name).unwrap_or(Value::Null));
-        map.insert("MethodName".to_string(), serde_json::to_value(&self.method_name).unwrap_or(Value::Null));
+        map.insert("isHighlighted".to_string(), serde_json::to_value(&self.is_highlighted).unwrap_or(Value::Null));
+        map.insert("commandName".to_string(), serde_json::to_value(&self.command_name).unwrap_or(Value::Null));
+        map.insert("endpointName".to_string(), serde_json::to_value(&self.endpoint_name).unwrap_or(Value::Null));
+        map.insert("methodName".to_string(), serde_json::to_value(&self.method_name).unwrap_or(Value::Null));
         if let Some(ref v) = self.prepare_request {
-            map.insert("PrepareRequest".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("prepareRequest".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        map.insert("ResultMode".to_string(), serde_json::to_value(&self.result_mode).unwrap_or(Value::Null));
+        map.insert("resultMode".to_string(), serde_json::to_value(&self.result_mode).unwrap_or(Value::Null));
         map
     }
 }
@@ -1039,23 +1559,23 @@ impl HttpCommandExportOptions {
 /// HttpCommandRequestExportData
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HttpCommandRequestExportData {
-    #[serde(rename = "MethodName")]
-    pub method_name: String,
-    #[serde(rename = "Headers")]
+    #[serde(rename = "methodName", alias = "MethodName")]
+    pub method_name: Option<String>,
+    #[serde(rename = "headers", alias = "Headers")]
     pub headers: HashMap<String, String>,
-    #[serde(rename = "Content")]
-    pub content: String,
-    #[serde(rename = "ContentType")]
-    pub content_type: String,
+    #[serde(rename = "content", alias = "Content")]
+    pub content: Option<String>,
+    #[serde(rename = "contentType", alias = "ContentType")]
+    pub content_type: Option<String>,
 }
 
 impl HttpCommandRequestExportData {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("MethodName".to_string(), serde_json::to_value(&self.method_name).unwrap_or(Value::Null));
-        map.insert("Headers".to_string(), serde_json::to_value(&self.headers).unwrap_or(Value::Null));
-        map.insert("Content".to_string(), serde_json::to_value(&self.content).unwrap_or(Value::Null));
-        map.insert("ContentType".to_string(), serde_json::to_value(&self.content_type).unwrap_or(Value::Null));
+        map.insert("methodName".to_string(), serde_json::to_value(&self.method_name).unwrap_or(Value::Null));
+        map.insert("headers".to_string(), serde_json::to_value(&self.headers).unwrap_or(Value::Null));
+        map.insert("content".to_string(), serde_json::to_value(&self.content).unwrap_or(Value::Null));
+        map.insert("contentType".to_string(), serde_json::to_value(&self.content_type).unwrap_or(Value::Null));
         map
     }
 }
@@ -1063,20 +1583,23 @@ impl HttpCommandRequestExportData {
 /// HttpsCertificateExecutionConfigurationContext
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HttpsCertificateExecutionConfigurationContext {
-    #[serde(rename = "CertificatePath")]
+    #[serde(rename = "certificatePath", alias = "CertificatePath")]
     pub certificate_path: ReferenceExpression,
-    #[serde(rename = "KeyPath")]
+    #[serde(rename = "keyPath", alias = "KeyPath")]
     pub key_path: ReferenceExpression,
-    #[serde(rename = "PfxPath")]
+    #[serde(rename = "certificateWithKeyPath", alias = "CertificateWithKeyPath")]
+    pub certificate_with_key_path: ReferenceExpression,
+    #[serde(rename = "pfxPath", alias = "PfxPath")]
     pub pfx_path: ReferenceExpression,
 }
 
 impl HttpsCertificateExecutionConfigurationContext {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("CertificatePath".to_string(), serde_json::to_value(&self.certificate_path).unwrap_or(Value::Null));
-        map.insert("KeyPath".to_string(), serde_json::to_value(&self.key_path).unwrap_or(Value::Null));
-        map.insert("PfxPath".to_string(), serde_json::to_value(&self.pfx_path).unwrap_or(Value::Null));
+        map.insert("certificatePath".to_string(), serde_json::to_value(&self.certificate_path).unwrap_or(Value::Null));
+        map.insert("keyPath".to_string(), serde_json::to_value(&self.key_path).unwrap_or(Value::Null));
+        map.insert("certificateWithKeyPath".to_string(), serde_json::to_value(&self.certificate_with_key_path).unwrap_or(Value::Null));
+        map.insert("pfxPath".to_string(), serde_json::to_value(&self.pfx_path).unwrap_or(Value::Null));
         map
     }
 }
@@ -1084,38 +1607,38 @@ impl HttpsCertificateExecutionConfigurationContext {
 /// GenerateParameterDefault
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct GenerateParameterDefault {
-    #[serde(rename = "MinLength")]
+    #[serde(rename = "minLength", alias = "MinLength")]
     pub min_length: f64,
-    #[serde(rename = "Lower")]
+    #[serde(rename = "lower", alias = "Lower")]
     pub lower: bool,
-    #[serde(rename = "Upper")]
+    #[serde(rename = "upper", alias = "Upper")]
     pub upper: bool,
-    #[serde(rename = "Numeric")]
+    #[serde(rename = "numeric", alias = "Numeric")]
     pub numeric: bool,
-    #[serde(rename = "Special")]
+    #[serde(rename = "special", alias = "Special")]
     pub special: bool,
-    #[serde(rename = "MinLower")]
+    #[serde(rename = "minLower", alias = "MinLower")]
     pub min_lower: f64,
-    #[serde(rename = "MinUpper")]
+    #[serde(rename = "minUpper", alias = "MinUpper")]
     pub min_upper: f64,
-    #[serde(rename = "MinNumeric")]
+    #[serde(rename = "minNumeric", alias = "MinNumeric")]
     pub min_numeric: f64,
-    #[serde(rename = "MinSpecial")]
+    #[serde(rename = "minSpecial", alias = "MinSpecial")]
     pub min_special: f64,
 }
 
 impl GenerateParameterDefault {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("MinLength".to_string(), serde_json::to_value(&self.min_length).unwrap_or(Value::Null));
-        map.insert("Lower".to_string(), serde_json::to_value(&self.lower).unwrap_or(Value::Null));
-        map.insert("Upper".to_string(), serde_json::to_value(&self.upper).unwrap_or(Value::Null));
-        map.insert("Numeric".to_string(), serde_json::to_value(&self.numeric).unwrap_or(Value::Null));
-        map.insert("Special".to_string(), serde_json::to_value(&self.special).unwrap_or(Value::Null));
-        map.insert("MinLower".to_string(), serde_json::to_value(&self.min_lower).unwrap_or(Value::Null));
-        map.insert("MinUpper".to_string(), serde_json::to_value(&self.min_upper).unwrap_or(Value::Null));
-        map.insert("MinNumeric".to_string(), serde_json::to_value(&self.min_numeric).unwrap_or(Value::Null));
-        map.insert("MinSpecial".to_string(), serde_json::to_value(&self.min_special).unwrap_or(Value::Null));
+        map.insert("minLength".to_string(), serde_json::to_value(&self.min_length).unwrap_or(Value::Null));
+        map.insert("lower".to_string(), serde_json::to_value(&self.lower).unwrap_or(Value::Null));
+        map.insert("upper".to_string(), serde_json::to_value(&self.upper).unwrap_or(Value::Null));
+        map.insert("numeric".to_string(), serde_json::to_value(&self.numeric).unwrap_or(Value::Null));
+        map.insert("special".to_string(), serde_json::to_value(&self.special).unwrap_or(Value::Null));
+        map.insert("minLower".to_string(), serde_json::to_value(&self.min_lower).unwrap_or(Value::Null));
+        map.insert("minUpper".to_string(), serde_json::to_value(&self.min_upper).unwrap_or(Value::Null));
+        map.insert("minNumeric".to_string(), serde_json::to_value(&self.min_numeric).unwrap_or(Value::Null));
+        map.insert("minSpecial".to_string(), serde_json::to_value(&self.min_special).unwrap_or(Value::Null));
         map
     }
 }
@@ -1123,57 +1646,57 @@ impl GenerateParameterDefault {
 /// ProcessCommandExportOptions
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ProcessCommandExportOptions {
-    #[serde(rename = "ExecutablePath")]
-    pub executable_path: String,
-    #[serde(rename = "Arguments")]
+    #[serde(rename = "executablePath", alias = "ExecutablePath")]
+    pub executable_path: Option<String>,
+    #[serde(rename = "arguments", alias = "Arguments")]
     pub arguments: Vec<String>,
-    #[serde(rename = "WorkingDirectory")]
-    pub working_directory: String,
-    #[serde(rename = "EnvironmentVariables")]
+    #[serde(rename = "workingDirectory", alias = "WorkingDirectory")]
+    pub working_directory: Option<String>,
+    #[serde(rename = "environmentVariables", alias = "EnvironmentVariables")]
     pub environment_variables: HashMap<String, String>,
-    #[serde(rename = "InheritEnvironmentVariables", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "inheritEnvironmentVariables", alias = "InheritEnvironmentVariables", skip_serializing_if = "Option::is_none")]
     pub inherit_environment_variables: Option<bool>,
-    #[serde(rename = "StandardInputContent")]
-    pub standard_input_content: String,
-    #[serde(rename = "KillEntireProcessTree", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "standardInputContent", alias = "StandardInputContent")]
+    pub standard_input_content: Option<String>,
+    #[serde(rename = "killEntireProcessTree", alias = "KillEntireProcessTree", skip_serializing_if = "Option::is_none")]
     pub kill_entire_process_tree: Option<bool>,
-    #[serde(rename = "CreateProcessSpec", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "createProcessSpec", alias = "CreateProcessSpec", skip_serializing_if = "Option::is_none")]
     pub create_process_spec: Option<Value>,
-    #[serde(rename = "CommandOptions")]
+    #[serde(rename = "commandOptions", alias = "CommandOptions")]
     pub command_options: CommandOptions,
-    #[serde(rename = "MaxOutputLineCount", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "maxOutputLineCount", alias = "MaxOutputLineCount", skip_serializing_if = "Option::is_none")]
     pub max_output_line_count: Option<f64>,
-    #[serde(rename = "DisplayImmediately", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "displayImmediately", alias = "DisplayImmediately", skip_serializing_if = "Option::is_none")]
     pub display_immediately: Option<bool>,
-    #[serde(rename = "SuccessExitCodes")]
+    #[serde(rename = "successExitCodes", alias = "SuccessExitCodes")]
     pub success_exit_codes: Vec<f64>,
 }
 
 impl ProcessCommandExportOptions {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("ExecutablePath".to_string(), serde_json::to_value(&self.executable_path).unwrap_or(Value::Null));
-        map.insert("Arguments".to_string(), serde_json::to_value(&self.arguments).unwrap_or(Value::Null));
-        map.insert("WorkingDirectory".to_string(), serde_json::to_value(&self.working_directory).unwrap_or(Value::Null));
-        map.insert("EnvironmentVariables".to_string(), serde_json::to_value(&self.environment_variables).unwrap_or(Value::Null));
+        map.insert("executablePath".to_string(), serde_json::to_value(&self.executable_path).unwrap_or(Value::Null));
+        map.insert("arguments".to_string(), serde_json::to_value(&self.arguments).unwrap_or(Value::Null));
+        map.insert("workingDirectory".to_string(), serde_json::to_value(&self.working_directory).unwrap_or(Value::Null));
+        map.insert("environmentVariables".to_string(), serde_json::to_value(&self.environment_variables).unwrap_or(Value::Null));
         if let Some(ref v) = self.inherit_environment_variables {
-            map.insert("InheritEnvironmentVariables".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("inheritEnvironmentVariables".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        map.insert("StandardInputContent".to_string(), serde_json::to_value(&self.standard_input_content).unwrap_or(Value::Null));
+        map.insert("standardInputContent".to_string(), serde_json::to_value(&self.standard_input_content).unwrap_or(Value::Null));
         if let Some(ref v) = self.kill_entire_process_tree {
-            map.insert("KillEntireProcessTree".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("killEntireProcessTree".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.create_process_spec {
-            map.insert("CreateProcessSpec".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("createProcessSpec".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        map.insert("CommandOptions".to_string(), serde_json::to_value(&self.command_options).unwrap_or(Value::Null));
+        map.insert("commandOptions".to_string(), serde_json::to_value(&self.command_options).unwrap_or(Value::Null));
         if let Some(ref v) = self.max_output_line_count {
-            map.insert("MaxOutputLineCount".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("maxOutputLineCount".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.display_immediately {
-            map.insert("DisplayImmediately".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("displayImmediately".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        map.insert("SuccessExitCodes".to_string(), serde_json::to_value(&self.success_exit_codes).unwrap_or(Value::Null));
+        map.insert("successExitCodes".to_string(), serde_json::to_value(&self.success_exit_codes).unwrap_or(Value::Null));
         map
     }
 }
@@ -1181,35 +1704,35 @@ impl ProcessCommandExportOptions {
 /// ProcessCommandSpecExportData
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ProcessCommandSpecExportData {
-    #[serde(rename = "ExecutablePath")]
-    pub executable_path: String,
-    #[serde(rename = "Arguments")]
+    #[serde(rename = "executablePath", alias = "ExecutablePath")]
+    pub executable_path: Option<String>,
+    #[serde(rename = "arguments", alias = "Arguments")]
     pub arguments: Vec<String>,
-    #[serde(rename = "WorkingDirectory")]
-    pub working_directory: String,
-    #[serde(rename = "EnvironmentVariables")]
+    #[serde(rename = "workingDirectory", alias = "WorkingDirectory")]
+    pub working_directory: Option<String>,
+    #[serde(rename = "environmentVariables", alias = "EnvironmentVariables")]
     pub environment_variables: HashMap<String, String>,
-    #[serde(rename = "InheritEnvironmentVariables", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "inheritEnvironmentVariables", alias = "InheritEnvironmentVariables", skip_serializing_if = "Option::is_none")]
     pub inherit_environment_variables: Option<bool>,
-    #[serde(rename = "StandardInputContent")]
-    pub standard_input_content: String,
-    #[serde(rename = "KillEntireProcessTree", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "standardInputContent", alias = "StandardInputContent")]
+    pub standard_input_content: Option<String>,
+    #[serde(rename = "killEntireProcessTree", alias = "KillEntireProcessTree", skip_serializing_if = "Option::is_none")]
     pub kill_entire_process_tree: Option<bool>,
 }
 
 impl ProcessCommandSpecExportData {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("ExecutablePath".to_string(), serde_json::to_value(&self.executable_path).unwrap_or(Value::Null));
-        map.insert("Arguments".to_string(), serde_json::to_value(&self.arguments).unwrap_or(Value::Null));
-        map.insert("WorkingDirectory".to_string(), serde_json::to_value(&self.working_directory).unwrap_or(Value::Null));
-        map.insert("EnvironmentVariables".to_string(), serde_json::to_value(&self.environment_variables).unwrap_or(Value::Null));
+        map.insert("executablePath".to_string(), serde_json::to_value(&self.executable_path).unwrap_or(Value::Null));
+        map.insert("arguments".to_string(), serde_json::to_value(&self.arguments).unwrap_or(Value::Null));
+        map.insert("workingDirectory".to_string(), serde_json::to_value(&self.working_directory).unwrap_or(Value::Null));
+        map.insert("environmentVariables".to_string(), serde_json::to_value(&self.environment_variables).unwrap_or(Value::Null));
         if let Some(ref v) = self.inherit_environment_variables {
-            map.insert("InheritEnvironmentVariables".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("inheritEnvironmentVariables".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        map.insert("StandardInputContent".to_string(), serde_json::to_value(&self.standard_input_content).unwrap_or(Value::Null));
+        map.insert("standardInputContent".to_string(), serde_json::to_value(&self.standard_input_content).unwrap_or(Value::Null));
         if let Some(ref v) = self.kill_entire_process_tree {
-            map.insert("KillEntireProcessTree".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("killEntireProcessTree".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         map
     }
@@ -1218,27 +1741,27 @@ impl ProcessCommandSpecExportData {
 /// ProcessCommandResultExportOptions
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ProcessCommandResultExportOptions {
-    #[serde(rename = "CommandOptions")]
+    #[serde(rename = "commandOptions", alias = "CommandOptions")]
     pub command_options: CommandOptions,
-    #[serde(rename = "MaxOutputLineCount", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "maxOutputLineCount", alias = "MaxOutputLineCount", skip_serializing_if = "Option::is_none")]
     pub max_output_line_count: Option<f64>,
-    #[serde(rename = "DisplayImmediately", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "displayImmediately", alias = "DisplayImmediately", skip_serializing_if = "Option::is_none")]
     pub display_immediately: Option<bool>,
-    #[serde(rename = "SuccessExitCodes")]
+    #[serde(rename = "successExitCodes", alias = "SuccessExitCodes")]
     pub success_exit_codes: Vec<f64>,
 }
 
 impl ProcessCommandResultExportOptions {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("CommandOptions".to_string(), serde_json::to_value(&self.command_options).unwrap_or(Value::Null));
+        map.insert("commandOptions".to_string(), serde_json::to_value(&self.command_options).unwrap_or(Value::Null));
         if let Some(ref v) = self.max_output_line_count {
-            map.insert("MaxOutputLineCount".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("maxOutputLineCount".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.display_immediately {
-            map.insert("DisplayImmediately".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("displayImmediately".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        map.insert("SuccessExitCodes".to_string(), serde_json::to_value(&self.success_exit_codes).unwrap_or(Value::Null));
+        map.insert("successExitCodes".to_string(), serde_json::to_value(&self.success_exit_codes).unwrap_or(Value::Null));
         map
     }
 }
@@ -1246,33 +1769,33 @@ impl ProcessCommandResultExportOptions {
 /// ExecuteCommandResult
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ExecuteCommandResult {
-    #[serde(rename = "Success")]
+    #[serde(rename = "success", alias = "Success")]
     pub success: bool,
-    #[serde(rename = "Canceled", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "canceled", alias = "Canceled", skip_serializing_if = "Option::is_none")]
     pub canceled: Option<bool>,
-    #[serde(rename = "ErrorMessage", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "errorMessage", alias = "ErrorMessage", skip_serializing_if = "Option::is_none")]
     pub error_message: Option<String>,
-    #[serde(rename = "Message", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "message", alias = "Message", skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
-    #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "data", alias = "Data", skip_serializing_if = "Option::is_none")]
     pub data: Option<CommandResultData>,
 }
 
 impl ExecuteCommandResult {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("Success".to_string(), serde_json::to_value(&self.success).unwrap_or(Value::Null));
+        map.insert("success".to_string(), serde_json::to_value(&self.success).unwrap_or(Value::Null));
         if let Some(ref v) = self.canceled {
-            map.insert("Canceled".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("canceled".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.error_message {
-            map.insert("ErrorMessage".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("errorMessage".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.message {
-            map.insert("Message".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("message".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.data {
-            map.insert("Data".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("data".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         map
     }
@@ -1281,23 +1804,23 @@ impl ExecuteCommandResult {
 /// CommandResultData
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CommandResultData {
-    #[serde(rename = "Value")]
+    #[serde(rename = "value", alias = "Value")]
     pub value: String,
-    #[serde(rename = "Format", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "format", alias = "Format", skip_serializing_if = "Option::is_none")]
     pub format: Option<CommandResultFormat>,
-    #[serde(rename = "DisplayImmediately", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "displayImmediately", alias = "DisplayImmediately", skip_serializing_if = "Option::is_none")]
     pub display_immediately: Option<bool>,
 }
 
 impl CommandResultData {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("Value".to_string(), serde_json::to_value(&self.value).unwrap_or(Value::Null));
+        map.insert("value".to_string(), serde_json::to_value(&self.value).unwrap_or(Value::Null));
         if let Some(ref v) = self.format {
-            map.insert("Format".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("format".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.display_immediately {
-            map.insert("DisplayImmediately".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("displayImmediately".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         map
     }
@@ -1306,33 +1829,33 @@ impl CommandResultData {
 /// UpdateCommandStateResourceSnapshot
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UpdateCommandStateResourceSnapshot {
-    #[serde(rename = "ResourceType")]
+    #[serde(rename = "resourceType", alias = "ResourceType")]
     pub resource_type: String,
-    #[serde(rename = "State", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "state", alias = "State", skip_serializing_if = "Option::is_none")]
     pub state: Option<String>,
-    #[serde(rename = "StateStyle", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "stateStyle", alias = "StateStyle", skip_serializing_if = "Option::is_none")]
     pub state_style: Option<String>,
-    #[serde(rename = "HealthStatus", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "healthStatus", alias = "HealthStatus", skip_serializing_if = "Option::is_none")]
     pub health_status: Option<HealthStatus>,
-    #[serde(rename = "ExitCode", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "exitCode", alias = "ExitCode", skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<f64>,
 }
 
 impl UpdateCommandStateResourceSnapshot {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("ResourceType".to_string(), serde_json::to_value(&self.resource_type).unwrap_or(Value::Null));
+        map.insert("resourceType".to_string(), serde_json::to_value(&self.resource_type).unwrap_or(Value::Null));
         if let Some(ref v) = self.state {
-            map.insert("State".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("state".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.state_style {
-            map.insert("StateStyle".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("stateStyle".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.health_status {
-            map.insert("HealthStatus".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("healthStatus".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         if let Some(ref v) = self.exit_code {
-            map.insert("ExitCode".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("exitCode".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         map
     }
@@ -1341,25 +1864,76 @@ impl UpdateCommandStateResourceSnapshot {
 /// ResourceUrlAnnotation
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ResourceUrlAnnotation {
-    #[serde(rename = "Url")]
+    #[serde(rename = "url", alias = "Url")]
     pub url: String,
-    #[serde(rename = "DisplayText")]
-    pub display_text: String,
-    #[serde(rename = "Endpoint", skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "displayText", alias = "DisplayText")]
+    pub display_text: Option<String>,
+    #[serde(rename = "endpoint", alias = "Endpoint", skip_serializing_if = "Option::is_none")]
     pub endpoint: Option<Handle>,
-    #[serde(rename = "DisplayLocation")]
+    #[serde(rename = "displayOrder", alias = "DisplayOrder", skip_serializing_if = "Option::is_none")]
+    pub display_order: Option<f64>,
+    #[serde(rename = "displayLocation", alias = "DisplayLocation")]
     pub display_location: UrlDisplayLocation,
 }
 
 impl ResourceUrlAnnotation {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("Url".to_string(), serde_json::to_value(&self.url).unwrap_or(Value::Null));
-        map.insert("DisplayText".to_string(), serde_json::to_value(&self.display_text).unwrap_or(Value::Null));
+        map.insert("url".to_string(), serde_json::to_value(&self.url).unwrap_or(Value::Null));
+        map.insert("displayText".to_string(), serde_json::to_value(&self.display_text).unwrap_or(Value::Null));
         if let Some(ref v) = self.endpoint {
-            map.insert("Endpoint".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+            map.insert("endpoint".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        map.insert("DisplayLocation".to_string(), serde_json::to_value(&self.display_location).unwrap_or(Value::Null));
+        if let Some(ref v) = self.display_order {
+            map.insert("displayOrder".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        map.insert("displayLocation".to_string(), serde_json::to_value(&self.display_location).unwrap_or(Value::Null));
+        map
+    }
+}
+
+/// TerminalOptions
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TerminalOptions {
+    #[serde(rename = "columns", alias = "Columns")]
+    pub columns: f64,
+    #[serde(rename = "rows", alias = "Rows")]
+    pub rows: f64,
+}
+
+impl TerminalOptions {
+    pub fn to_map(&self) -> HashMap<String, Value> {
+        let mut map = HashMap::new();
+        map.insert("columns".to_string(), serde_json::to_value(&self.columns).unwrap_or(Value::Null));
+        map.insert("rows".to_string(), serde_json::to_value(&self.rows).unwrap_or(Value::Null));
+        map
+    }
+}
+
+/// TestResult
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TestResult {
+    #[serde(rename = "name", alias = "Name")]
+    pub name: String,
+    #[serde(rename = "outcome", alias = "Outcome")]
+    pub outcome: TestOutcome,
+    #[serde(rename = "duration", alias = "Duration", skip_serializing_if = "Option::is_none")]
+    pub duration: Option<f64>,
+    #[serde(rename = "message", alias = "Message", skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+impl TestResult {
+    pub fn to_map(&self) -> HashMap<String, Value> {
+        let mut map = HashMap::new();
+        map.insert("name".to_string(), serde_json::to_value(&self.name).unwrap_or(Value::Null));
+        map.insert("outcome".to_string(), serde_json::to_value(&self.outcome).unwrap_or(Value::Null));
+        if let Some(ref v) = self.duration {
+            map.insert("duration".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.message {
+            map.insert("message".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
         map
     }
 }
@@ -1367,23 +1941,23 @@ impl ResourceUrlAnnotation {
 /// TestConfigDto
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TestConfigDto {
-    #[serde(rename = "Name")]
+    #[serde(rename = "name", alias = "Name")]
     pub name: String,
-    #[serde(rename = "Port")]
+    #[serde(rename = "port", alias = "Port")]
     pub port: f64,
-    #[serde(rename = "Enabled")]
+    #[serde(rename = "enabled", alias = "Enabled")]
     pub enabled: bool,
-    #[serde(rename = "OptionalField")]
-    pub optional_field: String,
+    #[serde(rename = "optionalField", alias = "OptionalField")]
+    pub optional_field: Option<String>,
 }
 
 impl TestConfigDto {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("Name".to_string(), serde_json::to_value(&self.name).unwrap_or(Value::Null));
-        map.insert("Port".to_string(), serde_json::to_value(&self.port).unwrap_or(Value::Null));
-        map.insert("Enabled".to_string(), serde_json::to_value(&self.enabled).unwrap_or(Value::Null));
-        map.insert("OptionalField".to_string(), serde_json::to_value(&self.optional_field).unwrap_or(Value::Null));
+        map.insert("name".to_string(), serde_json::to_value(&self.name).unwrap_or(Value::Null));
+        map.insert("port".to_string(), serde_json::to_value(&self.port).unwrap_or(Value::Null));
+        map.insert("enabled".to_string(), serde_json::to_value(&self.enabled).unwrap_or(Value::Null));
+        map.insert("optionalField".to_string(), serde_json::to_value(&self.optional_field).unwrap_or(Value::Null));
         map
     }
 }
@@ -1391,23 +1965,23 @@ impl TestConfigDto {
 /// TestNestedDto
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TestNestedDto {
-    #[serde(rename = "Id")]
+    #[serde(rename = "id", alias = "Id")]
     pub id: String,
-    #[serde(rename = "Config")]
+    #[serde(rename = "config", alias = "Config")]
     pub config: TestConfigDto,
-    #[serde(rename = "Tags")]
+    #[serde(rename = "tags", alias = "Tags")]
     pub tags: Vec<String>,
-    #[serde(rename = "Counts")]
+    #[serde(rename = "counts", alias = "Counts")]
     pub counts: HashMap<String, f64>,
 }
 
 impl TestNestedDto {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("Id".to_string(), serde_json::to_value(&self.id).unwrap_or(Value::Null));
-        map.insert("Config".to_string(), serde_json::to_value(&self.config).unwrap_or(Value::Null));
-        map.insert("Tags".to_string(), serde_json::to_value(&self.tags).unwrap_or(Value::Null));
-        map.insert("Counts".to_string(), serde_json::to_value(&self.counts).unwrap_or(Value::Null));
+        map.insert("id".to_string(), serde_json::to_value(&self.id).unwrap_or(Value::Null));
+        map.insert("config".to_string(), serde_json::to_value(&self.config).unwrap_or(Value::Null));
+        map.insert("tags".to_string(), serde_json::to_value(&self.tags).unwrap_or(Value::Null));
+        map.insert("counts".to_string(), serde_json::to_value(&self.counts).unwrap_or(Value::Null));
         map
     }
 }
@@ -1415,17 +1989,17 @@ impl TestNestedDto {
 /// TestDeeplyNestedDto
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TestDeeplyNestedDto {
-    #[serde(rename = "NestedData")]
+    #[serde(rename = "nestedData", alias = "NestedData")]
     pub nested_data: HashMap<String, Vec<TestConfigDto>>,
-    #[serde(rename = "MetadataArray")]
+    #[serde(rename = "metadataArray", alias = "MetadataArray")]
     pub metadata_array: Vec<HashMap<String, String>>,
 }
 
 impl TestDeeplyNestedDto {
     pub fn to_map(&self) -> HashMap<String, Value> {
         let mut map = HashMap::new();
-        map.insert("NestedData".to_string(), serde_json::to_value(&self.nested_data).unwrap_or(Value::Null));
-        map.insert("MetadataArray".to_string(), serde_json::to_value(&self.metadata_array).unwrap_or(Value::Null));
+        map.insert("nestedData".to_string(), serde_json::to_value(&self.nested_data).unwrap_or(Value::Null));
+        map.insert("metadataArray".to_string(), serde_json::to_value(&self.metadata_array).unwrap_or(Value::Null));
         map
     }
 }
@@ -1908,6 +2482,21 @@ impl CSharpAppResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic.
+    pub fn with_required_command_validation(&self, command: &str, validation_callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, help_link: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("command".to_string(), serde_json::to_value(&command).unwrap_or(Value::Null));
+        let callback_id = register_callback(validation_callback);
+        args.insert("validationCallback".to_string(), Value::String(callback_id));
+        if let Some(ref v) = help_link {
+            args.insert("helpLink".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withRequiredCommandValidation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Configures a resource to use a session lifetime.
     pub fn with_session_lifetime(&self) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -1974,6 +2563,45 @@ impl CSharpAppResource {
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("args".to_string(), serde_json::to_value(&args).unwrap_or(Value::Null));
         let result = self.client.invoke_capability("Aspire.Hosting/withArgs", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithArgs::new(handle, self.client.clone()))
+    }
+
+    /// Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+    pub fn with_serialized_annotation(&self, annotation_id: &str, json: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        args.insert("json".to_string(), serde_json::to_value(&json).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSerializedAnnotation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Gets a serialized ATS annotation payload from a resource.
+    pub fn get_serialized_annotation(&self, annotation_id: &str) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/getSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Determines whether a resource has a serialized ATS annotation with the specified ID.
+    pub fn has_serialized_annotation(&self, annotation_id: &str) -> Result<bool, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/hasSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+    pub fn with_args_replace(&self, args: Vec<String>) -> Result<IResourceWithArgs, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("args".to_string(), serde_json::to_value(&args).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withArgsReplace", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResourceWithArgs::new(handle, self.client.clone()))
     }
@@ -2396,6 +3024,19 @@ impl CSharpAppResource {
         Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
     }
 
+    /// Configures environment variables that point to Aspire-managed certificate trust paths.
+    pub fn with_certificate_trust_environment(&self, certificate_bundle_environment_variable: &str, certificate_directories_environment_variable: Option<&str>) -> Result<IResourceWithArgs, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("certificateBundleEnvironmentVariable".to_string(), serde_json::to_value(&certificate_bundle_environment_variable).unwrap_or(Value::Null));
+        if let Some(ref v) = certificate_directories_environment_variable {
+            args.insert("certificateDirectoriesEnvironmentVariable".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withCertificateTrustEnvironment", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithArgs::new(handle, self.client.clone()))
+    }
+
     /// Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
     pub fn with_https_developer_certificate(&self, password: Option<&ParameterResource>) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -2415,6 +3056,28 @@ impl CSharpAppResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withoutHttpsCertificate", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
+    }
+
+    /// Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+    pub fn with_https_certificate_configuration(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withHttpsCertificateConfiguration", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
+    }
+
+    /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/subscribeHttpsEndpointsUpdate", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds a relationship to another resource using its builder.
@@ -2444,6 +3107,16 @@ impl CSharpAppResource {
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("child".to_string(), child.handle().to_json());
         let result = self.client.invoke_capability("Aspire.Hosting/withBuilderChildRelationship", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -2566,6 +3239,69 @@ impl CSharpAppResource {
         Ok(IComputeResource::new(handle, self.client.clone()))
     }
 
+    /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTrait", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("tags".to_string(), serde_json::to_value(&tags).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTags", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+    pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(configure);
+        args.insert("configure".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Adds a pipeline step to the resource that will be executed during deployment.
     pub fn with_pipeline_step_factory(&self, step_name: &str, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, depends_on: Option<Vec<String>>, required_by: Option<Vec<String>>, tags: Option<Vec<String>>, description: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -2599,6 +3335,21 @@ impl CSharpAppResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withPipelineConfiguration", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds a volume to a project resource.
+    pub fn with_volume(&self, target: &str, name: &str, env: &str, is_read_only: Option<bool>) -> Result<ProjectResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("target".to_string(), serde_json::to_value(&target).unwrap_or(Value::Null));
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        args.insert("env".to_string(), serde_json::to_value(&env).unwrap_or(Value::Null));
+        if let Some(ref v) = is_read_only {
+            args.insert("isReadOnly".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withProjectVolume", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ProjectResource::new(handle, self.client.clone()))
     }
 
     /// Gets the name of the resource from a builder.
@@ -2681,6 +3432,17 @@ impl CSharpAppResource {
         let result = self.client.invoke_capability("Aspire.Hosting/createExecutionConfiguration", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IExecutionConfigurationBuilder::new(handle, self.client.clone()))
+    }
+
+    /// Configures container build options for a compute resource using an async callback.
+    pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerBuildOptions", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds an optional string parameter
@@ -3044,6 +3806,14 @@ impl CommandLineArgsEditor {
         &self.client
     }
 
+    /// Clears all command-line arguments.
+    pub fn clear(&self) -> Result<(), Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/clear", args)?;
+        Ok(())
+    }
+
     /// Adds a command-line argument.
     pub fn add(&self, value: Value) -> Result<(), Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -3098,6 +3868,332 @@ impl ConnectionStringAvailableEvent {
     }
 }
 
+/// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerBuildOptionsCallbackContext
+pub struct ContainerBuildOptionsCallbackContext {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for ContainerBuildOptionsCallbackContext {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl ContainerBuildOptionsCallbackContext {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+
+    /// Gets the resource being built.
+    pub fn resource(&self) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.resource", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Gets the service provider.
+    pub fn services(&self) -> Result<IServiceProvider, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.services", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IServiceProvider::new(handle, self.client.clone()))
+    }
+
+    /// Gets the logger instance.
+    pub fn logger(&self) -> Result<ILogger, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.logger", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ILogger::new(handle, self.client.clone()))
+    }
+
+    /// Gets the cancellation token.
+    pub fn cancellation_token(&self) -> Result<CancellationToken, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.cancellationToken", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(CancellationToken::new(handle, self.client.clone()))
+    }
+
+    /// Gets the distributed application execution context.
+    pub fn execution_context(&self) -> Result<DistributedApplicationExecutionContext, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.executionContext", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(DistributedApplicationExecutionContext::new(handle, self.client.clone()))
+    }
+
+    /// Gets or sets the destination for the container image.
+    pub fn destination(&self) -> Result<Option<ContainerImageDestination>, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.destination", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Sets the Destination property
+    pub fn set_destination(&self, value: Option<ContainerImageDestination>) -> Result<ContainerBuildOptionsCallbackContext, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.setDestination", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ContainerBuildOptionsCallbackContext::new(handle, self.client.clone()))
+    }
+
+    /// Gets or sets the output path for the container archive.
+    pub fn output_path(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.outputPath", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Sets the OutputPath property
+    pub fn set_output_path(&self, value: Option<&str>) -> Result<ContainerBuildOptionsCallbackContext, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.setOutputPath", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ContainerBuildOptionsCallbackContext::new(handle, self.client.clone()))
+    }
+
+    /// Gets or sets the container image format.
+    pub fn image_format(&self) -> Result<Option<ContainerImageFormat>, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.imageFormat", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Sets the ImageFormat property
+    pub fn set_image_format(&self, value: Option<ContainerImageFormat>) -> Result<ContainerBuildOptionsCallbackContext, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.setImageFormat", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ContainerBuildOptionsCallbackContext::new(handle, self.client.clone()))
+    }
+
+    /// Gets or sets the target platform for the container.
+    pub fn target_platform(&self) -> Result<Option<ContainerTargetPlatform>, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.targetPlatform", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Sets the TargetPlatform property
+    pub fn set_target_platform(&self, value: Option<ContainerTargetPlatform>) -> Result<ContainerBuildOptionsCallbackContext, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.setTargetPlatform", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ContainerBuildOptionsCallbackContext::new(handle, self.client.clone()))
+    }
+
+    /// Gets or sets the local image name for the built container.
+    pub fn local_image_name(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.localImageName", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Sets the LocalImageName property
+    pub fn set_local_image_name(&self, value: Option<&str>) -> Result<ContainerBuildOptionsCallbackContext, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.setLocalImageName", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ContainerBuildOptionsCallbackContext::new(handle, self.client.clone()))
+    }
+
+    /// Gets or sets the local image tag for the built container.
+    pub fn local_image_tag(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.localImageTag", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Sets the LocalImageTag property
+    pub fn set_local_image_tag(&self, value: Option<&str>) -> Result<ContainerBuildOptionsCallbackContext, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.setLocalImageTag", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ContainerBuildOptionsCallbackContext::new(handle, self.client.clone()))
+    }
+}
+
+/// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerFileSystemCallbackContext
+pub struct ContainerFileSystemCallbackContext {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for ContainerFileSystemCallbackContext {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl ContainerFileSystemCallbackContext {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+
+    /// A `IServiceProvider` that can be used to resolve services in the callback.
+    pub fn services(&self) -> Result<IServiceProvider, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerFileSystemCallbackContext.services", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IServiceProvider::new(handle, self.client.clone()))
+    }
+
+    /// The app model resource the callback is associated with.
+    pub fn model(&self) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerFileSystemCallbackContext.model", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Creates a container file entry with inline contents or a host source path.
+    pub fn create_file(&self, name: &str, contents: Option<&str>, source_path: Option<&str>, owner: Option<f64>, group: Option<f64>, mode: Option<f64>, continue_on_error: Option<bool>) -> Result<ContainerFileSystemItem, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        if let Some(ref v) = contents {
+            args.insert("contents".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = source_path {
+            args.insert("sourcePath".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = owner {
+            args.insert("owner".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = group {
+            args.insert("group".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = mode {
+            args.insert("mode".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = continue_on_error {
+            args.insert("continueOnError".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/createFile", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ContainerFileSystemItem::new(handle, self.client.clone()))
+    }
+
+    /// Creates a PEM container certificate file entry with the OpenSSL subject-hash symlink.
+    pub fn create_certificate_file(&self, name: &str, contents: Option<&str>, source_path: Option<&str>, owner: Option<f64>, group: Option<f64>, mode: Option<f64>, continue_on_error: Option<bool>) -> Result<ContainerFileSystemItem, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        if let Some(ref v) = contents {
+            args.insert("contents".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = source_path {
+            args.insert("sourcePath".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = owner {
+            args.insert("owner".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = group {
+            args.insert("group".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = mode {
+            args.insert("mode".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = continue_on_error {
+            args.insert("continueOnError".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/createCertificateFile", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ContainerFileSystemItem::new(handle, self.client.clone()))
+    }
+
+    /// Creates a container directory entry containing the specified child entries.
+    pub fn create_directory(&self, name: &str, entries: Vec<ContainerFileSystemItem>, owner: Option<f64>, group: Option<f64>, mode: Option<f64>) -> Result<ContainerFileSystemItem, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        let handles: Vec<Value> = entries.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("entries".to_string(), Value::Array(handles));
+        if let Some(ref v) = owner {
+            args.insert("owner".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = group {
+            args.insert("group".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = mode {
+            args.insert("mode".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/createDirectory", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ContainerFileSystemItem::new(handle, self.client.clone()))
+    }
+}
+
+/// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerFileSystemItem
+pub struct ContainerFileSystemItem {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for ContainerFileSystemItem {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl ContainerFileSystemItem {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+}
+
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerImagePushOptions
 pub struct ContainerImagePushOptions {
     handle: Handle,
@@ -3124,7 +4220,7 @@ impl ContainerImagePushOptions {
     }
 
     /// Gets or sets the remote image name (repository path without registry endpoint or tag).
-    pub fn remote_image_name(&self) -> Result<String, Box<dyn std::error::Error>> {
+    pub fn remote_image_name(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerImagePushOptions.remoteImageName", args)?;
@@ -3132,7 +4228,7 @@ impl ContainerImagePushOptions {
     }
 
     /// Sets the RemoteImageName property
-    pub fn set_remote_image_name(&self, value: &str) -> Result<ContainerImagePushOptions, Box<dyn std::error::Error>> {
+    pub fn set_remote_image_name(&self, value: Option<&str>) -> Result<ContainerImagePushOptions, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
@@ -3142,7 +4238,7 @@ impl ContainerImagePushOptions {
     }
 
     /// Gets or sets the remote image tag.
-    pub fn remote_image_tag(&self) -> Result<String, Box<dyn std::error::Error>> {
+    pub fn remote_image_tag(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerImagePushOptions.remoteImageTag", args)?;
@@ -3150,7 +4246,7 @@ impl ContainerImagePushOptions {
     }
 
     /// Sets the RemoteImageTag property
-    pub fn set_remote_image_tag(&self, value: &str) -> Result<ContainerImagePushOptions, Box<dyn std::error::Error>> {
+    pub fn set_remote_image_tag(&self, value: Option<&str>) -> Result<ContainerImagePushOptions, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
@@ -3282,7 +4378,7 @@ impl ContainerMountAnnotation {
     }
 
     /// Gets the source of the bind mount or name if a volume. Can be `null` if the mount is an anonymous volume.
-    pub fn source(&self) -> Result<String, Box<dyn std::error::Error>> {
+    pub fn source(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ContainerMountAnnotation.source", args)?;
@@ -3420,6 +4516,21 @@ impl ContainerRegistryResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic.
+    pub fn with_required_command_validation(&self, command: &str, validation_callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, help_link: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("command".to_string(), serde_json::to_value(&command).unwrap_or(Value::Null));
+        let callback_id = register_callback(validation_callback);
+        args.insert("validationCallback".to_string(), Value::String(callback_id));
+        if let Some(ref v) = help_link {
+            args.insert("helpLink".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withRequiredCommandValidation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Configures a resource to use a session lifetime.
     pub fn with_session_lifetime(&self) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -3456,6 +4567,35 @@ impl ContainerRegistryResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withParentProcessLifetime", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+    pub fn with_serialized_annotation(&self, annotation_id: &str, json: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        args.insert("json".to_string(), serde_json::to_value(&json).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSerializedAnnotation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Gets a serialized ATS annotation payload from a resource.
+    pub fn get_serialized_annotation(&self, annotation_id: &str) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/getSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Determines whether a resource has a serialized ATS annotation with the specified ID.
+    pub fn has_serialized_annotation(&self, annotation_id: &str) -> Result<bool, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/hasSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
     }
 
     /// Registers a callback to customize the URLs displayed for the resource.
@@ -3566,6 +4706,17 @@ impl ContainerRegistryResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/subscribeHttpsEndpointsUpdate", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Adds a relationship to another resource using its builder.
     pub fn with_relationship(&self, resource_builder: &IResource, r#type: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -3593,6 +4744,16 @@ impl ContainerRegistryResource {
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("child".to_string(), child.handle().to_json());
         let result = self.client.invoke_capability("Aspire.Hosting/withBuilderChildRelationship", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -3639,6 +4800,69 @@ impl ContainerRegistryResource {
             args.insert("exitCodes".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         let result = self.client.invoke_capability("Aspire.Hosting/withHiddenOnCompletion", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTrait", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("tags".to_string(), serde_json::to_value(&tags).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTags", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+    pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(configure);
+        args.insert("configure".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -3737,6 +4961,17 @@ impl ContainerRegistryResource {
         let result = self.client.invoke_capability("Aspire.Hosting/createExecutionConfiguration", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IExecutionConfigurationBuilder::new(handle, self.client.clone()))
+    }
+
+    /// Configures container build options for a compute resource using an async callback.
+    pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerBuildOptions", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds an optional string parameter
@@ -4228,6 +5463,21 @@ impl ContainerResource {
         Ok(ContainerResource::new(handle, self.client.clone()))
     }
 
+    /// Creates or updates files and/or folders at the destination path in the container using entries produced by a callback.
+    pub fn with_container_files_callback(&self, destination_path: &str, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, options: Option<ContainerFilesOptions>) -> Result<ContainerResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("destinationPath".to_string(), serde_json::to_value(&destination_path).unwrap_or(Value::Null));
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        if let Some(ref v) = options {
+            args.insert("options".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerFilesCallback", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ContainerResource::new(handle, self.client.clone()))
+    }
+
     /// Configures the resource to use a programmatically generated Dockerfile
     pub fn with_dockerfile_builder(&self, context_path: &str, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, stage: Option<&str>) -> Result<ContainerResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -4317,6 +5567,21 @@ impl ContainerResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic.
+    pub fn with_required_command_validation(&self, command: &str, validation_callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, help_link: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("command".to_string(), serde_json::to_value(&command).unwrap_or(Value::Null));
+        let callback_id = register_callback(validation_callback);
+        args.insert("validationCallback".to_string(), Value::String(callback_id));
+        if let Some(ref v) = help_link {
+            args.insert("helpLink".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withRequiredCommandValidation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Configures a resource to use a session lifetime.
     pub fn with_session_lifetime(&self) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -4383,6 +5648,45 @@ impl ContainerResource {
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("args".to_string(), serde_json::to_value(&args).unwrap_or(Value::Null));
         let result = self.client.invoke_capability("Aspire.Hosting/withArgs", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithArgs::new(handle, self.client.clone()))
+    }
+
+    /// Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+    pub fn with_serialized_annotation(&self, annotation_id: &str, json: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        args.insert("json".to_string(), serde_json::to_value(&json).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSerializedAnnotation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Gets a serialized ATS annotation payload from a resource.
+    pub fn get_serialized_annotation(&self, annotation_id: &str) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/getSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Determines whether a resource has a serialized ATS annotation with the specified ID.
+    pub fn has_serialized_annotation(&self, annotation_id: &str) -> Result<bool, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/hasSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+    pub fn with_args_replace(&self, args: Vec<String>) -> Result<IResourceWithArgs, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("args".to_string(), serde_json::to_value(&args).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withArgsReplace", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResourceWithArgs::new(handle, self.client.clone()))
     }
@@ -4794,6 +6098,19 @@ impl ContainerResource {
         Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
     }
 
+    /// Configures environment variables that point to Aspire-managed certificate trust paths.
+    pub fn with_certificate_trust_environment(&self, certificate_bundle_environment_variable: &str, certificate_directories_environment_variable: Option<&str>) -> Result<IResourceWithArgs, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("certificateBundleEnvironmentVariable".to_string(), serde_json::to_value(&certificate_bundle_environment_variable).unwrap_or(Value::Null));
+        if let Some(ref v) = certificate_directories_environment_variable {
+            args.insert("certificateDirectoriesEnvironmentVariable".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withCertificateTrustEnvironment", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithArgs::new(handle, self.client.clone()))
+    }
+
     /// Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
     pub fn with_https_developer_certificate(&self, password: Option<&ParameterResource>) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -4813,6 +6130,28 @@ impl ContainerResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withoutHttpsCertificate", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
+    }
+
+    /// Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+    pub fn with_https_certificate_configuration(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withHttpsCertificateConfiguration", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
+    }
+
+    /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/subscribeHttpsEndpointsUpdate", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds a relationship to another resource using its builder.
@@ -4842,6 +6181,16 @@ impl ContainerResource {
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("child".to_string(), child.handle().to_json());
         let result = self.client.invoke_capability("Aspire.Hosting/withBuilderChildRelationship", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -4962,6 +6311,69 @@ impl ContainerResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withRemoteImageTag", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IComputeResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTrait", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("tags".to_string(), serde_json::to_value(&tags).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTags", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+    pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(configure);
+        args.insert("configure".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds a pipeline step to the resource that will be executed during deployment.
@@ -5085,6 +6497,17 @@ impl ContainerResource {
         let result = self.client.invoke_capability("Aspire.Hosting/createExecutionConfiguration", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IExecutionConfigurationBuilder::new(handle, self.client.clone()))
+    }
+
+    /// Configures container build options for a compute resource using an async callback.
+    pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerBuildOptions", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds an optional string parameter
@@ -5476,11 +6899,28 @@ impl DistributedApplicationExecutionContext {
         Ok(serde_json::from_value(result)?)
     }
 
+    /// Describes how the AppHost is being run. Only meaningful when `Operation` is `Run`; otherwise every aspect holds its default value.
+    pub fn run_configuration(&self) -> Result<RunConfiguration, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/DistributedApplicationExecutionContext.runConfiguration", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
     /// The `IServiceProvider` for the AppHost.
     pub fn service_provider(&self) -> Result<IServiceProvider, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         let result = self.client.invoke_capability("Aspire.Hosting/DistributedApplicationExecutionContext.serviceProvider", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IServiceProvider::new(handle, self.client.clone()))
+    }
+
+    /// The `IServiceProvider` for the AppHost.
+    pub fn services(&self) -> Result<IServiceProvider, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/DistributedApplicationExecutionContext.services", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IServiceProvider::new(handle, self.client.clone()))
     }
@@ -6122,6 +7562,21 @@ impl DotnetToolResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic.
+    pub fn with_required_command_validation(&self, command: &str, validation_callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, help_link: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("command".to_string(), serde_json::to_value(&command).unwrap_or(Value::Null));
+        let callback_id = register_callback(validation_callback);
+        args.insert("validationCallback".to_string(), Value::String(callback_id));
+        if let Some(ref v) = help_link {
+            args.insert("helpLink".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withRequiredCommandValidation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Configures a resource to use a session lifetime.
     pub fn with_session_lifetime(&self) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -6188,6 +7643,45 @@ impl DotnetToolResource {
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("args".to_string(), serde_json::to_value(&args).unwrap_or(Value::Null));
         let result = self.client.invoke_capability("Aspire.Hosting/withArgs", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithArgs::new(handle, self.client.clone()))
+    }
+
+    /// Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+    pub fn with_serialized_annotation(&self, annotation_id: &str, json: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        args.insert("json".to_string(), serde_json::to_value(&json).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSerializedAnnotation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Gets a serialized ATS annotation payload from a resource.
+    pub fn get_serialized_annotation(&self, annotation_id: &str) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/getSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Determines whether a resource has a serialized ATS annotation with the specified ID.
+    pub fn has_serialized_annotation(&self, annotation_id: &str) -> Result<bool, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/hasSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+    pub fn with_args_replace(&self, args: Vec<String>) -> Result<IResourceWithArgs, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("args".to_string(), serde_json::to_value(&args).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withArgsReplace", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResourceWithArgs::new(handle, self.client.clone()))
     }
@@ -6599,6 +8093,19 @@ impl DotnetToolResource {
         Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
     }
 
+    /// Configures environment variables that point to Aspire-managed certificate trust paths.
+    pub fn with_certificate_trust_environment(&self, certificate_bundle_environment_variable: &str, certificate_directories_environment_variable: Option<&str>) -> Result<IResourceWithArgs, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("certificateBundleEnvironmentVariable".to_string(), serde_json::to_value(&certificate_bundle_environment_variable).unwrap_or(Value::Null));
+        if let Some(ref v) = certificate_directories_environment_variable {
+            args.insert("certificateDirectoriesEnvironmentVariable".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withCertificateTrustEnvironment", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithArgs::new(handle, self.client.clone()))
+    }
+
     /// Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
     pub fn with_https_developer_certificate(&self, password: Option<&ParameterResource>) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -6618,6 +8125,28 @@ impl DotnetToolResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withoutHttpsCertificate", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
+    }
+
+    /// Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+    pub fn with_https_certificate_configuration(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withHttpsCertificateConfiguration", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
+    }
+
+    /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/subscribeHttpsEndpointsUpdate", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds a relationship to another resource using its builder.
@@ -6651,6 +8180,16 @@ impl DotnetToolResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Specifies the icon to use when displaying the resource in the dashboard.
     pub fn with_icon_name(&self, icon_name: &str, icon_variant: Option<IconVariant>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -6672,6 +8211,23 @@ impl DotnetToolResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withComputeEnvironment", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IComputeResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds VS Code-compatible debug metadata for an executable resource.
+    pub fn with_executable_debug_support(&self, launch_configuration_type: &str, script_path: &str, runtime_executable: Option<&str>, launch_method: Option<&str>) -> Result<ExecutableResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("launchConfigurationType".to_string(), serde_json::to_value(&launch_configuration_type).unwrap_or(Value::Null));
+        args.insert("scriptPath".to_string(), serde_json::to_value(&script_path).unwrap_or(Value::Null));
+        if let Some(ref v) = runtime_executable {
+            args.insert("runtimeExecutable".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = launch_method {
+            args.insert("launchMethod".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withExecutableDebugSupport", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ExecutableResource::new(handle, self.client.clone()))
     }
 
     /// Adds an HTTP health probe to the resource
@@ -6769,6 +8325,69 @@ impl DotnetToolResource {
         Ok(IComputeResource::new(handle, self.client.clone()))
     }
 
+    /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTrait", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("tags".to_string(), serde_json::to_value(&tags).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTags", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+    pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(configure);
+        args.insert("configure".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Adds a pipeline step to the resource that will be executed during deployment.
     pub fn with_pipeline_step_factory(&self, step_name: &str, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, depends_on: Option<Vec<String>>, required_by: Option<Vec<String>>, tags: Option<Vec<String>>, description: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -6802,6 +8421,21 @@ impl DotnetToolResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withPipelineConfiguration", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds a volume to an executable resource.
+    pub fn with_volume(&self, target: &str, name: &str, env: &str, is_read_only: Option<bool>) -> Result<ExecutableResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("target".to_string(), serde_json::to_value(&target).unwrap_or(Value::Null));
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        args.insert("env".to_string(), serde_json::to_value(&env).unwrap_or(Value::Null));
+        if let Some(ref v) = is_read_only {
+            args.insert("isReadOnly".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withExecutableVolume", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ExecutableResource::new(handle, self.client.clone()))
     }
 
     /// Gets the name of the resource from a builder.
@@ -6874,6 +8508,17 @@ impl DotnetToolResource {
         let result = self.client.invoke_capability("Aspire.Hosting/createExecutionConfiguration", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IExecutionConfigurationBuilder::new(handle, self.client.clone()))
+    }
+
+    /// Configures container build options for a compute resource using an async callback.
+    pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerBuildOptions", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds an optional string parameter
@@ -7192,8 +8837,26 @@ impl EndpointReference {
         Ok(serde_json::from_value(result)?)
     }
 
+    /// Gets a deferred comma-separated list of browser-facing origins associated with this endpoint.
+    pub fn browser_origins(&self) -> Result<EndpointReferenceExpression, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/EndpointReference.browserOrigins", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(EndpointReferenceExpression::new(handle, self.client.clone()))
+    }
+
+    /// Gets the deferred primary browser-facing origin associated with this endpoint.
+    pub fn primary_browser_origin(&self) -> Result<EndpointReferenceExpression, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/EndpointReference.primaryBrowserOrigin", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(EndpointReferenceExpression::new(handle, self.client.clone()))
+    }
+
     /// Gets or sets a custom error message to be thrown when the endpoint annotation is not found.
-    pub fn error_message(&self) -> Result<String, Box<dyn std::error::Error>> {
+    pub fn error_message(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/EndpointReference.errorMessage", args)?;
@@ -7265,7 +8928,7 @@ impl EndpointReference {
     }
 
     /// Gets the target port for this endpoint. If the port is dynamically allocated, this will return `null`.
-    pub fn target_port(&self) -> Result<f64, Box<dyn std::error::Error>> {
+    pub fn target_port(&self) -> Result<Option<f64>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/EndpointReference.targetPort", args)?;
@@ -7297,7 +8960,7 @@ impl EndpointReference {
     }
 
     /// Gets the URL of the endpoint asynchronously. Waits for the endpoint to be allocated if necessary.
-    pub fn get_value_async(&self, cancellation_token: Option<&CancellationToken>) -> Result<String, Box<dyn std::error::Error>> {
+    pub fn get_value_async(&self, cancellation_token: Option<&CancellationToken>) -> Result<Option<String>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         if let Some(token) = cancellation_token {
@@ -7432,7 +9095,7 @@ impl EndpointUpdateContext {
     }
 
     /// Gets or sets the desired host port.
-    pub fn port(&self) -> Result<f64, Box<dyn std::error::Error>> {
+    pub fn port(&self) -> Result<Option<f64>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/EndpointUpdateContext.port", args)?;
@@ -7440,7 +9103,7 @@ impl EndpointUpdateContext {
     }
 
     /// Sets the Port property
-    pub fn set_port(&self, value: f64) -> Result<EndpointUpdateContext, Box<dyn std::error::Error>> {
+    pub fn set_port(&self, value: Option<f64>) -> Result<EndpointUpdateContext, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
@@ -7450,7 +9113,7 @@ impl EndpointUpdateContext {
     }
 
     /// Gets or sets the target port.
-    pub fn target_port(&self) -> Result<f64, Box<dyn std::error::Error>> {
+    pub fn target_port(&self) -> Result<Option<f64>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/EndpointUpdateContext.targetPort", args)?;
@@ -7458,7 +9121,7 @@ impl EndpointUpdateContext {
     }
 
     /// Sets the TargetPort property
-    pub fn set_target_port(&self, value: f64) -> Result<EndpointUpdateContext, Box<dyn std::error::Error>> {
+    pub fn set_target_port(&self, value: Option<f64>) -> Result<EndpointUpdateContext, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
@@ -7540,7 +9203,7 @@ impl EndpointUpdateContext {
     }
 
     /// Gets or sets a value indicating whether the endpoint is proxied.
-    pub fn is_proxied(&self) -> Result<bool, Box<dyn std::error::Error>> {
+    pub fn is_proxied(&self) -> Result<Option<bool>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/EndpointUpdateContext.isProxied", args)?;
@@ -7548,7 +9211,7 @@ impl EndpointUpdateContext {
     }
 
     /// Sets the IsProxied property
-    pub fn set_is_proxied(&self, value: bool) -> Result<EndpointUpdateContext, Box<dyn std::error::Error>> {
+    pub fn set_is_proxied(&self, value: Option<bool>) -> Result<EndpointUpdateContext, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
@@ -7901,6 +9564,21 @@ impl ExecutableResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic.
+    pub fn with_required_command_validation(&self, command: &str, validation_callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, help_link: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("command".to_string(), serde_json::to_value(&command).unwrap_or(Value::Null));
+        let callback_id = register_callback(validation_callback);
+        args.insert("validationCallback".to_string(), Value::String(callback_id));
+        if let Some(ref v) = help_link {
+            args.insert("helpLink".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withRequiredCommandValidation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Configures a resource to use a session lifetime.
     pub fn with_session_lifetime(&self) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -7967,6 +9645,45 @@ impl ExecutableResource {
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("args".to_string(), serde_json::to_value(&args).unwrap_or(Value::Null));
         let result = self.client.invoke_capability("Aspire.Hosting/withArgs", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithArgs::new(handle, self.client.clone()))
+    }
+
+    /// Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+    pub fn with_serialized_annotation(&self, annotation_id: &str, json: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        args.insert("json".to_string(), serde_json::to_value(&json).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSerializedAnnotation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Gets a serialized ATS annotation payload from a resource.
+    pub fn get_serialized_annotation(&self, annotation_id: &str) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/getSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Determines whether a resource has a serialized ATS annotation with the specified ID.
+    pub fn has_serialized_annotation(&self, annotation_id: &str) -> Result<bool, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/hasSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+    pub fn with_args_replace(&self, args: Vec<String>) -> Result<IResourceWithArgs, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("args".to_string(), serde_json::to_value(&args).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withArgsReplace", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResourceWithArgs::new(handle, self.client.clone()))
     }
@@ -8378,6 +10095,19 @@ impl ExecutableResource {
         Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
     }
 
+    /// Configures environment variables that point to Aspire-managed certificate trust paths.
+    pub fn with_certificate_trust_environment(&self, certificate_bundle_environment_variable: &str, certificate_directories_environment_variable: Option<&str>) -> Result<IResourceWithArgs, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("certificateBundleEnvironmentVariable".to_string(), serde_json::to_value(&certificate_bundle_environment_variable).unwrap_or(Value::Null));
+        if let Some(ref v) = certificate_directories_environment_variable {
+            args.insert("certificateDirectoriesEnvironmentVariable".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withCertificateTrustEnvironment", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithArgs::new(handle, self.client.clone()))
+    }
+
     /// Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
     pub fn with_https_developer_certificate(&self, password: Option<&ParameterResource>) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -8397,6 +10127,28 @@ impl ExecutableResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withoutHttpsCertificate", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
+    }
+
+    /// Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+    pub fn with_https_certificate_configuration(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withHttpsCertificateConfiguration", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
+    }
+
+    /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/subscribeHttpsEndpointsUpdate", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds a relationship to another resource using its builder.
@@ -8430,6 +10182,16 @@ impl ExecutableResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Specifies the icon to use when displaying the resource in the dashboard.
     pub fn with_icon_name(&self, icon_name: &str, icon_variant: Option<IconVariant>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -8451,6 +10213,23 @@ impl ExecutableResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withComputeEnvironment", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IComputeResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds VS Code-compatible debug metadata for an executable resource.
+    pub fn with_executable_debug_support(&self, launch_configuration_type: &str, script_path: &str, runtime_executable: Option<&str>, launch_method: Option<&str>) -> Result<ExecutableResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("launchConfigurationType".to_string(), serde_json::to_value(&launch_configuration_type).unwrap_or(Value::Null));
+        args.insert("scriptPath".to_string(), serde_json::to_value(&script_path).unwrap_or(Value::Null));
+        if let Some(ref v) = runtime_executable {
+            args.insert("runtimeExecutable".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = launch_method {
+            args.insert("launchMethod".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withExecutableDebugSupport", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ExecutableResource::new(handle, self.client.clone()))
     }
 
     /// Adds an HTTP health probe to the resource
@@ -8548,6 +10327,69 @@ impl ExecutableResource {
         Ok(IComputeResource::new(handle, self.client.clone()))
     }
 
+    /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTrait", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("tags".to_string(), serde_json::to_value(&tags).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTags", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+    pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(configure);
+        args.insert("configure".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Adds a pipeline step to the resource that will be executed during deployment.
     pub fn with_pipeline_step_factory(&self, step_name: &str, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, depends_on: Option<Vec<String>>, required_by: Option<Vec<String>>, tags: Option<Vec<String>>, description: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -8581,6 +10423,21 @@ impl ExecutableResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withPipelineConfiguration", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds a volume to an executable resource.
+    pub fn with_volume(&self, target: &str, name: &str, env: &str, is_read_only: Option<bool>) -> Result<ExecutableResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("target".to_string(), serde_json::to_value(&target).unwrap_or(Value::Null));
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        args.insert("env".to_string(), serde_json::to_value(&env).unwrap_or(Value::Null));
+        if let Some(ref v) = is_read_only {
+            args.insert("isReadOnly".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withExecutableVolume", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ExecutableResource::new(handle, self.client.clone()))
     }
 
     /// Gets the name of the resource from a builder.
@@ -8653,6 +10510,17 @@ impl ExecutableResource {
         let result = self.client.invoke_capability("Aspire.Hosting/createExecutionConfiguration", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IExecutionConfigurationBuilder::new(handle, self.client.clone()))
+    }
+
+    /// Configures container build options for a compute resource using an async callback.
+    pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerBuildOptions", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds an optional string parameter
@@ -8954,6 +10822,15 @@ impl ExecuteCommandContext {
         &self.client
     }
 
+    /// The service provider.
+    pub fn services(&self) -> Result<IServiceProvider, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ExecuteCommandContext.services", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IServiceProvider::new(handle, self.client.clone()))
+    }
+
     /// The resource name.
     pub fn resource_name(&self) -> Result<String, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -9071,6 +10948,21 @@ impl ExternalServiceResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic.
+    pub fn with_required_command_validation(&self, command: &str, validation_callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, help_link: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("command".to_string(), serde_json::to_value(&command).unwrap_or(Value::Null));
+        let callback_id = register_callback(validation_callback);
+        args.insert("validationCallback".to_string(), Value::String(callback_id));
+        if let Some(ref v) = help_link {
+            args.insert("helpLink".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withRequiredCommandValidation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Configures a resource to use a session lifetime.
     pub fn with_session_lifetime(&self) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -9107,6 +10999,35 @@ impl ExternalServiceResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withParentProcessLifetime", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+    pub fn with_serialized_annotation(&self, annotation_id: &str, json: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        args.insert("json".to_string(), serde_json::to_value(&json).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSerializedAnnotation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Gets a serialized ATS annotation payload from a resource.
+    pub fn get_serialized_annotation(&self, annotation_id: &str) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/getSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Determines whether a resource has a serialized ATS annotation with the specified ID.
+    pub fn has_serialized_annotation(&self, annotation_id: &str) -> Result<bool, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/hasSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
     }
 
     /// Registers a callback to customize the URLs displayed for the resource.
@@ -9217,6 +11138,17 @@ impl ExternalServiceResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/subscribeHttpsEndpointsUpdate", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Adds a relationship to another resource using its builder.
     pub fn with_relationship(&self, resource_builder: &IResource, r#type: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -9244,6 +11176,16 @@ impl ExternalServiceResource {
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("child".to_string(), child.handle().to_json());
         let result = self.client.invoke_capability("Aspire.Hosting/withBuilderChildRelationship", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -9290,6 +11232,69 @@ impl ExternalServiceResource {
             args.insert("exitCodes".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         let result = self.client.invoke_capability("Aspire.Hosting/withHiddenOnCompletion", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTrait", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("tags".to_string(), serde_json::to_value(&tags).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTags", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+    pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(configure);
+        args.insert("configure".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -9388,6 +11393,17 @@ impl ExternalServiceResource {
         let result = self.client.invoke_capability("Aspire.Hosting/createExecutionConfiguration", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IExecutionConfigurationBuilder::new(handle, self.client.clone()))
+    }
+
+    /// Configures container build options for a compute resource using an async callback.
+    pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerBuildOptions", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds an optional string parameter
@@ -9704,6 +11720,171 @@ impl HttpCommandPrepareRequestContext {
     }
 }
 
+/// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.HttpsCertificateConfigurationCallbackAnnotationContext
+pub struct HttpsCertificateConfigurationCallbackAnnotationContext {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for HttpsCertificateConfigurationCallbackAnnotationContext {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl HttpsCertificateConfigurationCallbackAnnotationContext {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+
+    /// Gets the `DistributedApplicationExecutionContext` for this session.
+    pub fn execution_context(&self) -> Result<DistributedApplicationExecutionContext, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/HttpsCertificateConfigurationCallbackAnnotationContext.executionContext", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(DistributedApplicationExecutionContext::new(handle, self.client.clone()))
+    }
+
+    /// Gets the resource to which the annotation is applied.
+    pub fn resource(&self) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/HttpsCertificateConfigurationCallbackAnnotationContext.resource", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// A value provider that will resolve to a path to the certificate file.
+    pub fn certificate_path(&self) -> Result<ReferenceExpression, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/HttpsCertificateConfigurationCallbackAnnotationContext.certificatePath", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// A value provider that will resolve to a path to the private key for the certificate.
+    pub fn key_path(&self) -> Result<ReferenceExpression, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/HttpsCertificateConfigurationCallbackAnnotationContext.keyPath", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// A value provider that will resolve to a path to the certificate and key concatenated together in PEM format.
+    pub fn certificate_with_key_path(&self) -> Result<ReferenceExpression, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/HttpsCertificateConfigurationCallbackAnnotationContext.certificateWithKeyPath", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// A value provider that will resolve to a path to a PFX file for the key pair.
+    pub fn pfx_path(&self) -> Result<ReferenceExpression, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/HttpsCertificateConfigurationCallbackAnnotationContext.pfxPath", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Gets the `CancellationToken` that can be used to cancel the operation.
+    pub fn cancellation_token(&self) -> Result<CancellationToken, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/HttpsCertificateConfigurationCallbackAnnotationContext.cancellationToken", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(CancellationToken::new(handle, self.client.clone()))
+    }
+
+    /// Gets the editor used to manipulate the command-line arguments in polyglot callbacks.
+    pub fn arguments(&self) -> Result<CommandLineArgsEditor, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/HttpsCertificateConfigurationCallbackAnnotationContext.arguments", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(CommandLineArgsEditor::new(handle, self.client.clone()))
+    }
+
+    /// Gets the editor used to set environment variables in polyglot callbacks.
+    pub fn environment(&self) -> Result<EnvironmentEditor, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/HttpsCertificateConfigurationCallbackAnnotationContext.environment", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(EnvironmentEditor::new(handle, self.client.clone()))
+    }
+}
+
+/// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.HttpsEndpointUpdateCallbackContext
+pub struct HttpsEndpointUpdateCallbackContext {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for HttpsEndpointUpdateCallbackContext {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl HttpsEndpointUpdateCallbackContext {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+
+    /// Gets the `IServiceProvider` instance from the application.
+    pub fn services(&self) -> Result<IServiceProvider, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/HttpsEndpointUpdateCallbackContext.services", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IServiceProvider::new(handle, self.client.clone()))
+    }
+
+    /// Gets the `IResource` that is being configured for HTTPS.
+    pub fn resource(&self) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/HttpsEndpointUpdateCallbackContext.resource", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Gets the `DistributedApplicationModel` instance.
+    pub fn model(&self) -> Result<DistributedApplicationModel, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/HttpsEndpointUpdateCallbackContext.model", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(DistributedApplicationModel::new(handle, self.client.clone()))
+    }
+
+    /// Gets the `CancellationToken` for the operation.
+    pub fn cancellation_token(&self) -> Result<CancellationToken, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/HttpsEndpointUpdateCallbackContext.cancellationToken", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(CancellationToken::new(handle, self.client.clone()))
+    }
+}
+
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.IAspireStore
 pub struct IAspireStore {
     handle: Handle,
@@ -9826,7 +12007,7 @@ impl IConfiguration {
     }
 
     /// Gets a configuration value by key.
-    pub fn get_config_value(&self, key: &str) -> Result<String, Box<dyn std::error::Error>> {
+    pub fn get_config_value(&self, key: &str) -> Result<Option<String>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("configuration".to_string(), self.handle.to_json());
         args.insert("key".to_string(), serde_json::to_value(&key).unwrap_or(Value::Null));
@@ -9835,7 +12016,7 @@ impl IConfiguration {
     }
 
     /// Gets a connection string by name.
-    pub fn get_connection_string(&self, name: &str) -> Result<String, Box<dyn std::error::Error>> {
+    pub fn get_connection_string(&self, name: &str) -> Result<Option<String>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("configuration".to_string(), self.handle.to_json());
         args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
@@ -9914,7 +12095,7 @@ impl IConfigurationSection {
     }
 
     /// Gets the Value property
-    pub fn value(&self) -> Result<String, Box<dyn std::error::Error>> {
+    pub fn value(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         let result = self.client.invoke_capability("Microsoft.Extensions.Configuration/IConfigurationSection.value", args)?;
@@ -9922,7 +12103,7 @@ impl IConfigurationSection {
     }
 
     /// Sets the Value property
-    pub fn set_value(&self, value: &str) -> Result<IConfigurationSection, Box<dyn std::error::Error>> {
+    pub fn set_value(&self, value: Option<&str>) -> Result<IConfigurationSection, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
@@ -10217,6 +12398,24 @@ impl IDistributedApplicationBuilder {
         Ok(IResourceWithConnectionString::new(handle, self.client.clone()))
     }
 
+    /// Adds an opt-in target that checks for stale generated pipeline output.
+    pub fn with_output_diffing(&self, target_step: Option<&str>, diff_step_name: Option<&str>, description: Option<&str>) -> Result<IDistributedApplicationBuilder, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        if let Some(ref v) = target_step {
+            args.insert("targetStep".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = diff_step_name {
+            args.insert("diffStepName".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = description {
+            args.insert("description".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withOutputDiffing", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IDistributedApplicationBuilder::new(handle, self.client.clone()))
+    }
+
     /// Adds a .NET project resource
     pub fn add_project(&self, name: &str, project_path: &str, launch_profile_or_options: Option<Value>) -> Result<ProjectResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -10343,13 +12542,13 @@ impl IDistributedApplicationBuilder {
     }
 
     /// Adds a test vault resource
-    pub fn add_test_vault(&self, name: &str) -> Result<TestVaultResource, Box<dyn std::error::Error>> {
+    pub fn add_test_vault(&self, name: &str) -> Result<ITestVaultResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
         let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.Rust.Tests/addTestVault", args)?;
         let handle: Handle = serde_json::from_value(result)?;
-        Ok(TestVaultResource::new(handle, self.client.clone()))
+        Ok(ITestVaultResource::new(handle, self.client.clone()))
     }
 }
 
@@ -10489,6 +12688,32 @@ impl HasHandle for IDistributedApplicationResourceEvent {
 }
 
 impl IDistributedApplicationResourceEvent {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+}
+
+/// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.IDotnetProgramResource
+pub struct IDotnetProgramResource {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for IDotnetProgramResource {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl IDotnetProgramResource {
     pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
         Self { handle, client }
     }
@@ -10763,6 +12988,226 @@ impl IHostEnvironment {
         args.insert("environmentName".to_string(), serde_json::to_value(&environment_name).unwrap_or(Value::Null));
         let result = self.client.invoke_capability("Aspire.Hosting/isEnvironment", args)?;
         Ok(serde_json::from_value(result)?)
+    }
+}
+
+/// Wrapper for Aspire.Hosting/Aspire.Hosting.IInteractionService
+pub struct IInteractionService {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for IInteractionService {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl IInteractionService {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+
+    /// Gets a value indicating whether the interaction service is available to prompt the user.
+    pub fn is_available(&self) -> Result<bool, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("interactionService".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/isAvailable", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Prompts the user for confirmation with an OK/Cancel dialog.
+    pub fn prompt_confirmation(&self, title: &str, message: &str, options: Option<InteractionMessageBoxOptions>, cancellation_token: Option<&CancellationToken>) -> Result<BoolInteractionResult, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("interactionService".to_string(), self.handle.to_json());
+        args.insert("title".to_string(), serde_json::to_value(&title).unwrap_or(Value::Null));
+        args.insert("message".to_string(), serde_json::to_value(&message).unwrap_or(Value::Null));
+        if let Some(ref v) = options {
+            args.insert("options".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(token) = cancellation_token {
+            let token_id = register_cancellation(token, self.client.clone());
+            args.insert("cancellationToken".to_string(), Value::String(token_id));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/promptConfirmation", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Prompts the user with a message box dialog.
+    pub fn prompt_message_box(&self, title: &str, message: &str, options: Option<InteractionMessageBoxOptions>, cancellation_token: Option<&CancellationToken>) -> Result<BoolInteractionResult, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("interactionService".to_string(), self.handle.to_json());
+        args.insert("title".to_string(), serde_json::to_value(&title).unwrap_or(Value::Null));
+        args.insert("message".to_string(), serde_json::to_value(&message).unwrap_or(Value::Null));
+        if let Some(ref v) = options {
+            args.insert("options".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(token) = cancellation_token {
+            let token_id = register_cancellation(token, self.client.clone());
+            args.insert("cancellationToken".to_string(), Value::String(token_id));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/promptMessageBox", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Prompts the user with a notification.
+    pub fn prompt_notification(&self, title: &str, message: &str, options: Option<InteractionNotificationOptions>, cancellation_token: Option<&CancellationToken>) -> Result<BoolInteractionResult, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("interactionService".to_string(), self.handle.to_json());
+        args.insert("title".to_string(), serde_json::to_value(&title).unwrap_or(Value::Null));
+        args.insert("message".to_string(), serde_json::to_value(&message).unwrap_or(Value::Null));
+        if let Some(ref v) = options {
+            args.insert("options".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(token) = cancellation_token {
+            let token_id = register_cancellation(token, self.client.clone());
+            args.insert("cancellationToken".to_string(), Value::String(token_id));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/promptNotification", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Displays a progress dialog with an indeterminate progress indicator.
+    pub fn prompt_progress(&self, message: &str, options: Option<InteractionProgressOptions>, cancellation_token: Option<&CancellationToken>) -> Result<BoolInteractionResult, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("interactionService".to_string(), self.handle.to_json());
+        args.insert("message".to_string(), serde_json::to_value(&message).unwrap_or(Value::Null));
+        if let Some(ref v) = options {
+            args.insert("options".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(token) = cancellation_token {
+            let token_id = register_cancellation(token, self.client.clone());
+            args.insert("cancellationToken".to_string(), Value::String(token_id));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/promptProgress", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Prompts the user for a single input.
+    pub fn prompt_input(&self, title: &str, message: &str, input: &InteractionInputBuilder, options: Option<InteractionInputsDialogOptions>, cancellation_token: Option<&CancellationToken>) -> Result<InputInteractionResult, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("interactionService".to_string(), self.handle.to_json());
+        args.insert("title".to_string(), serde_json::to_value(&title).unwrap_or(Value::Null));
+        args.insert("message".to_string(), serde_json::to_value(&message).unwrap_or(Value::Null));
+        args.insert("input".to_string(), input.handle().to_json());
+        if let Some(ref v) = options {
+            args.insert("options".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(token) = cancellation_token {
+            let token_id = register_cancellation(token, self.client.clone());
+            args.insert("cancellationToken".to_string(), Value::String(token_id));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/promptInput", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Prompts the user for multiple inputs.
+    pub fn prompt_inputs(&self, title: &str, message: &str, inputs: Vec<InteractionInputBuilder>, options: Option<InteractionInputsDialogOptions>, cancellation_token: Option<&CancellationToken>) -> Result<InputsInteractionResult, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("interactionService".to_string(), self.handle.to_json());
+        args.insert("title".to_string(), serde_json::to_value(&title).unwrap_or(Value::Null));
+        args.insert("message".to_string(), serde_json::to_value(&message).unwrap_or(Value::Null));
+        let handles: Vec<Value> = inputs.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("inputs".to_string(), Value::Array(handles));
+        if let Some(ref v) = options {
+            args.insert("options".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(token) = cancellation_token {
+            let token_id = register_cancellation(token, self.client.clone());
+            args.insert("cancellationToken".to_string(), Value::String(token_id));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/promptInputs", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(InputsInteractionResult::new(handle, self.client.clone()))
+    }
+
+    /// Creates a single-line text input.
+    pub fn create_text_input(&self, name: &str, options: Option<CreateInteractionInputOptions>) -> Result<InteractionInputBuilder, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("interactionService".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        if let Some(ref v) = options {
+            args.insert("options".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/createTextInput", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(InteractionInputBuilder::new(handle, self.client.clone()))
+    }
+
+    /// Creates a secret (masked) text input.
+    pub fn create_secret_input(&self, name: &str, options: Option<CreateInteractionInputOptions>) -> Result<InteractionInputBuilder, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("interactionService".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        if let Some(ref v) = options {
+            args.insert("options".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/createSecretInput", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(InteractionInputBuilder::new(handle, self.client.clone()))
+    }
+
+    /// Creates a boolean (checkbox) input.
+    pub fn create_boolean_input(&self, name: &str, options: Option<CreateInteractionInputOptions>) -> Result<InteractionInputBuilder, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("interactionService".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        if let Some(ref v) = options {
+            args.insert("options".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/createBooleanInput", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(InteractionInputBuilder::new(handle, self.client.clone()))
+    }
+
+    /// Creates a numeric input.
+    pub fn create_number_input(&self, name: &str, options: Option<CreateInteractionInputOptions>) -> Result<InteractionInputBuilder, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("interactionService".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        if let Some(ref v) = options {
+            args.insert("options".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/createNumberInput", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(InteractionInputBuilder::new(handle, self.client.clone()))
+    }
+
+    /// Creates a file input.
+    pub fn create_file_input(&self, name: &str, options: Option<CreateInteractionInputOptions>) -> Result<InteractionInputBuilder, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("interactionService".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        if let Some(ref v) = options {
+            args.insert("options".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/createFileInput", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(InteractionInputBuilder::new(handle, self.client.clone()))
+    }
+
+    /// Creates a choice input that selects from a list of options.
+    pub fn create_choice_input(&self, name: &str, choices: Option<Vec<InteractionChoiceOption>>, options: Option<CreateInteractionInputOptions>) -> Result<InteractionInputBuilder, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("interactionService".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        if let Some(ref v) = choices {
+            args.insert("choices".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = options {
+            args.insert("options".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/createChoiceInput", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(InteractionInputBuilder::new(handle, self.client.clone()))
     }
 }
 
@@ -11336,6 +13781,15 @@ impl IServiceProvider {
         Ok(IDistributedApplicationEventing::new(handle, self.client.clone()))
     }
 
+    /// Gets the interaction service from the service provider.
+    pub fn get_interaction_service(&self) -> Result<IInteractionService, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("serviceProvider".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/getInteractionService", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IInteractionService::new(handle, self.client.clone()))
+    }
+
     /// Gets the logger factory from the service provider.
     pub fn get_logger_factory(&self) -> Result<ILoggerFactory, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -11388,6 +13842,128 @@ impl IServiceProvider {
         let result = self.client.invoke_capability("Aspire.Hosting/getUserSecretsManager", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IUserSecretsManager::new(handle, self.client.clone()))
+    }
+}
+
+/// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestMutablePromiseCollisionResource
+pub struct ITestMutablePromiseCollisionResource {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for ITestMutablePromiseCollisionResource {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl ITestMutablePromiseCollisionResource {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+
+    /// Gets or sets the test value.
+    pub fn value(&self) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/ITestMutablePromiseCollisionResource.value", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Sets the Value property
+    pub fn set_value(&self, value: &str) -> Result<ITestMutablePromiseCollisionResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/ITestMutablePromiseCollisionResource.setValue", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ITestMutablePromiseCollisionResource::new(handle, self.client.clone()))
+    }
+}
+
+/// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestMutablePromiseCollisionResourcePromise
+pub struct ITestMutablePromiseCollisionResourcePromise {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for ITestMutablePromiseCollisionResourcePromise {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl ITestMutablePromiseCollisionResourcePromise {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+}
+
+/// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestPromiseCollisionResource
+pub struct ITestPromiseCollisionResource {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for ITestPromiseCollisionResource {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl ITestPromiseCollisionResource {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+}
+
+/// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestPromiseCollisionResourcePromise
+pub struct ITestPromiseCollisionResourcePromise {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for ITestPromiseCollisionResourcePromise {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl ITestPromiseCollisionResourcePromise {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
     }
 }
 
@@ -11616,6 +14192,15 @@ impl InputsDialogValidationContext {
         Ok(CancellationToken::new(handle, self.client.clone()))
     }
 
+    /// Gets the service provider for resolving services during validation.
+    pub fn services(&self) -> Result<IServiceProvider, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/InputsDialogValidationContext.services", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IServiceProvider::new(handle, self.client.clone()))
+    }
+
     /// Adds a validation error for the input with the specified name.
     pub fn add_validation_error(&self, input_name: &str, error_message: &str) -> Result<(), Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -11624,6 +14209,117 @@ impl InputsDialogValidationContext {
         args.insert("errorMessage".to_string(), serde_json::to_value(&error_message).unwrap_or(Value::Null));
         let result = self.client.invoke_capability("Aspire.Hosting/InputsDialogValidationContext.addValidationError", args)?;
         Ok(())
+    }
+}
+
+/// Wrapper for Aspire.Hosting/Aspire.Hosting.Ats.InputsInteractionResult
+pub struct InputsInteractionResult {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for InputsInteractionResult {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl InputsInteractionResult {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+
+    /// Gets a value indicating whether the interaction was canceled by the user.
+    pub fn canceled(&self) -> Result<bool, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.Ats/InputsInteractionResult.canceled", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Gets the inputs returned from the interaction. Empty when `Canceled` is `true`.
+    pub fn inputs(&self) -> Result<InteractionInputCollection, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.Ats/InputsInteractionResult.inputs", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(InteractionInputCollection::new(handle, self.client.clone()))
+    }
+}
+
+/// Wrapper for Aspire.Hosting/Aspire.Hosting.Ats.InteractionInputBuilder
+pub struct InteractionInputBuilder {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for InteractionInputBuilder {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl InteractionInputBuilder {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+
+    /// Sets the choice options for the input.
+    pub fn with_choice_options(&self, choices: Vec<InteractionChoiceOption>) -> Result<InteractionInputBuilder, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("choices".to_string(), serde_json::to_value(&choices).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.Ats/withChoiceOptions", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(InteractionInputBuilder::new(handle, self.client.clone()))
+    }
+
+    /// Sets the value of the input.
+    pub fn with_value(&self, value: &str) -> Result<InteractionInputBuilder, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.Ats/withValue", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(InteractionInputBuilder::new(handle, self.client.clone()))
+    }
+
+    /// Releases uploaded files associated with the input.
+    pub fn release_files(&self) -> Result<(), Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.Ats/releaseFiles", args)?;
+        Ok(())
+    }
+
+    /// Attaches a callback that dynamically loads or updates the input after the prompt starts.
+    pub fn with_dynamic_loading(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, options: Option<DynamicLoadingOptions>) -> Result<InteractionInputBuilder, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        if let Some(ref v) = options {
+            args.insert("options".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting.Ats/withDynamicLoading", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(InteractionInputBuilder::new(handle, self.client.clone()))
     }
 }
 
@@ -11658,6 +14354,102 @@ impl InteractionInputCollection {
         args.insert("context".to_string(), self.handle.to_json());
         let result = self.client.invoke_capability("Aspire.Hosting/InteractionInputCollection.toArray", args)?;
         Ok(serde_json::from_value(result)?)
+    }
+}
+
+/// Wrapper for Aspire.Hosting/Aspire.Hosting.Ats.InteractionInputLoadContext
+pub struct InteractionInputLoadContext {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for InteractionInputLoadContext {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl InteractionInputLoadContext {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+
+    /// Gets all inputs in the prompt, including the one currently loading.
+    pub fn inputs(&self) -> Result<InteractionInputCollection, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.Ats/InteractionInputLoadContext.inputs", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(InteractionInputCollection::new(handle, self.client.clone()))
+    }
+
+    /// Gets a handle to the input that is loading. Mutate the input through this handle.
+    pub fn input(&self) -> Result<InteractionLoadingInput, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.Ats/input", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(InteractionLoadingInput::new(handle, self.client.clone()))
+    }
+}
+
+/// Wrapper for Aspire.Hosting/Aspire.Hosting.Ats.InteractionLoadingInput
+pub struct InteractionLoadingInput {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for InteractionLoadingInput {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl InteractionLoadingInput {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+
+    /// Gets the name of the input.
+    pub fn get_name(&self) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.Ats/getName", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Sets the choice options for the input.
+    pub fn set_choice_options(&self, choices: Vec<InteractionChoiceOption>) -> Result<(), Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("choices".to_string(), serde_json::to_value(&choices).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.Ats/setChoiceOptions", args)?;
+        Ok(())
+    }
+
+    /// Sets the value of the input.
+    pub fn set_value(&self, value: &str) -> Result<(), Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.Ats/setValue", args)?;
+        Ok(())
     }
 }
 
@@ -11786,6 +14578,24 @@ impl ParameterResource {
         Ok(ParameterResource::new(handle, self.client.clone()))
     }
 
+    /// Marks the parameter resource as optional.
+    pub fn as_optional(&self) -> Result<ParameterResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/asOptional", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ParameterResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks the parameter resource as required.
+    pub fn as_required(&self) -> Result<ParameterResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/asRequired", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ParameterResource::new(handle, self.client.clone()))
+    }
+
     /// Sets a custom input for the parameter resource from a polyglot app host.
     pub fn with_custom_input(&self, options: ParameterCustomInputOptions) -> Result<ParameterResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -11805,6 +14615,21 @@ impl ParameterResource {
             args.insert("helpLink".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         let result = self.client.invoke_capability("Aspire.Hosting/withRequiredCommand", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic.
+    pub fn with_required_command_validation(&self, command: &str, validation_callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, help_link: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("command".to_string(), serde_json::to_value(&command).unwrap_or(Value::Null));
+        let callback_id = register_callback(validation_callback);
+        args.insert("validationCallback".to_string(), Value::String(callback_id));
+        if let Some(ref v) = help_link {
+            args.insert("helpLink".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withRequiredCommandValidation", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -11845,6 +14670,35 @@ impl ParameterResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withParentProcessLifetime", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+    pub fn with_serialized_annotation(&self, annotation_id: &str, json: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        args.insert("json".to_string(), serde_json::to_value(&json).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSerializedAnnotation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Gets a serialized ATS annotation payload from a resource.
+    pub fn get_serialized_annotation(&self, annotation_id: &str) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/getSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Determines whether a resource has a serialized ATS annotation with the specified ID.
+    pub fn has_serialized_annotation(&self, annotation_id: &str) -> Result<bool, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/hasSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
     }
 
     /// Registers a callback to customize the URLs displayed for the resource.
@@ -11955,6 +14809,17 @@ impl ParameterResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/subscribeHttpsEndpointsUpdate", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Adds a relationship to another resource using its builder.
     pub fn with_relationship(&self, resource_builder: &IResource, r#type: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -11982,6 +14847,16 @@ impl ParameterResource {
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("child".to_string(), child.handle().to_json());
         let result = self.client.invoke_capability("Aspire.Hosting/withBuilderChildRelationship", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -12028,6 +14903,69 @@ impl ParameterResource {
             args.insert("exitCodes".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
         let result = self.client.invoke_capability("Aspire.Hosting/withHiddenOnCompletion", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTrait", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("tags".to_string(), serde_json::to_value(&tags).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTags", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+    pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(configure);
+        args.insert("configure".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -12126,6 +15064,40 @@ impl ParameterResource {
         let result = self.client.invoke_capability("Aspire.Hosting/createExecutionConfiguration", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IExecutionConfigurationBuilder::new(handle, self.client.clone()))
+    }
+
+    /// Gets the current value for this parameter without waiting for unresolved input.
+    pub fn try_get_current_value(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ParameterResource.tryGetCurrentValue", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Sets or replaces the value for this parameter.
+    pub fn set_value_async(&self, value: Option<&str>, cancellation_token: Option<&CancellationToken>) -> Result<(), Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        if let Some(ref v) = value {
+            args.insert("value".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(token) = cancellation_token {
+            let token_id = register_cancellation(token, self.client.clone());
+            args.insert("cancellationToken".to_string(), Value::String(token_id));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ParameterResource.setValueAsync", args)?;
+        Ok(())
+    }
+
+    /// Configures container build options for a compute resource using an async callback.
+    pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerBuildOptions", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds an optional string parameter
@@ -12607,7 +15579,7 @@ impl PipelineStep {
     }
 
     /// Gets or initializes the description of the step.
-    pub fn description(&self) -> Result<String, Box<dyn std::error::Error>> {
+    pub fn description(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         let result = self.client.invoke_capability("Aspire.Hosting.Pipelines/PipelineStep.description", args)?;
@@ -12845,6 +15817,41 @@ impl PipelineSummary {
     }
 }
 
+/// Wrapper for Aspire.Hosting/Aspire.Hosting.ProgressContext
+pub struct ProgressContext {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for ProgressContext {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl ProgressContext {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+
+    /// Gets the `CancellationToken` that is triggered when the user clicks the cancel button or the operation is externally canceled.
+    pub fn cancellation_token(&self) -> Result<CancellationToken, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/ProgressContext.cancellationToken", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(CancellationToken::new(handle, self.client.clone()))
+    }
+}
+
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ProjectResource
 pub struct ProjectResource {
     handle: Handle,
@@ -12965,6 +15972,21 @@ impl ProjectResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic.
+    pub fn with_required_command_validation(&self, command: &str, validation_callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, help_link: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("command".to_string(), serde_json::to_value(&command).unwrap_or(Value::Null));
+        let callback_id = register_callback(validation_callback);
+        args.insert("validationCallback".to_string(), Value::String(callback_id));
+        if let Some(ref v) = help_link {
+            args.insert("helpLink".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withRequiredCommandValidation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Configures a resource to use a session lifetime.
     pub fn with_session_lifetime(&self) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -13031,6 +16053,45 @@ impl ProjectResource {
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("args".to_string(), serde_json::to_value(&args).unwrap_or(Value::Null));
         let result = self.client.invoke_capability("Aspire.Hosting/withArgs", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithArgs::new(handle, self.client.clone()))
+    }
+
+    /// Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+    pub fn with_serialized_annotation(&self, annotation_id: &str, json: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        args.insert("json".to_string(), serde_json::to_value(&json).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSerializedAnnotation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Gets a serialized ATS annotation payload from a resource.
+    pub fn get_serialized_annotation(&self, annotation_id: &str) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/getSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Determines whether a resource has a serialized ATS annotation with the specified ID.
+    pub fn has_serialized_annotation(&self, annotation_id: &str) -> Result<bool, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/hasSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+    pub fn with_args_replace(&self, args: Vec<String>) -> Result<IResourceWithArgs, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("args".to_string(), serde_json::to_value(&args).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withArgsReplace", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResourceWithArgs::new(handle, self.client.clone()))
     }
@@ -13453,6 +16514,19 @@ impl ProjectResource {
         Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
     }
 
+    /// Configures environment variables that point to Aspire-managed certificate trust paths.
+    pub fn with_certificate_trust_environment(&self, certificate_bundle_environment_variable: &str, certificate_directories_environment_variable: Option<&str>) -> Result<IResourceWithArgs, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("certificateBundleEnvironmentVariable".to_string(), serde_json::to_value(&certificate_bundle_environment_variable).unwrap_or(Value::Null));
+        if let Some(ref v) = certificate_directories_environment_variable {
+            args.insert("certificateDirectoriesEnvironmentVariable".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withCertificateTrustEnvironment", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithArgs::new(handle, self.client.clone()))
+    }
+
     /// Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
     pub fn with_https_developer_certificate(&self, password: Option<&ParameterResource>) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -13472,6 +16546,28 @@ impl ProjectResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withoutHttpsCertificate", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
+    }
+
+    /// Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+    pub fn with_https_certificate_configuration(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withHttpsCertificateConfiguration", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
+    }
+
+    /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/subscribeHttpsEndpointsUpdate", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds a relationship to another resource using its builder.
@@ -13501,6 +16597,16 @@ impl ProjectResource {
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("child".to_string(), child.handle().to_json());
         let result = self.client.invoke_capability("Aspire.Hosting/withBuilderChildRelationship", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -13623,6 +16729,69 @@ impl ProjectResource {
         Ok(IComputeResource::new(handle, self.client.clone()))
     }
 
+    /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTrait", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("tags".to_string(), serde_json::to_value(&tags).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTags", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+    pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(configure);
+        args.insert("configure".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Adds a pipeline step to the resource that will be executed during deployment.
     pub fn with_pipeline_step_factory(&self, step_name: &str, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, depends_on: Option<Vec<String>>, required_by: Option<Vec<String>>, tags: Option<Vec<String>>, description: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -13656,6 +16825,21 @@ impl ProjectResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withPipelineConfiguration", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds a volume to a project resource.
+    pub fn with_volume(&self, target: &str, name: &str, env: &str, is_read_only: Option<bool>) -> Result<ProjectResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("target".to_string(), serde_json::to_value(&target).unwrap_or(Value::Null));
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        args.insert("env".to_string(), serde_json::to_value(&env).unwrap_or(Value::Null));
+        if let Some(ref v) = is_read_only {
+            args.insert("isReadOnly".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withProjectVolume", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ProjectResource::new(handle, self.client.clone()))
     }
 
     /// Gets the name of the resource from a builder.
@@ -13738,6 +16922,17 @@ impl ProjectResource {
         let result = self.client.invoke_capability("Aspire.Hosting/createExecutionConfiguration", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IExecutionConfigurationBuilder::new(handle, self.client.clone()))
+    }
+
+    /// Configures container build options for a compute resource using an async callback.
+    pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerBuildOptions", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds an optional string parameter
@@ -14040,7 +17235,7 @@ impl ProjectResourceOptions {
     }
 
     /// The launch profile to use. If `null` then the default launch profile will be used.
-    pub fn launch_profile_name(&self) -> Result<String, Box<dyn std::error::Error>> {
+    pub fn launch_profile_name(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         let result = self.client.invoke_capability("Aspire.Hosting/ProjectResourceOptions.launchProfileName", args)?;
@@ -14048,7 +17243,7 @@ impl ProjectResourceOptions {
     }
 
     /// Sets the LaunchProfileName property
-    pub fn set_launch_profile_name(&self, value: &str) -> Result<ProjectResourceOptions, Box<dyn std::error::Error>> {
+    pub fn set_launch_profile_name(&self, value: Option<&str>) -> Result<ProjectResourceOptions, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
@@ -14165,6 +17360,119 @@ impl ReferenceExpressionBuilder {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/build", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+}
+
+/// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.RequiredCommandValidationContext
+pub struct RequiredCommandValidationContext {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for RequiredCommandValidationContext {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl RequiredCommandValidationContext {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+
+    /// Gets the resolved full path to the command executable.
+    pub fn resolved_path(&self) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/RequiredCommandValidationContext.resolvedPath", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Gets the service provider for accessing application services.
+    pub fn services(&self) -> Result<IServiceProvider, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/RequiredCommandValidationContext.services", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IServiceProvider::new(handle, self.client.clone()))
+    }
+
+    /// Gets a cancellation token that can be used to cancel the validation.
+    pub fn cancellation_token(&self) -> Result<CancellationToken, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/RequiredCommandValidationContext.cancellationToken", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(CancellationToken::new(handle, self.client.clone()))
+    }
+
+    /// Creates a successful validation result.
+    pub fn success(&self) -> Result<RequiredCommandValidationResult, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/RequiredCommandValidationContext.success", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(RequiredCommandValidationResult::new(handle, self.client.clone()))
+    }
+
+    /// Creates a failed validation result with the specified message.
+    pub fn failure(&self, validation_message: &str) -> Result<RequiredCommandValidationResult, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("validationMessage".to_string(), serde_json::to_value(&validation_message).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/RequiredCommandValidationContext.failure", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(RequiredCommandValidationResult::new(handle, self.client.clone()))
+    }
+}
+
+/// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.RequiredCommandValidationResult
+pub struct RequiredCommandValidationResult {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for RequiredCommandValidationResult {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl RequiredCommandValidationResult {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+
+    /// Gets a value indicating whether the command validation succeeded.
+    pub fn is_valid(&self) -> Result<bool, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/RequiredCommandValidationResult.isValid", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Gets an optional validation message describing why validation failed.
+    pub fn validation_message(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/RequiredCommandValidationResult.validationMessage", args)?;
         Ok(serde_json::from_value(result)?)
     }
 }
@@ -14478,6 +17786,87 @@ impl ResourceStoppedEvent {
     }
 }
 
+/// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceTestingContext
+pub struct ResourceTestingContext {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for ResourceTestingContext {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl ResourceTestingContext {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+
+    /// Gets the context for the containing testing invocation.
+    pub fn testing_context(&self) -> Result<TestingContext, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ResourceTestingContext.testingContext", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(TestingContext::new(handle, self.client.clone()))
+    }
+
+    /// Gets the logical resource name associated with every result published through this context.
+    pub fn resource_name(&self) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ResourceTestingContext.resourceName", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Gets the absolute host path to this resource's private output directory.
+    pub fn output_path(&self) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ResourceTestingContext.outputPath", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Gets the token used to cancel collection.
+    pub fn cancellation_token(&self) -> Result<CancellationToken, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ResourceTestingContext.cancellationToken", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(CancellationToken::new(handle, self.client.clone()))
+    }
+
+    /// Waits until every replica of this resource has reached an authoritative terminal outcome.
+    pub fn wait_for_completion_async(&self, cancellation_token: Option<&CancellationToken>) -> Result<bool, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        if let Some(token) = cancellation_token {
+            let token_id = register_cancellation(token, self.client.clone());
+            args.insert("cancellationToken".to_string(), Value::String(token_id));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/waitForCompletionAsync", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Publishes an observed test result for this resource.
+    pub fn publish_result(&self, result: TestResult) -> Result<(), Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("result".to_string(), serde_json::to_value(&result).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/publishResult", args)?;
+        Ok(())
+    }
+}
+
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsCallbackContext
 pub struct ResourceUrlsCallbackContext {
     handle: Handle,
@@ -14636,7 +18025,7 @@ impl TestCallbackContext {
     }
 
     /// Gets the Name property
-    pub fn name(&self) -> Result<String, Box<dyn std::error::Error>> {
+    pub fn name(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestCallbackContext.name", args)?;
@@ -14644,7 +18033,7 @@ impl TestCallbackContext {
     }
 
     /// Sets the Name property
-    pub fn set_name(&self, value: &str) -> Result<TestCallbackContext, Box<dyn std::error::Error>> {
+    pub fn set_name(&self, value: Option<&str>) -> Result<TestCallbackContext, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
@@ -14966,6 +18355,21 @@ impl TestDatabaseResource {
         Ok(ContainerResource::new(handle, self.client.clone()))
     }
 
+    /// Creates or updates files and/or folders at the destination path in the container using entries produced by a callback.
+    pub fn with_container_files_callback(&self, destination_path: &str, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, options: Option<ContainerFilesOptions>) -> Result<ContainerResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("destinationPath".to_string(), serde_json::to_value(&destination_path).unwrap_or(Value::Null));
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        if let Some(ref v) = options {
+            args.insert("options".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerFilesCallback", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ContainerResource::new(handle, self.client.clone()))
+    }
+
     /// Configures the resource to use a programmatically generated Dockerfile
     pub fn with_dockerfile_builder(&self, context_path: &str, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, stage: Option<&str>) -> Result<ContainerResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -15055,6 +18459,21 @@ impl TestDatabaseResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic.
+    pub fn with_required_command_validation(&self, command: &str, validation_callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, help_link: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("command".to_string(), serde_json::to_value(&command).unwrap_or(Value::Null));
+        let callback_id = register_callback(validation_callback);
+        args.insert("validationCallback".to_string(), Value::String(callback_id));
+        if let Some(ref v) = help_link {
+            args.insert("helpLink".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withRequiredCommandValidation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Configures a resource to use a session lifetime.
     pub fn with_session_lifetime(&self) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -15121,6 +18540,45 @@ impl TestDatabaseResource {
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("args".to_string(), serde_json::to_value(&args).unwrap_or(Value::Null));
         let result = self.client.invoke_capability("Aspire.Hosting/withArgs", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithArgs::new(handle, self.client.clone()))
+    }
+
+    /// Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+    pub fn with_serialized_annotation(&self, annotation_id: &str, json: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        args.insert("json".to_string(), serde_json::to_value(&json).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSerializedAnnotation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Gets a serialized ATS annotation payload from a resource.
+    pub fn get_serialized_annotation(&self, annotation_id: &str) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/getSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Determines whether a resource has a serialized ATS annotation with the specified ID.
+    pub fn has_serialized_annotation(&self, annotation_id: &str) -> Result<bool, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/hasSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+    pub fn with_args_replace(&self, args: Vec<String>) -> Result<IResourceWithArgs, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("args".to_string(), serde_json::to_value(&args).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withArgsReplace", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResourceWithArgs::new(handle, self.client.clone()))
     }
@@ -15532,6 +18990,19 @@ impl TestDatabaseResource {
         Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
     }
 
+    /// Configures environment variables that point to Aspire-managed certificate trust paths.
+    pub fn with_certificate_trust_environment(&self, certificate_bundle_environment_variable: &str, certificate_directories_environment_variable: Option<&str>) -> Result<IResourceWithArgs, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("certificateBundleEnvironmentVariable".to_string(), serde_json::to_value(&certificate_bundle_environment_variable).unwrap_or(Value::Null));
+        if let Some(ref v) = certificate_directories_environment_variable {
+            args.insert("certificateDirectoriesEnvironmentVariable".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withCertificateTrustEnvironment", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithArgs::new(handle, self.client.clone()))
+    }
+
     /// Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
     pub fn with_https_developer_certificate(&self, password: Option<&ParameterResource>) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -15551,6 +19022,28 @@ impl TestDatabaseResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withoutHttpsCertificate", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
+    }
+
+    /// Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+    pub fn with_https_certificate_configuration(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withHttpsCertificateConfiguration", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
+    }
+
+    /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/subscribeHttpsEndpointsUpdate", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds a relationship to another resource using its builder.
@@ -15580,6 +19073,16 @@ impl TestDatabaseResource {
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("child".to_string(), child.handle().to_json());
         let result = self.client.invoke_capability("Aspire.Hosting/withBuilderChildRelationship", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -15700,6 +19203,69 @@ impl TestDatabaseResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withRemoteImageTag", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IComputeResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTrait", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("tags".to_string(), serde_json::to_value(&tags).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTags", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+    pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(configure);
+        args.insert("configure".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds a pipeline step to the resource that will be executed during deployment.
@@ -15823,6 +19389,17 @@ impl TestDatabaseResource {
         let result = self.client.invoke_capability("Aspire.Hosting/createExecutionConfiguration", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IExecutionConfigurationBuilder::new(handle, self.client.clone()))
+    }
+
+    /// Configures container build options for a compute resource using an async callback.
+    pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerBuildOptions", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds an optional string parameter
@@ -16143,7 +19720,7 @@ impl TestEnvironmentContext {
     }
 
     /// Gets the Description property
-    pub fn description(&self) -> Result<String, Box<dyn std::error::Error>> {
+    pub fn description(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestEnvironmentContext.description", args)?;
@@ -16151,7 +19728,7 @@ impl TestEnvironmentContext {
     }
 
     /// Sets the Description property
-    pub fn set_description(&self, value: &str) -> Result<TestEnvironmentContext, Box<dyn std::error::Error>> {
+    pub fn set_description(&self, value: Option<&str>) -> Result<TestEnvironmentContext, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
@@ -16471,6 +20048,21 @@ impl TestRedisResource {
         Ok(ContainerResource::new(handle, self.client.clone()))
     }
 
+    /// Creates or updates files and/or folders at the destination path in the container using entries produced by a callback.
+    pub fn with_container_files_callback(&self, destination_path: &str, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, options: Option<ContainerFilesOptions>) -> Result<ContainerResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("destinationPath".to_string(), serde_json::to_value(&destination_path).unwrap_or(Value::Null));
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        if let Some(ref v) = options {
+            args.insert("options".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerFilesCallback", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ContainerResource::new(handle, self.client.clone()))
+    }
+
     /// Configures the resource to use a programmatically generated Dockerfile
     pub fn with_dockerfile_builder(&self, context_path: &str, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, stage: Option<&str>) -> Result<ContainerResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -16560,6 +20152,21 @@ impl TestRedisResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic.
+    pub fn with_required_command_validation(&self, command: &str, validation_callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, help_link: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("command".to_string(), serde_json::to_value(&command).unwrap_or(Value::Null));
+        let callback_id = register_callback(validation_callback);
+        args.insert("validationCallback".to_string(), Value::String(callback_id));
+        if let Some(ref v) = help_link {
+            args.insert("helpLink".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withRequiredCommandValidation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Configures a resource to use a session lifetime.
     pub fn with_session_lifetime(&self) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -16637,6 +20244,45 @@ impl TestRedisResource {
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("args".to_string(), serde_json::to_value(&args).unwrap_or(Value::Null));
         let result = self.client.invoke_capability("Aspire.Hosting/withArgs", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithArgs::new(handle, self.client.clone()))
+    }
+
+    /// Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+    pub fn with_serialized_annotation(&self, annotation_id: &str, json: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        args.insert("json".to_string(), serde_json::to_value(&json).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSerializedAnnotation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Gets a serialized ATS annotation payload from a resource.
+    pub fn get_serialized_annotation(&self, annotation_id: &str) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/getSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Determines whether a resource has a serialized ATS annotation with the specified ID.
+    pub fn has_serialized_annotation(&self, annotation_id: &str) -> Result<bool, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/hasSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+    pub fn with_args_replace(&self, args: Vec<String>) -> Result<IResourceWithArgs, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("args".to_string(), serde_json::to_value(&args).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withArgsReplace", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResourceWithArgs::new(handle, self.client.clone()))
     }
@@ -17057,6 +20703,19 @@ impl TestRedisResource {
         Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
     }
 
+    /// Configures environment variables that point to Aspire-managed certificate trust paths.
+    pub fn with_certificate_trust_environment(&self, certificate_bundle_environment_variable: &str, certificate_directories_environment_variable: Option<&str>) -> Result<IResourceWithArgs, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("certificateBundleEnvironmentVariable".to_string(), serde_json::to_value(&certificate_bundle_environment_variable).unwrap_or(Value::Null));
+        if let Some(ref v) = certificate_directories_environment_variable {
+            args.insert("certificateDirectoriesEnvironmentVariable".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withCertificateTrustEnvironment", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithArgs::new(handle, self.client.clone()))
+    }
+
     /// Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
     pub fn with_https_developer_certificate(&self, password: Option<&ParameterResource>) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -17076,6 +20735,28 @@ impl TestRedisResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withoutHttpsCertificate", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
+    }
+
+    /// Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+    pub fn with_https_certificate_configuration(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withHttpsCertificateConfiguration", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
+    }
+
+    /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/subscribeHttpsEndpointsUpdate", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds a relationship to another resource using its builder.
@@ -17105,6 +20786,16 @@ impl TestRedisResource {
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("child".to_string(), child.handle().to_json());
         let result = self.client.invoke_capability("Aspire.Hosting/withBuilderChildRelationship", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -17225,6 +20916,69 @@ impl TestRedisResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withRemoteImageTag", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IComputeResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTrait", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("tags".to_string(), serde_json::to_value(&tags).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTags", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+    pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(configure);
+        args.insert("configure".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds a pipeline step to the resource that will be executed during deployment.
@@ -17359,6 +21113,39 @@ impl TestRedisResource {
         let result = self.client.invoke_capability("Aspire.Hosting/createExecutionConfiguration", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IExecutionConfigurationBuilder::new(handle, self.client.clone()))
+    }
+
+    /// Configures container build options for a compute resource using an async callback.
+    pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerBuildOptions", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures a Redis resource with parameter-only resources whose generated names collide.
+    pub fn with_promise_collision_resources(&self, resource: &ITestPromiseCollisionResource, resource_promise: &ITestPromiseCollisionResourcePromise) -> Result<TestRedisResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resource".to_string(), resource.handle().to_json());
+        args.insert("resourcePromise".to_string(), resource_promise.handle().to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.Rust.Tests/withPromiseCollisionResources", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(TestRedisResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures a Redis resource with mutable-property and parameter-only resources whose generated names collide.
+    pub fn with_mutable_promise_collision_resources(&self, resource: &ITestMutablePromiseCollisionResource, resource_promise: &ITestMutablePromiseCollisionResourcePromise) -> Result<TestRedisResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resource".to_string(), resource.handle().to_json());
+        args.insert("resourcePromise".to_string(), resource_promise.handle().to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.Rust.Tests/withMutablePromiseCollisionResources", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(TestRedisResource::new(handle, self.client.clone()))
     }
 
     /// Adds a child database to a test Redis resource
@@ -17654,6 +21441,16 @@ impl TestRedisResource {
         Ok(TestRedisResource::new(handle, self.client.clone()))
     }
 
+    /// Configures a Redis resource with the concrete vault resource as a parameter.
+    pub fn with_concrete_vault_resource(&self, resource: &TestVaultResource) -> Result<TestRedisResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resource".to_string(), resource.handle().to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.Rust.Tests/withConcreteVaultResource", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(TestRedisResource::new(handle, self.client.clone()))
+    }
+
     /// Adds a label to the resource
     pub fn with_merge_label(&self, label: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -17842,6 +21639,128 @@ impl TestResourceContext {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
         let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestResourceContext.validateAsync", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+}
+
+/// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestReturnValueContext
+pub struct TestReturnValueContext {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for TestReturnValueContext {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl TestReturnValueContext {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+
+    /// Invokes the GetNullableString method
+    pub fn get_nullable_string(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableString", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Invokes the GetNullableStringTaskAsync method
+    pub fn get_nullable_string_task_async(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableStringTaskAsync", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Invokes the GetNullableStringValueTaskAsync method
+    pub fn get_nullable_string_value_task_async(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableStringValueTaskAsync", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Invokes the GetString method
+    pub fn get_string(&self) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getString", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Invokes the GetStringTaskAsync method
+    pub fn get_string_task_async(&self) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getStringTaskAsync", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Invokes the GetStringValueTaskAsync method
+    pub fn get_string_value_task_async(&self) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getStringValueTaskAsync", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Invokes the GetNullableInt method
+    pub fn get_nullable_int(&self) -> Result<Option<f64>, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableInt", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Invokes the GetNullableIntTaskAsync method
+    pub fn get_nullable_int_task_async(&self) -> Result<Option<f64>, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableIntTaskAsync", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Invokes the GetNullableIntValueTaskAsync method
+    pub fn get_nullable_int_value_task_async(&self) -> Result<Option<f64>, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableIntValueTaskAsync", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Invokes the GetInt method
+    pub fn get_int(&self) -> Result<f64, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getInt", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Invokes the GetIntTaskAsync method
+    pub fn get_int_task_async(&self) -> Result<f64, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getIntTaskAsync", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Invokes the GetIntValueTaskAsync method
+    pub fn get_int_value_task_async(&self) -> Result<f64, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getIntValueTaskAsync", args)?;
         Ok(serde_json::from_value(result)?)
     }
 }
@@ -18082,6 +22001,21 @@ impl TestVaultResource {
         Ok(ContainerResource::new(handle, self.client.clone()))
     }
 
+    /// Creates or updates files and/or folders at the destination path in the container using entries produced by a callback.
+    pub fn with_container_files_callback(&self, destination_path: &str, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, options: Option<ContainerFilesOptions>) -> Result<ContainerResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("destinationPath".to_string(), serde_json::to_value(&destination_path).unwrap_or(Value::Null));
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        if let Some(ref v) = options {
+            args.insert("options".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerFilesCallback", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ContainerResource::new(handle, self.client.clone()))
+    }
+
     /// Configures the resource to use a programmatically generated Dockerfile
     pub fn with_dockerfile_builder(&self, context_path: &str, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, stage: Option<&str>) -> Result<ContainerResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -18171,6 +22105,21 @@ impl TestVaultResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic.
+    pub fn with_required_command_validation(&self, command: &str, validation_callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, help_link: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("command".to_string(), serde_json::to_value(&command).unwrap_or(Value::Null));
+        let callback_id = register_callback(validation_callback);
+        args.insert("validationCallback".to_string(), Value::String(callback_id));
+        if let Some(ref v) = help_link {
+            args.insert("helpLink".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withRequiredCommandValidation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Configures a resource to use a session lifetime.
     pub fn with_session_lifetime(&self) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -18237,6 +22186,45 @@ impl TestVaultResource {
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("args".to_string(), serde_json::to_value(&args).unwrap_or(Value::Null));
         let result = self.client.invoke_capability("Aspire.Hosting/withArgs", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithArgs::new(handle, self.client.clone()))
+    }
+
+    /// Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+    pub fn with_serialized_annotation(&self, annotation_id: &str, json: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        args.insert("json".to_string(), serde_json::to_value(&json).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSerializedAnnotation", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Gets a serialized ATS annotation payload from a resource.
+    pub fn get_serialized_annotation(&self, annotation_id: &str) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/getSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Determines whether a resource has a serialized ATS annotation with the specified ID.
+    pub fn has_serialized_annotation(&self, annotation_id: &str) -> Result<bool, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("resource".to_string(), self.handle.to_json());
+        args.insert("annotationId".to_string(), serde_json::to_value(&annotation_id).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/hasSerializedAnnotation", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+    pub fn with_args_replace(&self, args: Vec<String>) -> Result<IResourceWithArgs, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("args".to_string(), serde_json::to_value(&args).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withArgsReplace", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResourceWithArgs::new(handle, self.client.clone()))
     }
@@ -18648,6 +22636,19 @@ impl TestVaultResource {
         Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
     }
 
+    /// Configures environment variables that point to Aspire-managed certificate trust paths.
+    pub fn with_certificate_trust_environment(&self, certificate_bundle_environment_variable: &str, certificate_directories_environment_variable: Option<&str>) -> Result<IResourceWithArgs, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("certificateBundleEnvironmentVariable".to_string(), serde_json::to_value(&certificate_bundle_environment_variable).unwrap_or(Value::Null));
+        if let Some(ref v) = certificate_directories_environment_variable {
+            args.insert("certificateDirectoriesEnvironmentVariable".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withCertificateTrustEnvironment", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithArgs::new(handle, self.client.clone()))
+    }
+
     /// Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
     pub fn with_https_developer_certificate(&self, password: Option<&ParameterResource>) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -18667,6 +22668,28 @@ impl TestVaultResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withoutHttpsCertificate", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
+    }
+
+    /// Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+    pub fn with_https_certificate_configuration(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withHttpsCertificateConfiguration", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResourceWithEnvironment::new(handle, self.client.clone()))
+    }
+
+    /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/subscribeHttpsEndpointsUpdate", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds a relationship to another resource using its builder.
@@ -18696,6 +22719,16 @@ impl TestVaultResource {
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("child".to_string(), child.handle().to_json());
         let result = self.client.invoke_capability("Aspire.Hosting/withBuilderChildRelationship", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -18816,6 +22849,69 @@ impl TestVaultResource {
         let result = self.client.invoke_capability("Aspire.Hosting/withRemoteImageTag", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IComputeResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTrait", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("tags".to_string(), serde_json::to_value(&tags).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTags", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+    pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(configure);
+        args.insert("configure".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds a pipeline step to the resource that will be executed during deployment.
@@ -18939,6 +23035,17 @@ impl TestVaultResource {
         let result = self.client.invoke_capability("Aspire.Hosting/createExecutionConfiguration", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IExecutionConfigurationBuilder::new(handle, self.client.clone()))
+    }
+
+    /// Configures container build options for a compute resource using an async callback.
+    pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withContainerBuildOptions", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
     }
 
     /// Adds an optional string parameter
@@ -19225,6 +23332,40 @@ impl TestVaultResource {
     }
 }
 
+/// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.TestingContext
+pub struct TestingContext {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for TestingContext {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl TestingContext {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+
+    /// Gets the absolute host path to the unique output directory for this invocation.
+    pub fn output_path(&self) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/TestingContext.outputPath", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+}
+
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.UpdateCommandStateContext
 pub struct UpdateCommandStateContext {
     handle: Handle,
@@ -19256,6 +23397,15 @@ impl UpdateCommandStateContext {
         args.insert("context".to_string(), self.handle.to_json());
         let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/UpdateCommandStateContext.resourceSnapshot", args)?;
         Ok(serde_json::from_value(result)?)
+    }
+
+    /// The service provider.
+    pub fn services(&self) -> Result<IServiceProvider, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/UpdateCommandStateContext.services", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IServiceProvider::new(handle, self.client.clone()))
     }
 }
 
@@ -19293,21 +23443,21 @@ pub fn create_builder(options: Option<CreateBuilderOptions>) -> Result<IDistribu
             resolved_options.insert(k, v);
         }
     }
-    if !resolved_options.contains_key("Args") {
+    if !resolved_options.contains_key("args") {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        resolved_options.insert("Args".to_string(), serde_json::to_value(args).unwrap_or(Value::Null));
+        resolved_options.insert("args".to_string(), serde_json::to_value(args).unwrap_or(Value::Null));
     }
-    if !resolved_options.contains_key("ProjectDirectory") {
+    if !resolved_options.contains_key("projectDirectory") {
         if let Some(project_directory) = std::env::var("ASPIRE_PROJECT_DIRECTORY").ok().filter(|s| !s.is_empty()) {
-            resolved_options.insert("ProjectDirectory".to_string(), Value::String(project_directory));
+            resolved_options.insert("projectDirectory".to_string(), Value::String(project_directory));
         } else if let Ok(pwd) = std::env::current_dir() {
-            resolved_options.insert("ProjectDirectory".to_string(), Value::String(pwd.to_string_lossy().to_string()));
+            resolved_options.insert("projectDirectory".to_string(), Value::String(pwd.to_string_lossy().to_string()));
         }
     }
-    if !resolved_options.contains_key("AppHostFilePath") {
+    if !resolved_options.contains_key("appHostFilePath") {
         if let Ok(app_host_file_path) = std::env::var("ASPIRE_APPHOST_FILEPATH") {
             if !app_host_file_path.is_empty() {
-                resolved_options.insert("AppHostFilePath".to_string(), Value::String(app_host_file_path));
+                resolved_options.insert("appHostFilePath".to_string(), Value::String(app_host_file_path));
             }
         }
     }
