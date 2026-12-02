@@ -1062,7 +1062,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     {
         var appModel = serviceProvider.GetRequiredService<DistributedApplicationModel>();
         var notificationService = serviceProvider.GetRequiredService<ResourceNotificationService>();
-        var results = new List<ResourceSnapshot>();
+        var snapshotFactories = new List<Func<HashSet<string>, ResourceSnapshot>>();
 
         // Get current state for each resource directly using TryGetCurrentState
         foreach (var resource in appModel.Resources)
@@ -1073,36 +1073,22 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             }
         }
 
-        // Each connect entry was checked against the secret values known when its snapshot was built. Building later
-        // snapshots can await (MCP discovery, for example), and a secret resolved meanwhile can match an earlier
-        // entry, so recheck every entry against the add-only history as it stands right before the list is returned.
-        // Unlike environment values, which were captured before any of these awaits, a connect entry's literal text
-        // can match a secret that is only resolved later.
-        var secretParameterValues = await GetResolvedSecretParameterValuesAsync(cancellationToken).ConfigureAwait(false);
-        foreach (var result in results)
-        {
-            if (result.Connect is { } connect)
-            {
-                result.Connect = OmitConnectContainingSecretValue(connect, result.Name, secretParameterValues);
-            }
-        }
-
-        return results;
+        // Preparing later snapshots can await (MCP discovery, for example), and a secret resolved meanwhile can match an
+        // earlier connect entry's literal text. Read the add-only history once, after every await, and build the whole
+        // list synchronously from it so that no entry is checked against an older set.
+        var connectSecretValues = await GetResolvedSecretParameterValuesAsync(cancellationToken).ConfigureAwait(false);
+        return snapshotFactories.ConvertAll(createSnapshot => createSnapshot(connectSecretValues));
 
         async Task AddResult(string resourceName)
         {
             if (notificationService.TryGetCurrentState(resourceName, out var resourceEvent))
             {
-                // The secret redaction set is resolved per snapshot inside CreateResourceSnapshotFromEventAsync,
+                // The environment redaction set is resolved per snapshot inside PrepareResourceSnapshotAsync,
                 // not once for the whole batch. Building each snapshot can await MCP tool discovery for up to
                 // s_mcpDiscoveryTimeout, and a parameter can resolve during that window, so a set computed once up
                 // front could miss a secret that a later resource's snapshot already carries and leak it in
                 // plaintext. Resolving per snapshot keeps redaction bound to each snapshot.
-                var snapshot = await CreateResourceSnapshotFromEventAsync(resourceEvent, resourcePropertiesAsJson, cancellationToken).ConfigureAwait(false);
-                if (snapshot is not null)
-                {
-                    results.Add(snapshot);
-                }
+                snapshotFactories.Add(await PrepareResourceSnapshotAsync(resourceEvent, resourcePropertiesAsJson, cancellationToken).ConfigureAwait(false));
             }
         }
     }
@@ -1130,18 +1116,25 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
         await foreach (var resourceEvent in resourceEvents.WithCancellation(cancellationToken).ConfigureAwait(false))
         {
-            // The secret redaction set is resolved per event inside CreateResourceSnapshotFromEventAsync, so a
+            // The environment redaction set is resolved per event inside PrepareResourceSnapshotAsync, so a
             // secret resolved (or replaced, or newly referenced after a resource restart) while the watch is open
             // is reflected on later events rather than fixed to when the watch started.
-            var snapshot = await CreateResourceSnapshotFromEventAsync(resourceEvent, resourcePropertiesAsJson, cancellationToken).ConfigureAwait(false);
-            if (snapshot is not null)
-            {
-                yield return snapshot;
-            }
+            var createSnapshot = await PrepareResourceSnapshotAsync(resourceEvent, resourcePropertiesAsJson, cancellationToken).ConfigureAwait(false);
+
+            // Read after preparing the snapshot, so the connect filter sees every secret value known when it is published.
+            yield return createSnapshot(await GetResolvedSecretParameterValuesAsync(cancellationToken).ConfigureAwait(false));
         }
     }
 
-    private async Task<ResourceSnapshot?> CreateResourceSnapshotFromEventAsync(
+    /// <summary>
+    /// Does all the asynchronous work for a resource snapshot and returns a synchronous function that builds it.
+    /// </summary>
+    /// <remarks>
+    /// The function takes the secret values to check the connect entry against. Callers read them after their last
+    /// await, so a list of snapshots can be checked against one up-to-date set. <see cref="ResourceSnapshot"/> is an
+    /// init-only contract type, so the entry cannot be dropped once the snapshot is built.
+    /// </remarks>
+    private async Task<Func<HashSet<string>, ResourceSnapshot>> PrepareResourceSnapshotAsync(
         ResourceEvent resourceEvent,
         bool resourcePropertiesAsJson,
         CancellationToken cancellationToken)
@@ -1294,16 +1287,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             logger,
             cancellationToken).ConfigureAwait(false);
 
-        if (connect is not null)
-        {
-            // Re-read the add-only redaction history after resolving the command so the filter sees every secret value
-            // known by the time the command is published, not only those known when environment values were redacted
-            // above.
-            var connectSecretValues = await GetResolvedSecretParameterValuesAsync(cancellationToken).ConfigureAwait(false);
-            connect = OmitConnectContainingSecretValue(connect, resourceEvent.ResourceId, connectSecretValues);
-        }
-
-        return new ResourceSnapshot
+        return connectSecretValues => new ResourceSnapshot
         {
             Name = resourceEvent.ResourceId,
             Version = snapshot.Version,
@@ -1327,7 +1311,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             Properties = properties,
             McpServer = mcpServer,
             Commands = commands,
-            Connect = connect
+            Connect = connect is null ? null : OmitConnectContainingSecretValue(connect, resourceEvent.ResourceId, connectSecretValues)
         };
     }
 

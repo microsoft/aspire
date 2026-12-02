@@ -1286,11 +1286,7 @@ internal sealed class ResourceSnapshot
     /// Gets the command that reaches this resource with its own client, or <see langword="null"/> when the resource
     /// does not declare one or the command cannot be resolved yet.
     /// </summary>
-    /// <remarks>
-    /// Settable so that a resource listing can drop an entry after the snapshot is built, when a secret resolved
-    /// while later snapshots in the same listing were built matches it.
-    /// </remarks>
-    public ResourceSnapshotConnect? Connect { get; set; }
+    public ResourceSnapshotConnect? Connect { get; init; }
 }
 
 /// <summary>
