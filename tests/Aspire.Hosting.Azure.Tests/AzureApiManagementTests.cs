@@ -1,4 +1,4 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREAZURE003
@@ -11,6 +11,7 @@ using Aspire.Hosting.Utils;
 using Azure.Provisioning;
 using Azure.Provisioning.ApiManagement;
 using Azure.Provisioning.Network;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using static Aspire.Hosting.Utils.AzureManifestUtils;
 
@@ -2090,7 +2091,7 @@ public class AzureApiManagementTests(ITestOutputHelper output)
         apim.AddKeyVaultNamedValue("upstream-secret", vault.GetSecret("upstream-secret"));
 
         using var app = builder.Build();
-        await app.RunAsync(TestContext.Current.CancellationToken);
+        await app.RunAsync(TestContext.Current.CancellationToken).DefaultTimeout();
 
         var mainBicepPath = Path.Combine(workspace.Path, "main.bicep");
         Assert.True(File.Exists(mainBicepPath), $"Expected publish to produce '{mainBicepPath}'.");
