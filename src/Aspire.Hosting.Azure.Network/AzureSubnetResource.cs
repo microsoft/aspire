@@ -21,7 +21,7 @@ namespace Aspire.Hosting.Azure;
 [AspireExport]
 public class AzureSubnetResource : Resource, IResourceWithParent<AzureVirtualNetworkResource>
 {
-    // Backing field holds either string or ParameterResource
+    // Both values can be supplied as either a literal or a parameter resource.
     private readonly object _subnetName;
     private readonly object _addressPrefix;
 
@@ -67,6 +67,14 @@ public class AzureSubnetResource : Resource, IResourceWithParent<AzureVirtualNet
     {
         _subnetName = subnetName ?? throw new ArgumentNullException(nameof(subnetName));
         _addressPrefix = addressPrefix ?? throw new ArgumentNullException(nameof(addressPrefix));
+        Parent = parent ?? throw new ArgumentNullException(nameof(parent));
+    }
+
+    internal AzureSubnetResource(string name, ParameterResource subnetName, string addressPrefix, AzureVirtualNetworkResource parent)
+        : base(name)
+    {
+        _subnetName = subnetName ?? throw new ArgumentNullException(nameof(subnetName));
+        _addressPrefix = ThrowIfNullOrEmpty(addressPrefix);
         Parent = parent ?? throw new ArgumentNullException(nameof(parent));
     }
 
@@ -120,16 +128,13 @@ public class AzureSubnetResource : Resource, IResourceWithParent<AzureVirtualNet
     {
         var subnet = new SubnetResource(Infrastructure.NormalizeBicepIdentifier(Name));
 
-        // Set the subnet name from either the literal string or the parameter
+        // Literal names can be assigned immediately; parameter names are bound after
+        // the other subnets' parameters have been registered.
         if (_subnetName is string subnetName)
         {
             subnet.Name = subnetName;
         }
-        else if (_subnetName is ParameterResource subnetNameParameter)
-        {
-            subnet.Name = subnetNameParameter.AsProvisioningParameter(infra);
-        }
-        else
+        else if (_subnetName is not ParameterResource)
         {
             throw new UnreachableException("SubnetName must be set either as a string or a ParameterResource.");
         }
@@ -181,5 +186,22 @@ public class AzureSubnetResource : Resource, IResourceWithParent<AzureVirtualNet
         });
 
         return subnet;
+    }
+
+    internal void SetProvisioningName(AzureResourceInfrastructure infra, SubnetResource subnet)
+    {
+        if (_subnetName is ParameterResource subnetName)
+        {
+            var baseName = $"subnetName_{Infrastructure.NormalizeBicepIdentifier(Name)}";
+            var parameterName = baseName;
+            var suffix = 2;
+            while (infra.AspireResource.Parameters.ContainsKey(parameterName) ||
+                infra.GetProvisionableResources().OfType<ProvisioningParameter>().Any(p => p.BicepIdentifier == parameterName))
+            {
+                parameterName = $"{baseName}_{suffix++}";
+            }
+
+            subnet.Name = subnetName.AsProvisioningParameter(infra, parameterName);
+        }
     }
 }

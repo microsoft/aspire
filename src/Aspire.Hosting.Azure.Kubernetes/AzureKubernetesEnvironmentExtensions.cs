@@ -938,6 +938,15 @@ public static class AzureKubernetesEnvironmentExtensions
             var subnetExistingByKey = new Dictionary<string, SubnetResource>(StringComparer.Ordinal);
             var assignedSubnets = new HashSet<string>(StringComparer.Ordinal);
 
+            // Reserve all VNet parameters before assigning names to the subnet-name
+            // parameters, so a later VNet cannot overwrite an earlier subnet binding.
+            foreach (var lb in aksResource.LoadBalancers)
+            {
+                var subnet = lb.SubnetResource
+                    ?? throw new InvalidOperationException($"AzureKubernetesLoadBalancerResource '{lb.Name}' is missing its subnet binding.");
+                subnet.Parent.AddAsExistingResource(infrastructure);
+            }
+
             foreach (var lb in aksResource.LoadBalancers)
             {
                 var subnet = lb.SubnetResource
@@ -960,11 +969,20 @@ public static class AzureKubernetesEnvironmentExtensions
                     }
                     else if (subnet.SubnetNameParameter is not null)
                     {
-                        existingSubnet.Name = subnet.SubnetNameParameter.AsProvisioningParameter(infrastructure);
+                        var baseName = $"albSubnetName_{Infrastructure.NormalizeBicepIdentifier(subnet.Name)}";
+                        var parameterName = baseName;
+                        var suffix = 2;
+                        while (aksResource.Parameters.ContainsKey(parameterName) ||
+                            infrastructure.GetProvisionableResources().OfType<ProvisioningParameter>().Any(p => p.BicepIdentifier == parameterName))
+                        {
+                            parameterName = $"{baseName}_{suffix++}";
+                        }
+
+                        existingSubnet.Name = subnet.SubnetNameParameter.AsProvisioningParameter(infrastructure, parameterName);
                     }
                     else
                     {
-                        throw new UnreachableException("Subnet name must be set.");
+                        throw new UnreachableException($"Subnet '{subnet.Name}' must have a name.");
                     }
 
                     infrastructure.Add(existingSubnet);
