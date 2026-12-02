@@ -102,6 +102,18 @@ public sealed class TypeScriptAppHostToolchainResolverTests(ITestOutputHelper ou
     }
 
     [Fact]
+    public void Resolve_WhenPnpmWorkspaceFileExists_ReturnsPnpm()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        File.WriteAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "pnpm-workspace.yaml"), "packages: []");
+
+        var resolution = TypeScriptAppHostToolchainResolver.ResolveWithReason(workspace.WorkspaceRoot, new TestEnvironment());
+
+        Assert.Equal(TypeScriptAppHostToolchain.Pnpm, resolution.Toolchain);
+        Assert.Equal($"pnpm-workspace.yaml found in {workspace.WorkspaceRoot.FullName}", resolution.Reason);
+    }
+
+    [Fact]
     public void Resolve_WhenPackageManagerIsYarnClassic_Throws()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

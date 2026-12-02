@@ -76,6 +76,11 @@ internal static class TypeScriptAppHostToolchainResolver
                 return CreateLockFileResolution(TypeScriptAppHostToolchain.Pnpm, PnpmLockFileName, candidateDirectory);
             }
 
+            if (File.Exists(Path.Combine(candidateDirectory.FullName, PnpmWorkspaceFileName)))
+            {
+                return CreateLockFileResolution(TypeScriptAppHostToolchain.Pnpm, PnpmWorkspaceFileName, candidateDirectory);
+            }
+
             var yarnLockFilePath = Path.Combine(candidateDirectory.FullName, YarnLockFileName);
             if (File.Exists(yarnLockFilePath))
             {
