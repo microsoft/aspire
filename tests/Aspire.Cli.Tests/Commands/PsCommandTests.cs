@@ -691,6 +691,50 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
     }
 
+    [Fact]
+    public async Task PsCommand_Follow_StopsWatchingConnectionsWhenOutputCloses()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var watcherStopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var connection = new TestAppHostAuxiliaryBackchannel
+        {
+            IsInScope = true,
+            AppHostInfo = new AppHostInformation
+            {
+                AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "App1", "App1.AppHost.csproj"),
+                ProcessId = 1234
+            }
+        };
+
+        async IAsyncEnumerable<IReadOnlyList<IAppHostAuxiliaryBackchannel>> WatchAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            // Registered rather than observed from the delay below: the enumerator is not resumed after
+            // the consumer is cancelled in every interleaving, but the token is always cancelled.
+            using var registration = cancellationToken.Register(() => watcherStopped.TrySetResult());
+            yield return [connection];
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        }
+
+        var interactionService = new TestInteractionService
+        {
+            DisplayRawTextCallback = _ => throw new IOException("The pipe is being closed.")
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interactionService;
+            options.AuxiliaryBackchannelMonitorFactory = _ => new TestAuxiliaryBackchannelMonitor { WatchConnectionsHandler = WatchAsync };
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("ps --format json --follow")
+            .InvokeAsync()
+            .DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        await watcherStopped.Task.DefaultTimeout();
+    }
+
     private static async IAsyncEnumerable<IReadOnlyList<IAppHostAuxiliaryBackchannel>> IdleConnectionsAsync(
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
