@@ -98,8 +98,7 @@ internal sealed class DotnetProjectMetadata(string projectPath, string? buildCon
     {
         ArgumentNullException.ThrowIfNull(environment);
 
-        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        var snapshot = new Dictionary<string, string>(environment.Count, comparer);
+        var snapshot = new Dictionary<string, string>(environment.Count, StringComparers.CurrentOSEnvironmentVariableName);
         foreach (var (name, value) in environment)
         {
             snapshot[name] = value;
