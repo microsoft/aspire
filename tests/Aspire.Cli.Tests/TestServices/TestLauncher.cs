@@ -55,8 +55,8 @@ internal sealed class TestLauncher : IDisposable
         {
             FileName = Environment.ProcessPath ?? "dotnet",
             ArgumentList = { "--info" },
-            // Not redirected: inheriting the test host's pipes would keep WriteLineAsync waiting on a
-            // pipe the exited child no longer reads.
+            // Not redirected: nothing reads the output, and an undrained redirected pipe could block the
+            // child before it exits.
             UseShellExecute = false,
         })!;
         exited.WaitForExit();

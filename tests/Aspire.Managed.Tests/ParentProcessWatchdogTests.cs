@@ -41,8 +41,7 @@ public class ParentProcessWatchdogTests
     [Fact]
     public void GetExpectedParentStartTimeUnix_UsesLegacyValueWhenNoStableVariableIsConfigured()
     {
-        // The extension-host watchdog only supplies the legacy seconds value; there is no stable
-        // millisecond identity to read.
+        // A caller that configures no stable variable gets the legacy seconds value and its comparison.
         var environment = new Dictionary<string, string?>
         {
             [KnownConfigNames.CliParentProcessStarted] = "1000"
@@ -280,8 +279,8 @@ public class ParentProcessWatchdogTests
     }
 
     // The monitor probes the launcher immediately, so an already-exited PID is detected without waiting a
-    // full poll interval. Output is not redirected: this file is under test, and inheriting the test
-    // host's pipes would leave WriteLineAsync waiting on a pipe the exited child no longer reads.
+    // full poll interval. Output is not redirected: nothing reads it, and an undrained redirected pipe
+    // could block the child before it exits.
     private static string GetExitedProcessId()
     {
         using var exited = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo

@@ -1258,7 +1258,7 @@ function buildAuxv(entries: ReadonlyArray<readonly [number, number]>, entrySize:
     return buffer;
 }
 
-function createTestChildProcess(pid: number, exitCode: number | null = null):  nodeChildProcess.ChildProcessWithoutNullStreams & { kill: sinon.SinonStub } {
+function createTestChildProcess(pid: number, exitCode: number | null = null): nodeChildProcess.ChildProcessWithoutNullStreams & { kill: sinon.SinonStub } {
     const kill = sinon.stub().returns(true);
     return Object.assign(new EventEmitter(), {
         stdin: new PassThrough(),
