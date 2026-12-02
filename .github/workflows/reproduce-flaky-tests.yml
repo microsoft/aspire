@@ -14,13 +14,16 @@ name: Reproduce Flaky Tests
 on:
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+
 # ============================================================
 # CONFIGURATION — Edit these values to customize the test run
 # ============================================================
 env:
   # Test project shortname (maps to tests/Aspire.{name}.Tests/ or tests/{name}.Tests/)
   # Examples: Hosting, Core, Dashboard, Components.Common, Cli.EndToEnd
-  TEST_PROJECT: "Hosting"
+  TEST_PROJECT: "Hosting.DevTunnels"
 
   # Test filter arguments passed to dotnet test (after the -- separator).
   # Use quotes around wildcard patterns to prevent shell glob expansion.
@@ -28,18 +31,18 @@ env:
   #   --filter-method "*.TestMethodName"
   #   --filter-class "*.TestClassName"
   #   --filter-method "*.Test1" --filter-method "*.Test2"
-  TEST_FILTER: '--filter-method "*.YourTestMethodName"'
+  TEST_FILTER: '--filter-method "*.DcpStartupPublishesDevTunnelUrls"'
 
   # Target operating systems (comma-separated)
   # Options: ubuntu-latest, windows-latest, macos-latest
-  TARGET_OSES: "ubuntu-latest,windows-latest"
+  TARGET_OSES: "windows-latest"
 
   # Number of parallel runners per OS
   # Total jobs = RUNNERS_PER_OS × number of OSes (must be ≤ 256)
   RUNNERS_PER_OS: "3"
 
   # Number of test iterations each runner executes
-  ITERATIONS_PER_RUNNER: "3"
+  ITERATIONS_PER_RUNNER: "1"
 
 jobs:
 
@@ -326,7 +329,14 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         env:
-          ASPIRE__TEST__DCPLOGBASEPATH: ${{ github.workspace }}/testresults/dcp
+          ASPIRE_DcpPublisher__DiagnosticsLogLevel: debug
+          Logging__Console__LogLevel__Default: None
+          Logging__Console__LogLevel__Aspire.Hosting.Dcp.DcpExecutor: Debug
+          Logging__Console__FormatterName: simple
+          Logging__Console__FormatterOptions__TimestampFormat: "yyyy-MM-dd'T'HH:mm:ss.fff'Z' "
+          Logging__Console__FormatterOptions__UseUtcTimestamp: "true"
+          Logging__Console__FormatterOptions__ColorBehavior: Disabled
+          Logging__Console__FormatterOptions__SingleLine: "true"
           NUGET_PACKAGES: ${{ github.workspace }}/.packages
           TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: 'netaspireci.azurecr.io'
           # Skip default quarantine/outerloop exclusion filters so the target test can run
@@ -336,25 +346,181 @@ jobs:
           $fail = 0
           $iterations = [int]"${{ env.ITERATIONS_PER_RUNNER }}"
 
+          $instance = '(?:tunnel|target|dependent)-[a-z0-9]{8}'
+          $stamp = '\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:\d\d)'
+          $exitSource = 'aspire-devtunnel-exits'
+
+          function Read-DcpStopEvents($source) {
+            # RunID is the decimal root PID for a DCP process executable. The
+            # executable can be logged as "/tunnel-abcdabcd" (empty namespace).
+            $events = @(
+              'Attempting to stop the Executable...',
+              'Stopping run...',
+              'Process wait ended',
+              'Executable reached done state',
+              'Executable status update succeeded',
+              'Executable status update failed due to conflict',
+              'Executable status update failed as the object was removed',
+              'Executable status update failed',
+              'Could not enqueue Executable stop operation',
+              'Could not stop the Executable',
+              'Executable run could not be tracked',
+              'Queue Executable run change',
+              'Failed to stop run; keeping run state until the process exits',
+              'Failed to stop process tree',
+              'Process tree already stopped',
+              'Root process has stopped',
+              'The graceful-stop budget expired before all child processes stopped',
+              'Process stopped after confirmed console control event',
+              'Process did not exit after the confirmed console control event; force-killing',
+              'Process did not exit during the six-second passive fallback; force-killing',
+              'Process exited during passive console-control fallback'
+            )
+            $files = @(Get-ChildItem -LiteralPath $source -Filter '*.log' -File)
+            if ($files.Count -eq 0 -or $files.Count -gt 48) {
+              throw "Unexpected DCP diagnostic file count: $($files.Count)"
+            }
+            foreach ($file in $files) {
+              foreach ($line in (Get-Content -LiteralPath $file.FullName -Tail 4000)) {
+                if (-not $line.StartsWith('{')) { continue }
+                $entry = ConvertFrom-Json -InputObject $line -AsHashtable -DateKind String
+                if ($entry.msg -cnotin $events -or $entry.ts -cnotmatch "^$stamp$") { continue }
+                $record = @{ source = 'dcp'; event = $entry.msg; time = $entry.ts }
+                if ("$($entry.Executable)" -cmatch "^(?:[a-z0-9-]*/)?($instance)$") { $record.executable = $Matches[1] }
+                if ("$($entry.RunID)" -cmatch '^[1-9][0-9]{0,9}$') { $record.runId = [long]$entry.RunID }
+                if ("$($entry.Reconciliation)" -cmatch '^[1-9][0-9]{0,9}$') { $record.reconciliation = [long]$entry.Reconciliation }
+                foreach ($key in @('PID', 'Root', 'RootPID')) {
+                  if ("$($entry[$key])" -cmatch '^[1-9][0-9]{0,9}$') { $record[$key.ToLowerInvariant()] = [long]$entry[$key] }
+                }
+                if ($entry.ExecutableState -cin @('Starting','Running','Stopping','Finished','Terminated','FailedToStart','Unknown')) { $record.state = $entry.ExecutableState }
+                if ($entry.RunChange -ceq 'Run completed') { $record.completed = $true }
+                $record
+              }
+            }
+          }
+
+          function Read-HostStopEvents($outputLines, $case) {
+            # Example: 2026-11-28T19:00:00.000Z dbug: Aspire.Hosting.Dcp.DcpExecutor[0] Executable 'tunnel-abcdabcd' was stopped.
+            foreach ($line in $outputLines) {
+              if ($line -cmatch "(?<time>$stamp)\s+dbug: Aspire\.Hosting\.Dcp\.DcpExecutor\[\d+\]\s+(?:Stopping resource|Executable) '(?<name>$instance)'(?<suffix>\.\.\.| was stopped\.| is still running; trying again to stop it\.\.\.)\s*$") {
+                $event = switch ($Matches.suffix) {
+                  '...' { 'stop-request' }
+                  ' was stopped.' { 'get-terminal' }
+                  default { 'get-nonterminal' }
+                }
+                @{ source = 'aspire'; event = $event; time = $Matches.time; executable = $Matches.name; case = $case }
+              }
+            }
+          }
+
+          function Get-ExitTrace {
+            foreach ($event in (Get-Event -SourceIdentifier $exitSource -ErrorAction SilentlyContinue)) {
+              $record = $event.SourceEventArgs.NewEvent
+              if ($record.ProcessName -iin @('cmd.exe', 'ping.exe')) {
+                @{
+                  source = 'windows'
+                  event = 'process-exit'
+                  process = $record.ProcessName.ToLowerInvariant()
+                  time = [datetime]::FromFileTimeUtc([long]$record.TIME_CREATED).ToString('o')
+                  pid = [long]$record.ProcessID
+                  parentPid = [long]$record.ParentProcessID
+                  exitStatus = [long]$record.ExitStatus
+                }
+              }
+              Remove-Event -EventIdentifier $event.EventIdentifier
+            }
+          }
+
+          function Wait-ExitTraceProbe {
+            # Confirm the provider actually delivered an OS exit record. Do not
+            # change Windows event-provider permissions if the probe fails.
+            $probe = Start-Process -FilePath $env:ComSpec -ArgumentList '/d', '/c', 'exit 47' -PassThru -Wait
+            $records = @()
+            $deadline = [datetime]::UtcNow.AddSeconds(5)
+            do {
+              $records += @(Get-ExitTrace)
+              if ($records | Where-Object { $_.pid -eq $probe.Id -and $_.exitStatus -eq 47 }) {
+                return ($records | Where-Object { $_.pid -ne $probe.Id })
+              }
+              Start-Sleep -Milliseconds 100
+            } while ([datetime]::UtcNow -lt $deadline)
+            throw 'Windows process-exit event preflight did not observe the probe exit.'
+          }
+
+          function Save-StopDiagnostics($source, $testResults, $output, $windowsEvents, $destination) {
+            $nativeEvents = @(Read-DcpStopEvents $source)
+            $hostEvents = @(Read-HostStopEvents (Get-Content -LiteralPath $output) 'console')
+            $cases = @(foreach ($report in (Get-ChildItem -LiteralPath $testResults -Filter '*.trx' -File)) {
+              [xml]$trx = Get-Content -LiteralPath $report.FullName -Raw
+              foreach ($row in $trx.TestRun.Results.UnitTestResult) {
+                if ($row.testName -cnotmatch '\.DcpStartupPublishesDevTunnelUrls\(useConsoleOutput: (True|False), stopDuringUrlCallback: (True|False), restartBeforeUrlCallbackCompletes: (True|False)\)$') { continue }
+                $case = "$($Matches[1])/$($Matches[2])/$($Matches[3])"
+                if ($row.outcome -cin @('Passed','Failed','NotExecuted')) {
+                  $record = @{ source = 'test'; event = $row.outcome; case = $case }
+                  if ("$($row.startTime)" -cmatch "^$stamp$") { $record.start = $row.startTime }
+                  if ("$($row.endTime)" -cmatch "^$stamp$") { $record.end = $row.endTime }
+                  if ($row.Output.ErrorInfo.Message -match 'Assert\.True\(\) Failure' -and
+                      $row.Output.ErrorInfo.StackTrace -match 'DevTunnelResourceBuilderExtensionsTests\.cs:line ([0-9]{1,5})') {
+                    $record.assertTrueLine = [int]$Matches[1]
+                  }
+                  $record
+                }
+                $hostEvents += @(Read-HostStopEvents ($row.Output.StdOut -split '\r?\n') $case)
+              }
+            })
+            $linkedPids = @($nativeEvents | Where-Object { $_.executable -cmatch "^$instance$" -and $_.runId } | ForEach-Object { $_.runId })
+            $rootExits = @($windowsEvents | Where-Object { $_.process -eq 'cmd.exe' -and $_.pid -in $linkedPids })
+            $childExits = @($windowsEvents | Where-Object { $_.process -eq 'ping.exe' -and $_.parentPid -in $linkedPids })
+            $records = @($cases) + @($hostEvents) + $rootExits + $childExits + @($nativeEvents)
+            $records | Select-Object -First 700 | ForEach-Object { $_ | ConvertTo-Json -Compress } | Set-Content -LiteralPath $destination
+            $cases | ForEach-Object { Write-Host "Theory row $($_.case): $($_.event)" }
+            if ($records.Count -gt 700 -or @($cases | Where-Object { $_.case -ceq 'True/True/False' }).Count -ne 1 -or
+                -not ($hostEvents | Where-Object { $_.event -eq 'get-terminal' -or $_.event -eq 'get-nonterminal' }) -or
+                $rootExits.Count -eq 0) {
+              Write-Warning 'Incomplete timeline: check target exposure, Aspire GET logging, and the DCP run ID / Windows exit join before drawing a conclusion.'
+            }
+          }
+
+          $diagnostics = Join-Path "${{ github.workspace }}" 'all-results'
+          New-Item -ItemType Directory -Path $diagnostics -Force | Out-Null
           for ($i = 1; $i -le $iterations; $i++) {
             Write-Host "::group::Iteration $i/$iterations"
 
-            # Cleanup between iterations
-            Remove-Item -Recurse -Force "${{ github.workspace }}/testresults" -ErrorAction SilentlyContinue
-            Get-Process | Where-Object { $_.ProcessName -match '^dcp' } | Stop-Process -Force -ErrorAction SilentlyContinue
-            Start-Sleep -Seconds 1
-
             # Run test (capture output for zero-test detection)
             $iterOutput = Join-Path "${{ github.workspace }}" "iter-output-$i.log"
-            & ${{ env.DOTNET_SCRIPT }} test --project "${{ env.TEST_PROJECT_PATH }}" `
-              --no-restore `
-              --no-build `
-              -- `
-              --timeout 10m `
-              --results-directory "${{ github.workspace }}/testresults" `
-              ${{ env.TEST_FILTER }} *> $iterOutput
-            $result = $LASTEXITCODE
-            Get-Content $iterOutput
+            $dcpLogPath = Join-Path $env:RUNNER_TEMP "cif-21776-dcp-$i"
+            New-Item -ItemType Directory -Path $dcpLogPath -Force | Out-Null
+            $env:ASPIRE_DcpPublisher__DiagnosticsLogFolder = $dcpLogPath
+            try {
+              Register-CimIndicationEvent -Namespace root/cimv2 `
+                -Query "SELECT * FROM Win32_ProcessStopTrace WHERE ProcessName = 'cmd.exe' OR ProcessName = 'ping.exe'" `
+                -SourceIdentifier $exitSource -OperationTimeoutSec 5 | Out-Null
+              $null = Wait-ExitTraceProbe
+              & ${{ env.DOTNET_SCRIPT }} test --project "${{ env.TEST_PROJECT_PATH }}" `
+                --no-restore `
+                --no-build `
+                -- `
+                --timeout 10m `
+                --report-trx `
+                --results-directory "${{ github.workspace }}/testresults" `
+                ${{ env.TEST_FILTER }} *> $iterOutput
+              $result = $LASTEXITCODE
+              $windowsEvents = @(Get-ExitTrace)
+              try {
+                $windowsEvents += @(Wait-ExitTraceProbe)
+              } catch {
+                Write-Warning 'Windows exit collection could not confirm its end marker; exit events may be missing.'
+              }
+              try {
+                Save-StopDiagnostics $dcpLogPath "${{ github.workspace }}/testresults" $iterOutput $windowsEvents (Join-Path $diagnostics "stop-events-$i.jsonl")
+              } catch {
+                Write-Warning "Stop timeline collection failed ($($_.CategoryInfo.Category)); test exit code: $result."
+              }
+            } finally {
+              if (Get-EventSubscriber -SourceIdentifier $exitSource -ErrorAction SilentlyContinue) {
+                Unregister-Event -SourceIdentifier $exitSource
+              }
+            }
 
             # Detect zero-test runs (--ignore-exit-code 8 in Testing.targets masks exit code 8)
             if ($result -eq 0) {
@@ -372,9 +538,7 @@ jobs:
             } else {
               Write-Host "❌ Iteration ${i}: FAIL (exit $result)"
               $fail++
-              $dest = "${{ github.workspace }}/all-results/failure-$i"
-              New-Item -ItemType Directory -Path $dest -Force | Out-Null
-              Copy-Item -Recurse "${{ github.workspace }}/testresults/*" $dest -ErrorAction SilentlyContinue
+              # Do not publish raw runner output, test reports, or native debug logs.
             }
 
             Write-Host "::endgroup::"
@@ -389,12 +553,13 @@ jobs:
 
           if ($fail -gt 0) { exit 1 }
 
-      - name: Upload failure logs
-        if: failure()
+      - name: Upload reproduction diagnostics
+        if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: failures-${{ matrix.os }}-${{ matrix.index }}
+          name: diagnostics-${{ matrix.os }}-${{ matrix.index }}
           path: all-results/
+          retention-days: 7
           if-no-files-found: ignore
 
   results:
