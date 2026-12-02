@@ -26,29 +26,29 @@ internal static class ConcurrentValueResolver
     /// the cancellation before reaching its own failure throws <see cref="OperationCanceledException"/> instead,
     /// so its failure never occurs and can't be reported.
     /// </remarks>
-    public static async ValueTask<TResult[]> ResolveAllAsync<TSource, TResult>(
-        IReadOnlyList<TSource> sources,
-        Func<TSource, CancellationToken, ValueTask<TResult>> resolve,
+    public static async ValueTask<TResult[]> ResolveAllAsync<TResult>(
+        int count,
+        Func<int, CancellationToken, ValueTask<TResult>> resolve,
         CancellationToken cancellationToken)
     {
-        var results = new TResult[sources.Count];
-        if (sources.Count == 0)
+        var results = new TResult[count];
+        if (count == 0)
         {
             return results;
         }
 
-        if (sources.Count == 1)
+        if (count == 1)
         {
-            results[0] = await resolve(sources[0], cancellationToken).ConfigureAwait(false);
+            results[0] = await resolve(0, cancellationToken).ConfigureAwait(false);
             return results;
         }
 
         using var failureCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var reads = new Task<ReadResult<TResult>>[sources.Count];
+        var reads = new Task<ReadResult<TResult>>[count];
         var startedCount = 0;
         for (; startedCount < reads.Length && !failureCts.IsCancellationRequested; startedCount++)
         {
-            reads[startedCount] = ReadAsync(sources[startedCount], resolve, failureCts);
+            reads[startedCount] = ReadAsync(startedCount, resolve, failureCts);
         }
 
         // Every started read must be awaited before failureCts is disposed, even after a failure is found.
@@ -84,14 +84,14 @@ internal static class ConcurrentValueResolver
         return results;
     }
 
-    private static async Task<ReadResult<TResult>> ReadAsync<TSource, TResult>(
-        TSource source,
-        Func<TSource, CancellationToken, ValueTask<TResult>> resolve,
+    private static async Task<ReadResult<TResult>> ReadAsync<TResult>(
+        int index,
+        Func<int, CancellationToken, ValueTask<TResult>> resolve,
         CancellationTokenSource failureCts)
     {
         try
         {
-            return new(await resolve(source, failureCts.Token).ConfigureAwait(false), Failure: null, IsFault: false);
+            return new(await resolve(index, failureCts.Token).ConfigureAwait(false), Failure: null, IsFault: false);
         }
         catch (Exception ex)
         {

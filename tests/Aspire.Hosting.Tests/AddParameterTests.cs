@@ -141,6 +141,36 @@ public class AddParameterTests
     }
 
     [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task UnsupportedExpressionFormatFailsWithoutWaitingForAnotherParameter(bool useExpressionResolver, bool invalidFormatFirst)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var configured = builder.AddParameter("configured", "value").Resource;
+        var pending = builder.AddParameter("pending").Resource;
+        pending.EnsureValueTask();
+        var caller = builder.AddExecutable("caller", "unused", ".").Resource;
+        using var app = builder.Build();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        await app.ResourceNotifications.PublishUpdateAsync(caller, s => s with { State = KnownResourceStates.Starting });
+        var expression = invalidFormatFirst
+            ? ReferenceExpression.Create($"{configured:unsupported};{pending}")
+            : ReferenceExpression.Create($"{pending};{configured:unsupported}");
+        var context = ValueProviderContext.ForHost(builder.ExecutionContext, caller);
+
+        Task read = useExpressionResolver
+            ? ExpressionResolver.ResolveAsync(expression, context, cts.Token).AsTask()
+            : expression.GetValueAsync(context, cts.Token).AsTask();
+
+        var exception = await Assert.ThrowsAsync<NotSupportedException>(() => read);
+        Assert.StartsWith("The format 'unsupported' is not supported.", exception.Message);
+        AssertParameterWaitState(app, caller, KnownResourceStates.Starting);
+        Assert.False(cts.IsCancellationRequested);
+    }
+
+    [Theory]
     [InlineData("Running", true)]
     [InlineData("FailedToStart", true)]
     [InlineData("Exited", true)]

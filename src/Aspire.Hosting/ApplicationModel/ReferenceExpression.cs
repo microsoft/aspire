@@ -203,23 +203,19 @@ public class ReferenceExpression : IExpressionValue, IManifestExpressionProvider
         }
 
         var values = await ConcurrentValueResolver.ResolveAllAsync(
-            ValueProviders,
-            (valueProvider, ct) => ResolveValueProviderAsync(valueProvider, context, ct),
+            ValueProviders.Count,
+            ResolveFormattedValueAsync,
             cancellationToken).ConfigureAwait(false);
-        var args = new object?[values.Length];
-        for (var i = 0; i < values.Length; i++)
+
+        return string.Format(CultureInfo.InvariantCulture, Format, values);
+
+        async ValueTask<string?> ResolveFormattedValueAsync(int index, CancellationToken ct)
         {
-            args[i] = values[i];
-
-            // Apply string format if needed
-            var stringFormat = _stringFormats[i];
-            if (stringFormat is not null && args[i] is string s)
-            {
-                args[i] = FormattingHelpers.FormatValue(s, stringFormat);
-            }
+            var value = await ResolveValueProviderAsync(ValueProviders[index], context, ct).ConfigureAwait(false);
+            return value is not null && _stringFormats[index] is { } format
+                ? FormattingHelpers.FormatValue(value, format)
+                : value;
         }
-
-        return string.Format(CultureInfo.InvariantCulture, Format, args);
     }
 
     private static ValueTask<string?> ResolveValueProviderAsync(IValueProvider provider, ValueProviderContext context, CancellationToken cancellationToken) =>

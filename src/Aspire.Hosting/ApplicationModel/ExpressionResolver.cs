@@ -20,8 +20,8 @@ internal static class ExpressionResolver
         // This logic is similar to ReferenceExpression.GetValueAsync, except that we recurse on
         // our own resolver method
         var results = await ConcurrentValueResolver.ResolveAllAsync(
-            expr.ValueProviders,
-            (valueProvider, ct) => ResolveInternalAsync(valueProvider, context, ct),
+            expr.ValueProviders.Count,
+            ResolveFormattedValueAsync,
             cancellationToken).ConfigureAwait(false);
         var args = new object?[results.Length];
         var isSensitive = false;
@@ -29,24 +29,24 @@ internal static class ExpressionResolver
         for (var i = 0; i < results.Length; i++)
         {
             var result = results[i];
-            args[i] = result?.Value;
-
-            // Apply string format if needed
-            if (expr.StringFormats[i] is { } stringFormat && args[i] is string s)
-            {
-                args[i] = FormattingHelpers.FormatValue(s, stringFormat);
-            }
-
-            if (result?.IsSensitive is true)
-            {
-                isSensitive = true;
-            }
+            args[i] = result.Value;
+            isSensitive |= result.IsSensitive;
         }
 
         // Identically to ReferenceExpression.GetValueAsync, we return null if the format is empty
         var value = expr.Format.Length == 0 ? null : string.Format(CultureInfo.InvariantCulture, expr.Format, args);
 
         return new ResolvedValue(value, isSensitive);
+
+        async ValueTask<(string? Value, bool IsSensitive)> ResolveFormattedValueAsync(int index, CancellationToken ct)
+        {
+            var result = await ResolveInternalAsync(expr.ValueProviders[index], context, ct).ConfigureAwait(false);
+            var formatted = result.Value is { } text && expr.StringFormats[index] is { } format
+                ? FormattingHelpers.FormatValue(text, format)
+                : result.Value;
+
+            return (formatted, result.IsSensitive);
+        }
     }
 
     static async Task<ResolvedValue> EvalValueProvider(IValueProvider vp, ValueProviderContext context, CancellationToken cancellationToken)
