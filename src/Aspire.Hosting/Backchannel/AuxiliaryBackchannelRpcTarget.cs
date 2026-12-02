@@ -1867,6 +1867,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         // none is left waiting to write.
         using var producersCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var producersCancellationToken = producersCts.Token;
+        Task? completeWriterTask = null;
 
         try
         {
@@ -1933,14 +1934,12 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                 }
             }, producersCancellationToken)).ToList();
 
-            var completeWriterTask = Task.WhenAll(tasks).ContinueWith(_ => channel.Writer.Complete(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+            completeWriterTask = Task.WhenAll(tasks).ContinueWith(_ => channel.Writer.Complete(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
 
             await foreach (var line in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
                 collector.Add(line.LogLine.ResourceName, line.Timestamp, line.Matches, line.LogLine);
             }
-
-            await completeWriterTask.ConfigureAwait(false);
 
             var lines = collector.GetLines();
             lineCount = lines.Count;
@@ -1957,7 +1956,13 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         }
         finally
         {
+            // Wait for the producers before producersCts is disposed, like the streaming path does.
             await producersCts.CancelAsync().ConfigureAwait(false);
+            if (completeWriterTask is not null)
+            {
+                await completeWriterTask.ConfigureAwait(false);
+            }
+
             activity.SetJsonRpcStreamItemCount(lineCount);
         }
     }
