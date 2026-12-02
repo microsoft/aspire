@@ -84,13 +84,13 @@ this plan (@karolz-ms); both committed to the spike. **Status** says how settled
 *Delivered* (on `main`); *Agreed* (an explicit owner or requester statement in the spike discussion or in this
 plan's decision review, or a
 requester-approved decision of the original plan); or *Baseline* (the spike's choice without such a
-statement; an open design decision in section 4 can change it).
+statement; a design decision in section 4 can change it).
 
 | ID | Decision | Source | Status |
 |---|---|---|---|
 | D1 | **The .NET language integration is `Aspire.Hosting.Dotnet`**, a peer of the other language packages, not a special project category in core. | Original plan | Delivered |
 | D2 | **Project V2 uses `DotnetProjectResource : ExecutableResource`.** Core retains `ProjectResource` and `AddProject<T>`, now deprecated ([#21360][aspire-21360]); existing calls are not silently redirected to V2. | Original plan | Delivered |
-| D3 | **Compatible `AddDotnetProject` resources are hot reloaded by default in Run mode ("resource watching"), and the AppHost decides.** Resolution order (D23): a resource's own `WithWatch(bool)` (the last call wins; `WithWatch(true)` makes watching a requirement), then the `AppHost:Run:DefaultResourceWatchEnabled` setting (D32) from any configuration source (including the per-run switch, D22), then `DistributedApplicationOptions.DefaultResourceWatchEnabled` (code, polyglot `defaultResourceWatchEnabled`), then the built-in default (D21). A plain `dotnet run` of the AppHost behaves like `aspire run`. | Owner requirements in the [spike review][spike-review]: "always watch the dotnet projects inside the apphost", with opt-in/out "in the apphost itself"; `142ace962d` | Agreed (scope: D21; per-run switch: D22; order: D23; names: D32; API shape: DQ-12) |
+| D3 | **Compatible `AddDotnetProject` resources are hot reloaded by default in Run mode ("resource watching"), and the AppHost decides.** Resolution order (D23): a resource's own `WithWatch(bool)` (the last call wins; `WithWatch(true)` makes watching a requirement), then the `AppHost:Run:DefaultResourceWatchEnabled` setting (D32) from any configuration source (including the per-run switch, D22), then `DistributedApplicationOptions.DefaultResourceWatchEnabled` (code, polyglot `defaultResourceWatchEnabled`), then the built-in default (D21). A plain `dotnet run` of the AppHost behaves like `aspire run`. | Owner requirements in the [spike review][spike-review]: "always watch the dotnet projects inside the apphost", with opt-in/out "in the apphost itself"; `142ace962d` | Agreed (scope: D21; per-run switch: D22; order: D23; names: D32; API shape: D36) |
 | D4 | **AppHost-edit watching is turned on by `features.defaultWatchEnabled` (D31), and `--no-watch` turns it off for one run (D30).** Project-based C# AppHosts are rebuilt and replaced by the CLI (D29); managed-server polyglot AppHosts use language-native AppHost watching; native protocol-v2 servers are not AppHost-watched (they warn once), nor are file-based C# AppHosts in the spike (D29 may cover them, W19). | `62518183a6`, `142ace962d` | Baseline, amended by D30 and D31 (the C# AppHost part comes after W26: D20) |
 | D5 | **Ownership split.** Core exposes run configuration and the lifecycle/state seams that integration-owned watching needs (public, D27), not watch mechanics. `Aspire.Hosting.Dotnet` owns service watching (preflight, watch groups, WatchHost, watcher resolution). The CLI owns AppHost-edit watching (the generation controller), effective selection, and terminal UX. | Original plan D5, `6952f8f86e`, `62518183a6` | Agreed (seam form: D27) |
 | D6 | **Pinned watcher payloads, one per supported SDK major (10.0.403, 11.0.100), ship inside `Aspire.Hosting.Dotnet`**, repacked under `tools/dotnet-watch/<major>/`, so no run-time download is needed; official packages carry them from W26 on (the packing gate in section 5). Projects that select an unsupported SDK major run unwatched with one diagnostic. `ASPIRE_DOTNET_WATCH_TOOL_PATH` is an authoritative override; an invalid override is never ignored. Supersedes the original "acquire at watch-run time". An SDK-provided watcher (U14) is the long-term way to drop the payload (W27). | `fa0c3adb04` (owner-authored), `926bb56610`; decision review, 2026-12-01 (DQ-1, option A) | Agreed (size and servicing sub-questions: DQ-1, W25) |
@@ -98,16 +98,16 @@ statement; an open design decision in section 4 can change it).
 | D8 | **IDE ownership.** Real IDE-owned runs (`ASPIRE_EXTENSION_DEBUG_SESSION_ID`, `DEBUG_SESSION_*`) keep IDE build, debug, and hot reload; Aspire starts no service watchers (`WithWatch` has no effect) and does not watch C# AppHost edits. Debug-session settings that the upstream `host` command injects do not transfer ownership. Watch under a debugger is not supplied. | Original plan, `62518183a6` | Agreed (wording updated with D30) |
 | D9 | **Non-watch F5 parity is required.** Capability negotiation and legacy `project` launch payloads are preserved. | Original plan | Delivered |
 | D10 | **Aspire owns the service proxy and the watcher supervisor**, so service environment travels over a private pipe and secret values never appear on command lines (public certificate trust paths are the one exception, U1). The spike places both in `Aspire.Hosting.Dotnet.WatchHost` (net10.0, framework-dependent, `RollForward=Major`, run with `dotnet exec`, shipped with the payloads), so the CLI hosts neither. | Original plan D10 (private-pipe delivery); `6952f8f86e` (location) | Agreed (delivery; environment fidelity: D24); Baseline (location) |
-| D11 | **Protocol-only observation.** Watch state comes only from status-pipe events; watcher console output is never parsed and appears only in the hidden watch resource's logs. Missing information (error text, changed files, timing, replica identity) is an accepted loss until upstream provides it (U4). | `aff05697f3` | Baseline (compile-error visibility: DQ-11) |
+| D11 | **Protocol-only observation.** Watch state comes only from status-pipe events; watcher console output never decides state. It appears in the hidden watch resource's logs, and after a failed build its error lines are also summarized (D35). Other missing information (changed files, timing, replica identity, compile errors during hot reload) is an accepted loss until upstream provides it (U4). | `aff05697f3` | Baseline, amended by D35 |
 | D12 | **No raw `dotnet watch` output in the `aspire run` terminal.** The terminal prints only Aspire-authored notices (exact logger category and EventId allow-list), including for AppHost build and startup failures. Full output goes to resource logs and the CLI log file. | Owner requirement in the [spike review][spike-review]: "we dont want any dotnet watch output in aspire run"; `142ace962d` | Agreed |
 | D13 | **Failure model.** An implicitly watched resource that cannot be watched (persistent lifetime, custom launch tool, `WaitForCompletion` target, unsupported SDK major, unprovable build isolation, duplicate project names) runs unwatched with a notice. `WithWatch(true)` turns the same condition into a startup error. After build handoff, infrastructure failures fence and clean up the affected watch group and never silently revert it to ordinary execution. | Owner review of always-on risks ("implicit watch should exclude with a notice"); `142ace962d`, `712a2f9357` | Agreed |
 | D14 | **AppHost edits replace the complete AppHost generation** (v1): the CLI stops the old AppHost, its watch groups, and their children, then starts a fresh AppHost, model, and backchannel. The AppHost itself is not hot reloaded, because hot reload does not rerun model construction; the CLI detects edits itself (D29). | Requester's answer in the [spike discussion][spike-answers] ("intended for v1") | Agreed for v1 of AppHost-edit watching, built after W26 (D20; future options in section 9) |
 | D15 | **Lifecycle commands of watched services.** Restart relaunches the project's running instances without a build; Rebuild replaces the watch group's watcher with a fresh one that builds from source; Start after a manual Stop or crash restarts the group; Stop of an instance that has not launched cancels its pending start; relaunches skip `WaitFor` dependencies already satisfied in the run; CTRL+R reloads what the run watches. Command results say what happened and what to do next. | `b539cc193f`, implementing owner suggestions | Agreed |
 | D16 | **Watch groups.** One hidden `dotnet-watch` server resource per evaluated group (SDK scope and configuration; dedicated groups for `WithBuildEnvironment` projects and file-based apps). Replicas and duplicate entry points share a group and are observed per project, not per replica. Resources whose graphs share a physical project or overlapping output folders form a component; if any member is unwatched (including legacy `AddProject<T>` resources) or members need different build contexts, the whole component runs on ordinary builds, with a notice that names the shared project. | `6b9a29f1ee`, `712a2f9357`; decision review, 2026-12-01 (DQ-9, option A) | Agreed (component rule); Baseline (group shape) |
-| D17 | **Legacy `AddProject` resources are not watched**; each gets a migration notice. The whole-AppHost `dotnet watch` path and per-project `DOTNET_WATCH` launches are retired. | `712a2f9357`; the requester confirmed it in review "for this V2-only coordinator scope", accepting that `AddProject` apps lose per-service hot reload | Agreed for the spike's scope (re-landed feature and `main`: DQ-8) |
+| D17 | **Legacy `AddProject` resources are not watched**; each gets a migration notice. The whole-AppHost `dotnet watch` path and per-project `DOTNET_WATCH` launches are retired. | `712a2f9357`; the requester confirmed it in review "for this V2-only coordinator scope", accepting that `AddProject` apps lose per-service hot reload | Agreed for the re-landed feature through D33 and D34 (a plain `dotnet watch` of the AppHost keeps `main`'s behavior) |
 | D18 | **Delivery.** The feature lands as the independently mergeable sessions in section 5. Each is production quality with its own tests, adds no user-visible change until its enabling session, and uses the spike as a reference, not a merge source. | This plan | Agreed |
-| D19 | **Until the legacy watch path is retired, V2 resources stay away from the SDK watcher's Aspire service.** When the AppHost runs under the SDK's `dotnet watch` (`DOTNET_WATCH=1` with `DEBUG_SESSION_PORT` but no `DEBUG_SESSION_INFO`), `AddDotnetProject` resources use the full coordinated build and run as ordinary processes, so template services and `WithBuildEnvironment` work, under `aspire run` with `features.defaultWatchEnabled` and under a plain `dotnet watch` of the AppHost. `AddProject<T>` resources keep the watcher's hot reload. | Decision review, 2026-11-30 (DQ-8 short-term question, option S1) | Agreed |
-| D20 | **C# AppHost-edit watching is built after default-on resource watching ships.** W18-W20 (generation replacement, D14) start after W26, so the first release covers service watching only. What C# AppHost edits do until then, and how AppHost-edit watching is turned on, is DQ-6. | Decision review, 2026-11-30 (DQ-6 part 1, option B) | Agreed |
+| D19 | **Until the legacy watch path is retired, V2 resources stay away from the SDK watcher's Aspire service.** When the AppHost runs under the SDK's `dotnet watch` (`DOTNET_WATCH=1` with `DEBUG_SESSION_PORT` but no `DEBUG_SESSION_INFO`), `AddDotnetProject` resources use the full coordinated build and run as ordinary processes, so template services and `WithBuildEnvironment` work, under `aspire run` with `features.defaultWatchEnabled` and under a plain `dotnet watch` of the AppHost. `AddProject<T>` resources keep the watcher's hot reload. | Decision review, 2026-11-30 (DQ-8 short-term question, option S1) | Agreed (from W16 on, it matters only for a plain `dotnet watch` of the AppHost: D33) |
+| D20 | **C# AppHost-edit watching is built after default-on resource watching ships.** W18-W20 (generation replacement, D14) start after W26, so the first release covers service watching only. What C# AppHost edits do until then, and how AppHost-edit watching is turned on, is DQ-6 (D30, D31, D33). | Decision review, 2026-11-30 (DQ-6 part 1, option B) | Agreed |
 | D21 | **Resource watching is on by default for developer runs only.** `aspire run`, `aspire start`, and a plain `dotnet run` of the AppHost watch by default. `Aspire.Hosting.Testing` and `aspire test` default to off, as the testing builder does for the dashboard, and tests can opt in. Test hosts change only the built-in default, so an AppHost that enables watching in code is watched in tests too (D3's order). CI is not detected: CI runs of `aspire run` or `aspire start` watch unless they opt out. | Decision review, 2026-11-30 (DQ-5, option B1) | Agreed |
 | D22 | **A CLI switch turns the resource-watch default off for one run.** Resources without their own choice then run unwatched; a resource's `WithWatch(true)` or `WithWatch(false)` still applies. The switch is `--no-watch` (D30). | Decision review, 2026-11-30 (requester, with DQ-5) | Agreed (precedence and the equivalent without the CLI: D23; switch: D30) |
 | D23 | **Configuration beats the AppHost-wide code option for the resource-watch default**, as for developer certificates (`DeveloperCertificateService`). Order: a resource's `WithWatch`, then `AppHost:Run:DefaultResourceWatchEnabled` (D32) from any configuration source (command line, environment variables, user secrets, `appsettings.json`), then `DefaultResourceWatchEnabled` in code, then the built-in default (D21). The per-run switch (`--no-watch`, D22, D30) sets that key to `false` for the run, and `AppHost__Run__DefaultResourceWatchEnabled=false` is the equivalent without the CLI. Reverses the spike, where the code option won. | Decision review, 2026-11-30 (DQ-13, option C) | Agreed |
@@ -120,27 +120,32 @@ statement; an open design decision in section 4 can change it).
 | D30 | **`aspire run` and `aspire start` take an opt-out-only `--no-watch`; there is no `--watch`.** `--no-watch` turns AppHost-edit watching off for the run and is D22's switch: it sets `AppHost:Run:DefaultResourceWatchEnabled=false` (D23, D32), so only resources with `WithWatch(true)` stay watched. Without it, the AppHost decides resource watching (D3, D21), and AppHost edits follow `features.defaultWatchEnabled` (D31); as on `main` since [#11633][aspire-11633], there is no per-run opt-in. To watch AppHost edits but not services, combine the flag with `AppHost:Run:DefaultResourceWatchEnabled=false` from any configuration source. A bare `--watch` keeps reaching the AppHost, as on `main`. A three-state `--watch` was chosen first and revisited the same day, because the owner removed `aspire run --watch` in favor of the flag ([#11632][aspire-11632]); in the spike, `--watch[=true\|false]` controlled AppHost edits only. | Decision review, 2026-12-01 (DQ-6 part 2a, revisited: opt-out only) | Agreed |
 | D31 | **`features.defaultWatchEnabled` stays the persistent default for AppHost edits: `true` turns AppHost-edit watching on.** It keeps its default (off) and its scopes (the repository's `aspire.config.json`, the user's with `--global`, or the environment), and it now covers AppHost edits only, because resources are watched by default (D21) and turned off in the AppHost's configuration (D23). `false` does not turn resource watching off, and `--no-watch` overrides `true` for one run (D30). The flag's description, the help text, and aspire.dev say so. The flag was introduced as a step toward watch on by default ([#11632][aspire-11632]); AppHost-edit watching on by default (DQ-6 option C) can come later by flipping its built-in default after the D29 measurement, and an explicit `false` then opts out. | Decision review, 2026-12-01 (DQ-6 part 2b, option A) | Agreed (name kept: D32) |
 | D32 | **The resource-watch default has one name everywhere: `DefaultResourceWatchEnabled`.** The code option keeps it; the configuration key becomes `AppHost:Run:DefaultResourceWatchEnabled` (environment `AppHost__Run__DefaultResourceWatchEnabled`) and the read-only property `RunConfiguration.DefaultResourceWatchEnabled`, replacing `AppHost:Run:WatchEnabled` and `RunConfiguration.WatchEnabled`. Those shipped in 13.5 under `ASPIREWATCH001`, but nothing on `main` sets or reads them, so no alias is kept; the `ASPIREWATCH001` docs page and the polyglot DTO change with them. `features.defaultWatchEnabled` keeps its name (D31). Exact names go through API review (W4). | Decision review, 2026-12-01 (DQ-15, option B) | Agreed |
+| D33 | **The CLI retires the whole-AppHost `dotnet watch` path in W16; until W19 ships, C# AppHost edits need a restart.** With `features.defaultWatchEnabled`, `aspire run` and `aspire start` start a project-based C# AppHost with `dotnet run`, as without the flag, and print a one-time notice per run that AppHost edits need a restart until C# AppHost-edit watching ships. TypeScript AppHosts keep their language-native watching, and IDE launches are unchanged. This removes [#13929][aspire-13929], [#22627][aspire-22627], [#14116][aspire-14116], and the command-line exposure of service environment (U1) from `aspire run`. Until W26, these users lose AppHost restarts and `AddProject<T>` hot reload with nothing in exchange, because official packages carry no watcher before W26 (D6); the SDK's own `dotnet watch` of the AppHost project remains available, with V2 services unwatched there (D19). `AddProject<T>` resources stay unwatched after that too (D34). | Decision review, 2026-12-01 (DQ-6 part 2c, option M2) | Agreed |
+| D34 | **`AddProject` resources stay unwatched in Aspire-owned runs, each with a migration notice.** In `aspire run`, `aspire start`, and a plain `dotnet run` of the AppHost, `ProjectResource`-based resources (`AddProject<T>`, the obsolete `AddCSharpApp`, Azure Functions, MAUI) launch with `dotnet run` as on `main` without the legacy path; each `AddProject` or `AddCSharpApp` resource gets one notice that points to `AddDotnetProject` and the migration guide. No per-project watcher or coordinator extension is built for the deprecated API. IDE hot reload under a debugger is unchanged (D8); V2 resources that share a project or output folder with one of them run unwatched (D16); a plain `dotnet watch` of the AppHost stays the SDK's own loop and keeps `main`'s behavior (D19). | Decision review, 2026-12-01 (DQ-8 long-term, option A) | Agreed |
+| D35 | **Failed builds of watched services get the same error summary as unwatched ones; the protocol alone decides failure.** When `build_complete` reports `success:false` (initial builds and rebuilds), Aspire runs `main`'s coordinated-build error extraction (`DotnetProjectBuildCoordinator`: up to 20 `error CODE:` lines, otherwise the output tail) over the watch group's stored output, prints one terminal summary (for example "build failed for api: 2 errors (first: Program.cs(16,54): CS1002 …); see …"), and copies the lines into the affected services' logs. The text only picks which lines to show (D11). Compile errors that block a hot reload attempt stay undetectable until U4 ships, so that notice is worded neutrally (for example "change sent to api; if it doesn't take effect, check 'dotnet-watch' logs for compile errors"). W27 adopts structured errors when [dotnet/sdk#56966][sdk-56966] ships. | Decision review, 2026-12-01 (DQ-11, option B) | Agreed |
+| D36 | **Per-resource watching keeps the spike's `WithWatch(bool enabled = true)`.** `false` opts the resource out; `true`, including a bare `WithWatch()`, makes watching a requirement: the resource is watched even when the AppHost default is off, and startup fails if it cannot be watched (D13). The last call wins, and there is no best-effort opt-in. Polyglot keeps `withWatch({ enabled })`. `DotnetProjectWatchAnnotation` becomes internal, `WithWatch` stays experimental until graduation, and its docs say plainly that `true` means required. API review (W11) can still adjust the name. | Decision review, 2026-12-01 (DQ-12, option A) | Agreed |
+| D37 | **Watch end-to-end tests have two C# layers.** Service behavior runs as process-driven scenarios against packed packages, like `Aspire.Templates.Tests` (`aspire start`, file edits, HTTP checks, `aspire resource` commands), on Linux, Windows, and macOS; only terminal scenarios (terminal output, CTRL+R) use Hex1b in the Linux container (`Aspire.Cli.EndToEnd.Tests`). W7 builds the process-driven harness and the `payload` scenario; each feature session ports its scenarios from the spike's Python verifier, which serves as the specification and is not merged. Process and cleanup checks sit behind small per-OS helpers. Pull requests run Linux and a Windows smoke subset; the full matrix, including macOS, runs outside pull requests, as the template tests do; each job stays within the 30-minute budget. | Decision review, 2026-12-01 (DQ-10, option D) | Agreed |
 
 **API maturity.** `DotnetProjectResource`, `AddDotnetProject`, and the package's ordinary consumer APIs are
 stable, and the package follows normal repository versioning from Aspire 17.0 ([#21703][aspire-21703]).
 Integration-authoring seams (`IDotnetProgramResource`, `WithProjectDefaults`, .NET publishing/build-completion
 APIs) keep `ASPIREPROJECTS001`. Run configuration keeps `ASPIREWATCH001`, whose [docs page][aspirewatch001]
 covers only `RunConfiguration` (its `WatchEnabled` property becomes `DefaultResourceWatchEnabled`, D32). New
-watch APIs (`WithWatch`, `DotnetProjectWatchAnnotation`, `DefaultResourceWatchEnabled`) must be experimental
-until graduation; the spike left the first two unmarked. Core lifecycle seams are public and use their own
-generic diagnostic ID (D27). Do not hand-edit generated `api/*.cs`, ATS, or capability baselines.
+watch APIs (`WithWatch`, `DefaultResourceWatchEnabled`) must be experimental until graduation (the spike left
+`WithWatch` unmarked), and `DotnetProjectWatchAnnotation` becomes internal (D36). Core lifecycle seams are
+public and use their own generic diagnostic ID (D27). Do not hand-edit generated `api/*.cs`, ATS, or
+capability baselines.
 
-## 4. Open design decisions
+## 4. Design decisions
 
-Each item below is a design choice with real trade-offs that the spike made provisionally, or did not
-make. The spike's choice is labeled **baseline**; it is the reference behavior, not a recommendation.
-Sessions that depend on a decision say so and must not start the dependent part until it is made.
+Each item below records a design choice with real trade-offs that the spike made provisionally, or did not
+make: its context, the options considered, and the outcome of the decision review. The spike's choice is
+labeled **baseline**; it is the reference behavior, not a recommendation. Sessions that depend on an open
+question say so and must not start the dependent part until it is settled.
 
-**When each decision is needed:** DQ-10 and DQ-11 before phase 2 (W6-W9); DQ-8's long-term question and
-DQ-12 before phase 3 (W11; W4's option name can still change while experimental); DQ-6 part 2c before
-phase 4 (W16); DQ-1's two sub-questions before W25. Decided so far: DQ-8's short-term question (D19), DQ-6
-parts 1, 2a, and 2b (D20, D30, D31), DQ-5 (D21, D22), DQ-13 (D23), DQ-2 (D24), DQ-3 (D7, D25), DQ-9 (D16),
-DQ-14 (D26), DQ-1 (D6), DQ-4 (D27, D28), DQ-7 (D29), and DQ-15 (D32).
+**Status:** every design decision is made; only DQ-1's two sub-questions remain, before W25. Decided: DQ-8
+(D19, D34), DQ-6 (D20, D30, D31, D33), DQ-5 (D21, D22), DQ-13 (D23), DQ-2 (D24), DQ-3 (D7, D25), DQ-9 (D16),
+DQ-14 (D26), DQ-1 (D6), DQ-4 (D27, D28), DQ-7 (D29), DQ-15 (D32), DQ-11 (D35), DQ-12 (D36), and DQ-10 (D37).
 
 ### DQ-1 Where do watcher payloads come from?
 
@@ -380,10 +385,14 @@ is no `--watch`, so `true` turns AppHost-edit watching on and `--no-watch` overr
 
 | Option | Pros | Cons |
 |---|---|---|
-| **M1. Keep `main`'s legacy path for C# AppHosts** (the SDK's `dotnet watch` when AppHost-edit watching is requested, with D19) | No take-back: C# AppHosts still restart after edits, and `AddProject` services keep hot reload | Its problems last longer: no CLI reconnect after an AppHost restart, orphaned watchers after Ctrl+C ([#22627][aspire-22627]), command-line exposure on unpatched SDKs; must coexist with the new resource watching, which treats the SDK watcher's session as IDE-owned (D8) unless that is fenced too |
-| **M2. C# AppHost edits need a restart**, with a one-time notice when AppHost-edit watching is requested (as for native AppHost servers) | One watch system from W16 on; none of the legacy path's problems | Take-back for C# AppHost users of `defaultWatchEnabled` until W19-W20 ship |
+| **M1. Keep `main`'s legacy path for C# AppHosts until W19** (the SDK's `dotnet watch` when AppHost-edit watching is requested, with D19) | No take-back: `AddProject` services keep hot reload | Its problems last until W19: restarts end the `aspire run` session ([#13929][aspire-13929]), orphaned watchers after Ctrl+C ([#22627][aspire-22627]), Azure Functions wait for an IDE ([#14116][aspire-14116]), command-line exposure on unpatched SDKs; the SDK watcher's session looks IDE-owned (D8), so after W26 the flag turns V2 service watching off; two watch systems must honor `--no-watch` and `--no-build` |
+| **M2. Retire the legacy path in W16; C# AppHost edits need a restart**, with a one-time notice per run (as for native AppHost servers) | One watch system from W16 on; the CLI owns the AppHost process, so the legacy problems leave `aspire run`; simplest W16 and W19 | Take-back for C# AppHost users of `defaultWatchEnabled` until W19-W20 (no AppHost restarts; `AddProject` hot reload per DQ-8), with nothing in exchange until W26 |
+| **M3. Keep the legacy path, fenced** so Aspire's service watching runs under it | No take-back, and V2 services are watched | Two watchers in one run; each AppHost restart tears down every watch group and still ends the CLI session (#13929); new code for a path W19 deletes |
+| **M4. Keep the legacy path until W26, then retire it** (M1, then M2) | The take-back lands with default-on V2 hot reload; avoids the D8 inversion, which starts at W26 | The legacy problems last until W26; W16 must make the legacy path honor `--no-watch` and `--no-build`; C# users still wait from W26 to W19 |
 
-**Affects:** W16 (CLI selection), W18-W20 (AppHost generations), W24 (docs).
+**Decided (2026-12-01): M2** (D33).
+
+**Affects:** W16 (CLI controls; retiring the legacy path), W18-W20 (AppHost generations), W24 (docs).
 
 ### DQ-7 How are C# AppHost edits detected?
 
@@ -443,9 +452,12 @@ notice, and retires the legacy path; the requester confirmed that for the spike'
 
 | Option | Pros | Cons |
 |---|---|---|
-| **A. Unwatched with a migration notice** (baseline) | One build/watch owner per run; no competing watchers | Capability take-back: `AddProject` resources lose the hot reload (or restart on change) that `defaultWatchEnabled` gives them on `main` |
-| **B. Keep `main`'s legacy behavior for `ProjectResource`** when AppHost watching is requested (launch through the AppHost watcher's Aspire service, or per-project `dotnet watch --no-hot-reload`) | No take-back | Two watch systems with different semantics, ownership, and output; needs an exception to the U13 fencing, while V2 resources must still never reach that watcher's execution service, which cannot launch them; inherits that path's issues (U1, #57001, #22627) |
-| **C. Extend the new coordinator to `ProjectResource`** | One mechanism for all .NET projects | More scope on a deprecated API; legacy launch metadata differs |
+| **A. Unwatched with a migration notice** (baseline) | One watch mechanism; nothing new on a deprecated API and no risk to its launch path; the notice nudges migration | No CLI hot reload until an app migrates (IDE hot reload still works); mixed apps lose watching on parts shared with `AddProject` resources (D16) |
+| **B. Per-project SDK `dotnet watch` for `ProjectResource`** (extend `main`'s `DOTNET_WATCH` launch branch, with hot reload, whenever resource watching is on) | `AddProject` apps get hot reload without migrating; reuses a core code path | A second watch system in core: independent parallel builds per project (shared projects race), an extra build at startup, no status for the dashboard or CLI notices, lifecycle commands act on the watcher process; Functions and MAUI need exclusions |
+| **C. Extend the new coordinator to `ProjectResource`** | One mechanism for all .NET projects; mixed apps fully watched | Reaches only apps that reference `Aspire.Hosting.Dotnet` unless watching moves into core (against D5); new core seams to take over `ProjectResource` launches (D27); different launch metadata; Functions and MAUI exclusions; the largest scope, on a deprecated API |
+| **D. A, plus automated migration** (a code fix or CLI command that rewrites `AddProject<T>` calls and adds the package) | Makes A cheap for most apps; helps the deprecation beyond watch | New tooling outside the watch feature (its own work item); no code-fix infrastructure in `src` today; typed builders, generics, and EF still need the guide |
+
+**Long-term question decided (2026-12-01): A** (D34).
 
 **Short-term question for `main`.** `main` has the behavior above (#20997 and #22627 were reported against
 17.0 builds), so the V2 failure needs its own decision before the re-landed design replaces the legacy path
@@ -457,9 +469,10 @@ notice, and retires the legacy path; the requester confirmed that for the spike'
 | **S2. Stop running C# AppHosts under `dotnet watch` from the CLI**, retiring the legacy path as the spike does (`defaultWatchEnabled` keeps only TypeScript native watching; a notice explains the change) | Removes #20997, #22627, and any remaining command-line exposure from `aspire run` at once; matches the target design | Takes hot reload away from `AddProject` users now; their way back is migrating to `AddDotnetProject` once V2 watching ships; a plain `dotnet watch` of the AppHost still fails for V2 services unless S1 is also done |
 | **S3. Document the limitation only** | No code change | Template services keep failing with "not found in the project graph" |
 
-**Decided (2026-11-30): S1** (D19), implemented in W1. The long-term question above stays open.
+**Decided (2026-11-30): S1** (D19), implemented in W1. D33 later retires the whole-AppHost path from
+`aspire run` in W16, so after W16 D19 matters only for a plain `dotnet watch` of the AppHost.
 
-**Affects:** W1 (short term), W11, W16, W19, W24 (breaking-change notes).
+**Affects:** W1 (short term), W11 (component rule, migration notice), W16, W24 (breaking-change notes).
 
 ### DQ-9 Can a project shared with an unwatched resource stay watched?
 
@@ -496,36 +509,48 @@ For file-based apps, SDK 11 honors `ArtifactsPath`, SDK 10 ignores it for the ap
 
 ### DQ-10 How are watch end-to-end scenarios written and run?
 
-**Context.** The spike's end-to-end suite is a 3,368-line Python verifier driven through a Hex1b terminal,
-with 13 scenarios in 15 test classes (14 new PR-gated CI jobs). It is Linux-only: it relies on `/proc`
-process identity, `pidfd` signaling, and a POSIX PTY for CTRL+R and CTRL+C. It downloads the .NET 11 SDK at
-test time and creates workspaces inside the repository. The repository's convention is C# Hex1b tests
-(`cli-e2e-testing` skill). Windows and macOS have no end-to-end coverage.
+**Context.** The spike's end-to-end suite is 15 C# Hex1b test classes that each run one scenario of a
+3,368-line Python verifier in the Linux test container: 13 scenarios, 14 new PR-gated CI jobs. The verifier
+relies on `/proc` process identity, `pidfd` signaling, and a POSIX PTY for CTRL+R and CTRL+C; it installs the
+.NET 11 SDK at test time and creates fixtures inside the repository. The repository's CLI end-to-end tests
+are C# Hex1b tests that run in Docker on Linux only (`cli-e2e-testing` skill), so no Hex1b-based suite covers
+Windows or macOS. Process-driven C# tests against packed packages already run on Linux and Windows, and on
+macOS outside pull requests (`Aspire.Templates.Tests`).
 
 | Option | Pros | Cons |
 |---|---|---|
-| **A. Keep the Python verifier** (baseline), split into a harness module plus one module per scenario | Already written and passing on Linux; expressive process checks | Departs from repository convention; Linux-only by construction; reviewers must learn a separate stack |
-| **B. Port to C# Hex1b tests**, with process inspection behind a small per-OS helper | Matches repository conventions and tooling; a path to Windows and macOS coverage | Porting cost (thousands of lines); process-identity checks must be rebuilt for each OS |
+| **A. Keep the Python verifier** (baseline), split into a harness module plus one module per scenario | Already written and passing on Linux; expressive process checks | A second language in the test suite; one opaque command per test; Linux-only |
+| **B. Port to C# Hex1b tests** | One language and the repository's helpers; failures in xUnit | Porting about 3,400 lines; process checks rebuilt in C#; still Linux-only |
 | **C. C# for the CLI-facing scenarios, real-watcher contract tests (W9) for service behavior**, keeping only a thin Linux-only process-cleanup check | Smallest end-to-end surface; most behavior covered by faster, cross-platform tests | Less end-to-end evidence for service scenarios; needs careful division of coverage |
+| **D. Two layers**: process-driven C# scenarios for service behavior on Linux, Windows, and macOS, plus Hex1b on Linux for terminal scenarios only | Real end-to-end evidence on all three OSes, which W21 needs; one language; an existing cross-platform pattern | The most new harness code; slower and costlier Windows and macOS jobs; per-OS process checks |
+
+**Decided (2026-12-01): D** (D37).
 
 **Affects:** W7, W21, and the end-to-end part of every feature session.
 
 ### DQ-11 How are compile errors in watched services surfaced?
 
-**Context.** The owner's review asked for a compile-error summary in `aspire run` ("build failed for api: N
-errors (first: CS1525 ...), see resource logs"). The status protocol does not carry error text, and
-`hot_reload_applied` follows every apply attempt, including ones blocked by compile errors (U4). Because of
-D11 (no console parsing) and D12 (no raw watcher output in the terminal), the spike prints an
-outcome-neutral notice pointing to the hidden watch resource's logs and `aspire logs <watch-resource>`. No
-owner acceptance of that outcome is recorded.
+**Context.** The status protocol reports whether a build failed (`build_complete`, for initial builds and
+rebuilds) but carries no error text, and `hot_reload_applied` follows every apply attempt, including ones
+blocked by compile errors (U4). Because of D7, the watcher's output is the only source of startup compile
+errors. On `main`, when a coordinated build of unwatched services fails, Aspire scans the build resource's
+stored output for `error CODE:` lines and puts up to 20 of them (or the output tail) into the failure
+message (`DotnetProjectBuildCoordinator`); the exit code decides failure. Because of D11 and D12, the spike
+prints only a pointer to the hidden watch resource's logs, and its hot reload notice reads as success. The
+owner's review asked for "build failed for api: N errors (first: CS1525 ...), see resource logs" whenever the
+CLI can tell; an earlier spike version printed `❌ Build error in api: Program.cs(16,54): CS1002` by reading
+console output, which D11 removed.
 
 | Option | Pros | Cons |
 |---|---|---|
-| **A. Pointer to the watch resource logs** (baseline) | Honest about what the protocol reports; no parsing | The terminal never says a build failed; the logs live on a hidden resource |
-| **B. Copy the watch resource's raw stderr tail into the affected services' logs** when `build_complete` reports `success:false` (not to the terminal) | Errors visible where users look, without parsing; compatible with D12 | Unstructured text; attribution to services is approximate when a group has several projects; changes D11 |
-| **C. Run an Aspire-owned diagnostic build on failure** to get structured diagnostics | Accurate, structured errors | Extra build cost; must not write the watcher's outputs (ownership risk) |
-| **D. Parse `error CS####` lines from watcher output** narrowly for the terminal summary | Meets the owner's request directly | Contradicts D11; fragile across SDK versions and locales |
-| **E. Wait for structured errors upstream** (U4, [dotnet/sdk#56966][sdk-56966]) | Clean solution | Upstream dependency and timing |
+| **A. Pointer to the watch resource logs** (baseline; in effect, wait for upstream) | No parsing; already built | Misses the owner's request; errors only on a hidden resource; hot reload compile errors read as success |
+| **B. Summarize failed builds the way `main` does**: on `build_complete` with `success:false`, run `main`'s error-line extraction over the watch output; one terminal summary and the lines in the affected services' logs; state from the protocol only | Meets the owner's request where the protocol can tell; watched and unwatched failures look alike; no extra build | Best-effort text (localized messages pass through); a group's errors show for all its services; hot reload compile errors stay undetectable |
+| **C. Run an Aspire-owned diagnostic build on failure** to get structured diagnostics | Accurate, structured errors | An extra build per failure; must not write the watcher's outputs; still nothing for hot reload attempts |
+| **D. Parse watcher output continuously** for the terminal | Also catches compile errors in hot reload attempts | Reverses D11 (text decides state); fragile across SDK versions and locales; console lines cannot be correlated with status events |
+
+Every option adopts structured errors when U4 ([dotnet/sdk#56966][sdk-56966]) ships (W27).
+
+**Decided (2026-12-01): B** (D35).
 
 **Affects:** W9 (interpreter), W12 (notices and logs), W15 (terminal).
 
@@ -533,18 +558,24 @@ owner acceptance of that outcome is recorded.
 
 **Context.** The spike adds `WithWatch(bool enabled = true)` (polyglot `withWatch({ enabled })`) and a public
 `DotnetProjectWatchAnnotation`. `WithWatch(true)` means "watching is required, fail otherwise", while the
-implicit default means "best effort"; `WithWatch(false)` opts out. The AppHost-wide setting is
-`DistributedApplicationOptions.DefaultResourceWatchEnabled` (polyglot `defaultResourceWatchEnabled`). Neither
-per-resource API was marked experimental, and no API review happened.
+implicit default means "best effort"; `WithWatch(false)` opts out. A bare `WithWatch()` therefore means
+"fail if this cannot be watched", and there is no best-effort opt-in when the AppHost default is off. After
+D32 the vocabulary is "watch". Aspire precedents: a bool (`WithEndpointProxySupport(bool)`), enums
+(`WithLifetime(ContainerLifetime)`, `WithImagePullPolicy`, exported to TypeScript as enums), and verbs
+(`WithExplicitStart()`, `ExcludeFromManifest()`, `DisableForwardedHeaders()`). Neither per-resource API was
+marked experimental, and no API review happened.
 
 | Option | Pros | Cons |
 |---|---|---|
-| **A. `WithWatch(bool)`** (baseline) | Small surface; already exported to polyglot | `true` silently means "required", which differs from the default; no way to say "best effort" explicitly |
-| **B. A tri-state `WithWatch(WatchMode.Default \| Required \| Disabled)`** | States the three behaviors explicitly | Larger surface; enum export to polyglot SDKs |
-| **C. Separate verbs**, for example `WithHotReload()` (required) and `WithoutHotReload()` | Reads naturally; names the user-facing concept | Two members; "hot reload" vs "watch" naming must be consistent across options, docs, and CLI |
+| **A. `WithWatch(bool enabled = true)`, `true` = required** (baseline) | Smallest surface; already exported to polyglot and tested | `WithWatch()` reads as "turn on" but means "fail if impossible"; no best-effort opt-in |
+| **B. `WithWatch(bool enabled = true)`, `true` = best-effort opt-in**; no requirement | The bool means what it says; simplest model | Amends D13: an unwatchable resource can no longer fail startup; tests cannot enforce watching |
+| **C. An enum, `WithWatch(WatchMode.Disabled \| Enabled \| Required)`** (`Enabled` is best effort) | Every behavior explicit; follows `WithLifetime`; room for later modes | A new public enum; the common opt-out is wordier |
+| **D. Verbs: `WithWatch(bool required = false)` and `WithoutWatch()`** | Each call states its intent; the opt-out reads like other Aspire opt-outs | Two members, and "last call wins" spans both; two polyglot exports |
 
-In every option the annotation can be internal, and the AppHost-wide option name should be reviewed
-alongside it.
+Renaming `enabled` to `required` was also considered: alone, it makes `WithWatch(required: false)` read as
+"best effort" while it turns watching off, and making the name honest needs a separate opt-out (option D).
+
+**Decided (2026-12-01): A** (D36). The annotation becomes internal, and the docs say that `true` means required.
 
 **Affects:** W4, W11, W24.
 
@@ -673,7 +704,7 @@ generated XLF (about 65 lines per new string).
 | W1 | Independent fixes on `main` | ~0.8k plus D19 | - | - | Bug fixes only |
 | W2 | Stop cancels a start that is still waiting | ~2.1k | - | - | **Yes** (Stop semantics) |
 | W3 | Lifecycle and state seams | ~0.4k plus the state source | - | - | No |
-| W4 | Resource-watch option and shared watch contracts | ~0.5k | - | DQ-12 (name provisional) | Experimental rename (D32); invalid-value warning |
+| W4 | Resource-watch option and shared watch contracts | ~0.5k | - | DQ-15 (D32; API review) | Experimental rename (D32); invalid-value warning |
 | **Phase 2 - service watch building blocks** | | | | | |
 | W5 | WatchHost executable | ~1.5k | - | - | No |
 | W6 | Watcher payloads, resolver, and runtime checks | ~1.2k | W5 | - | No |
@@ -800,7 +831,7 @@ flowchart LR
 
 #### W4 - Resource-watch option and shared watch contracts
 
-- **Scope.** `DistributedApplicationOptions.DefaultResourceWatchEnabled` (experimental; name per DQ-12, **API
+- **Scope.** `DistributedApplicationOptions.DefaultResourceWatchEnabled` (experimental; name per D32, **API
   review before merge**) and its polyglot `CreateBuilderOptions` export; the same name for the configuration
   key and the run configuration (`AppHost:Run:DefaultResourceWatchEnabled`,
   `RunConfiguration.DefaultResourceWatchEnabled`, replacing the `WatchEnabled` names, D32); the resolution
@@ -859,11 +890,15 @@ flowchart LR
 
 - **Scope.** The end-to-end runner, helpers, and the `payload` scenario (prelaunch target, overrides,
   packed bytes, no run-time acquisition). Later scenarios land with their feature sessions (listed below).
-  Technology per DQ-10 (the spike uses a 3,368-line Linux-only Python verifier).
-- **Fix while landing.** Don't download SDKs at test time (provision SDK 10 and 11 in the test image);
-  create workspaces under test temporary storage, not inside the repository; group scenarios into CI jobs
-  within the 30-minute budget instead of one job per class (the spike added 14 PR-gated jobs); keep
-  diagnostics readable when containers create files.
+  Per D37: a process-driven C# harness for service scenarios on Linux, Windows, and macOS, and Hex1b on Linux
+  only for terminal scenarios (`terminal` and the CTRL+R parts); the spike's 3,368-line Linux-only Python
+  verifier is the specification for each scenario, not merge source.
+- **Fix while landing.** Don't download SDKs at test time (provision SDK 10 and 11 in the test image and on
+  the runners); create workspaces under test temporary storage, not inside the repository; group scenarios
+  into CI jobs within the 30-minute budget instead of one job per class (the spike added 14 PR-gated jobs):
+  Linux and a Windows smoke subset on pull requests, the full matrix including macOS outside them (D37);
+  register the test project and jobs in the test-trigger map; keep diagnostics readable when containers
+  create files.
 - **Tests.** The scenario itself.
 
 #### W8 - SDK-bound evaluation adapter and project graph
@@ -891,7 +926,7 @@ flowchart LR
   `DotnetWatchContractTests`, which pin the upstream behaviors this design depends on (launch request,
   status lifecycle, `rebuild` restarting without building, orphan relaunch, unapplied package changes).
   These tests are the gate for every future pin change. The notice set, in particular what a failed build
-  reports, follows DQ-11.
+  reports, follows D35.
 - **Fix while landing.** Allocate every directory through `ITemporaryStorage` (the spike hard-codes `/tmp` for
   the pinned-SDK root); make payloads resolvable relative to the test output so `Aspire.Hosting.Dotnet.Tests`
   can stay on Helix (the spike opted the whole project out).
@@ -923,13 +958,13 @@ flowchart LR
   configurations (D26), or fail with `WithWatch(true)`); the planner (evaluate project resources, iterate
   ownership over output components, merge groups that share outputs, detect duplicate project names, pin the
   SDK for multi-root temp directories, check passed build values (D25), report exclusions, guard ordinary
-  Rebuild); experimental `WithWatch` and `DotnetProjectWatchAnnotation` (API shape reviewed: `WithWatch(true)`
-  means "required", unlike the implicit default); `DotnetProjectBuildCoordinator` hooks. The planner only
-  computes groups and diagnostics; no build handoff yet.
+  Rebuild); experimental `WithWatch` with an internal `DotnetProjectWatchAnnotation` (D36: `WithWatch(true)`
+  means "required", unlike the implicit default; API review before merge); `DotnetProjectBuildCoordinator`
+  hooks. The planner only computes groups and diagnostics; no build handoff yet.
 - **Fix while landing.** Do not log "[watch] ... default is disabled" or publish exclusion status for every
   `AddDotnetProject` resource when watching was not requested; replace the static `ConditionalWeakTable`
   registries with builder-scoped state and the `*ForTesting` hooks with injected seams; reserve the
-  `dotnet-watch` resource name only when a group is created; emit the legacy `AddProject` notice per DQ-8;
+  `dotnet-watch` resource name only when a group is created; emit the `AddProject` migration notice (D34);
   bound preflight cost (cache evaluations per generation; scope "unknown" reasons to the SDK scope or output
   root, so one unevaluable project does not disable all watching); split the spike's 2,034-line
   `DotnetWatchPreflightTests` into planner, runtime, refresh, and reload classes.
@@ -941,7 +976,8 @@ flowchart LR
   `dotnet exec <WatchHost> proxy ...`), `WaitFor` on the group server, and the EF build-output barrier
   released by the watcher's first successful build; the forwarded and restored environment callback; the
   hidden `dotnet-watch` server resource with its health check; status monitoring with post-restore
-  revalidation; terminal notices and `[watch]` resource-log lines; Restart through the control pipe; Stop;
+  revalidation; terminal notices and `[watch]` resource-log lines, including the failed-build summary (D35);
+  Restart through the control pipe; Stop;
   failure fencing; contained-cleanup acknowledgement before deleting run directories; shutdown;
   watcher-environment build properties (D25; none for configurations, D26). Until W14, Rebuild reports that
   the run must be restarted.
@@ -989,8 +1025,8 @@ flowchart LR
 
 - **Scope.** Process plumbing (new invocation options, `Clone`-based forwarding, graceful-shutdown target,
   `-getTargetResult`, watcher-output marking), backchannel clients for the W14 RPCs, notice forwarding by
-  exact category and EventId, the coverage line, and suppression of raw watcher output (D12). What reaches
-  the terminal for a failed build follows DQ-11.
+  exact category and EventId, the coverage line, and suppression of raw watcher output (D12). A failed build
+  prints the D35 summary.
 - **Fix while landing.** Use a new option name for the owned-connector behavior (`main` already uses
   `DisableExtensionLaunch` for `aspire test`); print coverage only when the AppHost advertises the
   capability **and** reports watch-tagged resources (the spike printed "coverage unavailable" for every
@@ -1013,9 +1049,10 @@ flowchart LR
   `WithWatch(true)` resources watched; describe `defaultWatchEnabled` as covering AppHost edits only (D31);
   do not port the spike's `--watch` option; remove dead strings and checks; check VS Code's Run Without
   Debugging, where the extension also sets `ASPIRE_EXTENSION_DEBUG_SESSION_ID`, so services may get neither
-  Aspire's watching (D8) nor the IDE's hot reload. Until W19, AppHost-edit watching for a C# AppHost either
-  keeps `main`'s legacy path or prints a one-time restart notice (DQ-6 part 2c, DQ-8). Keeping the legacy path
-  relies on D19 and still exposes service environment on command lines for users with unpatched SDKs (DQ-8).
+  Aspire's watching (D8) nor the IDE's hot reload. Retire `main`'s legacy path (D33): with
+  `defaultWatchEnabled`, a project-based C# AppHost starts with `dotnet run`, and the CLI prints a one-time
+  notice per run that AppHost edits need a restart until W19; ship a breaking-change note with the release
+  that contains this session.
 - **End to end.** `policy`, `native`, `typescript`.
 
 #### W17 - CTRL+R: rebuild watched services
@@ -1055,7 +1092,7 @@ docs.
   fewer than `host` required; decide whether file-based AppHosts are included); launching each generation as
   in a normal run, with the CLI run hook suppressed (`ASPIRE_SUPPRESS_CLI_RUN_HOOK`); accepting each
   generation's backchannel; detecting early exit of the AppHost; replacement after a successful rebuild;
-  retiring the legacy whole-AppHost `dotnet watch` path (per DQ-6 and DQ-8).
+  removing the restart notice that W16 added (D33).
 - **Fix while landing.** Define behavior when the AppHost exits after startup in a watch run (the spike
   keeps waiting silently); make the summary row correct for `--detach`, and stop showing its "model changes
   replace the AppHost generation" wording for polyglot language-native watching, where it is inaccurate;
@@ -1071,8 +1108,8 @@ docs.
 
 #### W21 - Windows and macOS validation
 
-Run the contract tests and an end-to-end subset on Windows and macOS runners and fix what they find:
-resource, status, and control named pipes and their single-instance behavior; job-object
+Run the contract tests and the process-driven end-to-end scenarios (D37) on Windows and macOS runners and fix
+what they find: resource, status, and control named pipes and their single-instance behavior; job-object
 containment and exit codes; Unix socket path limits under `/var/folders`; case-insensitive paths; signal
 mapping; `LaunchGate` mutexes; `TMP`/`TEMP` redirection. Add the CI jobs. Linux success says nothing about
 these platforms.
@@ -1100,10 +1137,11 @@ W11): which stay experimental, under which IDs, and what changed since their rev
 in `docs/specs` and an update of W10's state-machine spec; the integration README (split from the spike's 220
 lines by feature); aspire.dev ([Hot Reload and watch][hot-reload-docs], `ASPIREWATCH001` with the D32 rename,
 new diagnostic IDs); breaking-change notes for the CLI changes (`defaultWatchEnabled` now covers AppHost edits
-only (D31), `AddProject` resources lose the watching that `defaultWatchEnabled` gives them on `main` unless
-DQ-8 decides otherwise, `--no-build` suppresses instead of failing, IDE-owned runs ignore the default, new
-private environment variables); `--no-watch` as the per-run switch (D22, D30), the test-host default (D21),
-the environment differences of watched services (D24), non-Debug configurations
+only, and C# AppHosts no longer run under `dotnet watch` (D31, D33), `AddProject` resources lose the watching
+that `defaultWatchEnabled` gives them on `main` (D34), `--no-build` suppresses instead
+of failing, IDE-owned runs ignore the default, new private environment variables); `--no-watch` as the
+per-run switch (D22, D30), the test-host default (D21), the environment differences of watched services (D24),
+non-Debug configurations
 running unwatched (D26), and the shared-project rule (D16, next to `WithWatch(false)` and
 `WaitForCompletion`) in aspire.dev; a trimmed `playground/DotnetProjectWatch` without
 historical records, screenshots, or the `SPIKE` header (its `package-lock.json` needs explicit approval), or
@@ -1151,7 +1189,7 @@ scenarios.
 | U1 | **Service environment cannot be delivered securely and faithfully.** `server` launches each service as `dotnet run --no-build`. Request variables go over RPC to the in-app hot reload agent, which applies them with `Environment.SetEnvironmentVariable` before `Main` ([client][w-client], [agent][w-agent]; the CVE-2026-69806 fix: advisory [dotnet/sdk#56167][sdk-56167], merged for 11.0 in [dotnet/sdk#56198][sdk-56198], present in both pinned sources). On Unix that changes only .NET's managed environment: native code (`getenv` in OpenSSL, native libraries) cannot see the values. Host/runtime settings read before startup hooks (`DOTNET_*` runtime knobs, `CORECLR_*` profiler settings used by APM and OpenTelemetry auto-instrumentation, `DOTNET_ADDITIONAL_DEPS`) are ignored. The client sends nothing when the runtime reports no hot reload capabilities, and nothing reaches the app if the agent cannot load; the service then starts **without its Aspire configuration** (ports, connection strings, OTLP). The app also inherits the watcher process's own environment. The only process-level channel, `-e NAME=VALUE` (also the `resource` command's `--environment`), exposes values on process command lines ([dotnet/sdk#57001][sdk-57001]). | Watched and non-watched runs can behave differently, and secrets cannot use the process-level path. The spike forwards only app-model variable names over a private pipe (`ASPIRE_DOTNET_WATCH_FORWARD_ENV`), resets watcher-only variables through the agent (`ASPIRE_DOTNET_WATCH_RESTORE_ENV`), sends only public `SSL_CERT_DIR`/`SSL_CERT_FILE` with `-e`, and excludes contexts where the agent cannot work (projects that disable startup hooks or metadata updates, including non-Debug configurations that set them unconditionally). Aspire keeps this approach until U1 is fixed (D24). | Apply request variables to the launched **process** environment (not its command line), independently of hot reload capability; allow a clean, explicit environment instead of inheriting the watcher's; report delivery failures as status events. | [dotnet/sdk#57001][sdk-57001] (the whole environment on command lines with unpatched SDKs such as 10.0.302, through `main`'s legacy path; DQ-8); process-level and capability-independent delivery: to file | P0 |
 | U2 | **Thin launch contract.** Requests run from the entry point's directory ([source][w-plf-options]) without `--project`/`--file`, a working-directory field, a target framework, or a `--` boundary before application arguments ([source][w-plf-args]). Custom launch commands are impossible, as is attaching to a process the watcher did not start. | The spike injects `--project`/`--file`, `-p:RunWorkingDirectory=...`, and `--` into `ApplicationArguments`, relying on implementation details. Custom launch tools (Blazor gateway, Azure Functions host) cannot be watched. | Add explicit project/file selector, working directory, target framework, and argument boundary to the request; or accept a precomputed launch specification (command, arguments, working directory, environment) as Aspire's coordinated launch uses (`ComputeRunArguments`), which also resolves U1; consider a custom-launcher hook. | To file | P1 |
 | U3 | **Watcher environment leaks into applications.** The tool calls `MSBuildLocator.RegisterMSBuildPath(--sdk)` and sets `DOTNET_HOST_PATH` in its own process ([source][w-program]); MSBuild locator variables (`MSBUILD_EXE_PATH`, `MSBuildExtensionsPath`, `MSBuildSDKsPath`) and any variable set to influence the watcher's build are inherited by every launched application, and in `host` mode by the AppHost and all of its children. | Builds started by an AppHost under `host` used the AppHost's MSBuild for services pinned to another SDK. The spike records the AppHost's own values in a private variable that the AppHost restores at startup, and resets watcher-only variables in services through the agent. D29 keeps the AppHost out of `host`, so only services remain affected. | Remove watcher-internal variables from launched processes, or launch with an explicit environment (U1). | To file | P1 |
-| U4 | **Status protocol gaps.** Events carry only `type`, project paths, `success`, and `exitCode` ([schema][w-status-event]). `error` is declared but never populated ([source][w-status]); `hot_reload_applied` follows every apply attempt (applied, nothing to apply, or blocked by compile errors); there is no changed-file list or timing; `process_started`/`process_exited` have no PID or request/replica identity; `process_exited` is emitted only for non-zero exits outside restarts and cancellation ([source][w-plf-exit]); there is no agent-connected or ready event and no protocol version handshake. | No compile errors in the terminal (raw watcher output is not allowed there, D12), no per-replica crash attribution, no `WaitForCompletion` support, no real application PID for `aspire describe` or VS Code resource debugging ([#18602][aspire-18602]). The spike documents these as accepted losses, points notices at the hidden `dotnet-watch` resource logs, and models project-group state. | [dotnet/sdk#56966][sdk-56966] (structured `error`, `no_changes`/`apply_blocked`/`file_changed`, `elapsedMs`, replica id), plus PID in `process_started`, exit events for every exit (including 0), an agent-connected event, and a versioned handshake. | [dotnet/sdk#56966][sdk-56966] (open, untriaged); additions: comment or file | P1 |
+| U4 | **Status protocol gaps.** Events carry only `type`, project paths, `success`, and `exitCode` ([schema][w-status-event]). `error` is declared but never populated ([source][w-status]); `hot_reload_applied` follows every apply attempt (applied, nothing to apply, or blocked by compile errors); there is no changed-file list or timing; `process_started`/`process_exited` have no PID or request/replica identity; `process_exited` is emitted only for non-zero exits outside restarts and cancellation ([source][w-plf-exit]); there is no agent-connected or ready event and no protocol version handshake. | No compile errors for hot reload attempts (D35 summarizes failed builds from captured output), no per-replica crash attribution, no `WaitForCompletion` support, no real application PID for `aspire describe` or VS Code resource debugging ([#18602][aspire-18602]). The spike documents these as accepted losses, points notices at the hidden `dotnet-watch` resource logs, and models project-group state. | [dotnet/sdk#56966][sdk-56966] (structured `error`, `no_changes`/`apply_blocked`/`file_changed`, `elapsedMs`, replica id), plus PID in `process_started`, exit events for every exit (including 0), an agent-connected event, and a versioned handshake. | [dotnet/sdk#56966][sdk-56966] (open, untriaged); additions: comment or file | P1 |
 | U5 | **Control protocol.** The only command, `rebuild`, is documented in [dotnet/sdk#53192][sdk-53192] as "a forced rebuild and restart" but only terminates and relaunches currently running processes of the listed projects ([source][w-control]): it does not build, skips crashed processes, and replays earlier deltas. Commands get no response. There is no per-request restart, real rebuild, add/remove root (roots are fixed at server start), delta-history reset, or single-instance stop. | Aspire maps Restart to project-wide relaunch and implements Rebuild, recovery, and project-file changes by replacing the whole group's watcher (15-29 s in the spike's measurements). Replicas cannot be restarted individually. | A request/response protocol with `restart {request}`, a `rebuild` that builds, root add/remove, and history reset. Related: [dotnet/sdk#52018][sdk-52018] (restart one project with CTRL+R). | To file; [dotnet/sdk#52018][sdk-52018] | P1 |
 | U6 | **Project-file changes are not applied.** After `PackageReference`, `ProjectReference`, or import changes the watcher re-evaluates and restores the graph and updates its workspace ([source][w-reeval]) but neither rebuilds nor relaunches affected projects, and relaunches replay earlier deltas. | Adding a package fails at run time (`FileNotFoundException`, `MethodAccessException`). The spike polls project and import inputs itself and restarts the group with a fresh watcher. | Rebuild and relaunch affected projects (or emit a restart-required event) and discard stale delta history. | To file | P1 |
 | U7 | **No caller control over builds.** `server` passes no build arguments ([source][w-build-args]): no per-root global properties, configuration, target framework, RID, or artifacts path, and no mode that trusts a caller-performed initial build. Process environment is the only input, and it has lower precedence than properties set in project files. | Aspire cannot reproduce its coordinated build context (`WithBuildEnvironment`, `AppHost:BuildConfiguration`, `--artifacts-path` forwarding [#21579][aspire-21579], RIDs). The spike evaluates graphs through an SDK-bound adapter to prove equivalence (D25 replaces that with a check of the passed values), gives build-environment projects their own watcher, and requires project-level hot reload settings for non-Debug builds. Without a trusted external build, keeping Aspire's build would mean building twice, so the watcher is the only initial builder (D7, DQ-3). | Per-root global properties and configuration in `server` (or per resource registration), and an external-initial-build mode with a readiness handshake. | To file | P1 |
@@ -1257,7 +1295,7 @@ or a version; resolve it in each project's own `global.json` scope. See the
   incompatibilities must degrade with a notice, and only explicit requirements may fail (D13).
 - An owner request can collide with an earlier design choice: compile errors in `aspire run` cannot come from
   protocol-only observation (D11). The spike documented the gap instead of resolving it; such conflicts
-  belong in the open decisions (DQ-11).
+  belong in the design decisions (DQ-11, resolved by D35).
 
 **Platform behavior**
 
@@ -1478,6 +1516,8 @@ projects are supported. The package is stable and follows normal versioning from
 [aspire-11632]: https://github.com/microsoft/aspire/issues/11632
 [aspire-11633]: https://github.com/microsoft/aspire/pull/11633
 [aspire-13207]: https://github.com/microsoft/aspire/issues/13207
+[aspire-13929]: https://github.com/microsoft/aspire/issues/13929
+[aspire-14116]: https://github.com/microsoft/aspire/issues/14116
 [aspire-18602]: https://github.com/microsoft/aspire/pull/18602
 [aspire-20997]: https://github.com/microsoft/aspire/issues/20997
 [aspire-21013]: https://github.com/microsoft/aspire/pull/21013
