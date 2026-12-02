@@ -469,8 +469,10 @@ public class Program
         // The graceful-shutdown window is the same object as the CCM (CCM owns the OS-signal
         // registration AND the graceful budget/clock/token). Map the consumer-facing interface to
         // the CCM singleton so per-child shutdown ladders depend on the narrow contract rather than
-        // the whole signal manager.
-        builder.Services.AddSingleton<IGracefulShutdownWindow>(sp => sp.GetRequiredService<ConsoleCancellationManager>());
+        // the whole signal manager. This is also an existing-instance registration: a factory registration would
+        // let the host dispose the CCM, unregistering signal handlers before Program.Main finishes deciding
+        // whether cancellation should keep the log.
+        builder.Services.AddSingleton<IGracefulShutdownWindow>(startupContext.CancellationManager);
 
         // Configure OpenTelemetry tracing. TelemetryManager creates separate TracerProvider
         // instances on Initialize(), after command selection:

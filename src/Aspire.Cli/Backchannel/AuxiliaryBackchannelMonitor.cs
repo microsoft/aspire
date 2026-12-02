@@ -583,10 +583,27 @@ internal sealed class AuxiliaryBackchannelMonitor(
                 logger.LogDebug("Socket not ready yet, will retry: {SocketPath}", socketPath);
                 isFirstAttempt = false;
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                socket?.Dispose();
+                logger.LogDebug("Cancelled while connecting to socket: {SocketPath}", socketPath);
+                return;
+            }
             catch (Exception ex)
             {
                 socket?.Dispose();
-                logger.LogError(ex, "Failed to connect to socket: {SocketPath}", socketPath);
+
+                // A persistent failure such as AccessDenied repeats on every run. Logging an exception keeps the
+                // log file, so only the first run that reports this socket logs it as an error, as for handshake
+                // failures below.
+                if (UnreachableSocketReports.TryRecordFirstReport(executionContext.LogsDirectory.FullName, socketPath))
+                {
+                    logger.LogError(ex, "Failed to connect to socket: {SocketPath}", socketPath);
+                }
+                else
+                {
+                    logger.LogDebug("Failed to connect to previously reported socket {SocketPath}: {Message}", socketPath, ex.Message);
+                }
                 return;
             }
         }

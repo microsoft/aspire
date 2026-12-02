@@ -815,7 +815,7 @@ Successful one-shot query runs delete their automatic log on exit: `aspire ps`, 
 * shows a warning or an error, including during startup
 * stops an orphaned AppHost
 * attempts to remove a stale socket left by an older AppHost version
-* is the first run that cannot connect to an AppHost that may still be running
+* is the first run that cannot connect to an AppHost that may still be running (best-effort: runs that report the same AppHost at the same moment can each keep their log)
 * runs in `--follow` mode
 * fails while shutting down
 * is run with `--debug`, `--log-level`, `--log-file`, or `--capture-profile`

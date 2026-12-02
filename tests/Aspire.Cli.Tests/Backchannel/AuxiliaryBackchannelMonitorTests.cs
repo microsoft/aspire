@@ -611,6 +611,85 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task FailedConnectionWithUnexpectedErrorRetainsLogFileOnlyForFirstReport()
+    {
+        using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("tray-connect-error-"));
+        var homeDirectory = workspace.WorkspaceRoot;
+        var socketPath = Path.Combine(homeDirectory.FullName, "denied-socket");
+        File.WriteAllText(socketPath, "denied");
+        var socket = new TestAppHostSocket(socketPath)
+        {
+            ProcessId = Environment.ProcessId,
+            ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.AccessDenied))
+        };
+
+        Assert.True(await RunMonitorAndCheckLogRetainedAsync("first.log"));
+
+        // The error repeats on every poll, so logging the exception again would keep every poll's log.
+        Assert.False(await RunMonitorAndCheckLogRetainedAsync("second.log"));
+
+        async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName)
+        {
+            var fileLoggerProvider = new FileLoggerProvider(
+                Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+            using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(fileLoggerProvider));
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            var time = new FakeTimeProvider();
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                loggerFactory.CreateLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, fileLoggerProvider);
+
+            await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
+                socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, CancellationToken.None), time).DefaultTimeout();
+
+            Assert.Empty(monitor.Connections);
+            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+            fileLoggerProvider.DeleteLogFileIfDiscardable();
+            return File.Exists(fileLoggerProvider.LogFilePath);
+        }
+    }
+
+    [Fact]
+    public void TryRecordFirstReport_KeepsFilesThatAreNotMarkers()
+    {
+        using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("unreachable-reports-"));
+        var logsDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "logs");
+        var markerDirectory = Directory.CreateDirectory(Path.Combine(logsDirectory, "unreachable-sockets"));
+
+        // Two-line files whose name doesn't match the recorded path, or whose first line isn't ticks, aren't markers.
+        var missingPath = Path.Combine(workspace.WorkspaceRoot.FullName, "missing");
+        var wrongName = Path.Combine(markerDirectory.FullName, "notes.txt");
+        File.WriteAllText(wrongName, "638745840000000000\n" + missingPath);
+        var socketPath = Path.Combine(workspace.WorkspaceRoot.FullName, "socket");
+        File.WriteAllText(socketPath, "socket");
+
+        Assert.True(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketPath));
+
+        Assert.True(File.Exists(wrongName));
+        Assert.Equal(2, markerDirectory.GetFiles().Length);
+    }
+
+    [Fact]
+    public void TryRecordFirstReport_CreatesOwnerOnlyDirectories()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file permissions are not supported on Windows.");
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("unreachable-reports-"));
+        var logsDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "logs");
+        var socketPath = Path.Combine(workspace.WorkspaceRoot.FullName, "socket");
+        File.WriteAllText(socketPath, "socket");
+
+        Assert.True(UnreachableSocketReports.TryRecordFirstReport(logsDirectory, socketPath));
+
+        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        Assert.Equal(ownerOnly, File.GetUnixFileMode(logsDirectory));
+        Assert.Equal(ownerOnly, File.GetUnixFileMode(Path.Combine(logsDirectory, "unreachable-sockets")));
+    }
+
+    [Fact]
     public void TryRecordFirstReport_RemovesMarkersOnlyForDeletedSockets()
     {
         using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("unreachable-reports-"));

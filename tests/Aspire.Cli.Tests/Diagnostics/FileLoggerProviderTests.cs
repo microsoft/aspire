@@ -560,6 +560,8 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         }
 
         Assert.Equal(expectedExists, File.Exists(logFilePath));
+        // The error writer is disposed even when an earlier teardown step throws.
+        Assert.True(errorWriter.IsDisposed);
     }
 
     [Fact]
