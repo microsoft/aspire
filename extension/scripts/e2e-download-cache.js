@@ -917,7 +917,10 @@ function assertCacheEntryTreeIsContained(cacheDirectory, realCacheDirectory = re
 
       let entryStats;
       try {
-        entryStats = fs.lstatSync(entryPath);
+        // Windows file IDs can exceed Number.MAX_SAFE_INTEGER (hosted runners report values near 2^62,
+        // where doubles are 1,024 apart), so Number inodes can give two different files the same key
+        // below. BigInt stats keep the identity exact; see https://nodejs.org/api/fs.html#class-fsbigintstats.
+        entryStats = fs.lstatSync(entryPath, { bigint: true });
       } catch (error) {
         if (error && error.code === 'ENOENT') {
           continue;
@@ -926,16 +929,17 @@ function assertCacheEntryTreeIsContained(cacheDirectory, realCacheDirectory = re
         throw error;
       }
 
-      if (entryStats.nlink !== 1) {
+      const linkCount = Number(entryStats.nlink);
+      if (linkCount !== 1) {
         const identity = `${entryStats.dev}:${entryStats.ino}`;
         const knownLinks = multiplyLinkedFiles.get(identity);
         if (knownLinks) {
           // A link can be created while the walk is in flight, so trust the highest count seen.
           // Erring upwards only ever rejects, never accepts something unreachable.
-          knownLinks.linkCount = Math.max(knownLinks.linkCount, entryStats.nlink);
+          knownLinks.linkCount = Math.max(knownLinks.linkCount, linkCount);
           knownLinks.paths.push(entryPath);
         } else {
-          multiplyLinkedFiles.set(identity, { linkCount: entryStats.nlink, paths: [entryPath] });
+          multiplyLinkedFiles.set(identity, { linkCount, paths: [entryPath] });
         }
       }
     }
