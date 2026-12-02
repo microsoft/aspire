@@ -89,7 +89,7 @@ The launcher supplies its identity through environment variables (see `getCliPar
 | `ASPIRE_CLI_PARENT_STARTED` | Start time in whole Unix seconds, compared against `Process.StartTime` with a one-second tolerance. Used on macOS and Windows. |
 | `ASPIRE_CLI_PARENT_STARTED_STABLE` | Start time in the `ProcessStartTimeHelper.TryGetProcessStartTime` domain, in milliseconds. Takes precedence over the variable above. Used on Linux, where the value counts from boot. |
 
-The start time guards against PID reuse, and a mismatch is treated as a dead launcher. A launcher that cannot read the OS value must omit it rather than estimate it; the PID is then watched alone. When no identity is present — an interactive invocation, or a Windows launch where the kernel kill-on-close job already covers the child — the monitor is armed but never fires, so behavior is unchanged.
+The start time guards against PID reuse, and a mismatch is treated as a dead launcher. A launcher that cannot read the OS value must omit it rather than estimate it; the PID is then watched alone. When `ASPIRE_CLI_PARENT_PID` is missing or invalid, as in an interactive invocation, no monitor is created and only the caller's own cancellation ends the command.
 
 ### Arm the watchdog before any awaited setup
 
