@@ -244,6 +244,8 @@ suite('AppHostDataRepository', () => {
     });
 
     test('follow streams watch the extension host so an orphaned CLI exits', async () => {
+        // Resolved before spawning so both streams and the expectation see the same cached identity.
+        await cliModule.warmCurrentProcessStartTime();
         const appHostPath = '/workspace/AppHost.csproj';
         const workspaceFoldersStub = stubWorkspaceFolders([{
             uri: vscode.Uri.file('/workspace'),
@@ -275,14 +277,9 @@ suite('AppHostDataRepository', () => {
             });
             assert.ok(psCall, 'expected an aspire ps --follow watch to be running');
 
+            const expectedEnvironment = cliModule.getCliParentWatchdogEnvironment();
             for (const call of [psCall, describeCall]) {
-                const env = (call.args[3] as cliModule.SpawnProcessOptions).env ?? [];
-                assert.deepStrictEqual(env.map(variable => variable.name), [
-                    'ASPIRE_CLI_PARENT_PID',
-                    'ASPIRE_CLI_PARENT_STARTED',
-                ]);
-                assert.strictEqual(env[0].value, String(process.pid));
-                assert.match(env[1].value, /^\d+$/);
+                assert.deepStrictEqual((call.args[3] as cliModule.SpawnProcessOptions).env, expectedEnvironment);
             }
         } finally {
             repository.dispose();

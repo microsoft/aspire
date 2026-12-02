@@ -54,7 +54,7 @@ internal static class ParentProcessWatchdog
         => Start(
             operationCts,
             KnownConfigNames.CliParentProcessId,
-            stableStartVariable: null,
+            KnownConfigNames.CliParentProcessStartedStable,
             KnownConfigNames.CliParentProcessStarted,
             pollInterval: pollInterval);
 

@@ -93,13 +93,21 @@ export function mergeCliSpawnEnvironment(env: Record<string, string | undefined>
  * extension host as its parent.
  */
 export function getCliParentWatchdogEnvironment(): EnvVar[] {
+    const processId: EnvVar = { name: EnvironmentVariables.ASPIRE_CLI_PARENT_PID, value: String(process.pid) };
+
+    if (process.platform === 'linux') {
+        // The CLI reads Linux start times as milliseconds since boot, so the value must travel in the
+        // variable for that clock domain. As Unix seconds it never matches and the follower exits at once.
+        const millisecondsSinceBoot = readLinuxProcessStartTimeMillisecondsSinceBoot();
+        if (millisecondsSinceBoot !== undefined) {
+            return [processId, { name: EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED_STABLE, value: String(millisecondsSinceBoot) }];
+        }
+    }
+
     // Truncate, matching the CLI's DateTimeOffset.ToUnixTimeSeconds(). Rounding up would use up the
     // whole one-second identity tolerance before any real clock jitter.
     const startedAtUnixSeconds = Math.floor(getCurrentProcessStartTimeUnixMilliseconds() / 1000);
-    return [
-        { name: EnvironmentVariables.ASPIRE_CLI_PARENT_PID, value: String(process.pid) },
-        { name: EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED, value: String(startedAtUnixSeconds) },
-    ];
+    return [processId, { name: EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED, value: String(startedAtUnixSeconds) }];
 }
 
 /**
@@ -125,7 +133,7 @@ export function getCliParentWatchdogEnvironment(): EnvVar[] {
  */
 export function getCurrentProcessStartTimeUnixMilliseconds(): number {
     if (process.platform === 'linux') {
-        const startTime = readLinuxProcessStartTimeUnixMilliseconds();
+        const startTime = readLinuxProcessStartTimeMillisecondsSinceBoot();
         if (startTime !== undefined) {
             return startTime;
         }
@@ -163,7 +171,7 @@ function getEstimatedProcessStartTimeUnixMilliseconds(): number {
 async function resolveCurrentProcessStartTimeUnixMilliseconds(): Promise<number | undefined> {
     switch (process.platform) {
         case 'linux':
-            return readLinuxProcessStartTimeUnixMilliseconds();
+            return readLinuxProcessStartTimeMillisecondsSinceBoot();
         case 'darwin':
             return await queryProcessStartTimeUnixMilliseconds('ps', ['-o', 'lstart=', '-p', String(process.pid)]);
         case 'win32':
@@ -173,7 +181,7 @@ async function resolveCurrentProcessStartTimeUnixMilliseconds(): Promise<number 
     }
 }
 
-function readLinuxProcessStartTimeUnixMilliseconds(): number | undefined {
+function readLinuxProcessStartTimeMillisecondsSinceBoot(): number | undefined {
     let stat: string;
     try {
         stat = fs.readFileSync('/proc/self/stat', 'utf8');

@@ -41,16 +41,27 @@ suite('spawnCliProcess tests', () => {
         }
     });
 
-    test('cli parent watchdog environment stamps the process id and start time in whole Unix seconds', async () => {
+    test('cli parent watchdog environment stamps the start time in the domain the CLI verifies', async () => {
         await warmCurrentProcessStartTime();
         const env = getCliParentWatchdogEnvironment();
 
-        assert.deepStrictEqual(env.map(variable => variable.name), [
-            EnvironmentVariables.ASPIRE_CLI_PARENT_PID,
-            EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED,
-        ]);
+        assert.strictEqual(env[0].name, EnvironmentVariables.ASPIRE_CLI_PARENT_PID);
         assert.strictEqual(env[0].value, String(process.pid));
-        assert.strictEqual(env[1].value, String(Math.floor(getCurrentProcessStartTimeUnixMilliseconds() / 1000)));
+        assert.strictEqual(env.length, 2);
+
+        if (process.platform === 'linux') {
+            // The CLI reads Linux identities as milliseconds since boot. Sending that number through the
+            // Unix-seconds variable makes the CLI treat a healthy extension host as gone.
+            const stat = fs.readFileSync('/proc/self/stat', 'utf8');
+            const startTicks = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19]);
+            assert.strictEqual(env[1].name, EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED_STABLE);
+            assert.strictEqual(env[1].value, String(Math.floor((startTicks * 1000) / 100)));
+        } else {
+            assert.strictEqual(env[1].name, EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED);
+            // process.uptime() starts slightly after process creation, so allow a few seconds of slack.
+            const estimateSeconds = (Date.now() - process.uptime() * 1000) / 1000;
+            assert.ok(Math.abs(Number(env[1].value) - estimateSeconds) < 5, `expected ${env[1].value} to be near ${estimateSeconds}`);
+        }
     });
 
     // AT_CLKTCK is 17; every other entry is filler so the scan has to walk past it.

@@ -81,7 +81,15 @@ Integration package installation succeeds only after command completion and clea
 
 Streaming CLI commands (`aspire ps --follow`, `aspire describe --follow`) are spawned as child processes by a host such as the VS Code extension. A host that is force-killed never runs its own cleanup, and an idle follower never writes to its stdout pipe, so it never notices the broken pipe and would wait forever. `ParentProcessWatchdog` covers that case by watching the launcher and cancelling the command when the launcher disappears.
 
-The launcher supplies its identity through `ASPIRE_CLI_PARENT_PID` and `ASPIRE_CLI_PARENT_STARTED` (see `getCliParentWatchdogEnvironment()` in the extension). The start time guards against PID reuse. When no identity is present — an interactive invocation, or a Windows launch where the kernel kill-on-close job already covers the child — the monitor is armed but never fires, so behavior is unchanged.
+The launcher supplies its identity through environment variables (see `getCliParentWatchdogEnvironment()` in the extension):
+
+| Variable | Value |
+| --- | --- |
+| `ASPIRE_CLI_PARENT_PID` | The launcher's process ID. Required. |
+| `ASPIRE_CLI_PARENT_STARTED` | Start time in whole Unix seconds, compared against `Process.StartTime` with a one-second tolerance. Used on macOS and Windows. |
+| `ASPIRE_CLI_PARENT_STARTED_STABLE` | Start time in the `ProcessStartTimeHelper.TryGetProcessStartTime` domain, in milliseconds. Takes precedence over the variable above. Used on Linux, where the value counts from boot. |
+
+The start time guards against PID reuse. When no identity is present — an interactive invocation, or a Windows launch where the kernel kill-on-close job already covers the child — the monitor is armed but never fires, so behavior is unchanged.
 
 ### Arm the watchdog before any awaited setup
 

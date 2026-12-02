@@ -54,6 +54,10 @@ internal static class KnownConfigNames
     // as reported to the AppHosts it launches.
     public const string CliParentProcessId = "ASPIRE_CLI_PARENT_PID";
     public const string CliParentProcessStarted = "ASPIRE_CLI_PARENT_STARTED";
+    // The parent's identity in the ProcessStartTimeHelper.TryGetProcessStartTime domain (milliseconds),
+    // which on Linux counts from boot rather than the Unix epoch. CliParentProcessStarted carries whole
+    // Unix seconds, so a launcher that only knows boot-relative time must use this variable instead.
+    public const string CliParentProcessStartedStable = "ASPIRE_CLI_PARENT_STARTED_STABLE";
 
     // Direct AppHost owner of an aspire-managed terminalhost process. The terminal host watches
     // this identity so it can shut down and unlink its sockets if the AppHost disappears.
