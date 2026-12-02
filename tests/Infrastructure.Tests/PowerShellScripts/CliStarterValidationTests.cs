@@ -16,6 +16,9 @@ public sealed class CliStarterValidationTests(ITestOutputHelper output)
     [InlineData(true, "run")]
     [InlineData(false, "start")]
     [InlineData(true, "start")]
+    [InlineData(false, "http")]
+    [InlineData(false, "http-status")]
+    [InlineData(false, "http-retry")]
     [RequiresTools(["pwsh"])]
     public async Task ValidatesGoFrontendAndCleansUpDependencies(bool linux, string failedPhase)
     {
@@ -88,6 +91,10 @@ public sealed class CliStarterValidationTests(ITestOutputHelper output)
                     @{ appHostPid = 123; appHostPath = $WorkingDirectory; logFile = 'apphost.log' } |
                         ConvertTo-Json -Compress
                 }
+                elseif ($ArgumentList[0] -eq 'describe')
+                {
+                    '{"resources":[{"urls":[{"url":"http://localhost:12345"}]}]}'
+                }
                 else
                 {
                     "Resource command exited with code $exitCode"
@@ -99,8 +106,26 @@ public sealed class CliStarterValidationTests(ITestOutputHelper output)
                 return $process
             }
 
+            $global:TestHttpAttempts = 0
+            function Invoke-WebRequest
+            {
+                param($Uri, $TimeoutSec, [switch]$SkipHttpErrorCheck)
+                Write-Invocation 'http' @($Uri)
+                $global:TestHttpAttempts++
+                if ($env:TEST_FAIL_PHASE -eq 'http' -or
+                    ($env:TEST_FAIL_PHASE -eq 'http-retry' -and $global:TestHttpAttempts -eq 1))
+                {
+                    throw 'connection refused'
+                }
+                if ($env:TEST_FAIL_PHASE -eq 'http-status')
+                {
+                    return [pscustomobject]@{ StatusCode = 503 }
+                }
+                return [pscustomobject]@{ StatusCode = 200 }
+            }
+
             & $env:TEST_SCRIPT -PRNumber 1 -MaxStartupSeconds 1 `
-                -ResourceReadyTimeoutSeconds 1 -ValidationRoot $env:TEST_ROOT
+                -ResourceReadyTimeoutSeconds 3 -ValidationRoot $env:TEST_ROOT
             """);
 
         using var command = new PowerShellCommand(wrapperPath, output)
@@ -112,7 +137,13 @@ public sealed class CliStarterValidationTests(ITestOutputHelper output)
             .WithEnvironmentVariable("TEST_FAIL_PHASE", failedPhase);
 
         var result = await command.ExecuteAsync();
-        if (failedPhase != "none")
+        if (failedPhase is "http" or "http-status")
+        {
+            Assert.NotEqual(0, result.ExitCode);
+            Assert.Contains("frontend at 'http://localhost:12345' did not respond", result.Output);
+            Assert.Contains(failedPhase == "http" ? "connection refused" : "HTTP 503", result.Output);
+        }
+        else if (failedPhase is "run" or "start")
         {
             Assert.NotEqual(0, result.ExitCode);
             Assert.Contains("aspire-go-starter: aspire wait for resource frontend failed with exit code 1.", result.Output);
@@ -136,19 +167,27 @@ public sealed class CliStarterValidationTests(ITestOutputHelper output)
             Assert.Equal(["frontend"], waitedResources);
             Assert.Equal(["add", "run", "wait", "logs", "stop"], commands);
         }
+        else if (failedPhase is "http" or "http-status")
+        {
+            Assert.Equal(["frontend"], waitedResources);
+            Assert.Equal(["add", "run", "wait", "describe"], commands[..4]);
+            Assert.All(commands[4..^2], invocation => Assert.Equal("http", invocation));
+            Assert.Equal(["logs", "stop"], commands[^2..]);
+        }
         else
         {
-            Assert.Equal(linux && failedPhase == "none" ? ["frontend", "app", "frontend", "cache"] : ["frontend", "app", "frontend"], waitedResources);
+            Assert.Equal(linux && failedPhase != "start" ? ["frontend", "app", "frontend", "cache"] : ["frontend", "app", "frontend"], waitedResources);
             var finalCommands = failedPhase == "start" ? new[] { "logs", "stop" } : ["stop"];
-            Assert.Equal(["add", "run", "wait", "stop", "start", "resources", .. waitedResources.Skip(1).Select(_ => "wait"), .. finalCommands], commands);
+            var requests = failedPhase == "http-retry" ? new[] { "http", "http" } : ["http"];
+            Assert.Equal(["add", "run", "wait", "describe", .. requests, "stop", "start", "resources", .. waitedResources.Skip(1).Select(_ => "wait"), .. finalCommands], commands);
         }
 
         var goProject = Path.Combine(validationRoot, "aspire-go-starter", "AspireCliGoStarterSmoke");
-        if (failedPhase != "none")
+        if (failedPhase is "run" or "start" or "http" or "http-status")
         {
             var logInvocation = Assert.Single(invocations, item => item.GetProperty("command").GetString() == "logs");
             Assert.Contains("--include-hidden", logInvocation.GetProperty("arguments").EnumerateArray().Select(arg => arg.GetString()));
-            var logFile = failedPhase == "run" ? "aspire-run-resource-logs.log" : "aspire-resource-logs.log";
+            var logFile = failedPhase is "run" or "http" or "http-status" ? "aspire-run-resource-logs.log" : "aspire-resource-logs.log";
             var logPath = Path.Combine(validationRoot, "aspire-go-starter", "diagnostics", logFile);
             Assert.Equal("installer diagnostic", File.ReadAllText(logPath).Trim());
         }

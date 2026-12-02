@@ -286,6 +286,88 @@ function Wait-AspireResource
     }
 }
 
+function Wait-GoFrontend
+{
+    param(
+        [string]$TemplateId,
+        [string]$WorkingDirectory,
+        [string]$DiagnosticsDirectory,
+        [int]$TimeoutSeconds
+    )
+
+    $stdoutPath = Join-Path $DiagnosticsDirectory 'aspire-describe-frontend.stdout.json'
+    $stderrPath = Join-Path $DiagnosticsDirectory 'aspire-describe-frontend.stderr.log'
+
+    try
+    {
+        $process = Start-Process -FilePath 'aspire' `
+            -ArgumentList @('describe', 'frontend', '--format', 'json') `
+            -WorkingDirectory $WorkingDirectory `
+            -RedirectStandardOutput $stdoutPath `
+            -RedirectStandardError $stderrPath `
+            -Wait `
+            -PassThru
+        if ($process.ExitCode -ne 0)
+        {
+            $output = Get-CombinedProcessOutput -StdOutPath $stdoutPath -StdErrPath $stderrPath
+            throw "${TemplateId}: aspire describe frontend failed with exit code $($process.ExitCode). Output: $output"
+        }
+
+        # Describe returns { resources: [{ urls: [{ url: "http://..." }] }] }.
+        $description = Get-Content -Raw $stdoutPath | ConvertFrom-Json
+        $url = $description.resources | ForEach-Object { $_.urls } |
+            Where-Object { $_.url -like 'http://*' } | ForEach-Object { $_.url } | Select-Object -First 1
+        if ([string]::IsNullOrWhiteSpace($url))
+        {
+            throw "${TemplateId}: aspire describe frontend did not return an HTTP URL."
+        }
+
+        # Running means the process started, not that Vite is listening. Wait for
+        # an HTTP response before stopping, so npm installation has really finished.
+        $elapsed = [System.Diagnostics.Stopwatch]::StartNew()
+        $lastFailure = 'No response received.'
+        do
+        {
+            try
+            {
+                $requestTimeout = [math]::Max(1, [math]::Min(5, [math]::Ceiling($TimeoutSeconds - $elapsed.Elapsed.TotalSeconds)))
+                $response = Invoke-WebRequest -Uri $url -TimeoutSec $requestTimeout -SkipHttpErrorCheck
+                if ($response.StatusCode -ge 200 -and $response.StatusCode -lt 400)
+                {
+                    Write-DiagnosticMessage "${TemplateId}: frontend responded at '$url'."
+                    return
+                }
+                $lastFailure = "HTTP $($response.StatusCode)"
+            }
+            catch
+            {
+                $lastFailure = $_.Exception.Message
+            }
+
+            if ($elapsed.Elapsed.TotalSeconds -lt $TimeoutSeconds)
+            {
+                Start-Sleep -Seconds 1
+            }
+        }
+        while ($elapsed.Elapsed.TotalSeconds -lt $TimeoutSeconds)
+
+        throw "${TemplateId}: frontend at '$url' did not respond within $TimeoutSeconds seconds. Last failure: $lastFailure"
+    }
+    catch
+    {
+        try
+        {
+            aspire logs --include-hidden *>&1 |
+                Out-File -FilePath (Join-Path $DiagnosticsDirectory 'aspire-run-resource-logs.log') -Encoding utf8
+        }
+        catch
+        {
+            Write-Warning "${TemplateId}: failed to capture resource logs: $($_.Exception.Message)"
+        }
+        throw
+    }
+}
+
 $validationRootPath = Get-ValidationRoot
 Remove-Item -Recurse -Force $validationRootPath -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Path $validationRootPath -Force | Out-Null
@@ -365,6 +447,8 @@ foreach ($template in $templates)
                     Wait-AspireResource -ResourceName 'frontend' -Phase 'run' -TemplateId $templateId `
                         -WorkingDirectory $projectRoot -DiagnosticsDirectory $diagnosticsDir `
                         -TimeoutSeconds $ResourceReadyTimeoutSeconds
+                    Wait-GoFrontend -TemplateId $templateId -WorkingDirectory $projectRoot `
+                        -DiagnosticsDirectory $diagnosticsDir -TimeoutSeconds $ResourceReadyTimeoutSeconds
                 }
 
                 Write-DiagnosticMessage "${templateId}: invoking aspire stop after run."
