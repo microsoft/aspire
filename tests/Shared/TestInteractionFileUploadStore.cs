@@ -57,6 +57,33 @@ internal sealed class TestInteractionFileUploadStore : IInteractionFileUploadSto
         }
     }
 
+    public void ClearInputFiles(int interactionId, string inputName)
+    {
+        foreach (var (fileId, entry) in _files)
+        {
+            if (entry.InteractionId != interactionId ||
+                !string.Equals(entry.InputName, inputName, StringComparisons.InteractionInputName))
+            {
+                continue;
+            }
+
+            bool removeEntry;
+            lock (entry)
+            {
+                removeEntry = entry.State is not (FileEntryState.Uploading or FileEntryState.DiscardWhenComplete);
+                if (!removeEntry)
+                {
+                    entry.State = FileEntryState.DiscardWhenComplete;
+                }
+            }
+
+            if (removeEntry)
+            {
+                _files.TryRemove(fileId, out _);
+            }
+        }
+    }
+
     public IReadOnlyList<InteractionFileUpload> GetCompletedFiles(int interactionId, string inputName)
     {
         var files = new List<InteractionFileUpload>();

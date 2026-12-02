@@ -11,7 +11,6 @@ using MongoDB.Bson;
 using MongoDB.Driver;
 
 #pragma warning disable ASPIRECERTIFICATES001
-#pragma warning disable ASPIREDOCKERFILEBUILDER001
 #pragma warning disable ASPIREMONGODB001
 #pragma warning disable ASPIRETERMINAL001
 
@@ -100,7 +99,8 @@ public static class MongoDBBuilderExtensions
             })
             .OnConnectionStringAvailable(async (resource, @event, ct) =>
             {
-                connectionString = await resource.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false)
+                connectionString = await resource.ConnectionStringExpression.GetValueAsync(
+                    ValueProviderContext.ForHost(builder.ExecutionContext, resource), ct).ConfigureAwait(false)
                     ?? throw new DistributedApplicationException($"ConnectionStringAvailableEvent was published for the '{resource.Name}' resource but the connection string was null.");
             })
             .WithHealthCheck(healthCheckKey)
@@ -274,7 +274,8 @@ public static class MongoDBBuilderExtensions
 
         builder.ApplicationBuilder.Eventing.Subscribe<ConnectionStringAvailableEvent>(mongoDBDatabase, async (@event, ct) =>
         {
-            connectionString = await mongoDBDatabase.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+            connectionString = await mongoDBDatabase.ConnectionStringExpression.GetValueAsync(
+                ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, mongoDBDatabase), ct).ConfigureAwait(false);
 
             if (connectionString == null)
             {
@@ -483,7 +484,7 @@ public static class MongoDBBuilderExtensions
     /// <remarks>
     /// <para>
     /// Enables transactions and change streams without changing database resources or references. The server becomes
-    /// healthy only after initialization and primary election. Connections use the server's normal endpoint directly;
+    /// healthy only after initialization, once the elected primary accepts writes. Connections use the server's normal endpoint directly;
     /// a developer certificate, topology discovery, and fixed host ports are not required.
     /// </para>
     /// <para>
@@ -509,7 +510,7 @@ public static class MongoDBBuilderExtensions
     /// <code lang="csharp">
     /// var mongo = builder.AddMongoDB("mongo").WithReplicaSet();
     /// var database = mongo.AddDatabase("orders");
-    /// builder.AddProject&lt;Projects.Api&gt;("api").WithReference(database).WaitFor(database);
+    /// builder.AddDotnetProject("api", "../Api/Api.csproj").WithReference(database).WaitFor(database);
     /// </code>
     /// </example>
     [AspireExport]
@@ -617,10 +618,10 @@ public static class MongoDBBuilderExtensions
             .WithAnnotation(new MongoDBServerKeyFileAnnotation(keyValue, keyFilePath))
             .WithContainerFiles(
                 destinationPath: keyFileDirectory,
-                callback: async (_, ct) => [new ContainerFile
+                callback: async (context, ct) => [new ContainerFile
                 {
                     Name = keyFileName,
-                    Contents = await keyValue.GetValueAsync(ct).ConfigureAwait(false),
+                    Contents = await keyValue.GetValueAsync(new ValueProviderContext { ExecutionContext = builder.ApplicationBuilder.ExecutionContext, Caller = context.Model }, ct).ConfigureAwait(false),
                     Mode = UnixFileMode.UserRead,
                 }],
                 // NOTE: 999 is the default user and group id used by the official MongoDB container image for the mongod process
@@ -936,11 +937,11 @@ internal class MyMongoDbHealthCheck : IHealthCheck
                     return HealthCheckResult.Unhealthy(error);
                 }
 
-                var status = await _client.GetDatabase(MongoDBServerResource.DefaultAuthenticationDatabase)
-                    .RunCommandAsync<BsonDocument>(new BsonDocument("replSetGetStatus", 1), ReadPreference.Nearest, cancellationToken)
+                var hello = await _client.GetDatabase(MongoDBServerResource.DefaultAuthenticationDatabase)
+                    .RunCommandAsync<BsonDocument>(new BsonDocument("hello", 1), ReadPreference.Nearest, cancellationToken)
                     .ConfigureAwait(false);
 
-                return MongoDBSingleMemberReplicaSet.IsPrimary(status, replicaSet.Name)
+                return MongoDBSingleMemberReplicaSet.IsWritablePrimary(hello, replicaSet.Name)
                     ? HealthCheckResult.Healthy()
                     : HealthCheckResult.Unhealthy($"MongoDB replica set '{replicaSet.Name}' is not a writable single-member primary.");
             }
