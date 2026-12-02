@@ -219,6 +219,48 @@ internal static class SharedAIHelpers
     }
 
     /// <summary>
+    /// Creates one compact summary per trace, oldest trace first, for CLI output.
+    /// </summary>
+    /// <remarks>
+    /// Unlike <see cref="GetTraceSummariesJson"/>, no token budget is applied: the CLI prints every trace the
+    /// telemetry API returned, and its <c>--limit</c> option is passed to the API instead.
+    /// </remarks>
+    public static List<TraceSummary> GetTraceSummaries(
+        IList<OtlpResourceSpansJson>? resourceSpans,
+        Func<IOtlpResource, string> getResourceName)
+    {
+        return GetTracesInStartOrder(resourceSpans)
+            .Select(t => GetTraceSummary(t, getResourceName))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Serializes OTLP resource spans to one compact summary per trace, oldest trace first, for CLI output.
+    /// Each summary has the same shape as a trace in the MCP <c>list_traces</c> summary response.
+    /// </summary>
+    public static string SerializeTraceSummariesToJson(
+        IList<OtlpResourceSpansJson>? resourceSpans,
+        Func<IOtlpResource, string> getResourceName,
+        string? dashboardBaseUrl = null)
+    {
+        var jsonArray = new JsonArray(GetTraceSummaries(resourceSpans, getResourceName)
+            .Select(s => (JsonNode)GetTraceSummaryDto(s, dashboardBaseUrl))
+            .ToArray());
+        return jsonArray.ToJsonString(s_jsonSerializerOptions);
+    }
+
+    /// <summary>
+    /// Serializes the summary of a single trace to JSON for CLI output.
+    /// </summary>
+    public static string SerializeTraceSummaryToJson(
+        OtlpTraceDto trace,
+        Func<IOtlpResource, string> getResourceName,
+        string? dashboardBaseUrl = null)
+    {
+        return GetTraceSummaryDto(trace, getResourceName, dashboardBaseUrl).ToJsonString(s_jsonSerializerOptions);
+    }
+
+    /// <summary>
     /// Creates a compact JsonObject summarizing a trace for AI processing.
     /// </summary>
     /// <remarks>
@@ -230,6 +272,19 @@ internal static class SharedAIHelpers
         OtlpTraceDto trace,
         Func<IOtlpResource, string> getResourceName,
         string? dashboardBaseUrl = null)
+    {
+        return GetTraceSummaryDto(GetTraceSummary(trace, getResourceName), dashboardBaseUrl);
+    }
+
+    /// <summary>
+    /// Selects the spans that summarize a trace: its root span, the child span with the most self time and the
+    /// first failed span.
+    /// </summary>
+    /// <remarks>
+    /// This is the single place that decides what a trace summary contains. The MCP <c>list_traces</c> tool and
+    /// <c>aspire otel traces --view summary</c> both render the result, so the two can't pick different spans.
+    /// </remarks>
+    public static TraceSummary GetTraceSummary(OtlpTraceDto trace, Func<IOtlpResource, string> getResourceName)
     {
         var rootSpan = GetRootSpan(trace);
         var spansByStart = trace.Spans.OrderBy(s => s.Span.StartTimeUnixNano ?? 0).ToList();
@@ -262,43 +317,58 @@ internal static class SharedAIHelpers
             ? OtlpHelpers.UnixNanoSecondsToDateTime(startNano)
             : (DateTime?)null;
 
-        var distinctResources = spansByStart
+        var resources = spansByStart
             .Select(s => getResourceName(s.Resource))
             .Distinct(StringComparer.Ordinal)
             .ToList();
-        var resources = distinctResources
+
+        return new TraceSummary(
+            trace.TraceId,
+            Title: rootSpan?.Span.Name,
+            timestamp,
+            DurationMs: CalculateTraceDurationMs(trace.Spans),
+            SpanCount: trace.Spans.Count,
+            resources,
+            RootSpan: rootSpan is null ? null : GetSpanSummary(rootSpan, getResourceName),
+            SlowestSpan: slowestSpan is null ? null : GetSpanSummary(slowestSpan, getResourceName),
+            FirstErrorSpan: firstErrorSpan is null ? null : GetSpanSummary(firstErrorSpan, getResourceName));
+    }
+
+    private static JsonObject GetTraceSummaryDto(TraceSummary summary, string? dashboardBaseUrl)
+    {
+        var resources = summary.Resources
             .Take(MaximumSummaryResourceCount)
             .Select(name => (JsonNode)LimitSerializedLength(name, MaximumSummaryResourceNameLength))
             .ToArray();
-        var resourcesOmitted = distinctResources.Count - resources.Length;
+        var resourcesOmitted = summary.Resources.Count - resources.Length;
 
         // Every string in a summary is bounded by its serialized size and the resource list is capped, so a summary
         // is at most about 11 KB, well under the CompactListTokenLength budget (about 16 KB). That guarantees the newest
         // trace always fits: GetLimitFromEndWithSummary stops at the first trace that doesn't fit, so an oversized
         // newest summary would hide every older trace too. Trace and span IDs are left whole because callers use them
         // to request full detail; OTLP defines them as 16 and 8 byte identifiers, so they are short.
-        var summary = new JsonObject
+        var summaryObj = new JsonObject
         {
-            ["traceId"] = trace.TraceId,
-            ["title"] = LimitSerializedLength(rootSpan?.Span.Name, MaximumSummaryStringLength),
-            ["timestamp"] = timestamp,
-            ["durationMs"] = CalculateTraceDurationMs(trace.Spans),
-            ["spanCount"] = trace.Spans.Count,
+            ["traceId"] = summary.TraceId,
+            ["title"] = LimitSerializedLength(summary.Title, MaximumSummaryStringLength),
+            ["timestamp"] = summary.Timestamp,
+            ["durationMs"] = summary.DurationMs,
+            ["spanCount"] = summary.SpanCount,
             ["resources"] = new JsonArray(resources),
             // Tells the agent the resource list is incomplete; requesting the trace by ID returns every span.
             ["resourcesOmitted"] = resourcesOmitted > 0 ? resourcesOmitted : null,
-            ["hasError"] = firstErrorSpan is not null,
-            ["rootSpan"] = rootSpan is null ? null : GetSpanSummaryDto(rootSpan, getResourceName),
-            ["slowestSpan"] = slowestSpan is null ? null : GetSpanSummaryDto(slowestSpan, getResourceName),
-            ["firstErrorSpan"] = firstErrorSpan is null ? null : GetSpanSummaryDto(firstErrorSpan, getResourceName)
+            ["hasError"] = summary.HasError,
+            ["rootSpan"] = summary.RootSpan is null ? null : GetSpanSummaryDto(summary.RootSpan),
+            ["slowestSpan"] = summary.SlowestSpan is null ? null : GetSpanSummaryDto(summary.SlowestSpan),
+            ["firstErrorSpan"] = summary.FirstErrorSpan is null ? null : GetSpanSummaryDto(summary.FirstErrorSpan)
         };
 
         if (dashboardBaseUrl is not null)
         {
-            summary["dashboardUrl"] = DashboardUrls.CombineUrl(dashboardBaseUrl, DashboardUrls.TraceDetailUrl(trace.TraceId));
+            summaryObj["dashboardUrl"] = DashboardUrls.CombineUrl(dashboardBaseUrl, DashboardUrls.TraceDetailUrl(summary.TraceId));
         }
 
-        return StripNullProperties(summary);
+        return StripNullProperties(summaryObj);
     }
 
     private static OtlpSpanDto? GetRootSpan(OtlpTraceDto trace)
@@ -319,7 +389,7 @@ internal static class SharedAIHelpers
             .FirstOrDefault();
     }
 
-    private static JsonObject GetSpanSummaryDto(OtlpSpanDto spanDto, Func<IOtlpResource, string> getResourceName)
+    private static SpanSummary GetSpanSummary(OtlpSpanDto spanDto, Func<IOtlpResource, string> getResourceName)
     {
         var span = spanDto.Span;
         var httpStatus = span.Attributes?.FirstOrDefault(a => a.Key is "http.response.status_code" or "http.status_code") is { } statusAttribute
@@ -333,24 +403,40 @@ internal static class SharedAIHelpers
         var statement = GetAttributeStringValue(span.Attributes, "db.query.text")
             ?? GetAttributeStringValue(span.Attributes, "db.statement");
 
-        var spanObj = new JsonObject
-        {
-            ["spanId"] = span.SpanId,
-            ["name"] = LimitSerializedLength(span.Name, MaximumSummaryStringLength),
-            ["kind"] = GetSpanKindName(span.Kind),
-            ["source"] = LimitSerializedLength(getResourceName(spanDto.Resource), MaximumSummaryResourceNameLength),
-            ["destination"] = LimitSerializedLength(GetAttributeStringValue(span.Attributes, OtlpHelpers.AspireDestinationNameAttribute), MaximumSummaryResourceNameLength),
-            ["durationMs"] = CalculateDurationMs(span.StartTimeUnixNano, span.EndTimeUnixNano),
-            ["status"] = span.Status?.Code switch
+        return new SpanSummary(
+            span.SpanId,
+            span.Name,
+            Kind: GetSpanKindName(span.Kind),
+            Source: getResourceName(spanDto.Resource),
+            Destination: GetAttributeStringValue(span.Attributes, OtlpHelpers.AspireDestinationNameAttribute),
+            DurationMs: CalculateDurationMs(span.StartTimeUnixNano, span.EndTimeUnixNano),
+            Status: span.Status?.Code switch
             {
                 1 => "Ok",
                 2 => "Error",
                 _ => null
             },
-            ["statusMessage"] = LimitSerializedLength(span.Status?.Message, MaximumSummaryStringLength),
-            ["httpStatus"] = httpStatus,
-            ["statement"] = LimitSerializedLength(statement, MaximumSummaryStringLength),
-            ["exception"] = LimitSerializedLength(GetSpanExceptionText(span), MaximumSummaryStringLength)
+            StatusMessage: span.Status?.Message,
+            httpStatus,
+            statement,
+            Exception: GetSpanExceptionText(span));
+    }
+
+    private static JsonObject GetSpanSummaryDto(SpanSummary span)
+    {
+        var spanObj = new JsonObject
+        {
+            ["spanId"] = span.SpanId,
+            ["name"] = LimitSerializedLength(span.Name, MaximumSummaryStringLength),
+            ["kind"] = span.Kind,
+            ["source"] = LimitSerializedLength(span.Source, MaximumSummaryResourceNameLength),
+            ["destination"] = LimitSerializedLength(span.Destination, MaximumSummaryResourceNameLength),
+            ["durationMs"] = span.DurationMs,
+            ["status"] = span.Status,
+            ["statusMessage"] = LimitSerializedLength(span.StatusMessage, MaximumSummaryStringLength),
+            ["httpStatus"] = span.HttpStatus,
+            ["statement"] = LimitSerializedLength(span.Statement, MaximumSummaryStringLength),
+            ["exception"] = LimitSerializedLength(span.Exception, MaximumSummaryStringLength)
         };
 
         return StripNullProperties(spanObj);
@@ -1494,3 +1580,63 @@ internal sealed record OtlpTraceDto(string TraceId, List<OtlpSpanDto> Spans);
 /// <param name="Resource">The resource information from the resource attributes.</param>
 /// <param name="ScopeName">The instrumentation scope name.</param>
 internal sealed record OtlpSpanDto(OtlpSpanJson Span, IOtlpResource Resource, string? ScopeName);
+
+/// <summary>
+/// A compact summary of a trace, built by <see cref="SharedAIHelpers.GetTraceSummary"/>.
+/// </summary>
+/// <remarks>
+/// Strings are not shortened here. Each renderer bounds them for its own output: the JSON projection by serialized
+/// size, to fit an agent's response budget, and the CLI text view by display width.
+/// </remarks>
+/// <param name="TraceId">The trace ID.</param>
+/// <param name="Title">The root span name.</param>
+/// <param name="Timestamp">The root span start time.</param>
+/// <param name="DurationMs">The time from the earliest span start to the latest span end, in milliseconds.</param>
+/// <param name="SpanCount">The number of spans in the trace.</param>
+/// <param name="Resources">The distinct resource names, in the order their first span started.</param>
+/// <param name="RootSpan">The root span, or the top-most received span when the trace has no root.</param>
+/// <param name="SlowestSpan">The non-root span with the most self time.</param>
+/// <param name="FirstErrorSpan">The failed span closest to the origin of the failure.</param>
+internal sealed record TraceSummary(
+    string TraceId,
+    string? Title,
+    DateTime? Timestamp,
+    int? DurationMs,
+    int SpanCount,
+    IReadOnlyList<string> Resources,
+    SpanSummary? RootSpan,
+    SpanSummary? SlowestSpan,
+    SpanSummary? FirstErrorSpan)
+{
+    /// <summary>
+    /// Gets whether any span in the trace failed.
+    /// </summary>
+    public bool HasError => FirstErrorSpan is not null;
+}
+
+/// <summary>
+/// The fields of a span shown in a <see cref="TraceSummary"/>.
+/// </summary>
+/// <param name="SpanId">The span ID.</param>
+/// <param name="Name">The span name.</param>
+/// <param name="Kind">The span kind name, such as "Server" or "Client".</param>
+/// <param name="Source">The name of the resource that emitted the span.</param>
+/// <param name="Destination">The name of the resource the span called, when Aspire resolved it.</param>
+/// <param name="DurationMs">The span duration in milliseconds.</param>
+/// <param name="Status">"Ok", "Error", or null when the status is unset.</param>
+/// <param name="StatusMessage">The status description.</param>
+/// <param name="HttpStatus">The HTTP response status, such as "500 Internal Server Error".</param>
+/// <param name="Statement">The database statement.</param>
+/// <param name="Exception">The first recorded exception as "type: message".</param>
+internal sealed record SpanSummary(
+    string? SpanId,
+    string? Name,
+    string? Kind,
+    string Source,
+    string? Destination,
+    int? DurationMs,
+    string? Status,
+    string? StatusMessage,
+    string? HttpStatus,
+    string? Statement,
+    string? Exception);

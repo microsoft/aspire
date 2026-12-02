@@ -137,6 +137,98 @@ internal static class TelemetryTestHelper
         return services.BuildServiceProvider();
     }
 
+    /// <summary>
+    /// The trace ID of the trace returned by <see cref="CreateSummaryTraceResourceSpans"/>.
+    /// </summary>
+    internal const string SummaryTraceId = "0af7651916cd43dd8448eb211c80319c";
+
+    /// <summary>
+    /// Creates one failed trace across the "frontend" and "api" resources that exercises every part of a trace
+    /// summary. It is shared by the MCP list_traces tests and the <c>aspire otel traces --view summary</c> tests,
+    /// which must summarize it the same way:
+    /// <code>
+    /// frontend GET /orders (Server, 500)          1.2s  Error
+    /// └─ frontend GET -> api (Client)             1.14s Error
+    ///    ├─ api postgres SELECT (Client)          900ms Ok     slowest: most self time
+    ///    └─ api postgres UPDATE (Client)          70ms  Error  first failed: ends first, has an exception
+    /// </code>
+    /// </summary>
+    internal static OtlpResourceSpansJson[] CreateSummaryTraceResourceSpans()
+    {
+        return
+        [
+            CreateResourceSpans("frontend",
+                new OtlpSpanJson
+                {
+                    TraceId = SummaryTraceId,
+                    SpanId = "1000000000000001",
+                    Name = "GET /orders",
+                    Kind = 2,
+                    StartTimeUnixNano = 1706540400000000000,
+                    EndTimeUnixNano = 1706540401200000000,
+                    Status = new OtlpSpanStatusJson { Code = 2 },
+                    Attributes = [new OtlpKeyValueJson { Key = "http.response.status_code", Value = new OtlpAnyValueJson { IntValue = 500 } }]
+                },
+                new OtlpSpanJson
+                {
+                    TraceId = SummaryTraceId,
+                    SpanId = "1000000000000002",
+                    ParentSpanId = "1000000000000001",
+                    Name = "GET",
+                    Kind = 3,
+                    StartTimeUnixNano = 1706540400010000000,
+                    EndTimeUnixNano = 1706540401150000000,
+                    Status = new OtlpSpanStatusJson { Code = 2 },
+                    Attributes = [new OtlpKeyValueJson { Key = "aspire.destination", Value = new OtlpAnyValueJson { StringValue = "api" } }]
+                }),
+            CreateResourceSpans("api",
+                new OtlpSpanJson
+                {
+                    TraceId = SummaryTraceId,
+                    SpanId = "2000000000000001",
+                    ParentSpanId = "1000000000000002",
+                    Name = "postgres",
+                    Kind = 3,
+                    StartTimeUnixNano = 1706540400020000000,
+                    EndTimeUnixNano = 1706540400920000000,
+                    Status = new OtlpSpanStatusJson { Code = 1 },
+                    Attributes = [new OtlpKeyValueJson { Key = "db.query.text", Value = new OtlpAnyValueJson { StringValue = "SELECT * FROM orders WHERE customer_id = $1" } }]
+                },
+                new OtlpSpanJson
+                {
+                    TraceId = SummaryTraceId,
+                    SpanId = "2000000000000002",
+                    ParentSpanId = "1000000000000002",
+                    Name = "postgres",
+                    Kind = 3,
+                    StartTimeUnixNano = 1706540400930000000,
+                    EndTimeUnixNano = 1706540401000000000,
+                    Status = new OtlpSpanStatusJson { Code = 2, Message = "permission denied" },
+                    Attributes = [new OtlpKeyValueJson { Key = "db.statement", Value = new OtlpAnyValueJson { StringValue = "UPDATE orders SET status = 'seen'" } }],
+                    Events =
+                    [
+                        new OtlpSpanEventJson
+                        {
+                            Name = "exception",
+                            TimeUnixNano = 1706540401000000000,
+                            Attributes =
+                            [
+                                new OtlpKeyValueJson { Key = "exception.type", Value = new OtlpAnyValueJson { StringValue = "Npgsql.PostgresException" } },
+                                new OtlpKeyValueJson { Key = "exception.message", Value = new OtlpAnyValueJson { StringValue = "25006: cannot execute UPDATE in a read-only transaction" } },
+                                new OtlpKeyValueJson { Key = "exception.stacktrace", Value = new OtlpAnyValueJson { StringValue = "at Npgsql.NpgsqlConnector.ReadMessage()" } }
+                            ]
+                        }
+                    ]
+                })
+        ];
+
+        static OtlpResourceSpansJson CreateResourceSpans(string serviceName, params OtlpSpanJson[] spans) => new()
+        {
+            Resource = CreateOtlpResource(serviceName, instanceId: null),
+            ScopeSpans = [new OtlpScopeSpansJson { Scope = new OtlpInstrumentationScopeJson { Name = "OpenTelemetry" }, Spans = spans }]
+        };
+    }
+
     internal static string FormatJson(string compactJson)
     {
         var node = JsonNode.Parse(compactJson);

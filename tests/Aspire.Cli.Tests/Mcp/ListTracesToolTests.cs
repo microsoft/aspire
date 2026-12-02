@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Mcp.Tools;
+using Aspire.Cli.Tests.Commands;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Otlp.Serialization;
@@ -599,71 +600,7 @@ public class ListTracesToolTests
     [Fact]
     public async Task ListTracesTool_SummarizesEachTrace_ByDefault()
     {
-        const string traceId = "0af7651916cd43dd8448eb211c80319c";
-        var apiResponse = CreateTracesResponse(
-            CreateResourceSpans("frontend",
-                new OtlpSpanJson
-                {
-                    TraceId = traceId,
-                    SpanId = "1000000000000001",
-                    Name = "GET /orders",
-                    Kind = 2,
-                    StartTimeUnixNano = 1706540400000000000,
-                    EndTimeUnixNano = 1706540401200000000,
-                    Status = new OtlpSpanStatusJson { Code = 2 },
-                    Attributes = [new OtlpKeyValueJson { Key = "http.response.status_code", Value = new OtlpAnyValueJson { IntValue = 500 } }]
-                },
-                new OtlpSpanJson
-                {
-                    TraceId = traceId,
-                    SpanId = "1000000000000002",
-                    ParentSpanId = "1000000000000001",
-                    Name = "GET",
-                    Kind = 3,
-                    StartTimeUnixNano = 1706540400010000000,
-                    EndTimeUnixNano = 1706540401150000000,
-                    Status = new OtlpSpanStatusJson { Code = 2 },
-                    Attributes = [new OtlpKeyValueJson { Key = "aspire.destination", Value = new OtlpAnyValueJson { StringValue = "api" } }]
-                }),
-            CreateResourceSpans("api",
-                new OtlpSpanJson
-                {
-                    TraceId = traceId,
-                    SpanId = "2000000000000001",
-                    ParentSpanId = "1000000000000002",
-                    Name = "postgres",
-                    Kind = 3,
-                    StartTimeUnixNano = 1706540400020000000,
-                    EndTimeUnixNano = 1706540400920000000,
-                    Status = new OtlpSpanStatusJson { Code = 1 },
-                    Attributes = [new OtlpKeyValueJson { Key = "db.query.text", Value = new OtlpAnyValueJson { StringValue = "SELECT * FROM orders WHERE customer_id = $1" } }]
-                },
-                new OtlpSpanJson
-                {
-                    TraceId = traceId,
-                    SpanId = "2000000000000002",
-                    ParentSpanId = "1000000000000002",
-                    Name = "postgres",
-                    Kind = 3,
-                    StartTimeUnixNano = 1706540400930000000,
-                    EndTimeUnixNano = 1706540401000000000,
-                    Status = new OtlpSpanStatusJson { Code = 2, Message = "permission denied" },
-                    Attributes = [new OtlpKeyValueJson { Key = "db.statement", Value = new OtlpAnyValueJson { StringValue = "UPDATE orders SET status = 'seen'" } }],
-                    Events =
-                    [
-                        new OtlpSpanEventJson
-                        {
-                            Name = "exception",
-                            TimeUnixNano = 1706540401000000000,
-                            Attributes =
-                            [
-                                new OtlpKeyValueJson { Key = "exception.type", Value = new OtlpAnyValueJson { StringValue = "Npgsql.PostgresException" } },
-                                new OtlpKeyValueJson { Key = "exception.message", Value = new OtlpAnyValueJson { StringValue = "25006: cannot execute UPDATE in a read-only transaction" } },
-                                new OtlpKeyValueJson { Key = "exception.stacktrace", Value = new OtlpAnyValueJson { StringValue = "at Npgsql.NpgsqlConnector.ReadMessage()" } }
-                            ]
-                        }
-                    ]
-                }));
+        var apiResponse = CreateTracesResponse(TelemetryTestHelper.CreateSummaryTraceResourceSpans());
         using var handler = CreateHandler(apiResponse, ["frontend", "api"]);
         var tool = CreateTool(CreateMonitorWithDashboard(), new MockHttpClientFactory(handler));
 
