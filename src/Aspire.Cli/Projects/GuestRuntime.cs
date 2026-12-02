@@ -1,11 +1,13 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.DotNet;
 using Aspire.Cli.Processes;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
+using Aspire.Hosting.Utils;
 using Aspire.TypeSystem;
 using Microsoft.Extensions.Logging;
 
@@ -156,6 +158,40 @@ internal sealed class GuestRuntime
             var args = ReplacePlaceholders(command.Args, null, directory, null);
             var mergedEnvironment = MergeEnvironmentVariables(environmentVariables, command);
 
+            if (_spec.Language is KnownLanguageId.TypeScript or KnownLanguageId.TypeScriptAlias &&
+                command.Command == "pnpm" && args is ["install", "--ignore-workspace"] &&
+                TypeScriptAppHostToolchainResolver.FindAncestorPnpmWorkspace(directory, _environment) is not null)
+            {
+                // Ask pnpm to apply its workspace globs, rather than duplicating their semantics.
+                // A workspace member needs the parent's catalogs and build-script approvals; a
+                // standalone package excluded from that workspace still needs an isolated install.
+                // See https://pnpm.io/cli/list and https://pnpm.io/filtering.
+                var (probeExitCode, probeOutput) = await launcher.LaunchAsync(
+                    command.Command,
+                    ["--filter", ".", "list", "--depth", "-1", "--json", "--no-fail-if-no-match"],
+                    directory,
+                    mergedEnvironment,
+                    afterLaunchAsync: null,
+                    options: null,
+                    cancellationToken);
+                if (probeExitCode != 0)
+                {
+                    return (probeExitCode, probeOutput ?? outputCollector);
+                }
+
+                if (probeOutput is null || !TryReadPnpmWorkspaceMembership(probeOutput, directory, out var isMember))
+                {
+                    var errorOutput = probeOutput ?? outputCollector;
+                    errorOutput.AppendError("Could not determine pnpm workspace membership: expected a JSON project list from pnpm.");
+                    return (CliExitCodes.FailedToBuildArtifacts, errorOutput);
+                }
+
+                if (isMember)
+                {
+                    args = ["install"];
+                }
+            }
+
             using var activity = _profilingTelemetry.StartGuestInstallDependencies(
                 _spec.Language,
                 _spec.DisplayName,
@@ -181,6 +217,41 @@ internal sealed class GuestRuntime
         }
 
         return (0, lastOutput);
+    }
+
+    private static bool TryReadPnpmWorkspaceMembership(OutputCollector output, DirectoryInfo directory, out bool isMember)
+    {
+        isMember = false;
+        try
+        {
+            // pnpm prints [] for no matches, or [{"name":"apphost","path":"/repo/packages/apphost",...}].
+            // Compare canonical paths because pnpm can resolve aliases such as /tmp to /private/tmp.
+            using var projects = JsonDocument.Parse(string.Join('\n', output.GetLines()
+                .Where(line => line.Stream == OutputLineStream.StdOut).Select(line => line.Line)));
+            if (projects.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return false;
+            }
+
+            var appHostPath = PathNormalizer.ResolveToFilesystemPath(directory.FullName);
+            foreach (var project in projects.RootElement.EnumerateArray())
+            {
+                if (project.ValueKind != JsonValueKind.Object || !project.TryGetProperty("path", out var path) ||
+                    path.ValueKind != JsonValueKind.String || path.GetString() is not { } projectPath ||
+                    !Path.IsPathFullyQualified(projectPath))
+                {
+                    return false;
+                }
+
+                isMember |= string.Equals(appHostPath, PathNormalizer.ResolveToFilesystemPath(projectPath), StringComparison.Ordinal);
+            }
+
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     /// <summary>

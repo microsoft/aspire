@@ -114,6 +114,20 @@ public sealed class TypeScriptAppHostToolchainResolverTests(ITestOutputHelper ou
     }
 
     [Fact]
+    public void Resolve_WhenPnpmWorkspaceFileIsAboveImmediateParent_ReturnsPnpm()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory(Path.Combine("packages", "apphost"));
+        File.WriteAllText(Path.Combine(appHostDirectory.FullName, "package.json"), """{ "name": "apphost" }""");
+        File.WriteAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "pnpm-workspace.yaml"), "packages: ['packages/*']");
+
+        var resolution = TypeScriptAppHostToolchainResolver.ResolveWithReason(appHostDirectory, new TestEnvironment());
+
+        Assert.Equal(TypeScriptAppHostToolchain.Pnpm, resolution.Toolchain);
+        Assert.Equal($"pnpm-workspace.yaml found in {workspace.WorkspaceRoot.FullName}", resolution.Reason);
+    }
+
+    [Fact]
     public void Resolve_WhenPackageManagerIsYarnClassic_Throws()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

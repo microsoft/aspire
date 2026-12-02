@@ -118,7 +118,27 @@ internal static class TypeScriptAppHostToolchainResolver
             }
         }
 
+        // A pnpm workspace can contain packages several directories deep. Only inherit this
+        // explicit workspace marker from farther up, not unrelated package.json files or lockfiles.
+        if (FindAncestorPnpmWorkspace(appHostDirectory, environment) is { } workspaceDirectory)
+        {
+            return CreateLockFileResolution(TypeScriptAppHostToolchain.Pnpm, PnpmWorkspaceFileName, workspaceDirectory);
+        }
+
         return new(TypeScriptAppHostToolchain.Npm, $"no package manager marker found in {appHostDirectory.FullName} or an eligible parent directory");
+    }
+
+    internal static DirectoryInfo? FindAncestorPnpmWorkspace(DirectoryInfo directory, IEnvironment environment)
+    {
+        for (var parent = directory.Parent; parent is not null && ShouldSearchParentDirectory(parent, environment); parent = parent.Parent)
+        {
+            if (File.Exists(Path.Combine(parent.FullName, PnpmWorkspaceFileName)))
+            {
+                return parent;
+            }
+        }
+
+        return null;
     }
 
     public static string[] GetRequiredCommands(TypeScriptAppHostToolchain toolchain)
@@ -197,10 +217,8 @@ internal static class TypeScriptAppHostToolchainResolver
 
     private static CommandSpec CreateInstallCommand(TypeScriptAppHostToolchain toolchain, DirectoryInfo appHostDirectory)
     {
-        // A generated brownfield AppHost is intentionally outside its parent's package graph, so
-        // isolate that install. When the AppHost owns the workspace file, pnpm must honor it because
-        // it contains workspace settings such as catalogs and build-script approvals.
-        // See https://pnpm.io/workspaces.
+        // Honor an AppHost-owned workspace directly. For a nested AppHost without its own workspace,
+        // GuestRuntime checks whether pnpm considers it a member before overriding isolation.
         string[] args = toolchain == TypeScriptAppHostToolchain.Pnpm &&
             !File.Exists(Path.Combine(appHostDirectory.FullName, PnpmWorkspaceFileName))
             ? ["install", "--ignore-workspace"]

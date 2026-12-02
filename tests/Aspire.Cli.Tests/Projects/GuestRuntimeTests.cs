@@ -3,6 +3,7 @@
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Text.Json;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.DotNet;
 using Aspire.Cli.Projects;
@@ -33,14 +34,15 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
     private GuestRuntime CreateRuntime(
         RuntimeSpec? spec = null,
         ProfilingTelemetry? profilingTelemetry = null,
-        CommandSpec[]? installDependencies = null)
+        CommandSpec[]? installDependencies = null,
+        IProcessExecutionFactory? processExecutionFactory = null)
     {
         return new GuestRuntime(
             spec ?? CreateTestSpec(),
             _loggerFactory.CreateLogger<GuestRuntime>(),
             new TestEnvironment(),
             profilingTelemetry ?? new ProfilingTelemetry(new ConfigurationBuilder().Build()),
-            TestProcessExecutionFactory.CreateForCliGuardian(
+            processExecutionFactory ?? TestProcessExecutionFactory.CreateForCliGuardian(
                 new TestEnvironment(), _loggerFactory.CreateLogger<ProcessExecutionFactory>()),
             installDependencies: installDependencies);
     }
@@ -766,6 +768,68 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
             line => Assert.Equal(
                 "Command 'aspire-command-that-does-not-exist' not found. Please ensure it is installed and in your PATH.",
                 line.Line));
+    }
+
+    [Theory]
+    [InlineData("member", 0)]
+    [InlineData("excluded", 0)]
+    [InlineData("invalid-output", CliExitCodes.FailedToBuildArtifacts)]
+    [InlineData("failed-probe", 8)]
+    public async Task InstallDependenciesAsync_WithAncestorPnpmWorkspace_UsesPnpmWorkspaceMembership(string scenario, int expectedExitCode)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var root = workspace.WorkspaceRoot;
+        var appHostDirectory = root.CreateSubdirectory(Path.Combine("packages", "apphost"));
+        File.WriteAllText(Path.Combine(root.FullName, "pnpm-workspace.yaml"), "packages: ['packages/*']");
+        var executableDirectory = root.CreateSubdirectory("bin");
+        ProcessTestHelpers.CreateScript(executableDirectory, "pnpm", "exit 1", "@exit /b 1");
+        var executionFactory = new TestProcessExecutionFactory
+        {
+            AttemptCallback = (attempt, _) => (attempt, scenario) switch
+            {
+                (1, "member") => (0, JsonSerializer.Serialize(new[] { new { path = appHostDirectory.FullName } })),
+                (1, "excluded") => (0, "[]"),
+                (1, "invalid-output") => (0, "unexpected stdout"),
+                (1, "failed-probe") => (8, "pnpm failed to read the workspace"),
+                _ => (0, null)
+            }
+        };
+        var spec = TypeScriptAppHostToolchainResolver.ApplyToRuntimeSpec(new RuntimeSpec
+        {
+            Language = KnownLanguageId.TypeScript,
+            DisplayName = "TypeScript (Node.js)",
+            CodeGenLanguage = "typescript",
+            DetectionPatterns = ["apphost.mts"],
+            Execute = new CommandSpec { Command = "npx", Args = ["tsx", "{appHostFile}"] }
+        }, TypeScriptAppHostToolchain.Pnpm, appHostDirectory);
+        var runtime = CreateRuntime(spec, processExecutionFactory: executionFactory);
+
+        var (exitCode, output) = await runtime.InstallDependenciesAsync(
+            appHostDirectory,
+            new Dictionary<string, string> { ["PATH"] = executableDirectory.FullName },
+            CancellationToken.None);
+
+        Assert.Equal(expectedExitCode, exitCode);
+        var executions = executionFactory.CreatedExecutions.Cast<TestProcessExecution>();
+        if (expectedExitCode == 0)
+        {
+            Assert.Collection(executions,
+                AssertProbeCommand,
+                install => Assert.Equal(scenario == "member" ? ["install"] : ["install", "--ignore-workspace"], install.Arguments));
+        }
+        else
+        {
+            AssertProbeCommand(Assert.Single(executions));
+            var expectedOutput = scenario == "invalid-output"
+                ? (OutputLineStream.StdErr, "Could not determine pnpm workspace membership: expected a JSON project list from pnpm.")
+                : (OutputLineStream.StdOut, "pnpm failed to read the workspace");
+            Assert.Equal(expectedOutput, output.GetLines().Last());
+        }
+
+        static void AssertProbeCommand(TestProcessExecution probe)
+        {
+            Assert.Equal(["--filter", ".", "list", "--depth", "-1", "--json", "--no-fail-if-no-match"], probe.Arguments);
+        }
     }
 
     [Fact]
