@@ -80,6 +80,9 @@ interface PendingConsoleRecord {
     overflowed: boolean;
     hasCrLf: boolean;
     endsWithBareLf: boolean;
+    // The grammar the record was parsed with. A backchannel entry can switch the active
+    // grammar while this record is pending, and reparsing it with the new one can fail.
+    grammar: ConsoleLoggerGrammar;
 }
 
 interface ConsoleLoggerGrammar {
@@ -288,7 +291,7 @@ export class AppHostLogOutputCoordinator {
             const hasConsoleIndentation =
                 pending.record.singleLine !== true && isConsoleLoggerContinuation(line);
             if (pending.allowsContinuation
-                && (hasConsoleIndentation || isWindowsBareLfContinuation(pending, line, this._consoleGrammar))) {
+                && (hasConsoleIndentation || isWindowsBareLfContinuation(pending, line, pending.grammar))) {
                 if (pending.overflowed) {
                     this.emitRawConsoleLoggerOutput(line, pending.category, pending.record.logLevel, outputs);
                     updatePendingConsoleLineEnding(pending, line);
@@ -328,7 +331,7 @@ export class AppHostLogOutputCoordinator {
                 for (const alternativeRecord of pending.alternativeRecords) {
                     alternativeRecord.body += bodyLine;
                 }
-                if (this._consoleGrammar.scopes && !pending.hasNonScopeBodyLine && bodyLine.startsWith('=> ')) {
+                if (pending.grammar.scopes && !pending.hasNonScopeBodyLine && bodyLine.startsWith('=> ')) {
                     // Each leading marker can be either scope metadata or the first message line.
                     // Store compact offsets instead of each suffix so deeply nested scopes retain
                     // linear state while `=> scope` followed by `=> message` remains distinguishable.
@@ -391,7 +394,8 @@ export class AppHostLogOutputCoordinator {
                 hasNonScopeBodyLine: false,
                 overflowed: false,
                 hasCrLf: line.includes('\r\n'),
-                endsWithBareLf: line.endsWith('\n') && !line.endsWith('\r\n')
+                endsWithBareLf: line.endsWith('\n') && !line.endsWith('\r\n'),
+                grammar: this._consoleGrammar
             });
             return true;
         }
@@ -435,7 +439,7 @@ export class AppHostLogOutputCoordinator {
         if (hasUnconfirmedSingleLineContinuations(pending)
             && !this.hasCorrelatedIdentityTwin(identity, 'consoleLogger')) {
             const firstLine = getFirstLine(pending.raw);
-            const firstPending = AppHostLogOutputCoordinator.createPendingSingleLineRecord(firstLine, category, this._consoleGrammar)!;
+            const firstPending = AppHostLogOutputCoordinator.createPendingSingleLineRecord(firstLine, category, pending.grammar)!;
             const firstOutput = this.correlate(createPendingRecordIdentity(firstPending), 'consoleLogger');
             if (firstOutput) {
                 outputs.push(firstOutput);
@@ -967,7 +971,8 @@ export class AppHostLogOutputCoordinator {
             hasNonScopeBodyLine: true,
             overflowed: false,
             hasCrLf: line.includes('\r\n'),
-            endsWithBareLf: line.endsWith('\n') && !line.endsWith('\r\n')
+            endsWithBareLf: line.endsWith('\n') && !line.endsWith('\r\n'),
+            grammar
         };
     }
 

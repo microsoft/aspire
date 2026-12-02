@@ -2603,6 +2603,28 @@ suite('AppHost log output coordinator with reported console formatter options', 
             []);
     });
 
+    test('flushes a pending record with the grammar it was parsed with', () => {
+        const coordinator = new AppHostLogOutputCoordinator();
+        assert.ok(coordinator.handleBackchannelEntry(createEntry({
+            message: 'Earlier record.',
+            consoleFormat: { timestampFormat: null, singleLine: true, includeScopes: false }
+        })));
+        assert.deepStrictEqual(
+            coordinator.handleDebugAdapterOutput('info: Example.Category[7] first\n      unrelated\n', 'stdout'),
+            []);
+
+        // The multiline grammar cannot parse the pending single-line record.
+        assert.ok(coordinator.handleBackchannelEntry(createEntry({
+            sequenceNumber: 2,
+            message: 'Later record.',
+            consoleFormat: { timestampFormat: null, singleLine: false, includeScopes: false }
+        })));
+        assert.deepStrictEqual(coordinator.flush(), [
+            { output: 'Example.Category: Information: first\n', category: 'stdout' },
+            { output: '      unrelated\n', category: 'stdout' }
+        ]);
+    });
+
     test('deduplicates SingleLine output', () => {
         assertDeduplicatedInBothOrders(
             { timestampFormat: 'HH:mm:ss ', singleLine: true, includeScopes: false },
