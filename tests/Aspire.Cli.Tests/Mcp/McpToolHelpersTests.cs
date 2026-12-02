@@ -40,6 +40,20 @@ public class McpToolHelpersTests
         Assert.Equal([], McpToolHelpers.GetTelemetryResourcesNotExcluded(s_telemetryResources, ["api", "secret"]));
     }
 
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("null")]
+    [InlineData("NULL")]
+    public void GetTelemetryListQuery_FetchesEveryMatch_WhenDashboardIgnoresResourceName(string ignoredName)
+    {
+        // The dashboard treats these names as no filter, so they can't select the resource.
+        ResourceInfoJson[] resources = [.. s_telemetryResources, new ResourceInfoJson { Name = ignoredName }];
+
+        var query = McpToolHelpers.GetTelemetryListQuery(requestedResources: null, resources, ["secret"], limit: 5);
+
+        Assert.Equal(new TelemetryListQuery(Resources: null, Limit: null, IsResourceRequested: false), query);
+    }
+
     [Fact]
     public void GetBoundedExceptionDiagnostic_ReturnsOnlySafeTypeAndStatus()
     {

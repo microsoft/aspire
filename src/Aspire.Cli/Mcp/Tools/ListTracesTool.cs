@@ -128,38 +128,22 @@ internal sealed class ListTracesTool(IDashboardInfoProvider dashboardInfoProvide
             // excluded from MCP, so the dashboard applies the limit to traces that can be returned.
             var query = McpToolHelpers.GetTelemetryListQuery(resolvedResources, resources, excludedNames, limit);
 
-            IList<OtlpResourceSpansJson>? resourceSpans = null;
-            int? totalCount = null;
-
-            // An empty filter would mean every resource to the dashboard, so when every resource with telemetry is
-            // excluded there is nothing to query.
-            if (query.Resources is not { Count: 0 })
-            {
-                // Only the requested number of the latest traces is fetched. The response size budget is applied
-                // below, and the API's total count of matching traces reports how many were not returned.
-                var url = DashboardUrls.TelemetryTracesApiUrl(apiBaseUrl, query.Resources, limit: query.Limit ?? TelemetryCommandHelpers.MaxTelemetryLimit, search: search);
-
-                logger.LogDebug(
-                    "Fetching traces from {Url}",
-                    McpToolHelpers.SanitizeDashboardRequestUrl(url));
-
-                var response = await client.GetAsync(url, cancellationToken).ConfigureAwait(false);
-                TelemetryCommandHelpers.EnsureTelemetryApiResponse(response);
-
-                var apiResponse = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryApiResponse, cancellationToken).ConfigureAwait(false);
-                resourceSpans = apiResponse?.Data?.ResourceSpans;
-                // Without a query limit the response holds every match, including those of excluded resources
-                // that are filtered out below, so the returned items are counted instead.
-                totalCount = query.Limit is not null ? apiResponse?.TotalCount : null;
-            }
-
-            // Filter out spans from resources that are excluded from MCP, even when a resource was requested:
-            // the API selects whole traces that contain the resource, so they can still include spans (and
-            // their error and exception details) owned by excluded resources. The query only selected traces with
-            // a span from a resource that is not excluded, so this keeps every trace and the total count stays right.
-            // The exception is an excluded resource that first sent telemetry after the resources were listed: its
-            // traces are removed here, but they could have taken places in the limit and the total for this call.
-            resourceSpans = FilterExcludedResources(resourceSpans, excludedNames);
+            // Only the requested number of the latest traces is fetched. The response size budget is applied below, and
+            // the API's total count of matching traces reports how many were not returned.
+            var (resourceSpans, totalCount) = await McpToolHelpers.GetTelemetryListAsync(
+                client,
+                query,
+                "traces",
+                (queryResources, queryLimit) => DashboardUrls.TelemetryTracesApiUrl(apiBaseUrl, queryResources, limit: queryLimit, search: search),
+                data => data?.ResourceSpans,
+                // Filter out spans from resources that are excluded from MCP, even when a resource was requested:
+                // the API selects whole traces that contain the resource, so they can still include spans (and
+                // their error and exception details) owned by excluded resources.
+                spans => FilterExcludedResources(spans, excludedNames),
+                // Count traces rather than resources: a trace that only lost its excluded spans is still returned.
+                CountTraces,
+                logger,
+                cancellationToken).ConfigureAwait(false);
 
             string tracesData;
             string limitMessage;
@@ -289,6 +273,16 @@ internal sealed class ListTracesTool(IDashboardInfoProvider dashboardInfoProvide
         {
             Content = [new TextContentBlock { Text = text }]
         };
+    }
+
+    private static int CountTraces(IList<OtlpResourceSpansJson>? resourceSpans)
+    {
+        return (resourceSpans ?? [])
+            .SelectMany(rs => rs.ScopeSpans ?? [])
+            .SelectMany(ss => ss.Spans ?? [])
+            .Select(s => s.TraceId)
+            .Distinct()
+            .Count();
     }
 
     private static IList<OtlpResourceSpansJson>? FilterExcludedResources(IList<OtlpResourceSpansJson>? resourceSpans, HashSet<string> excludedNames)
