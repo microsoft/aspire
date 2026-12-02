@@ -1,0 +1,15 @@
+{
+  "id": "vscode-ext-e2e-resource-debug-tools-control-failure",
+  "type": "main-repository-breakage",
+  "title": "VS Code extension E2E (Windows) resource debug tools fails: Failed to apply E2E control revision",
+  "error_pattern": "Failed to apply E2E control revision: E2E control command failed.",
+  "occurrences": [
+    {
+      "run_id": 46990597494,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/46990597494",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, resource-debug-tools)",
+      "observed_at": "2026-12-02T23:39:26Z",
+      "pr_number": 0
+    }
+  ]
+}
