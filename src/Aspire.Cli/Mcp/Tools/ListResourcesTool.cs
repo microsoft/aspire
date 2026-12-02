@@ -260,7 +260,7 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
             resource_name is the identifier of resources.
             Console logs for a resource can provide more information about why a resource is not in a running state.
             Command names and argument names can be passed to execute_resource_command. Current and default argument values are never included.
-            When a resource has connect, run connect.command with the client's own arguments appended (see connect.append) to query it directly. connect.command is a POSIX sh command line; on Windows, run it from a POSIX shell such as Git Bash or WSL. Connect commands reference credentials by variable name rather than value; container commands read them from the container's environment.
+            When a resource has connect, run connect.command with the client's own arguments appended (described by connect.append when present) to query it directly. connect.command is a POSIX sh command line; on Windows, run it from a POSIX shell such as Git Bash or WSL. Container commands normally reference credentials by variable name and read them from the container's environment. Host commands can contain literal values, such as a local emulator's well-known development key. Treat connect text as public.
             {(includeCommandDetails
                 ? "Command descriptions and argument inputs are included."
                 : "Command descriptions and argument inputs are omitted. Call list_resources with includeCommandDetails set to true before executing a command that has arguments.")}
@@ -348,7 +348,7 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
         }
 
         // A truncated command would run something other than what the integration declared, so drop
-        // the entry instead of shortening it. Descriptive fields can be shortened safely.
+        // the entry instead of shortening it.
         if (connect.Command.Length > MaxConnectCommandLineLength)
         {
             // Debug, not warning: the resource is still listed and `aspire describe` shows the full command.
@@ -360,12 +360,24 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
             return null;
         }
 
+        // Append can hold argument syntax that callers follow literally, so half of it is worse than none.
+        // The other descriptive fields can be shortened safely.
+        var append = connect.Append;
+        if (append?.EnumerateRunes().Count() > MaxTextLength)
+        {
+            logger.LogDebug(
+                "Omitting the connect append description for resource '{ResourceName}' from list_resources: it is over the {MaxLength}-character limit.",
+                resourceName,
+                MaxTextLength);
+            append = null;
+        }
+
         return new ResourceConnectJson
         {
             Command = connect.Command,
             Runs = GetBoundedText(connect.Runs),
             Tool = GetBoundedText(connect.Tool),
-            Append = GetBoundedText(connect.Append),
+            Append = GetBoundedText(append),
             Note = GetBoundedText(connect.Note)
         };
     }

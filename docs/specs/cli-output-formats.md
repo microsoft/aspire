@@ -422,6 +422,15 @@ For `container`, the command uses the container runtime orchestration selected (
 
 A command can reference only literal text and the resource's own endpoint values, never parameters or connection strings, and is refreshed whenever the resource publishes an update. Treat `command`, `append`, and `note` as public: integrations must not put secret values in literal text, and `connect` is omitted when any of its fields contains the value of a resolved secret parameter, because a partially redacted command would not run. `connect` is omitted for resources without a declaration, before the referenced endpoints are allocated, when a command references an undefined endpoint, a target port that is not fixed, or browser origins, for `container` declarations until the container is running and reports its container ID, when the container runtime is not yet known or is not one of the built-in Docker, Podman, or WSLc runtimes, and on resources that do not run as containers. It is also omitted when an endpoint value or the container ID contains characters a shell would interpret. Integration defaults never replace a command the AppHost declares with `WithConnectCommandLine`.
 
+The MCP `list_resources` output bounds these values, so they can differ from `aspire describe`:
+
+- `connect` is omitted when `command` is longer than 2,048 characters, because a shortened command would run something else.
+- `append` is omitted when it is longer than 256 Unicode scalar values, because it can contain argument syntax.
+- `runs`, `tool`, and `note` are truncated to 256 Unicode scalar values.
+- Control characters in `append`, `runs`, `tool`, and `note` are replaced with spaces.
+
+Use `aspire describe --format json` to get the complete values.
+
 For recognized IDE-managed .NET project launches, `project.launchCommand` is `ide`. In that mode,
 `executable.pid`, when present, identifies the application process rather than a `dotnet run` or
 `dotnet watch` launcher.

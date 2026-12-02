@@ -636,6 +636,33 @@ public class ListResourcesToolTests(ITestOutputHelper outputHelper)
         await Verify(json.RootElement[0].GetProperty("connect").GetRawText(), "json");
     }
 
+    [Theory]
+    [InlineData(256, true)]
+    [InlineData(257, false)]
+    public async Task ListResourcesTool_OmitsConnectAppendThatWouldBeTruncated(int appendLength, bool expectAppend)
+    {
+        // Astral runes are two UTF-16 code units, so this also checks that the bound counts Unicode scalar values.
+        var append = string.Concat(Enumerable.Repeat("\U0001F680", appendLength));
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection("hash1", "socket.hash1", CreateConnection(new ResourceSnapshot
+        {
+            Name = "custom",
+            Connect = new ResourceSnapshotConnect { Command = "client", Runs = "host", Tool = "client", Append = append }
+        }));
+        var tool = new ListResourcesTool(monitor, s_httpClientFactory, NullLogger<ListResourcesTool>.Instance);
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).DefaultTimeout();
+
+        using var json = GetResourceData(result);
+        var connect = json.RootElement[0].GetProperty("connect");
+        Assert.Equal("client", connect.GetProperty("command").GetString());
+        Assert.Equal(expectAppend, connect.TryGetProperty("append", out var actualAppend));
+        if (expectAppend)
+        {
+            Assert.Equal(append, actualAppend.GetString());
+        }
+    }
+
     [Fact]
     public async Task ListResourcesTool_KeepsBuiltInConnectNoteComplete()
     {
