@@ -210,6 +210,21 @@ public class ProgramTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public void ShouldDiscardLogOnSuccess_KeepsLog_WhenVersionActionRunsWithUnmatchedTokens()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        using var provider = services.BuildServiceProvider();
+        var parseResult = provider.GetRequiredService<Aspire.Cli.Commands.RootCommand>().Parse(["--version", "stray"]);
+
+        // `--version` clears the error for an unrecognized token, so only the unmatched token shows the mistyped command.
+        Assert.IsType<Aspire.Cli.Commands.IdentityVersionAction>(parseResult.Action);
+        Assert.Empty(parseResult.Errors);
+        Assert.Equal(["stray"], parseResult.UnmatchedTokens);
+        Assert.False(Program.ShouldDiscardLogOnSuccess(CliExitCodes.Success, cancellationRequested: false, parseResult));
+    }
+
+    [Fact]
     public void BuildAnsiConsole_DoesNotReenablePlaygroundFormatting_WhenHostDisablesAnsi()
     {
         var services = new ServiceCollection();

@@ -235,6 +235,26 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
         Assert.Empty(Directory.GetFiles(logsDirectory, "cli_*_managed.log"));
     }
 
+    [Fact]
+    public void SuccessfulToolingQueryDeletesAutomaticLog()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("aspire-home");
+
+        // The VS Code extension runs this exact command line, so it exercises the full Main path for a polled query.
+        using var result = RemoteExecutor.Invoke(async () =>
+        {
+            var exitCode = await Program.Main(["config", "info", "--json", "--nologo"]).DefaultTimeout();
+            Assert.Equal(CliExitCodes.Success, exitCode);
+        }, options: CreateIsolatedCliOptions(workspace.Path, home.FullName));
+
+        outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
+
+        var logsDirectory = Path.Combine(home.FullName, "logs");
+        Assert.True(Directory.Exists(logsDirectory));
+        Assert.Empty(Directory.GetFiles(logsDirectory, "cli_*_managed.log"));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -496,21 +496,43 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             ProcessId = Environment.ProcessId,
             ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.ConnectionRefused))
         };
-        using var fileLoggerProvider = new FileLoggerProvider(
-            Path.Combine(homeDirectory.FullName, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
-        using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-        var time = new FakeTimeProvider();
-        using var monitor = new AuxiliaryBackchannelMonitor(
-            new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, fileLoggerProvider);
-
-        await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
-            socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, CancellationToken.None), time).DefaultTimeout();
-
         // A refused socket whose owner is alive is kept but left out of the results, so a successful
         // one-shot command keeps its automatic log to explain the omission.
-        fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-        fileLoggerProvider.DeleteLogFileIfDiscardable();
-        Assert.True(File.Exists(fileLoggerProvider.LogFilePath));
+        Assert.True(await RunMonitorAndCheckLogRetainedAsync("first.log"));
+
+        // Polling commands would otherwise keep a log on every run while the socket stays unreachable.
+        Assert.False(await RunMonitorAndCheckLogRetainedAsync("second.log"));
+
+        // A socket recreated at the same path is a new AppHost, so it is reported again.
+        var previousCreationTime = File.GetCreationTimeUtc(socketPath);
+        File.Delete(socketPath);
+        File.WriteAllText(socketPath, "unreachable");
+        if (!OperatingSystem.IsLinux())
+        {
+            // Linux can't set a creation time, but it records it with nanosecond precision on the filesystems CI uses.
+            File.SetCreationTimeUtc(socketPath, previousCreationTime.AddMinutes(1));
+        }
+
+        Assert.NotEqual(previousCreationTime, File.GetCreationTimeUtc(socketPath));
+        Assert.True(await RunMonitorAndCheckLogRetainedAsync("third.log"));
+
+        async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName)
+        {
+            using var fileLoggerProvider = new FileLoggerProvider(
+                Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            var time = new FakeTimeProvider();
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, fileLoggerProvider);
+
+            await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
+                socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, CancellationToken.None), time).DefaultTimeout();
+
+            Assert.Empty(monitor.Connections);
+            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+            fileLoggerProvider.DeleteLogFileIfDiscardable();
+            return File.Exists(fileLoggerProvider.LogFilePath);
+        }
     }
 
     [Fact]

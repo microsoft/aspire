@@ -5,6 +5,7 @@ using System.CommandLine;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 using Aspire.Cli.Acquisition;
@@ -96,17 +97,23 @@ public class Program
     {
         public void Dispose()
         {
-            try
-            {
-                FileLoggerProvider.Dispose();
-                LoggerFactory.Dispose();
-                ErrorWriter.Dispose();
-            }
-            catch
+            // Each member is disposed even if an earlier one throws, so a failure in one cannot leave the others,
+            // such as the error writer that prints "See logs at <path>", undisposed.
+            List<Exception>? exceptions = null;
+            TryDispose(FileLoggerProvider, ref exceptions);
+            TryDispose(LoggerFactory, ref exceptions);
+            TryDispose(ErrorWriter, ref exceptions);
+
+            if (exceptions is not null)
             {
                 // The log can't record its own teardown failure, so keep it for diagnosis.
                 FileLoggerProvider.RetainLogFile();
-                throw;
+                if (exceptions is [var exception])
+                {
+                    ExceptionDispatchInfo.Throw(exception);
+                }
+
+                throw new AggregateException(exceptions);
             }
 
             // Startup messages are not always logged, but disposing the error writer prints
@@ -118,6 +125,18 @@ public class Program
 
             // Last step: a discardable log is deleted only after all disposal succeeded.
             FileLoggerProvider.DeleteLogFileIfDiscardable();
+        }
+
+        private static void TryDispose(IDisposable disposable, ref List<Exception>? exceptions)
+        {
+            try
+            {
+                disposable.Dispose();
+            }
+            catch (Exception ex)
+            {
+                (exceptions ??= []).Add(ex);
+            }
         }
     }
 
@@ -224,7 +243,8 @@ public class Program
     /// values are never read. The version action sets <c>ClearsParseErrors</c>, so it still runs and returns
     /// success when parsing fails, and System.CommandLine keeps only the errors reported on <c>--version</c>
     /// itself. <c>--version</c> reports one when it is combined with another option or a subcommand, so those
-    /// runs keep their log. Errors for unrecognized extra tokens are cleared, so those runs can still discard it.
+    /// runs keep their log. Errors for unrecognized extra tokens are cleared too, so those runs are detected by
+    /// their unmatched tokens and also keep their log.
     /// Implicit results are skipped because System.CommandLine creates one for options with a default value,
     /// which includes every <c>Option&lt;bool&gt;</c>, such as <c>--debug</c> and <c>--capture-profile</c>.
     /// </remarks>
@@ -232,6 +252,7 @@ public class Program
         => exitCode == CliExitCodes.Success
             && !cancellationRequested
             && parseResult.Errors.Count == 0
+            && parseResult.UnmatchedTokens.Count == 0
             && parseResult.GetResult(RootCommand.DebugOption) is not { Implicit: false }
             && parseResult.GetResult(RootCommand.DebugLevelOption) is not { Implicit: false }
             && parseResult.GetResult(RootCommand.s_logFileOption) is not { Implicit: false }

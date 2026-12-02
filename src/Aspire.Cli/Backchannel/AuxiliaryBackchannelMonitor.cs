@@ -746,8 +746,13 @@ internal sealed class AuxiliaryBackchannelMonitor(
             });
 
         // A successful one-shot command such as `aspire ps` omits this socket from its results without
-        // saying why, and on most paths only Debug lines record the reason, so keep this run's log file.
-        fileLoggerProvider.RetainLogFile();
+        // saying why, and on most paths only Debug lines record the reason, so keep the log of the first run
+        // that reports this socket. Polling commands would otherwise keep a log on every run and evict older
+        // retained logs.
+        if (UnreachableSocketReports.TryRecordFirstReport(executionContext.LogsDirectory.FullName, socketPath))
+        {
+            fileLoggerProvider.RetainLogFile();
+        }
         logger.LogDebug(
             "Socket unreachable, deferring retry for {DelaySeconds}s: {SocketPath}",
             state.Delay.TotalSeconds,

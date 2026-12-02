@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.RegularExpressions;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
@@ -59,6 +60,32 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
                 Directory.GetFiles(workspace.Path, "cli_*.log").Order());
         }
 
+        Assert.Empty(errorWriter.MarkupLines);
+    }
+
+    [Fact]
+    public void Constructor_DoesNotPruneLogFileWrittenByRunningProcess()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var oldPaths = CreateOldLogFiles(workspace.Path, 100);
+        // The header names this running process as the writer, which protects the log even without a file lock.
+        SetWriterProcessId(oldPaths[0], Environment.ProcessId);
+        if (!OperatingSystem.IsLinux())
+        {
+            // macOS moves the creation time back with the backdated last-write time, which would make this
+            // process look like it started after the log was created.
+            File.SetCreationTimeUtc(oldPaths[0], DateTime.UtcNow);
+        }
+
+        Assert.SkipWhen(File.GetCreationTimeUtc(oldPaths[0]) < DateTime.UtcNow.AddHours(-1),
+            "The filesystem does not record file creation times.");
+        var path = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
+        var errorWriter = new TestStartupErrorWriter();
+
+        new FileLoggerProvider(path, workspace.Path, errorWriter, isManagedLog: true).Dispose();
+
+        Assert.Equal(oldPaths.Take(1).Concat(oldPaths.Skip(2)).Append(path).Order(),
+            Directory.GetFiles(workspace.Path, "cli_*.log").Order());
         Assert.Empty(errorWriter.MarkupLines);
     }
 
@@ -136,6 +163,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         var detachChildTime = oldestTime.AddMinutes(1);
         var detachChildPath = AppHostLauncher.GenerateChildLogFilePath(workspace.Path, new FakeTimeProvider(detachChildTime));
         new FileLoggerProvider(detachChildPath, logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true).Dispose();
+        SetWriterProcessId(detachChildPath, ExitedProcessId);
         File.SetLastWriteTimeUtc(detachChildPath, detachChildTime.UtcDateTime);
         var copiedPath = ManagedLogFiles.GenerateLogFilePath(workspace.Path, new FakeTimeProvider(oldestTime));
         File.Copy(detachChildPath, copiedPath);
@@ -185,10 +213,14 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var oldPaths = CreateOldLogFiles(workspace.Path, 100);
         var customPath = oldPaths[0];
+        var customLastWriteTime = File.GetLastWriteTimeUtc(customPath);
         using (var customLog = new FileLoggerProvider(customPath, new TestStartupErrorWriter()))
         {
             customLog.WriteLog("custom");
         }
+
+        // Pruning counts generated names, so the custom file is checked only when it is among the oldest.
+        File.SetLastWriteTimeUtc(customPath, customLastWriteTime);
 
         var path = ManagedLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
         new FileLoggerProvider(path, workspace.Path, new TestStartupErrorWriter(), isManagedLog: true).Dispose();
@@ -245,7 +277,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         var linkPath = ManagedLogFiles.GenerateLogFilePath(logsDirectory, new FakeTimeProvider(oldestTime));
         // The target carries a valid marker for the link's name, so only the reparse-point check protects it.
         var targetPath = Path.Combine(workspace.Path, "outside.log");
-        File.WriteAllText(targetPath, $"# Aspire CLI managed diagnostic log: {Path.GetFileName(linkPath)}{Environment.NewLine}sentinel");
+        File.WriteAllText(targetPath, $"# Aspire CLI managed diagnostic log: {Path.GetFileName(linkPath)} (pid {ExitedProcessId}){Environment.NewLine}sentinel");
         File.SetLastWriteTimeUtc(targetPath, oldestTime.UtcDateTime);
         TestSymlinkHelper.TryCreateSymlink(linkPath, targetPath, isDirectory: false);
         var oldPaths = CreateOldLogFiles(logsDirectory, 100);
@@ -624,12 +656,27 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         {
             var path = ManagedLogFiles.GenerateLogFilePath(directory, timeProvider);
             new FileLoggerProvider(path, logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true).Dispose();
+            // The header records this test process, which is still running, so mark the writer as exited.
+            SetWriterProcessId(path, ExitedProcessId);
             File.SetLastWriteTimeUtc(path, timeProvider.GetUtcNow().UtcDateTime);
             paths.Add(path);
             timeProvider.Advance(TimeSpan.FromMinutes(1));
         }
 
         return paths;
+    }
+
+    // No process can have this ID: Windows process IDs are multiples of 4, and Linux and macOS cap them far lower.
+    private const int ExitedProcessId = int.MaxValue;
+
+    private static void SetWriterProcessId(string path, int processId)
+    {
+        var lastWriteTime = File.GetLastWriteTimeUtc(path);
+        var content = File.ReadAllText(path);
+        var updated = Regex.Replace(content, @" \(pid [0-9]+\)", $" (pid {processId})");
+        Assert.NotEqual(content, updated);
+        File.WriteAllText(path, updated);
+        File.SetLastWriteTimeUtc(path, lastWriteTime);
     }
 
     private sealed class ActionDisposable(Action onDispose) : IDisposable
