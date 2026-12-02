@@ -10,7 +10,9 @@ using Aspire.Dashboard.Tests.Shared;
 using Aspire.Dashboard.Utils;
 using Aspire.DashboardService.Proto.V1;
 using Aspire.Tests.Shared.DashboardModel;
+using Aspire.Tests.Shared;
 using Bunit;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Xunit;
 using Value = Google.Protobuf.WellKnownTypes.Value;
@@ -101,10 +103,27 @@ public class ParameterOverviewTests : DashboardTestContext
         Assert.Equal(savedToUserSecrets, saveArgument.BoolValue);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OpenTextVisualizer_ContainsSecretOnlyWhenSensitive(bool isSensitive)
+    {
+        var dialogService = new TestDialogService();
+        var cut = RenderOverview(CreateParameter("value", isSensitive: isSensitive), dialogService: dialogService);
+
+        await cut.Find(".parameter-value-display fluent-button[aria-label='Open in text visualizer']").ClickAsync(new());
+
+        var instance = Assert.IsAssignableFrom<IDialogInstance>(dialogService.LastInstance);
+        var dialog = Assert.IsType<TextVisualizerDialogViewModel>(instance.Options.Parameters["Content"]);
+        Assert.Equal(isSensitive, dialog.ContainsSecret);
+        Assert.Equal("value", dialog.Text);
+        await instance.CloseAsync();
+    }
+
     private static AngleSharp.Dom.IElement FindButton(IRenderedComponent<ParameterOverview> cut, string text) =>
         Assert.Single(cut.FindAll(".parameter-value-actions fluent-button"), button => button.TextContent.Trim() == text);
 
-    private static ResourceViewModel CreateParameter(string value, bool? savedToUserSecrets = null)
+    private static ResourceViewModel CreateParameter(string value, bool? savedToUserSecrets = null, bool isSensitive = true)
     {
         List<InteractionInput> setInputs = [new InteractionInput { Name = "Value", Label = "Value", InputType = InputType.Text }];
         if (savedToUserSecrets is not null)
@@ -118,7 +137,7 @@ public class ParameterOverviewTests : DashboardTestContext
             [], isHighlighted: false, iconName: string.Empty, iconVariant: IconVariant.Regular);
         var properties = new Dictionary<string, ResourcePropertyViewModel>
         {
-            [KnownProperties.Parameter.Value] = new(KnownProperties.Parameter.Value, Value.ForString(value), isValueSensitive: true, null, 0, null, false)
+            [KnownProperties.Parameter.Value] = new(KnownProperties.Parameter.Value, Value.ForString(value), isValueSensitive: isSensitive, null, 0, null, false)
         };
         if (savedToUserSecrets is { } isSaved)
         {
@@ -133,12 +152,14 @@ public class ParameterOverviewTests : DashboardTestContext
     private IRenderedComponent<ParameterOverview> RenderOverview(
         ResourceViewModel parameter,
         Func<ResourceViewModel, CommandViewModel, Task<bool>>? execute = null,
-        Func<ResourceViewModel, CommandViewModel, ExecuteResourceCommandOptions, Task<bool>>? executeWithOptions = null)
+        Func<ResourceViewModel, CommandViewModel, ExecuteResourceCommandOptions, Task<bool>>? executeWithOptions = null,
+        TestDialogService? dialogService = null)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         ResourceSetupHelpers.SetupResourceOverview(this, viewport, new TestDashboardClient(isEnabled: true,
             initialResources: [parameter],
-            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>),
+            configureServices: dialogService is null ? null : services => services.AddSingleton<IDialogService>(dialogService));
 
         return Render<ParameterOverview>(builder =>
         {
