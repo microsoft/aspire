@@ -527,7 +527,9 @@ public static partial class PostgresBuilderExtensions
     ///   <item><description>PostgreSQL 18 and later: <c>/var/lib/postgresql</c></description></item>
     /// </list>
     /// <para>
-    /// This method automatically selects the correct path based on the configured container image tag.
+    /// This method selects the path based on the configured container image tag. For PostgreSQL 18+
+    /// tags that previously selected the legacy mount, that mount is retained and <c>PGDATA</c> defaults
+    /// to that path to preserve existing volumes. An explicitly configured <c>PGDATA</c> takes precedence.
     /// </para>
     /// </remarks>
     [AspireExport]
@@ -536,6 +538,8 @@ public static partial class PostgresBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
 
         var dataPath = GetPostgresDataDirectoryPath(builder);
+
+        ConfigureLegacyPgData(builder, dataPath);
 
         return builder.WithVolume(name ?? VolumeNameGenerator.Generate(builder, "data"),
             dataPath, isReadOnly);
@@ -558,7 +562,9 @@ public static partial class PostgresBuilderExtensions
     ///   <item><description>PostgreSQL 18 and later: <c>/var/lib/postgresql</c></description></item>
     /// </list>
     /// <para>
-    /// This method automatically selects the correct path based on the configured container image tag.
+    /// This method selects the path based on the configured container image tag. For PostgreSQL 18+
+    /// tags that previously selected the legacy mount, that mount is retained and <c>PGDATA</c> defaults
+    /// to that path to preserve existing bind mounts. An explicitly configured <c>PGDATA</c> takes precedence.
     /// </para>
     /// </remarks>
     [AspireExport]
@@ -568,6 +574,8 @@ public static partial class PostgresBuilderExtensions
         ArgumentException.ThrowIfNullOrEmpty(source);
 
         var dataPath = GetPostgresDataDirectoryPath(builder);
+
+        ConfigureLegacyPgData(builder, dataPath);
 
         return builder.WithBindMount(source, dataPath, isReadOnly);
     }
@@ -771,13 +779,28 @@ public static partial class PostgresBuilderExtensions
         if (builder.Resource.Annotations.OfType<ContainerImageAnnotation>().LastOrDefault() is { } imageAnnotation)
         {
             var tag = imageAnnotation.Tag ?? PostgresContainerImageTags.Tag;
-            if (TryParsePostgresMajorVersion(tag, out var majorVersion) && majorVersion >= 18)
+            // Keep the historical mount choice even when a pg-prefixed version is now recognized.
+            // Changing the target would hide existing data at the root of a named volume or bind mount.
+            if (TryParseNumericPostgresMajorVersion(tag, out var majorVersion) && majorVersion >= 18)
             {
                 return "/var/lib/postgresql";
             }
         }
 
         return "/var/lib/postgresql/data";
+    }
+
+    private static void ConfigureLegacyPgData(IResourceBuilder<PostgresServerResource> builder, string dataPath)
+    {
+        var image = builder.Resource.Annotations.OfType<ContainerImageAnnotation>().LastOrDefault();
+        var tag = image?.Tag ?? PostgresContainerImageTags.Tag;
+        if (dataPath == "/var/lib/postgresql/data" &&
+            TryParsePostgresMajorVersion(tag, out var majorVersion) && majorVersion >= 18)
+        {
+            // The PostgreSQL 18 image defaults to a versioned PGDATA outside the legacy mount.
+            // Respect user-specified PGDATA regardless of whether it is configured before or after this call.
+            builder.WithEnvironment(context => context.EnvironmentVariables.TryAdd("PGDATA", dataPath));
+        }
     }
 
     /// <summary>
@@ -802,13 +825,18 @@ public static partial class PostgresBuilderExtensions
             return true;
         }
 
+        return TryParseNumericPostgresMajorVersion(tag, out majorVersion);
+    }
+
+    private static bool TryParseNumericPostgresMajorVersion(string tag, out int majorVersion)
+    {
         // Handle tags like "18.1-alpine", "17.6-bookworm", etc.
         var versionPart = tag.Split('-')[0];
 
         // Handle tags like "18.1", "17", etc.
         var parts = versionPart.Split('.');
 
-        return parts.Length > 0 && int.TryParse(parts[0], out majorVersion) && majorVersion > 0;
+        return int.TryParse(parts[0], out majorVersion) && majorVersion > 0;
     }
 
     [GeneratedRegex("(?:^|-)pg([0-9]{2})(?:-|$)")]
