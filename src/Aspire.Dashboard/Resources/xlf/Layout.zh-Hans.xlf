@@ -547,41 +547,6 @@
         <target state="translated">针对 {0} 的操作</target>
         <note />
       </trans-unit>
-      <trans-unit id="ResourcePaneSelectionAddHint">
-        <source>Add/remove</source>
-        <target state="translated">添加/移除</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionCommandChord">
-        <source>⌘ + click</source>
-        <target state="translated">⌘ + 单击</target>
-        <note>Resource selection gesture, displayed in a keycap. The symbol refers to the macOS Command key.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionCommandDescription">
-        <source>To add or remove a resource, hold Command while clicking. To select a range, hold Shift while clicking.</source>
-        <target state="translated">要添加或移除资源，请在单击时按住 Command。要选择范围，请在单击时按住 Shift。</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionControlChord">
-        <source>Ctrl + click</source>
-        <target state="translated">Ctrl + 单击</target>
-        <note>Resource selection gesture, displayed in a keycap.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionControlDescription">
-        <source>To add or remove a resource, hold Control while clicking. To select a range, hold Shift while clicking.</source>
-        <target state="translated">要添加或移除资源，请在单击时按住 Control。要选择范围，请在单击时按住 Shift。</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionRangeChord">
-        <source>Shift + click</source>
-        <target state="translated">Shift + 单击</target>
-        <note>Resource range selection gesture, displayed in a keycap.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionRangeHint">
-        <source>Select range</source>
-        <target state="translated">选择范围</target>
-        <note />
-      </trans-unit>
       <trans-unit id="ResourcePaneTagGroupLabel">
         <source>{0}, {1}</source>
         <target state="translated">{0}，{1}</target>

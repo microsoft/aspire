@@ -50,7 +50,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private readonly ConcurrentDictionary<string, ResourceViewModel> _resourceByName = new(StringComparers.ResourceName);
     private ResourcePaneGrouping _grouping;
     private readonly CancellationTokenSource _cts = new();
-    private readonly List<MenuButtonItem> _paneMenuItems = [];
     private readonly ResourceFilter _filter = new();
     private (ResourceTab Tab, SelectionUrlProvider Provider)? _selectionUrlProvider;
     private readonly string _tabOverflowRegistrationId = Guid.NewGuid().ToString("N");
@@ -115,7 +114,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private int? _paneWidth;
     private ElementReference _layoutElement;
     private IJSObjectReference? _jsModule;
-    private bool? _usesCommandSelectionModifier;
     private bool _isTabOverflowRegistered;
     private string[] _overflowTabIds = [];
     private DotNetObjectReference<ResourcesLayout>? _selfRef;
@@ -442,7 +440,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         UpdateTelemetryOnlyResources();
         CarrySelectionAcrossRuns();
         UpdateSelection();
-        UpdatePaneMenuItems();
         await TryRedirectLandingAsync();
 
         _resourceSubscriptionTask = Task.Run(async () =>
@@ -470,7 +467,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                     // the current rows.
                     PruneRowHandlers();
                     UpdateSelection();
-                    UpdatePaneMenuItems();
                     await TryRedirectLandingAsync();
                     StateHasChanged();
                     ResourcesChanged?.Invoke();
@@ -623,8 +619,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         var pickerChanged = _isResourcePickerOpen != _wasResourcePickerOpen;
         var showResizer = ViewportInformation.IsDesktop && !_isPaneCollapsed && !_isPaneFullCanvas;
         var registrationChanged = showResizer != _isResizerRegistered || !_isOrderingRegistered;
-        if (_usesCommandSelectionModifier is not null && !pickerChanged && !focusResourcePicker &&
-            !registrationChanged && _isTabOverflowRegistered &&
+        if (_isTabOverflowRegistered && !pickerChanged && !focusResourcePicker && !registrationChanged &&
             _startPaneSelectionReveal is null && _focusPaneSelectionReveal is null)
         {
             return;
@@ -633,11 +628,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         try
         {
             _jsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", $"./{Assets["Components/Layout/ResourcesLayout.razor.js"]}");
-            var renderSelectionModifier = _usesCommandSelectionModifier is null;
-            if (renderSelectionModifier)
-            {
-                _usesCommandSelectionModifier = await _jsModule.InvokeAsync<bool>("usesCommandSelectionModifier");
-            }
             _selfRef ??= DotNetObjectReference.Create(this);
             if (pickerChanged)
             {
@@ -697,10 +687,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 // This render has removed inert. Focus only after the selected page is
                 // accessible, not while its normal-width surface is still clipped.
                 await _jsModule.InvokeVoidAsync("focusPaneSelectionReveal", _layoutElement, focusLocation);
-            }
-            if (renderSelectionModifier)
-            {
-                StateHasChanged();
             }
         }
         catch (JSDisconnectedException)
@@ -1466,8 +1452,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     // Tags are normalized to nonempty values, so the empty key uniquely identifies the synthetic untagged group.
     private static string GetGroupOrderKey(ResourceGroup group) => group.Value ?? string.Empty;
 
-    private List<MenuButtonItem> GetGroupingMenuItems() =>
-        new[]
+    private List<MenuButtonItem> GetGroupingMenuItems()
+    {
+        var items = new List<MenuButtonItem>
         {
             new MenuButtonItem
             {
@@ -1476,8 +1463,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 Icon = new Icons.Regular.Size20.GroupList(),
                 RenderKey = "resource-grouping-header"
             }
-        }
-        .Concat(Enum.GetValues<ResourcePaneGrouping>().Select(grouping => new MenuButtonItem
+        };
+
+        items.AddRange(Enum.GetValues<ResourcePaneGrouping>().Select(grouping => new MenuButtonItem
         {
             Id = $"resource-grouping-{grouping}",
             Class = "resource-grouping-menu-item",
@@ -1492,8 +1480,72 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             Role = MenuItemRole.Radio,
             Checked = _grouping == grouping,
             OnClick = () => SetGroupingAsync(grouping)
-        }))
-        .ToList();
+        }));
+
+        AddNestedResourceMenuItems(items);
+
+        return items;
+    }
+
+    // Expanding and collapsing all nested resources is beside the grouping choices because it is also a choice of how
+    // the list is arranged. Children are only nested under their parents when the list isn't grouped, so the items are
+    // only offered then. The menu's items are created each time it opens, so their state is current.
+    private void AddNestedResourceMenuItems(List<MenuButtonItem> items)
+    {
+        if (IsResourcePaneGrouped)
+        {
+            return;
+        }
+
+        // Collect the parent names once rather than scanning every resource for each resource.
+        var parentNames = new HashSet<string>(StringComparers.ResourceName);
+        foreach (var resource in _resourceByName.Values)
+        {
+            if (resource.GetResourcePropertyValue(KnownProperties.Resource.ParentName) is { Length: > 0 } parentName)
+            {
+                parentNames.Add(parentName);
+            }
+        }
+
+        var parentKeys = _resourceByName.Values
+            .Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources) && parentNames.Contains(r.Name))
+            .Select(r => r.PersistentKey)
+            .ToList();
+        if (parentKeys.Count == 0)
+        {
+            return;
+        }
+
+        var collapsedCount = parentKeys.Count(DisplayStore.IsResourceCollapsed);
+
+        items.Add(new MenuButtonItem { IsDivider = true, RenderKey = "resource-nesting-divider" });
+        items.Add(new MenuButtonItem
+        {
+            Id = "resource-nesting-expand-all",
+            Text = ResourcesLoc[nameof(Resources.Resources.ResourceExpandAllChildren)],
+            Tooltip = string.Empty,
+            Icon = new Icons.Regular.Size16.ArrowExpandAll(),
+            IsDisabled = collapsedCount == 0,
+            OnClick = () => SetNestedResourcesCollapsedAsync(parentKeys, collapsed: false)
+        });
+        items.Add(new MenuButtonItem
+        {
+            Id = "resource-nesting-collapse-all",
+            Text = ResourcesLoc[nameof(Resources.Resources.ResourceCollapseAllChildren)],
+            Tooltip = string.Empty,
+            Icon = new Icons.Regular.Size16.ArrowCollapseAll(),
+            IsDisabled = collapsedCount == parentKeys.Count,
+            OnClick = () => SetNestedResourcesCollapsedAsync(parentKeys, collapsed: true)
+        });
+    }
+
+    private async Task SetNestedResourcesCollapsedAsync(List<string> parentKeys, bool collapsed)
+    {
+        if (!await DisplayStore.SetResourcesCollapsedAsync(parentKeys, collapsed))
+        {
+            await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.BrowserStorageSaveFailed)]);
+        }
+    }
 
     private async Task SetGroupingAsync(ResourcePaneGrouping grouping)
     {
@@ -1691,7 +1743,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         return false;
     }
 
-    // Collapsed state changes the pane's rows and its expand/collapse-all menu item.
+    // Collapsed state changes the pane's rows.
     private void OnDisplayChanged() => _ = InvokeAsync(() =>
     {
         if (_isDisposed)
@@ -1699,7 +1751,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return;
         }
 
-        UpdatePaneMenuItems();
         StateHasChanged();
     });
 
@@ -1780,53 +1831,18 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         StateHasChanged();
     });
 
-    private void UpdatePaneMenuItems()
-    {
-        _paneMenuItems.Clear();
-
-        // Collect the parent names once rather than scanning every resource for each resource.
-        var parentNames = new HashSet<string>(StringComparers.ResourceName);
-        foreach (var resource in _resourceByName.Values)
-        {
-            if (resource.GetResourcePropertyValue(KnownProperties.Resource.ParentName) is { Length: > 0 } parentName)
-            {
-                parentNames.Add(parentName);
-            }
-        }
-
-        var resourcesWithChildren = _resourceByName.Values
-            .Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources) && parentNames.Contains(r.Name))
-            .ToList();
-
-        if (resourcesWithChildren.Count > 0)
-        {
-            var hasCollapsed = resourcesWithChildren.Any(r => DisplayStore.IsResourceCollapsed(r.PersistentKey));
-            _paneMenuItems.Add(new MenuButtonItem
-            {
-                Text = hasCollapsed ? ResourcesLoc[nameof(Resources.Resources.ResourceExpandAllChildren)] : ResourcesLoc[nameof(Resources.Resources.ResourceCollapseAllChildren)],
-                Icon = hasCollapsed ? new Icons.Regular.Size16.Eye() : new Icons.Regular.Size16.EyeOff(),
-                OnClick = async () =>
-                {
-                    if (!await DisplayStore.SetResourcesCollapsedAsync(resourcesWithChildren.Select(r => r.PersistentKey), !hasCollapsed))
-                    {
-                        await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.BrowserStorageSaveFailed)]);
-                    }
-                }
-            });
-        }
-
-        CommonMenuItems.AddToggleHiddenResourcesMenuItem(
-            _paneMenuItems,
-            ControlsStringsLoc,
-            _filter.ShowHiddenResources,
-            _resourceByName.Values,
-            SessionStorage,
-            ShowHiddenResourcesChanged);
-    }
-
     internal bool ShowHiddenResources => _filter.ShowHiddenResources;
 
     internal EventCallback<bool> ShowHiddenResourcesChanged => EventCallback.Factory.Create<bool>(this, SetShowHiddenResources);
+
+    private int GetHiddenResourceCount() => _resourceByName.Values.Count(r => r.IsResourceHidden(showHiddenResources: false));
+
+    // The setting is shared with the pages' own show hidden resources option, so it's saved to the same session key.
+    private async Task SetShowHiddenResourcesFromFilterAsync(bool value)
+    {
+        await SessionStorage.SetAsync(BrowserStorageKeys.ResourcesShowHiddenResources, value);
+        SetShowHiddenResources(value);
+    }
 
     private void SetShowHiddenResources(bool value)
     {
@@ -1836,7 +1852,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
 
         _filter.ShowHiddenResources = value;
-        UpdatePaneMenuItems();
         ResourcesChanged?.Invoke();
     }
 
