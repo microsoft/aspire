@@ -220,16 +220,25 @@ public class Program
     private static string? GetOptionValue(string[] args, int index, params ReadOnlySpan<string> names)
     {
         var arg = args[index];
+        var nextArg = index + 1 < args.Length ? args[index + 1] : null;
         foreach (var name in names)
         {
-            if (arg == name)
+            if (!arg.StartsWith(name, StringComparison.Ordinal))
             {
-                return index + 1 < args.Length ? args[index + 1] : null;
+                continue;
             }
 
-            if (arg.Length > name.Length && arg.StartsWith(name, StringComparison.Ordinal) && arg[name.Length] is '=' or ':')
+            if (arg.Length == name.Length)
             {
-                return arg[(name.Length + 1)..];
+                return nextArg;
+            }
+
+            if (arg[name.Length] is '=' or ':')
+            {
+                // System.CommandLine treats an empty inline value, as in "--log-file= cli.log", as no inline value
+                // and takes the next token instead. See TrySplitIntoSubtokens in
+                // https://github.com/dotnet/command-line-api/blob/main/src/System.CommandLine/Parsing/StringExtensions.cs
+                return arg.Length > name.Length + 1 ? arg[(name.Length + 1)..] : nextArg;
             }
         }
 

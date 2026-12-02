@@ -143,12 +143,24 @@ public class ProgramTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData("--log-file=cli.log")]
     [InlineData("--log-file:cli.log")]
-    public void ParseLoggingOptions_InlineLogFile_UsesRequestedUnmanagedFile(string arg)
+    [InlineData("--log-file=", "cli.log")]
+    [InlineData("--log-file:", "cli.log")]
+    public void ParseLoggingOptions_InlineLogFile_UsesRequestedUnmanagedFile(params string[] logFileArgs)
     {
-        var options = Program.ParseLoggingOptions(["ps", arg]);
+        var options = Program.ParseLoggingOptions(["ps", .. logFileArgs]);
 
         Assert.Equal("cli.log", options.LogFilePath);
         Assert.False(options.IsManagedLogFile);
+    }
+
+    [Theory]
+    [InlineData("--log-file=")]
+    [InlineData("--log-file:")]
+    public void ParseLoggingOptions_EmptyInlineLogFileWithoutValue_UsesManagedFile(string arg)
+    {
+        var options = Program.ParseLoggingOptions(["ps", arg]);
+
+        Assert.True(options.IsManagedLogFile);
     }
 
     [Theory]
