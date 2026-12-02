@@ -32,7 +32,7 @@ public partial class ParameterValueColumnDisplay
         var isUnresolved = !resource.IsRunningState();
         return !isUnresolved && resource.Properties.TryGetValue(KnownProperties.Parameter.Value, out var property) &&
             property.Value.HasStringValue
-            ? (property.Value.StringValue, property.IsValueSensitive, false)
+            ? (ParameterValueHelpers.GetDisplayValue(resource, property.Value.StringValue), property.IsValueSensitive, false)
             : (null, false, isUnresolved);
     }
 }
