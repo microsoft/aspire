@@ -1,5 +1,6 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import * as sinon from 'sinon';
 import * as vscode from 'vscode';
@@ -10,9 +11,13 @@ import {
     createAspireMcpServerDefinition,
 } from '../mcp/AspireMcpServerDefinitionProvider';
 import { CliPathResolutionTarget } from '../utils/cliPathVariables';
-import { agentMcpCapability, CapabilityStatus } from '../types/configInfo';
+import { agentMcpCapability, CapabilityStatus, lsJsonStreamCapability } from '../types/configInfo';
 import { CandidateAppHostDisplayInfo } from '../utils/appHostCandidateTypes';
-import { ConfigInfoOptions } from '../utils/configInfoProvider';
+import { ConfigInfoOptions, ConfigInfoProvider } from '../utils/configInfoProvider';
+import { AppHostDiscoveryService } from '../utils/appHostDiscovery';
+import type { AspireTerminalProvider } from '../utils/AspireTerminalProvider';
+import * as cliProcess from '../utils/process/cliProcess';
+import { removeDirectorySafely } from './testHelpers';
 
 suite('AspireMcpServerDefinitionProvider definition tests', () => {
     test('wraps Windows command shims for VS Code MCP launchers', () => {
@@ -266,6 +271,7 @@ class ProviderHarness {
         });
         this.discoverStub = sinon.stub().callsFake(async (folder: vscode.WorkspaceFolder) =>
             await (options.candidatesFor?.(folder) ?? Promise.resolve([])));
+        this._restores.push(stubRestore(sinon.stub(vscode.workspace, 'findFiles').resolves([])));
         this._restores.push(stubRestore(sinon.stub(fs.promises, 'realpath').callsFake(async appHostPath =>
             options.canonicalPathFor?.(appHostPath.toString()) ?? appHostPath.toString())));
 
@@ -320,43 +326,60 @@ function appHostCandidate(folder: vscode.WorkspaceFolder, ...segments: string[])
     return { path: path.join(folder.uri.fsPath, ...segments), language: 'csharp', status: 'buildable' };
 }
 
-suite('AspireMcpServerDefinitionProvider pinned registration tests', () => {
+suite('AspireMcpServerDefinitionProvider registration tests', () => {
     teardown(() => {
         sinon.restore();
     });
 
-    test('registers one pinned definition per discovered AppHost', async () => {
+    // Every published definition is a process VS Code launches, so the set must not grow with the
+    // number of discovered AppHosts. See https://github.com/microsoft/aspire/issues/22486.
+    test('registers one unpinned definition when several AppHosts are buildable and none is selected', async () => {
         const folder = workspaceFolder('app', '/repo/app', 0);
-        const first = appHostCandidate(folder, 'src', 'AppHost', 'AppHost.csproj');
-        const second = appHostCandidate(folder, 'other', 'AppHost.csproj');
+        const candidates = Array.from({ length: 200 }, (_, index) => appHostCandidate(folder, `${index}`, 'AppHost.csproj'));
         const harness = new ProviderHarness({
             folders: [folder],
-            candidatesFor: async () => [second, first],
+            candidatesFor: async () => candidates,
         });
 
         try {
             await harness.provider.refresh();
-            const definitions = harness.definitions();
 
-            assert.deepStrictEqual(definitions.map(definition => ({
+            assert.deepStrictEqual(harness.definitions().map(definition => ({
                 label: definition.label,
                 command: definition.command,
                 args: definition.args,
                 cwd: definition.cwd?.fsPath,
-            })), [
-                {
-                    label: 'Aspire (app: other/AppHost.csproj)',
-                    command: path.join(folder.uri.fsPath, 'aspire'),
-                    args: ['agent', 'mcp', '--apphost', path.resolve(second.path)],
-                    cwd: folder.uri.fsPath,
-                },
-                {
-                    label: 'Aspire (app: src/AppHost/AppHost.csproj)',
-                    command: path.join(folder.uri.fsPath, 'aspire'),
-                    args: ['agent', 'mcp', '--apphost', path.resolve(first.path)],
-                    cwd: folder.uri.fsPath,
-                },
-            ]);
+            })), [{
+                label: 'Aspire (app)',
+                command: path.join(folder.uri.fsPath, 'aspire'),
+                args: ['agent', 'mcp'],
+                cwd: folder.uri.fsPath,
+            }]);
+        }
+        finally {
+            harness.dispose();
+        }
+    });
+
+    test('pins only the selected AppHost when several are buildable', async () => {
+        const folder = workspaceFolder('app', '/repo/app', 0);
+        const first = appHostCandidate(folder, 'src', 'AppHost', 'AppHost.csproj');
+        const second = { ...appHostCandidate(folder, 'other', 'AppHost.csproj'), selected: true };
+        const harness = new ProviderHarness({
+            folders: [folder],
+            candidatesFor: async () => [first, second],
+        });
+
+        try {
+            await harness.provider.refresh();
+
+            assert.deepStrictEqual(harness.definitions().map(definition => ({
+                label: definition.label,
+                args: definition.args,
+            })), [{
+                label: 'Aspire (app: other/AppHost.csproj)',
+                args: ['agent', 'mcp', '--apphost', path.resolve(second.path)],
+            }]);
         }
         finally {
             harness.dispose();
@@ -658,12 +681,13 @@ suite('AspireMcpServerDefinitionProvider pinned registration tests', () => {
     test('retains case-distinct canonical AppHost paths on Windows', async () => {
         const platformStub = sinon.stub(process, 'platform').value('win32');
         const folder = workspaceFolder('app', '/repo/app', 0);
+        const nestedFolder = workspaceFolder('nested', '/repo/app', 1);
         const harness = new ProviderHarness({
-            folders: [folder],
-            candidatesFor: async () => [
-                { path: path.join(folder.uri.fsPath, 'AppHost', 'AppHost.csproj'), language: 'csharp', status: 'buildable' },
-                { path: path.join(folder.uri.fsPath, 'apphost', 'apphost.csproj'), language: 'csharp', status: 'buildable' },
-            ],
+            folders: [folder, nestedFolder],
+            cliPathFor: () => '/repo/aspire',
+            candidatesFor: async owner => [owner.index === 0
+                ? appHostCandidate(folder, 'AppHost', 'AppHost.csproj')
+                : appHostCandidate(folder, 'apphost', 'apphost.csproj')],
         });
 
         try {
@@ -779,34 +803,20 @@ suite('AspireMcpServerDefinitionProvider pinned registration tests', () => {
     test('rejects AppHost candidates whose canonical path escapes the workspace root', async () => {
         const folder = workspaceFolder('repo', '/checkout/repo', 0);
         const linkedCandidate = appHostCandidate(folder, 'linked/AppHost.csproj');
-        const safeCandidate = appHostCandidate(folder, 'safe/AppHost.csproj');
         const canonicalWorkspaceRoot = path.resolve('/canonical/repo');
-        const canonicalSafePath = path.join(canonicalWorkspaceRoot, 'safe/AppHost.csproj');
         const canonicalExternalPath = path.resolve('/canonical/external/AppHost.csproj');
         const harness = new ProviderHarness({
             folders: [folder],
-            candidatesFor: async () => [linkedCandidate, safeCandidate],
-            canonicalPathFor: appHostPath => {
-                if (appHostPath === path.resolve(folder.uri.fsPath)) {
-                    return canonicalWorkspaceRoot;
-                }
-
-                return appHostPath === path.resolve(linkedCandidate.path)
-                    ? canonicalExternalPath
-                    : canonicalSafePath;
-            },
+            candidatesFor: async () => [linkedCandidate],
+            canonicalPathFor: appHostPath => appHostPath === path.resolve(folder.uri.fsPath)
+                ? canonicalWorkspaceRoot
+                : canonicalExternalPath,
         });
 
         try {
             await harness.provider.refresh();
 
-            assert.deepStrictEqual(harness.definitions().map(definition => ({
-                label: definition.label,
-                args: definition.args,
-            })), [{
-                label: 'Aspire (repo: safe/AppHost.csproj)',
-                args: ['agent', 'mcp', '--apphost', canonicalSafePath],
-            }]);
+            assert.deepStrictEqual(harness.definitions(), []);
         }
         finally {
             harness.dispose();
@@ -1042,14 +1052,15 @@ suite('AspireMcpServerDefinitionProvider pinned registration tests', () => {
         const originalComSpec = process.env.ComSpec;
         process.env.ComSpec = 'C:\\Windows\\System32\\cmd.exe';
         const folder = workspaceFolder('app', '/repo/app', 0);
+        const otherFolder = workspaceFolder('other', '/repo/other', 1);
         // cmd.exe expands `%NAME%` before a batch shim sees its arguments and quoting cannot make
         // it literal, so this pin has no safe launch while the sibling pin does.
         const rejected = appHostCandidate(folder, '%NAME%', 'AppHost.csproj');
-        const launchable = appHostCandidate(folder, 'ok', 'AppHost.csproj');
+        const launchable = appHostCandidate(otherFolder, 'ok', 'AppHost.csproj');
         const harness = new ProviderHarness({
-            folders: [folder],
+            folders: [folder, otherFolder],
             cliPathFor: () => 'C:\\tools\\aspire.cmd',
-            candidatesFor: async () => [rejected, launchable],
+            candidatesFor: async owner => owner.index === 0 ? [rejected] : [launchable],
         });
 
         try {
@@ -1218,12 +1229,10 @@ suite('AspireMcpServerDefinitionProvider pinned registration tests', () => {
         }
     });
 
-    test('keeps pinned definitions stable when discovery adds and removes AppHosts', async () => {
+    test('keeps the selected AppHost definition stable when discovery adds and removes AppHosts', async () => {
         const folder = workspaceFolder('app', '/repo/app', 0);
-        const kept = appHostCandidate(folder, 'kept', 'AppHost.csproj');
-        const removed = appHostCandidate(folder, 'removed', 'AppHost.csproj');
-        const added = appHostCandidate(folder, 'zadded', 'AppHost.csproj');
-        let candidates = [kept, removed];
+        const selected = { ...appHostCandidate(folder, 'kept', 'AppHost.csproj'), selected: true };
+        let candidates = [selected, appHostCandidate(folder, 'removed', 'AppHost.csproj')];
         const harness = new ProviderHarness({
             folders: [folder],
             candidatesFor: async () => candidates,
@@ -1231,18 +1240,44 @@ suite('AspireMcpServerDefinitionProvider pinned registration tests', () => {
 
         try {
             await harness.provider.refresh();
-            const initialDefinitions = harness.definitions();
-            assert.strictEqual(initialDefinitions.length, 2);
-            const keptDefinition = initialDefinitions[0];
+            const [initialDefinition] = harness.definitions();
 
-            candidates = [kept, added];
+            candidates = [selected, appHostCandidate(folder, 'zadded', 'AppHost.csproj')];
             await harness.provider.refresh();
             const updatedDefinitions = harness.definitions();
 
-            assert.strictEqual(updatedDefinitions[0], keptDefinition, 'a surviving AppHost must keep its pinned definition');
-            assert.deepStrictEqual(updatedDefinitions.map(definition => definition.args), [
-                ['agent', 'mcp', '--apphost', path.resolve(kept.path)],
-                ['agent', 'mcp', '--apphost', path.resolve(added.path)],
+            assert.strictEqual(updatedDefinitions.length, 1);
+            assert.strictEqual(updatedDefinitions[0], initialDefinition, 'an unchanged selection must keep its pinned definition');
+        }
+        finally {
+            harness.dispose();
+        }
+    });
+
+    test('switches between pinned and unpinned definitions as the AppHost choice becomes ambiguous', async () => {
+        const folder = workspaceFolder('app', '/repo/app', 0);
+        const first = appHostCandidate(folder, 'first', 'AppHost.csproj');
+        const second = appHostCandidate(folder, 'second', 'AppHost.csproj');
+        let candidates = [first];
+        const harness = new ProviderHarness({
+            folders: [folder],
+            candidatesFor: async () => candidates,
+        });
+
+        try {
+            await harness.provider.refresh();
+            assert.deepStrictEqual(harness.definitions().map(definition => definition.args), [
+                ['agent', 'mcp', '--apphost', path.resolve(first.path)],
+            ]);
+
+            candidates = [first, second];
+            await harness.provider.refresh();
+            assert.deepStrictEqual(harness.definitions().map(definition => definition.args), [['agent', 'mcp']]);
+
+            candidates = [first, { ...second, selected: true }];
+            await harness.provider.refresh();
+            assert.deepStrictEqual(harness.definitions().map(definition => definition.args), [
+                ['agent', 'mcp', '--apphost', path.resolve(second.path)],
             ]);
         }
         finally {
@@ -1435,5 +1470,176 @@ suite('AspireMcpServerDefinitionProvider CLI rejection tests', () => {
             candidateChangeEmitter.dispose();
             cliPath.resetRejectedConfiguredCliPathForForwarding();
         }
+    });
+});
+
+// The suites above hand the provider a candidate list. These run the real discovery service over
+// `aspire ls` output and an on-disk aspire.config.json, because the number of servers VS Code
+// launches depends on how discovery marks the selected AppHost reaching the provider intact.
+suite('AspireMcpServerDefinitionProvider discovery integration tests', () => {
+    // Matches the candidate count reported in https://github.com/microsoft/aspire/issues/22486.
+    const appHostCount = 217;
+    let sandbox: sinon.SinonSandbox;
+    let workspaceRoot: string;
+    let folder: vscode.WorkspaceFolder;
+    let appHostPaths: string[];
+    let discovery: AppHostDiscoveryService;
+    let provider: AspireMcpServerDefinitionProvider;
+    // AppHost config files below the workspace root, in the order the file search returns them.
+    let nestedConfigPaths: string[];
+
+    setup(async () => {
+        sandbox = sinon.createSandbox();
+        nestedConfigPaths = [];
+        workspaceRoot = await fs.promises.realpath(await fs.promises.mkdtemp(path.join(os.tmpdir(), 'aspire-mcp-discovery-')));
+        folder = workspaceFolder('repo', workspaceRoot, 0);
+        appHostPaths = Array.from({ length: appHostCount }, (_, index) =>
+            path.join(workspaceRoot, `app${String(index).padStart(3, '0')}`, 'AppHost.csproj'));
+        await Promise.all(appHostPaths.map(async appHostPath => {
+            await fs.promises.mkdir(path.dirname(appHostPath), { recursive: true });
+            await fs.promises.writeFile(appHostPath, '<Project />');
+        }));
+
+        sandbox.stub(vscode.workspace, 'workspaceFolders').value([folder]);
+        sandbox.stub(vscode.workspace, 'findFiles').callsFake(async include => {
+            const pattern = (include as vscode.RelativePattern).pattern;
+            const configPath = path.join(workspaceRoot, 'aspire.config.json');
+            return pattern === '**/aspire.config.json'
+                ? [...nestedConfigPaths, configPath].filter(candidate => fs.existsSync(candidate)).map(candidate => vscode.Uri.file(candidate))
+                : [];
+        });
+        // Real watchers on a temp directory deliver events on their own schedule. Tests drive
+        // refreshes explicitly so each assertion observes a known workspace state.
+        sandbox.stub(vscode.workspace, 'createFileSystemWatcher').callsFake(() => ({
+            onDidCreate: () => ({ dispose: () => { } }),
+            onDidChange: () => ({ dispose: () => { } }),
+            onDidDelete: () => ({ dispose: () => { } }),
+            dispose: () => { },
+        } as unknown as vscode.FileSystemWatcher));
+        sandbox.stub(ConfigInfoProvider.prototype, 'getConfigInfo').resolves({
+            capabilities: [lsJsonStreamCapability],
+        } as unknown as Awaited<ReturnType<ConfigInfoProvider['getConfigInfo']>>);
+        sandbox.stub(cliProcess, 'spawnCliProcess').callsFake((_terminalProvider, _command, _args, options) => {
+            for (const appHostPath of appHostPaths) {
+                options?.lineCallback?.(JSON.stringify({ path: appHostPath, language: 'csharp', status: 'buildable' }));
+            }
+            options?.exitCallback?.(0);
+            return { kill: () => true } as unknown as ReturnType<typeof cliProcess.spawnCliProcess>;
+        });
+
+        discovery = new AppHostDiscoveryService({
+            getAspireCliExecutablePath: async () => 'aspire',
+        } as unknown as AspireTerminalProvider);
+        provider = new AspireMcpServerDefinitionProvider({
+            // Force a rescan on every refresh: the stubbed watchers never invalidate the cache.
+            appHostDiscovery: {
+                discover: workspace => discovery.discover(workspace, true),
+                onDidChangeCandidates: discovery.onDidChangeCandidates,
+            },
+            capabilityProbe: { getCapabilityStatus: async () => 'supported' },
+        }, {
+            resolve: async () => ({ available: true, cliPath: path.join(workspaceRoot, 'aspire'), source: 'configured' }),
+            onDidChangeForwarding: () => ({ dispose: () => { } }),
+        } as unknown as cliPath.CliPathResolver);
+    });
+
+    teardown(async () => {
+        provider?.dispose();
+        discovery?.dispose();
+        sandbox.restore();
+        await removeDirectorySafely(workspaceRoot);
+    });
+
+    const definitionArgs = () => (provider.provideMcpServerDefinitions(new vscode.CancellationTokenSource().token) as vscode.McpStdioServerDefinition[])
+        .map(definition => definition.args);
+
+    const writeConfig = async (directory: string, appHostPath: string) => {
+        const configPath = path.join(directory, 'aspire.config.json');
+        await fs.promises.writeFile(configPath, JSON.stringify({
+            appHost: { path: path.relative(directory, appHostPath).split(path.sep).join('/') },
+        }));
+        return configPath;
+    };
+
+    const writeNestedConfig = async (appHostPath: string) =>
+        nestedConfigPaths.push(await writeConfig(path.dirname(appHostPath), appHostPath));
+
+    // Without a root config, discovery marks whichever nested config the file search returns first.
+    // Pinning that would target an arbitrary AppHost that changes with the search order.
+    test('stays unpinned when nested configs name different AppHosts, in any search order', async () => {
+        await writeNestedConfig(appHostPaths[3]);
+        await writeNestedConfig(appHostPaths[7]);
+
+        await provider.refresh();
+        assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp']]);
+
+        nestedConfigPaths.reverse();
+        await provider.refresh();
+        assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp']]);
+    });
+
+    test('pins the AppHost named by the only nested config', async () => {
+        await writeNestedConfig(appHostPaths[7]);
+
+        await provider.refresh();
+
+        assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp', '--apphost', appHostPaths[7]]]);
+    });
+
+    test('prefers the root config over nested configs returned before it', async () => {
+        await writeNestedConfig(appHostPaths[3]);
+        await writeNestedConfig(appHostPaths[7]);
+        await writeConfig(workspaceRoot, appHostPaths[100]);
+        await provider.refresh();
+
+        assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp', '--apphost', appHostPaths[100]]]);
+    });
+
+    test('honors a legacy root settings file over nested configs', async () => {
+        await writeNestedConfig(appHostPaths[3]);
+        await writeNestedConfig(appHostPaths[7]);
+        const settingsDirectory = path.join(workspaceRoot, '.aspire');
+        await fs.promises.mkdir(settingsDirectory);
+        await fs.promises.writeFile(path.join(settingsDirectory, 'settings.json'), JSON.stringify({
+            appHostPath: path.relative(settingsDirectory, appHostPaths[100]).split(path.sep).join('/'),
+        }));
+
+        await provider.refresh();
+
+        assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp', '--apphost', appHostPaths[100]]]);
+    });
+
+    test('stays unpinned rather than using a nested config when the root config names a missing AppHost', async () => {
+        await writeNestedConfig(appHostPaths[3]);
+        await writeConfig(workspaceRoot, path.join(workspaceRoot, 'missing', 'AppHost.csproj'));
+
+        await provider.refresh();
+
+        assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp']]);
+    });
+
+    test('publishes a single unpinned server for a workspace with hundreds of AppHosts', async () => {
+        await provider.refresh();
+
+        assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp']]);
+    });
+
+    test('follows the AppHost selected in aspire.config.json without growing the server set', async () => {
+        const configPath = path.join(workspaceRoot, 'aspire.config.json');
+        const select = (appHostPath: string) => fs.promises.writeFile(configPath, JSON.stringify({
+            appHost: { path: path.relative(workspaceRoot, appHostPath).split(path.sep).join('/') },
+        }));
+
+        await select(appHostPaths[5]);
+        await provider.refresh();
+        assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp', '--apphost', appHostPaths[5]]]);
+
+        await select(appHostPaths[200]);
+        await provider.refresh();
+        assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp', '--apphost', appHostPaths[200]]]);
+
+        await fs.promises.rm(configPath);
+        await provider.refresh();
+        assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp']]);
     });
 });

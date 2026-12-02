@@ -11,8 +11,11 @@ import { agentMcpCapability } from '../types/configInfo';
 import type { CapabilityStatus } from '../types/configInfo';
 import type { ConfigInfoOptions } from '../utils/configInfoProvider';
 import type { CandidateAppHostDisplayInfo } from '../utils/appHostCandidateTypes';
-import { isBuildableAppHostCandidate } from '../utils/appHostCandidateSelection';
+import { findWorkspaceDefaultCandidate, isBuildableAppHostCandidate } from '../utils/appHostCandidateSelection';
 import { isCapturedAppHostPathWithinDirectory } from '../utils/appHostIdentity';
+import { findConfiguredAppHostPaths } from '../utils/appHostProjectFiles';
+import { aspireConfigFileName, getAppHostPathFromConfig, readJsonFile } from '../utils/cliTypes';
+import { FileSystemEntryDescriptorIndex, getFileSystemEntryDescriptor, isSameFileSystemEntry } from '../utils/paths/fileSystemIdentity';
 import { isSafeModelFacingIdentity } from '../utils/modelFacingIdentity';
 
 const mcpServerLabel = 'Aspire';
@@ -30,9 +33,11 @@ export interface AspireMcpServerDefinitionOptions {
 }
 
 /**
- * Builds the stdio definition VS Code uses to launch `aspire agent mcp` pinned to one AppHost.
+ * Builds the stdio definition VS Code uses to launch `aspire agent mcp`, pinned to one AppHost
+ * when `appHostPath` is provided. Without it the server starts unpinned and the client chooses an
+ * AppHost with the `select_apphost` tool.
  *
- * The AppHost path is baked into the arguments when the definition is created so a running MCP
+ * A pinned AppHost path is baked into the arguments when the definition is created so a running MCP
  * server keeps serving the AppHost it was registered for, even if discovery later reports a
  * different candidate set.
  *
@@ -47,11 +52,11 @@ export interface AspireMcpServerDefinitionOptions {
  * batch shim splits `%1`, so the wrapper cannot carry a spaced argument.
  *
  * @throws When the pinned launch has no safe Windows representation. Callers registering many
- * AppHosts must contain this per pin so one unrepresentable path cannot block the others.
+ * AppHosts must contain this per AppHost so one unrepresentable path cannot block the others.
  */
 export function createAspireMcpServerDefinition(
     cliPath: string,
-    appHostPath: string,
+    appHostPath: string | undefined,
     options: AspireMcpServerDefinitionOptions = {},
 ): vscode.McpStdioServerDefinition {
     const label = options.label ?? mcpServerLabel;
@@ -64,7 +69,9 @@ export function createAspireMcpServerDefinition(
         ? getForwardableResolvedAspireCliPath(cliPath)
         : getForwardableResolvedAspireCliPath(cliPath, options.deps);
     const env = { [ASPIRE_CLI_PATH_ENV_VAR]: forwardableCliPath ?? null };
-    const args = [...mcpServerArgs, appHostOption, appHostPath];
+    const args = appHostPath === undefined
+        ? [...mcpServerArgs]
+        : [...mcpServerArgs, appHostOption, appHostPath];
     let definition: vscode.McpStdioServerDefinition;
     if (!shouldWrapWithCmd(cliPath) || canVsCodeQuoteCommandShimLaunch(cliPath, args)) {
         definition = new vscode.McpStdioServerDefinition(label, cliPath, args, env);
@@ -149,19 +156,21 @@ function getInFlightAppHostCanonicalization(appHostPath: string): Promise<string
     return canonicalization;
 }
 
-interface PinnedAppHost {
+interface ServerTarget {
     cliPath: string;
-    appHostPath: string;
-    labelPath: string;
+    /** `undefined` for a folder's unpinned server. */
+    appHostPath: string | undefined;
+    /** Folder-relative AppHost path shown in the label; `undefined` for an unpinned server. */
+    labelPath: string | undefined;
     comparisonKey: string;
 }
 
 /**
- * A pinned AppHost after cross-workspace deduplication, carrying the folder that owns it. The
- * owner supplies both the working directory and the display label, so it is part of the pin from
+ * A server target after cross-workspace deduplication, carrying the folder that owns it. The
+ * owner supplies both the working directory and the display label, so it is part of the target from
  * this point on rather than being re-derived per definition.
  */
-interface OwnedPinnedAppHost extends PinnedAppHost {
+interface OwnedServerTarget extends ServerTarget {
     owner: vscode.WorkspaceFolder;
 }
 
@@ -171,8 +180,15 @@ interface RegisteredDefinition {
 }
 
 /**
- * Provides one pinned Aspire MCP server definition per discovered AppHost so the servers appear
+ * Provides at most one Aspire MCP server definition per workspace folder so the server appears
  * automatically in VS Code's MCP tools list.
+ *
+ * The server is pinned to the folder's selected AppHost, or to its only buildable AppHost. When
+ * several AppHosts are buildable and none is unambiguously selected, one unpinned server is
+ * registered instead.
+ * VS Code launches every published definition, so publishing one per discovered AppHost would
+ * start hundreds of processes in a large repository.
+ * See https://github.com/microsoft/aspire/issues/22486.
  *
  * A definition is registered for a workspace folder only when the workspace is trusted, the user
  * has not opted out, the CLI resolved for that folder advertises {@link agentMcpCapability}, and
@@ -181,8 +197,8 @@ interface RegisteredDefinition {
  * nothing rather than launching a command the CLI may not understand or leaving a stale server
  * published against state that can no longer be verified.
  *
- * The published set is keyed by AppHost, not by folder, so nested multi-root folders that each
- * discover the same AppHost still yield a single server.
+ * Pinned definitions are keyed by AppHost, not by folder, so nested multi-root folders that each
+ * resolve to the same AppHost still yield a single server.
  */
 export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefinitionProvider<vscode.McpStdioServerDefinition> {
     private readonly _onDidChange = new vscode.EventEmitter<void>();
@@ -191,7 +207,7 @@ export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefini
     private readonly _appHostDiscovery: McpAppHostDiscoverySource;
     private readonly _capabilityProbe: McpCapabilityProbe;
     private _definitions: vscode.McpStdioServerDefinition[] = [];
-    private _definitionsByPin = new Map<string, RegisteredDefinition>();
+    private _definitionsByTarget = new Map<string, RegisteredDefinition>();
     private _refreshGeneration = 0;
     private _refreshPending = false;
     private _refreshPromise: Promise<void> | undefined;
@@ -289,9 +305,9 @@ export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefini
         const workspaceFolders = vscode.workspace.workspaceFolders ?? [];
         // Restricted Mode must never launch a repository-controlled CLI, so no folder is probed
         // until the whole workspace is trusted.
-        const pinsByFolder = vscode.workspace.isTrusted
+        const targetsByFolder = vscode.workspace.isTrusted
             ? await Promise.all(workspaceFolders.map(folder =>
-                this._resolvePinnedAppHostsSafely(folder, refreshGeneration)))
+                this._resolveServerTargetsSafely(folder, refreshGeneration)))
             : [];
 
         if (refreshGeneration !== this._refreshGeneration) {
@@ -299,10 +315,10 @@ export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefini
         }
 
         const definitions: vscode.McpStdioServerDefinition[] = [];
-        const definitionsByPin = new Map<string, RegisteredDefinition>();
-        const pins = selectWorkspacePinnedAppHosts(workspaceFolders, pinsByFolder);
-        const labels = createPinnedServerLabels(pins, this._definitionsByPin);
-        for (const [index, pin] of pins.entries()) {
+        const definitionsByTarget = new Map<string, RegisteredDefinition>();
+        const targets = selectWorkspaceServerTargets(workspaceFolders, targetsByFolder);
+        const labels = createServerLabels(targets, this._definitionsByTarget);
+        for (const [index, target] of targets.entries()) {
             const label = labels[index];
             if (!isSafeModelFacingIdentity(label, maxMcpServerLabelLength)) {
                 // The label is VS Code's server identity. Reject it intact: removing or truncating
@@ -312,44 +328,44 @@ export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefini
                 continue;
             }
 
-            // The pin key is the AppHost identity, so reusing an existing definition can only ever
-            // keep serving the same AppHost. Reuse it when nothing else about the launch changed
+            // The key is the AppHost identity, or the folder identity for an unpinned server, so reusing
+            // an existing definition can only ever keep serving the same target. Reuse it when nothing else about the launch changed
             // so an unrelated refresh does not restart a running MCP server.
-            const registered = this._definitionsByPin.get(pin.comparisonKey);
+            const registered = this._definitionsByTarget.get(target.comparisonKey);
             let definition: vscode.McpStdioServerDefinition;
             if (registered !== undefined
-                && registered.cliPath === pin.cliPath
+                && registered.cliPath === target.cliPath
                 && registered.definition.label === label
-                && registered.definition.cwd?.toString() === pin.owner.uri.toString()) {
+                && registered.definition.cwd?.toString() === target.owner.uri.toString()) {
                 definition = registered.definition;
             }
             else {
                 try {
-                    definition = createAspireMcpServerDefinition(pin.cliPath, pin.appHostPath, { label, cwd: pin.owner.uri });
+                    definition = createAspireMcpServerDefinition(target.cliPath, target.appHostPath, { label, cwd: target.owner.uri });
                 }
                 catch (error) {
-                    // A path with no safe Windows launch is a property of that pin alone.
-                    // Skipping only that pin keeps every other AppHost registered instead of
+                    // A path with no safe Windows launch is a property of that server alone.
+                    // Skipping only that one keeps every other server registered instead of
                     // aborting the refresh and freezing the whole published set.
-                    extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${pin.appHostPath}': ${error instanceof Error ? error.message : String(error)}`);
+                    extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${target.appHostPath ?? target.owner.uri.fsPath}': ${error instanceof Error ? error.message : String(error)}`);
                     continue;
                 }
             }
 
-            definitionsByPin.set(pin.comparisonKey, { definition, cliPath: pin.cliPath });
+            definitionsByTarget.set(target.comparisonKey, { definition, cliPath: target.cliPath });
             definitions.push(definition);
         }
 
-        this._publish(definitions, definitionsByPin);
+        this._publish(definitions, definitionsByTarget);
     }
 
     private _publish(
         definitions: vscode.McpStdioServerDefinition[],
-        definitionsByPin: Map<string, RegisteredDefinition>,
+        definitionsByTarget: Map<string, RegisteredDefinition>,
     ): void {
         const changed = !areMcpDefinitionsEqual(this._definitions, definitions);
         this._definitions = definitions;
-        this._definitionsByPin = definitionsByPin;
+        this._definitionsByTarget = definitionsByTarget;
 
         if (changed) {
             extensionLogOutputChannel.info(`Aspire MCP server definitions changed: count=${definitions.length}`);
@@ -376,15 +392,16 @@ export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefini
     }
 
     /**
-     * Resolves one folder's AppHosts without ever rejecting. A folder's gates are independent of
+     * Resolves one folder's registration without ever rejecting. A folder's gates are independent of
      * every other folder's, so a failure there must reduce that folder to zero registrations
      * rather than abort the refresh and freeze the whole published set.
      */
-    private async _resolvePinnedAppHostsSafely(
+    private async _resolveServerTargetsSafely(
         workspaceFolder: vscode.WorkspaceFolder,
-        refreshGeneration: number): Promise<PinnedAppHost[]> {
+        refreshGeneration: number): Promise<ServerTarget[]> {
         try {
-            return await this._resolvePinnedAppHosts(workspaceFolder, refreshGeneration);
+            const target = await this._resolveServerTarget(workspaceFolder, refreshGeneration);
+            return target === undefined ? [] : [target];
         }
         catch (error) {
             extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${workspaceFolder.uri.fsPath}': ${error instanceof Error ? error.message : String(error)}`);
@@ -393,15 +410,15 @@ export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefini
     }
 
     /**
-     * Resolves the AppHosts that may be registered for one workspace folder. Every gate is folder
+     * Resolves the server that may be registered for one workspace folder. Every gate is folder
      * scoped: the opt-out, the CLI, its capabilities, and discovery all belong to that folder, so
-     * one folder can register servers while another registers none.
+     * one folder can register a server while another registers none.
      */
-    private async _resolvePinnedAppHosts(
+    private async _resolveServerTarget(
         workspaceFolder: vscode.WorkspaceFolder,
-        refreshGeneration: number): Promise<PinnedAppHost[]> {
+        refreshGeneration: number): Promise<ServerTarget | undefined> {
         if (getRegisterMcpServerInWorkspaceOverride(workspaceFolder.uri) === false) {
-            return [];
+            return undefined;
         }
 
         const target = workspaceFolderCliPathTarget(workspaceFolder);
@@ -411,14 +428,14 @@ export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefini
         }
         catch (error) {
             extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${workspaceFolder.uri.fsPath}': CLI resolution failed: ${error instanceof Error ? error.message : String(error)}`);
-            return [];
+            return undefined;
         }
         if (refreshGeneration !== this._refreshGeneration) {
-            return [];
+            return undefined;
         }
 
         if (!cliResult.available) {
-            return [];
+            return undefined;
         }
 
         // Strict advertisement: a CLI that does not report the capability - including one too old
@@ -435,15 +452,15 @@ export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefini
             // `suppressErrors` covers reported CLI failures, not a probe that throws outright, so
             // an unexpected rejection still has to fail closed here.
             extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${workspaceFolder.uri.fsPath}': CLI capability probe failed: ${error instanceof Error ? error.message : String(error)}`);
-            return [];
+            return undefined;
         }
         if (refreshGeneration !== this._refreshGeneration) {
-            return [];
+            return undefined;
         }
 
         if (capabilityStatus !== 'supported') {
             extensionLogOutputChannel.info(`Skipping Aspire MCP server registration for '${workspaceFolder.uri.fsPath}': CLI capability '${agentMcpCapability}' is ${capabilityStatus}.`);
-            return [];
+            return undefined;
         }
 
         let candidates: CandidateAppHostDisplayInfo[];
@@ -452,10 +469,15 @@ export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefini
         }
         catch (error) {
             extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${workspaceFolder.uri.fsPath}': AppHost discovery failed: ${error instanceof Error ? error.message : String(error)}`);
-            return [];
+            return undefined;
         }
         if (refreshGeneration !== this._refreshGeneration) {
-            return [];
+            return undefined;
+        }
+
+        const buildableCandidates = candidates.filter(isBuildableAppHostCandidate);
+        if (buildableCandidates.length === 0) {
+            return undefined;
         }
 
         const lexicalWorkspaceRoot = path.resolve(workspaceFolder.uri.fsPath);
@@ -465,65 +487,124 @@ export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefini
         }
         catch (error) {
             extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${workspaceFolder.uri.fsPath}': workspace root canonicalization failed: ${error instanceof Error ? error.message : String(error)}`);
-            return [];
+            return undefined;
         }
         if (refreshGeneration !== this._refreshGeneration) {
-            return [];
+            return undefined;
         }
 
-        const pinsByKey = new Map<string, PinnedAppHost>();
-        for (const candidate of candidates) {
-            if (refreshGeneration !== this._refreshGeneration) {
-                return [];
-            }
-            if (!isBuildableAppHostCandidate(candidate)) {
-                continue;
-            }
-
-            const selectorPath = path.resolve(workspaceFolder.uri.fsPath, candidate.path);
-            let appHostPath: string;
-            try {
-                // The server can start after this refresh, so pin the physical file selected now
-                // rather than leaving a symlink free to retarget before VS Code launches it.
-                appHostPath = await canonicalizeMcpAppHostPath(selectorPath);
-            }
-            catch (error) {
-                extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${selectorPath}': AppHost canonicalization failed: ${error instanceof Error ? error.message : String(error)}`);
-                continue;
-            }
-            if (refreshGeneration !== this._refreshGeneration) {
-                return [];
-            }
-            if (!isCapturedAppHostPathWithinDirectory(appHostPath, canonicalWorkspaceRoot)) {
-                extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${selectorPath}': canonical AppHost is outside its workspace folder.`);
-                continue;
-            }
-
-            const labelPath = getContainedRelativePath(lexicalWorkspaceRoot, selectorPath)
-                ?? getContainedRelativePath(canonicalWorkspaceRoot, appHostPath);
-            if (labelPath === undefined || labelPath.length === 0) {
-                extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${selectorPath}': AppHost label is outside its workspace folder.`);
-                continue;
-            }
-
-            // realpath has already produced the filesystem's exact canonical spelling. Key that
-            // result ordinally so a Windows directory with case sensitivity enabled can retain
-            // two distinct AppHosts; ordinary case-insensitive aliases already canonicalize to
-            // the same spelling and still deduplicate here.
-            const comparisonKey = path.normalize(appHostPath);
-            if (!pinsByKey.has(comparisonKey)) {
-                pinsByKey.set(comparisonKey, {
-                    cliPath: cliResult.cliPath,
-                    appHostPath,
-                    labelPath,
-                    comparisonKey,
-                });
-            }
+        const defaultCandidate = await findCandidateToPin(workspaceFolder, candidates, buildableCandidates);
+        if (refreshGeneration !== this._refreshGeneration) {
+            return undefined;
+        }
+        if (defaultCandidate === undefined) {
+            // Several AppHosts are buildable and none is clearly selected. Guessing would silently
+            // pin the wrong one, and registering them all is unbounded, so leave the choice to the
+            // client.
+            return {
+                cliPath: cliResult.cliPath,
+                appHostPath: undefined,
+                labelPath: undefined,
+                comparisonKey: path.normalize(canonicalWorkspaceRoot),
+            };
         }
 
-        return [...pinsByKey.values()]
-            .sort((left, right) => compareOrdinal(left.comparisonKey, right.comparisonKey));
+        const selectorPath = path.resolve(workspaceFolder.uri.fsPath, defaultCandidate.path);
+        let appHostPath: string;
+        try {
+            // The server can start after this refresh, so pin the physical file selected now
+            // rather than leaving a symlink free to retarget before VS Code launches it.
+            appHostPath = await canonicalizeMcpAppHostPath(selectorPath);
+        }
+        catch (error) {
+            extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${selectorPath}': AppHost canonicalization failed: ${error instanceof Error ? error.message : String(error)}`);
+            return undefined;
+        }
+        if (refreshGeneration !== this._refreshGeneration) {
+            return undefined;
+        }
+        if (!isCapturedAppHostPathWithinDirectory(appHostPath, canonicalWorkspaceRoot)) {
+            extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${selectorPath}': canonical AppHost is outside its workspace folder.`);
+            return undefined;
+        }
+
+        const labelPath = getContainedRelativePath(lexicalWorkspaceRoot, selectorPath)
+            ?? getContainedRelativePath(canonicalWorkspaceRoot, appHostPath);
+        if (labelPath === undefined || labelPath.length === 0) {
+            extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${selectorPath}': AppHost label is outside its workspace folder.`);
+            return undefined;
+        }
+
+        // realpath has already produced the filesystem's exact canonical spelling. Key that
+        // result ordinally so a Windows directory with case sensitivity enabled can retain
+        // two distinct AppHosts; ordinary case-insensitive aliases already canonicalize to
+        // the same spelling and still deduplicate across workspace folders.
+        return {
+            cliPath: cliResult.cliPath,
+            appHostPath,
+            labelPath,
+            comparisonKey: path.normalize(appHostPath),
+        };
     }
+}
+
+/**
+ * Chooses the AppHost a folder's server is pinned to, or `undefined` when the choice is ambiguous.
+ *
+ * Discovery's `selected` flag cannot be trusted on its own: without a CLI selection it marks the
+ * first match among every `aspire.config.json` anywhere in the folder, in whatever order the file
+ * search returned them. A repository with many nested configs (samples, playgrounds) would be
+ * pinned to an arbitrary AppHost that can change between refreshes, and a pinned server hides
+ * `select_apphost`, so the client could not correct it.
+ */
+async function findCandidateToPin(
+    workspaceFolder: vscode.WorkspaceFolder,
+    candidates: readonly CandidateAppHostDisplayInfo[],
+    buildableCandidates: readonly CandidateAppHostDisplayInfo[],
+): Promise<CandidateAppHostDisplayInfo | undefined> {
+    if (buildableCandidates.length === 1) {
+        return buildableCandidates[0];
+    }
+
+    const resolveCandidatePath = (candidate: CandidateAppHostDisplayInfo) =>
+        path.resolve(workspaceFolder.uri.fsPath, candidate.path);
+
+    // The config at the folder root states the folder's choice, so nested configs cannot override it.
+    const rootConfiguredPath = await readRootConfiguredAppHostPath(workspaceFolder);
+    if (rootConfiguredPath !== undefined) {
+        return buildableCandidates.find(candidate => isSameFileSystemEntry(resolveCandidatePath(candidate), rootConfiguredPath));
+    }
+
+    // Index the configured paths so a repository with hundreds of both does not compare every pair.
+    const configuredPaths = new FileSystemEntryDescriptorIndex();
+    for (const configuredPath of await findConfiguredAppHostPaths(workspaceFolder)) {
+        configuredPaths.add(getFileSystemEntryDescriptor(configuredPath));
+    }
+    const configuredCandidates = buildableCandidates.filter(candidate =>
+        configuredPaths.find(getFileSystemEntryDescriptor(resolveCandidatePath(candidate))) !== undefined);
+
+    return configuredCandidates.length > 1 ? undefined : findWorkspaceDefaultCandidate(candidates);
+}
+
+/**
+ * Reads the AppHost named by the workspace folder's own configuration file, if any.
+ */
+async function readRootConfiguredAppHostPath(workspaceFolder: vscode.WorkspaceFolder): Promise<string | undefined> {
+    // `aspire.config.json` supersedes the legacy `.aspire/settings.json` beside it, so the legacy
+    // file is consulted only when the current one cannot be read. Relative AppHost paths are
+    // relative to the directory of the file that declares them.
+    for (const segments of [[aspireConfigFileName], ['.aspire', 'settings.json']]) {
+        const configPath = path.join(workspaceFolder.uri.fsPath, ...segments);
+        try {
+            const appHostPath = getAppHostPathFromConfig(await readJsonFile(vscode.Uri.file(configPath)));
+            return appHostPath ? path.resolve(path.dirname(configPath), appHostPath) : undefined;
+        }
+        catch {
+            // Missing or malformed: this file states no choice.
+        }
+    }
+
+    return undefined;
 }
 
 function compareOrdinal(left: string, right: string): number {
@@ -544,35 +625,35 @@ function getContainedRelativePath(rootPath: string, candidatePath: string): stri
 }
 
 /**
- * Reduces the per-folder pins to one pin per AppHost for the whole workspace.
+ * Reduces the per-folder targets so each AppHost is served once for the whole workspace.
  *
  * Nested multi-root folders can each discover the same AppHost, and registering it once per
  * folder would start two MCP servers competing over one project. The lowest-index folder that
  * discovered an AppHost owns it, so appending or removing an unrelated folder never moves
  * ownership - and therefore never renames or restarts - a definition that already exists.
  */
-function selectWorkspacePinnedAppHosts(
+function selectWorkspaceServerTargets(
     workspaceFolders: readonly vscode.WorkspaceFolder[],
-    pinsByFolder: readonly PinnedAppHost[][],
-): OwnedPinnedAppHost[] {
-    const ownedPinsByKey = new Map<string, OwnedPinnedAppHost>();
-    pinsByFolder.forEach((pins, index) => {
+    targetsByFolder: readonly ServerTarget[][],
+): OwnedServerTarget[] {
+    const ownedTargetsByKey = new Map<string, OwnedServerTarget>();
+    targetsByFolder.forEach((targets, index) => {
         const owner = workspaceFolders[index];
-        for (const pin of pins) {
-            if (!ownedPinsByKey.has(pin.comparisonKey)) {
-                ownedPinsByKey.set(pin.comparisonKey, { ...pin, owner });
+        for (const target of targets) {
+            if (!ownedTargetsByKey.has(target.comparisonKey)) {
+                ownedTargetsByKey.set(target.comparisonKey, { ...target, owner });
             }
         }
     });
 
     // Order by AppHost identity rather than discovery order so the published set - and the winner
     // of the duplicate-label guard - does not depend on which folder answered first.
-    return [...ownedPinsByKey.values()].sort((left, right) => compareOrdinal(left.comparisonKey, right.comparisonKey));
+    return [...ownedTargetsByKey.values()].sort((left, right) => compareOrdinal(left.comparisonKey, right.comparisonKey));
 }
 
 /**
- * Builds the display label for a pinned server from the AppHost path and its current owning
- * folder's name.
+ * Builds the display label for a server from its current owning folder's name and, when pinned,
+ * the AppHost path.
  *
  * The label is always folder-qualified. Formatting it differently for a single-folder workspace
  * would rename - and so restart - an existing server the moment an unrelated folder is added.
@@ -580,30 +661,34 @@ function selectWorkspacePinnedAppHosts(
  * ordinal: an ordinal depends on how many folders share that name, so opening a second `repo`
  * folder would rename the first one's servers.
  */
-function createPinnedServerLabel(pin: OwnedPinnedAppHost): string {
-    const appHostLabel = pin.labelPath.split(path.sep).join('/');
-    return `${mcpServerLabel} (${pin.owner.name}: ${appHostLabel})`;
+function createServerLabel(target: OwnedServerTarget): string {
+    if (target.labelPath === undefined) {
+        return `${mcpServerLabel} (${target.owner.name})`;
+    }
+
+    const appHostLabel = target.labelPath.split(path.sep).join('/');
+    return `${mcpServerLabel} (${target.owner.name}: ${appHostLabel})`;
 }
 
 /**
- * Preserves each surviving pin's published label while its owner is unchanged, then
+ * Preserves each surviving target's published label while its owner is unchanged, then
  * disambiguates new collisions.
  *
  * VS Code uses the label as the server identity. Recomputing suffixes from the current peer set
  * would rename and restart an existing server whenever a colliding folder appears or disappears.
  * Existing assignments are reserved first; a new collision receives a stable folder-URI suffix.
  */
-function createPinnedServerLabels(
-    pins: readonly OwnedPinnedAppHost[],
-    existingDefinitionsByPin: ReadonlyMap<string, RegisteredDefinition>): string[] {
-    const baseLabels = pins.map(createPinnedServerLabel);
+function createServerLabels(
+    targets: readonly OwnedServerTarget[],
+    existingDefinitionsByTarget: ReadonlyMap<string, RegisteredDefinition>): string[] {
+    const baseLabels = targets.map(createServerLabel);
     const registeredLabels = new Set<string>();
-    const labels = pins.map(pin => {
-        const registered = existingDefinitionsByPin.get(pin.comparisonKey);
+    const labels = targets.map(target => {
+        const registered = existingDefinitionsByTarget.get(target.comparisonKey);
         // Changing the owner already recreates the server for its new cwd. Its label must
         // describe that owner rather than retain a folder that is no longer in the workspace.
         const existingLabel = registered !== undefined
-            && registered.definition.cwd?.toString() === pin.owner.uri.toString()
+            && registered.definition.cwd?.toString() === target.owner.uri.toString()
             ? registered.definition.label
             : undefined;
         if (existingLabel !== undefined && !registeredLabels.has(existingLabel)) {
@@ -614,7 +699,7 @@ function createPinnedServerLabels(
         return undefined;
     });
 
-    return pins.map((pin, index) => {
+    return targets.map((target, index) => {
         const existingLabel = labels[index];
         if (existingLabel !== undefined) {
             return existingLabel;
@@ -622,11 +707,11 @@ function createPinnedServerLabels(
 
         const baseLabel = baseLabels[index];
         let label = registeredLabels.has(baseLabel)
-            ? `${baseLabel} [${createStableStringIdentifier(pin.owner.uri.toString())}]`
+            ? `${baseLabel} [${createStableStringIdentifier(target.owner.uri.toString())}]`
             : baseLabel;
         let collisionIndex = 2;
         while (registeredLabels.has(label)) {
-            label = `${baseLabel} [${createStableStringIdentifier(pin.owner.uri.toString())}-${collisionIndex++}]`;
+            label = `${baseLabel} [${createStableStringIdentifier(target.owner.uri.toString())}-${collisionIndex++}]`;
         }
         registeredLabels.add(label);
 
