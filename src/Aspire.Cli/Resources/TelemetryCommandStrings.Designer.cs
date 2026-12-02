@@ -518,5 +518,14 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("TraceSummarySpanCount", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} span.
+        /// </summary>
+        internal static string TraceSummarySpanCountOne {
+            get {
+                return ResourceManager.GetString("TraceSummarySpanCountOne", resourceCulture);
+            }
+        }
     }
 }

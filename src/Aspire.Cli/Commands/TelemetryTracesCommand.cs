@@ -411,12 +411,15 @@ internal sealed class TelemetryTracesCommand : BaseCommand
             var resourceColor = _resourceColorMap.GetColor(rootResource);
             var traceLink = TelemetryCommandHelpers.FormatTraceLink(InteractionService, rowLinkDashboardUrl, summary.TraceId, OtlpHelpers.ToShortenedId(summary.TraceId));
             var title = FormatHelpers.TruncateText(summary.Title ?? "", MaxSpanNameLength, "...").EscapeMarkup();
-            var spanCount = string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.TraceSummarySpanCount, summary.SpanCount);
+            var spanCount = string.Format(
+                CultureInfo.CurrentCulture,
+                summary.SpanCount == 1 ? TelemetryCommandStrings.TraceSummarySpanCountOne : TelemetryCommandStrings.TraceSummarySpanCount,
+                summary.SpanCount);
             InteractionService.DisplayMarkupLine(JoinParts(
                 timestamp,
                 $"[bold {resourceColor}]{rootResource.EscapeMarkup()}[/]: [bold]{title}[/]",
                 $"[grey]{traceLink}[/]",
-                FormatDurationMs(summary.DurationMs),
+                FormatDuration(summary.Duration),
                 spanCount.EscapeMarkup(),
                 FormatStatus(summary.HasError)));
 
@@ -449,7 +452,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
                 ? $" → [{_resourceColorMap.GetColor(destinationName)}]{destinationName.EscapeMarkup()}[/]"
                 : "";
             var name = FormatHelpers.TruncateText(span.Name ?? "", MaxSpanNameLength, "...").EscapeMarkup();
-            var duration = FormatDurationMs(span.DurationMs) is { Length: > 0 } durationText ? $"[dim]{durationText}[/]" : "";
+            var duration = FormatDuration(span.Duration) is { Length: > 0 } durationText ? $"[dim]{durationText}[/]" : "";
             var httpStatus = span.HttpStatus is { Length: > 0 } status ? $"[dim]{status.EscapeMarkup()}[/]" : "";
             var statusMessage = span.StatusMessage is { Length: > 0 } message
                 ? $"[dim]{FormatSingleLine(message).EscapeMarkup()}[/]"
@@ -478,8 +481,10 @@ internal sealed class TelemetryTracesCommand : BaseCommand
 
         static string JoinParts(params string[] parts) => string.Join(' ', parts.Where(p => p.Length > 0));
 
-        static string FormatDurationMs(int? durationMs) => durationMs is { } ms
-            ? TelemetryCommandHelpers.FormatDuration(TimeSpan.FromMilliseconds(ms))
+        // Uses the unrounded duration, like the default table: the JSON's whole milliseconds would show a fast
+        // span as "0μs".
+        static string FormatDuration(TimeSpan? duration) => duration is { } value
+            ? TelemetryCommandHelpers.FormatDuration(value)
             : "";
     }
 

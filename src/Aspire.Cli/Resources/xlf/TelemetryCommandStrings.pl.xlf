@@ -242,6 +242,11 @@
         <target state="new">{0} spans</target>
         <note />
       </trans-unit>
+      <trans-unit id="TraceSummarySpanCountOne">
+        <source>{0} span</source>
+        <target state="new">{0} span</target>
+        <note />
+      </trans-unit>
       <trans-unit id="TracesDescription">
         <source>View traces from the Dashboard telemetry API</source>
         <target state="translated">Wyświetl ślady z interfejsu API telemetrii pulpitu nawigacyjnego</target>

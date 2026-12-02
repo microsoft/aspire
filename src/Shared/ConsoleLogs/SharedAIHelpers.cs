@@ -327,6 +327,7 @@ internal static class SharedAIHelpers
             Title: rootSpan?.Span.Name,
             timestamp,
             DurationMs: CalculateTraceDurationMs(trace.Spans),
+            Duration: CalculateTraceDuration(trace.Spans),
             SpanCount: trace.Spans.Count,
             resources,
             RootSpan: rootSpan is null ? null : GetSpanSummary(rootSpan, getResourceName),
@@ -410,6 +411,7 @@ internal static class SharedAIHelpers
             Source: getResourceName(spanDto.Resource),
             Destination: GetAttributeStringValue(span.Attributes, OtlpHelpers.AspireDestinationNameAttribute),
             DurationMs: CalculateDurationMs(span.StartTimeUnixNano, span.EndTimeUnixNano),
+            Duration: CalculateDuration(span.StartTimeUnixNano, span.EndTimeUnixNano),
             Status: span.Status?.Code switch
             {
                 1 => "Ok",
@@ -909,13 +911,30 @@ internal static class SharedAIHelpers
         return (int)Math.Round(durationNano / 1_000_000.0, 0, MidpointRounding.AwayFromZero);
     }
 
+    private static TimeSpan? CalculateDuration(ulong? startTimeUnixNano, ulong? endTimeUnixNano)
+    {
+        return startTimeUnixNano is null || endTimeUnixNano is null
+            ? null
+            : OtlpHelpers.CalculateDuration(startTimeUnixNano, endTimeUnixNano);
+    }
+
     private static int? CalculateTraceDurationMs(List<OtlpSpanDto> spans)
     {
-        if (spans.Count == 0)
-        {
-            return null;
-        }
+        var (minStart, maxEnd) = GetTraceTimeRange(spans);
+        return CalculateDurationMs(minStart, maxEnd);
+    }
 
+    private static TimeSpan? CalculateTraceDuration(List<OtlpSpanDto> spans)
+    {
+        var (minStart, maxEnd) = GetTraceTimeRange(spans);
+        return CalculateDuration(minStart, maxEnd);
+    }
+
+    /// <summary>
+    /// Gets the earliest span start and the latest span end of a trace, or nulls when no span has that timestamp.
+    /// </summary>
+    private static (ulong? MinStart, ulong? MaxEnd) GetTraceTimeRange(List<OtlpSpanDto> spans)
+    {
         ulong? minStart = null;
         ulong? maxEnd = null;
 
@@ -931,7 +950,7 @@ internal static class SharedAIHelpers
             }
         }
 
-        return CalculateDurationMs(minStart, maxEnd);
+        return (minStart, maxEnd);
     }
 
     /// <summary>
@@ -1591,7 +1610,10 @@ internal sealed record OtlpSpanDto(OtlpSpanJson Span, IOtlpResource Resource, st
 /// <param name="TraceId">The trace ID.</param>
 /// <param name="Title">The root span name.</param>
 /// <param name="Timestamp">The root span start time.</param>
-/// <param name="DurationMs">The time from the earliest span start to the latest span end, in milliseconds.</param>
+/// <param name="DurationMs">
+/// The time from the earliest span start to the latest span end, rounded to whole milliseconds as agents see it.
+/// </param>
+/// <param name="Duration">The same time span unrounded, for display: a fast trace can take well under a millisecond.</param>
 /// <param name="SpanCount">The number of spans in the trace.</param>
 /// <param name="Resources">The distinct resource names, in the order their first span started.</param>
 /// <param name="RootSpan">The root span, or the top-most received span when the trace has no root.</param>
@@ -1602,6 +1624,7 @@ internal sealed record TraceSummary(
     string? Title,
     DateTime? Timestamp,
     int? DurationMs,
+    TimeSpan? Duration,
     int SpanCount,
     IReadOnlyList<string> Resources,
     SpanSummary? RootSpan,
@@ -1622,7 +1645,8 @@ internal sealed record TraceSummary(
 /// <param name="Kind">The span kind name, such as "Server" or "Client".</param>
 /// <param name="Source">The name of the resource that emitted the span.</param>
 /// <param name="Destination">The name of the resource the span called, when Aspire resolved it.</param>
-/// <param name="DurationMs">The span duration in milliseconds.</param>
+/// <param name="DurationMs">The span duration, rounded to whole milliseconds.</param>
+/// <param name="Duration">The span duration unrounded, for display.</param>
 /// <param name="Status">"Ok", "Error", or null when the status is unset.</param>
 /// <param name="StatusMessage">The status description.</param>
 /// <param name="HttpStatus">The HTTP response status, such as "500 Internal Server Error".</param>
@@ -1635,6 +1659,7 @@ internal sealed record SpanSummary(
     string Source,
     string? Destination,
     int? DurationMs,
+    TimeSpan? Duration,
     string? Status,
     string? StatusMessage,
     string? HttpStatus,

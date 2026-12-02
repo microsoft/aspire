@@ -270,4 +270,7 @@
   <data name="TraceSummarySpanCount" xml:space="preserve">
     <value>{0} spans</value>
   </data>
+  <data name="TraceSummarySpanCountOne" xml:space="preserve">
+    <value>{0} span</value>
+  </data>
 </root>
