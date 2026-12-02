@@ -1732,13 +1732,6 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
 
     private static readonly DateTimeOffset s_logStart = new(2000, 12, 29, 20, 59, 59, TimeSpan.Zero);
 
-    private sealed class SettableTimeProvider : TimeProvider
-    {
-        public DateTimeOffset UtcNow { get; set; } = s_logStart;
-
-        public override DateTimeOffset GetUtcNow() => UtcNow;
-    }
-
     private static AuxiliaryBackchannelRpcTarget CreateRpcTarget(DistributedApplication app)
     {
         return new AuxiliaryBackchannelRpcTarget(
@@ -1812,18 +1805,6 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         WriteLogs("myresource-def456", (1, "def starting"), (3, "def failed: connection refused"), (5, "def retry"));
 
         return new ReplicatedLogsApp(builder, app, CreateRpcTarget(app));
-    }
-
-    private sealed class ReplicatedLogsApp(Aspire.Hosting.Testing.IDistributedApplicationTestingBuilder builder, DistributedApplication app, AuxiliaryBackchannelRpcTarget target) : IAsyncDisposable
-    {
-        public AuxiliaryBackchannelRpcTarget Target => target;
-
-        public async ValueTask DisposeAsync()
-        {
-            await app.StopAsync().DefaultTimeout();
-            await app.DisposeAsync();
-            builder.Dispose();
-        }
     }
 
     [Fact]
@@ -2117,6 +2098,55 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         Assert.Equal("resource2 log", StripTimestamp(log.Content));
 
         await app.StopAsync().DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
+    }
+
+    [Fact]
+    public async Task GetConsoleLogsAsync_TailAcrossResourcesExcludesResourcesInHiddenState()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+
+        builder.AddResource(new CustomResource("visible"));
+        var hidden = builder.AddResource(new CustomResource("hidden"));
+
+        using var app = builder.Build();
+
+        var resourceLoggerService = app.Services.GetRequiredService<ResourceLoggerService>();
+        var time = new SettableTimeProvider();
+        resourceLoggerService.TimeProvider = time;
+
+        await app.StartAsync().DefaultTimeout();
+
+        // The CLI treats the legacy "Hidden" state as hidden and drops those lines after the AppHost bounds the
+        // snapshot, so the AppHost must leave them out before choosing the tail.
+        var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        await notificationService.PublishUpdateAsync(hidden.Resource, snapshot => snapshot with
+        {
+            State = "Hidden"
+        }).DefaultTimeout();
+
+        var visibleLogger = resourceLoggerService.GetLogger("visible");
+        time.UtcNow = s_logStart.AddSeconds(1);
+        visibleLogger.LogInformation("visible log");
+        resourceLoggerService.Complete("visible");
+
+        var hiddenLogger = resourceLoggerService.GetLogger("hidden");
+        time.UtcNow = s_logStart.AddSeconds(2);
+        hiddenLogger.LogInformation("hidden log");
+        resourceLoggerService.Complete("hidden");
+
+        var logs = new List<ResourceLogLine>();
+        await foreach (var logLine in CreateRpcTarget(app).GetConsoleLogsAsync(new GetConsoleLogsRequest
+        {
+            Tail = 1,
+            IncludeHidden = false
+        }))
+        {
+            logs.Add(logLine);
+        }
+
+        AssertLogLine("visible", "visible log", Assert.Single(logs));
+
+        await app.StopAsync().DefaultTimeout();
     }
 
     [Fact]
@@ -3160,5 +3190,24 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         var result = await target.GetAppHostInfoAsync().DefaultTimeout();
 
         Assert.Equal("/logs/cli_session.log", result.CliLogFilePath);
+    }
+
+    private sealed class SettableTimeProvider : TimeProvider
+    {
+        public DateTimeOffset UtcNow { get; set; } = s_logStart;
+
+        public override DateTimeOffset GetUtcNow() => UtcNow;
+    }
+
+    private sealed class ReplicatedLogsApp(Aspire.Hosting.Testing.IDistributedApplicationTestingBuilder builder, DistributedApplication app, AuxiliaryBackchannelRpcTarget target) : IAsyncDisposable
+    {
+        public AuxiliaryBackchannelRpcTarget Target => target;
+
+        public async ValueTask DisposeAsync()
+        {
+            await app.StopAsync().DefaultTimeout();
+            await app.DisposeAsync();
+            builder.Dispose();
+        }
     }
 }
