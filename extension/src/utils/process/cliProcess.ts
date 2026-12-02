@@ -93,7 +93,9 @@ export function mergeCliSpawnEnvironment(env: Record<string, string | undefined>
  * extension host as its parent.
  */
 export function getCliParentWatchdogEnvironment(): EnvVar[] {
-    const startedAtUnixSeconds = Math.round(getCurrentProcessStartTimeUnixMilliseconds() / 1000);
+    // Truncate, matching the CLI's DateTimeOffset.ToUnixTimeSeconds(). Rounding up would use up the
+    // whole one-second identity tolerance before any real clock jitter.
+    const startedAtUnixSeconds = Math.floor(getCurrentProcessStartTimeUnixMilliseconds() / 1000);
     return [
         { name: EnvironmentVariables.ASPIRE_CLI_PARENT_PID, value: String(process.pid) },
         { name: EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED, value: String(startedAtUnixSeconds) },

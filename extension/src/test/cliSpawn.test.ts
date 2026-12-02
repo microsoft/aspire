@@ -50,7 +50,7 @@ suite('spawnCliProcess tests', () => {
             EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED,
         ]);
         assert.strictEqual(env[0].value, String(process.pid));
-        assert.strictEqual(env[1].value, String(Math.round(getCurrentProcessStartTimeUnixMilliseconds() / 1000)));
+        assert.strictEqual(env[1].value, String(Math.floor(getCurrentProcessStartTimeUnixMilliseconds() / 1000)));
     });
 
     // AT_CLKTCK is 17; every other entry is filler so the scan has to walk past it.
