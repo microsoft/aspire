@@ -52,13 +52,13 @@
                             break;
                     }
                 }
-                else if (property.Kind == StatusPropertyKind.DisplayName)
+                else if (TelemetrySourceName is { } sourceName && property.Kind == StatusPropertyKind.DisplayName)
                 {
                     <FluentIcon Width="16px"
                                 Class="resource-icon"
                                 Color="Color.Custom"
-                                CustomColor="@ColorGenerator.Instance.GetColorVariableByKey(property.Text)"
-                                Value="@(new Icons.Filled.Size16.DataUsage())" />@property.Text
+                                CustomColor="@ColorGenerator.Instance.GetColorVariableByKey(sourceName)"
+                                Value="@(new Icons.Filled.Size16.DataUsage())" />@sourceName
                 }
             </ContentAfterValue>
         </PropertyGrid>
