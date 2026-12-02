@@ -1,0 +1,15 @@
+{
+  "id": "artifact-download-econnreset-signed-url",
+  "type": "infra-failure",
+  "title": "GitHub artifact download fails with ECONNRESET during GetSignedArtifactURL",
+  "error_pattern": "Unable to download artifact(s): Failed to GetSignedArtifactURL: Unable to make request: ECONNRESET",
+  "occurrences": [
+    {
+      "run_id": 46968709063,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/46968709063",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, debug-dashboard)",
+      "observed_at": "2026-12-02T21:45:02Z",
+      "pr_number": 0
+    }
+  ]
+}

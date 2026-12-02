@@ -1,0 +1,65 @@
+{
+  "run_id": 46968709063,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/46968709063",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-02T21:45:02Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 20617,
+    "title": "Fix interleaved AppHost discovery progress output",
+    "author": "spboyer",
+    "state": "closed",
+    "head_branch": "fix/20519-update-progress-output",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/20617",
+    "merged_at": "2026-12-02T20:55:25Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "cedec5d890d49423d12f988e077baebb52414af8",
+    "failed_sha": "dd3a892659bb5c24f25dc1c93811a339e7eda6e6",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "7a1cdeed4a99a1b4aedb4de21c8106e8f641153d",
+        "message": "Honor file OutputPath and LocalImageName/LocalImageTag for Dockerfile image archives (#22685) ## Description Dockerfile-based image archives didn't follow the container build options the way .NET programs do after #22666. **1. `OutputPath` can name the archive file.** `ResourceExtensions.GetContainerImageArchivePath` now follows the .NET program rule, which moved to `ResourceExtensions.IsContainerImageArchiveFilePath`: a path with a file extension that isn't an existing directory is the archive ",
+        "html_url": "https://github.com/microsoft/aspire/commit/7a1cdeed4a99a1b4aedb4de21c8106e8f641153d",
+        "pull_request": {
+          "number": 22685,
+          "title": "Honor file OutputPath and LocalImageName/LocalImageTag for Dockerfile image archives",
+          "url": "https://github.com/microsoft/aspire/pull/22685",
+          "merged_at": "2026-12-02T20:43:54Z"
+        }
+      },
+      {
+        "sha": "dd3a892659bb5c24f25dc1c93811a339e7eda6e6",
+        "message": "Fix interleaved AppHost discovery progress output (#20617) ## Description `aspire update` rendered each discovered AppHost while the `Finding AppHosts...` spinner still owned the terminal cursor. At narrow terminal widths, Spectre's live redraws were inserted into wrapped project paths, corrupting the displayed output on both Windows and macOS. This change collects AppHost discovery results while the status is active, then displays valid project paths and validation warnings after the status com",
+        "html_url": "https://github.com/microsoft/aspire/commit/dd3a892659bb5c24f25dc1c93811a339e7eda6e6",
+        "pull_request": {
+          "number": 20617,
+          "title": "Fix interleaved AppHost discovery progress output",
+          "url": "https://github.com/microsoft/aspire/pull/20617",
+          "merged_at": "2026-12-02T20:55:25Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, debug-dashboard)",
+      "id": 143795518083,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/46968709063/job/143795518083",
+      "classification": "transient-infra",
+      "reason": "Download NuGet packages artifact step failed with ECONNRESET; all later steps skipped, no tests ran.",
+      "failed_steps": [
+        "Download NuGet packages"
+      ]
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "artifact-download-econnreset-signed-url"
+  ]
+}
