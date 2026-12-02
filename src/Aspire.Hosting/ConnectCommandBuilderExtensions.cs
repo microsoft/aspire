@@ -34,11 +34,14 @@ public static class ConnectCommandBuilderExtensions
     /// <param name="note">An optional note about using the command. It is displayed by tooling, so it must not contain secrets.</param>
     /// <returns>The resource builder.</returns>
     /// <remarks>
-    /// The resolved command appears as the <c>connect</c> entry of the resource in <c>aspire describe --format json</c>
-    /// and in the Aspire MCP server's resource listing. A container command runs with <c>sh -c</c> in the resource's
-    /// container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+    /// The resolved command appears as the <c>connect</c> entry of the resource in <c>aspire describe --format json</c>,
+    /// in the Aspire MCP server's resource listing, and in the resource data of <c>aspire export</c> archives. A container
+    /// command runs with <c>sh -c</c> in the resource's container through the configured container runtime, and arguments
+    /// appended by the caller are forwarded to it.
     /// The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-    /// when any of them contains the value of a resolved secret parameter.
+    /// when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+    /// parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+    /// This matches how environment variable values are redacted.
     /// </remarks>
     /// <example>
     /// <code>

@@ -2840,12 +2840,15 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	// own client. Repeated calls replace the command.
 	//
 	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json and in the Aspire MCP server's resource listing. A
-	// container command runs with sh -c in the resource's container through the
-	// configured container runtime, and arguments appended by the caller are
-	// forwarded to it. The command, append, and note are shown verbatim, so treat
-	// them as public. As a safeguard, the command is not shown when any of them
-	// contains the value of a resolved secret parameter.
+	// describe --format json, in the Aspire MCP server's resource listing, and in
+	// the resource data of aspire export archives. A container command runs with sh
+	// -c in the resource's container through the configured container runtime, and
+	// arguments appended by the caller are forwarded to it. The command, append,
+	// and note are shown verbatim, so treat them as public. As a safeguard, the
+	// command is not shown when any of them contains the value of a resolved secret
+	// parameter. The safeguard only recognizes values of parameters marked secret:
+	// a credential written as literal text, or any other sensitive value, is shown
+	// as is. This matches how environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -7338,12 +7341,15 @@ type CSharpAppResource interface {
 	// own client. Repeated calls replace the command.
 	//
 	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json and in the Aspire MCP server's resource listing. A
-	// container command runs with sh -c in the resource's container through the
-	// configured container runtime, and arguments appended by the caller are
-	// forwarded to it. The command, append, and note are shown verbatim, so treat
-	// them as public. As a safeguard, the command is not shown when any of them
-	// contains the value of a resolved secret parameter.
+	// describe --format json, in the Aspire MCP server's resource listing, and in
+	// the resource data of aspire export archives. A container command runs with sh
+	// -c in the resource's container through the configured container runtime, and
+	// arguments appended by the caller are forwarded to it. The command, append,
+	// and note are shown verbatim, so treat them as public. As a safeguard, the
+	// command is not shown when any of them contains the value of a resolved secret
+	// parameter. The safeguard only recognizes values of parameters marked secret:
+	// a credential written as literal text, or any other sensitive value, is shown
+	// as is. This matches how environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -12600,12 +12606,15 @@ type ContainerRegistryResource interface {
 	// own client. Repeated calls replace the command.
 	//
 	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json and in the Aspire MCP server's resource listing. A
-	// container command runs with sh -c in the resource's container through the
-	// configured container runtime, and arguments appended by the caller are
-	// forwarded to it. The command, append, and note are shown verbatim, so treat
-	// them as public. As a safeguard, the command is not shown when any of them
-	// contains the value of a resolved secret parameter.
+	// describe --format json, in the Aspire MCP server's resource listing, and in
+	// the resource data of aspire export archives. A container command runs with sh
+	// -c in the resource's container through the configured container runtime, and
+	// arguments appended by the caller are forwarded to it. The command, append,
+	// and note are shown verbatim, so treat them as public. As a safeguard, the
+	// command is not shown when any of them contains the value of a resolved secret
+	// parameter. The safeguard only recognizes values of parameters marked secret:
+	// a credential written as literal text, or any other sensitive value, is shown
+	// as is. This matches how environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -14902,12 +14911,15 @@ type ContainerResource interface {
 	// own client. Repeated calls replace the command.
 	//
 	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json and in the Aspire MCP server's resource listing. A
-	// container command runs with sh -c in the resource's container through the
-	// configured container runtime, and arguments appended by the caller are
-	// forwarded to it. The command, append, and note are shown verbatim, so treat
-	// them as public. As a safeguard, the command is not shown when any of them
-	// contains the value of a resolved secret parameter.
+	// describe --format json, in the Aspire MCP server's resource listing, and in
+	// the resource data of aspire export archives. A container command runs with sh
+	// -c in the resource's container through the configured container runtime, and
+	// arguments appended by the caller are forwarded to it. The command, append,
+	// and note are shown verbatim, so treat them as public. As a safeguard, the
+	// command is not shown when any of them contains the value of a resolved secret
+	// parameter. The safeguard only recognizes values of parameters marked secret:
+	// a credential written as literal text, or any other sensitive value, is shown
+	// as is. This matches how environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -21501,12 +21513,15 @@ type DotnetToolResource interface {
 	// own client. Repeated calls replace the command.
 	//
 	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json and in the Aspire MCP server's resource listing. A
-	// container command runs with sh -c in the resource's container through the
-	// configured container runtime, and arguments appended by the caller are
-	// forwarded to it. The command, append, and note are shown verbatim, so treat
-	// them as public. As a safeguard, the command is not shown when any of them
-	// contains the value of a resolved secret parameter.
+	// describe --format json, in the Aspire MCP server's resource listing, and in
+	// the resource data of aspire export archives. A container command runs with sh
+	// -c in the resource's container through the configured container runtime, and
+	// arguments appended by the caller are forwarded to it. The command, append,
+	// and note are shown verbatim, so treat them as public. As a safeguard, the
+	// command is not shown when any of them contains the value of a resolved secret
+	// parameter. The safeguard only recognizes values of parameters marked secret:
+	// a credential written as literal text, or any other sensitive value, is shown
+	// as is. This matches how environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -26857,12 +26872,15 @@ type ExecutableResource interface {
 	// own client. Repeated calls replace the command.
 	//
 	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json and in the Aspire MCP server's resource listing. A
-	// container command runs with sh -c in the resource's container through the
-	// configured container runtime, and arguments appended by the caller are
-	// forwarded to it. The command, append, and note are shown verbatim, so treat
-	// them as public. As a safeguard, the command is not shown when any of them
-	// contains the value of a resolved secret parameter.
+	// describe --format json, in the Aspire MCP server's resource listing, and in
+	// the resource data of aspire export archives. A container command runs with sh
+	// -c in the resource's container through the configured container runtime, and
+	// arguments appended by the caller are forwarded to it. The command, append,
+	// and note are shown verbatim, so treat them as public. As a safeguard, the
+	// command is not shown when any of them contains the value of a resolved secret
+	// parameter. The safeguard only recognizes values of parameters marked secret:
+	// a credential written as literal text, or any other sensitive value, is shown
+	// as is. This matches how environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -30799,12 +30817,15 @@ type ExternalServiceResource interface {
 	// own client. Repeated calls replace the command.
 	//
 	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json and in the Aspire MCP server's resource listing. A
-	// container command runs with sh -c in the resource's container through the
-	// configured container runtime, and arguments appended by the caller are
-	// forwarded to it. The command, append, and note are shown verbatim, so treat
-	// them as public. As a safeguard, the command is not shown when any of them
-	// contains the value of a resolved secret parameter.
+	// describe --format json, in the Aspire MCP server's resource listing, and in
+	// the resource data of aspire export archives. A container command runs with sh
+	// -c in the resource's container through the configured container runtime, and
+	// arguments appended by the caller are forwarded to it. The command, append,
+	// and note are shown verbatim, so treat them as public. As a safeguard, the
+	// command is not shown when any of them contains the value of a resolved secret
+	// parameter. The safeguard only recognizes values of parameters marked secret:
+	// a credential written as literal text, or any other sensitive value, is shown
+	// as is. This matches how environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -35570,12 +35591,15 @@ type ParameterResource interface {
 	// own client. Repeated calls replace the command.
 	//
 	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json and in the Aspire MCP server's resource listing. A
-	// container command runs with sh -c in the resource's container through the
-	// configured container runtime, and arguments appended by the caller are
-	// forwarded to it. The command, append, and note are shown verbatim, so treat
-	// them as public. As a safeguard, the command is not shown when any of them
-	// contains the value of a resolved secret parameter.
+	// describe --format json, in the Aspire MCP server's resource listing, and in
+	// the resource data of aspire export archives. A container command runs with sh
+	// -c in the resource's container through the configured container runtime, and
+	// arguments appended by the caller are forwarded to it. The command, append,
+	// and note are shown verbatim, so treat them as public. As a safeguard, the
+	// command is not shown when any of them contains the value of a resolved secret
+	// parameter. The safeguard only recognizes values of parameters marked secret:
+	// a credential written as literal text, or any other sensitive value, is shown
+	// as is. This matches how environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -38967,12 +38991,15 @@ type ProjectResource interface {
 	// own client. Repeated calls replace the command.
 	//
 	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json and in the Aspire MCP server's resource listing. A
-	// container command runs with sh -c in the resource's container through the
-	// configured container runtime, and arguments appended by the caller are
-	// forwarded to it. The command, append, and note are shown verbatim, so treat
-	// them as public. As a safeguard, the command is not shown when any of them
-	// contains the value of a resolved secret parameter.
+	// describe --format json, in the Aspire MCP server's resource listing, and in
+	// the resource data of aspire export archives. A container command runs with sh
+	// -c in the resource's container through the configured container runtime, and
+	// arguments appended by the caller are forwarded to it. The command, append,
+	// and note are shown verbatim, so treat them as public. As a safeguard, the
+	// command is not shown when any of them contains the value of a resolved secret
+	// parameter. The safeguard only recognizes values of parameters marked secret:
+	// a credential written as literal text, or any other sensitive value, is shown
+	// as is. This matches how environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -45218,12 +45245,15 @@ type TestDatabaseResource interface {
 	// own client. Repeated calls replace the command.
 	//
 	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json and in the Aspire MCP server's resource listing. A
-	// container command runs with sh -c in the resource's container through the
-	// configured container runtime, and arguments appended by the caller are
-	// forwarded to it. The command, append, and note are shown verbatim, so treat
-	// them as public. As a safeguard, the command is not shown when any of them
-	// contains the value of a resolved secret parameter.
+	// describe --format json, in the Aspire MCP server's resource listing, and in
+	// the resource data of aspire export archives. A container command runs with sh
+	// -c in the resource's container through the configured container runtime, and
+	// arguments appended by the caller are forwarded to it. The command, append,
+	// and note are shown verbatim, so treat them as public. As a safeguard, the
+	// command is not shown when any of them contains the value of a resolved secret
+	// parameter. The safeguard only recognizes values of parameters marked secret:
+	// a credential written as literal text, or any other sensitive value, is shown
+	// as is. This matches how environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -49840,12 +49870,15 @@ type TestRedisResource interface {
 	// own client. Repeated calls replace the command.
 	//
 	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json and in the Aspire MCP server's resource listing. A
-	// container command runs with sh -c in the resource's container through the
-	// configured container runtime, and arguments appended by the caller are
-	// forwarded to it. The command, append, and note are shown verbatim, so treat
-	// them as public. As a safeguard, the command is not shown when any of them
-	// contains the value of a resolved secret parameter.
+	// describe --format json, in the Aspire MCP server's resource listing, and in
+	// the resource data of aspire export archives. A container command runs with sh
+	// -c in the resource's container through the configured container runtime, and
+	// arguments appended by the caller are forwarded to it. The command, append,
+	// and note are shown verbatim, so treat them as public. As a safeguard, the
+	// command is not shown when any of them contains the value of a resolved secret
+	// parameter. The safeguard only recognizes values of parameters marked secret:
+	// a credential written as literal text, or any other sensitive value, is shown
+	// as is. This matches how environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.

@@ -1341,6 +1341,9 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     /// this uses substring matching rather than <see cref="RedactIfSecretValue"/>'s exact match. The whole entry is
     /// dropped rather than masked because a command with a masked argument would no longer run. A short secret value
     /// that happens to occur in an unrelated command only hides that command, which fails safe.
+    /// Like <see cref="RedactIfSecretValue"/>, this recognizes only values of parameters marked secret. Any other
+    /// sensitive value written into the command's literal text is published as is, which the
+    /// <c>WithConnectCommand</c> documentation states.
     /// </remarks>
     private ResourceSnapshotConnect? OmitConnectContainingSecretValue(ResourceSnapshotConnect connect, string resourceName, HashSet<string> secretParameterValues)
     {

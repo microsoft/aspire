@@ -13464,11 +13464,14 @@ export interface ContainerRegistryResource {
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -13882,11 +13885,14 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -14320,11 +14326,14 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -15883,11 +15892,14 @@ export interface ContainerResource {
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -16800,11 +16812,14 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -17738,11 +17753,14 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -20857,11 +20875,14 @@ export interface CSharpAppResource {
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -21614,11 +21635,14 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -22391,11 +22415,14 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -25094,11 +25121,14 @@ export interface DotnetToolResource {
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -25887,11 +25917,14 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -26700,11 +26733,14 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -29517,11 +29553,14 @@ export interface ExecutableResource {
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -30271,11 +30310,14 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -31052,11 +31094,14 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -33739,11 +33784,14 @@ export interface ExternalServiceResource {
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -34162,11 +34210,14 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -34605,11 +34656,14 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -36193,11 +36247,14 @@ export interface ParameterResource {
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -36659,11 +36716,14 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -37146,11 +37206,14 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -38835,11 +38898,14 @@ export interface ProjectResource {
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -39592,11 +39658,14 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -40370,11 +40439,14 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -43073,11 +43145,14 @@ export interface TestDatabaseResource {
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -43990,11 +44065,14 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -44927,11 +45005,14 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -48046,11 +48127,14 @@ export interface TestRedisResource {
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -49047,11 +49131,14 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -50068,11 +50155,14 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -53516,11 +53606,14 @@ export interface TestVaultResource {
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -54435,11 +54528,14 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -55374,11 +55470,14 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -58793,11 +58892,14 @@ export interface Resource {
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -59211,11 +59313,14 @@ export interface ResourcePromise extends PromiseLike<Resource> {
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -59650,11 +59755,14 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
     /**
      * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
      *
-     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`
-     * and in the Aspire MCP server's resource listing. A container command runs with `sh -c` in the resource's
-     * container through the configured container runtime, and arguments appended by the caller are forwarded to it.
+     * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
+     * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
+     * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
+     * appended by the caller are forwarded to it.
      * The command, append, and note are shown verbatim, so treat them as public. As a safeguard, the command is not shown
-     * when any of them contains the value of a resolved secret parameter.
+     * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
+     * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
+     * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
