@@ -1936,6 +1936,31 @@
     color: var(--colorBrandForegroundLink);
 }
 
+.resource-row-parameter-value ::deep .button-container {
+    display: flex;
+    align-items: center;
+}
+
+.resource-row-parameter-value ::deep .defaultHidden {
+    display: inline-flex;
+    pointer-events: none;
+}
+
+.resource-row-parameter-value:is(:hover, :has(:focus-visible)) ::deep .defaultHidden {
+    opacity: 1;
+    width: auto;
+    pointer-events: auto;
+}
+
+.resource-row-parameter-value ::deep fluent-button,
+.resource-row-parameter-value ::deep fluent-button::part(control) {
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    min-height: 28px;
+    padding: 0;
+}
+
 .resource-row-start-time > time {
     display: inline-flex;
     gap: var(--aspire-space-1);
@@ -2030,6 +2055,11 @@
 
     .resource-row-endpoints ::deep .url-container {
         grid-column: endpoint;
+    }
+
+    .resource-row-endpoints ::deep .single-url {
+        justify-self: start;
+        max-width: 100%;
     }
 }
 
@@ -2328,6 +2358,7 @@
 
 .resource-row-sidebar .resource-row-sub > .resource-row-sidebar-start {
     display: inline;
+    color: inherit;
 }
 
 .resource-row-sidebar .resource-row-sidebar-start > time {

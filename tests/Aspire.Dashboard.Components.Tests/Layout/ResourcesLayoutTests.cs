@@ -13,6 +13,7 @@ using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Tests.Shared;
 using Aspire.Dashboard.Utils;
+using Aspire.Tests.Shared;
 using Aspire.Tests.Shared.DashboardModel;
 using Bunit;
 using Google.Protobuf.WellKnownTypes;
@@ -686,7 +687,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             HealthReports = []
         };
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
-            initialResources: [api, missing, ModelTestHelpers.CreateResource("key", resourceType: KnownResourceTypes.Parameter),
+            initialResources: [api, missing, ModelTestHelpers.CreateResource("key", state: KnownResourceState.Running, resourceType: KnownResourceTypes.Parameter),
                 ModelTestHelpers.CreateResource("finished", state: KnownResourceState.Finished)],
             resourceChannelProvider: () => channel));
         var clock = Assert.IsType<TestTimeProvider>(Services.GetRequiredService<BrowserTimeProvider>());
@@ -765,6 +766,81 @@ public class ResourcesLayoutTests : DashboardTestContext
         string? GetStateText(AngleSharp.Dom.IElement resourceRow) => compact
             ? resourceRow.QuerySelector(".resource-row-meta-state")!.GetAttribute("data-tooltip")
             : resourceRow.QuerySelector(".state-dot + span")!.TextContent;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExpandedTable_ParameterShowsSourceAndValueWithVisualizer(bool secret)
+    {
+        const string parameterValue = "example-value";
+        const string configurationKey = "Parameters:setting";
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var parameter = ModelTestHelpers.CreateResource("setting", state: KnownResourceState.Running, resourceType: KnownResourceTypes.Parameter, properties: new()
+        {
+            [KnownProperties.Parameter.Value] = new(KnownProperties.Parameter.Value, Value.ForString(parameterValue), secret, null, 0, null, false),
+            [KnownProperties.Resource.Source] = new(KnownProperties.Resource.Source, Value.ForString(configurationKey), false, null, 0, null, false)
+        });
+        var dialogService = new TestDialogService();
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true, initialResources: [parameter],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>),
+            configureServices: services => services.AddSingleton<IDialogService>(dialogService));
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+
+        const string row = "[data-resource-name='setting']";
+        const string cell = row + " .resource-row-endpoints";
+        Assert.Equal(configurationKey, cut.Find($"{row} .resource-row-source").TextContent.Trim());
+        Assert.Null(cut.Find($"{row} .resource-row-wide-metadata").GetAttribute("aria-hidden"));
+        var mask = DashboardUIHelpers.GetMaskingText(8).Text;
+        var value = cut.Find($"{cell} .grid-value");
+        Assert.Equal(secret ? mask : parameterValue, value.TextContent.Trim());
+        Assert.Equal(secret ? null : parameterValue, value.GetAttribute("data-tooltip"));
+
+        await cut.Find($"{cell} fluent-button[aria-label='Open in text visualizer']").ClickAsync(new());
+        var dialog = Assert.IsAssignableFrom<IDialogInstance>(dialogService.LastInstance);
+        var content = Assert.IsType<TextVisualizerDialogViewModel>(dialog.Options.Parameters["Content"]);
+        Assert.Equal(parameterValue, content.Text);
+        Assert.Equal(secret, content.ContainsSecret);
+        await dialog.CloseAsync();
+
+        var maskButtons = cut.FindAll($"{cell} .grid-value-mask-button");
+        if (secret)
+        {
+            await Assert.Single(maskButtons).ClickAsync(new());
+            Assert.Equal(parameterValue, cut.Find($"{cell} .grid-value").TextContent.Trim());
+            await cut.Find($"{cell} .grid-value-mask-button").ClickAsync(new());
+            Assert.Equal(mask, cut.Find($"{cell} .grid-value").TextContent.Trim());
+        }
+        else
+        {
+            Assert.Empty(maskButtons);
+        }
+    }
+
+    [Fact]
+    public async Task ExpandedTable_UnresolvedParameterOffersEditorInsteadOfShowingErrorValue()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var parameter = ModelTestHelpers.CreateResource("setting", state: KnownResourceState.ValueMissing, resourceType: KnownResourceTypes.Parameter,
+            properties: new()
+            {
+                [KnownProperties.Parameter.Value] = new(KnownProperties.Parameter.Value, Value.ForString("Configuration lookup failed."), false, null, 0, null, false)
+            },
+            commands:
+            [
+                new(CommandViewModel.SetParameterCommand, CommandViewModelState.Enabled, "Set parameter", "",
+                    confirmationMessage: "", argumentInputs: [], isHighlighted: true, iconName: "", iconVariant: IconVariant.Regular)
+            ]);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true, initialResources: [parameter],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+
+        var cell = cut.Find("[data-resource-name='setting'] .resource-row-endpoints");
+        Assert.Equal("Value not set", cell.TextContent.Trim());
+        await cell.QuerySelector("button")!.ClickAsync(new());
+        Assert.Equal("/resources/setting", new Uri(Services.GetRequiredService<NavigationManager>().Uri).AbsolutePath);
     }
 
     [Theory]
