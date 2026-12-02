@@ -128,17 +128,6 @@ public class AzureSubnetResource : Resource, IResourceWithParent<AzureVirtualNet
     {
         var subnet = new SubnetResource(Infrastructure.NormalizeBicepIdentifier(Name));
 
-        // Literal names can be assigned immediately; parameter names are bound after
-        // the other subnets' parameters have been registered.
-        if (_subnetName is string subnetName)
-        {
-            subnet.Name = subnetName;
-        }
-        else if (_subnetName is not ParameterResource)
-        {
-            throw new UnreachableException("SubnetName must be set either as a string or a ParameterResource.");
-        }
-
         // Set the address prefix from either the literal string or the parameter
         if (_addressPrefix is string addressPrefix)
         {
@@ -188,11 +177,18 @@ public class AzureSubnetResource : Resource, IResourceWithParent<AzureVirtualNet
         return subnet;
     }
 
-    internal void SetProvisioningName(AzureResourceInfrastructure infra, SubnetResource subnet)
+    /// <summary>
+    /// Sets the subnet's literal or parameterized provisioning name.
+    /// </summary>
+    internal void SetProvisioningName(AzureResourceInfrastructure infra, SubnetResource subnet, string parameterPrefix)
     {
-        if (_subnetName is ParameterResource subnetName)
+        if (_subnetName is string subnetName)
         {
-            var baseName = $"subnetName_{Infrastructure.NormalizeBicepIdentifier(Name)}";
+            subnet.Name = subnetName;
+        }
+        else if (_subnetName is ParameterResource subnetNameParameter)
+        {
+            var baseName = $"{parameterPrefix}_{Infrastructure.NormalizeBicepIdentifier(Name)}";
             var parameterName = baseName;
             var suffix = 2;
             while (infra.AspireResource.Parameters.ContainsKey(parameterName) ||
@@ -201,7 +197,11 @@ public class AzureSubnetResource : Resource, IResourceWithParent<AzureVirtualNet
                 parameterName = $"{baseName}_{suffix++}";
             }
 
-            subnet.Name = subnetName.AsProvisioningParameter(infra, parameterName);
+            subnet.Name = subnetNameParameter.AsProvisioningParameter(infra, parameterName);
+        }
+        else
+        {
+            throw new UnreachableException($"Subnet '{Name}' must have a name.");
         }
     }
 }

@@ -170,7 +170,7 @@ public static class AzureVirtualNetworkExtensions
             // parameters that another subnet registers later in the module.
             foreach (var (subnet, cdkSubnet) in subnets)
             {
-                subnet.SetProvisioningName(infra, cdkSubnet);
+                subnet.SetProvisioningName(infra, cdkSubnet, "subnetName");
             }
         }
 

@@ -3,7 +3,6 @@
 
 #pragma warning disable ASPIREAZURE003 // AzureSubnetResource used in WithSubnet extensions
 
-using System.Diagnostics;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Azure.Kubernetes;
@@ -963,27 +962,7 @@ public static class AzureKubernetesEnvironmentExtensions
                     existingSubnet = SubnetResource.FromExisting(subnetIdentifier);
                     existingSubnet.Parent = existingVnet;
 
-                    if (subnet.SubnetName is not null)
-                    {
-                        existingSubnet.Name = subnet.SubnetName;
-                    }
-                    else if (subnet.SubnetNameParameter is not null)
-                    {
-                        var baseName = $"albSubnetName_{Infrastructure.NormalizeBicepIdentifier(subnet.Name)}";
-                        var parameterName = baseName;
-                        var suffix = 2;
-                        while (aksResource.Parameters.ContainsKey(parameterName) ||
-                            infrastructure.GetProvisionableResources().OfType<ProvisioningParameter>().Any(p => p.BicepIdentifier == parameterName))
-                        {
-                            parameterName = $"{baseName}_{suffix++}";
-                        }
-
-                        existingSubnet.Name = subnet.SubnetNameParameter.AsProvisioningParameter(infrastructure, parameterName);
-                    }
-                    else
-                    {
-                        throw new UnreachableException($"Subnet '{subnet.Name}' must have a name.");
-                    }
+                    subnet.SetProvisioningName(infrastructure, existingSubnet, "albSubnetName");
 
                     infrastructure.Add(existingSubnet);
                     subnetExistingByKey[subnetIdentifier] = existingSubnet;
