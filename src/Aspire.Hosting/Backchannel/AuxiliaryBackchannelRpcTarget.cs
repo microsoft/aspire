@@ -210,6 +210,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             request.Follow,
             request.IncludeHidden,
             request.Search,
+            request.SearchResourceName,
             request.Head,
             request.Tail,
             cancellationToken);
@@ -231,6 +232,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             request.Follow,
             request.IncludeHidden,
             request.Search,
+            request.SearchResourceName,
             request.Head,
             request.Tail,
             cancellationToken);
@@ -1621,6 +1623,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             follow,
             includeHidden: true,
             search: null,
+            searchResourceName: null,
             head: null,
             tail: null,
             cancellationToken).ConfigureAwait(false))
@@ -1636,6 +1639,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         bool follow,
         bool includeHidden,
         string? search,
+        string? searchResourceName,
         int? head,
         int? tail,
         [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -1644,7 +1648,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
         if (TryGetSnapshotBound(follow, head, tail, out var limit, out var fromHead))
         {
-            var snapshot = await GetResourceLogSnapshotAsync(rpcMethodName, traceContext, resourceName, includeHidden, search, limit, fromHead, cancellationToken).ConfigureAwait(false);
+            var snapshot = await GetResourceLogSnapshotAsync(rpcMethodName, traceContext, resourceName, includeHidden, search, searchResourceName, limit, fromHead, cancellationToken).ConfigureAwait(false);
 
             // The match count rides on the last batch so the client can tell how many matching lines the bound left
             // out. An empty snapshot still sends one batch to carry the count.
@@ -1670,6 +1674,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             follow,
             includeHidden,
             search,
+            searchResourceName,
             head: null,
             tail: null,
             cancellationToken);
@@ -1687,13 +1692,14 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         bool follow,
         bool includeHidden,
         string? search,
+        string? searchResourceName,
         int? head,
         int? tail,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         if (TryGetSnapshotBound(follow, head, tail, out var limit, out var fromHead))
         {
-            var snapshot = await GetResourceLogSnapshotAsync(rpcMethodName, traceContext, resourceName, includeHidden, search, limit, fromHead, cancellationToken).ConfigureAwait(false);
+            var snapshot = await GetResourceLogSnapshotAsync(rpcMethodName, traceContext, resourceName, includeHidden, search, searchResourceName, limit, fromHead, cancellationToken).ConfigureAwait(false);
             foreach (var logLine in snapshot.Lines)
             {
                 yield return logLine;
@@ -1752,10 +1758,10 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                                     IsError = logLine.IsErrorMessage
                                 };
 
-                                // Search on the server as a transport optimization. The CLI applies
-                                // its parsed-log filter again so older AppHosts and display-name edge
-                                // cases keep the same output.
-                                if (!MatchesSearch(resourceLogLine, resource.ResourceName, searchFragments))
+                                // Search on the server as a transport optimization. Nothing is bounded here and
+                                // the client filters again, so match both the replica id and the resource name:
+                                // whichever one the client shows, none of its matches are dropped.
+                                if (!MatchesSearch(resourceLogLine, name, resource.Resource.Name, searchFragments))
                                 {
                                     continue;
                                 }
@@ -1855,6 +1861,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         string? resourceName,
         bool includeHidden,
         string? search,
+        string? searchResourceName,
         int limit,
         bool fromHead,
         CancellationToken cancellationToken)
@@ -1877,6 +1884,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                 return new ResourceLogSnapshot([], 0);
             }
 
+            var notificationService = serviceProvider.GetRequiredService<ResourceNotificationService>();
             var searchFragments = SearchTextParser.ParseFragments(search);
             var collector = new ConsoleLogSnapshotCollector<ResourceLogLine>(limit, fromHead);
 
@@ -1894,6 +1902,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             var tasks = resourcesToLog.Select(resource => Task.Run(async () =>
             {
                 var name = resource.Id;
+                var searchName = searchResourceName ?? GetDisplayName(notificationService, resource);
                 try
                 {
                     await foreach (var batch in resourceLoggerService.GetAllAsync(name).WithCancellation(producersCancellationToken).ConfigureAwait(false))
@@ -1917,7 +1926,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                                 : null;
 
                             await channel.Writer.WriteAsync(
-                                new SnapshotLogLine(resourceLogLine, timestamp, MatchesSearch(resourceLogLine, resource.ResourceName, searchFragments)),
+                                new SnapshotLogLine(resourceLogLine, timestamp, MatchesSearch(resourceLogLine, searchName, alternateName: null, searchFragments)),
                                 producersCancellationToken).ConfigureAwait(false);
                         }
                     }
@@ -2007,20 +2016,37 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             (resourceEvent.Snapshot.IsHidden || string.Equals(resourceEvent.Snapshot.State?.Text, "Hidden", StringComparison.OrdinalIgnoreCase));
     }
 
+    // Matches the name the CLI shows for a line, so a bounded snapshot selects the same lines as the CLI's own filter. See
+    // ResourceSnapshotMapper.GetResourceName: the resource name, or the replica id (for example "apiservice-abc123") when
+    // at least two replicas are known and not in the legacy "Hidden" state. A replica without a snapshot isn't known to
+    // the CLI, which then shows its id.
+    private static string GetDisplayName(ResourceNotificationService notificationService, ResourceToLog resource)
+    {
+        if (!notificationService.TryGetCurrentState(resource.Id, out _))
+        {
+            return resource.Id;
+        }
+
+        var replicaCount = resource.Resource.GetResolvedResourceNames().Count(id =>
+            notificationService.TryGetCurrentState(id, out var resourceEvent) &&
+            !string.Equals(resourceEvent.Snapshot.State?.Text, "Hidden", StringComparison.OrdinalIgnoreCase));
+
+        return replicaCount >= 2 ? resource.Id : resource.Resource.Name;
+    }
+
     // The search uses the same semantics as the CLI's console log search: the text is split into fragments by
     // SearchTextParser.ParseFragments (for example `timeout "connection refused"` is two fragments), and a line
-    // matches when every fragment is found in its content or resource name. The AppHost bounds Head and Tail snapshots
-    // after filtering, so a looser or stricter filter here would return a different set of lines than the CLI shows.
-    // Both names are checked because clients name a line differently: the CLI shows a replica's id (for example
-    // "apiservice-abc123") and a single-instance resource's name, and list_console_logs shows the resource name.
-    private static bool MatchesSearch(ResourceLogLine logLine, string resourceName, string[] fragments)
+    // matches when every fragment is found in its content or resource name.
+    // A bounded snapshot must pass only the name the client shows for the line. A line that matches on another name
+    // would take a place in the snapshot that the client then drops, and the real match it displaced is lost.
+    private static bool MatchesSearch(ResourceLogLine logLine, string name, string? alternateName, string[] fragments)
     {
         string? strippedContent = null;
         foreach (var fragment in fragments)
         {
             if (logLine.Content.Contains(fragment, StringComparisons.FullTextSearch) ||
-                logLine.ResourceName.Contains(fragment, StringComparisons.FullTextSearch) ||
-                resourceName.Contains(fragment, StringComparisons.FullTextSearch))
+                name.Contains(fragment, StringComparisons.FullTextSearch) ||
+                alternateName?.Contains(fragment, StringComparisons.FullTextSearch) == true)
             {
                 continue;
             }
@@ -2262,13 +2288,13 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
             if (string.Equals(resource.Name, resourceName, StringComparisons.ResourceName))
             {
-                return [.. resolvedNames.Select(id => new ResourceToLog(id, resource.Name))];
+                return [.. resolvedNames.Select(id => new ResourceToLog(id, resource))];
             }
 
             var matchedInstance = resolvedNames.FirstOrDefault(n => string.Equals(n, resourceName, StringComparisons.ResourceName));
             if (matchedInstance is not null)
             {
-                return [new ResourceToLog(matchedInstance, resource.Name)];
+                return [new ResourceToLog(matchedInstance, resource)];
             }
         }
 
@@ -2283,7 +2309,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         var result = new List<ResourceToLog>();
         foreach (var resource in appModel.Resources)
         {
-            result.AddRange(resource.GetResolvedResourceNames().Select(id => new ResourceToLog(id, resource.Name)));
+            result.AddRange(resource.GetResolvedResourceNames().Select(id => new ResourceToLog(id, resource)));
         }
         return result;
     }
@@ -2291,9 +2317,9 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     private sealed record ResourceLogSnapshot(List<ResourceLogLine> Lines, int TotalMatchCount);
 
     /// <summary>
-    /// A runtime resource id whose logs are read, and the name of the app model resource it belongs to.
+    /// A runtime resource id whose logs are read, and the app model resource it belongs to.
     /// </summary>
-    private readonly record struct ResourceToLog(string Id, string ResourceName);
+    private readonly record struct ResourceToLog(string Id, IResource Resource);
 
     private readonly record struct SnapshotLogLine(ResourceLogLine LogLine, DateTime? Timestamp, bool Matches);
 }

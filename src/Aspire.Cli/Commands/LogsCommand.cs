@@ -420,11 +420,16 @@ internal sealed class LogsCommand : BaseCommand
         // snapshot across every requested resource and replica, older v2 AppHosts only bound a
         // single-replica resource with Tail. The client still applies the same filters after
         // parsing so the output is the same whichever AppHost answers.
+        //
+        // AppHosts without console-log-snapshots.v1 match Search as one substring, so "failed port"
+        // drops "failed to bind port" before the client can match each word. They also ignore Head
+        // and return the full log, so leave the search of a head request to the client.
+        var sendSearch = head is null || connection.SupportsConsoleLogSnapshotsV1;
         var request = new GetConsoleLogsRequest
         {
             ResourceName = resourceName,
             Follow = false,
-            Search = search,
+            Search = sendSearch ? search : null,
             Head = head,
             Tail = tail,
             IncludeHidden = resourceName is not null || resourceWatcher.IncludeHidden

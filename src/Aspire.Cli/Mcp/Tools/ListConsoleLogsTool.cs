@@ -164,6 +164,8 @@ internal sealed class ListConsoleLogsTool(IAuxiliaryBackchannelMonitor auxiliary
             ResourceName = resourceName,
             Follow = false,
             Search = search,
+            // Every line is labeled with the requested name, as in GetSnapshotFromLogStreamAsync.
+            SearchResourceName = resourceName,
             Head = fromHead ? limit : null,
             Tail = fromHead ? null : limit,
             IncludeHidden = true
@@ -218,12 +220,13 @@ internal sealed class ListConsoleLogsTool(IAuxiliaryBackchannelMonitor auxiliary
     }
 
     // Console logs have no structured attributes, so all search text is treated as
-    // free-text fragments matched against the log content and resource name.
+    // free-text fragments matched against the log content and resource name. The content is also matched without its
+    // ANSI control sequences, like the AppHost does, so a colored "Re\u001b[31mady" matches "Ready".
     private static bool Matches(LogEntry entry, string[] fragments)
     {
         return fragments.Length == 0 || SearchTextParser.MatchesAllFragments(
             fragments,
-            (entry.Content ?? string.Empty, entry.RawContent ?? string.Empty, entry.ResourcePrefix ?? string.Empty),
+            (entry.RawContent ?? string.Empty, entry.GetStrippedRawContent() ?? string.Empty, entry.ResourcePrefix ?? string.Empty),
             static (state, fragment) =>
                 state.Item1.Contains(fragment, StringComparisons.FullTextSearch) ||
                 state.Item2.Contains(fragment, StringComparisons.FullTextSearch) ||

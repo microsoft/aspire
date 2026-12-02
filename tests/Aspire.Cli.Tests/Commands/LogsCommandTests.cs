@@ -1362,6 +1362,56 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
             logsOutput.Logs.Select(log => log.Content));
     }
 
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, "failed port")]
+    public async Task LogsCommand_HeadWithSearch_SendsSearchOnlyWithSnapshotCapability(bool supportsSnapshots, string? expectedSearch)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var requests = new List<GetConsoleLogsRequest>();
+
+        using var provider = CreateLogsTestServices(workspace, outputWriter, disableAnsi: true,
+            configureConnection: connection =>
+            {
+                connection.SupportsV3 = true;
+                connection.SupportsConsoleLogSnapshotsV1 = supportsSnapshots;
+                connection.GetConsoleLogBatchesHandler = (request, cancellationToken) =>
+                {
+                    requests.Add(request);
+
+                    ResourceLogLine[] lines =
+                    [
+                        new ResourceLogLine { ResourceName = "redis", LineNumber = 1, Content = "2025-01-15T10:30:00Z starting", IsError = false },
+                        new ResourceLogLine { ResourceName = "redis", LineNumber = 2, Content = "2025-01-15T10:30:01Z failed to bind port", IsError = true }
+                    ];
+
+                    // An AppHost without console-log-snapshots.v1 matches Search as one substring, which drops the line
+                    // that contains both words.
+                    if (!supportsSnapshots && request.Search is { } search)
+                    {
+                        lines = [.. lines.Where(line => line.Content.Contains(search, StringComparison.OrdinalIgnoreCase))];
+                    }
+
+                    return EnumerateLogBatchesAsync([new ResourceLogBatch { Lines = lines }], cancellationToken);
+                };
+            });
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("logs redis --head 20 --search \"failed port\" --format json");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(expectedSearch, Assert.Single(requests).Search);
+
+        var jsonOutput = outputWriter.Logs.FirstOrDefault(l => l.Contains("\"logs\"", StringComparison.Ordinal));
+        Assert.NotNull(jsonOutput);
+        var logsOutput = JsonSerializer.Deserialize(jsonOutput, LogsCommandJsonContext.Snapshot.LogsOutput);
+        Assert.NotNull(logsOutput);
+        Assert.Equal("failed to bind port", Assert.Single(logsOutput.Logs).Content);
+    }
+
     [Fact]
     public async Task LogsCommand_Head_KeepsLinesBoundedByAppHost()
     {

@@ -742,6 +742,7 @@ public class ListConsoleLogsToolTests
         var request = Assert.Single(requests);
         Assert.Null(request.Head);
         Assert.Equal(1, request.Tail);
+        Assert.Equal("api-service", request.SearchResourceName);
 
         var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
         Assert.StartsWith("Returned latest 1 console log. Earlier 8 console logs not returned because of the limit of 1.", text, StringComparison.Ordinal);
@@ -782,6 +783,32 @@ public class ListConsoleLogsToolTests
         Assert.Equal(
             "replica b failed to bind port\nreplica a started",
             ExtractCodeBlockContent(text).ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task ListConsoleLogsTool_WithoutSnapshotCapability_SearchIgnoresAnsiControlSequences()
+    {
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var connection = new TestAppHostAuxiliaryBackchannel
+        {
+            LogLines =
+            [
+                new ResourceLogLine { ResourceName = "api-service", LineNumber = 1, Content = "2026-01-01T00:00:01.0000000Z starting", IsError = false },
+                new ResourceLogLine { ResourceName = "api-service", LineNumber = 2, Content = "2026-01-01T00:00:02.0000000Z Re\u001b[31mady", IsError = false }
+            ]
+        };
+        monitor.AddConnection("socket.hash1", connection);
+        var tool = new ListConsoleLogsTool(monitor, NullLogger<ListConsoleLogsTool>.Instance);
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["resourceName"] = JsonSerializer.SerializeToElement("api-service"),
+            ["search"] = JsonSerializer.SerializeToElement("Ready")
+        };
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.Equal("Ready", ExtractCodeBlockContent(text));
     }
 
     [Fact]

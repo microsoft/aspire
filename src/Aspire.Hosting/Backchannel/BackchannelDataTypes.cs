@@ -395,6 +395,14 @@ internal sealed class GetConsoleLogsRequest : BackchannelRequest
     public string? Search { get; init; }
 
     /// <summary>
+    /// Gets the resource name that <see cref="Search"/> is matched against on every line of a <see cref="Head"/> or
+    /// <see cref="Tail"/> snapshot. Set it when the client labels every line with one name. When <see langword="null"/>,
+    /// a line is matched against its display name: the resource name, or the replica id when the resource has replicas.
+    /// Only honored by AppHosts that advertise <see cref="AuxiliaryBackchannelCapabilities.ConsoleLogSnapshots_V1"/>.
+    /// </summary>
+    public string? SearchResourceName { get; init; }
+
+    /// <summary>
     /// Gets the maximum number of matching snapshot log entries to return, counted from the end of the log.
     /// </summary>
     public int? Tail { get; init; }
@@ -418,6 +426,7 @@ internal sealed class GetConsoleLogsRequest : BackchannelRequest
         ResourceName = ResourceName,
         Follow = Follow,
         Search = Search,
+        SearchResourceName = SearchResourceName,
         Tail = Tail,
         Head = Head,
         IncludeHidden = IncludeHidden

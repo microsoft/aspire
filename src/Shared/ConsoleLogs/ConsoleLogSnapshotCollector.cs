@@ -67,7 +67,10 @@ internal sealed class ConsoleLogSnapshotCollector<T>
 
         _limit = limit;
         _evictionOrder = fromHead ? s_latestFirst : Comparer<SortKey>.Default;
-        _keptLines = new PriorityQueue<T, SortKey>(limit + 1, _evictionOrder);
+
+        // The limit comes from the user and can be as large as int.MaxValue, so let the queue grow with the lines it
+        // keeps instead of allocating for the limit up front.
+        _keptLines = new PriorityQueue<T, SortKey>(_evictionOrder);
     }
 
     /// <summary>

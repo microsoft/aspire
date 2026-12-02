@@ -2226,6 +2226,89 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task GetConsoleLogBatchesAsync_TailWithSearch_MatchesSingleInstanceResourceByDisplayNameOnly()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        var resource = builder.AddResource(new CustomResource("api")).WithAnnotation(new DcpInstancesAnnotation([
+            new DcpInstance("api-abc", "abc", 0)
+        ]));
+
+        using var app = builder.Build();
+
+        var resourceLoggerService = app.Services.GetRequiredService<ResourceLoggerService>();
+        var time = new SettableTimeProvider();
+        resourceLoggerService.TimeProvider = time;
+
+        await app.StartAsync().DefaultTimeout();
+
+        var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        await notificationService.PublishUpdateAsync(resource.Resource, snapshot => snapshot with { State = "Running" }).DefaultTimeout();
+
+        var logger = resourceLoggerService.GetLogger("api-abc");
+        time.UtcNow = s_logStart.AddSeconds(1);
+        logger.LogInformation("abc failed");
+        time.UtcNow = s_logStart.AddSeconds(2);
+        logger.LogInformation("ready");
+        resourceLoggerService.Complete("api-abc");
+
+        // The CLI shows "api" for a single instance. Matching the "api-abc" id would select "ready", which the CLI would
+        // then drop, losing "abc failed".
+        var batches = await CollectBatchesAsync(CreateRpcTarget(app).GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = "api",
+            Search = "abc",
+            Tail = 1,
+            IncludeHidden = true
+        }));
+
+        var batch = Assert.Single(batches);
+        AssertLogLine("api-abc", "abc failed", Assert.Single(batch.Lines));
+        Assert.Equal(1, batch.TotalMatchCount);
+
+        await app.StopAsync().DefaultTimeout();
+    }
+
+    [Theory]
+    // Without a client name, a replica's line is matched against its id, which is what the CLI shows.
+    [InlineData(null, "def456", 3)]
+    [InlineData(null, "myresource ready", 1)]
+    // A client name replaces it, so the id no longer matches and the client's name matches every line.
+    [InlineData("client-name", "def456", 0)]
+    [InlineData("client-name", "client-name", 6)]
+    public async Task GetConsoleLogBatchesAsync_HeadWithSearch_MatchesNameShownByClient(string? searchResourceName, string search, int expectedMatchCount)
+    {
+        await using var replicas = await StartReplicatedLogsAppAsync();
+
+        var batches = await CollectBatchesAsync(replicas.Target.GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = "myresource",
+            Search = search,
+            SearchResourceName = searchResourceName,
+            Head = 1,
+            IncludeHidden = true
+        }));
+
+        Assert.Equal(expectedMatchCount, Assert.Single(batches).TotalMatchCount);
+    }
+
+    [Fact]
+    public async Task GetConsoleLogBatchesAsync_HeadWithMaxValue_ReturnsEveryLine()
+    {
+        await using var replicas = await StartReplicatedLogsAppAsync();
+
+        var batches = await CollectBatchesAsync(replicas.Target.GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = "myresource",
+            Head = int.MaxValue,
+            IncludeHidden = true
+        }));
+
+        var batch = Assert.Single(batches);
+        Assert.Equal(6, batch.Lines.Length);
+        Assert.Equal(6, batch.TotalMatchCount);
+    }
+
+    [Fact]
     public async Task GetConsoleLogBatchesAsync_RejectsHeadCombinedWithTail()
     {
         await using var replicas = await StartReplicatedLogsAppAsync();
