@@ -18,6 +18,7 @@ using Aspire.Shared;
 using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Spectre.Console;
 
@@ -137,6 +138,28 @@ public class ProgramTests(ITestOutputHelper outputHelper)
         var result = Program.ParseLogFileOption(["run", "--", "--log-file", "app.log"]);
 
         Assert.Null(result);
+    }
+
+    [Theory]
+    [InlineData("--log-file=cli.log")]
+    [InlineData("--log-file:cli.log")]
+    public void ParseLoggingOptions_InlineLogFile_UsesRequestedUnmanagedFile(string arg)
+    {
+        var options = Program.ParseLoggingOptions(["ps", arg]);
+
+        Assert.Equal("cli.log", options.LogFilePath);
+        Assert.False(options.IsManagedLogFile);
+    }
+
+    [Theory]
+    [InlineData("--log-level=Error")]
+    [InlineData("--log-level:Error")]
+    [InlineData("-l=Error")]
+    public void ParseLoggingOptions_InlineLogLevel_SetsLogLevel(string arg)
+    {
+        var options = Program.ParseLoggingOptions(["ps", arg]);
+
+        Assert.Equal(LogLevel.Error, options.ConsoleLogLevel);
     }
 
     // The rows with --nologo, and the bare --version row, use the exact command lines the VS Code extension runs.

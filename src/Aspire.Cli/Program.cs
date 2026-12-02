@@ -157,9 +157,9 @@ public class Program
             // Check for --log-level or -l
             for (var i = 0; i < args.Length; i++)
             {
-                if ((args[i] == "--log-level" || args[i] == "-l") && i + 1 < args.Length)
+                if (GetOptionValue(args, i, "--log-level", "-l") is { } levelValue)
                 {
-                    if (Enum.TryParse<LogLevel>(args[i + 1], ignoreCase: true, out var parsedLevel))
+                    if (Enum.TryParse<LogLevel>(levelValue, ignoreCase: true, out var parsedLevel))
                     {
                         logLevel = parsedLevel;
                     }
@@ -199,9 +199,37 @@ public class Program
                 break;
             }
 
-            if (args[i] == "--log-file" && i + 1 < args.Length)
+            if (GetOptionValue(args, i, "--log-file") is { } logFile)
             {
-                return args[i + 1];
+                return logFile;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Returns the value of an option at <paramref name="index"/> when that argument names one of
+    /// <paramref name="names"/>, accepting the forms System.CommandLine accepts: <c>--log-level Debug</c>,
+    /// <c>--log-level=Debug</c>, and <c>--log-level:Debug</c>.
+    /// </summary>
+    /// <remarks>
+    /// The early parse must recognize every form the command parser accepts. Otherwise an inline
+    /// <c>--log-file=cli.log</c> would write to an automatic, prunable log instead of the requested file.
+    /// </remarks>
+    private static string? GetOptionValue(string[] args, int index, params ReadOnlySpan<string> names)
+    {
+        var arg = args[index];
+        foreach (var name in names)
+        {
+            if (arg == name)
+            {
+                return index + 1 < args.Length ? args[index + 1] : null;
+            }
+
+            if (arg.Length > name.Length && arg.StartsWith(name, StringComparison.Ordinal) && arg[name.Length] is '=' or ':')
+            {
+                return arg[(name.Length + 1)..];
             }
         }
 
@@ -238,9 +266,9 @@ public class Program
     /// </summary>
     /// <remarks>
     /// The diagnostic options are checked in the parse result rather than the raw-argument pre-parse in
-    /// <see cref="ParseLoggingOptions"/>, which only recognizes the space-separated form, so inline forms
-    /// such as <c>--log-level=Debug</c> also keep the log. Only explicitly passed options count, and their
-    /// values are never read. The version action sets <c>ClearsParseErrors</c>, so it still runs and returns
+    /// <see cref="ParseLoggingOptions"/>, so every form and alias the command parser accepts keeps the log.
+    /// Only explicitly passed options count, and their values are never read. The version action sets
+    /// <c>ClearsParseErrors</c>, so it still runs and returns
     /// success when parsing fails, and System.CommandLine keeps only the errors reported on <c>--version</c>
     /// itself. <c>--version</c> reports one when it is combined with another option or a subcommand, so those
     /// runs keep their log. Errors for unrecognized extra tokens are cleared too, so those runs are detected by

@@ -539,74 +539,71 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task FailedHandshakeRetainsLogFileOnlyForFirstReport()
     {
-        var homeDirectory = CreateSocketSafeHomeDirectory();
-        try
+        using var workspace = new TemporaryWorkspace(outputHelper, CreateSocketSafeHomeDirectory());
+        var homeDirectory = workspace.WorkspaceRoot;
+        var listenerPath = Path.Combine(homeDirectory.FullName, "l");
+        using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        listener.Bind(new UnixDomainSocketEndPoint(listenerPath));
+        listener.Listen();
+
+        // Accept and immediately close every connection, so the connect succeeds but the RPC handshake fails.
+        using var acceptCancellation = new CancellationTokenSource();
+        var acceptLoop = Task.Run(async () =>
         {
-            var listenerPath = Path.Combine(homeDirectory.FullName, "l");
-            using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-            listener.Bind(new UnixDomainSocketEndPoint(listenerPath));
-            listener.Listen();
-
-            // Accept and immediately close every connection, so the connect succeeds but the RPC handshake fails.
-            using var acceptCancellation = new CancellationTokenSource();
-            var acceptLoop = Task.Run(async () =>
+            try
             {
-                try
+                while (true)
                 {
-                    while (true)
-                    {
-                        using var accepted = await listener.AcceptAsync(acceptCancellation.Token).ConfigureAwait(false);
-                    }
+                    using var accepted = await listener.AcceptAsync(acceptCancellation.Token).ConfigureAwait(false);
                 }
-                catch (Exception ex) when (ex is OperationCanceledException or SocketException or ObjectDisposedException)
-                {
-                }
-            });
-
-            var socketPath = Path.Combine(homeDirectory.FullName, "handshake-socket");
-            File.WriteAllText(socketPath, "handshake");
-            var socket = new TestAppHostSocket(socketPath)
-            {
-                ProcessId = Environment.ProcessId,
-                ConnectAsyncCallback = async cancellationToken =>
-                {
-                    var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-                    await client.ConnectAsync(new UnixDomainSocketEndPoint(listenerPath), cancellationToken).ConfigureAwait(false);
-                    return client;
-                }
-            };
-
-            Assert.True(await RunMonitorAndCheckLogRetainedAsync("first.log"));
-
-            // Logging the handshake exception would keep the log, so a later run must not log it again.
-            Assert.False(await RunMonitorAndCheckLogRetainedAsync("second.log"));
-
-            acceptCancellation.Cancel();
-            listener.Close();
-            await acceptLoop.DefaultTimeout();
-
-            async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName)
-            {
-                var fileLoggerProvider = new FileLoggerProvider(
-                    Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
-                using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(fileLoggerProvider));
-                using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-                var time = new FakeTimeProvider();
-                using var monitor = new AuxiliaryBackchannelMonitor(
-                    loggerFactory.CreateLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), time, profiling, fileLoggerProvider);
-
-                await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
-                    socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, CancellationToken.None), time).DefaultTimeout();
-
-                Assert.Empty(monitor.Connections);
-                fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
-                fileLoggerProvider.DeleteLogFileIfDiscardable();
-                return File.Exists(fileLoggerProvider.LogFilePath);
             }
-        }
-        finally
+            catch (Exception ex) when (ex is OperationCanceledException or SocketException or ObjectDisposedException)
+            {
+            }
+        });
+
+        var socketPath = Path.Combine(homeDirectory.FullName, "handshake-socket");
+        File.WriteAllText(socketPath, "handshake");
+        var socket = new TestAppHostSocket(socketPath)
         {
-            homeDirectory.Delete(recursive: true);
+            ProcessId = Environment.ProcessId,
+            ConnectAsyncCallback = async cancellationToken =>
+            {
+                var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+                await client.ConnectAsync(new UnixDomainSocketEndPoint(listenerPath), cancellationToken).ConfigureAwait(false);
+                return client;
+            }
+        };
+
+        Assert.True(await RunMonitorAndCheckLogRetainedAsync("first.log"));
+
+        // Logging the handshake exception would keep the log, so a later run must not log it again.
+        Assert.False(await RunMonitorAndCheckLogRetainedAsync("second.log"));
+
+        // A user who asked for console logging still sees repeated handshake errors.
+        Assert.True(await RunMonitorAndCheckLogRetainedAsync("third.log", LogLevel.Error));
+
+        acceptCancellation.Cancel();
+        listener.Close();
+        await acceptLoop.DefaultTimeout();
+
+        async Task<bool> RunMonitorAndCheckLogRetainedAsync(string logFileName, LogLevel? consoleLogLevel = null)
+        {
+            var fileLoggerProvider = new FileLoggerProvider(
+                Path.Combine(homeDirectory.FullName, logFileName), logsDirectory: null, new TestStartupErrorWriter(), isManagedLog: true);
+            using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(fileLoggerProvider));
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            var time = new FakeTimeProvider();
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                loggerFactory.CreateLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory, consoleLogLevel), time, profiling, fileLoggerProvider);
+
+            await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
+                socket, new ConcurrentBag<string>(), pruneOrphanedSockets: false, CancellationToken.None), time).DefaultTimeout();
+
+            Assert.Empty(monitor.Connections);
+            fileLoggerProvider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
+            fileLoggerProvider.DeleteLogFileIfDiscardable();
+            return File.Exists(fileLoggerProvider.LogFilePath);
         }
     }
 

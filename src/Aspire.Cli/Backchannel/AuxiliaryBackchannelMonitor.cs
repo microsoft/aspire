@@ -596,15 +596,7 @@ internal sealed class AuxiliaryBackchannelMonitor(
                 // A persistent failure such as AccessDenied repeats on every run. Logging an exception keeps the
                 // log file, so only the first run that reports this socket logs it as an error, as for handshake
                 // failures below, unless console logging was requested.
-                var isFirstReport = UnreachableSocketReports.TryRecordFirstReport(executionContext.LogsDirectory.FullName, socketPath);
-                if (ShouldLogConnectionFailureAsError(isFirstReport))
-                {
-                    logger.LogError(ex, "Failed to connect to socket: {SocketPath}", socketPath);
-                }
-                else
-                {
-                    logger.LogDebug("Failed to connect to previously reported socket {SocketPath}: {Message}", socketPath, ex.Message);
-                }
+                LogConnectionFailure(ex, socketPath, UnreachableSocketReports.TryRecordFirstReport(executionContext.LogsDirectory.FullName, socketPath));
                 return;
             }
         }
@@ -691,21 +683,24 @@ internal sealed class AuxiliaryBackchannelMonitor(
             // Logging an exception keeps the log file, so only the first run that reports this socket logs the
             // failure as an error, unless console logging was requested. Polling commands would otherwise keep a
             // log on every run.
-            if (ShouldLogConnectionFailureAsError(MarkUnreachable(socketPath)))
-            {
-                logger.LogError(ex, "Failed to connect to socket: {SocketPath}", socketPath);
-            }
-            else
-            {
-                logger.LogDebug("Failed to connect to previously reported socket {SocketPath}: {Message}", socketPath, ex.Message);
-            }
+            LogConnectionFailure(ex, socketPath, MarkUnreachable(socketPath));
         }
     }
 
-    // A run with console logging requested already keeps its log, and its user expects to see connection failures
-    // at the requested level, so it logs them as errors even after an earlier run reported the socket.
-    private bool ShouldLogConnectionFailureAsError(bool isFirstReport)
-        => isFirstReport || executionContext.ConsoleLogLevel is not null;
+    // Logging the exception keeps the log file, so a repeat report logs only the message at Debug. A run with a
+    // console log level (--log-level or --debug) already keeps its log, and its user expects to see connection
+    // failures at that level, so it logs them as errors even after an earlier run reported the socket.
+    private void LogConnectionFailure(Exception ex, string socketPath, bool isFirstReport)
+    {
+        if (isFirstReport || executionContext.ConsoleLogLevel is not null)
+        {
+            logger.LogError(ex, "Failed to connect to socket: {SocketPath}", socketPath);
+        }
+        else
+        {
+            logger.LogDebug("Failed to connect to previously reported socket {SocketPath}: {Message}", socketPath, ex.Message);
+        }
+    }
 
     private bool IsAppHostInScope(string? appHostPath)
         => IsAppHostInScopeOfDirectory(appHostPath, executionContext.WorkingDirectory.FullName);
@@ -765,7 +760,10 @@ internal sealed class AuxiliaryBackchannelMonitor(
     /// across processes, it cannot produce a wrong liveness verdict.
     /// </para>
     /// </remarks>
-    /// <returns><see langword="true"/> when this run is the first to report the socket and keeps its log.</returns>
+    /// <returns>
+    /// <see langword="true"/> when this run keeps its log for the socket: either it is the first to report it, or
+    /// an earlier report could not be confirmed because the marker could not be read or written.
+    /// </returns>
     private bool MarkUnreachable(string socketPath)
     {
         var now = _timeProvider.GetUtcNow();
