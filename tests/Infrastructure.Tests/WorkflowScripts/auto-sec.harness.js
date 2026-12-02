@@ -42,6 +42,7 @@ function generatedStepOutcomes(scrubOutcome, scrubOutputs) {
     return {
         auto_sec_scrub: { outcome: scrubOutcome, outputs: scrubOutputs },
         redact_secrets: { outcome: 'success' },
+        auto_sec_reclaim: { outcome: 'success' },
         validate_recovery_envelopes: validator,
         validate_final_recovery_envelopes: validator,
     };

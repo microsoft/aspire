@@ -1936,9 +1936,12 @@ public sealed class AutoSecWorkflowTests(ITestOutputHelper testOutput)
         Assert.Null(result["stepOutputs"]!["publication_ready"]);
         Assert.Empty(result["publications"]!.AsArray());
         Assert.Equal(
-            scenario is "missing" or "malformed"
-                ? "auto-sec agent output scrub failed: filesystem io-error"
-                : "auto-sec agent output scrub failed: collected-counts invalid-snapshot",
+            scenario switch
+            {
+                "missing" => "auto-sec agent output scrub failed: filesystem io-error (ENOENT open)",
+                "malformed" => "auto-sec agent output scrub failed: filesystem io-error",
+                _ => "auto-sec agent output scrub failed: collected-counts invalid-snapshot",
+            },
             Assert.Single(result["failures"]!.AsArray())!.GetValue<string>());
     }
 
@@ -3754,7 +3757,7 @@ public sealed class AutoSecWorkflowTests(ITestOutputHelper testOutput)
         });
 
         Assert.Equal(["filesystem io-error"], result["value"]!["violations"]!.AsArray().Select(v => $"{v!["source"]} {v["reason"]}"));
-        Assert.Equal(["auto-sec agent output scrub failed: filesystem io-error"], result["failures"]!.AsArray().Select(v => v!.GetValue<string>()));
+        Assert.Equal(["auto-sec agent output scrub failed: filesystem io-error (EACCES)"], result["failures"]!.AsArray().Select(v => v!.GetValue<string>()));
         Assert.Null(result["stepOutputs"]!["publication_ready"]);
         Assert.Empty(result["publications"]!.AsArray());
         Assert.NotEmpty(result["remaining"]!.AsArray());
