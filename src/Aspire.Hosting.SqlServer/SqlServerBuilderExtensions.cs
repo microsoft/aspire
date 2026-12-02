@@ -98,17 +98,17 @@ public static partial class SqlServerBuilderExtensions
                               await CreateDatabaseAsync(sqlConnection, sqlDatabase, @event.Services, ct).ConfigureAwait(false);
                           }
                       })
-                      .WithSqlCmdConnectCommand(SqlServerContainerImageTags.ReplCommand);
+                      .WithSqlCmdConnectCommandLine(SqlServerContainerImageTags.ReplCommand);
     }
 
-    private static IResourceBuilder<SqlServerServerResource> WithSqlCmdConnectCommand(this IResourceBuilder<SqlServerServerResource> builder, string executablePath)
+    private static IResourceBuilder<SqlServerServerResource> WithSqlCmdConnectCommandLine(this IResourceBuilder<SqlServerServerResource> builder, string executablePath)
     {
         // sqlcmd runs in the container over loopback and reads the sa password from the container's
         // MSSQL_SA_PASSWORD variable, so only the variable name is shown by tooling. -C trusts the local server's
         // self-signed certificate, matching the integration's connection string and the REPL.
-        return builder.WithDefaultConnectCommand(
+        return builder.WithDefaultConnectCommandLine(
             "sqlcmd",
-            ConnectCommandLocation.Container,
+            ConnectCommandLineLocation.Container,
             ReferenceExpression.Create($"""SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" exec {QuoteForShell(executablePath)} -S 127.0.0.1,{builder.Resource.PrimaryEndpoint.Property(EndpointProperty.TargetPort)} -U sa -C"""),
             append: "<sqlcmd options>, for example -Q 'SELECT @@VERSION'");
     }
@@ -192,9 +192,9 @@ public static partial class SqlServerBuilderExtensions
         var executablePath = options.Command;
 
         // Keep the default connect command on the same client as the REPL, for example the legacy sqlcmd of an older
-        // image. A command declared by the app with WithConnectCommand is left unchanged.
+        // image. A command declared by the app with WithConnectCommandLine is left unchanged.
         return builder
-            .WithSqlCmdConnectCommand(executablePath)
+            .WithSqlCmdConnectCommandLine(executablePath)
             .WithReplCommand(ct => CreateReplOptionsAsync(builder.Resource, executablePath, ct));
     }
 

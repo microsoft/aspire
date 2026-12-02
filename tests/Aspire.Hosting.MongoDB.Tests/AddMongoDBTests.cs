@@ -21,7 +21,7 @@ namespace Aspire.Hosting.MongoDB.Tests;
 public class AddMongoDBTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
-    public async Task AddMongoDBDeclaresMongoshConnectCommand()
+    public async Task AddMongoDBDeclaresMongoshConnectCommandLine()
     {
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var mongo = builder.AddMongoDB("mongo", port: 17017).WithoutHttpsCertificate();
@@ -29,16 +29,16 @@ public class AddMongoDBTests(ITestOutputHelper testOutputHelper)
         using var app = builder.Build();
         await builder.Eventing.PublishAsync(new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()));
 
-        var connect = Assert.Single(mongo.Resource.Annotations.OfType<ConnectCommandAnnotation>());
+        var connect = Assert.Single(mongo.Resource.Annotations.OfType<ConnectCommandLineAnnotation>());
         Assert.Equal("mongosh", connect.Tool);
-        Assert.Equal(ConnectCommandLocation.Container, connect.Location);
+        Assert.Equal(ConnectCommandLineLocation.Container, connect.Location);
         Assert.Equal("""[ $# -gt 0 ] || set -- --shell; exec mongosh --quiet --nodb --eval 'void (db = new Mongo("mongodb://" + encodeURIComponent(process.env.MONGO_INITDB_ROOT_USERNAME) + ":" + encodeURIComponent(process.env.MONGO_INITDB_ROOT_PASSWORD) + "@localhost:27017/admin?directConnection=true&authSource=admin").getDB("admin"))'""",
             await connect.Command.GetValueAsync(TestContext.Current.CancellationToken));
         Assert.Equal("<mongosh options>, for example --eval 'db.runCommand({ ping: 1 })'", connect.Append);
     }
 
     [Fact]
-    public async Task MongoDBWithCertificateConnectCommandUsesTls()
+    public async Task MongoDBWithCertificateConnectCommandLineUsesTls()
     {
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         using var certificate = CreateTestCertificate();
@@ -48,24 +48,24 @@ public class AddMongoDBTests(ITestOutputHelper testOutputHelper)
         await builder.Eventing.PublishAsync(new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()));
 
         Assert.True(mongo.Resource.TlsEnabled);
-        var connect = Assert.Single(mongo.Resource.Annotations.OfType<ConnectCommandAnnotation>());
+        var connect = Assert.Single(mongo.Resource.Annotations.OfType<ConnectCommandLineAnnotation>());
         Assert.Equal("""[ $# -gt 0 ] || set -- --shell; exec mongosh --quiet --nodb --eval 'void (db = new Mongo("mongodb://" + encodeURIComponent(process.env.MONGO_INITDB_ROOT_USERNAME) + ":" + encodeURIComponent(process.env.MONGO_INITDB_ROOT_PASSWORD) + "@localhost:27017/admin?directConnection=true&authSource=admin" + "&tls=true" + (process.env.ASPIRE_MONGODB_REPL_CA_FILE ? "&tlsCAFile=" + encodeURIComponent(process.env.ASPIRE_MONGODB_REPL_CA_FILE) : "")).getDB("admin"))'""",
             await connect.Command.GetValueAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
-    public async Task MongoDBWithCertificateKeepsAppDeclaredConnectCommand()
+    public async Task MongoDBWithCertificateKeepsAppDeclaredConnectCommandLine()
     {
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         using var certificate = CreateTestCertificate();
         var mongo = builder.AddMongoDB("mongo").WithHttpsCertificate(certificate)
-            .WithConnectCommand("my-client", ConnectCommandLocation.Host, ReferenceExpression.Create($"my-client"));
+            .WithConnectCommandLine("my-client", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"my-client"));
 
         using var app = builder.Build();
         await builder.Eventing.PublishAsync(new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()));
 
         Assert.True(mongo.Resource.TlsEnabled);
-        Assert.Equal("my-client", Assert.Single(mongo.Resource.Annotations.OfType<ConnectCommandAnnotation>()).Tool);
+        Assert.Equal("my-client", Assert.Single(mongo.Resource.Annotations.OfType<ConnectCommandLineAnnotation>()).Tool);
     }
 
     [Fact]

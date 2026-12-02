@@ -109,7 +109,7 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
     private const int MaxRelationshipsPerResource = 32;
     private const int MaxWaitingForPerResource = 32;
     private const int MaxTextLength = 256;
-    private const int MaxConnectCommandLength = 2048;
+    private const int MaxConnectCommandLineLength = 2048;
 
     private static readonly JsonElement s_inputSchema = JsonDocument.Parse(
         $$"""
@@ -349,14 +349,14 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
 
         // A truncated command would run something other than what the integration declared, so drop
         // the entry instead of shortening it. Descriptive fields can be shortened safely.
-        if (connect.Command.Length > MaxConnectCommandLength)
+        if (connect.Command.Length > MaxConnectCommandLineLength)
         {
             // Debug, not warning: the resource is still listed and `aspire describe` shows the full command.
             logger.LogDebug(
                 "Omitting the connect command for resource '{ResourceName}' from list_resources: it is {Length} characters long, over the {MaxLength}-character limit.",
                 resourceName,
                 connect.Command.Length,
-                MaxConnectCommandLength);
+                MaxConnectCommandLineLength);
             return null;
         }
 

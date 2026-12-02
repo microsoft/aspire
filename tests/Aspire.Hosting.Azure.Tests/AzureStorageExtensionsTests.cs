@@ -17,7 +17,7 @@ namespace Aspire.Hosting.Azure.Tests;
 public class AzureStorageExtensionsTests(ITestOutputHelper output)
 {
     [Fact]
-    public async Task AzureStorageEmulatorDeclaresHostAzureCliConnectCommand()
+    public async Task AzureStorageEmulatorDeclaresHostAzureCliConnectCommandLine()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var storage = builder.AddAzureStorage("storage").RunAsEmulator(emulator => emulator
@@ -25,9 +25,9 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
             .WithEndpoint("queue", e => e.AllocatedEndpoint = new(e, "localhost", 10001))
             .WithEndpoint("table", e => e.AllocatedEndpoint = new(e, "localhost", 10002)));
 
-        var connect = Assert.Single(storage.Resource.Annotations.OfType<ConnectCommandAnnotation>());
+        var connect = Assert.Single(storage.Resource.Annotations.OfType<ConnectCommandLineAnnotation>());
         Assert.Equal("az", connect.Tool);
-        Assert.Equal(ConnectCommandLocation.Host, connect.Location);
+        Assert.Equal(ConnectCommandLineLocation.Host, connect.Location);
         Assert.Equal(
             "env AZURE_STORAGE_CONNECTION_STRING='DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;" +
             "BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;QueueEndpoint=http://127.0.0.1:10001/devstoreaccount1;TableEndpoint=http://127.0.0.1:10002/devstoreaccount1;' az storage",
@@ -37,23 +37,23 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void AzureStorageWithoutEmulatorDoesNotDeclareConnectCommand()
+    public void AzureStorageWithoutEmulatorDoesNotDeclareConnectCommandLine()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var storage = builder.AddAzureStorage("storage");
 
-        Assert.Empty(storage.Resource.Annotations.OfType<ConnectCommandAnnotation>());
+        Assert.Empty(storage.Resource.Annotations.OfType<ConnectCommandLineAnnotation>());
     }
 
     [Fact]
-    public void AzureStorageEmulatorKeepsAppDeclaredConnectCommand()
+    public void AzureStorageEmulatorKeepsAppDeclaredConnectCommandLine()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var storage = builder.AddAzureStorage("storage")
-            .WithConnectCommand("my-client", ConnectCommandLocation.Host, ReferenceExpression.Create($"my-client"))
+            .WithConnectCommandLine("my-client", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"my-client"))
             .RunAsEmulator();
 
-        Assert.Equal("my-client", Assert.Single(storage.Resource.Annotations.OfType<ConnectCommandAnnotation>()).Tool);
+        Assert.Equal("my-client", Assert.Single(storage.Resource.Annotations.OfType<ConnectCommandLineAnnotation>()).Tool);
     }
 
     [Theory]

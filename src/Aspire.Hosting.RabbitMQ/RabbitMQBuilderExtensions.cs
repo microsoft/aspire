@@ -90,9 +90,9 @@ public static class RabbitMQBuilderExtensions
                               // rabbitmqctl in the image authenticates to the local node with its Erlang cookie,
                               // so the command needs no credentials. It honors RABBITMQ_NODENAME when a stable
                               // node name is configured.
-                              .WithConnectCommand(
+                              .WithConnectCommandLine(
                                   "rabbitmqctl",
-                                  ConnectCommandLocation.Container,
+                                  ConnectCommandLineLocation.Container,
                                   ReferenceExpression.Create($"exec rabbitmqctl"),
                                   append: "<command>, for example list_queues");
 

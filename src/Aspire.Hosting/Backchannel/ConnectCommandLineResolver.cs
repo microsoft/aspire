@@ -14,9 +14,9 @@ using Microsoft.Extensions.Logging;
 namespace Aspire.Hosting.Backchannel;
 
 /// <summary>
-/// Resolves a resource's <see cref="ConnectCommandAnnotation"/> into the command shown by tooling.
+/// Resolves a resource's <see cref="ConnectCommandLineAnnotation"/> into the command shown by tooling.
 /// </summary>
-internal static partial class ConnectCommandResolver
+internal static partial class ConnectCommandLineResolver
 {
     // \z, not $: in .NET, $ also matches before a final "\n", so "db\n" would pass and the newline would end the
     // printed `docker exec` line, running the rest of the command on the host.
@@ -45,14 +45,14 @@ internal static partial class ConnectCommandResolver
         ILogger logger,
         CancellationToken cancellationToken)
     {
-        if (!resource.TryGetLastAnnotation<ConnectCommandAnnotation>(out var annotation))
+        if (!resource.TryGetLastAnnotation<ConnectCommandLineAnnotation>(out var annotation))
         {
             return null;
         }
 
         // A container command needs a container to run in. Resources such as Azure services that only run as a
         // container when emulated have no container otherwise.
-        if (annotation.Location == ConnectCommandLocation.Container && !resource.IsContainer())
+        if (annotation.Location == ConnectCommandLineLocation.Container && !resource.IsContainer())
         {
             return null;
         }
@@ -62,7 +62,7 @@ internal static partial class ConnectCommandResolver
         // "db;rm x" would make the printed command run something else on the host. Docker and Podman only accept
         // [a-zA-Z0-9][a-zA-Z0-9_.-]+ (see https://github.com/moby/moby/blob/master/daemon/names/names.go), so such a
         // container cannot exist and the entry is omitted.
-        if (annotation.Location == ConnectCommandLocation.Container && !ContainerNameRegex().IsMatch(resourceId))
+        if (annotation.Location == ConnectCommandLineLocation.Container && !ContainerNameRegex().IsMatch(resourceId))
         {
             logger.LogDebug("Connect command for resource '{ResourceName}' is not shown: container name '{ContainerName}' is not a valid container name.", resource.Name, resourceId);
             return null;
@@ -100,7 +100,7 @@ internal static partial class ConnectCommandResolver
         }
 
         string runs;
-        if (annotation.Location == ConnectCommandLocation.Container)
+        if (annotation.Location == ConnectCommandLineLocation.Container)
         {
             var runtime = await GetContainerRuntimeNameAsync(resource, getContainerRuntimeName, logger, cancellationToken).ConfigureAwait(false);
             if (runtime is null)

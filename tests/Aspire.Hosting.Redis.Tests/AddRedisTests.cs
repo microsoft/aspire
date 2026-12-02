@@ -25,14 +25,14 @@ namespace Aspire.Hosting.Redis.Tests;
 public class AddRedisTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
-    public async Task AddRedisDeclaresRedisCliConnectCommandOnPlainPort()
+    public async Task AddRedisDeclaresRedisCliConnectCommandLineOnPlainPort()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var redis = builder.AddRedis("redis", port: 16379);
 
-        var connect = Assert.Single(redis.Resource.Annotations.OfType<ConnectCommandAnnotation>());
+        var connect = Assert.Single(redis.Resource.Annotations.OfType<ConnectCommandLineAnnotation>());
         Assert.Equal("redis-cli", connect.Tool);
-        Assert.Equal(ConnectCommandLocation.Container, connect.Location);
+        Assert.Equal(ConnectCommandLineLocation.Container, connect.Location);
         Assert.Equal("""[ -n "$REDIS_PASSWORD" ] && export REDISCLI_AUTH="$REDIS_PASSWORD"; exec redis-cli -h 127.0.0.1 -p 6379""",
             await connect.Command.GetValueAsync(TestContext.Current.CancellationToken));
         Assert.Equal("<command>, for example INFO", connect.Append);
@@ -40,7 +40,7 @@ public class AddRedisTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    public async Task RedisWithCertificateConnectCommandUsesNonTlsPort()
+    public async Task RedisWithCertificateConnectCommandLineUsesNonTlsPort()
     {
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         using var cert = CreateTestCertificate();
@@ -51,30 +51,30 @@ public class AddRedisTests(ITestOutputHelper testOutputHelper)
 
         // The primary endpoint now requires TLS on 6380, so redis-cli must use the secondary plain-protocol endpoint.
         Assert.True(redis.Resource.TlsEnabled);
-        var connect = Assert.Single(redis.Resource.Annotations.OfType<ConnectCommandAnnotation>());
+        var connect = Assert.Single(redis.Resource.Annotations.OfType<ConnectCommandLineAnnotation>());
         Assert.Equal(RedisResource.SecondaryEndpointName, GetConnectEndpointName(connect));
         Assert.Equal("""[ -n "$REDIS_PASSWORD" ] && export REDISCLI_AUTH="$REDIS_PASSWORD"; exec redis-cli -h 127.0.0.1 -p 6379""",
             await connect.Command.GetValueAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
-    public async Task RedisWithCertificateKeepsAppDeclaredConnectCommand()
+    public async Task RedisWithCertificateKeepsAppDeclaredConnectCommandLine()
     {
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         using var cert = CreateTestCertificate();
         var redis = builder.AddRedis("redis").WithHttpsCertificate(cert)
-            .WithConnectCommand("my-client", ConnectCommandLocation.Host, ReferenceExpression.Create($"my-client"));
+            .WithConnectCommandLine("my-client", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"my-client"));
 
         using var app = builder.Build();
         await builder.Eventing.PublishAsync(new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()));
 
         Assert.True(redis.Resource.TlsEnabled);
-        var connect = Assert.Single(redis.Resource.Annotations.OfType<ConnectCommandAnnotation>());
+        var connect = Assert.Single(redis.Resource.Annotations.OfType<ConnectCommandLineAnnotation>());
         Assert.Equal("my-client", connect.Tool);
-        Assert.Equal(ConnectCommandLocation.Host, connect.Location);
+        Assert.Equal(ConnectCommandLineLocation.Host, connect.Location);
     }
 
-    private static string GetConnectEndpointName(ConnectCommandAnnotation connect)
+    private static string GetConnectEndpointName(ConnectCommandLineAnnotation connect)
         => Assert.IsType<EndpointReferenceExpression>(Assert.Single(connect.Command.ValueProviders)).Endpoint.EndpointName;
 
     [Fact]

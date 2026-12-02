@@ -192,7 +192,7 @@ public static class RedisBuilderExtensions
 
                 return Task.CompletedTask;
             })
-            .WithRedisConnectCommand(RedisResource.PrimaryEndpointName);
+            .WithRedisConnectCommandLine(RedisResource.PrimaryEndpointName);
 
         if (builder.ExecutionContext.IsRunMode)
         {
@@ -216,7 +216,7 @@ public static class RedisBuilderExtensions
                         argsCtx.Args.Add(redis.GetEndpoint(RedisResource.SecondaryEndpointName).Property(EndpointProperty.TargetPort));
                     })
                     // The primary endpoint now requires TLS, so point redis-cli at the plain-protocol port.
-                    .WithRedisConnectCommand(RedisResource.SecondaryEndpointName);
+                    .WithRedisConnectCommandLine(RedisResource.SecondaryEndpointName);
             });
         }
 
@@ -247,15 +247,15 @@ public static class RedisBuilderExtensions
         return builder.WithReplCommand(ct => CreateReplOptionsAsync(builder.Resource, ct));
     }
 
-    private static IResourceBuilder<RedisResource> WithRedisConnectCommand(this IResourceBuilder<RedisResource> builder, string plainEndpointName)
+    private static IResourceBuilder<RedisResource> WithRedisConnectCommandLine(this IResourceBuilder<RedisResource> builder, string plainEndpointName)
     {
         // redis-cli runs in the container over loopback and reads the password from the container's REDIS_PASSWORD
         // variable, so only the variable name is shown by tooling. REDISCLI_AUTH is exported only when a password is
         // configured, so a password-less server (WithPassword(null)) is not sent AUTH.
         var port = builder.Resource.GetEndpoint(plainEndpointName).Property(EndpointProperty.TargetPort);
-        return builder.WithDefaultConnectCommand(
+        return builder.WithDefaultConnectCommandLine(
             "redis-cli",
-            ConnectCommandLocation.Container,
+            ConnectCommandLineLocation.Container,
             ReferenceExpression.Create($"""[ -n "$REDIS_PASSWORD" ] && export REDISCLI_AUTH="$REDIS_PASSWORD"; exec redis-cli -h 127.0.0.1 -p {port}"""),
             append: "<command>, for example INFO");
     }

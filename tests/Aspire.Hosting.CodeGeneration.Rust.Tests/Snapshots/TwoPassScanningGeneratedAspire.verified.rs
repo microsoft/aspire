@@ -39,9 +39,9 @@ impl std::fmt::Display for ContainerMountType {
     }
 }
 
-/// ConnectCommandLocation
+/// ConnectCommandLineLocation
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ConnectCommandLocation {
+pub enum ConnectCommandLineLocation {
     #[default]
     #[serde(rename = "Container")]
     Container,
@@ -49,7 +49,7 @@ pub enum ConnectCommandLocation {
     Host,
 }
 
-impl std::fmt::Display for ConnectCommandLocation {
+impl std::fmt::Display for ConnectCommandLineLocation {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Container => write!(f, "Container"),
@@ -2406,8 +2406,8 @@ impl CSharpAppResource {
         &self.client
     }
 
-    /// Describes the command that reaches the resource with its own client. Repeated calls replace the command.
-    pub fn with_connect_command(&self, tool: &str, location: ConnectCommandLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
+    pub fn with_connect_command_line(&self, tool: &str, location: ConnectCommandLineLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("tool".to_string(), serde_json::to_value(&tool).unwrap_or(Value::Null));
@@ -2419,7 +2419,7 @@ impl CSharpAppResource {
         if let Some(ref v) = note {
             args.insert("note".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommand", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommandLine", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -4515,8 +4515,8 @@ impl ContainerRegistryResource {
         &self.client
     }
 
-    /// Describes the command that reaches the resource with its own client. Repeated calls replace the command.
-    pub fn with_connect_command(&self, tool: &str, location: ConnectCommandLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
+    pub fn with_connect_command_line(&self, tool: &str, location: ConnectCommandLineLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("tool".to_string(), serde_json::to_value(&tool).unwrap_or(Value::Null));
@@ -4528,7 +4528,7 @@ impl ContainerRegistryResource {
         if let Some(ref v) = note {
             args.insert("note".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommand", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommandLine", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -5307,8 +5307,8 @@ impl ContainerResource {
         &self.client
     }
 
-    /// Describes the command that reaches the resource with its own client. Repeated calls replace the command.
-    pub fn with_connect_command(&self, tool: &str, location: ConnectCommandLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
+    pub fn with_connect_command_line(&self, tool: &str, location: ConnectCommandLineLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("tool".to_string(), serde_json::to_value(&tool).unwrap_or(Value::Null));
@@ -5320,7 +5320,7 @@ impl ContainerResource {
         if let Some(ref v) = note {
             args.insert("note".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommand", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommandLine", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -7482,8 +7482,8 @@ impl DotnetToolResource {
         &self.client
     }
 
-    /// Describes the command that reaches the resource with its own client. Repeated calls replace the command.
-    pub fn with_connect_command(&self, tool: &str, location: ConnectCommandLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
+    pub fn with_connect_command_line(&self, tool: &str, location: ConnectCommandLineLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("tool".to_string(), serde_json::to_value(&tool).unwrap_or(Value::Null));
@@ -7495,7 +7495,7 @@ impl DotnetToolResource {
         if let Some(ref v) = note {
             args.insert("note".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommand", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommandLine", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -9559,8 +9559,8 @@ impl ExecutableResource {
         &self.client
     }
 
-    /// Describes the command that reaches the resource with its own client. Repeated calls replace the command.
-    pub fn with_connect_command(&self, tool: &str, location: ConnectCommandLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
+    pub fn with_connect_command_line(&self, tool: &str, location: ConnectCommandLineLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("tool".to_string(), serde_json::to_value(&tool).unwrap_or(Value::Null));
@@ -9572,7 +9572,7 @@ impl ExecutableResource {
         if let Some(ref v) = note {
             args.insert("note".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommand", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommandLine", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -11001,8 +11001,8 @@ impl ExternalServiceResource {
         &self.client
     }
 
-    /// Describes the command that reaches the resource with its own client. Repeated calls replace the command.
-    pub fn with_connect_command(&self, tool: &str, location: ConnectCommandLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
+    pub fn with_connect_command_line(&self, tool: &str, location: ConnectCommandLineLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("tool".to_string(), serde_json::to_value(&tool).unwrap_or(Value::Null));
@@ -11014,7 +11014,7 @@ impl ExternalServiceResource {
         if let Some(ref v) = note {
             args.insert("note".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommand", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommandLine", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -14667,8 +14667,8 @@ impl ParameterResource {
         &self.client
     }
 
-    /// Describes the command that reaches the resource with its own client. Repeated calls replace the command.
-    pub fn with_connect_command(&self, tool: &str, location: ConnectCommandLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
+    pub fn with_connect_command_line(&self, tool: &str, location: ConnectCommandLineLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("tool".to_string(), serde_json::to_value(&tool).unwrap_or(Value::Null));
@@ -14680,7 +14680,7 @@ impl ParameterResource {
         if let Some(ref v) = note {
             args.insert("note".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommand", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommandLine", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -16022,8 +16022,8 @@ impl ProjectResource {
         &self.client
     }
 
-    /// Describes the command that reaches the resource with its own client. Repeated calls replace the command.
-    pub fn with_connect_command(&self, tool: &str, location: ConnectCommandLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
+    pub fn with_connect_command_line(&self, tool: &str, location: ConnectCommandLineLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("tool".to_string(), serde_json::to_value(&tool).unwrap_or(Value::Null));
@@ -16035,7 +16035,7 @@ impl ProjectResource {
         if let Some(ref v) = note {
             args.insert("note".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommand", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommandLine", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -18307,8 +18307,8 @@ impl TestDatabaseResource {
         &self.client
     }
 
-    /// Describes the command that reaches the resource with its own client. Repeated calls replace the command.
-    pub fn with_connect_command(&self, tool: &str, location: ConnectCommandLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
+    pub fn with_connect_command_line(&self, tool: &str, location: ConnectCommandLineLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("tool".to_string(), serde_json::to_value(&tool).unwrap_or(Value::Null));
@@ -18320,7 +18320,7 @@ impl TestDatabaseResource {
         if let Some(ref v) = note {
             args.insert("note".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommand", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommandLine", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -20018,8 +20018,8 @@ impl TestRedisResource {
         &self.client
     }
 
-    /// Describes the command that reaches the resource with its own client. Repeated calls replace the command.
-    pub fn with_connect_command(&self, tool: &str, location: ConnectCommandLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
+    pub fn with_connect_command_line(&self, tool: &str, location: ConnectCommandLineLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("tool".to_string(), serde_json::to_value(&tool).unwrap_or(Value::Null));
@@ -20031,7 +20031,7 @@ impl TestRedisResource {
         if let Some(ref v) = note {
             args.insert("note".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommand", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommandLine", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -21989,8 +21989,8 @@ impl TestVaultResource {
         &self.client
     }
 
-    /// Describes the command that reaches the resource with its own client. Repeated calls replace the command.
-    pub fn with_connect_command(&self, tool: &str, location: ConnectCommandLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
+    pub fn with_connect_command_line(&self, tool: &str, location: ConnectCommandLineLocation, command: ReferenceExpression, append: Option<&str>, note: Option<&str>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("tool".to_string(), serde_json::to_value(&tool).unwrap_or(Value::Null));
@@ -22002,7 +22002,7 @@ impl TestVaultResource {
         if let Some(ref v) = note {
             args.insert("note".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
         }
-        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommand", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/withConnectCommandLine", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }

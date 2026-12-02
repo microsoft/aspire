@@ -554,8 +554,8 @@ export enum CommandResultFormat {
     Markdown = "Markdown",
 }
 
-/** Specifies where the command described by a `ConnectCommandAnnotation` runs. */
-export enum ConnectCommandLocation {
+/** Specifies where the command described by a `ConnectCommandLineAnnotation` runs. */
+export enum ConnectCommandLineLocation {
     /** The client runs inside the resource's container. The command is a shell script that the container's `sh` interprets, so it can read credentials from the container's own environment variables. */
     Container = "Container",
     /** The client runs on the host, for example because the container image has no client. The command is a host command line that typically reaches the resource through its published endpoint. */
@@ -1844,7 +1844,7 @@ export interface WithCommandOptions {
     commandOptions?: CommandOptions;
 }
 
-export interface WithConnectCommandOptions {
+export interface WithConnectCommandLineOptions {
     /** A description of what to append to the command, such as `-c '<sql>'`. It is displayed by tooling, so it must not contain secrets. */
     append?: string;
     /** An optional note about using the command. It is displayed by tooling, so it must not contain secrets. */
@@ -13462,8 +13462,10 @@ const UserSecretsManagerPromiseImpl = $aspireCreateFluentPromiseClass<UserSecret
 export interface ContainerRegistryResource {
     toJSON(): MarshalledHandle;
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -13479,7 +13481,7 @@ export interface ContainerRegistryResource {
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ContainerRegistryResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ContainerRegistryResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -13883,8 +13885,10 @@ export interface ContainerRegistryResource {
 
 export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerRegistryResource> {
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -13900,7 +13904,7 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ContainerRegistryResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ContainerRegistryResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -14312,20 +14316,22 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
     }
 
     /** @internal */
-    private async _withConnectCommandInternal(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, append?: string, note?: string): Promise<ContainerRegistryResource> {
+    private async _withConnectCommandLineInternal(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, append?: string, note?: string): Promise<ContainerRegistryResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, tool, location, command };
         if (append !== undefined) rpcArgs.append = append;
         if (note !== undefined) rpcArgs.note = note;
         const result = await this._client.invokeCapability<ContainerRegistryResourceHandle>(
-            'Aspire.Hosting/withConnectCommand',
+            'Aspire.Hosting/withConnectCommandLine',
             rpcArgs
         );
         return new ContainerRegistryResourceImpl(result, this._client);
     }
 
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -14341,10 +14347,10 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ContainerRegistryResourcePromise {
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ContainerRegistryResourcePromise {
         const append = options?.append;
         const note = options?.note;
-        return new ContainerRegistryResourcePromiseImpl(this._withConnectCommandInternal(tool, location, command, append, note), this._client);
+        return new ContainerRegistryResourcePromiseImpl(this._withConnectCommandLineInternal(tool, location, command, append, note), this._client);
     }
 
     /** @internal */
@@ -15813,7 +15819,7 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
 
 /** @internal */
 const ContainerRegistryResourcePromiseImpl = $aspireCreateFluentPromiseClass<ContainerRegistryResource, ContainerRegistryResourcePromise>((): $aspireFluentPromiseTransitions => ({
-    ["withConnectCommand"]: () => ContainerRegistryResourcePromiseImpl,
+    ["withConnectCommandLine"]: () => ContainerRegistryResourcePromiseImpl,
     ["withContainerRegistry"]: () => ContainerRegistryResourcePromiseImpl,
     ["withDockerfileBaseImage"]: () => ContainerRegistryResourcePromiseImpl,
     ["withRequiredCommand"]: () => ContainerRegistryResourcePromiseImpl,
@@ -15890,8 +15896,10 @@ const ContainerRegistryResourcePromiseImpl = $aspireCreateFluentPromiseClass<Con
 export interface ContainerResource {
     toJSON(): MarshalledHandle;
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -15907,7 +15915,7 @@ export interface ContainerResource {
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ContainerResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ContainerResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -16810,8 +16818,10 @@ export interface ContainerResource {
 
 export interface ContainerResourcePromise extends PromiseLike<ContainerResource> {
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -16827,7 +16837,7 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ContainerResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ContainerResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -17739,20 +17749,22 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
     }
 
     /** @internal */
-    private async _withConnectCommandInternal(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, append?: string, note?: string): Promise<ContainerResource> {
+    private async _withConnectCommandLineInternal(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, append?: string, note?: string): Promise<ContainerResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, tool, location, command };
         if (append !== undefined) rpcArgs.append = append;
         if (note !== undefined) rpcArgs.note = note;
         const result = await this._client.invokeCapability<ContainerResourceHandle>(
-            'Aspire.Hosting/withConnectCommand',
+            'Aspire.Hosting/withConnectCommandLine',
             rpcArgs
         );
         return new ContainerResourceImpl(result, this._client);
     }
 
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -17768,10 +17780,10 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ContainerResourcePromise {
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ContainerResourcePromise {
         const append = options?.append;
         const note = options?.note;
-        return new ContainerResourcePromiseImpl(this._withConnectCommandInternal(tool, location, command, append, note), this._client);
+        return new ContainerResourcePromiseImpl(this._withConnectCommandLineInternal(tool, location, command, append, note), this._client);
     }
 
     /** @internal */
@@ -20737,7 +20749,7 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
 
 /** @internal */
 const ContainerResourcePromiseImpl = $aspireCreateFluentPromiseClass<ContainerResource, ContainerResourcePromise>((): $aspireFluentPromiseTransitions => ({
-    ["withConnectCommand"]: () => ContainerResourcePromiseImpl,
+    ["withConnectCommandLine"]: () => ContainerResourcePromiseImpl,
     ["withContainerRegistry"]: () => ContainerResourcePromiseImpl,
     ["withBindMount"]: () => ContainerResourcePromiseImpl,
     ["withEntrypoint"]: () => ContainerResourcePromiseImpl,
@@ -20873,8 +20885,10 @@ const ContainerResourcePromiseImpl = $aspireCreateFluentPromiseClass<ContainerRe
 export interface CSharpAppResource {
     toJSON(): MarshalledHandle;
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -20890,7 +20904,7 @@ export interface CSharpAppResource {
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): CSharpAppResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): CSharpAppResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -21633,8 +21647,10 @@ export interface CSharpAppResource {
 
 export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource> {
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -21650,7 +21666,7 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): CSharpAppResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): CSharpAppResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -22401,20 +22417,22 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
     }
 
     /** @internal */
-    private async _withConnectCommandInternal(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, append?: string, note?: string): Promise<CSharpAppResource> {
+    private async _withConnectCommandLineInternal(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, append?: string, note?: string): Promise<CSharpAppResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, tool, location, command };
         if (append !== undefined) rpcArgs.append = append;
         if (note !== undefined) rpcArgs.note = note;
         const result = await this._client.invokeCapability<CSharpAppResourceHandle>(
-            'Aspire.Hosting/withConnectCommand',
+            'Aspire.Hosting/withConnectCommandLine',
             rpcArgs
         );
         return new CSharpAppResourceImpl(result, this._client);
     }
 
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -22430,10 +22448,10 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): CSharpAppResourcePromise {
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): CSharpAppResourcePromise {
         const append = options?.append;
         const note = options?.note;
-        return new CSharpAppResourcePromiseImpl(this._withConnectCommandInternal(tool, location, command, append, note), this._client);
+        return new CSharpAppResourcePromiseImpl(this._withConnectCommandLineInternal(tool, location, command, append, note), this._client);
     }
 
     /** @internal */
@@ -24999,7 +25017,7 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
 
 /** @internal */
 const CSharpAppResourcePromiseImpl = $aspireCreateFluentPromiseClass<CSharpAppResource, CSharpAppResourcePromise>((): $aspireFluentPromiseTransitions => ({
-    ["withConnectCommand"]: () => CSharpAppResourcePromiseImpl,
+    ["withConnectCommandLine"]: () => CSharpAppResourcePromiseImpl,
     ["withContainerRegistry"]: () => CSharpAppResourcePromiseImpl,
     ["withDockerfileBaseImage"]: () => CSharpAppResourcePromiseImpl,
     ["withMcpServer"]: () => CSharpAppResourcePromiseImpl,
@@ -25119,8 +25137,10 @@ const CSharpAppResourcePromiseImpl = $aspireCreateFluentPromiseClass<CSharpAppRe
 export interface DotnetToolResource {
     toJSON(): MarshalledHandle;
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -25136,7 +25156,7 @@ export interface DotnetToolResource {
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): DotnetToolResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): DotnetToolResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -25915,8 +25935,10 @@ export interface DotnetToolResource {
 
 export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResource> {
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -25932,7 +25954,7 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): DotnetToolResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): DotnetToolResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -26719,20 +26741,22 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
     }
 
     /** @internal */
-    private async _withConnectCommandInternal(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, append?: string, note?: string): Promise<DotnetToolResource> {
+    private async _withConnectCommandLineInternal(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, append?: string, note?: string): Promise<DotnetToolResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, tool, location, command };
         if (append !== undefined) rpcArgs.append = append;
         if (note !== undefined) rpcArgs.note = note;
         const result = await this._client.invokeCapability<DotnetToolResourceHandle>(
-            'Aspire.Hosting/withConnectCommand',
+            'Aspire.Hosting/withConnectCommandLine',
             rpcArgs
         );
         return new DotnetToolResourceImpl(result, this._client);
     }
 
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -26748,10 +26772,10 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): DotnetToolResourcePromise {
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): DotnetToolResourcePromise {
         const append = options?.append;
         const note = options?.note;
-        return new DotnetToolResourcePromiseImpl(this._withConnectCommandInternal(tool, location, command, append, note), this._client);
+        return new DotnetToolResourcePromiseImpl(this._withConnectCommandLineInternal(tool, location, command, append, note), this._client);
     }
 
     /** @internal */
@@ -29419,7 +29443,7 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
 
 /** @internal */
 const DotnetToolResourcePromiseImpl = $aspireCreateFluentPromiseClass<DotnetToolResource, DotnetToolResourcePromise>((): $aspireFluentPromiseTransitions => ({
-    ["withConnectCommand"]: () => DotnetToolResourcePromiseImpl,
+    ["withConnectCommandLine"]: () => DotnetToolResourcePromiseImpl,
     ["withContainerRegistry"]: () => DotnetToolResourcePromiseImpl,
     ["withDockerfileBaseImage"]: () => DotnetToolResourcePromiseImpl,
     ["withToolPackage"]: () => DotnetToolResourcePromiseImpl,
@@ -29551,8 +29575,10 @@ const DotnetToolResourcePromiseImpl = $aspireCreateFluentPromiseClass<DotnetTool
 export interface ExecutableResource {
     toJSON(): MarshalledHandle;
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -29568,7 +29594,7 @@ export interface ExecutableResource {
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ExecutableResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ExecutableResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -30308,8 +30334,10 @@ export interface ExecutableResource {
 
 export interface ExecutableResourcePromise extends PromiseLike<ExecutableResource> {
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -30325,7 +30353,7 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ExecutableResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ExecutableResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -31080,20 +31108,22 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
     }
 
     /** @internal */
-    private async _withConnectCommandInternal(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, append?: string, note?: string): Promise<ExecutableResource> {
+    private async _withConnectCommandLineInternal(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, append?: string, note?: string): Promise<ExecutableResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, tool, location, command };
         if (append !== undefined) rpcArgs.append = append;
         if (note !== undefined) rpcArgs.note = note;
         const result = await this._client.invokeCapability<ExecutableResourceHandle>(
-            'Aspire.Hosting/withConnectCommand',
+            'Aspire.Hosting/withConnectCommandLine',
             rpcArgs
         );
         return new ExecutableResourceImpl(result, this._client);
     }
 
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -31109,10 +31139,10 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ExecutableResourcePromise {
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ExecutableResourcePromise {
         const append = options?.append;
         const note = options?.note;
-        return new ExecutableResourcePromiseImpl(this._withConnectCommandInternal(tool, location, command, append, note), this._client);
+        return new ExecutableResourcePromiseImpl(this._withConnectCommandLineInternal(tool, location, command, append, note), this._client);
     }
 
     /** @internal */
@@ -33663,7 +33693,7 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
 
 /** @internal */
 const ExecutableResourcePromiseImpl = $aspireCreateFluentPromiseClass<ExecutableResource, ExecutableResourcePromise>((): $aspireFluentPromiseTransitions => ({
-    ["withConnectCommand"]: () => ExecutableResourcePromiseImpl,
+    ["withConnectCommandLine"]: () => ExecutableResourcePromiseImpl,
     ["withContainerRegistry"]: () => ExecutableResourcePromiseImpl,
     ["withDockerfileBaseImage"]: () => ExecutableResourcePromiseImpl,
     ["publishAsDockerFile"]: () => ExecutableResourcePromiseImpl,
@@ -33782,8 +33812,10 @@ const ExecutableResourcePromiseImpl = $aspireCreateFluentPromiseClass<Executable
 export interface ExternalServiceResource {
     toJSON(): MarshalledHandle;
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -33799,7 +33831,7 @@ export interface ExternalServiceResource {
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ExternalServiceResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ExternalServiceResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -34208,8 +34240,10 @@ export interface ExternalServiceResource {
 
 export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServiceResource> {
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -34225,7 +34259,7 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ExternalServiceResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ExternalServiceResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -34642,20 +34676,22 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
     }
 
     /** @internal */
-    private async _withConnectCommandInternal(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, append?: string, note?: string): Promise<ExternalServiceResource> {
+    private async _withConnectCommandLineInternal(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, append?: string, note?: string): Promise<ExternalServiceResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, tool, location, command };
         if (append !== undefined) rpcArgs.append = append;
         if (note !== undefined) rpcArgs.note = note;
         const result = await this._client.invokeCapability<ExternalServiceResourceHandle>(
-            'Aspire.Hosting/withConnectCommand',
+            'Aspire.Hosting/withConnectCommandLine',
             rpcArgs
         );
         return new ExternalServiceResourceImpl(result, this._client);
     }
 
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -34671,10 +34707,10 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ExternalServiceResourcePromise {
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ExternalServiceResourcePromise {
         const append = options?.append;
         const note = options?.note;
-        return new ExternalServiceResourcePromiseImpl(this._withConnectCommandInternal(tool, location, command, append, note), this._client);
+        return new ExternalServiceResourcePromiseImpl(this._withConnectCommandLineInternal(tool, location, command, append, note), this._client);
     }
 
     /** @internal */
@@ -36167,7 +36203,7 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
 
 /** @internal */
 const ExternalServiceResourcePromiseImpl = $aspireCreateFluentPromiseClass<ExternalServiceResource, ExternalServiceResourcePromise>((): $aspireFluentPromiseTransitions => ({
-    ["withConnectCommand"]: () => ExternalServiceResourcePromiseImpl,
+    ["withConnectCommandLine"]: () => ExternalServiceResourcePromiseImpl,
     ["withContainerRegistry"]: () => ExternalServiceResourcePromiseImpl,
     ["withDockerfileBaseImage"]: () => ExternalServiceResourcePromiseImpl,
     ["withHttpHealthCheck"]: () => ExternalServiceResourcePromiseImpl,
@@ -36245,8 +36281,10 @@ const ExternalServiceResourcePromiseImpl = $aspireCreateFluentPromiseClass<Exter
 export interface ParameterResource {
     toJSON(): MarshalledHandle;
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -36262,7 +36300,7 @@ export interface ParameterResource {
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ParameterResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ParameterResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -36714,8 +36752,10 @@ export interface ParameterResource {
 
 export interface ParameterResourcePromise extends PromiseLike<ParameterResource> {
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -36731,7 +36771,7 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ParameterResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ParameterResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -37192,20 +37232,22 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
     }
 
     /** @internal */
-    private async _withConnectCommandInternal(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, append?: string, note?: string): Promise<ParameterResource> {
+    private async _withConnectCommandLineInternal(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, append?: string, note?: string): Promise<ParameterResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, tool, location, command };
         if (append !== undefined) rpcArgs.append = append;
         if (note !== undefined) rpcArgs.note = note;
         const result = await this._client.invokeCapability<ParameterResourceHandle>(
-            'Aspire.Hosting/withConnectCommand',
+            'Aspire.Hosting/withConnectCommandLine',
             rpcArgs
         );
         return new ParameterResourceImpl(result, this._client);
     }
 
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -37221,10 +37263,10 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ParameterResourcePromise {
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ParameterResourcePromise {
         const append = options?.append;
         const note = options?.note;
-        return new ParameterResourcePromiseImpl(this._withConnectCommandInternal(tool, location, command, append, note), this._client);
+        return new ParameterResourcePromiseImpl(this._withConnectCommandLineInternal(tool, location, command, append, note), this._client);
     }
 
     /** @internal */
@@ -38813,7 +38855,7 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
 
 /** @internal */
 const ParameterResourcePromiseImpl = $aspireCreateFluentPromiseClass<ParameterResource, ParameterResourcePromise>((): $aspireFluentPromiseTransitions => ({
-    ["withConnectCommand"]: () => ParameterResourcePromiseImpl,
+    ["withConnectCommandLine"]: () => ParameterResourcePromiseImpl,
     ["withContainerRegistry"]: () => ParameterResourcePromiseImpl,
     ["withDockerfileBaseImage"]: () => ParameterResourcePromiseImpl,
     ["withDescription"]: () => ParameterResourcePromiseImpl,
@@ -38896,8 +38938,10 @@ const ParameterResourcePromiseImpl = $aspireCreateFluentPromiseClass<ParameterRe
 export interface ProjectResource {
     toJSON(): MarshalledHandle;
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -38913,7 +38957,7 @@ export interface ProjectResource {
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ProjectResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ProjectResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -39656,8 +39700,10 @@ export interface ProjectResource {
 
 export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -39673,7 +39719,7 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ProjectResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ProjectResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -40425,20 +40471,22 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
     }
 
     /** @internal */
-    private async _withConnectCommandInternal(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, append?: string, note?: string): Promise<ProjectResource> {
+    private async _withConnectCommandLineInternal(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, append?: string, note?: string): Promise<ProjectResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, tool, location, command };
         if (append !== undefined) rpcArgs.append = append;
         if (note !== undefined) rpcArgs.note = note;
         const result = await this._client.invokeCapability<ProjectResourceHandle>(
-            'Aspire.Hosting/withConnectCommand',
+            'Aspire.Hosting/withConnectCommandLine',
             rpcArgs
         );
         return new ProjectResourceImpl(result, this._client);
     }
 
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -40454,10 +40502,10 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ProjectResourcePromise {
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ProjectResourcePromise {
         const append = options?.append;
         const note = options?.note;
-        return new ProjectResourcePromiseImpl(this._withConnectCommandInternal(tool, location, command, append, note), this._client);
+        return new ProjectResourcePromiseImpl(this._withConnectCommandLineInternal(tool, location, command, append, note), this._client);
     }
 
     /** @internal */
@@ -43023,7 +43071,7 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
 
 /** @internal */
 const ProjectResourcePromiseImpl = $aspireCreateFluentPromiseClass<ProjectResource, ProjectResourcePromise>((): $aspireFluentPromiseTransitions => ({
-    ["withConnectCommand"]: () => ProjectResourcePromiseImpl,
+    ["withConnectCommandLine"]: () => ProjectResourcePromiseImpl,
     ["withContainerRegistry"]: () => ProjectResourcePromiseImpl,
     ["withDockerfileBaseImage"]: () => ProjectResourcePromiseImpl,
     ["withMcpServer"]: () => ProjectResourcePromiseImpl,
@@ -43143,8 +43191,10 @@ const ProjectResourcePromiseImpl = $aspireCreateFluentPromiseClass<ProjectResour
 export interface TestDatabaseResource {
     toJSON(): MarshalledHandle;
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -43160,7 +43210,7 @@ export interface TestDatabaseResource {
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): TestDatabaseResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): TestDatabaseResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -44063,8 +44113,10 @@ export interface TestDatabaseResource {
 
 export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseResource> {
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -44080,7 +44132,7 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): TestDatabaseResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): TestDatabaseResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -44991,20 +45043,22 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
     }
 
     /** @internal */
-    private async _withConnectCommandInternal(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, append?: string, note?: string): Promise<TestDatabaseResource> {
+    private async _withConnectCommandLineInternal(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, append?: string, note?: string): Promise<TestDatabaseResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, tool, location, command };
         if (append !== undefined) rpcArgs.append = append;
         if (note !== undefined) rpcArgs.note = note;
         const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
-            'Aspire.Hosting/withConnectCommand',
+            'Aspire.Hosting/withConnectCommandLine',
             rpcArgs
         );
         return new TestDatabaseResourceImpl(result, this._client);
     }
 
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -45020,10 +45074,10 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): TestDatabaseResourcePromise {
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): TestDatabaseResourcePromise {
         const append = options?.append;
         const note = options?.note;
-        return new TestDatabaseResourcePromiseImpl(this._withConnectCommandInternal(tool, location, command, append, note), this._client);
+        return new TestDatabaseResourcePromiseImpl(this._withConnectCommandLineInternal(tool, location, command, append, note), this._client);
     }
 
     /** @internal */
@@ -47989,7 +48043,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
 
 /** @internal */
 const TestDatabaseResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestDatabaseResource, TestDatabaseResourcePromise>((): $aspireFluentPromiseTransitions => ({
-    ["withConnectCommand"]: () => TestDatabaseResourcePromiseImpl,
+    ["withConnectCommandLine"]: () => TestDatabaseResourcePromiseImpl,
     ["withContainerRegistry"]: () => TestDatabaseResourcePromiseImpl,
     ["withBindMount"]: () => TestDatabaseResourcePromiseImpl,
     ["withEntrypoint"]: () => TestDatabaseResourcePromiseImpl,
@@ -48125,8 +48179,10 @@ const TestDatabaseResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestData
 export interface TestRedisResource {
     toJSON(): MarshalledHandle;
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -48142,7 +48198,7 @@ export interface TestRedisResource {
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): TestRedisResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): TestRedisResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -49129,8 +49185,10 @@ export interface TestRedisResource {
 
 export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource> {
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -49146,7 +49204,7 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): TestRedisResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): TestRedisResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -50141,20 +50199,22 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
     }
 
     /** @internal */
-    private async _withConnectCommandInternal(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, append?: string, note?: string): Promise<TestRedisResource> {
+    private async _withConnectCommandLineInternal(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, append?: string, note?: string): Promise<TestRedisResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, tool, location, command };
         if (append !== undefined) rpcArgs.append = append;
         if (note !== undefined) rpcArgs.note = note;
         const result = await this._client.invokeCapability<TestRedisResourceHandle>(
-            'Aspire.Hosting/withConnectCommand',
+            'Aspire.Hosting/withConnectCommandLine',
             rpcArgs
         );
         return new TestRedisResourceImpl(result, this._client);
     }
 
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -50170,10 +50230,10 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): TestRedisResourcePromise {
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): TestRedisResourcePromise {
         const append = options?.append;
         const note = options?.note;
-        return new TestRedisResourcePromiseImpl(this._withConnectCommandInternal(tool, location, command, append, note), this._client);
+        return new TestRedisResourcePromiseImpl(this._withConnectCommandLineInternal(tool, location, command, append, note), this._client);
     }
 
     /** @internal */
@@ -53450,7 +53510,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
 /** @internal */
 const TestRedisResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestRedisResource, TestRedisResourcePromise>((): $aspireFluentPromiseTransitions => ({
-    ["withConnectCommand"]: () => TestRedisResourcePromiseImpl,
+    ["withConnectCommandLine"]: () => TestRedisResourcePromiseImpl,
     ["withContainerRegistry"]: () => TestRedisResourcePromiseImpl,
     ["withBindMount"]: () => TestRedisResourcePromiseImpl,
     ["withEntrypoint"]: () => TestRedisResourcePromiseImpl,
@@ -53604,8 +53664,10 @@ const TestRedisResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestRedisRe
 export interface TestVaultResource {
     toJSON(): MarshalledHandle;
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -53621,7 +53683,7 @@ export interface TestVaultResource {
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): TestVaultResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): TestVaultResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -54526,8 +54588,10 @@ export interface TestVaultResource {
 
 export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource> {
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -54543,7 +54607,7 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): TestVaultResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): TestVaultResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -55456,20 +55520,22 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
     }
 
     /** @internal */
-    private async _withConnectCommandInternal(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, append?: string, note?: string): Promise<TestVaultResource> {
+    private async _withConnectCommandLineInternal(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, append?: string, note?: string): Promise<TestVaultResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, tool, location, command };
         if (append !== undefined) rpcArgs.append = append;
         if (note !== undefined) rpcArgs.note = note;
         const result = await this._client.invokeCapability<TestVaultResourceHandle>(
-            'Aspire.Hosting/withConnectCommand',
+            'Aspire.Hosting/withConnectCommandLine',
             rpcArgs
         );
         return new TestVaultResourceImpl(result, this._client);
     }
 
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -55485,10 +55551,10 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): TestVaultResourcePromise {
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): TestVaultResourcePromise {
         const append = options?.append;
         const note = options?.note;
-        return new TestVaultResourcePromiseImpl(this._withConnectCommandInternal(tool, location, command, append, note), this._client);
+        return new TestVaultResourcePromiseImpl(this._withConnectCommandLineInternal(tool, location, command, append, note), this._client);
     }
 
     /** @internal */
@@ -58469,7 +58535,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
 
 /** @internal */
 const TestVaultResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestVaultResource, TestVaultResourcePromise>((): $aspireFluentPromiseTransitions => ({
-    ["withConnectCommand"]: () => TestVaultResourcePromiseImpl,
+    ["withConnectCommandLine"]: () => TestVaultResourcePromiseImpl,
     ["withContainerRegistry"]: () => TestVaultResourcePromiseImpl,
     ["withBindMount"]: () => TestVaultResourcePromiseImpl,
     ["withEntrypoint"]: () => TestVaultResourcePromiseImpl,
@@ -58890,8 +58956,10 @@ const ContainerFilesDestinationResourcePromiseImpl = $aspireCreateFluentPromiseC
 export interface Resource {
     toJSON(): MarshalledHandle;
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -58907,7 +58975,7 @@ export interface Resource {
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -59311,8 +59379,10 @@ export interface Resource {
 
 export interface ResourcePromise extends PromiseLike<Resource> {
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -59328,7 +59398,7 @@ export interface ResourcePromise extends PromiseLike<Resource> {
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ResourcePromise;
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ResourcePromise;
     /**
      * Configures the resource to use the specified container registry for container image operations.
      *
@@ -59741,20 +59811,22 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
     }
 
     /** @internal */
-    private async _withConnectCommandInternal(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, append?: string, note?: string): Promise<Resource> {
+    private async _withConnectCommandLineInternal(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, append?: string, note?: string): Promise<Resource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, tool, location, command };
         if (append !== undefined) rpcArgs.append = append;
         if (note !== undefined) rpcArgs.note = note;
         const result = await this._client.invokeCapability<IResourceHandle>(
-            'Aspire.Hosting/withConnectCommand',
+            'Aspire.Hosting/withConnectCommandLine',
             rpcArgs
         );
         return new ResourceImpl(result, this._client);
     }
 
     /**
-     * Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+     * Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
      *
+     * This is not a resource command such as those added with `WithCommand`: the AppHost never runs it. Tooling
+     * shows the command line for a user or agent to run with the resource's own client.
      * The resolved command appears as the `connect` entry of the resource in `aspire describe --format json`,
      * in the Aspire MCP server's resource listing, and in the resource data of `aspire export` archives. A container
      * command runs with `sh -c` in the resource's container through the configured container runtime, and arguments
@@ -59770,10 +59842,10 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
      * @returns The resource builder.
      * @experimental
      */
-    withConnectCommand(tool: string, location: ConnectCommandLocation, command: ReferenceExpression, options?: WithConnectCommandOptions): ResourcePromise {
+    withConnectCommandLine(tool: string, location: ConnectCommandLineLocation, command: ReferenceExpression, options?: WithConnectCommandLineOptions): ResourcePromise {
         const append = options?.append;
         const note = options?.note;
-        return new ResourcePromiseImpl(this._withConnectCommandInternal(tool, location, command, append, note), this._client);
+        return new ResourcePromiseImpl(this._withConnectCommandLineInternal(tool, location, command, append, note), this._client);
     }
 
     /** @internal */
@@ -61242,7 +61314,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
 
 /** @internal */
 const ResourcePromiseImpl = $aspireCreateFluentPromiseClass<Resource, ResourcePromise>((): $aspireFluentPromiseTransitions => ({
-    ["withConnectCommand"]: () => ResourcePromiseImpl,
+    ["withConnectCommandLine"]: () => ResourcePromiseImpl,
     ["withContainerRegistry"]: () => ResourcePromiseImpl,
     ["withDockerfileBaseImage"]: () => ResourcePromiseImpl,
     ["withRequiredCommand"]: () => ResourcePromiseImpl,

@@ -412,7 +412,7 @@ public class ResourceSnapshotMapperTests
     }
 
     [Fact]
-    public async Task MapToResourceJson_MapsConnectCommandAndOmitsItWhenAbsent()
+    public async Task MapToResourceJson_MapsConnectCommandLineAndOmitsItWhenAbsent()
     {
         var withConnect = new ResourceSnapshot
         {

@@ -608,7 +608,7 @@ public class ListResourcesToolTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task ListResourcesTool_ListsConnectCommandAndDropsCommandsThatWouldBeTruncated()
+    public async Task ListResourcesTool_ListsConnectCommandLineAndDropsCommandsThatWouldBeTruncated()
     {
         var connect = new ResourceSnapshotConnect
         {

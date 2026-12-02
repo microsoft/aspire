@@ -1267,13 +1267,13 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             })
             .ToArray();
 
-        var connect = await ConnectCommandResolver.ResolveAsync(
+        var connect = await ConnectCommandLineResolver.ResolveAsync(
             resource,
             resourceEvent.ResourceId,
             async ct =>
             {
                 var runtime = await serviceProvider.GetRequiredService<IContainerRuntimeResolver>().ResolveAsync(ct).ConfigureAwait(false);
-                return ConnectCommandResolver.GetContainerRuntimeCommand(runtime);
+                return ConnectCommandLineResolver.GetContainerRuntimeCommand(runtime);
             },
             logger,
             cancellationToken).ConfigureAwait(false);
@@ -1343,7 +1343,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     /// that happens to occur in an unrelated command only hides that command, which fails safe.
     /// Like <see cref="RedactIfSecretValue"/>, this recognizes only values of parameters marked secret. Any other
     /// sensitive value written into the command's literal text is published as is, which the
-    /// <c>WithConnectCommand</c> documentation states.
+    /// <c>WithConnectCommandLine</c> documentation states.
     /// </remarks>
     private ResourceSnapshotConnect? OmitConnectContainingSecretValue(ResourceSnapshotConnect connect, string resourceName, HashSet<string> secretParameterValues)
     {
@@ -1356,9 +1356,9 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             }
 
             // A container command wraps its script in a single-quoted `sh -c` string, which writes each embedded
-            // quote as '\'' (see ConnectCommandResolver.FormatContainerCommand). A secret containing a quote then
+            // quote as '\'' (see ConnectCommandLineResolver.FormatContainerCommand). A secret containing a quote then
             // appears only in escaped form, yet running the command still reconstructs the original value.
-            var escapedSecretValue = ConnectCommandResolver.EscapeForSingleQuotedShellString(secretValue);
+            var escapedSecretValue = ConnectCommandLineResolver.EscapeForSingleQuotedShellString(secretValue);
 
             if (connect.Command.Contains(secretValue, StringComparison.Ordinal) ||
                 connect.Command.Contains(escapedSecretValue, StringComparison.Ordinal) ||

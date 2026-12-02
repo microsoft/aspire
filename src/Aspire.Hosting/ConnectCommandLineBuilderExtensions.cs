@@ -9,17 +9,17 @@ namespace Aspire.Hosting;
 /// <summary>
 /// Provides methods for describing how to reach a resource with its own client.
 /// </summary>
-public static class ConnectCommandBuilderExtensions
+public static class ConnectCommandLineBuilderExtensions
 {
     /// <summary>
-    /// Describes the command that reaches the resource with its own client. Repeated calls replace the command.
+    /// Describes the shell command line that reaches the resource with its own client. Repeated calls replace it.
     /// </summary>
     /// <typeparam name="T">The resource type.</typeparam>
     /// <param name="builder">The resource builder.</param>
     /// <param name="tool">The name of the client tool the command runs, such as <c>psql</c>.</param>
     /// <param name="location">
-    /// Where the command runs. For <see cref="ConnectCommandLocation.Container"/>, <paramref name="command"/> is a shell
-    /// script that runs in the resource's container. For <see cref="ConnectCommandLocation.Host"/>, it is a host
+    /// Where the command runs. For <see cref="ConnectCommandLineLocation.Container"/>, <paramref name="command"/> is a shell
+    /// script that runs in the resource's container. For <see cref="ConnectCommandLineLocation.Host"/>, it is a host
     /// command line. Either way, tooling shows a POSIX <c>sh</c> command line, so write host commands in POSIX shell
     /// syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
     /// </param>
@@ -35,6 +35,8 @@ public static class ConnectCommandBuilderExtensions
     /// <param name="note">An optional note about using the command. It is displayed by tooling, so it must not contain secrets.</param>
     /// <returns>The resource builder.</returns>
     /// <remarks>
+    /// This is not a resource command such as those added with <c>WithCommand</c>: the AppHost never runs it. Tooling
+    /// shows the command line for a user or agent to run with the resource's own client.
     /// The resolved command appears as the <c>connect</c> entry of the resource in <c>aspire describe --format json</c>,
     /// in the Aspire MCP server's resource listing, and in the resource data of <c>aspire export</c> archives. A container
     /// command runs with <c>sh -c</c> in the resource's container through the configured container runtime, and arguments
@@ -49,26 +51,26 @@ public static class ConnectCommandBuilderExtensions
     /// var nats = builder.AddContainer("nats", "nats")
     ///     .WithEndpoint(targetPort: 4222, name: "tcp");
     ///
-    /// nats.WithConnectCommand(
+    /// nats.WithConnectCommandLine(
     ///     "nats",
-    ///     ConnectCommandLocation.Host,
+    ///     ConnectCommandLineLocation.Host,
     ///     ReferenceExpression.Create($"nats --server nats://localhost:{nats.GetEndpoint("tcp").Property(EndpointProperty.Port)}"),
     ///     append: "&lt;command&gt;, for example server info");
     /// </code>
     /// </example>
     [Experimental("ASPIRECONNECT001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     [AspireExport]
-    public static IResourceBuilder<T> WithConnectCommand<T>(
+    public static IResourceBuilder<T> WithConnectCommandLine<T>(
         this IResourceBuilder<T> builder,
         string tool,
-        ConnectCommandLocation location,
+        ConnectCommandLineLocation location,
         ReferenceExpression command,
         string? append = null,
         string? note = null) where T : IResource
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        return builder.WithAnnotation(new ConnectCommandAnnotation(tool, location, command)
+        return builder.WithAnnotation(new ConnectCommandLineAnnotation(tool, location, command)
         {
             Append = append,
             Note = note

@@ -13,14 +13,14 @@ namespace Aspire.Hosting.RabbitMQ.Tests;
 public class AddRabbitMQTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
-    public async Task AddRabbitMQDeclaresRabbitmqctlConnectCommand()
+    public async Task AddRabbitMQDeclaresRabbitmqctlConnectCommandLine()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var rabbitmq = builder.AddRabbitMQ("rabbit");
 
-        var connect = Assert.Single(rabbitmq.Resource.Annotations.OfType<ConnectCommandAnnotation>());
+        var connect = Assert.Single(rabbitmq.Resource.Annotations.OfType<ConnectCommandLineAnnotation>());
         Assert.Equal("rabbitmqctl", connect.Tool);
-        Assert.Equal(ConnectCommandLocation.Container, connect.Location);
+        Assert.Equal(ConnectCommandLineLocation.Container, connect.Location);
         Assert.Equal("exec rabbitmqctl", await connect.Command.GetValueAsync(TestContext.Current.CancellationToken));
         Assert.Equal("<command>, for example list_queues", connect.Append);
     }

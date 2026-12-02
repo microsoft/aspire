@@ -94,9 +94,9 @@ public static class MySqlBuilderExtensions
                       .WithHealthCheck(healthCheckKey)
                       // The mysql client runs in the container over loopback. MYSQL_PWD is read from the container's
                       // root password variable so that only the variable name is shown by tooling.
-                      .WithConnectCommand(
+                      .WithConnectCommandLine(
                           "mysql",
-                          ConnectCommandLocation.Container,
+                          ConnectCommandLineLocation.Container,
                           ReferenceExpression.Create($"""MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --no-defaults --no-login-paths --user=root --host=127.0.0.1 --port={resource.PrimaryEndpoint.Property(EndpointProperty.TargetPort)}"""),
                           append: "<mysql options>, for example -e 'SELECT 1'");
     }

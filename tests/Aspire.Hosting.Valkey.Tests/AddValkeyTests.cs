@@ -14,14 +14,14 @@ namespace Aspire.Hosting.Valkey.Tests;
 public class AddValkeyTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
-    public async Task AddValkeyDeclaresValkeyCliConnectCommand()
+    public async Task AddValkeyDeclaresValkeyCliConnectCommandLine()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var valkey = builder.AddValkey("valkey", port: 16379);
 
-        var connect = Assert.Single(valkey.Resource.Annotations.OfType<ConnectCommandAnnotation>());
+        var connect = Assert.Single(valkey.Resource.Annotations.OfType<ConnectCommandLineAnnotation>());
         Assert.Equal("valkey-cli", connect.Tool);
-        Assert.Equal(ConnectCommandLocation.Container, connect.Location);
+        Assert.Equal(ConnectCommandLineLocation.Container, connect.Location);
         Assert.Equal("""[ -n "$VALKEY_PASSWORD" ] && export VALKEYCLI_AUTH="$VALKEY_PASSWORD"; exec valkey-cli -h 127.0.0.1 -p 6379""",
             await connect.Command.GetValueAsync(TestContext.Current.CancellationToken));
         Assert.Equal("<command>, for example INFO", connect.Append);

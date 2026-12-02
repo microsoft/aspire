@@ -38,19 +38,19 @@ const (
 	ContainerMountTypeVolume ContainerMountType = "Volume"
 )
 
-// ConnectCommandLocation specifies where the command described by a
-// ConnectCommandAnnotation runs.
-type ConnectCommandLocation string
+// ConnectCommandLineLocation specifies where the command described by a
+// ConnectCommandLineAnnotation runs.
+type ConnectCommandLineLocation string
 
 const (
-	// ConnectCommandLocationContainer - The client runs inside the resource's
+	// ConnectCommandLineLocationContainer - The client runs inside the resource's
 	// container. The command is a shell script that the container's sh interprets,
 	// so it can read credentials from the container's own environment variables.
-	ConnectCommandLocationContainer ConnectCommandLocation = "Container"
-	// ConnectCommandLocationHost is the client runs on the host, for example
+	ConnectCommandLineLocationContainer ConnectCommandLineLocation = "Container"
+	// ConnectCommandLineLocationHost is the client runs on the host, for example
 	// because the container image has no client. The command is a host command line
 	// that typically reaches the resource through its published endpoint.
-	ConnectCommandLocationHost ConnectCommandLocation = "Host"
+	ConnectCommandLineLocationHost ConnectCommandLineLocation = "Host"
 )
 
 // ContainerLifetime - Lifetime modes for container resources.
@@ -2836,19 +2836,22 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	// WithConfig configures the resource with a DTO
 	WithConfig(config *TestConfigDto) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
-	// WithConnectCommand describes the command that reaches the resource with its
-	// own client. Repeated calls replace the command.
+	// WithConnectCommandLine describes the shell command line that reaches the
+	// resource with its own client. Repeated calls replace it.
 	//
-	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json, in the Aspire MCP server's resource listing, and in
-	// the resource data of aspire export archives. A container command runs with sh
-	// -c in the resource's container through the configured container runtime, and
-	// arguments appended by the caller are forwarded to it. The command, append,
-	// and note are shown verbatim, so treat them as public. As a safeguard, the
-	// command is not shown when any of them contains the value of a resolved secret
-	// parameter. The safeguard only recognizes values of parameters marked secret:
-	// a credential written as literal text, or any other sensitive value, is shown
-	// as is. This matches how environment variable values are redacted.
+	// This is not a resource command such as those added with WithCommand: the
+	// AppHost never runs it. Tooling shows the command line for a user or agent to
+	// run with the resource's own client. The resolved command appears as the
+	// connect entry of the resource in aspire describe --format json, in the Aspire
+	// MCP server's resource listing, and in the resource data of aspire export
+	// archives. A container command runs with sh -c in the resource's container
+	// through the configured container runtime, and arguments appended by the
+	// caller are forwarded to it. The command, append, and note are shown verbatim,
+	// so treat them as public. As a safeguard, the command is not shown when any of
+	// them contains the value of a resolved secret parameter. The safeguard only
+	// recognizes values of parameters marked secret: a credential written as
+	// literal text, or any other sensitive value, is shown as is. This matches how
+	// environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -2861,7 +2864,7 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
 	//     container's environment variables instead.
-	//   - options: Optional parameters; see [WithConnectCommandOption].
+	//   - options: Optional parameters; see [WithConnectCommandLineOption].
 	//
 	// Returns: The resource builder.
 	//
@@ -2869,7 +2872,7 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
+	WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithContainerBuildOptions configures container build options for a compute
 	// resource using an async callback.
@@ -4650,9 +4653,9 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithConfig(con
 	return s
 }
 
-// WithConnectCommand describes the command that reaches the resource with its
-// own client. Repeated calls replace the command.
-func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
+// WithConnectCommandLine describes the shell command line that reaches the
+// resource with its own client. Repeated calls replace it.
+func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -4672,7 +4675,7 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithConnectCom
 		reqArgs["command"] = serializeValue(command)
 	}
 	if len(options) > 0 {
-		merged := &WithConnectCommandOptions{}
+		merged := &WithConnectCommandLineOptions{}
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
@@ -4682,7 +4685,7 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithConnectCom
 			reqArgs[k] = v
 		}
 	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommand", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommandLine", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -7339,19 +7342,22 @@ type CSharpAppResource interface {
 	// WithConfig configures the resource with a DTO
 	WithConfig(config *TestConfigDto) CSharpAppResource
 
-	// WithConnectCommand describes the command that reaches the resource with its
-	// own client. Repeated calls replace the command.
+	// WithConnectCommandLine describes the shell command line that reaches the
+	// resource with its own client. Repeated calls replace it.
 	//
-	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json, in the Aspire MCP server's resource listing, and in
-	// the resource data of aspire export archives. A container command runs with sh
-	// -c in the resource's container through the configured container runtime, and
-	// arguments appended by the caller are forwarded to it. The command, append,
-	// and note are shown verbatim, so treat them as public. As a safeguard, the
-	// command is not shown when any of them contains the value of a resolved secret
-	// parameter. The safeguard only recognizes values of parameters marked secret:
-	// a credential written as literal text, or any other sensitive value, is shown
-	// as is. This matches how environment variable values are redacted.
+	// This is not a resource command such as those added with WithCommand: the
+	// AppHost never runs it. Tooling shows the command line for a user or agent to
+	// run with the resource's own client. The resolved command appears as the
+	// connect entry of the resource in aspire describe --format json, in the Aspire
+	// MCP server's resource listing, and in the resource data of aspire export
+	// archives. A container command runs with sh -c in the resource's container
+	// through the configured container runtime, and arguments appended by the
+	// caller are forwarded to it. The command, append, and note are shown verbatim,
+	// so treat them as public. As a safeguard, the command is not shown when any of
+	// them contains the value of a resolved secret parameter. The safeguard only
+	// recognizes values of parameters marked secret: a credential written as
+	// literal text, or any other sensitive value, is shown as is. This matches how
+	// environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -7364,7 +7370,7 @@ type CSharpAppResource interface {
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
 	//     container's environment variables instead.
-	//   - options: Optional parameters; see [WithConnectCommandOption].
+	//   - options: Optional parameters; see [WithConnectCommandLineOption].
 	//
 	// Returns: The resource builder.
 	//
@@ -7372,7 +7378,7 @@ type CSharpAppResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) CSharpAppResource
+	WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) CSharpAppResource
 
 	// WithContainerBuildOptions configures container build options for a compute
 	// resource using an async callback.
@@ -8931,9 +8937,9 @@ func (s *cSharpAppResource) WithConfig(config *TestConfigDto) CSharpAppResource 
 	return s
 }
 
-// WithConnectCommand describes the command that reaches the resource with its
-// own client. Repeated calls replace the command.
-func (s *cSharpAppResource) WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) CSharpAppResource {
+// WithConnectCommandLine describes the shell command line that reaches the
+// resource with its own client. Repeated calls replace it.
+func (s *cSharpAppResource) WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) CSharpAppResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -8953,7 +8959,7 @@ func (s *cSharpAppResource) WithConnectCommand(tool string, location ConnectComm
 		reqArgs["command"] = serializeValue(command)
 	}
 	if len(options) > 0 {
-		merged := &WithConnectCommandOptions{}
+		merged := &WithConnectCommandLineOptions{}
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
@@ -8963,7 +8969,7 @@ func (s *cSharpAppResource) WithConnectCommand(tool string, location ConnectComm
 			reqArgs[k] = v
 		}
 	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommand", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommandLine", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -12606,19 +12612,22 @@ type ContainerRegistryResource interface {
 	// WithConfig configures the resource with a DTO
 	WithConfig(config *TestConfigDto) ContainerRegistryResource
 
-	// WithConnectCommand describes the command that reaches the resource with its
-	// own client. Repeated calls replace the command.
+	// WithConnectCommandLine describes the shell command line that reaches the
+	// resource with its own client. Repeated calls replace it.
 	//
-	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json, in the Aspire MCP server's resource listing, and in
-	// the resource data of aspire export archives. A container command runs with sh
-	// -c in the resource's container through the configured container runtime, and
-	// arguments appended by the caller are forwarded to it. The command, append,
-	// and note are shown verbatim, so treat them as public. As a safeguard, the
-	// command is not shown when any of them contains the value of a resolved secret
-	// parameter. The safeguard only recognizes values of parameters marked secret:
-	// a credential written as literal text, or any other sensitive value, is shown
-	// as is. This matches how environment variable values are redacted.
+	// This is not a resource command such as those added with WithCommand: the
+	// AppHost never runs it. Tooling shows the command line for a user or agent to
+	// run with the resource's own client. The resolved command appears as the
+	// connect entry of the resource in aspire describe --format json, in the Aspire
+	// MCP server's resource listing, and in the resource data of aspire export
+	// archives. A container command runs with sh -c in the resource's container
+	// through the configured container runtime, and arguments appended by the
+	// caller are forwarded to it. The command, append, and note are shown verbatim,
+	// so treat them as public. As a safeguard, the command is not shown when any of
+	// them contains the value of a resolved secret parameter. The safeguard only
+	// recognizes values of parameters marked secret: a credential written as
+	// literal text, or any other sensitive value, is shown as is. This matches how
+	// environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -12631,7 +12640,7 @@ type ContainerRegistryResource interface {
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
 	//     container's environment variables instead.
-	//   - options: Optional parameters; see [WithConnectCommandOption].
+	//   - options: Optional parameters; see [WithConnectCommandLineOption].
 	//
 	// Returns: The resource builder.
 	//
@@ -12639,7 +12648,7 @@ type ContainerRegistryResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) ContainerRegistryResource
+	WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) ContainerRegistryResource
 
 	// WithContainerBuildOptions configures container build options for a compute
 	// resource using an async callback.
@@ -13464,9 +13473,9 @@ func (s *containerRegistryResource) WithConfig(config *TestConfigDto) ContainerR
 	return s
 }
 
-// WithConnectCommand describes the command that reaches the resource with its
-// own client. Repeated calls replace the command.
-func (s *containerRegistryResource) WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) ContainerRegistryResource {
+// WithConnectCommandLine describes the shell command line that reaches the
+// resource with its own client. Repeated calls replace it.
+func (s *containerRegistryResource) WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) ContainerRegistryResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -13486,7 +13495,7 @@ func (s *containerRegistryResource) WithConnectCommand(tool string, location Con
 		reqArgs["command"] = serializeValue(command)
 	}
 	if len(options) > 0 {
-		merged := &WithConnectCommandOptions{}
+		merged := &WithConnectCommandLineOptions{}
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
@@ -13496,7 +13505,7 @@ func (s *containerRegistryResource) WithConnectCommand(tool string, location Con
 			reqArgs[k] = v
 		}
 	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommand", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommandLine", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -14913,19 +14922,22 @@ type ContainerResource interface {
 	// WithConfig configures the resource with a DTO
 	WithConfig(config *TestConfigDto) ContainerResource
 
-	// WithConnectCommand describes the command that reaches the resource with its
-	// own client. Repeated calls replace the command.
+	// WithConnectCommandLine describes the shell command line that reaches the
+	// resource with its own client. Repeated calls replace it.
 	//
-	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json, in the Aspire MCP server's resource listing, and in
-	// the resource data of aspire export archives. A container command runs with sh
-	// -c in the resource's container through the configured container runtime, and
-	// arguments appended by the caller are forwarded to it. The command, append,
-	// and note are shown verbatim, so treat them as public. As a safeguard, the
-	// command is not shown when any of them contains the value of a resolved secret
-	// parameter. The safeguard only recognizes values of parameters marked secret:
-	// a credential written as literal text, or any other sensitive value, is shown
-	// as is. This matches how environment variable values are redacted.
+	// This is not a resource command such as those added with WithCommand: the
+	// AppHost never runs it. Tooling shows the command line for a user or agent to
+	// run with the resource's own client. The resolved command appears as the
+	// connect entry of the resource in aspire describe --format json, in the Aspire
+	// MCP server's resource listing, and in the resource data of aspire export
+	// archives. A container command runs with sh -c in the resource's container
+	// through the configured container runtime, and arguments appended by the
+	// caller are forwarded to it. The command, append, and note are shown verbatim,
+	// so treat them as public. As a safeguard, the command is not shown when any of
+	// them contains the value of a resolved secret parameter. The safeguard only
+	// recognizes values of parameters marked secret: a credential written as
+	// literal text, or any other sensitive value, is shown as is. This matches how
+	// environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -14938,7 +14950,7 @@ type ContainerResource interface {
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
 	//     container's environment variables instead.
-	//   - options: Optional parameters; see [WithConnectCommandOption].
+	//   - options: Optional parameters; see [WithConnectCommandLineOption].
 	//
 	// Returns: The resource builder.
 	//
@@ -14946,7 +14958,7 @@ type ContainerResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) ContainerResource
+	WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) ContainerResource
 
 	// WithContainerBuildOptions configures container build options for a compute
 	// resource using an async callback.
@@ -16724,9 +16736,9 @@ func (s *containerResource) WithConfig(config *TestConfigDto) ContainerResource 
 	return s
 }
 
-// WithConnectCommand describes the command that reaches the resource with its
-// own client. Repeated calls replace the command.
-func (s *containerResource) WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) ContainerResource {
+// WithConnectCommandLine describes the shell command line that reaches the
+// resource with its own client. Repeated calls replace it.
+func (s *containerResource) WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) ContainerResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -16746,7 +16758,7 @@ func (s *containerResource) WithConnectCommand(tool string, location ConnectComm
 		reqArgs["command"] = serializeValue(command)
 	}
 	if len(options) > 0 {
-		merged := &WithConnectCommandOptions{}
+		merged := &WithConnectCommandLineOptions{}
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
@@ -16756,7 +16768,7 @@ func (s *containerResource) WithConnectCommand(tool string, location ConnectComm
 			reqArgs[k] = v
 		}
 	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommand", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommandLine", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -21517,19 +21529,22 @@ type DotnetToolResource interface {
 	// WithConfig configures the resource with a DTO
 	WithConfig(config *TestConfigDto) DotnetToolResource
 
-	// WithConnectCommand describes the command that reaches the resource with its
-	// own client. Repeated calls replace the command.
+	// WithConnectCommandLine describes the shell command line that reaches the
+	// resource with its own client. Repeated calls replace it.
 	//
-	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json, in the Aspire MCP server's resource listing, and in
-	// the resource data of aspire export archives. A container command runs with sh
-	// -c in the resource's container through the configured container runtime, and
-	// arguments appended by the caller are forwarded to it. The command, append,
-	// and note are shown verbatim, so treat them as public. As a safeguard, the
-	// command is not shown when any of them contains the value of a resolved secret
-	// parameter. The safeguard only recognizes values of parameters marked secret:
-	// a credential written as literal text, or any other sensitive value, is shown
-	// as is. This matches how environment variable values are redacted.
+	// This is not a resource command such as those added with WithCommand: the
+	// AppHost never runs it. Tooling shows the command line for a user or agent to
+	// run with the resource's own client. The resolved command appears as the
+	// connect entry of the resource in aspire describe --format json, in the Aspire
+	// MCP server's resource listing, and in the resource data of aspire export
+	// archives. A container command runs with sh -c in the resource's container
+	// through the configured container runtime, and arguments appended by the
+	// caller are forwarded to it. The command, append, and note are shown verbatim,
+	// so treat them as public. As a safeguard, the command is not shown when any of
+	// them contains the value of a resolved secret parameter. The safeguard only
+	// recognizes values of parameters marked secret: a credential written as
+	// literal text, or any other sensitive value, is shown as is. This matches how
+	// environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -21542,7 +21557,7 @@ type DotnetToolResource interface {
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
 	//     container's environment variables instead.
-	//   - options: Optional parameters; see [WithConnectCommandOption].
+	//   - options: Optional parameters; see [WithConnectCommandLineOption].
 	//
 	// Returns: The resource builder.
 	//
@@ -21550,7 +21565,7 @@ type DotnetToolResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) DotnetToolResource
+	WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) DotnetToolResource
 
 	// WithContainerBuildOptions configures container build options for a compute
 	// resource using an async callback.
@@ -23141,9 +23156,9 @@ func (s *dotnetToolResource) WithConfig(config *TestConfigDto) DotnetToolResourc
 	return s
 }
 
-// WithConnectCommand describes the command that reaches the resource with its
-// own client. Repeated calls replace the command.
-func (s *dotnetToolResource) WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) DotnetToolResource {
+// WithConnectCommandLine describes the shell command line that reaches the
+// resource with its own client. Repeated calls replace it.
+func (s *dotnetToolResource) WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) DotnetToolResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -23163,7 +23178,7 @@ func (s *dotnetToolResource) WithConnectCommand(tool string, location ConnectCom
 		reqArgs["command"] = serializeValue(command)
 	}
 	if len(options) > 0 {
-		merged := &WithConnectCommandOptions{}
+		merged := &WithConnectCommandLineOptions{}
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
@@ -23173,7 +23188,7 @@ func (s *dotnetToolResource) WithConnectCommand(tool string, location ConnectCom
 			reqArgs[k] = v
 		}
 	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommand", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommandLine", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -26878,19 +26893,22 @@ type ExecutableResource interface {
 	// WithConfig configures the resource with a DTO
 	WithConfig(config *TestConfigDto) ExecutableResource
 
-	// WithConnectCommand describes the command that reaches the resource with its
-	// own client. Repeated calls replace the command.
+	// WithConnectCommandLine describes the shell command line that reaches the
+	// resource with its own client. Repeated calls replace it.
 	//
-	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json, in the Aspire MCP server's resource listing, and in
-	// the resource data of aspire export archives. A container command runs with sh
-	// -c in the resource's container through the configured container runtime, and
-	// arguments appended by the caller are forwarded to it. The command, append,
-	// and note are shown verbatim, so treat them as public. As a safeguard, the
-	// command is not shown when any of them contains the value of a resolved secret
-	// parameter. The safeguard only recognizes values of parameters marked secret:
-	// a credential written as literal text, or any other sensitive value, is shown
-	// as is. This matches how environment variable values are redacted.
+	// This is not a resource command such as those added with WithCommand: the
+	// AppHost never runs it. Tooling shows the command line for a user or agent to
+	// run with the resource's own client. The resolved command appears as the
+	// connect entry of the resource in aspire describe --format json, in the Aspire
+	// MCP server's resource listing, and in the resource data of aspire export
+	// archives. A container command runs with sh -c in the resource's container
+	// through the configured container runtime, and arguments appended by the
+	// caller are forwarded to it. The command, append, and note are shown verbatim,
+	// so treat them as public. As a safeguard, the command is not shown when any of
+	// them contains the value of a resolved secret parameter. The safeguard only
+	// recognizes values of parameters marked secret: a credential written as
+	// literal text, or any other sensitive value, is shown as is. This matches how
+	// environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -26903,7 +26921,7 @@ type ExecutableResource interface {
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
 	//     container's environment variables instead.
-	//   - options: Optional parameters; see [WithConnectCommandOption].
+	//   - options: Optional parameters; see [WithConnectCommandLineOption].
 	//
 	// Returns: The resource builder.
 	//
@@ -26911,7 +26929,7 @@ type ExecutableResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) ExecutableResource
+	WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) ExecutableResource
 
 	// WithContainerBuildOptions configures container build options for a compute
 	// resource using an async callback.
@@ -28429,9 +28447,9 @@ func (s *executableResource) WithConfig(config *TestConfigDto) ExecutableResourc
 	return s
 }
 
-// WithConnectCommand describes the command that reaches the resource with its
-// own client. Repeated calls replace the command.
-func (s *executableResource) WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) ExecutableResource {
+// WithConnectCommandLine describes the shell command line that reaches the
+// resource with its own client. Repeated calls replace it.
+func (s *executableResource) WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) ExecutableResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -28451,7 +28469,7 @@ func (s *executableResource) WithConnectCommand(tool string, location ConnectCom
 		reqArgs["command"] = serializeValue(command)
 	}
 	if len(options) > 0 {
-		merged := &WithConnectCommandOptions{}
+		merged := &WithConnectCommandLineOptions{}
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
@@ -28461,7 +28479,7 @@ func (s *executableResource) WithConnectCommand(tool string, location ConnectCom
 			reqArgs[k] = v
 		}
 	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommand", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommandLine", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -30825,19 +30843,22 @@ type ExternalServiceResource interface {
 	// WithConfig configures the resource with a DTO
 	WithConfig(config *TestConfigDto) ExternalServiceResource
 
-	// WithConnectCommand describes the command that reaches the resource with its
-	// own client. Repeated calls replace the command.
+	// WithConnectCommandLine describes the shell command line that reaches the
+	// resource with its own client. Repeated calls replace it.
 	//
-	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json, in the Aspire MCP server's resource listing, and in
-	// the resource data of aspire export archives. A container command runs with sh
-	// -c in the resource's container through the configured container runtime, and
-	// arguments appended by the caller are forwarded to it. The command, append,
-	// and note are shown verbatim, so treat them as public. As a safeguard, the
-	// command is not shown when any of them contains the value of a resolved secret
-	// parameter. The safeguard only recognizes values of parameters marked secret:
-	// a credential written as literal text, or any other sensitive value, is shown
-	// as is. This matches how environment variable values are redacted.
+	// This is not a resource command such as those added with WithCommand: the
+	// AppHost never runs it. Tooling shows the command line for a user or agent to
+	// run with the resource's own client. The resolved command appears as the
+	// connect entry of the resource in aspire describe --format json, in the Aspire
+	// MCP server's resource listing, and in the resource data of aspire export
+	// archives. A container command runs with sh -c in the resource's container
+	// through the configured container runtime, and arguments appended by the
+	// caller are forwarded to it. The command, append, and note are shown verbatim,
+	// so treat them as public. As a safeguard, the command is not shown when any of
+	// them contains the value of a resolved secret parameter. The safeguard only
+	// recognizes values of parameters marked secret: a credential written as
+	// literal text, or any other sensitive value, is shown as is. This matches how
+	// environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -30850,7 +30871,7 @@ type ExternalServiceResource interface {
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
 	//     container's environment variables instead.
-	//   - options: Optional parameters; see [WithConnectCommandOption].
+	//   - options: Optional parameters; see [WithConnectCommandLineOption].
 	//
 	// Returns: The resource builder.
 	//
@@ -30858,7 +30879,7 @@ type ExternalServiceResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) ExternalServiceResource
+	WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) ExternalServiceResource
 
 	// WithContainerBuildOptions configures container build options for a compute
 	// resource using an async callback.
@@ -31690,9 +31711,9 @@ func (s *externalServiceResource) WithConfig(config *TestConfigDto) ExternalServ
 	return s
 }
 
-// WithConnectCommand describes the command that reaches the resource with its
-// own client. Repeated calls replace the command.
-func (s *externalServiceResource) WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) ExternalServiceResource {
+// WithConnectCommandLine describes the shell command line that reaches the
+// resource with its own client. Repeated calls replace it.
+func (s *externalServiceResource) WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) ExternalServiceResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -31712,7 +31733,7 @@ func (s *externalServiceResource) WithConnectCommand(tool string, location Conne
 		reqArgs["command"] = serializeValue(command)
 	}
 	if len(options) > 0 {
-		merged := &WithConnectCommandOptions{}
+		merged := &WithConnectCommandLineOptions{}
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
@@ -31722,7 +31743,7 @@ func (s *externalServiceResource) WithConnectCommand(tool string, location Conne
 			reqArgs[k] = v
 		}
 	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommand", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommandLine", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -35601,19 +35622,22 @@ type ParameterResource interface {
 	// WithConfig configures the resource with a DTO
 	WithConfig(config *TestConfigDto) ParameterResource
 
-	// WithConnectCommand describes the command that reaches the resource with its
-	// own client. Repeated calls replace the command.
+	// WithConnectCommandLine describes the shell command line that reaches the
+	// resource with its own client. Repeated calls replace it.
 	//
-	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json, in the Aspire MCP server's resource listing, and in
-	// the resource data of aspire export archives. A container command runs with sh
-	// -c in the resource's container through the configured container runtime, and
-	// arguments appended by the caller are forwarded to it. The command, append,
-	// and note are shown verbatim, so treat them as public. As a safeguard, the
-	// command is not shown when any of them contains the value of a resolved secret
-	// parameter. The safeguard only recognizes values of parameters marked secret:
-	// a credential written as literal text, or any other sensitive value, is shown
-	// as is. This matches how environment variable values are redacted.
+	// This is not a resource command such as those added with WithCommand: the
+	// AppHost never runs it. Tooling shows the command line for a user or agent to
+	// run with the resource's own client. The resolved command appears as the
+	// connect entry of the resource in aspire describe --format json, in the Aspire
+	// MCP server's resource listing, and in the resource data of aspire export
+	// archives. A container command runs with sh -c in the resource's container
+	// through the configured container runtime, and arguments appended by the
+	// caller are forwarded to it. The command, append, and note are shown verbatim,
+	// so treat them as public. As a safeguard, the command is not shown when any of
+	// them contains the value of a resolved secret parameter. The safeguard only
+	// recognizes values of parameters marked secret: a credential written as
+	// literal text, or any other sensitive value, is shown as is. This matches how
+	// environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -35626,7 +35650,7 @@ type ParameterResource interface {
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
 	//     container's environment variables instead.
-	//   - options: Optional parameters; see [WithConnectCommandOption].
+	//   - options: Optional parameters; see [WithConnectCommandLineOption].
 	//
 	// Returns: The resource builder.
 	//
@@ -35634,7 +35658,7 @@ type ParameterResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) ParameterResource
+	WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) ParameterResource
 
 	// WithContainerBuildOptions configures container build options for a compute
 	// resource using an async callback.
@@ -36556,9 +36580,9 @@ func (s *parameterResource) WithConfig(config *TestConfigDto) ParameterResource 
 	return s
 }
 
-// WithConnectCommand describes the command that reaches the resource with its
-// own client. Repeated calls replace the command.
-func (s *parameterResource) WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) ParameterResource {
+// WithConnectCommandLine describes the shell command line that reaches the
+// resource with its own client. Repeated calls replace it.
+func (s *parameterResource) WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) ParameterResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -36578,7 +36602,7 @@ func (s *parameterResource) WithConnectCommand(tool string, location ConnectComm
 		reqArgs["command"] = serializeValue(command)
 	}
 	if len(options) > 0 {
-		merged := &WithConnectCommandOptions{}
+		merged := &WithConnectCommandLineOptions{}
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
@@ -36588,7 +36612,7 @@ func (s *parameterResource) WithConnectCommand(tool string, location ConnectComm
 			reqArgs[k] = v
 		}
 	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommand", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommandLine", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -39003,19 +39027,22 @@ type ProjectResource interface {
 	// WithConfig configures the resource with a DTO
 	WithConfig(config *TestConfigDto) ProjectResource
 
-	// WithConnectCommand describes the command that reaches the resource with its
-	// own client. Repeated calls replace the command.
+	// WithConnectCommandLine describes the shell command line that reaches the
+	// resource with its own client. Repeated calls replace it.
 	//
-	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json, in the Aspire MCP server's resource listing, and in
-	// the resource data of aspire export archives. A container command runs with sh
-	// -c in the resource's container through the configured container runtime, and
-	// arguments appended by the caller are forwarded to it. The command, append,
-	// and note are shown verbatim, so treat them as public. As a safeguard, the
-	// command is not shown when any of them contains the value of a resolved secret
-	// parameter. The safeguard only recognizes values of parameters marked secret:
-	// a credential written as literal text, or any other sensitive value, is shown
-	// as is. This matches how environment variable values are redacted.
+	// This is not a resource command such as those added with WithCommand: the
+	// AppHost never runs it. Tooling shows the command line for a user or agent to
+	// run with the resource's own client. The resolved command appears as the
+	// connect entry of the resource in aspire describe --format json, in the Aspire
+	// MCP server's resource listing, and in the resource data of aspire export
+	// archives. A container command runs with sh -c in the resource's container
+	// through the configured container runtime, and arguments appended by the
+	// caller are forwarded to it. The command, append, and note are shown verbatim,
+	// so treat them as public. As a safeguard, the command is not shown when any of
+	// them contains the value of a resolved secret parameter. The safeguard only
+	// recognizes values of parameters marked secret: a credential written as
+	// literal text, or any other sensitive value, is shown as is. This matches how
+	// environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -39028,7 +39055,7 @@ type ProjectResource interface {
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
 	//     container's environment variables instead.
-	//   - options: Optional parameters; see [WithConnectCommandOption].
+	//   - options: Optional parameters; see [WithConnectCommandLineOption].
 	//
 	// Returns: The resource builder.
 	//
@@ -39036,7 +39063,7 @@ type ProjectResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) ProjectResource
+	WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) ProjectResource
 
 	// WithContainerBuildOptions configures container build options for a compute
 	// resource using an async callback.
@@ -40595,9 +40622,9 @@ func (s *projectResource) WithConfig(config *TestConfigDto) ProjectResource {
 	return s
 }
 
-// WithConnectCommand describes the command that reaches the resource with its
-// own client. Repeated calls replace the command.
-func (s *projectResource) WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) ProjectResource {
+// WithConnectCommandLine describes the shell command line that reaches the
+// resource with its own client. Repeated calls replace it.
+func (s *projectResource) WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) ProjectResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -40617,7 +40644,7 @@ func (s *projectResource) WithConnectCommand(tool string, location ConnectComman
 		reqArgs["command"] = serializeValue(command)
 	}
 	if len(options) > 0 {
-		merged := &WithConnectCommandOptions{}
+		merged := &WithConnectCommandLineOptions{}
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
@@ -40627,7 +40654,7 @@ func (s *projectResource) WithConnectCommand(tool string, location ConnectComman
 			reqArgs[k] = v
 		}
 	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommand", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommandLine", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -45259,19 +45286,22 @@ type TestDatabaseResource interface {
 	// WithConfig configures the resource with a DTO
 	WithConfig(config *TestConfigDto) TestDatabaseResource
 
-	// WithConnectCommand describes the command that reaches the resource with its
-	// own client. Repeated calls replace the command.
+	// WithConnectCommandLine describes the shell command line that reaches the
+	// resource with its own client. Repeated calls replace it.
 	//
-	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json, in the Aspire MCP server's resource listing, and in
-	// the resource data of aspire export archives. A container command runs with sh
-	// -c in the resource's container through the configured container runtime, and
-	// arguments appended by the caller are forwarded to it. The command, append,
-	// and note are shown verbatim, so treat them as public. As a safeguard, the
-	// command is not shown when any of them contains the value of a resolved secret
-	// parameter. The safeguard only recognizes values of parameters marked secret:
-	// a credential written as literal text, or any other sensitive value, is shown
-	// as is. This matches how environment variable values are redacted.
+	// This is not a resource command such as those added with WithCommand: the
+	// AppHost never runs it. Tooling shows the command line for a user or agent to
+	// run with the resource's own client. The resolved command appears as the
+	// connect entry of the resource in aspire describe --format json, in the Aspire
+	// MCP server's resource listing, and in the resource data of aspire export
+	// archives. A container command runs with sh -c in the resource's container
+	// through the configured container runtime, and arguments appended by the
+	// caller are forwarded to it. The command, append, and note are shown verbatim,
+	// so treat them as public. As a safeguard, the command is not shown when any of
+	// them contains the value of a resolved secret parameter. The safeguard only
+	// recognizes values of parameters marked secret: a credential written as
+	// literal text, or any other sensitive value, is shown as is. This matches how
+	// environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -45284,7 +45314,7 @@ type TestDatabaseResource interface {
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
 	//     container's environment variables instead.
-	//   - options: Optional parameters; see [WithConnectCommandOption].
+	//   - options: Optional parameters; see [WithConnectCommandLineOption].
 	//
 	// Returns: The resource builder.
 	//
@@ -45292,7 +45322,7 @@ type TestDatabaseResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) TestDatabaseResource
+	WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) TestDatabaseResource
 
 	// WithContainerBuildOptions configures container build options for a compute
 	// resource using an async callback.
@@ -47070,9 +47100,9 @@ func (s *testDatabaseResource) WithConfig(config *TestConfigDto) TestDatabaseRes
 	return s
 }
 
-// WithConnectCommand describes the command that reaches the resource with its
-// own client. Repeated calls replace the command.
-func (s *testDatabaseResource) WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) TestDatabaseResource {
+// WithConnectCommandLine describes the shell command line that reaches the
+// resource with its own client. Repeated calls replace it.
+func (s *testDatabaseResource) WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) TestDatabaseResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -47092,7 +47122,7 @@ func (s *testDatabaseResource) WithConnectCommand(tool string, location ConnectC
 		reqArgs["command"] = serializeValue(command)
 	}
 	if len(options) > 0 {
-		merged := &WithConnectCommandOptions{}
+		merged := &WithConnectCommandLineOptions{}
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
@@ -47102,7 +47132,7 @@ func (s *testDatabaseResource) WithConnectCommand(tool string, location ConnectC
 			reqArgs[k] = v
 		}
 	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommand", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommandLine", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -49886,19 +49916,22 @@ type TestRedisResource interface {
 	// WithConfig configures the resource with a DTO
 	WithConfig(config *TestConfigDto) TestRedisResource
 
-	// WithConnectCommand describes the command that reaches the resource with its
-	// own client. Repeated calls replace the command.
+	// WithConnectCommandLine describes the shell command line that reaches the
+	// resource with its own client. Repeated calls replace it.
 	//
-	// The resolved command appears as the connect entry of the resource in aspire
-	// describe --format json, in the Aspire MCP server's resource listing, and in
-	// the resource data of aspire export archives. A container command runs with sh
-	// -c in the resource's container through the configured container runtime, and
-	// arguments appended by the caller are forwarded to it. The command, append,
-	// and note are shown verbatim, so treat them as public. As a safeguard, the
-	// command is not shown when any of them contains the value of a resolved secret
-	// parameter. The safeguard only recognizes values of parameters marked secret:
-	// a credential written as literal text, or any other sensitive value, is shown
-	// as is. This matches how environment variable values are redacted.
+	// This is not a resource command such as those added with WithCommand: the
+	// AppHost never runs it. Tooling shows the command line for a user or agent to
+	// run with the resource's own client. The resolved command appears as the
+	// connect entry of the resource in aspire describe --format json, in the Aspire
+	// MCP server's resource listing, and in the resource data of aspire export
+	// archives. A container command runs with sh -c in the resource's container
+	// through the configured container runtime, and arguments appended by the
+	// caller are forwarded to it. The command, append, and note are shown verbatim,
+	// so treat them as public. As a safeguard, the command is not shown when any of
+	// them contains the value of a resolved secret parameter. The safeguard only
+	// recognizes values of parameters marked secret: a credential written as
+	// literal text, or any other sensitive value, is shown as is. This matches how
+	// environment variable values are redacted.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -49911,7 +49944,7 @@ type TestRedisResource interface {
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
 	//     container's environment variables instead.
-	//   - options: Optional parameters; see [WithConnectCommandOption].
+	//   - options: Optional parameters; see [WithConnectCommandLineOption].
 	//
 	// Returns: The resource builder.
 	//
@@ -49919,7 +49952,7 @@ type TestRedisResource interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) TestRedisResource
+	WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) TestRedisResource
 
 	// WithConnectionProperty adds a connection property annotation to the resource
 	// being built.
@@ -51986,9 +52019,9 @@ func (s *testRedisResource) WithConfig(config *TestConfigDto) TestRedisResource 
 	return s
 }
 
-// WithConnectCommand describes the command that reaches the resource with its
-// own client. Repeated calls replace the command.
-func (s *testRedisResource) WithConnectCommand(tool string, location ConnectCommandLocation, command *ReferenceExpression, options ...WithConnectCommandOption) TestRedisResource {
+// WithConnectCommandLine describes the shell command line that reaches the
+// resource with its own client. Repeated calls replace it.
+func (s *testRedisResource) WithConnectCommandLine(tool string, location ConnectCommandLineLocation, command *ReferenceExpression, options ...WithConnectCommandLineOption) TestRedisResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -52008,7 +52041,7 @@ func (s *testRedisResource) WithConnectCommand(tool string, location ConnectComm
 		reqArgs["command"] = serializeValue(command)
 	}
 	if len(options) > 0 {
-		merged := &WithConnectCommandOptions{}
+		merged := &WithConnectCommandLineOptions{}
 		for _, opt := range options {
 			if opt != nil {
 				opt.apply(merged)
@@ -52018,7 +52051,7 @@ func (s *testRedisResource) WithConnectCommand(tool string, location ConnectComm
 			reqArgs[k] = v
 		}
 	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommand", reqArgs); err != nil {
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withConnectCommandLine", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -55145,8 +55178,8 @@ func (s *userSecretsManager) TrySetSecret(name string, value string) (bool, erro
 // Options structs
 // ============================================================================
 
-// WithConnectCommandOptions carries optional parameters for WithConnectCommand.
-type WithConnectCommandOptions struct {
+// WithConnectCommandLineOptions carries optional parameters for WithConnectCommandLine.
+type WithConnectCommandLineOptions struct {
 	// Append - A description of what to append to the command, such as -c '<sql>'.
 	// It is displayed by tooling, so it must not contain secrets.
 	Append *string `json:"append,omitempty"`
@@ -55155,32 +55188,32 @@ type WithConnectCommandOptions struct {
 	Note *string `json:"note,omitempty"`
 }
 
-// WithConnectCommandOption configures WithConnectCommand.
-type WithConnectCommandOption interface {
-	apply(*WithConnectCommandOptions)
+// WithConnectCommandLineOption configures WithConnectCommandLine.
+type WithConnectCommandLineOption interface {
+	apply(*WithConnectCommandLineOptions)
 }
 
-func (option *WithConnectCommandOptions) apply(options *WithConnectCommandOptions) {
+func (option *WithConnectCommandLineOptions) apply(options *WithConnectCommandLineOptions) {
 	if option != nil {
 		*options = *deepUpdate(options, option)
 	}
 }
 
-// ConnectCommandAppend sets Append for WithConnectCommand.
-type ConnectCommandAppend string
+// ConnectCommandLineAppend sets Append for WithConnectCommandLine.
+type ConnectCommandLineAppend string
 
-func (value ConnectCommandAppend) apply(options *WithConnectCommandOptions) {
+func (value ConnectCommandLineAppend) apply(options *WithConnectCommandLineOptions) {
 	options.Append = (*string)(&value)
 }
 
-// ConnectCommandNote sets Note for WithConnectCommand.
-type ConnectCommandNote string
+// ConnectCommandLineNote sets Note for WithConnectCommandLine.
+type ConnectCommandLineNote string
 
-func (value ConnectCommandNote) apply(options *WithConnectCommandOptions) {
+func (value ConnectCommandLineNote) apply(options *WithConnectCommandLineOptions) {
 	options.Note = (*string)(&value)
 }
 
-func (o *WithConnectCommandOptions) ToMap() map[string]any {
+func (o *WithConnectCommandLineOptions) ToMap() map[string]any {
 	m := map[string]any{}
 	if o == nil {
 		return m

@@ -13,7 +13,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Hosting.Backchannel;
 
-public class ConnectCommandResolverTests
+public class ConnectCommandLineResolverTests
 {
     [Fact]
     public async Task ResolvesContainerCommandWithRuntimeContainerNameAndForwardedArguments()
@@ -22,9 +22,9 @@ public class ConnectCommandResolverTests
         var container = builder.AddContainer("db", "image")
             .WithEndpoint(targetPort: 5432, name: "tcp")
             .WithEndpoint("tcp", e => e.AllocatedEndpoint = new(e, "localhost", 15432));
-        container.WithConnectCommand(
+        container.WithConnectCommandLine(
             "client",
-            ConnectCommandLocation.Container,
+            ConnectCommandLineLocation.Container,
             ReferenceExpression.Create($"PASSWORD=\"$DB_PASSWORD\" exec client --port {container.GetEndpoint("tcp").Property(EndpointProperty.TargetPort)} --label 'it''s'"),
             append: "<query>",
             note: "A note.");
@@ -47,9 +47,9 @@ public class ConnectCommandResolverTests
         var container = builder.AddContainer("nats", "nats")
             .WithEndpoint(targetPort: 4222, name: "tcp")
             .WithEndpoint("tcp", e => e.AllocatedEndpoint = new(e, "localhost", 14222));
-        container.WithConnectCommand(
+        container.WithConnectCommandLine(
             "nats",
-            ConnectCommandLocation.Host,
+            ConnectCommandLineLocation.Host,
             ReferenceExpression.Create($"nats --server nats://localhost:{container.GetEndpoint("tcp").Property(EndpointProperty.Port)}"));
 
         var connect = await ResolveAsync(container.Resource, "nats-abcdefgh", "docker");
@@ -69,7 +69,7 @@ public class ConnectCommandResolverTests
         using var builder = TestDistributedApplicationBuilder.Create();
         var password = builder.AddParameter("password", "p@ssw0rd", secret: secret);
         var container = builder.AddContainer("db", "image")
-            .WithConnectCommand("client", ConnectCommandLocation.Container, ReferenceExpression.Create($"client --password {password}"));
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"client --password {password}"));
 
         Assert.Null(await ResolveAsync(container.Resource, "db-abcdefgh", "docker"));
     }
@@ -83,9 +83,9 @@ public class ConnectCommandResolverTests
             .WithEndpoint(targetPort: 5432, name: "tcp")
             .WithEndpoint("tcp", e => e.AllocatedEndpoint = new(e, "localhost", 15432));
         var tlsEnabled = container.GetEndpoint("tcp").Property(EndpointProperty.TlsEnabled);
-        container.WithConnectCommand(
+        container.WithConnectCommandLine(
             "client",
-            ConnectCommandLocation.Container,
+            ConnectCommandLineLocation.Container,
             ReferenceExpression.CreateConditional(tlsEnabled, bool.TrueString, ReferenceExpression.Create($"client --password {password}"), ReferenceExpression.Create($"client")));
 
         Assert.Null(await ResolveAsync(container.Resource, "db-abcdefgh", "docker"));
@@ -96,9 +96,9 @@ public class ConnectCommandResolverTests
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var container = builder.AddContainer("nats", "nats").WithEndpoint(targetPort: 4222, name: "tcp");
-        container.WithConnectCommand(
+        container.WithConnectCommandLine(
             "nats",
-            ConnectCommandLocation.Host,
+            ConnectCommandLineLocation.Host,
             ReferenceExpression.Create($"nats --server nats://localhost:{container.GetEndpoint("tcp").Property(EndpointProperty.Port)}"));
 
         // Resolving an unallocated endpoint would wait for allocation, so the command must be omitted promptly.
@@ -117,9 +117,9 @@ public class ConnectCommandResolverTests
         var container = builder.AddContainer("nats", "nats")
             .WithEndpoint(targetPort: 4222, name: "tcp")
             .WithEndpoint("tcp", e => e.AllocatedEndpoint = null);
-        container.WithConnectCommand(
+        container.WithConnectCommandLine(
             "nats",
-            ConnectCommandLocation.Host,
+            ConnectCommandLineLocation.Host,
             ReferenceExpression.Create($"nats --server nats://localhost:{container.GetEndpoint("tcp").Property(EndpointProperty.Port)}"));
 
         Assert.Null(await ResolveAsync(container.Resource, "nats-abcdefgh", "docker").DefaultTimeout());
@@ -130,7 +130,7 @@ public class ConnectCommandResolverTests
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var executable = builder.AddExecutable("tool", "tool", ".")
-            .WithConnectCommand("tool", ConnectCommandLocation.Container, ReferenceExpression.Create($"exec tool"));
+            .WithConnectCommandLine("tool", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec tool"));
 
         Assert.Null(await ResolveAsync(executable.Resource, "tool-abcdefgh", "docker"));
     }
@@ -140,9 +140,9 @@ public class ConnectCommandResolverTests
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var container = builder.AddContainer("db", "image")
-            .WithConnectCommand("client", ConnectCommandLocation.Container, ReferenceExpression.Create($"exec client"));
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client"));
 
-        var connect = await ConnectCommandResolver.ResolveAsync(
+        var connect = await ConnectCommandLineResolver.ResolveAsync(
             container.Resource,
             "db-abcdefgh",
             _ => Task.FromException<string>(new InvalidOperationException("No service for type 'IContainerRuntime' has been registered.")),
@@ -160,9 +160,9 @@ public class ConnectCommandResolverTests
             .WithEndpoint(targetPort: 4222, name: "tcp")
             .WithEndpoint("tcp", e => e.AllocatedEndpoint = new(e, "localhost", 14222));
         var container = builder.AddContainer("client", "image")
-            .WithConnectCommand(
+            .WithConnectCommandLine(
                 "nats",
-                ConnectCommandLocation.Host,
+                ConnectCommandLineLocation.Host,
                 ReferenceExpression.Create($"nats --server nats://localhost:{other.GetEndpoint("tcp").Property(EndpointProperty.Port)}"));
 
         // Only the owner's snapshots re-resolve the command, so another resource's endpoint could go stale.
@@ -174,9 +174,9 @@ public class ConnectCommandResolverTests
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var container = builder.AddContainer("db", "image");
-        container.WithConnectCommand(
+        container.WithConnectCommandLine(
             "client",
-            ConnectCommandLocation.Host,
+            ConnectCommandLineLocation.Host,
             ReferenceExpression.Create($"client --port {container.GetEndpoint("missing").Property(EndpointProperty.Port)}"));
 
         Assert.Null(await ResolveAsync(container.Resource, "db-abcdefgh", "docker"));
@@ -189,9 +189,9 @@ public class ConnectCommandResolverTests
         var container = builder.AddContainer("db", "image")
             .WithEndpoint(name: "tcp")
             .WithEndpoint("tcp", e => e.AllocatedEndpoint = new(e, "localhost", 15432, targetPortExpression: """{{- portForServing "db-abcdefgh" -}}"""));
-        container.WithConnectCommand(
+        container.WithConnectCommandLine(
             "client",
-            ConnectCommandLocation.Container,
+            ConnectCommandLineLocation.Container,
             ReferenceExpression.Create($"exec client --port {container.GetEndpoint("tcp").Property(EndpointProperty.TargetPort)}"));
 
         Assert.Null(await ResolveAsync(container.Resource, "db-abcdefgh", "docker"));
@@ -206,9 +206,9 @@ public class ConnectCommandResolverTests
         var container = builder.AddContainer("web", "image")
             .WithHttpEndpoint(targetPort: 80, name: "http")
             .WithEndpoint("http", e => e.AllocatedEndpoint = new(e, "localhost", 18080));
-        container.WithConnectCommand(
+        container.WithConnectCommandLine(
             "curl",
-            ConnectCommandLocation.Host,
+            ConnectCommandLineLocation.Host,
             ReferenceExpression.Create($"curl {container.GetEndpoint("http").Property(property)}"));
 
         // The browser URLs snapshot is never set here, so resolving the property would wait indefinitely.
@@ -216,9 +216,9 @@ public class ConnectCommandResolverTests
     }
 
     [Theory]
-    [InlineData(ConnectCommandLocation.Host)]
-    [InlineData(ConnectCommandLocation.Container)]
-    public async Task OmitsCommandThatReferencesEndpointOnAnotherNetwork(ConnectCommandLocation location)
+    [InlineData(ConnectCommandLineLocation.Host)]
+    [InlineData(ConnectCommandLineLocation.Container)]
+    public async Task OmitsCommandThatReferencesEndpointOnAnotherNetwork(ConnectCommandLineLocation location)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var container = builder.AddContainer("nats", "nats")
@@ -231,7 +231,7 @@ public class ConnectCommandResolverTests
                     new(e, "nats.dev.internal", 4222, EndpointBindingMode.SingleAddress, networkId: KnownNetworkIdentifiers.DefaultAspireContainerNetwork));
             });
         var endpoint = container.GetEndpoint("tcp", KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
-        container.WithConnectCommand(
+        container.WithConnectCommandLine(
             "nats",
             location,
             ReferenceExpression.Create($"nats --server nats://{endpoint.Property(EndpointProperty.Host)}:{endpoint.Property(EndpointProperty.Port)}"));
@@ -245,10 +245,10 @@ public class ConnectCommandResolverTests
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var container = builder.AddContainer("db", "image")
-            .WithConnectCommand("client", ConnectCommandLocation.Container, ReferenceExpression.Create($"exec client"));
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client"));
         var attempts = 0;
 
-        var connect = await ConnectCommandResolver.ResolveAsync(
+        var connect = await ConnectCommandLineResolver.ResolveAsync(
             container.Resource,
             "db-abcdefgh",
             _ => ++attempts == 1 ? Task.FromCanceled<string>(new CancellationToken(canceled: true)) : Task.FromResult("docker"),
@@ -264,10 +264,10 @@ public class ConnectCommandResolverTests
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var container = builder.AddContainer("db", "image")
-            .WithConnectCommand("client", ConnectCommandLocation.Container, ReferenceExpression.Create($"exec client"));
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client"));
         var attempts = 0;
 
-        var connect = await ConnectCommandResolver.ResolveAsync(
+        var connect = await ConnectCommandLineResolver.ResolveAsync(
             container.Resource,
             "db-abcdefgh",
             _ =>
@@ -287,11 +287,11 @@ public class ConnectCommandResolverTests
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var container = builder.AddContainer("db", "image")
-            .WithConnectCommand("client", ConnectCommandLocation.Container, ReferenceExpression.Create($"exec client"));
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client"));
         using var cts = new CancellationTokenSource();
         var attempts = 0;
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ConnectCommandResolver.ResolveAsync(
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ConnectCommandLineResolver.ResolveAsync(
             container.Resource,
             "db-abcdefgh",
             ct =>
@@ -311,13 +311,13 @@ public class ConnectCommandResolverTests
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var container = builder.AddContainer("db", "image")
-            .WithConnectCommand("client", ConnectCommandLocation.Container, ReferenceExpression.Create($"exec client"));
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client"));
         using var cts = new CancellationTokenSource();
 
         // The shared probe was started by another caller, so it never observes this request's token.
         var sharedProbe = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ConnectCommandResolver.ResolveAsync(
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ConnectCommandLineResolver.ResolveAsync(
             container.Resource,
             "db-abcdefgh",
             _ =>
@@ -338,7 +338,7 @@ public class ConnectCommandResolverTests
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var container = builder.AddContainer("db", "image")
-            .WithConnectCommand("client", ConnectCommandLocation.Container, ReferenceExpression.Create($"exec client"));
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client"));
 
         Assert.Null(await ResolveAsync(container.Resource, containerName, "docker"));
     }
@@ -350,7 +350,7 @@ public class ConnectCommandResolverTests
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var container = builder.AddContainer("db", "image")
-            .WithConnectCommand("client", ConnectCommandLocation.Container, ReferenceExpression.Create($"exec client"));
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client"));
 
         Assert.Null(await ResolveAsync(container.Resource, "db-abcdefgh", runtime));
     }
@@ -360,7 +360,7 @@ public class ConnectCommandResolverTests
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var container = builder.AddContainer("db", "image")
-            .WithConnectCommand("client", ConnectCommandLocation.Container, ReferenceExpression.Create($"exec client"));
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client"));
 
         var connect = await ResolveAsync(container.Resource, "db-abcdefgh", "wslc");
 
@@ -391,7 +391,7 @@ public class ConnectCommandResolverTests
         var executable = runner.ProcessSpecs[0].ExecutablePath;
 
         Assert.Equal(runtimeName, executable);
-        Assert.Equal(executable, ConnectCommandResolver.GetContainerRuntimeCommand(runtime));
+        Assert.Equal(executable, ConnectCommandLineResolver.GetContainerRuntimeCommand(runtime));
     }
 
     [Fact]
@@ -404,20 +404,20 @@ public class ConnectCommandResolverTests
     }
 
     [Fact]
-    public void WithConnectCommandReplacesPreviousCommand()
+    public void WithConnectCommandLineReplacesPreviousCommand()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var container = builder.AddContainer("db", "image")
-            .WithConnectCommand("first", ConnectCommandLocation.Container, ReferenceExpression.Create($"exec first"))
-            .WithConnectCommand("second", ConnectCommandLocation.Host, ReferenceExpression.Create($"second"));
+            .WithConnectCommandLine("first", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec first"))
+            .WithConnectCommandLine("second", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"second"));
 
-        var annotation = Assert.Single(container.Resource.Annotations.OfType<ConnectCommandAnnotation>());
+        var annotation = Assert.Single(container.Resource.Annotations.OfType<ConnectCommandLineAnnotation>());
         Assert.Equal("second", annotation.Tool);
-        Assert.Equal(ConnectCommandLocation.Host, annotation.Location);
+        Assert.Equal(ConnectCommandLineLocation.Host, annotation.Location);
     }
 
     private static Task<ResourceSnapshotConnect?> ResolveAsync(IResource resource, string resourceId, string runtime)
-        => ConnectCommandResolver.ResolveAsync(
+        => ConnectCommandLineResolver.ResolveAsync(
             resource,
             resourceId,
             _ => Task.FromResult(runtime),

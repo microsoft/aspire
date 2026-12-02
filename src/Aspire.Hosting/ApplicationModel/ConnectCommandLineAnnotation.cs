@@ -6,10 +6,10 @@ using System.Diagnostics.CodeAnalysis;
 namespace Aspire.Hosting.ApplicationModel;
 
 /// <summary>
-/// Specifies where the command described by a <see cref="ConnectCommandAnnotation"/> runs.
+/// Specifies where the command described by a <see cref="ConnectCommandLineAnnotation"/> runs.
 /// </summary>
 [Experimental("ASPIRECONNECT001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
-public enum ConnectCommandLocation
+public enum ConnectCommandLineLocation
 {
     /// <summary>
     /// The client runs inside the resource's container. The command is a shell script that the container's
@@ -33,13 +33,13 @@ public enum ConnectCommandLocation
 /// people and agents can query a dependency directly. The command ends where the client's own arguments go.
 /// </para>
 /// <para>
-/// For <see cref="ConnectCommandLocation.Container"/>, <see cref="Command"/> is a shell script that runs in the
+/// For <see cref="ConnectCommandLineLocation.Container"/>, <see cref="Command"/> is a shell script that runs in the
 /// container. Tooling wraps it as <c>docker exec -i &lt;container&gt; sh -c '&lt;script&gt; "$@"' sh</c> (using the
 /// configured container runtime), so appended arguments are forwarded to the client. Read credentials from the
 /// container's environment variables, for example <c>"$POSTGRES_PASSWORD"</c>, so that only variable names are shown.
 /// </para>
 /// <para>
-/// For <see cref="ConnectCommandLocation.Host"/>, <see cref="Command"/> is the complete host command line, usually
+/// For <see cref="ConnectCommandLineLocation.Host"/>, <see cref="Command"/> is the complete host command line, usually
 /// referencing the resource's published endpoint.
 /// </para>
 /// <para>
@@ -52,7 +52,7 @@ public enum ConnectCommandLocation
 /// </para>
 /// </remarks>
 [Experimental("ASPIRECONNECT001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
-public sealed class ConnectCommandAnnotation : IResourceAnnotation
+public sealed class ConnectCommandLineAnnotation : IResourceAnnotation
 {
     /// <summary>
     /// Creates a connect command description.
@@ -60,7 +60,7 @@ public sealed class ConnectCommandAnnotation : IResourceAnnotation
     /// <param name="tool">The name of the client tool the command runs, such as <c>psql</c>.</param>
     /// <param name="location">Where the command runs.</param>
     /// <param name="command">The command, ending where the client's own arguments go.</param>
-    public ConnectCommandAnnotation(string tool, ConnectCommandLocation location, ReferenceExpression command)
+    public ConnectCommandLineAnnotation(string tool, ConnectCommandLineLocation location, ReferenceExpression command)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tool);
         ArgumentNullException.ThrowIfNull(command);
@@ -83,7 +83,7 @@ public sealed class ConnectCommandAnnotation : IResourceAnnotation
     /// <summary>
     /// Gets where the command runs.
     /// </summary>
-    public ConnectCommandLocation Location { get; }
+    public ConnectCommandLineLocation Location { get; }
 
     /// <summary>
     /// Gets the command, ending where the client's own arguments go. Tooling displays it, so it must not contain secret

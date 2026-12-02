@@ -127,9 +127,9 @@ public static class PostgresBuilderExtensions
                       .WithHealthCheck(healthCheckKey)
                       // psql runs in the container over loopback, reading the credentials from the container's own
                       // environment so that only variable names are shown by tooling.
-                      .WithConnectCommand(
+                      .WithConnectCommandLine(
                           "psql",
-                          ConnectCommandLocation.Container,
+                          ConnectCommandLineLocation.Container,
                           ReferenceExpression.Create($"""PGPASSWORD="$POSTGRES_PASSWORD" exec psql -w -h 127.0.0.1 -p {postgresServer.PrimaryEndpoint.Property(EndpointProperty.TargetPort)} -U "$POSTGRES_USER" -d postgres"""),
                           append: "<psql options>, for example -c 'SELECT 1'");
     }

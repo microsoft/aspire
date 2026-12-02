@@ -167,13 +167,13 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task GetResourceSnapshotsAsync_IncludesResolvedConnectCommand()
+    public async Task GetResourceSnapshotsAsync_IncludesResolvedConnectCommandLine()
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
 
 #pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
         var resource = builder.AddResource(new CustomResource("tool"))
-            .WithConnectCommand("tool-cli", ConnectCommandLocation.Host, ReferenceExpression.Create($"tool-cli --local"), append: "<command>", note: "Install tool-cli.");
+            .WithConnectCommandLine("tool-cli", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"tool-cli --local"), append: "<command>", note: "Install tool-cli.");
 #pragma warning restore ASPIRECONNECT001
         builder.AddResource(new CustomResource("other"));
 
@@ -201,18 +201,18 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task GetResourceSnapshotsAsync_OmitsConnectCommandContainingSecretParameterValue()
+    public async Task GetResourceSnapshotsAsync_OmitsConnectCommandLineContainingSecretParameterValue()
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
 
         builder.AddParameter("toolpassword", "s3cr3t-value", secret: true);
 #pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
         builder.AddResource(new CustomResource("in-command"))
-            .WithConnectCommand("tool-cli", ConnectCommandLocation.Host, ReferenceExpression.Create($"tool-cli --password s3cr3t-value"));
+            .WithConnectCommandLine("tool-cli", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"tool-cli --password s3cr3t-value"));
         builder.AddResource(new CustomResource("in-note"))
-            .WithConnectCommand("tool-cli", ConnectCommandLocation.Host, ReferenceExpression.Create($"tool-cli --local"), note: "Sign in with s3cr3t-value.");
+            .WithConnectCommandLine("tool-cli", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"tool-cli --local"), note: "Sign in with s3cr3t-value.");
         builder.AddResource(new CustomResource("public"))
-            .WithConnectCommand("tool-cli", ConnectCommandLocation.Host, ReferenceExpression.Create($"tool-cli --local"));
+            .WithConnectCommandLine("tool-cli", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"tool-cli --local"));
 #pragma warning restore ASPIRECONNECT001
 
         using var app = builder.Build();
@@ -234,7 +234,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task GetResourceSnapshotsAsync_OmitsContainerConnectCommandContainingShellEscapedSecretParameterValue()
+    public async Task GetResourceSnapshotsAsync_OmitsContainerConnectCommandLineContainingShellEscapedSecretParameterValue()
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
         builder.Services.AddFakeContainerRuntime(new FakeContainerRuntime(name: "docker"));
@@ -242,9 +242,9 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         builder.AddParameter("dbpassword", "s3'cret-value", secret: true);
 #pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
         var secretContainer = builder.AddContainer("db", "image")
-            .WithConnectCommand("client", ConnectCommandLocation.Container, ReferenceExpression.Create($"exec client --password s3'cret-value"));
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client --password s3'cret-value"));
         var publicContainer = builder.AddContainer("public", "image")
-            .WithConnectCommand("client", ConnectCommandLocation.Container, ReferenceExpression.Create($"exec client --local"));
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client --local"));
 #pragma warning restore ASPIRECONNECT001
 
         // The app is not started because starting would run the containers. Published state is enough to build snapshots.
@@ -267,7 +267,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task GetResourceSnapshotsAsync_OmitsConnectCommandContainingSecretAssignedDuringContainerRuntimeDetection()
+    public async Task GetResourceSnapshotsAsync_OmitsConnectCommandLineContainingSecretAssignedDuringContainerRuntimeDetection()
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
 
@@ -285,7 +285,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         var secret = builder.AddParameter("dbpassword", secret: true);
 #pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
         var container = builder.AddContainer("db", "image")
-            .WithConnectCommand("client", ConnectCommandLocation.Container, ReferenceExpression.Create($"exec client --password late-s3cret"));
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client --password late-s3cret"));
 #pragma warning restore ASPIRECONNECT001
 
         // The app is not started because starting would run the container. Published state is enough to build snapshots.
@@ -316,16 +316,16 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task WatchResourceSnapshotsAsync_RefreshesConnectCommandWhenOwnEndpointIsReallocated()
+    public async Task WatchResourceSnapshotsAsync_RefreshesConnectCommandLineWhenOwnEndpointIsReallocated()
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
 
         var resource = builder.AddResource(new CustomResourceWithEndpoints("tool"))
             .WithEndpoint(targetPort: 4222, name: "tcp");
 #pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
-        resource.WithConnectCommand(
+        resource.WithConnectCommandLine(
             "tool-cli",
-            ConnectCommandLocation.Host,
+            ConnectCommandLineLocation.Host,
             ReferenceExpression.Create($"tool-cli --port {resource.GetEndpoint("tcp").Property(EndpointProperty.Port)}"));
 #pragma warning restore ASPIRECONNECT001
 

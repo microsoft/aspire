@@ -22,7 +22,7 @@ public class AddSqlServerTests
     [InlineData(null, "/opt/mssql-tools18/bin/sqlcmd")]
     [InlineData(SqlServerReplCommand.Version17, "/opt/mssql-tools/bin/sqlcmd")]
     [InlineData("/opt/my tools/sqlcmd", "'/opt/my tools/sqlcmd'")]
-    public async Task AddSqlServerDeclaresSqlcmdConnectCommandMatchingReplClient(string? replCommand, string expectedExecutable)
+    public async Task AddSqlServerDeclaresSqlcmdConnectCommandLineMatchingReplClient(string? replCommand, string expectedExecutable)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var sqlServer = builder.AddSqlServer("sql", port: 11433);
@@ -31,23 +31,23 @@ public class AddSqlServerTests
             sqlServer.WithRepl(options => options.Command = replCommand);
         }
 
-        var connect = Assert.Single(sqlServer.Resource.Annotations.OfType<ConnectCommandAnnotation>());
+        var connect = Assert.Single(sqlServer.Resource.Annotations.OfType<ConnectCommandLineAnnotation>());
         Assert.Equal("sqlcmd", connect.Tool);
-        Assert.Equal(ConnectCommandLocation.Container, connect.Location);
+        Assert.Equal(ConnectCommandLineLocation.Container, connect.Location);
         Assert.Equal($"""SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" exec {expectedExecutable} -S 127.0.0.1,1433 -U sa -C""",
             await connect.Command.GetValueAsync(TestContext.Current.CancellationToken));
         Assert.Equal("<sqlcmd options>, for example -Q 'SELECT @@VERSION'", connect.Append);
     }
 
     [Fact]
-    public void WithReplKeepsAppDeclaredConnectCommand()
+    public void WithReplKeepsAppDeclaredConnectCommandLine()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var sqlServer = builder.AddSqlServer("sql")
-            .WithConnectCommand("my-client", ConnectCommandLocation.Host, ReferenceExpression.Create($"my-client"))
+            .WithConnectCommandLine("my-client", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"my-client"))
             .WithRepl(options => options.Command = SqlServerReplCommand.Version17);
 
-        Assert.Equal("my-client", Assert.Single(sqlServer.Resource.Annotations.OfType<ConnectCommandAnnotation>()).Tool);
+        Assert.Equal("my-client", Assert.Single(sqlServer.Resource.Annotations.OfType<ConnectCommandLineAnnotation>()).Tool);
     }
 
     [Fact]

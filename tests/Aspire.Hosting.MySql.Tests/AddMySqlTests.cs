@@ -16,14 +16,14 @@ namespace Aspire.Hosting.MySql.Tests;
 public class AddMySqlTests(ITestOutputHelper outputHelper)
 {
     [Fact]
-    public async Task AddMySqlDeclaresMySqlConnectCommand()
+    public async Task AddMySqlDeclaresMySqlConnectCommandLine()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var mysql = builder.AddMySql("mysql", port: 13306);
 
-        var connect = Assert.Single(mysql.Resource.Annotations.OfType<ConnectCommandAnnotation>());
+        var connect = Assert.Single(mysql.Resource.Annotations.OfType<ConnectCommandLineAnnotation>());
         Assert.Equal("mysql", connect.Tool);
-        Assert.Equal(ConnectCommandLocation.Container, connect.Location);
+        Assert.Equal(ConnectCommandLineLocation.Container, connect.Location);
         Assert.Equal("""MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --no-defaults --no-login-paths --user=root --host=127.0.0.1 --port=3306""",
             await connect.Command.GetValueAsync(TestContext.Current.CancellationToken));
         Assert.Equal("<mysql options>, for example -e 'SELECT 1'", connect.Append);

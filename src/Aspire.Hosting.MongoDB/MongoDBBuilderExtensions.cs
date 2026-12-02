@@ -141,7 +141,7 @@ public static class MongoDBBuilderExtensions
 
                 return Task.CompletedTask;
             })
-            .WithMongoConnectCommand(tls: false);
+            .WithMongoConnectCommandLine(tls: false);
 
         if (builder.ExecutionContext.IsRunMode)
         {
@@ -165,7 +165,7 @@ public static class MongoDBBuilderExtensions
                 // segment of the connection string — light up.
                 mongoBuilder
                     .WithEndpoint(MongoDBServerResource.PrimaryEndpointName, endpoint => endpoint.TlsEnabled = true)
-                    .WithMongoConnectCommand(tls: true)
+                    .WithMongoConnectCommandLine(tls: true)
                     .WithArgs(context =>
                     {
                         context.Args.Add("--tlsMode");
@@ -207,7 +207,7 @@ public static class MongoDBBuilderExtensions
         return builder.WithReplCommand(ct => CreateReplOptionsAsync(builder.Resource, ct));
     }
 
-    private static IResourceBuilder<MongoDBServerResource> WithMongoConnectCommand(this IResourceBuilder<MongoDBServerResource> builder, bool tls)
+    private static IResourceBuilder<MongoDBServerResource> WithMongoConnectCommandLine(this IResourceBuilder<MongoDBServerResource> builder, bool tls)
     {
         // mongosh runs in the container and reads the root credentials from the container's own variables inside
         // its --eval script, like the REPL command does, so only the variable names are shown by tooling and the
@@ -228,9 +228,9 @@ public static class MongoDBBuilderExtensions
         var tlsOptions = tls
             ? $""" + "&tls=true" + (process.env.{ReplCaFileEnvVarName} ? "&tlsCAFile=" + encodeURIComponent(process.env.{ReplCaFileEnvVarName}) : "")"""
             : string.Empty;
-        return builder.WithDefaultConnectCommand(
+        return builder.WithDefaultConnectCommandLine(
             "mongosh",
-            ConnectCommandLocation.Container,
+            ConnectCommandLineLocation.Container,
             ReferenceExpression.Create($$"""[ $# -gt 0 ] || set -- --shell; exec mongosh --quiet --nodb --eval 'void (db = new Mongo("mongodb://" + encodeURIComponent(process.env.{{UserEnvVarName}}) + ":" + encodeURIComponent(process.env.{{PasswordEnvVarName}}) + "@localhost:{{port}}/admin?directConnection=true&authSource=admin"{{tlsOptions}}).getDB("admin"))'"""),
             append: "<mongosh options>, for example --eval 'db.runCommand({ ping: 1 })'");
     }

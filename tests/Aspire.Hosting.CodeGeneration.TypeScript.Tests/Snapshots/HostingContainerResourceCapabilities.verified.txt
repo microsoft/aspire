@@ -434,8 +434,8 @@
     ]
   },
   {
-    CapabilityId: Aspire.Hosting/withConnectCommand,
-    MethodName: withConnectCommand,
+    CapabilityId: Aspire.Hosting/withConnectCommandLine,
+    MethodName: withConnectCommandLine,
     TargetType: {
       TypeId: Aspire.Hosting/Aspire.Hosting.ApplicationModel.IResource,
       IsInterface: true

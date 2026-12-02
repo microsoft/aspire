@@ -191,9 +191,9 @@ public static class ValkeyBuilderExtensions
             // valkey-cli runs in the container over loopback and reads the password from the container's
             // VALKEY_PASSWORD variable, so only the variable name is shown by tooling. VALKEYCLI_AUTH is exported only
             // when a password is configured, so a password-less server is not sent AUTH.
-            .WithConnectCommand(
+            .WithConnectCommandLine(
                 "valkey-cli",
-                ConnectCommandLocation.Container,
+                ConnectCommandLineLocation.Container,
                 ReferenceExpression.Create($"""[ -n "$VALKEY_PASSWORD" ] && export VALKEYCLI_AUTH="$VALKEY_PASSWORD"; exec valkey-cli -h 127.0.0.1 -p {valkey.PrimaryEndpoint.Property(EndpointProperty.TargetPort)}"""),
                 append: "<command>, for example INFO");
     }

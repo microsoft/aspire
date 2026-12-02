@@ -2288,19 +2288,19 @@ public class CSharpAppResource extends ProjectResource {
         super(handle, client);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    public CSharpAppResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command, WithConnectCommandOptions optionsBag) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    public CSharpAppResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command, WithConnectCommandLineOptions optionsBag) {
         var append = optionsBag == null ? null : optionsBag.getAppend();
         var note = optionsBag == null ? null : optionsBag.getNote();
-        return withConnectCommandImpl(tool, location, command, append, note);
+        return withConnectCommandLineImpl(tool, location, command, append, note);
     }
 
-    public CSharpAppResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command) {
-        return withConnectCommand(tool, location, command, null);
+    public CSharpAppResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command) {
+        return withConnectCommandLine(tool, location, command, null);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    private CSharpAppResource withConnectCommandImpl(String tool, ConnectCommandLocation location, ReferenceExpression command, String append, String note) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    private CSharpAppResource withConnectCommandLineImpl(String tool, ConnectCommandLineLocation location, ReferenceExpression command, String append, String note) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("tool", AspireClient.serializeValue(tool));
@@ -2312,7 +2312,7 @@ public class CSharpAppResource extends ProjectResource {
         if (note != null) {
             reqArgs.put("note", AspireClient.serializeValue(note));
         }
-        getClient().invokeCapability("Aspire.Hosting/withConnectCommand", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/withConnectCommandLine", reqArgs);
         return this;
     }
 
@@ -4871,27 +4871,27 @@ public final class CompleteTaskOptions {
 
 }
 
-// ===== aspire/ConnectCommandLocation.java =====
-// ConnectCommandLocation.java - GENERATED CODE - DO NOT EDIT
+// ===== aspire/ConnectCommandLineLocation.java =====
+// ConnectCommandLineLocation.java - GENERATED CODE - DO NOT EDIT
 
 package aspire;
 
-/** ConnectCommandLocation enum. */
+/** ConnectCommandLineLocation enum. */
 @SuppressWarnings({"all", "unchecked", "serial"})
-public enum ConnectCommandLocation implements WireValueEnum {
+public enum ConnectCommandLineLocation implements WireValueEnum {
     CONTAINER("Container"),
     HOST("Host");
 
     private final String value;
 
-    ConnectCommandLocation(String value) {
+    ConnectCommandLineLocation(String value) {
         this.value = value;
     }
 
     public String getValue() { return value; }
 
-    public static ConnectCommandLocation fromValue(String value) {
-        for (ConnectCommandLocation e : values()) {
+    public static ConnectCommandLineLocation fromValue(String value) {
+        for (ConnectCommandLineLocation e : values()) {
             if (e.value.equals(value)) return e;
         }
         throw new IllegalArgumentException("Unknown value: " + value);
@@ -5625,19 +5625,19 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         super(handle, client);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    public ContainerRegistryResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command, WithConnectCommandOptions optionsBag) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    public ContainerRegistryResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command, WithConnectCommandLineOptions optionsBag) {
         var append = optionsBag == null ? null : optionsBag.getAppend();
         var note = optionsBag == null ? null : optionsBag.getNote();
-        return withConnectCommandImpl(tool, location, command, append, note);
+        return withConnectCommandLineImpl(tool, location, command, append, note);
     }
 
-    public ContainerRegistryResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command) {
-        return withConnectCommand(tool, location, command, null);
+    public ContainerRegistryResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command) {
+        return withConnectCommandLine(tool, location, command, null);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    private ContainerRegistryResource withConnectCommandImpl(String tool, ConnectCommandLocation location, ReferenceExpression command, String append, String note) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    private ContainerRegistryResource withConnectCommandLineImpl(String tool, ConnectCommandLineLocation location, ReferenceExpression command, String append, String note) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("tool", AspireClient.serializeValue(tool));
@@ -5649,7 +5649,7 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         if (note != null) {
             reqArgs.put("note", AspireClient.serializeValue(note));
         }
-        getClient().invokeCapability("Aspire.Hosting/withConnectCommand", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/withConnectCommandLine", reqArgs);
         return this;
     }
 
@@ -6640,19 +6640,19 @@ public class ContainerResource extends ResourceBuilderBase {
         super(handle, client);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    public ContainerResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command, WithConnectCommandOptions optionsBag) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    public ContainerResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command, WithConnectCommandLineOptions optionsBag) {
         var append = optionsBag == null ? null : optionsBag.getAppend();
         var note = optionsBag == null ? null : optionsBag.getNote();
-        return withConnectCommandImpl(tool, location, command, append, note);
+        return withConnectCommandLineImpl(tool, location, command, append, note);
     }
 
-    public ContainerResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command) {
-        return withConnectCommand(tool, location, command, null);
+    public ContainerResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command) {
+        return withConnectCommandLine(tool, location, command, null);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    private ContainerResource withConnectCommandImpl(String tool, ConnectCommandLocation location, ReferenceExpression command, String append, String note) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    private ContainerResource withConnectCommandLineImpl(String tool, ConnectCommandLineLocation location, ReferenceExpression command, String append, String note) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("tool", AspireClient.serializeValue(tool));
@@ -6664,7 +6664,7 @@ public class ContainerResource extends ResourceBuilderBase {
         if (note != null) {
             reqArgs.put("note", AspireClient.serializeValue(note));
         }
-        getClient().invokeCapability("Aspire.Hosting/withConnectCommand", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/withConnectCommandLine", reqArgs);
         return this;
     }
 
@@ -9728,19 +9728,19 @@ public class DotnetToolResource extends ExecutableResource {
         super(handle, client);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    public DotnetToolResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command, WithConnectCommandOptions optionsBag) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    public DotnetToolResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command, WithConnectCommandLineOptions optionsBag) {
         var append = optionsBag == null ? null : optionsBag.getAppend();
         var note = optionsBag == null ? null : optionsBag.getNote();
-        return withConnectCommandImpl(tool, location, command, append, note);
+        return withConnectCommandLineImpl(tool, location, command, append, note);
     }
 
-    public DotnetToolResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command) {
-        return withConnectCommand(tool, location, command, null);
+    public DotnetToolResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command) {
+        return withConnectCommandLine(tool, location, command, null);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    private DotnetToolResource withConnectCommandImpl(String tool, ConnectCommandLocation location, ReferenceExpression command, String append, String note) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    private DotnetToolResource withConnectCommandLineImpl(String tool, ConnectCommandLineLocation location, ReferenceExpression command, String append, String note) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("tool", AspireClient.serializeValue(tool));
@@ -9752,7 +9752,7 @@ public class DotnetToolResource extends ExecutableResource {
         if (note != null) {
             reqArgs.put("note", AspireClient.serializeValue(note));
         }
-        getClient().invokeCapability("Aspire.Hosting/withConnectCommand", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/withConnectCommandLine", reqArgs);
         return this;
     }
 
@@ -12379,19 +12379,19 @@ public class ExecutableResource extends ResourceBuilderBase {
         super(handle, client);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    public ExecutableResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command, WithConnectCommandOptions optionsBag) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    public ExecutableResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command, WithConnectCommandLineOptions optionsBag) {
         var append = optionsBag == null ? null : optionsBag.getAppend();
         var note = optionsBag == null ? null : optionsBag.getNote();
-        return withConnectCommandImpl(tool, location, command, append, note);
+        return withConnectCommandLineImpl(tool, location, command, append, note);
     }
 
-    public ExecutableResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command) {
-        return withConnectCommand(tool, location, command, null);
+    public ExecutableResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command) {
+        return withConnectCommandLine(tool, location, command, null);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    private ExecutableResource withConnectCommandImpl(String tool, ConnectCommandLocation location, ReferenceExpression command, String append, String note) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    private ExecutableResource withConnectCommandLineImpl(String tool, ConnectCommandLineLocation location, ReferenceExpression command, String append, String note) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("tool", AspireClient.serializeValue(tool));
@@ -12403,7 +12403,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         if (note != null) {
             reqArgs.put("note", AspireClient.serializeValue(note));
         }
-        getClient().invokeCapability("Aspire.Hosting/withConnectCommand", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/withConnectCommandLine", reqArgs);
         return this;
     }
 
@@ -14410,19 +14410,19 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         super(handle, client);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    public ExternalServiceResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command, WithConnectCommandOptions optionsBag) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    public ExternalServiceResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command, WithConnectCommandLineOptions optionsBag) {
         var append = optionsBag == null ? null : optionsBag.getAppend();
         var note = optionsBag == null ? null : optionsBag.getNote();
-        return withConnectCommandImpl(tool, location, command, append, note);
+        return withConnectCommandLineImpl(tool, location, command, append, note);
     }
 
-    public ExternalServiceResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command) {
-        return withConnectCommand(tool, location, command, null);
+    public ExternalServiceResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command) {
+        return withConnectCommandLine(tool, location, command, null);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    private ExternalServiceResource withConnectCommandImpl(String tool, ConnectCommandLocation location, ReferenceExpression command, String append, String note) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    private ExternalServiceResource withConnectCommandLineImpl(String tool, ConnectCommandLineLocation location, ReferenceExpression command, String append, String note) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("tool", AspireClient.serializeValue(tool));
@@ -14434,7 +14434,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         if (note != null) {
             reqArgs.put("note", AspireClient.serializeValue(note));
         }
-        getClient().invokeCapability("Aspire.Hosting/withConnectCommand", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/withConnectCommandLine", reqArgs);
         return this;
     }
 
@@ -19389,19 +19389,19 @@ public class ParameterResource extends ResourceBuilderBase {
         super(handle, client);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    public ParameterResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command, WithConnectCommandOptions optionsBag) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    public ParameterResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command, WithConnectCommandLineOptions optionsBag) {
         var append = optionsBag == null ? null : optionsBag.getAppend();
         var note = optionsBag == null ? null : optionsBag.getNote();
-        return withConnectCommandImpl(tool, location, command, append, note);
+        return withConnectCommandLineImpl(tool, location, command, append, note);
     }
 
-    public ParameterResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command) {
-        return withConnectCommand(tool, location, command, null);
+    public ParameterResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command) {
+        return withConnectCommandLine(tool, location, command, null);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    private ParameterResource withConnectCommandImpl(String tool, ConnectCommandLocation location, ReferenceExpression command, String append, String note) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    private ParameterResource withConnectCommandLineImpl(String tool, ConnectCommandLineLocation location, ReferenceExpression command, String append, String note) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("tool", AspireClient.serializeValue(tool));
@@ -19413,7 +19413,7 @@ public class ParameterResource extends ResourceBuilderBase {
         if (note != null) {
             reqArgs.put("note", AspireClient.serializeValue(note));
         }
-        getClient().invokeCapability("Aspire.Hosting/withConnectCommand", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/withConnectCommandLine", reqArgs);
         return this;
     }
 
@@ -21130,19 +21130,19 @@ public class ProjectResource extends ResourceBuilderBase {
         super(handle, client);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    public ProjectResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command, WithConnectCommandOptions optionsBag) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    public ProjectResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command, WithConnectCommandLineOptions optionsBag) {
         var append = optionsBag == null ? null : optionsBag.getAppend();
         var note = optionsBag == null ? null : optionsBag.getNote();
-        return withConnectCommandImpl(tool, location, command, append, note);
+        return withConnectCommandLineImpl(tool, location, command, append, note);
     }
 
-    public ProjectResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command) {
-        return withConnectCommand(tool, location, command, null);
+    public ProjectResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command) {
+        return withConnectCommandLine(tool, location, command, null);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    private ProjectResource withConnectCommandImpl(String tool, ConnectCommandLocation location, ReferenceExpression command, String append, String note) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    private ProjectResource withConnectCommandLineImpl(String tool, ConnectCommandLineLocation location, ReferenceExpression command, String append, String note) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("tool", AspireClient.serializeValue(tool));
@@ -21154,7 +21154,7 @@ public class ProjectResource extends ResourceBuilderBase {
         if (note != null) {
             reqArgs.put("note", AspireClient.serializeValue(note));
         }
-        getClient().invokeCapability("Aspire.Hosting/withConnectCommand", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/withConnectCommandLine", reqArgs);
         return this;
     }
 
@@ -24626,19 +24626,19 @@ public class TestDatabaseResource extends ContainerResource {
         super(handle, client);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    public TestDatabaseResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command, WithConnectCommandOptions optionsBag) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    public TestDatabaseResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command, WithConnectCommandLineOptions optionsBag) {
         var append = optionsBag == null ? null : optionsBag.getAppend();
         var note = optionsBag == null ? null : optionsBag.getNote();
-        return withConnectCommandImpl(tool, location, command, append, note);
+        return withConnectCommandLineImpl(tool, location, command, append, note);
     }
 
-    public TestDatabaseResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command) {
-        return withConnectCommand(tool, location, command, null);
+    public TestDatabaseResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command) {
+        return withConnectCommandLine(tool, location, command, null);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    private TestDatabaseResource withConnectCommandImpl(String tool, ConnectCommandLocation location, ReferenceExpression command, String append, String note) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    private TestDatabaseResource withConnectCommandLineImpl(String tool, ConnectCommandLineLocation location, ReferenceExpression command, String append, String note) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("tool", AspireClient.serializeValue(tool));
@@ -24650,7 +24650,7 @@ public class TestDatabaseResource extends ContainerResource {
         if (note != null) {
             reqArgs.put("note", AspireClient.serializeValue(note));
         }
-        getClient().invokeCapability("Aspire.Hosting/withConnectCommand", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/withConnectCommandLine", reqArgs);
         return this;
     }
 
@@ -27036,19 +27036,19 @@ public class TestRedisResource extends ContainerResource {
         super(handle, client);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    public TestRedisResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command, WithConnectCommandOptions optionsBag) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    public TestRedisResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command, WithConnectCommandLineOptions optionsBag) {
         var append = optionsBag == null ? null : optionsBag.getAppend();
         var note = optionsBag == null ? null : optionsBag.getNote();
-        return withConnectCommandImpl(tool, location, command, append, note);
+        return withConnectCommandLineImpl(tool, location, command, append, note);
     }
 
-    public TestRedisResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command) {
-        return withConnectCommand(tool, location, command, null);
+    public TestRedisResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command) {
+        return withConnectCommandLine(tool, location, command, null);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    private TestRedisResource withConnectCommandImpl(String tool, ConnectCommandLocation location, ReferenceExpression command, String append, String note) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    private TestRedisResource withConnectCommandLineImpl(String tool, ConnectCommandLineLocation location, ReferenceExpression command, String append, String note) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("tool", AspireClient.serializeValue(tool));
@@ -27060,7 +27060,7 @@ public class TestRedisResource extends ContainerResource {
         if (note != null) {
             reqArgs.put("note", AspireClient.serializeValue(note));
         }
-        getClient().invokeCapability("Aspire.Hosting/withConnectCommand", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/withConnectCommandLine", reqArgs);
         return this;
     }
 
@@ -29701,19 +29701,19 @@ public class TestVaultResource extends ContainerResource {
         super(handle, client);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    public TestVaultResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command, WithConnectCommandOptions optionsBag) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    public TestVaultResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command, WithConnectCommandLineOptions optionsBag) {
         var append = optionsBag == null ? null : optionsBag.getAppend();
         var note = optionsBag == null ? null : optionsBag.getNote();
-        return withConnectCommandImpl(tool, location, command, append, note);
+        return withConnectCommandLineImpl(tool, location, command, append, note);
     }
 
-    public TestVaultResource withConnectCommand(String tool, ConnectCommandLocation location, ReferenceExpression command) {
-        return withConnectCommand(tool, location, command, null);
+    public TestVaultResource withConnectCommandLine(String tool, ConnectCommandLineLocation location, ReferenceExpression command) {
+        return withConnectCommandLine(tool, location, command, null);
     }
 
-    /** Describes the command that reaches the resource with its own client. Repeated calls replace the command. */
-    private TestVaultResource withConnectCommandImpl(String tool, ConnectCommandLocation location, ReferenceExpression command, String append, String note) {
+    /** Describes the shell command line that reaches the resource with its own client. Repeated calls replace it. */
+    private TestVaultResource withConnectCommandLineImpl(String tool, ConnectCommandLineLocation location, ReferenceExpression command, String append, String note) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("tool", AspireClient.serializeValue(tool));
@@ -29725,7 +29725,7 @@ public class TestVaultResource extends ContainerResource {
         if (note != null) {
             reqArgs.put("note", AspireClient.serializeValue(note));
         }
-        getClient().invokeCapability("Aspire.Hosting/withConnectCommand", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/withConnectCommandLine", reqArgs);
         return this;
     }
 
@@ -32094,25 +32094,25 @@ public interface WireValueEnum {
     String getValue();
 }
 
-// ===== aspire/WithConnectCommandOptions.java =====
-// WithConnectCommandOptions.java - GENERATED CODE - DO NOT EDIT
+// ===== aspire/WithConnectCommandLineOptions.java =====
+// WithConnectCommandLineOptions.java - GENERATED CODE - DO NOT EDIT
 
 package aspire;
 
-/** Options for WithConnectCommand. */
+/** Options for WithConnectCommandLine. */
 @SuppressWarnings({"all", "unchecked", "serial"})
-public final class WithConnectCommandOptions {
+public final class WithConnectCommandLineOptions {
     private String append;
     private String note;
 
     public String getAppend() { return append; }
-    public WithConnectCommandOptions append(String value) {
+    public WithConnectCommandLineOptions append(String value) {
         this.append = value;
         return this;
     }
 
     public String getNote() { return note; }
-    public WithConnectCommandOptions note(String value) {
+    public WithConnectCommandLineOptions note(String value) {
         this.note = value;
         return this;
     }
@@ -32851,7 +32851,7 @@ public final class WithVolumeOptions {
 .aspire/modules/aspire/CompleteStepOptions.java
 .aspire/modules/aspire/CompleteTaskMarkdownOptions.java
 .aspire/modules/aspire/CompleteTaskOptions.java
-.aspire/modules/aspire/ConnectCommandLocation.java
+.aspire/modules/aspire/ConnectCommandLineLocation.java
 .aspire/modules/aspire/ConnectionStringAvailableEvent.java
 .aspire/modules/aspire/ContainerBuildOptionsCallbackContext.java
 .aspire/modules/aspire/ContainerFileSystemCallbackContext.java
@@ -33042,7 +33042,7 @@ public final class WithVolumeOptions {
 .aspire/modules/aspire/WellKnownPipelineSteps.java
 .aspire/modules/aspire/WellKnownPipelineTags.java
 .aspire/modules/aspire/WireValueEnum.java
-.aspire/modules/aspire/WithConnectCommandOptions.java
+.aspire/modules/aspire/WithConnectCommandLineOptions.java
 .aspire/modules/aspire/WithContainerCertificatePathsOptions.java
 .aspire/modules/aspire/WithDataVolumeOptions.java
 .aspire/modules/aspire/WithDockerfileBaseImageOptions.java

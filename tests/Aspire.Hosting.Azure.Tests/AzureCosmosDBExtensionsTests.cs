@@ -23,15 +23,15 @@ namespace Aspire.Hosting.Azure.Tests;
 public class AzureCosmosDBExtensionsTests(ITestOutputHelper output)
 {
     [Fact]
-    public async Task CosmosDBEmulatorDeclaresHostCurlConnectCommandForGateway()
+    public async Task CosmosDBEmulatorDeclaresHostCurlConnectCommandLineForGateway()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var cosmos = builder.AddAzureCosmosDB("cosmos").RunAsEmulator(emulator => emulator
             .WithEndpoint("emulator", e => e.AllocatedEndpoint = new(e, "localhost", 18081)));
 
-        var connect = Assert.Single(cosmos.Resource.Annotations.OfType<ConnectCommandAnnotation>());
+        var connect = Assert.Single(cosmos.Resource.Annotations.OfType<ConnectCommandLineAnnotation>());
         Assert.Equal("curl", connect.Tool);
-        Assert.Equal(ConnectCommandLocation.Host, connect.Location);
+        Assert.Equal(ConnectCommandLineLocation.Host, connect.Location);
         Assert.Equal("curl -sS http://localhost:18081/", await connect.Command.GetValueAsync(TestContext.Current.CancellationToken));
         Assert.Equal("<curl options>, for example -i", connect.Append);
         Assert.Equal("Reaches the emulator gateway. If the host does not trust its HTTPS certificate, such as a custom self-signed one, append --cacert <certificate file>. Data requests need signed authorization headers, so use an SDK or the Data Explorer to query data.", connect.Note);
@@ -40,14 +40,14 @@ public class AzureCosmosDBExtensionsTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void CosmosDBEmulatorKeepsAppDeclaredConnectCommand()
+    public void CosmosDBEmulatorKeepsAppDeclaredConnectCommandLine()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var cosmos = builder.AddAzureCosmosDB("cosmos")
-            .WithConnectCommand("my-client", ConnectCommandLocation.Host, ReferenceExpression.Create($"my-client"))
+            .WithConnectCommandLine("my-client", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"my-client"))
             .RunAsEmulator();
 
-        Assert.Equal("my-client", Assert.Single(cosmos.Resource.Annotations.OfType<ConnectCommandAnnotation>()).Tool);
+        Assert.Equal("my-client", Assert.Single(cosmos.Resource.Annotations.OfType<ConnectCommandLineAnnotation>()).Tool);
     }
 
     [Theory]
