@@ -93,7 +93,7 @@ statement; a design decision in section 4 can change it).
 | D3 | **Compatible `AddDotnetProject` resources are hot reloaded by default in Run mode ("resource watching"), and the AppHost decides.** Resolution order (D23): a resource's own `WithWatch(bool)` (the last call wins; `WithWatch(true)` makes watching a requirement), then the `AppHost:Run:DefaultResourceWatchEnabled` setting (D32) from any configuration source (including the per-run switch, D22), then `DistributedApplicationOptions.DefaultResourceWatchEnabled` (code, polyglot `defaultResourceWatchEnabled`), then the built-in default (D21). A plain `dotnet run` of the AppHost behaves like `aspire run`. | Owner requirements in the [spike review][spike-review]: "always watch the dotnet projects inside the apphost", with opt-in/out "in the apphost itself"; `142ace962d` | Agreed (scope: D21; per-run switch: D22; order: D23; names: D32; API shape: D36) |
 | D4 | **AppHost-edit watching is turned on by `features.defaultWatchEnabled` (D31), and `--no-watch` turns it off for one run (D30).** Project-based C# AppHosts are rebuilt and replaced by the CLI (D29); managed-server polyglot AppHosts use language-native AppHost watching; native protocol-v2 servers are not AppHost-watched (they warn once), nor are file-based C# AppHosts in the spike (D29 may cover them, W19). | `62518183a6`, `142ace962d` | Baseline, amended by D30 and D31 (the C# AppHost part comes after W26: D20) |
 | D5 | **Ownership split.** Core exposes run configuration and the lifecycle/state seams that integration-owned watching needs (public, D27), not watch mechanics. `Aspire.Hosting.Dotnet` owns service watching (preflight, watch groups, WatchHost, watcher resolution). The CLI owns AppHost-edit watching (the generation controller), effective selection, and terminal UX. | Original plan D5, `6952f8f86e`, `62518183a6` | Agreed (seam form: D27) |
-| D6 | **Pinned watcher payloads, one per supported SDK major (10.0.403, 11.0.100), ship inside `Aspire.Hosting.Dotnet`**, repacked under `tools/dotnet-watch/<major>/`, so no run-time download is needed; official packages carry them from W26 on (the packing gate in section 5). Projects that select an unsupported SDK major run unwatched with one diagnostic. `ASPIRE_DOTNET_WATCH_TOOL_PATH` is an authoritative override; an invalid override is never ignored. Supersedes the original "acquire at watch-run time". An SDK-provided watcher (U14) is the long-term way to drop the payload (W27). | `fa0c3adb04` (owner-authored), `926bb56610`; decision review, 2026-12-01 (DQ-1, option A) | Agreed (size and servicing sub-questions: DQ-1, W25) |
+| D6 | **Pinned watcher payloads, one per supported SDK major (10.0.403, 11.0.100), ship inside `Aspire.Hosting.Dotnet`**, repacked under `tools/dotnet-watch/<major>/`, so no run-time download is needed; official packages carry them from W26 on (the packing gate in section 5). Projects that select an unsupported SDK major run unwatched with one diagnostic. `ASPIRE_DOTNET_WATCH_TOOL_PATH` is an authoritative override; an invalid override is never ignored. Supersedes the original "acquire at watch-run time". An SDK-provided watcher (U14) is the long-term way to drop the payload (W27). | `fa0c3adb04` (owner-authored), `926bb56610`; decision review, 2026-12-01 (DQ-1, option A) | Agreed (payload size: D38; runtime floor: D39; new majors: D40; removal: D41) |
 | D7 | **The watcher performs the only initial build of effectively watched services.** Their `DotnetProgramBuildCompletionAnnotation` completes on the watcher's first successful build (EF operations wait for it), and a failed initial build recovers when the source is fixed. Ordinary resources keep coordinated builds; the ones that share outputs with watched projects finish before the watcher starts, so the two builds never race. Ownership is decided in preflight, before build-plan handoff, and is never downgraded afterwards. Supersedes the original "keep the coordinated build and accept the watcher's extra build". | `2749b35d9f`, `62518183a6`; decision review, 2026-11-30 (DQ-3 part 1, option A) | Agreed (build-context parity: D25) |
 | D8 | **IDE ownership.** Real IDE-owned runs (`ASPIRE_EXTENSION_DEBUG_SESSION_ID`, `DEBUG_SESSION_*`) keep IDE build, debug, and hot reload; Aspire starts no service watchers (`WithWatch` has no effect) and does not watch C# AppHost edits. Debug-session settings that the upstream `host` command injects do not transfer ownership. Watch under a debugger is not supplied. | Original plan, `62518183a6` | Agreed (wording updated with D30) |
 | D9 | **Non-watch F5 parity is required.** Capability negotiation and legacy `project` launch payloads are preserved. | Original plan | Delivered |
@@ -125,6 +125,10 @@ statement; a design decision in section 4 can change it).
 | D35 | **Failed builds of watched services get the same error summary as unwatched ones; the protocol alone decides failure.** When `build_complete` reports `success:false` (initial builds and rebuilds), Aspire runs `main`'s coordinated-build error extraction (`DotnetProjectBuildCoordinator`: up to 20 `error CODE:` lines, otherwise the output tail) over the watch group's stored output, prints one terminal summary (for example "build failed for api: 2 errors (first: Program.cs(16,54): CS1002 …); see …"), and copies the lines into the affected services' logs. The text only picks which lines to show (D11). Compile errors that block a hot reload attempt stay undetectable until U4 ships, so that notice is worded neutrally (for example "change sent to api; if it doesn't take effect, check 'dotnet-watch' logs for compile errors"). W27 adopts structured errors when [dotnet/sdk#56966][sdk-56966] ships. | Decision review, 2026-12-01 (DQ-11, option B) | Agreed |
 | D36 | **Per-resource watching keeps the spike's `WithWatch(bool enabled = true)`.** `false` opts the resource out; `true`, including a bare `WithWatch()`, makes watching a requirement: the resource is watched even when the AppHost default is off, and startup fails if it cannot be watched (D13). The last call wins, and there is no best-effort opt-in. Polyglot keeps `withWatch({ enabled })`. `DotnetProjectWatchAnnotation` becomes internal, `WithWatch` stays experimental until graduation, and its docs say plainly that `true` means required. API review (W11) can still adjust the name. | Decision review, 2026-12-01 (DQ-12, option A) | Agreed |
 | D37 | **Watch end-to-end tests have two C# layers.** Service behavior runs as process-driven scenarios against packed packages, like `Aspire.Templates.Tests` (`aspire start`, file edits, HTTP checks, `aspire resource` commands), on Linux, Windows, and macOS; only terminal scenarios (terminal output, CTRL+R) use Hex1b in the Linux container (`Aspire.Cli.EndToEnd.Tests`). W7 builds the process-driven harness and the `payload` scenario; each feature session ports its scenarios from the spike's Python verifier, which serves as the specification and is not merged. Process and cleanup checks sit behind small per-OS helpers. Pull requests run Linux and a Windows smoke subset; the full matrix, including macOS, runs outside pull requests, as the template tests do; each job stays within the 30-minute budget. | Decision review, 2026-12-01 (DQ-10, option D) | Agreed |
+| D38 | **Watcher payloads ship without satellite resource assemblies.** The repack drops the 143 `*.resources.dll` files (13 cultures; about 4.0 MB compressed and 12.1 MB extracted per payload, so two payloads add about 20 MB compressed and 55 MB extracted per package version instead of 28 and 79) and leaves the payload's `deps.json` unchanged: payload validation and the `payload` end-to-end scenario require `runtime` assets only, because the .NET host treats missing resource assets as informational ([host source][host-missing-resources]). Roslyn, `Microsoft.DotNet.ProjectTools`, and `System.CommandLine` text in the hidden `dotnet-watch` logs is then English for every user; build errors stay localized because they come from the SDK's own `dotnet build`, and the watcher's own messages are English-only already. Revisit before payload text reaches the terminal or dashboard, for example U4's structured compile errors (D35, W27). | Decision review, 2026-12-02 (DQ-1 payload size, option S3) | Agreed |
+| D39 | **Each watcher runs on the newest installed runtime patch of its major.** Upstream builds the package to require its own release's runtime patch (10.0.404 requires 10.0.15 of `Microsoft.NETCore.App` and `Microsoft.AspNetCore.App`; U19), so each pin bump would stop watching on machines without the newest patch. The repack writes an Aspire runtimeconfig for each GA payload (prerelease payloads keep their own, D40), with the payload's `configProperties` and both frameworks lowered to `<major>.0.0`, and Aspire launches the watcher with `dotnet exec --runtimeconfig <Aspire file> --depsfile <payload deps.json>`; the payload's own files stay unchanged, and the runtime check reads the Aspire file. Upstream did not build the watcher for older runtimes, so W25 runs full hot reload sessions on installations whose newest runtime is older than the upstream requirement. The upstream fix (U19) is listed but not filed yet; W27 drops the override for payloads that no longer need it. | Decision review, 2026-12-02 (DQ-1 runtime floor, options V4 and V5) | Agreed |
+| D40 | **The next SDK major's watcher ships in daily builds from its first release candidate; stable builds carry GA watchers only.** When `main` moves to the next major's RC1 SDK (as [#19999][aspire-19999] did for .NET 11, two days after RC1), it adds that major's RC watcher as one more payload, restored from `dotnet-public` (which carries every released .NET 11 preview and RC watcher), bumps it with each RC, and switches to the GA watcher when that .NET version ships (as [#22070][aspire-22070] did the day after GA). A build check fails any build that produces stable package versions (`StabilizePackageVersion=true`) while a prerelease payload is pinned, so a release branch cut during the RCs switches to the GA watcher, or drops that major, before it stabilizes. Prerelease payloads keep their own runtimeconfig: D39's `<major>.0.0` floor cannot apply to them, and they need their own prerelease runtime or a newer one (they roll forward to later RCs and to GA). Earlier previews, and RC SDKs with stable-versioned Aspire packages, run unwatched with the unsupported-major notice (D6, D13), which in the spike tells users to select a supported SDK in `global.json`. This follows the Blazor gateway tool, pinned to `11.0.0-rc.1` on `main` ([#19432][aspire-19432]) until GA. | Decision review, 2026-12-02 (DQ-1 new SDK majors, option N3) | Agreed |
+| D41 | **A major's watcher payload is removed in the first Aspire release after that .NET major's end of support.** Removal also drops the major's SDK from CI, its contract tests, and any version-specific evaluation-adapter code, and the release notes list it as a breaking change. .NET 10 and 11 both leave support on 2028-11-14, so their payloads leave together; in 2026, Aspire's November major followed .NET 8 and 9 leaving support and carried the matching baseline change ([#20614][aspire-20614]). Projects that still select a removed SDK run unwatched with the unsupported-major notice, and `WithWatch(true)` fails startup (D13). From a new major's GA until the older pair leaves support (November 2027 to November 2028), stable packages carry three GA payloads (10, 11, and 12; about 31 MB compressed after D38 if 12's payload is similar), and daily builds add the next major's RC from RC1 (D40). | Decision review, 2026-12-02 (DQ-1 payload removal, option R2) | Agreed |
 
 **API maturity.** `DotnetProjectResource`, `AddDotnetProject`, and the package's ordinary consumer APIs are
 stable, and the package follows normal repository versioning from Aspire 17.0 ([#21703][aspire-21703]).
@@ -143,9 +147,9 @@ make: its context, the options considered, and the outcome of the decision revie
 labeled **baseline**; it is the reference behavior, not a recommendation. Sessions that depend on an open
 question say so and must not start the dependent part until it is settled.
 
-**Status:** every design decision is made; only DQ-1's two sub-questions remain, before W25. Decided: DQ-8
-(D19, D34), DQ-6 (D20, D30, D31, D33), DQ-5 (D21, D22), DQ-13 (D23), DQ-2 (D24), DQ-3 (D7, D25), DQ-9 (D16),
-DQ-14 (D26), DQ-1 (D6), DQ-4 (D27, D28), DQ-7 (D29), DQ-15 (D32), DQ-11 (D35), DQ-12 (D36), and DQ-10 (D37).
+**Status:** every design decision is made. Decided: DQ-8 (D19, D34), DQ-6 (D20, D30, D31, D33), DQ-5 (D21,
+D22), DQ-13 (D23), DQ-2 (D24), DQ-3 (D7, D25), DQ-9 (D16), DQ-14 (D26), DQ-1 (D6, D38, D39, D40, D41), DQ-4
+(D27, D28), DQ-7 (D29), DQ-15 (D32), DQ-11 (D35), DQ-12 (D36), and DQ-10 (D37).
 
 ### DQ-1 Where do watcher payloads come from?
 
@@ -175,17 +179,103 @@ directory. On the review machine, a cold install took 3-5 s per major, and SDK 1
 
 **Decided (2026-12-01): A** (D6). E remains the long-term way to drop the payload (U14, W27).
 
-Two sub-questions remain open; W25 settles them:
+**Payload size.** In each payload, 143 satellite resource assemblies take about 4.0 MB compressed and
+12.1 MB extracted (28% and 31%): 11 localized assemblies (the Roslyn set, `Microsoft.DotNet.ProjectTools`,
+and `System.CommandLine`) in 13 cultures. The watcher's own assemblies have no translations, and build
+errors come from the `dotnet build` that the watcher spawns, which uses the SDK's own resources, so the
+satellites affect only Roslyn and project-tools text in the hidden `dotnet-watch` logs (D12). The .NET host
+treats resource assets that `deps.json` lists but the disk lacks as informational
+([host source][host-missing-resources]). On the 10.0.404 payload under de-DE and ja-JP, Roslyn reports
+CS1002 in German ("; erwartet.") and Japanese with the satellites, and in English without them, with the
+same exit code and no host error. The spike's payload validation rejects payloads whose `resources` assets
+are missing.
 
-- **Size.** About 4.0 MB compressed (12.1 MB extracted) of each payload is satellite resource assemblies.
-  Dropping them is possible only if the .NET host tolerates satellite assets listed in `deps.json` but
-  missing on disk (to verify), and the spike's payload validation would have to change.
-- **Servicing policy.** Each watcher release requires the runtime patch of its SDK: 10.0.403 needs
-  10.0.14 and 10.0.404 needs 10.0.15. Moving a pin forward therefore stops watching for users whose
-  machines have only older patches. Options: lag pins behind the latest SDK servicing release; ship more
-  than one patch payload per major; or require the latest servicing release and say so in diagnostics.
+| Option | Pros | Cons |
+|---|---|---|
+| **S1. Keep all satellites** (baseline) | Messages stay translated; upstream files unchanged | About 4 MB compressed (12 MB extracted) more per payload: about 8 MB (24 MB) per package version with two majors |
+| **S2. Remove the files and their `deps.json` entries** | 28% smaller compressed; the payload stays self-consistent | Edits an upstream file; non-English users see English Roslyn text next to localized build errors in the hidden logs |
+| **S3. Remove the files; validation skips `resources` assets** | Same savings; smallest change; verified | `deps.json` lists absent files, which the host tolerates; same mixed-language logs as S2 |
+| **S4. Keep some cultures** | Partial savings | Which cultures to keep is arbitrary |
 
-**Affects:** W6 (packaging and resolution), W25 (official build, servicing, and the sub-questions), W27.
+**Decided (2026-12-02): S3** (D38).
+
+**Runtime floor.** Each watcher package requires the exact runtime patch of its release for both
+`Microsoft.NETCore.App` and `Microsoft.AspNetCore.App`: 10.0.403 needs 10.0.14, 10.0.404 needs 10.0.15,
+and 11.0.100 needs 11.0.0. Newer patches are accepted, older ones never. The cause is a repository-wide
+setting in `dotnet/sdk` that pins every project to the runtime patch it ships with
+([`Directory.Build.targets`][sdk-runtime-pin]). Tool packages from the same release that are built in other
+repositories require a `.0.0` runtime: dotnet-ef 10.0.15 (`dotnet/efcore`) requires 8.0.0 with major
+roll-forward, and dotnet-openapi and dotnet-sql-cache 10.0.15 (`dotnet/aspnetcore`) require 10.0.0. .NET
+shipped 10.0.13, 10.0.14, and 10.0.15 within four weeks (October 13 and 25, November 10, 2026), so each pin
+bump would stop watching on machines without the newest patch: implicitly watched resources run unwatched
+with a notice, and `WithWatch(true)` fails startup (D13). Fixes in the payload itself (the watcher, the
+agent it injects, Roslyn) still need a pin bump. With a private 10.0.0 runtime, the 10.0.404 payload fails
+to start as shipped; launched with `dotnet exec --runtimeconfig` pointing at a copy whose frameworks require
+10.0.0, it starts, parses its command line, and runs Roslyn. Full hot reload sessions on an older runtime
+were not tested.
+
+| Option | Pros | Cons |
+|---|---|---|
+| **V1. Track the latest watcher** | Fixes arrive immediately; simplest | Each bump stops watching on machines one patch behind; Aspire 17.0.0 (November 18) would have required a runtime released 8 days earlier |
+| **V2. Lag by time** (the newest watcher whose runtime is at least N days old; watcher security fixes bump at once) | Users who update monthly stay covered (N=30 selects 10.0.403 on 2026-12-02) | Fixes arrive later; the security exception needs early notice from the .NET team |
+| **V3. Two payloads per major** | Covers older and newer runtimes | About 14 MB compressed per extra payload; twice the test matrix |
+| **V4. Aspire supplies a runtimeconfig that requires `<major>.0.0`** | Removes the floor; upstream files unchanged; verified at startup | Runs the watcher on runtimes upstream did not build it for |
+| **V5. Upstream builds the package to require `<major>.0.0`** | Fixes the cause; later pins need no override | Applies to future releases only; needs `dotnet/sdk` work |
+
+**Decided (2026-12-02): V4, with V5 as an upstream ask** (D39, U19). U19 is listed in section 6 but not filed
+yet.
+
+**New SDK majors.** Upstream published a watcher for each of .NET 11's seven previews and three release
+candidates (February 10 to October 25, 2026), versioned like its SDK and available on `dotnet-public`.
+Outside Visual Studio, `dotnet` uses the highest installed SDK, previews included, unless `global.json` pins
+one ([matching rules][global-json-matching]). Aspire templates add no `global.json`, so installing a preview
+SDK moves an app to it, and apps that target the next major cannot fall back (SDK 10 rejects `net11.0` with
+NETSDK1045). With a preview SDK, no service is watched: V2 resources need a payload, `AddProject` resources
+stay unwatched (D34), and the SDK's own `dotnet watch` of the AppHost leaves V2 services unwatched (D19). A
+preview watcher needs its own prerelease runtime or a newer one: the preview 7 and RC2 watchers start on the
+RC3 runtime, the preview 7 and RC3 watchers start on GA 11.0.0, and the GA watcher refuses the RC3 runtime.
+Whether an older preview watcher works with a newer preview SDK's MSBuild is unverified, and the evaluation
+adapter already needed version-specific code when .NET 11 moved file-based-app types. Aspire's own build
+moved to the .NET 11 RC1 SDK two days after RC1 ([#19999][aspire-19999]), `main` pinned the Blazor gateway
+tool to `11.0.0-rc.1` in a prerelease-only package ([#19432][aspire-19432]), and both switched to GA the day
+after GA ([#22070][aspire-22070]); Aspire 17.0.0 shipped eight days after .NET 11 GA.
+
+| Option | Pros | Cons |
+|---|---|---|
+| **N1. GA only** (baseline) | Simplest; stable packages carry only GA bits | Preview-SDK users get no watching for about nine months a year; the new payload, and any adapter fixes it needs, are first exercised at GA |
+| **N2. GA only, with CI tests against the next major from RC1** (nothing shipped) | The GA payload is ready for the first Aspire release after GA; adapter breaks surface about two months early; no packaging change | Preview-SDK users stay unwatched; CI needs the RC SDKs, which the repository's own build already uses |
+| **N3. Daily builds bundle the RC watcher from RC1; stable builds stay GA-only** (the gateway pattern) | N2's benefits, plus daily-build users on RC SDKs get watching | Two or three pin bumps per cycle; a release branch cut during the RCs must switch to GA before shipping, so stable builds need a guard against prerelease payloads |
+| **N4. Same as N3, from preview 1** | Longest coverage for daily-build users; earliest warning of upstream breaks | About ten pin bumps per cycle; more churn in SDK internals; still nothing for stable users |
+| **N5. Opt-in run-time download of the watcher that matches the selected SDK** (the alternative spike's code) | Works on any Aspire channel, for any preview, the day it ships | Brings back DQ-1's option D as a second code path; runs watcher versions Aspire never tested (U14); some SDKs have no package (none for 10.0.1xx) |
+
+**Decided (2026-12-02): N3** (D40).
+
+**Payload removal.** Without a rule, the package gains a payload every year. After D38 each is about 10 MB
+compressed (27 MB extracted), assuming later majors stay similar, and each needs its SDK in CI, its contract
+tests, and any version-specific adapter code. The payload is chosen by SDK major, not target framework, and
+`dotnet` uses the newest installed SDK even for projects that target an older .NET
+([version selection][sdk-selection]), so removing a payload affects only projects whose `global.json` (or
+only installed SDK) selects that major. Since .NET 9, STS releases get 24 months of support and LTS releases
+36, so each LTS and the following STS leave support on the same day: .NET 8 and 9 on 2026-11-10, .NET 10
+and 11 on 2028-11-14. [#20614][aspire-20614] raised Aspire's baseline to .NET 10 about five weeks before
+.NET 8 and 9 left support and shipped in 17.0 as a documented breaking change; after such a change an
+AppHost must target the new baseline, so it needs that SDK or newer. The CLI's minimum SDK is no substitute:
+it only requires that some installed SDK qualifies ([source][cli-sdk-check]). Only the latest Aspire release
+is supported, with about one major a year, each in November ([support policy][aspire-support]), so users who
+need a removed major keep watching only on an unsupported Aspire version. A major's watcher gets no fixes
+after that major's end of support.
+
+| Option | Pros | Cons |
+|---|---|---|
+| **R1. Remove when Aspire's .NET baseline drops the major** (as [#20614][aspire-20614] did) | One rule for all of Aspire; by then AppHosts need a newer SDK, so only services pinned to an older SDK by their own `global.json` lose watching | Timing depends on a separate decision; if the baseline ever lagged .NET's end of support, Aspire would ship an unserviced watcher |
+| **R2. Remove in the first Aspire release after the major's .NET end of support** | Predictable; never ships an unsupported watcher; matches what happened in 2026; lands in the November major, where breaking changes go | Three GA payloads every other year (November 2027 to November 2028: 10, 11, 12), plus the next major's RC watcher in daily builds from September to November 2028 |
+| **R3. Keep only the two newest GA majors** | Size stays at about 20 MB compressed; fewer SDKs in CI | Drops 10 in November 2027, a year before its end of support, while Aspire still supports `net10.0` |
+| **R4. Move all but the two newest majors into opt-in packages** (for example `Aspire.Hosting.Dotnet.Watch.Sdk10`) | Default size bounded; projects pinned to an older SDK can still opt in | More packages to build, sign, and version; users must find and add it; DQ-1 already rejected per-major packages (option B) |
+
+**Decided (2026-12-02): R2** (D41).
+
+**Affects:** W6 (repack, validation, launch arguments, and prerelease payloads), W24 (documentation), W25
+(official build, runtime matrix, and the yearly steps for adding and removing majors), W27 (U14, U19).
 
 ### DQ-2 How should service environment reach watched services until U1 is fixed?
 
@@ -687,7 +777,7 @@ generated XLF (about 65 lines per new string).
   macOS, and Linux, plus a minimal end-to-end subset wherever the DQ-10 harness supports it; from W12 on,
   record startup and memory against plain runs. W21 and W22 are the final gates, not the first look.
 - **Upstream engagement starts first.** File the section 6 items marked "to file" before phase 2 starts,
-  with a named assignee, so fixes can ship while the sessions land.
+  with a named assignee, so fixes can ship while the sessions land. U19 is held and is not filed with them.
 - **Rebase onto current `main`.** Known hazards: `aspire test` ([#21527][aspire-21527]) added
   `AppHostProjectContext.IsTestRun`, a `ProcessInvocationOptions.DisableExtensionLaunch` with a different
   meaning than the spike's property of the same name, and backchannel members and capabilities at the same
@@ -707,7 +797,7 @@ generated XLF (about 65 lines per new string).
 | W4 | Resource-watch option and shared watch contracts | ~0.5k | - | DQ-15 (D32; API review) | Experimental rename (D32); invalid-value warning |
 | **Phase 2 - service watch building blocks** | | | | | |
 | W5 | WatchHost executable | ~1.5k | - | - | No |
-| W6 | Watcher payloads, resolver, and runtime checks | ~1.2k | W5 | - | No |
+| W6 | Watcher payloads, resolver, and runtime checks | ~1.2k | W5 | DQ-1 (D38, D39, D40) | No |
 | W7 | Watch end-to-end harness and payload scenario | ~1.6k | W6 | DQ-10 | No |
 | W8 | SDK-bound evaluation adapter and project graph | ~2.2k | W6 | - | No |
 | W9 | Watcher protocol primitives and real-watcher contract tests | ~2.0k | W4, W5, W6 | DQ-11 | No |
@@ -729,8 +819,8 @@ generated XLF (about 65 lines per new string).
 | W21 | Windows and macOS validation | varies | W12-W14 | DQ-10 | Fixes only |
 | W22 | Performance gate | varies | W12-W14 | - | Fixes only |
 | W23 | Security review and threat model | varies | W12 | - | Fixes only |
-| W24 | Graduation review, documentation, and playground | ~1.5k text | W14, W16 | DQ-6, DQ-8, DQ-12 | Docs |
-| W25 | Distribution, official build, and servicing | varies | W6, W9 | DQ-1 (sub-questions) | No |
+| W24 | Graduation review, documentation, and playground | ~1.5k text | W14, W16 | DQ-1, DQ-6, DQ-8, DQ-12 | Docs |
+| W25 | Distribution, official build, and servicing | varies | W6, W9 | DQ-1 (D39, D40, D41) | No |
 | W26 | Enable resource watching by default | ~0.5k | W12-W16, W21-W25 | - | **Yes** (the feature) |
 | W27 | Upstream adoption (recurring) | varies | upstream fixes | - | Fixes only |
 
@@ -877,14 +967,21 @@ flowchart LR
   `Aspire.RepoTesting.targets`, the repo-mode polyglot server); `DotnetWatchToolResolver` and shared
   `DotnetWatchPayload` validation; the `--list-runtimes` check under the effective roll-forward policy;
   package-load-location resolution for prebuilt polyglot servers; `ASPIRE_DOTNET_WATCH_TOOL_PATH`;
-  `eng/Versions.props` pins; test-trigger map.
+  `eng/Versions.props` pins; test-trigger map. Per D38, the repack drops satellite resource assemblies and
+  validation requires only `runtime` assets. Per D39, the repack also writes an Aspire runtimeconfig for
+  each GA payload (the payload's `configProperties`, both frameworks at `<major>.0.0`), every watcher launch
+  (W9's contract tests, W12's watch groups) passes it with `--runtimeconfig` and the payload's `deps.json`
+  with `--depsfile`, and the `--list-runtimes` check reads it. Per D40, a payload can be prerelease: it keeps
+  its own runtimeconfig, and a build check fails stable-versioned builds (`StabilizePackageVersion=true`)
+  that would pack one.
 - **Fix while landing.** Add the packing gate (see the rules above); fix the stale "default" rows of
   `AppHostSdkTargetsTests` (they predate the `<major>/` layout); replace "run without --watch" guidance in
   resource-watch errors (there is no `--watch`; point to `WithWatch(false)` or `--no-watch`); require a
   trailing slash in the `ResolveAspireDotnetWatch` tools-directory wildcard; remove the test-only
   `ResolveSdkAsync` and the duplicated payload records; document that the tool-path override is a
   code-execution trust point.
-- **Tests.** `DotnetWatchToolRuntimeTests`, resolver tests, `AppHostSdkTargetsTests`, `TestTriggerMapTests`.
+- **Tests.** `DotnetWatchToolRuntimeTests`, resolver tests, `AppHostSdkTargetsTests`, `TestTriggerMapTests`,
+  including the trimmed payload layout (D38) and the Aspire runtimeconfig (D39).
 
 #### W7 - Watch end-to-end harness and payload scenario
 
@@ -1142,7 +1239,9 @@ that `defaultWatchEnabled` gives them on `main` (D34), `--no-build` suppresses i
 of failing, IDE-owned runs ignore the default, new private environment variables); `--no-watch` as the
 per-run switch (D22, D30), the test-host default (D21), the environment differences of watched services (D24),
 non-Debug configurations
-running unwatched (D26), and the shared-project rule (D16, next to `WithWatch(false)` and
+running unwatched (D26), the SDKs that run unwatched (previews of the next major, its release candidates
+outside daily builds, and majors past their end of support; D40, D41), and the shared-project rule (D16, next
+to `WithWatch(false)` and
 `WaitForCompletion`) in aspire.dev; a trimmed `playground/DotnetProjectWatch` without
 historical records, screenshots, or the `SPIKE` header (its `package-lock.json` needs explicit approval), or
 an extension of `playground/DotnetProject`.
@@ -1151,10 +1250,16 @@ an extension of `playground/DotnetProject`.
 
 Per D6: verify signing of repackaged payloads in the official build (validate with the internal
 `microsoft-aspire` pipeline); run the prebuilt polyglot server path against a published package; test the
-SDK feature-band matrix; settle DQ-1's sub-questions: the pin-update policy (contract tests gate every bump;
-a bump raises the runtime floor, for example 10.0.404 requires runtime 10.0.15, so decide how far pins may
-run ahead of the runtimes users have) and whether payloads can drop their satellite resource assemblies;
-provision SDK 10 and 11 in CI; restore Helix execution for watch tests.
+SDK feature-band matrix; provision SDK 10 and 11 in CI; restore Helix execution for watch tests. Per D39, run
+full hot reload sessions on installations whose newest runtime of the major is older than the payload's
+upstream requirement (for example SDK 10.0.400, which carries runtime 10.0.11). Contract tests (W9) gate
+every pin bump; with D39's runtimeconfig, a bump no longer raises the runtime floor. Per D40, document the
+yearly next-major steps (add the RC1 watcher on `main` when the repository moves to the RC1 SDK, bump it with
+each RC, switch to the GA watcher at GA, and switch or drop it on release branches cut during the RCs), and
+run the contract and end-to-end tests against the RC payload while `main` carries one. Per D41, the steps
+also remove a major's payload, its CI SDK, its contract tests, and its version-specific adapter code in the
+first Aspire release after that major's end of support (for 10 and 11, after 2028-11-14), listed as a
+breaking change.
 
 #### W26 - Enable resource watching by default
 
@@ -1169,7 +1274,9 @@ W21-W25.
 As section 6 items ship, remove the matching workaround behind a version check, extend the contract tests,
 and update pins. When an SDK-provided watcher ships (U14), switch to it and keep the bundled payloads as the
 fallback for older SDKs (D6). When U13 and U3 ship, evaluate a `host`-based AppHost change source against
-D29's conditions.
+D29's conditions. When U19 ships, drop D39's runtimeconfig for payloads that require only `<major>.0.0`.
+Before structured compile errors from U4 reach the terminal (D35), revisit D38: they come from the payload's
+Roslyn, so without satellites they would be English.
 
 ## 6. Upstream .NET SDK watcher issues and asks
 
@@ -1199,11 +1306,12 @@ scenarios.
 | U11 | **Delta replay on automatic restarts.** Some SDK-accepted edits (for example, a method return-type delete/reinsert) replay a deleted-method delta on every automatic child restart, and are not classified as rude edits. | Documented workaround: Rebuild or CTRL+R (fresh watcher); Restart reapplies the faulty delta. | Fix the replay or classify the edit as rude. | To file | P2 |
 | U12 | **File-based apps in server mode.** Status paths name the virtual `app.cs.csproj`; a failed build of the virtual project cannot be rebuilt; a project-file change can crash a shared watcher; new files in the app's directory (including unrelated outputs) can fail its restore; the file-app `PublishAot` defaults disable startup hooks and metadata updates (every edit fails with ENC0097 on .NET 10). | The spike maps paths, gives each file app its own watcher, restarts it after failed builds, forces `StartupHookSupport`/`MetadataUpdaterSupport`, and documents dedicated directories. | Fix each; enable hot reload prerequisites for file-based apps under watch. | To file | P2 |
 | U13 | **`host` command composition.** `host` creates the watcher's Aspire execution service whenever the root has the `Aspire` capability and injects `DEBUG_SESSION_*` settings ([source][w-host-factory]), with no opt-out. This is shared watcher code, so the SDK's own `dotnet watch` does the same (DQ-8). The execution service launches only projects in the root's `ProjectReference` graph and fails other launch requests (HTTP 500), so services whose projects the root does not reference cannot start under it ([#20997][aspire-20997]). It has no status or control pipe, so callers cannot observe AppHost builds, rude-edit restarts, or process identity, or request a restart. | The spike keeps launch ownership with a private CLI owner marker, detects AppHost changes with an Aspire `MetadataUpdateHandler` and a private notification channel, and identifies replacement processes by PID and start time. D29 detects AppHost edits in the CLI instead, so AppHost watching no longer needs `host`. | An execution-service opt-out, and status/control pipes for `host` with process identity. | To file | P2 (needed for DQ-7 option C later, and for the legacy path, DQ-8) |
-| U14 | **Distribution and versioning.** The tool is a `DotnetTool` package ([NU1212][nu1212] for `PackageReference`), separate from the SDK's own `dotnet-watch`. A watcher works only with SDKs of its major (it loads that SDK's MSBuild) and needs the runtime patch it was built for. Each payload is about 14 MB compressed (39 MB extracted), mostly Roslyn and its satellite resources that the SDK already ships. Servicing is frequent (10.0.404 is already published). Protocols are unversioned, and `--help` throws ([dotnet/sdk#53697][sdk-53697]). | Aspire must ship or acquire one payload per SDK major and cannot support a new SDK major until it does; it bundles them in `Aspire.Hosting.Dotnet` (D6). | Ship the Aspire watcher commands with the SDK (matched to the selected SDK), or at least as a regular package; version the protocols with capability negotiation; fix `--help`. | [dotnet/sdk#53697][sdk-53697]; rest to file | P1 |
+| U14 | **Distribution and versioning.** The tool is a `DotnetTool` package ([NU1212][nu1212] for `PackageReference`), separate from the SDK's own `dotnet-watch`. A watcher works only with SDKs of its major (it loads that SDK's MSBuild) and needs the runtime patch it was built for (U19). Each payload is about 14 MB compressed (39 MB extracted), mostly Roslyn and its satellite resources that the SDK already ships. Servicing is frequent (10.0.404 is already published). Protocols are unversioned, and `--help` throws ([dotnet/sdk#53697][sdk-53697]). | Aspire must ship or acquire one payload per SDK major and cannot support a new SDK major until it does; it bundles them in `Aspire.Hosting.Dotnet` (D6). | Ship the Aspire watcher commands with the SDK (matched to the selected SDK), or at least as a regular package; version the protocols with capability negotiation; fix `--help`. | [dotnet/sdk#53697][sdk-53697]; rest to file | P1 |
 | U15 | **Known bugs in the shipped pins.** (a) 10.0.4xx applies no static web asset updates on macOS/Linux ([dotnet/sdk#54309][sdk-54309], closed; fixed for 11 only by [dotnet/sdk#54536][sdk-54536]). (b) 11.0.100 fails to launch a web project whose browser tools are disabled, with `KeyNotFoundException` for event 1021 ([dotnet/sdk#57358][sdk-57358], [dotnet/sdk#57123][sdk-57123]). (c) The hot reload startup hook can block forever before `Main` when the handshake never completes ([dotnet/sdk#56918][sdk-56918]); environment delivery happens in the same handshake (U1). | (a) Documented limitation. (b) Non-Debug watch builds set `EnableHotReloadInRuntimeConfigDevFile=true`; projects that disable browser tools must opt out. (c) A watched service can hang without diagnostics. | (a) Backport [dotnet/sdk#54536][sdk-54536] to `release/10.0.4xx`; (b) fix in 11.0.1xx servicing; (c) add a timeout and diagnostics. | (a) backport request: to file; (b) draft fix [dotnet/sdk#57128][sdk-57128]; (c) as listed | (a) P2, (b) P1, (c) P1 |
 | U16 | **Shutdown and containment.** The watcher reacts to Ctrl+C only when its stdin is a console. DCP redirects stdin, so the watcher ignores DCP's stop signal, can still relaunch services on file changes, and is killed only after DCP's timeout (10-50 s later). Whether the processes it launched were cleaned up is not observable through the protocol. | The spike runs the watcher under the WatchHost `server` supervisor: on a stop signal it allows a short grace period, then kills the contained process tree (a kill-on-close job object on Windows, its own process group on Unix) and writes a cleanup acknowledgement, which the coordinator waits for before reusing or deleting the run directory. | Honor SIGTERM or stdin close (or add a `shutdown` control command), terminate launched applications, and report completed cleanup. | To file (`main`'s legacy path shows a related symptom: the watcher outlives Ctrl+C, [#22627][aspire-22627]) | P1 |
 | U17 | **Smaller contract gaps.** (a) The evaluated graph, outputs, and build-context precedence are not exposed, and the watcher's own restore adds imports after a caller's evaluation. (b) `LaunchResourceRequest.LaunchProfileName` (`Optional<string?>`) rejects JSON `null`. (c) The watcher opens a new control-pipe client per `ProjectLauncher`. (d) The resource pipe acknowledges a request before the launch and never carries the application's exit code. | (a) The spike's SDK-bound evaluation adapter reflects over SDK internals that moved between majors (`VirtualProjectBuilder`, `Microsoft.DotNet.FileBasedPrograms`) and re-evaluates after the first successful build (W8; post-build re-evaluation: W12). (b) The spike sends `{"HasValue":false,"Value":null}`. (c) Its control-pipe server accepts repeated connections and keeps the latest. (d) Proxy exit codes never mean application success; health comes from the first `build_complete`. | (a) A graph-and-outputs status event, or caller-supplied build context (U7); (b) accept `null` or omission; (c) one persistent control connection per server; (d) an exit-status record on the resource pipe and a ready event (U4). | To file | P2 |
 | U18 | **MSBuild's up-to-date check ignores `Optimize`.** `_GenerateCompileDependencyCache` hashes sources, references, `DefineConstants`, `LangVersion`, `Deterministic`, `PathMap`, and resources (SDK 11.0.100 `Microsoft.Common.CurrentVersion.targets`), so `CoreCompile` does not rerun when only `Optimize` changes. Not specific to the watcher. | A watched non-Debug build over existing ordinary outputs compiles nothing, so services run optimized code; unoptimized output from a watched build survives later ordinary builds and `dotnet publish` (verified with SDK 10.0.404 and 11.0.100). Aspire does not watch non-Debug configurations in v1 (D26). | Include `Optimize`, and other compiler options that change the output, in the compile up-to-date hash. | `dotnet/msbuild`: to file (no existing issue found on 2026-12-01) | P2 |
+| U19 | **The watcher package requires the exact runtime patch of its release.** `dotnet/sdk` pins every project in the repository to the runtime patch it ships with ([`Directory.Build.targets`][sdk-runtime-pin]: `RuntimeFrameworkVersion` for `Microsoft.NETCore.App`, `DefaultRuntimeFrameworkVersion` for `Microsoft.AspNetCore.App`), so 10.0.403 requires 10.0.14 and 10.0.404 requires 10.0.15 of both frameworks and rejects older patches. Tool packages from the same release that are built in other repositories require a `.0.0` runtime (dotnet-ef 10.0.15: 8.0.0 with major roll-forward; dotnet-openapi and dotnet-sql-cache 10.0.15: 10.0.0). | Each pin bump would stop watching on machines without the newest patch, and .NET shipped three patches in four weeks (October-November 2026). Aspire launches the watcher with its own runtimeconfig that requires `<major>.0.0` (D39), which runs it on runtimes upstream did not build it for. | Build the package to require `<major>.0.0` of both frameworks, like the tool packages of the same release that are built in other repositories. | Held: listed but not filed yet (decision review, 2026-12-02); no existing issue found on 2026-12-02 | P1 |
 
 Other open upstream items that touch Aspire scenarios but do not drive this plan:
 [dotnet/sdk#50156][sdk-50156] (Blazor WebAssembly delta failure under an AppHost) and
@@ -1211,10 +1319,11 @@ Other open upstream items that touch Aspire scenarios but do not drive this plan
 
 **Engagement.** File the "to file" items with minimal repros from the spike before phase 2 starts (see the
 rules in section 5), and agree ownership with the `dotnet/sdk` hot reload owners before Aspire builds more
-workarounds. U1, U4, U7, and U14 have the most leverage: together they would remove most of the WatchHost
-environment handling, the evaluation adapter's equivalence checks, the accepted observation losses, and the
-payload logistics. Session W27 removes workarounds as fixes ship; until then each workaround stays isolated
-behind the contract it compensates for, with a comment linking its upstream item.
+workarounds. U19 is held: file it only when the hold is lifted. U1, U4, U7, and U14 have the most leverage:
+together they would remove most of the WatchHost environment handling, the evaluation adapter's equivalence
+checks, the accepted observation losses, and the payload logistics. Session W27 removes workarounds as fixes
+ship; until then each workaround stays isolated behind the contract it compensates for, with a comment
+linking its upstream item.
 
 ## 7. Verified watcher contract (reference)
 
@@ -1228,15 +1337,16 @@ This section records the upstream contract the design depends on. Section 6 list
 | `11.0.100` | `dotnet/dotnet` [`297acf93`][w-rev11] | `tools/net11.0/any/`, 182 files, 14.3 MB nupkg, 39.7 MB extracted | `Microsoft.NETCore.App` and `Microsoft.AspNetCore.App` 11.0.0 |
 
 Both are `DotnetTool` packages on the approved `dotnet-public` feed (which already lists 10.0.404 too; it
-requires runtime 10.0.15); do
-not add nuget.org as a repository package source. The installed command is
-`Microsoft.DotNet.HotReload.Watch.Aspire`; direct invocation is `dotnet exec <full-tool-dll-path> ...` with
-the adjacent payload. A watcher loads MSBuild from the SDK passed with `--sdk`, so it works only with SDKs of
-its major. Each SDK installs the runtime patch its MSBuild needs and the watcher runs on the newest
-installed patch of its major, so later SDK patches of the same major are expected to work; other feature
-bands are unverified. Tool runtime, selected MSBuild SDK, and application target framework are three
-separate compatibility checks. `PackageReference` fails with [NU1212][nu1212], and
-[`PackageDownload`][package-download] neither flows transitively nor becomes a packed dependency.
+requires runtime 10.0.15); do not add nuget.org as a repository package source. The runtime requirements
+above are upstream's; Aspire lowers them to `<major>.0.0` with its own runtimeconfig (D39, U19). The
+installed command is `Microsoft.DotNet.HotReload.Watch.Aspire`; direct invocation is
+`dotnet exec <full-tool-dll-path> ...` with the adjacent payload. A watcher loads MSBuild from the SDK
+passed with `--sdk`, so it works only with SDKs of its major. Each SDK installs the runtime patch its
+MSBuild needs and the watcher runs on the newest installed patch of its major, so later SDK patches of the
+same major are expected to work; other feature bands are unverified. Tool runtime, selected MSBuild SDK,
+and application target framework are three separate compatibility checks. `PackageReference` fails with
+[NU1212][nu1212], and [`PackageDownload`][package-download] neither flows transitively nor becomes a
+packed dependency.
 
 ### 7.2 Commands
 
@@ -1377,7 +1487,7 @@ semantics are established; do not silently fall back after handoff.
 - **Watch under a debugger** stays IDE-owned (D8).
 - **Non-Debug configurations** stay unwatched (D26) until watched and ordinary builds can no longer reuse
   each other's optimization setting: separate output folders (DQ-14 option N1), or an up-to-date check that
-  covers `Optimize` (option N3, or U18 upstream).
+  covers `Optimize` (DQ-14 option N3, or U18 upstream).
 - **Cheaper AppHost edits.** Beyond complete replacement (D14), options are restarting only the AppHost
   while adopting running resources (needs the persistent-execution vision item) or rerunning model
   construction in a fresh builder and applying a model diff (needs the events/callbacks redesign).
@@ -1519,16 +1629,21 @@ projects are supported. The package is stable and follows normal versioning from
 [aspire-13929]: https://github.com/microsoft/aspire/issues/13929
 [aspire-14116]: https://github.com/microsoft/aspire/issues/14116
 [aspire-18602]: https://github.com/microsoft/aspire/pull/18602
+[aspire-19432]: https://github.com/microsoft/aspire/pull/19432
+[aspire-19999]: https://github.com/microsoft/aspire/pull/19999
 [aspire-20997]: https://github.com/microsoft/aspire/issues/20997
+[aspire-20614]: https://github.com/microsoft/aspire/pull/20614
 [aspire-21013]: https://github.com/microsoft/aspire/pull/21013
 [aspire-21360]: https://github.com/microsoft/aspire/pull/21360
 [aspire-21527]: https://github.com/microsoft/aspire/pull/21527
 [aspire-21579]: https://github.com/microsoft/aspire/pull/21579
 [aspire-21703]: https://github.com/microsoft/aspire/pull/21703
+[aspire-22070]: https://github.com/microsoft/aspire/pull/22070
 [aspire-22627]: https://github.com/microsoft/aspire/issues/22627
 [aspire-22688]: https://github.com/microsoft/aspire/pull/22688
 [hot-reload-docs]: https://aspire.dev/app-host/hot-reload-and-watch/
 [aspirewatch001]: https://aspire.dev/diagnostics/aspirewatch001/
+[aspire-support]: https://aspire.dev/support/
 [bundle-spec]: ../specs/bundle.md
 [sdk-50156]: https://github.com/dotnet/sdk/issues/50156
 [sdk-51311]: https://github.com/dotnet/sdk/issues/51311
@@ -1566,10 +1681,15 @@ projects are supported. The package is stable and follows normal versioning from
 [w-slnx]: https://github.com/dotnet/dotnet/blob/297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f/src/sdk/src/Dotnet.Watch/Watch/HotReload/HotReloadDotNetWatcher.cs#L1126-L1171
 [w-host-factory]: https://github.com/dotnet/dotnet/blob/297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f/src/sdk/src/Dotnet.Watch/Watch/HotReload/HotReloadDotNetWatcher.cs#L149-L181
 [w-build-args]: https://github.com/dotnet/dotnet/blob/297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f/src/sdk/src/Dotnet.Watch/Watch.Aspire/Server/AspireWatcherLauncher.cs#L22-L37
+[sdk-runtime-pin]: https://github.com/dotnet/dotnet/blob/5a2162bea6845eabc1fc721624a43568c65db3b1/src/sdk/Directory.Build.targets#L56-L79
+[host-missing-resources]: https://github.com/dotnet/runtime/blob/4c3c15ce09e962942f29778d5b36f55beb3b9f98/src/native/corehost/hostpolicy/deps_resolver.cpp#L366-L382
 [nu1212]: https://learn.microsoft.com/en-us/nuget/reference/errors-and-warnings/nu1212
+[global-json-matching]: https://learn.microsoft.com/en-us/dotnet/core/tools/global-json#matching-rules
+[sdk-selection]: https://learn.microsoft.com/en-us/dotnet/core/versions/selection
 [package-download]: https://learn.microsoft.com/en-us/nuget/consume-packages/packagedownload-functionality
 [dotnet-source]: ../../src/Aspire.Hosting.Dotnet
 [dotnet-readme]: ../../src/Aspire.Hosting.Dotnet/README.md
+[cli-sdk-check]: ../../src/Aspire.Cli/DotNet/DotNetSdkInstaller.cs
 [launch-recipes]: ../../src/Aspire.Hosting/ApplicationModel/ExecutableLaunchRecipe.cs
 [build-coordinator]: ../../src/Aspire.Hosting.Dotnet/DotnetProjectBuildCoordinator.cs
 [publishing-source]: ../../src/Aspire.Hosting/ApplicationModel/DotnetProgramPublishing.cs
