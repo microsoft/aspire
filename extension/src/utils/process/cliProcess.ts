@@ -16,8 +16,9 @@ const windowsTaskkillProcessNotFoundExitCode = 128;
 const managedPosixProcessGroups = new WeakSet<ChildProcessWithoutNullStreams>();
 const cliProcessSpawned = new vscode.EventEmitter<CliProcessSpawnEvent>();
 
-// Cached OS process creation time (Unix milliseconds) for this extension host. Resolved once because
-// every CLI spawn stamps it into the child environment; `undefined` means "not resolved yet".
+// Cached OS process creation time (Unix milliseconds) for this extension host on macOS and Windows.
+// Resolved once because every CLI spawn stamps it into the child environment; `undefined` means it is not
+// resolved yet or could not be read. Linux reads /proc on demand instead.
 let currentProcessStartTimeUnixMilliseconds: number | undefined;
 let startTimeLookup: Promise<void> | undefined;
 
@@ -85,93 +86,64 @@ export function mergeCliSpawnEnvironment(env: Record<string, string | undefined>
  * discovers that nobody is reading. On Windows the tracked child is the `cmd.exe` shim rather than the
  * CLI itself, so the extension cannot reliably kill that grandchild from its side.
  *
- * The start time lets the CLI reject a recycled PID. It must be the OS-reported process creation time:
- * `Date.now() - process.uptime() * 1000` is wrong on Linux, where `process.uptime()` is CLOCK_BOOTTIME
- * (it keeps advancing while the machine is suspended) while `Date.now()` is CLOCK_REALTIME (it does
- * not). After a suspend/resume the two disagree by the suspended duration, so the derived start time
- * drifts earlier than the real one and the CLI's watchdog stops recognizing a perfectly healthy
- * extension host as its parent.
+ * The start time lets the CLI reject a recycled PID, and the CLI treats a mismatch as a dead launcher.
+ * It must therefore be the value the CLI itself would read for this process, in the clock domain named
+ * by the variable that carries it:
+ * - Linux: `ASPIRE_CLI_PARENT_STARTED_STABLE`, milliseconds since boot from `/proc/self/stat`.
+ * - macOS and Windows: `ASPIRE_CLI_PARENT_STARTED`, whole Unix seconds of the OS creation time.
+ *
+ * When the OS value is unavailable no start time is sent and the CLI watches the PID alone. A weaker
+ * PID-reuse guard is preferable to an estimate such as `Date.now() - process.uptime() * 1000`, which
+ * drifts across wall-clock steps and suspend/resume and would make the CLI exit under a healthy host.
  */
 export function getCliParentWatchdogEnvironment(): EnvVar[] {
-    const processId: EnvVar = { name: EnvironmentVariables.ASPIRE_CLI_PARENT_PID, value: String(process.pid) };
+    const environment: EnvVar[] = [
+        { name: EnvironmentVariables.ASPIRE_CLI_PARENT_PID, value: String(process.pid) },
+    ];
 
     if (process.platform === 'linux') {
-        // The CLI reads Linux start times as milliseconds since boot, so the value must travel in the
-        // variable for that clock domain. As Unix seconds it never matches and the follower exits at once.
         const millisecondsSinceBoot = readLinuxProcessStartTimeMillisecondsSinceBoot();
         if (millisecondsSinceBoot !== undefined) {
-            return [processId, { name: EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED_STABLE, value: String(millisecondsSinceBoot) }];
+            environment.push({ name: EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED_STABLE, value: String(millisecondsSinceBoot) });
         }
-    }
-
-    // Truncate, matching the CLI's DateTimeOffset.ToUnixTimeSeconds(). Rounding up would use up the
-    // whole one-second identity tolerance before any real clock jitter.
-    const startedAtUnixSeconds = Math.floor(getCurrentProcessStartTimeUnixMilliseconds() / 1000);
-    return [processId, { name: EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED, value: String(startedAtUnixSeconds) }];
-}
-
-/**
- * Gets the current process's creation time as Unix milliseconds, read from the OS rather than derived
- * from `Date.now()` and `process.uptime()` so wall-clock steps and suspend/resume cannot skew it.
- *
- * The CLI verifies `ASPIRE_CLI_PARENT_STARTED` with `ProcessStartTimeHelper.TryGetProcessStartTime`,
- * which reads `/proc/<pid>/stat` field 22 (clock ticks since boot) on Linux and `Process.StartTime`
- * elsewhere. Mirror those sources so both sides observe the same value:
- * - Linux: `/proc/self/stat` start ticks, converted with `_SC_CLK_TCK`.
- * - macOS: `ps -o lstart=`, which is what `Process.StartTime` reads.
- * - Windows: `Win32_Process.CreationDate`, since Node exposes no creation time there. This is a
- *   different API from the `GetProcessTimes` behind `Process.StartTime`, so the two can differ by a
- *   clock tick; the CLI's one-second identity tolerance absorbs that.
- *
- * The value is resolved once and cached, because every CLI spawn stamps it into the child environment
- * and the OS lookup is a process launch of its own. The lookup never blocks: the Linux path is a small
- * synchronous file read, while macOS and Windows run an external command asynchronously. Until that
- * command finishes (and permanently if it fails) the value is the `Date.now() - process.uptime()`
- * estimate, which keeps the watchdog functional but carries the suspend/resume drift described above.
- * Call {@link warmCurrentProcessStartTime} at activation so the precise value is ready before the
- * first long-running command is spawned.
- */
-export function getCurrentProcessStartTimeUnixMilliseconds(): number {
-    if (process.platform === 'linux') {
-        const startTime = readLinuxProcessStartTimeMillisecondsSinceBoot();
-        if (startTime !== undefined) {
-            return startTime;
-        }
-    } else if (currentProcessStartTimeUnixMilliseconds === undefined) {
-        // Kick off the async lookup on first use in case activation did not warm it.
+    } else if (currentProcessStartTimeUnixMilliseconds !== undefined) {
+        // Truncate, matching the CLI's DateTimeOffset.ToUnixTimeSeconds(). Rounding up would use up the
+        // whole one-second identity tolerance before any real clock jitter.
+        environment.push({ name: EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED, value: String(Math.floor(currentProcessStartTimeUnixMilliseconds / 1000)) });
+    } else {
+        // Kick off the lookup in case activation did not, so later spawns carry the start time.
         void warmCurrentProcessStartTime();
     }
 
-    return currentProcessStartTimeUnixMilliseconds ?? getEstimatedProcessStartTimeUnixMilliseconds();
+    return environment;
 }
 
 /**
- * Resolves and caches the precise OS process creation time ahead of the first CLI spawn. Safe to call
- * repeatedly: the lookup is started at most once, and a failed lookup is not retried so a broken
- * platform command cannot spawn a process on every CLI launch.
+ * Resolves and caches the OS process creation time on macOS and Windows ahead of the first CLI spawn.
+ * Safe to call repeatedly: the lookup is started at most once, and a failed lookup is not retried so a
+ * broken platform command cannot spawn a process on every CLI launch. It runs an external command
+ * asynchronously because blocking the extension host would stall every CLI spawn.
+ *
+ * Sources mirror the CLI's `Process.StartTime`:
+ * - macOS: `ps -o lstart=`.
+ * - Windows: `Win32_Process.CreationDate`, since Node exposes no creation time there. This is a
+ *   different API from the `GetProcessTimes` behind `Process.StartTime`; the CLI's one-second identity
+ *   tolerance absorbs the difference.
  */
 export function warmCurrentProcessStartTime(): Promise<void> {
     startTimeLookup ??= resolveCurrentProcessStartTimeUnixMilliseconds()
         .then(startTime => {
-            // Only cache a real value. A platform that cannot report the creation time keeps using the
-            // estimate instead of pinning a wrong identity for the lifetime of the extension host.
             currentProcessStartTimeUnixMilliseconds = startTime;
         })
         .catch(() => {
-            // The estimate remains in use; the watchdog stays armed with an approximate start time.
+            // The watchdog stays armed with the PID alone.
         });
 
     return startTimeLookup;
 }
 
-function getEstimatedProcessStartTimeUnixMilliseconds(): number {
-    return Math.round(Date.now() - process.uptime() * 1000);
-}
-
 async function resolveCurrentProcessStartTimeUnixMilliseconds(): Promise<number | undefined> {
     switch (process.platform) {
-        case 'linux':
-            return readLinuxProcessStartTimeMillisecondsSinceBoot();
         case 'darwin':
             return await queryProcessStartTimeUnixMilliseconds('ps', ['-o', 'lstart=', '-p', String(process.pid)]);
         case 'win32':
@@ -205,7 +177,9 @@ function readLinuxProcessStartTimeMillisecondsSinceBoot(): number | undefined {
         return undefined;
     }
 
-    // Same boot-relative millisecond identity the CLI computes, so the values compare exactly.
+    // The same boot-relative millisecond identity ProcessStartTimeHelper.TryGetProcessStartTime computes,
+    // so the values compare exactly. Deliberately not converted to wall-clock time via /proc/stat btime,
+    // which shifts when the clock is adjusted.
     return Math.floor((startTicks * 1000) / getLinuxClockTicksPerSecond());
 }
 
@@ -259,8 +233,8 @@ export function parseLinuxClockTicksPerSecond(auxv: Buffer, entrySize: 8 | 16): 
 async function queryProcessStartTimeUnixMilliseconds(command: string, args: string[]): Promise<number | undefined> {
     // `ps -o lstart=` prints e.g. "Fri Nov 20 14:32:48 2026" (no leading label because of the '=').
     // .NET's Process.StartTime uses the same field; the one-second identity tolerance absorbs the
-    // second-level truncation.
-    const stdout = await execFileText(command, args);
+    // second-level truncation. The C locale keeps the month and day names parseable by Date.parse.
+    const stdout = await execFileText(command, args, { ...process.env, LC_ALL: 'C' });
     const startTime = stdout === undefined ? NaN : Date.parse(stdout.trim());
     return Number.isFinite(startTime) ? startTime : undefined;
 }
@@ -276,9 +250,9 @@ async function queryWindowsProcessStartTimeUnixMilliseconds(): Promise<number | 
     return Number.isFinite(startTime) ? startTime : undefined;
 }
 
-function execFileText(command: string, args: string[]): Promise<string | undefined> {
+function execFileText(command: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string | undefined> {
     return new Promise(resolve => {
-        execFile(command, args, { timeout: 10_000, windowsHide: true, encoding: 'utf8' }, (error, stdout) => {
+        execFile(command, args, { env, timeout: 10_000, windowsHide: true, encoding: 'utf8' }, (error, stdout) => {
             resolve(error ? undefined : stdout);
         });
     });

@@ -67,8 +67,8 @@ export async function activate(context: vscode.ExtensionContext) {
   aspireExtensionContext = new AspireExtensionContext();
   initializeHotReloadAdvisory(context.workspaceState);
 
-  // Resolve the extension host's OS creation time now so the first `ps --follow` / `describe --follow`
-  // stamps a precise identity instead of the suspend/resume-sensitive Date.now()/uptime estimate.
+  // Resolve the extension host's OS creation time now so `ps --follow` / `describe --follow` can stamp it
+  // for the CLI's PID-reuse check. Spawns that happen before it resolves send the PID alone.
   // Not awaited: activation must not wait on a platform command.
   void warmCurrentProcessStartTime();
 
