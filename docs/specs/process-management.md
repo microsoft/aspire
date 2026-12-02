@@ -97,7 +97,7 @@ A command must not arm the watchdog from inside its own execution. Connection re
 
 - A command opts in by overriding `RunsUnderLauncherWatchdog(ParseResult)` on `BaseCommand`.
 - `BaseCommand` calls `ParentProcessWatchdog.StartCliParentScope` **before** `ExecuteAsync` and replaces the invocation token with the scope's token. Command code therefore never holds an unwatched token.
-- `ParentProcessWatchdogScope` owns both the linked `CancellationTokenSource` and the monitor. `StartForCliParent` is internal, so a command cannot obtain a launcher-watchdog handle without the scope.
+- `ParentProcessWatchdogScope` owns both the linked `CancellationTokenSource` and the monitor, so the token and the monitor are created together. By convention `BaseCommand` is the only caller of `StartCliParentScope`; the compiler does not enforce this.
 
 ### Teardown
 

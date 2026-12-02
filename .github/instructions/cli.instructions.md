@@ -21,6 +21,6 @@ applyTo: "src/Aspire.Cli/**/*.cs"
 ## Long-running `--follow` commands
 
 - Streaming commands that a host process (the VS Code extension) can spawn must override `RunsUnderLauncherWatchdog(ParseResult)` on `BaseCommand` so the launcher watchdog is armed before `ExecuteAsync` runs.
-- Do not call `ParentProcessWatchdog` from a command. `StartForCliParent` is internal, and arming the watchdog inside `ExecuteAsync` leaves earlier awaits — connection resolution, RPC handshake, initial state load — unwatched, so a force-killed launcher can strand the command there forever.
+- Do not call `ParentProcessWatchdog` from a command. `BaseCommand` calls `StartCliParentScope`, and arming the watchdog inside `ExecuteAsync` leaves earlier awaits — connection resolution, RPC handshake, initial state load — unwatched, so a force-killed launcher can strand the command there forever.
 - Treat a launcher-triggered cancellation as a normal end of stream. `BaseCommand` already maps it to a successful exit; do not surface it as an error.
 - See [Launcher watchdogs for long-running commands](../../docs/specs/process-management.md#launcher-watchdogs-for-long-running-commands).
