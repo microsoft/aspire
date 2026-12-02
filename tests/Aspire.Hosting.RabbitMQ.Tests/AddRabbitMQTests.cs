@@ -21,7 +21,10 @@ public class AddRabbitMQTests(ITestOutputHelper testOutputHelper)
         var connect = Assert.Single(rabbitmq.Resource.Annotations.OfType<ConnectCommandLineAnnotation>());
         Assert.Equal("rabbitmqctl", connect.Tool);
         Assert.Equal(ConnectCommandLineLocation.Container, connect.Location);
-        Assert.Equal("exec rabbitmqctl", await connect.Command.GetValueAsync(TestContext.Current.CancellationToken));
+        // The cookie guard keeps rabbitmqctl from creating a root-owned cookie the broker cannot read during startup.
+        Assert.Equal(
+            """[ -e "$HOME/.erlang.cookie" ] || { echo "RabbitMQ is still starting; run the command again once the resource is healthy." >&2; exit 1; }; exec rabbitmqctl""",
+            await connect.Command.GetValueAsync(TestContext.Current.CancellationToken));
         Assert.Equal("<command>, for example list_queues", connect.Append);
     }
 
