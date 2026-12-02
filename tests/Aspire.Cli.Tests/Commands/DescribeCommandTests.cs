@@ -1309,18 +1309,20 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var outputWriter = new TestOutputTextWriter(outputHelper);
         var errorWriter = new StringWriter();
+        var loadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var launcher = new TestLauncher();
         var launcherExited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var provider = CreateDescribeTestServices(workspace, outputWriter, [],
             disableAnsi: true,
             errorTextWriter: errorWriter,
-            // A launcher that has already exited: the watchdog probes it immediately and cancels setup.
-            environment: TestLauncher.CreateExitedEnvironment(),
+            environment: TestLauncher.CreateEnvironment(launcher.Id),
             configureConnection: connection =>
             {
                 // The AppHost stops answering while the follower is still loading its initial snapshot,
                 // which is exactly where a force-killed launcher used to leave the CLI orphaned.
                 connection.GetResourceSnapshotsHandler = async cancellationToken =>
                 {
+                    loadStarted.TrySetResult();
                     try
                     {
                         await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
@@ -1335,10 +1337,17 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
                 };
             });
 
-        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --follow --format json").InvokeAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        var invocation = provider.GetRequiredService<RootCommand>().Parse("describe --follow --format json").InvokeAsync();
+
+        // Kill the launcher only once the command is stalled where this test means it to be.
+        await loadStarted.Task.DefaultTimeout(TestConstants.LongTimeoutDuration);
+        launcher.Kill();
+        var exitCode = await invocation.DefaultTimeout(TestConstants.LongTimeoutDuration);
 
         Assert.Equal(CliExitCodes.Success, exitCode);
-        Assert.True(launcherExited.Task.IsCompleted, "The stalled initial snapshot load should have been cancelled by the launcher watchdog.");
+        // Awaited because the watcher stops waiting on the same cancellation, so the command can return
+        // before the stalled load has run its own cancellation handler.
+        await launcherExited.Task.DefaultTimeout();
         Assert.Equal("", string.Join("", outputWriter.Logs));
     }
 
@@ -1462,11 +1471,15 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             options.OutputTextWriter = outputWriter;
             options.DisableAnsi = true;
         });
-        // A launcher that has already exited: the watchdog probes it immediately.
-        services.AddSingleton<IEnvironment>(TestLauncher.CreateExitedEnvironment());
+        using var launcher = new TestLauncher();
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(launcher.Id));
         using var provider = services.BuildServiceProvider();
 
-        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --follow --format json").InvokeAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        var invocation = provider.GetRequiredService<RootCommand>().Parse("describe --follow --format json").InvokeAsync();
+
+        await scanStarted.Task.DefaultTimeout(TestConstants.LongTimeoutDuration);
+        launcher.Kill();
+        var exitCode = await invocation.DefaultTimeout(TestConstants.LongTimeoutDuration);
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.True(scanStarted.Task.IsCompleted, "describe --follow should have started scanning for AppHosts.");
