@@ -208,8 +208,6 @@ public sealed class ParameterProcessor(
             AddSetParameterCommand(parameterResource);
         }
 
-        await PublishSavedToUserSecretsFromStateAsync(parameterResource).ConfigureAwait(false);
-
         try
         {
             var value = parameterResource.ValueInternal;
@@ -242,6 +240,10 @@ public sealed class ParameterProcessor(
                 await UpdateParameterStateAsync(parameterResource, ex.Message, new(KnownResourceStates.ValueMissing, KnownResourceStateStyles.Warn)).ConfigureAwait(false);
             }
         }
+
+        // Checked after reading the value so a default that is generated and saved to user secrets by that read is
+        // reported as saved.
+        await PublishSavedToUserSecretsFromStateAsync(parameterResource).ConfigureAwait(false);
     }
 
     private void ObserveParameterValueChanges(ParameterResource parameterResource)

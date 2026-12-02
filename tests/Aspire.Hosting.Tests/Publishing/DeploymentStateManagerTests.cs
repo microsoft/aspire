@@ -4,6 +4,7 @@
 using System.Text.Json.Nodes;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Pipelines.Internal;
+using Aspire.Hosting.UserSecrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
@@ -1206,6 +1207,28 @@ public class DeploymentStateManagerTests : IDisposable
 
         Assert.Empty(effectiveState);
         Assert.False(Directory.Exists(legacyDirectory));
+    }
+
+    [Fact]
+    public async Task UserSecretsDeploymentStateManager_KeepsSecretsWrittenDirectlyAfterStateIsLoaded()
+    {
+        var userSecretsManager = new UserSecretsManagerFactory(new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage()))
+            .GetOrCreate(Path.Combine(_aspireHome.FullName, "secrets.json"));
+        var stateManager = new UserSecretsDeploymentStateManager(NullLogger<UserSecretsDeploymentStateManager>.Instance, userSecretsManager);
+        var savedSection = await stateManager.AcquireSectionAsync("Parameters:saved");
+        savedSection.SetValue("savedValue");
+        await stateManager.SaveSectionAsync(savedSection);
+
+        Assert.True(userSecretsManager.TrySetSecret("Parameters:direct", "directValue"));
+        var otherSection = await stateManager.AcquireSectionAsync("Parameters:other");
+        otherSection.SetValue("otherValue");
+        await stateManager.SaveSectionAsync(otherSection);
+        await stateManager.DeleteSectionAsync(savedSection);
+
+        var secrets = JsonNode.Parse(File.ReadAllText(userSecretsManager.FilePath))!.AsObject();
+        Assert.Collection(secrets.OrderBy(secret => secret.Key, StringComparer.Ordinal),
+            secret => Assert.Equal(("Parameters:direct", "directValue"), (secret.Key, secret.Value?.GetValue<string>())),
+            secret => Assert.Equal(("Parameters:other", "otherValue"), (secret.Key, secret.Value?.GetValue<string>())));
     }
 
     private FileDeploymentStateManager CreateFileDeploymentStateManager(string? sha = null, string? legacySha = null)

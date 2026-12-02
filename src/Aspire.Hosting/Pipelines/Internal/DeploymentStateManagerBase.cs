@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
@@ -46,6 +45,13 @@ internal abstract class DeploymentStateManagerBase<T>(ILogger<T> logger) : IDepl
     protected abstract string? GetStatePath();
 
     /// <summary>
+    /// Gets a value indicating whether state loaded from storage is reused by later operations. When <see langword="false"/>,
+    /// state is read from storage each time a section is acquired, saved or deleted, so changes made to storage by other
+    /// code are kept.
+    /// </summary>
+    protected virtual bool CacheState => true;
+
+    /// <summary>
     /// Saves the state to the appropriate storage location.
     /// </summary>
     /// <param name="state">The state to save.</param>
@@ -65,29 +71,19 @@ internal abstract class DeploymentStateManagerBase<T>(ILogger<T> logger) : IDepl
         TryGetNestedPropertyValue(state, sectionName);
 
     /// <summary>
-    /// Loads the deployment state from storage, using caching to avoid repeated loads.
+    /// Loads the deployment state from storage, reusing previously loaded state when <see cref="CacheState"/> is <see langword="true"/>.
+    /// Must be called while holding <c>_stateLock</c>.
     /// </summary>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The loaded state as a JsonObject.</returns>
-    protected async Task<JsonObject> LoadStateAsync(CancellationToken cancellationToken = default)
+    private async Task<JsonObject> LoadStateUnderLockAsync(CancellationToken cancellationToken)
     {
-        await _stateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        if (CacheState && _isStateLoaded && _state is not null)
         {
-            if (_isStateLoaded && _state is not null)
-            {
-                return _state;
-            }
-
-            _state = await LoadStateFromStorageAsync(cancellationToken).ConfigureAwait(false);
-
-            _isStateLoaded = true;
             return _state;
         }
-        finally
-        {
-            _stateLock.Release();
-        }
+
+        _state = await LoadStateFromStorageAsync(cancellationToken).ConfigureAwait(false);
+        _isStateLoaded = true;
+        return _state;
     }
 
     /// <summary>
@@ -176,18 +172,18 @@ internal abstract class DeploymentStateManagerBase<T>(ILogger<T> logger) : IDepl
 
     private async Task<DeploymentStateSection> AcquireSectionAsync(string sectionName, bool includeLegacyState, CancellationToken cancellationToken)
     {
-        await LoadStateAsync(cancellationToken).ConfigureAwait(false);
-
         var metadata = GetSectionMetadata(sectionName);
 
         // Protect access to _state with _stateLock to prevent concurrent modification during enumeration
         await _stateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            var state = await LoadStateUnderLockAsync(cancellationToken).ConfigureAwait(false);
+
             JsonObject? data = null;
             string? value = null;
 
-            var sectionData = GetSectionState(_state, sectionName, includeLegacyState);
+            var sectionData = GetSectionState(state, sectionName, includeLegacyState);
             if (sectionData is JsonObject o)
             {
                 data = o.DeepClone().AsObject();
@@ -244,16 +240,16 @@ internal abstract class DeploymentStateManagerBase<T>(ILogger<T> logger) : IDepl
     /// <inheritdoc/>
     public async Task SaveSectionAsync(DeploymentStateSection section, CancellationToken cancellationToken = default)
     {
-        await EnsureStateAndSectionAsync(section, cancellationToken).ConfigureAwait(false);
-        Debug.Assert(_state is not null);
-
         // Serialize state modification and file write to prevent concurrent enumeration
         await _stateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            var state = await LoadStateUnderLockAsync(cancellationToken).ConfigureAwait(false);
+            UpdateSectionVersion(section);
+
             // Store a deep clone to ensure immutability
-            SetNestedPropertyValue(_state, section.SectionName, section.Data.DeepClone().AsObject());
-            await SaveStateToStorageAsync(_state, section.SectionName, section.OriginalData, cancellationToken).ConfigureAwait(false);
+            SetNestedPropertyValue(state, section.SectionName, section.Data.DeepClone().AsObject());
+            await SaveStateToStorageAsync(state, section.SectionName, section.OriginalData, cancellationToken).ConfigureAwait(false);
             section.OriginalData = section.Data.DeepClone().AsObject();
         }
         finally
@@ -265,16 +261,16 @@ internal abstract class DeploymentStateManagerBase<T>(ILogger<T> logger) : IDepl
     /// <inheritdoc/>
     public async Task DeleteSectionAsync(DeploymentStateSection section, CancellationToken cancellationToken = default)
     {
-        await EnsureStateAndSectionAsync(section, cancellationToken).ConfigureAwait(false);
-        Debug.Assert(_state is not null);
-
         // Serialize state modification and file write to prevent concurrent enumeration
         await _stateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            var state = await LoadStateUnderLockAsync(cancellationToken).ConfigureAwait(false);
+            UpdateSectionVersion(section);
+
             // Remove the section from the state by passing null
-            SetNestedPropertyValue(_state, section.SectionName, null);
-            await SaveStateToStorageAsync(_state, section.SectionName, section.OriginalData, cancellationToken).ConfigureAwait(false);
+            SetNestedPropertyValue(state, section.SectionName, null);
+            await SaveStateToStorageAsync(state, section.SectionName, section.OriginalData, cancellationToken).ConfigureAwait(false);
             section.OriginalData = [];
         }
         finally
@@ -283,15 +279,8 @@ internal abstract class DeploymentStateManagerBase<T>(ILogger<T> logger) : IDepl
         }
     }
 
-    private async Task EnsureStateAndSectionAsync(DeploymentStateSection section, CancellationToken cancellationToken)
+    private void UpdateSectionVersion(DeploymentStateSection section)
     {
-        await LoadStateAsync(cancellationToken).ConfigureAwait(false);
-
-        if (_state is null)
-        {
-            throw new InvalidOperationException("State has not been loaded.");
-        }
-
         // Atomically check version and update using lock + Dictionary
         lock (_sectionsLock)
         {

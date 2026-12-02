@@ -30,6 +30,14 @@ internal sealed class UserSecretsDeploymentStateManager : DeploymentStateManager
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Other code writes to the user secrets file directly through <see cref="IUserSecretsManager"/>, for example generated
+    /// parameter defaults, version check data and browser log settings. Saving a section writes the whole state back, so
+    /// the state must be read from the file each time to avoid discarding those secrets.
+    /// </remarks>
+    protected override bool CacheState => false;
+
+    /// <inheritdoc/>
     protected override async Task SaveStateToStorageAsync(
         JsonObject state,
         string? sectionName,
