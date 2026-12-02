@@ -205,6 +205,19 @@ public class ReferenceExpressionTests
         Assert.Equal("first failed", ex.Message);
     }
 
+    [Fact]
+    public async Task CallerCancellationBeforeReadsDoesNotReturnAnExpressionWithSkippedValues()
+    {
+        var value = new Value();
+        var expression = ReferenceExpression.Create($"{value}-{value}");
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => expression.GetValueAsync(cts.Token).AsTask());
+
+        Assert.Equal(cts.Token, exception.CancellationToken);
+    }
+
     private sealed class Value : IValueProvider, IManifestExpressionProvider
     {
         public string ValueExpression => "{value}";

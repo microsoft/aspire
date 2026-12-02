@@ -19,7 +19,8 @@ internal static class ConcurrentValueResolver
     /// Resolves every source concurrently and returns the results in source order.
     /// </summary>
     /// <remarks>
-    /// When a read fails, the remaining reads are canceled because the combined value can no longer be produced.
+    /// When a read fails, pending reads are canceled and no more reads are started because the combined
+    /// value can no longer be produced.
     /// The exception thrown is the lowest-index failure that wasn't caused by that cancellation, so when several
     /// reads fail independently the reported error doesn't depend on which one failed first. A read that observes
     /// the cancellation before reaching its own failure throws <see cref="OperationCanceledException"/> instead,
@@ -44,15 +45,16 @@ internal static class ConcurrentValueResolver
 
         using var failureCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var reads = new Task<ReadResult<TResult>>[sources.Count];
-        for (var i = 0; i < sources.Count; i++)
+        var startedCount = 0;
+        for (; startedCount < reads.Length && !failureCts.IsCancellationRequested; startedCount++)
         {
-            reads[i] = ReadAsync(sources[i], resolve, failureCts);
+            reads[startedCount] = ReadAsync(sources[startedCount], resolve, failureCts);
         }
 
-        // Every read must be awaited before failureCts is disposed, even after a failure is found.
+        // Every started read must be awaited before failureCts is disposed, even after a failure is found.
         ExceptionDispatchInfo? firstFailure = null;
         ExceptionDispatchInfo? firstCanceledRead = null;
-        for (var i = 0; i < reads.Length; i++)
+        for (var i = 0; i < startedCount; i++)
         {
             var read = await reads[i].ConfigureAwait(false);
             if (read.Failure is null)
@@ -72,6 +74,12 @@ internal static class ConcurrentValueResolver
         // When the caller's token is canceled, no read caused the cancellation, so the
         // lowest-index cancellation exception is reported instead.
         (firstFailure ?? firstCanceledRead)?.Throw();
+
+        if (startedCount < reads.Length)
+        {
+            // Caller cancellation can stop the loop without any started read reporting an error.
+            cancellationToken.ThrowIfCancellationRequested();
+        }
 
         return results;
     }
