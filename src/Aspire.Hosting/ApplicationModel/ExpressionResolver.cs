@@ -78,15 +78,15 @@ internal static class ExpressionResolver
     /// <summary>
     /// Resolve an expression. When it is being used from inside a container, endpoints may be evaluated (either in a container-to-container or container-to-exe communication).
     /// </summary>
-    static async ValueTask<ResolvedValue> ResolveInternalAsync(object? value, ValueProviderContext context, CancellationToken cancellationToken)
+    static async ValueTask<ResolvedValue> ResolveInternalAsync(IValueProvider value, ValueProviderContext context, CancellationToken cancellationToken)
     {
+        context = context.EnterResolution(value);
         return value switch
         {
             ConnectionStringReference cs => await ResolveConnectionStringReferenceAsync(cs, context, cancellationToken).ConfigureAwait(false),
             IResourceWithConnectionString cs and not ConnectionStringParameterResource => await EvalExpressionAsync(cs.ConnectionStringExpression, context, cancellationToken).ConfigureAwait(false),
             ReferenceExpression ex => await EvalExpressionAsync(ex, context, cancellationToken).ConfigureAwait(false),
-            IValueProvider vp => await EvalValueProvider(vp, context, cancellationToken).ConfigureAwait(false),
-            _ => throw new NotImplementedException()
+            _ => await EvalValueProvider(value, context, cancellationToken).ConfigureAwait(false)
         };
     }
 

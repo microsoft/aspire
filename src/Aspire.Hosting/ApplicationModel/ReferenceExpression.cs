@@ -186,11 +186,12 @@ public class ReferenceExpression : IExpressionValue, IManifestExpressionProvider
     /// </summary>
     /// <param name="context">A context for resolving the value.</param>
     /// <param name="cancellationToken">A <see cref="CancellationToken"/>.</param>
+    /// <exception cref="InvalidOperationException">Resolving a value in the expression encounters a cycle.</exception>
     public async ValueTask<string?> GetValueAsync(ValueProviderContext context, CancellationToken cancellationToken)
     {
         if (IsConditional)
         {
-            var conditionValue = await _condition!.GetValueAsync(context, cancellationToken).ConfigureAwait(false);
+            var conditionValue = await ResolveValueProviderAsync(_condition!, context, cancellationToken).ConfigureAwait(false);
             var branch = string.Equals(conditionValue, _matchValue, StringComparison.OrdinalIgnoreCase) ? _whenTrue! : _whenFalse!;
             return await branch.GetValueAsync(context, cancellationToken).ConfigureAwait(false);
         }
@@ -203,7 +204,7 @@ public class ReferenceExpression : IExpressionValue, IManifestExpressionProvider
 
         var values = await ConcurrentValueResolver.ResolveAllAsync(
             ValueProviders,
-            (valueProvider, ct) => valueProvider.GetValueAsync(context, ct),
+            (valueProvider, ct) => ResolveValueProviderAsync(valueProvider, context, ct),
             cancellationToken).ConfigureAwait(false);
         var args = new object?[values.Length];
         for (var i = 0; i < values.Length; i++)
@@ -221,10 +222,14 @@ public class ReferenceExpression : IExpressionValue, IManifestExpressionProvider
         return string.Format(CultureInfo.InvariantCulture, Format, args);
     }
 
+    private static ValueTask<string?> ResolveValueProviderAsync(IValueProvider provider, ValueProviderContext context, CancellationToken cancellationToken) =>
+        provider.GetValueAsync(context.EnterResolution(provider), cancellationToken);
+
     /// <summary>
     /// Gets the value of the expression. The final string value after evaluating the format string and its parameters.
     /// </summary>
     /// <param name="cancellationToken">A <see cref="CancellationToken"/>.</param>
+    /// <exception cref="InvalidOperationException">Resolving a value in the expression encounters a cycle.</exception>
     [AspireExport]
     public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken)
     {

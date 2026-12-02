@@ -218,6 +218,59 @@ public class ReferenceExpressionTests
         Assert.Equal(cts.Token, exception.CancellationToken);
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task ConnectionStringResolutionRejectsCycles(bool useExpressionResolver, bool selfReference)
+    {
+        var first = new RecursiveConnectionStringResource("first");
+        GatedValue? condition = null;
+        if (!selfReference)
+        {
+            condition = new GatedValue("condition");
+            first.Target = new RecursiveConnectionStringResource("second") { Target = first, Condition = condition };
+        }
+
+        var expression = ReferenceExpression.Create($"{new ConnectionStringReference(first, optional: false)}");
+        var context = new ValueProviderContext();
+
+        Task read = useExpressionResolver
+            ? ExpressionResolver.ResolveAsync(expression, context, CancellationToken.None).AsTask()
+            : expression.GetValueAsync(context, CancellationToken.None).AsTask();
+
+        if (condition is not null)
+        {
+            Assert.False(read.IsCompleted);
+            condition.Complete("recursive");
+        }
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => read).DefaultTimeout();
+        Assert.Equal("A cycle was encountered while resolving a value from 'first'.", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConcurrentReadsOfTheSameConnectionStringAreNotACycle(bool useExpressionResolver)
+    {
+        var value = new GatedValue("pending");
+        var resource = new ConnectionStringResource("shared", ReferenceExpression.Create($"{value}"));
+        var reference = new ConnectionStringReference(resource, optional: false);
+        var expression = ReferenceExpression.Create($"{reference};{reference}");
+        var context = new ValueProviderContext();
+
+        var read = useExpressionResolver ? ResolveWithContextAsync() : expression.GetValueAsync(context, CancellationToken.None).AsTask();
+        Assert.False(read.IsCompleted);
+        value.Complete("resolved");
+
+        Assert.Equal("resolved;resolved", await read.DefaultTimeout());
+
+        async Task<string?> ResolveWithContextAsync() =>
+            (await ExpressionResolver.ResolveAsync(expression, context, CancellationToken.None)).Value;
+    }
+
     private sealed class Value : IValueProvider, IManifestExpressionProvider
     {
         public string ValueExpression => "{value}";
@@ -372,6 +425,23 @@ public class ReferenceExpressionTests
         Assert.Equal(conditional1.ValueExpression, conditional2.ValueExpression);
     }
 
+    private sealed class RecursiveConnectionStringResource(string name) : Resource(name), IResourceWithConnectionString
+    {
+        public IResourceWithConnectionString? Target { get; set; }
+        public GatedValue? Condition { get; init; }
+
+        public ReferenceExpression ConnectionStringExpression
+        {
+            get
+            {
+                var recursive = ReferenceExpression.Create($"{new ConnectionStringReference(Target ?? this, optional: false)}");
+                return Condition is { } condition
+                    ? ReferenceExpression.CreateConditional(condition, "recursive", recursive, ReferenceExpression.Create($"fallback"))
+                    : recursive;
+            }
+        }
+    }
+
     private sealed class GatedValue(string name) : IValueProvider, IManifestExpressionProvider
     {
         private readonly TaskCompletionSource<string?> _value = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -380,6 +450,8 @@ public class ReferenceExpressionTests
         public string ValueExpression => $"{{{name}}}";
 
         public Task Canceled => _canceled.Task;
+
+        public void Complete(string value) => _value.SetResult(value);
 
         public void Fail() => _value.SetException(new InvalidOperationException($"{name} failed"));
 
