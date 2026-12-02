@@ -182,7 +182,7 @@ public class ParentProcessWatchdogTests
         var environment = CreateLauncherEnvironment(null);
         using var callerCts = new CancellationTokenSource();
 
-        await using var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token, environment.GetValueOrDefault, pollInterval: null);
+        await using var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token, environment.GetValueOrDefault, pollInterval: null, forceExit: static _ => { });
 
         // No launcher identity means nothing to watch, but the scope must still exist so callers have a
         // single code path. Only the caller's own cancellation can end the command.
@@ -200,7 +200,7 @@ public class ParentProcessWatchdogTests
         var environment = CreateLauncherEnvironment(GetExitedProcessId());
         using var callerCts = new CancellationTokenSource();
 
-        await using var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token, environment.GetValueOrDefault, pollInterval: null);
+        await using var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token, environment.GetValueOrDefault, pollInterval: null, forceExit: static _ => { });
 
         Assert.True(scope.IsWatchingLauncher);
 
@@ -211,12 +211,30 @@ public class ParentProcessWatchdogTests
     }
 
     [Fact]
+    public async Task StartCliParentScope_ForceExitsThroughSuppliedActionWhenOperationOutlivesGracePeriod()
+    {
+        var environment = CreateLauncherEnvironment(GetExitedProcessId());
+        using var callerCts = new CancellationTokenSource();
+        var exitCode = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // The scope is deliberately left undisposed past the grace period, as by a command that ignores
+        // cancellation.
+        await using var scope = ParentProcessWatchdog.StartCliParentScope(
+            callerCts.Token,
+            environment.GetValueOrDefault,
+            pollInterval: null,
+            forceExit: code => exitCode.TrySetResult(code));
+
+        Assert.Equal(124, await exitCode.Task.WaitAsync(ParentProcessWatchdog.ForceExitGracePeriod + TimeSpan.FromSeconds(30)));
+    }
+
+    [Fact]
     public async Task StartCliParentScope_DisposeStopsWatchingWithoutCancellingToken()
     {
         var environment = CreateLauncherEnvironment(Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
         using var callerCts = new CancellationTokenSource();
 
-        var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token, environment.GetValueOrDefault, pollInterval: null);
+        var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token, environment.GetValueOrDefault, pollInterval: null, forceExit: static _ => { });
         Assert.True(scope.IsWatchingLauncher);
 
         // Disposing the scope disarms the monitor; it must not manufacture a cancellation on the way out,
@@ -233,7 +251,7 @@ public class ParentProcessWatchdogTests
         var environment = CreateLauncherEnvironment(null);
         using var callerCts = new CancellationTokenSource();
 
-        await using var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token, environment.GetValueOrDefault, pollInterval: null);
+        await using var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token, environment.GetValueOrDefault, pollInterval: null, forceExit: static _ => { });
 
         await scope.CancelAsync();
 
@@ -249,7 +267,7 @@ public class ParentProcessWatchdogTests
         var environment = CreateLauncherEnvironment(null);
         using var callerCts = new CancellationTokenSource();
 
-        var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token, environment.GetValueOrDefault, pollInterval: null);
+        var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token, environment.GetValueOrDefault, pollInterval: null, forceExit: static _ => { });
 
         await scope.DisposeAsync();
         await scope.DisposeAsync();
@@ -261,7 +279,7 @@ public class ParentProcessWatchdogTests
         var environment = CreateLauncherEnvironment(null);
         using var callerCts = new CancellationTokenSource();
 
-        var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token, environment.GetValueOrDefault, pollInterval: null);
+        var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token, environment.GetValueOrDefault, pollInterval: null, forceExit: static _ => { });
         await scope.DisposeAsync();
 
         // Cancellation handlers and catch filters run while the scope is being disposed, so inspecting

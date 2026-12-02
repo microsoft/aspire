@@ -20,4 +20,14 @@ internal sealed class LauncherWatchdogOptions
     /// how quickly the machine happened to schedule the poll.
     /// </remarks>
     public TimeSpan? PollInterval { get; init; }
+
+    /// <summary>
+    /// Ends the process with the given exit code when a command is still running after the grace period
+    /// that follows launcher loss.
+    /// </summary>
+    /// <remarks>
+    /// Tests replace this: commands run inside the test host, where <see cref="Environment.Exit"/> would end
+    /// the whole test run instead of failing the one test whose command did not unwind.
+    /// </remarks>
+    public Action<int> ForceExit { get; init; } = Environment.Exit;
 }

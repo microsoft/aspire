@@ -48,6 +48,10 @@ internal static class ParentProcessWatchdog
     /// The interval between liveness probes, or <see langword="null"/> for the monitor's one-second default.
     /// Tests pass a short interval so detection does not race wall-clock scheduling under CPU contention.
     /// </param>
+    /// <param name="forceExit">
+    /// Ends the process with the given exit code when the command ignores cancellation. Production passes
+    /// <see cref="Environment.Exit"/>; tests substitute it so the backstop cannot terminate the test host.
+    /// </param>
     /// <remarks>
     /// A command that resolves a connection, performs an RPC handshake, or loads initial state before
     /// arming the watchdog can stall in that setup forever after the launcher is force-killed, because
@@ -57,7 +61,8 @@ internal static class ParentProcessWatchdog
     public static ParentProcessWatchdogScope StartCliParentScope(
         CancellationToken cancellationToken,
         Func<string, string?> getEnvironmentVariable,
-        TimeSpan? pollInterval)
+        TimeSpan? pollInterval,
+        Action<int> forceExit)
     {
         var operationCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
@@ -70,7 +75,8 @@ internal static class ParentProcessWatchdog
                 KnownConfigNames.CliParentProcessStartedStable,
                 KnownConfigNames.CliParentProcessStarted,
                 onParentExited: scope.MarkLauncherExited,
-                pollInterval));
+                pollInterval,
+                forceExit));
 
             return scope;
         }
@@ -96,7 +102,8 @@ internal static class ParentProcessWatchdog
             stableStartVariable,
             legacyStartVariable,
             onParentExited: null,
-            pollInterval: null);
+            pollInterval: null,
+            Environment.Exit);
 
     private static IAsyncDisposable? Start(
         CancellationTokenSource operationCts,
@@ -105,7 +112,8 @@ internal static class ParentProcessWatchdog
         string? stableStartVariable,
         string? legacyStartVariable,
         Action? onParentExited,
-        TimeSpan? pollInterval)
+        TimeSpan? pollInterval,
+        Action<int> forceExit)
     {
         if (!int.TryParse(getEnvironmentVariable(processIdVariable), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parentPid))
         {
@@ -126,7 +134,7 @@ internal static class ParentProcessWatchdog
                 // Record why the operation is about to be cancelled before cancelling it, so code
                 // unwinding from that cancellation can already tell it apart from the caller's own.
                 onParentExited?.Invoke();
-                return CancelAndForceExitAsync(operationCts, stopToken, ForceExitGracePeriod, Environment.Exit);
+                return CancelAndForceExitAsync(operationCts, stopToken, ForceExitGracePeriod, forceExit);
             },
             useRuntimeStartTime: useRuntimeStartTime,
             pollInterval: pollInterval);
