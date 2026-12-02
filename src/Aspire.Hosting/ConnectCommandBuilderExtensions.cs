@@ -20,7 +20,8 @@ public static class ConnectCommandBuilderExtensions
     /// <param name="location">
     /// Where the command runs. For <see cref="ConnectCommandLocation.Container"/>, <paramref name="command"/> is a shell
     /// script that runs in the resource's container. For <see cref="ConnectCommandLocation.Host"/>, it is a host
-    /// command line.
+    /// command line. Either way, tooling shows a POSIX <c>sh</c> command line, so write host commands in POSIX shell
+    /// syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
     /// </param>
     /// <param name="command">
     /// The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only

@@ -241,7 +241,7 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
                 }).ToArray(),
                 Relationships = GetBoundedRelationships(snapshot, relationshipTargets),
                 Commands = GetCommandMetadata(snapshot, includeCommandDetails),
-                Connect = GetBoundedConnect(snapshot.Connect)
+                Connect = GetBoundedConnect(snapshot.Name, snapshot.Connect)
             }).ToArray();
             var resourceGraphData = JsonSerializer.Serialize(boundedResources, ListResourcesToolJsonContext.RelaxedEscaping.McpResourceJsonArray);
             int? nextOffset = offset < visibleSnapshots.Count - boundedResources.Length
@@ -340,12 +340,23 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
         return (offset, limit, includeCommandDetails);
     }
 
-    private static ResourceConnectJson? GetBoundedConnect(ResourceSnapshotConnect? connect)
+    private ResourceConnectJson? GetBoundedConnect(string resourceName, ResourceSnapshotConnect? connect)
     {
+        if (connect is null)
+        {
+            return null;
+        }
+
         // A truncated command would run something other than what the integration declared, so drop
         // the entry instead of shortening it. Descriptive fields can be shortened safely.
-        if (connect is null || connect.Command.Length > MaxConnectCommandLength)
+        if (connect.Command.Length > MaxConnectCommandLength)
         {
+            // Debug, not warning: the resource is still listed and `aspire describe` shows the full command.
+            logger.LogDebug(
+                "Omitting the connect command for resource '{ResourceName}' from list_resources: it is {Length} characters long, over the {MaxLength}-character limit.",
+                resourceName,
+                connect.Command.Length,
+                MaxConnectCommandLength);
             return null;
         }
 

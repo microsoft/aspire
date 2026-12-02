@@ -4,6 +4,7 @@
 #pragma warning disable ASPIRECONNECT001 // Snapshot publishing consumes the experimental connect command annotation.
 #pragma warning disable ASPIRECONTAINERRUNTIME001 // The container command starts with the configured container runtime.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Publishing;
@@ -22,6 +23,8 @@ internal static partial class ConnectCommandResolver
     // See https://learn.microsoft.com/dotnet/standard/base-types/anchors-in-regular-expressions.
     [GeneratedRegex(@"^[a-zA-Z0-9][a-zA-Z0-9_.-]+\z")]
     private static partial Regex ContainerNameRegex();
+
+    private static readonly ResourceNameComparer s_resourceNameComparer = new();
 
     /// <summary>
     /// Resolves the connect command for a resource, or returns <see langword="null"/> when the resource has none or it
@@ -214,7 +217,7 @@ internal static partial class ConnectCommandResolver
     internal static string EscapeForSingleQuotedShellString(string value)
         => value.Replace("'", "'\\''", StringComparison.Ordinal);
 
-    internal static bool CanResolveWithoutSecrets(object? valueProvider, IResource owner, out string? reason)
+    internal static bool CanResolveWithoutSecrets(object? valueProvider, IResource owner, [NotNullWhen(false)] out string? reason)
     {
         switch (valueProvider)
         {
@@ -248,13 +251,14 @@ internal static partial class ConnectCommandResolver
                 return false;
         }
 
-        static bool IsOwnEndpoint(EndpointReference endpoint, IResource owner, out string? reason)
+        static bool IsOwnEndpoint(EndpointReference endpoint, IResource owner, [NotNullWhen(false)] out string? reason)
         {
             // The command is re-resolved only when its own resource publishes a snapshot. Another resource's endpoint
             // can be allocated or reallocated without that happening, which would leave the command missing or stale
-            // in watch streams. Compare names because surrogate builders (e.g. Azure emulator containers) wrap the
-            // model resource with a different object of the same name.
-            if (!string.Equals(endpoint.Resource.Name, owner.Name, StringComparisons.ResourceName))
+            // in watch streams. Compare by name, as URL and endpoint matching elsewhere in hosting does, because
+            // surrogate builders (e.g. Azure emulator containers) wrap the model resource with a different object of
+            // the same name.
+            if (!s_resourceNameComparer.Equals(endpoint.Resource, owner))
             {
                 reason = $"the command references endpoint '{endpoint.EndpointName}' of resource '{endpoint.Resource.Name}'. Connect commands can reference only the resource's own endpoints.";
                 return false;
@@ -264,7 +268,7 @@ internal static partial class ConnectCommandResolver
             return true;
         }
 
-        static bool IsResolvableProperty(EndpointReferenceExpression endpointExpression, out string? reason)
+        static bool IsResolvableProperty(EndpointReferenceExpression endpointExpression, [NotNullWhen(false)] out string? reason)
         {
             switch (endpointExpression.Property)
             {
@@ -285,7 +289,7 @@ internal static partial class ConnectCommandResolver
             }
         }
 
-        static bool IsAllocated(EndpointReference endpoint, out string? reason)
+        static bool IsAllocated(EndpointReference endpoint, [NotNullWhen(false)] out string? reason)
         {
             // EndpointAnnotation throws for an endpoint the resource does not define.
             if (!endpoint.Exists)

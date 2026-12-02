@@ -13473,7 +13473,7 @@ export interface ContainerRegistryResource {
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -13894,7 +13894,7 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -14335,7 +14335,7 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -15901,7 +15901,7 @@ export interface ContainerResource {
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -16821,7 +16821,7 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -17762,7 +17762,7 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -20884,7 +20884,7 @@ export interface CSharpAppResource {
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -21644,7 +21644,7 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -22424,7 +22424,7 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -25130,7 +25130,7 @@ export interface DotnetToolResource {
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -25926,7 +25926,7 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -26742,7 +26742,7 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -29562,7 +29562,7 @@ export interface ExecutableResource {
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -30319,7 +30319,7 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -31103,7 +31103,7 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -33793,7 +33793,7 @@ export interface ExternalServiceResource {
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -34219,7 +34219,7 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -34665,7 +34665,7 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -36256,7 +36256,7 @@ export interface ParameterResource {
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -36725,7 +36725,7 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -37215,7 +37215,7 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -38907,7 +38907,7 @@ export interface ProjectResource {
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -39667,7 +39667,7 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -40448,7 +40448,7 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -43154,7 +43154,7 @@ export interface TestDatabaseResource {
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -44074,7 +44074,7 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -45014,7 +45014,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -48136,7 +48136,7 @@ export interface TestRedisResource {
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -49140,7 +49140,7 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -50164,7 +50164,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -53615,7 +53615,7 @@ export interface TestVaultResource {
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -54537,7 +54537,7 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -55479,7 +55479,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -58901,7 +58901,7 @@ export interface Resource {
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -59322,7 +59322,7 @@ export interface ResourcePromise extends PromiseLike<Resource> {
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.
@@ -59764,7 +59764,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
      * @param tool The name of the client tool the command runs, such as `psql`.
-     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line.
+     * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
      * @param options Additional options.
      * @returns The resource builder.

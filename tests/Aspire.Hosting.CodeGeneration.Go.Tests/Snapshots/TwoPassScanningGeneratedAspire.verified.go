@@ -2854,7 +2854,9 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//   - tool: The name of the client tool the command runs, such as psql.
 	//   - location: Where the command runs. For Container, command is a shell
 	//     script that runs in the resource's container. For Host, it is a host
-	//     command line.
+	//     command line. Either way, tooling shows a POSIX sh command line, so write
+	//     host commands in POSIX shell syntax; on Windows, users run them from a
+	//     POSIX shell such as Git Bash or WSL.
 	//   - command: The command, ending where the client's own arguments go. It is
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
@@ -7355,7 +7357,9 @@ type CSharpAppResource interface {
 	//   - tool: The name of the client tool the command runs, such as psql.
 	//   - location: Where the command runs. For Container, command is a shell
 	//     script that runs in the resource's container. For Host, it is a host
-	//     command line.
+	//     command line. Either way, tooling shows a POSIX sh command line, so write
+	//     host commands in POSIX shell syntax; on Windows, users run them from a
+	//     POSIX shell such as Git Bash or WSL.
 	//   - command: The command, ending where the client's own arguments go. It is
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
@@ -12620,7 +12624,9 @@ type ContainerRegistryResource interface {
 	//   - tool: The name of the client tool the command runs, such as psql.
 	//   - location: Where the command runs. For Container, command is a shell
 	//     script that runs in the resource's container. For Host, it is a host
-	//     command line.
+	//     command line. Either way, tooling shows a POSIX sh command line, so write
+	//     host commands in POSIX shell syntax; on Windows, users run them from a
+	//     POSIX shell such as Git Bash or WSL.
 	//   - command: The command, ending where the client's own arguments go. It is
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
@@ -14925,7 +14931,9 @@ type ContainerResource interface {
 	//   - tool: The name of the client tool the command runs, such as psql.
 	//   - location: Where the command runs. For Container, command is a shell
 	//     script that runs in the resource's container. For Host, it is a host
-	//     command line.
+	//     command line. Either way, tooling shows a POSIX sh command line, so write
+	//     host commands in POSIX shell syntax; on Windows, users run them from a
+	//     POSIX shell such as Git Bash or WSL.
 	//   - command: The command, ending where the client's own arguments go. It is
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
@@ -21527,7 +21535,9 @@ type DotnetToolResource interface {
 	//   - tool: The name of the client tool the command runs, such as psql.
 	//   - location: Where the command runs. For Container, command is a shell
 	//     script that runs in the resource's container. For Host, it is a host
-	//     command line.
+	//     command line. Either way, tooling shows a POSIX sh command line, so write
+	//     host commands in POSIX shell syntax; on Windows, users run them from a
+	//     POSIX shell such as Git Bash or WSL.
 	//   - command: The command, ending where the client's own arguments go. It is
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
@@ -26886,7 +26896,9 @@ type ExecutableResource interface {
 	//   - tool: The name of the client tool the command runs, such as psql.
 	//   - location: Where the command runs. For Container, command is a shell
 	//     script that runs in the resource's container. For Host, it is a host
-	//     command line.
+	//     command line. Either way, tooling shows a POSIX sh command line, so write
+	//     host commands in POSIX shell syntax; on Windows, users run them from a
+	//     POSIX shell such as Git Bash or WSL.
 	//   - command: The command, ending where the client's own arguments go. It is
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
@@ -30831,7 +30843,9 @@ type ExternalServiceResource interface {
 	//   - tool: The name of the client tool the command runs, such as psql.
 	//   - location: Where the command runs. For Container, command is a shell
 	//     script that runs in the resource's container. For Host, it is a host
-	//     command line.
+	//     command line. Either way, tooling shows a POSIX sh command line, so write
+	//     host commands in POSIX shell syntax; on Windows, users run them from a
+	//     POSIX shell such as Git Bash or WSL.
 	//   - command: The command, ending where the client's own arguments go. It is
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
@@ -35605,7 +35619,9 @@ type ParameterResource interface {
 	//   - tool: The name of the client tool the command runs, such as psql.
 	//   - location: Where the command runs. For Container, command is a shell
 	//     script that runs in the resource's container. For Host, it is a host
-	//     command line.
+	//     command line. Either way, tooling shows a POSIX sh command line, so write
+	//     host commands in POSIX shell syntax; on Windows, users run them from a
+	//     POSIX shell such as Git Bash or WSL.
 	//   - command: The command, ending where the client's own arguments go. It is
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
@@ -39005,7 +39021,9 @@ type ProjectResource interface {
 	//   - tool: The name of the client tool the command runs, such as psql.
 	//   - location: Where the command runs. For Container, command is a shell
 	//     script that runs in the resource's container. For Host, it is a host
-	//     command line.
+	//     command line. Either way, tooling shows a POSIX sh command line, so write
+	//     host commands in POSIX shell syntax; on Windows, users run them from a
+	//     POSIX shell such as Git Bash or WSL.
 	//   - command: The command, ending where the client's own arguments go. It is
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
@@ -45259,7 +45277,9 @@ type TestDatabaseResource interface {
 	//   - tool: The name of the client tool the command runs, such as psql.
 	//   - location: Where the command runs. For Container, command is a shell
 	//     script that runs in the resource's container. For Host, it is a host
-	//     command line.
+	//     command line. Either way, tooling shows a POSIX sh command line, so write
+	//     host commands in POSIX shell syntax; on Windows, users run them from a
+	//     POSIX shell such as Git Bash or WSL.
 	//   - command: The command, ending where the client's own arguments go. It is
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
@@ -49884,7 +49904,9 @@ type TestRedisResource interface {
 	//   - tool: The name of the client tool the command runs, such as psql.
 	//   - location: Where the command runs. For Container, command is a shell
 	//     script that runs in the resource's container. For Host, it is a host
-	//     command line.
+	//     command line. Either way, tooling shows a POSIX sh command line, so write
+	//     host commands in POSIX shell syntax; on Windows, users run them from a
+	//     POSIX shell such as Git Bash or WSL.
 	//   - command: The command, ending where the client's own arguments go. It is
 	//     displayed by tooling, so it can reference only literal text and the
 	//     resource's own endpoint values, never secrets. Read credentials from the
