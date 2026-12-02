@@ -247,7 +247,6 @@ public static class AzureSqlExtensions
     /// Uses the mutable latest image tag by default. Has no effect when publishing.
     /// </ats-remarks>
     /// <exception cref="ArgumentNullException"><paramref name="builder"/> is null.</exception>
-    [Experimental("ASPIREAZURESQL001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     [AspireExport(RunSyncOnBackgroundThread = true)]
     public static IResourceBuilder<AzureSqlServerResource> RunAsEmulator(this IResourceBuilder<AzureSqlServerResource> builder, Action<IResourceBuilder<SqlServerServerResource>>? configureContainer = null)
     {

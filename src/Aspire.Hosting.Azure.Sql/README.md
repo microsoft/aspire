@@ -56,7 +56,7 @@ const myService = await builder.addNodeApp("myService", "../my-service", "server
                        .withReference(sql);
 ```
 
-## Local Azure SQL Database container (experimental)
+## Local Azure SQL Database container
 
 Use `RunAsEmulator()` on the **server** builder to run the Azure SQL Database engine locally.
 `RunAsContainer()` continues to use the SQL Server engine.
@@ -64,10 +64,8 @@ Use `RunAsEmulator()` on the **server** builder to run the Azure SQL Database en
 **C#**
 
 ```csharp
-#pragma warning disable ASPIREAZURESQL001
 var server = builder.AddAzureSqlServer("sql")
     .RunAsEmulator(container => container.WithDataVolume());
-#pragma warning restore ASPIREAZURESQL001
 
 var database = server.AddDatabase("sqldata");
 
@@ -94,10 +92,11 @@ The callback supports the existing SQL Server container customizations, includin
 `WithHostPort`, and `WithDataVolume` (mounted at `/var/opt/mssql`).
 
 The default image is `mcr.microsoft.com/mssql/azure-sql-db-server:latest`.
-Only the mutable `latest` tag is currently published; this is not a version-pinned default.
+The upstream container is in public preview and currently publishes only the mutable `latest` tag;
+this is not a version-pinned default.
 For reproducible environments, select an approved image digest with `WithImageSHA256` in the callback.
-This API and the upstream container are experimental/preview and intended for development and testing,
-not production. Azure-managed capabilities such as high availability and automated backups are not emulated.
+The container is intended for development and testing, not production. Azure-managed capabilities
+such as high availability and automated backups are not emulated.
 `RunAsEmulator()` has no effect when publishing: the application still provisions Azure SQL Database.
 
 See the [container quickstart](https://learn.microsoft.com/azure/azure-sql/database/azure-sql-database-container-quickstart)
