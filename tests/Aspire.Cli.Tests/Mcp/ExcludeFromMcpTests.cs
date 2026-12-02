@@ -580,14 +580,21 @@ public class ExcludeFromMcpTests
         Assert.StartsWith("Returned latest 2 traces. Earlier 5 traces not returned because of the limit of 2.", text, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task ListTracesTool_FetchesEveryTraceAndFiltersResponse_WhenResourceFilterIsTooLong()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ListTracesTool_FetchesEveryTraceAndFiltersResponse_WhenResourcesCannotBeListedInQuery(bool tooManyResources)
     {
-        // A dashboard that has seen many resource instances can't take every instance in the request URL, so the
-        // tool falls back to fetching every trace and filtering the excluded resource out of the response.
+        // When the resources that are not excluded can't be listed in the request, the tool falls back to fetching
+        // every trace and filtering the excluded resource out of the response:
+        // - A dashboard that has seen many resource instances can't take every instance in the request URL.
+        // - A service that sent telemetry both with and without service.instance.id has a resource without an
+        //   instance ID whose name also matches its other instances, and the dashboard rejects an ambiguous name.
         Uri? tracesRequestUri = null;
-        var resources = Enumerable.Range(0, 200)
-            .Select(i => new ResourceInfoJson { Name = ApiServiceName, InstanceId = $"instance-{i:000}", HasLogs = true, HasTraces = true, HasMetrics = true })
+        var apiResources = tooManyResources
+            ? Enumerable.Range(0, 200).Select(i => new ResourceInfoJson { Name = ApiServiceName, InstanceId = $"instance-{i:000}", HasLogs = true, HasTraces = true, HasMetrics = true })
+            : [new ResourceInfoJson { Name = ApiServiceName, HasLogs = true, HasTraces = true, HasMetrics = true }, new ResourceInfoJson { Name = ApiServiceName, InstanceId = "instance-000", HasLogs = true, HasTraces = true, HasMetrics = true }];
+        var resources = apiResources
             .Append(new ResourceInfoJson { Name = SecretServiceName, HasLogs = true, HasTraces = true, HasMetrics = true })
             .ToArray();
         var (mockHttpClientFactory, _) = CreateMockHttp(
@@ -630,7 +637,7 @@ public class ExcludeFromMcpTests
         Assert.Equal($"?limit={int.MaxValue}", tracesRequestUri.Query);
         var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
         Assert.StartsWith("Returned latest 1 trace. Earlier 1 trace not returned because of the limit of 1.", text, StringComparison.Ordinal);
-        Assert.DoesNotContain(SecretServiceName, text);
+        Assert.Equal(["trace2"], GetTraceIds(text));
     }
 
     [Fact]
@@ -655,7 +662,7 @@ public class ExcludeFromMcpTests
         Assert.Equal(["/api/telemetry/resources"], requestedPaths);
         var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
         Assert.StartsWith("Returned 0 traces.", text, StringComparison.Ordinal);
-        Assert.DoesNotContain(SecretServiceName, text);
+        Assert.Empty(GetTraceIds(text));
     }
 
     [Fact]
@@ -710,7 +717,13 @@ public class ExcludeFromMcpTests
         Assert.Equal(["/api/telemetry/resources"], requestedPaths);
         var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
         Assert.StartsWith("Returned 0 log entries.", text, StringComparison.Ordinal);
-        Assert.DoesNotContain(SecretServiceName, text);
+        Assert.Empty(JsonNode.Parse(text[text.LastIndexOf('[')..])!.AsArray());
+    }
+
+    private static IEnumerable<string> GetTraceIds(string text)
+    {
+        return JsonNode.Parse(text[text.IndexOf('[')..(text.LastIndexOf(']') + 1)])!.AsArray()
+            .Select(trace => trace!["traceId"]!.GetValue<string>());
     }
 
     private static TestAuxiliaryBackchannelMonitor CreateMonitorWithDashboardAndExcludedResource()

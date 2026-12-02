@@ -10,6 +10,7 @@ using System.Web;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Utils;
 using Aspire.Otlp.Serialization;
 using Microsoft.Extensions.Logging;
@@ -483,9 +484,11 @@ internal static class McpToolHelpers
         }
 
         var notExcludedResources = GetTelemetryResourcesNotExcluded(resources, excludedNames);
-        if (notExcludedResources is not null && GetResourceFilterQueryLength(notExcludedResources) > MaxResourceFilterQueryLength)
+        if (notExcludedResources is not null &&
+            (GetResourceFilterQueryLength(notExcludedResources) > MaxResourceFilterQueryLength || !AreUniqueResourceFilters(notExcludedResources, resources)))
         {
-            // Too many resources to list in the request URL. Fall back to fetching every match without a resource
+            // The resources can't be listed in the request: the URL would be too long, or the dashboard would reject
+            // a name that matches more than one resource. Fall back to fetching every match without a resource
             // filter: the excluded resources are then filtered out of the response and the remaining items counted.
             return new TelemetryListQuery(Resources: null, Limit: null);
         }
@@ -511,6 +514,16 @@ internal static class McpToolHelpers
             .Where(r => !excludedNames.Contains(r.Name))
             .Select(r => TelemetryCommandHelpers.GetResourceFilterName(r.Name, r.InstanceId))
             .ToList();
+    }
+
+    // The dashboard resolves each filter with OtlpHelpers.ResolveResourceNameMatches and rejects the whole query with
+    // 404 unless it matches exactly one resource. A composite name is unique unless it collides with another resource's
+    // name, but a bare name for a resource without an instance ID also matches every instance of a resource with that
+    // name, for example when one service sent telemetry both with and without service.instance.id.
+    private static bool AreUniqueResourceFilters(List<string> resourceFilters, IReadOnlyList<ResourceInfoJson> resources)
+    {
+        var otlpResources = TelemetryCommandHelpers.ToOtlpResources(resources.ToList());
+        return resourceFilters.All(filter => OtlpHelpers.ResolveResourceNameMatches(filter, otlpResources).Count == 1);
     }
 
     // Each filter is sent as "&resource={escaped name}" (see DashboardUrls.AddResourceParams).

@@ -157,6 +157,8 @@ internal sealed class ListTracesTool(IDashboardInfoProvider dashboardInfoProvide
             // the API selects whole traces that contain the resource, so they can still include spans (and
             // their error and exception details) owned by excluded resources. The query only selected traces with
             // a span from a resource that is not excluded, so this keeps every trace and the total count stays right.
+            // The exception is an excluded resource that first sent telemetry after the resources were listed: its
+            // traces are removed here, but they could have taken places in the limit and the total for this call.
             resourceSpans = FilterExcludedResources(resourceSpans, excludedNames);
 
             string tracesData;
