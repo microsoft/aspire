@@ -114,7 +114,10 @@ internal abstract class DeploymentStateManagerBase<T>(ILogger<T> logger) : IDepl
         return ParseStateFile(fileContent);
     }
 
-    private static JsonObject ParseStateFile(string? fileContent)
+    /// <summary>
+    /// Parses and expands flattened deployment state file content. Returns an empty object when <paramref name="fileContent"/> is <see langword="null"/>.
+    /// </summary>
+    protected static JsonObject ParseStateFile(string? fileContent)
     {
         if (fileContent is null)
         {
