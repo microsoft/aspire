@@ -2706,10 +2706,7 @@ public static partial class JavaScriptHostingExtensions
             InitializeDockerRuntimeStage = initializeDockerStage,
         };
 
-        if (hasPnpmWorkspace)
-        {
-            pmAnnotation.PackageFilesPatterns.AddRange(GetPnpmPatchedDependenciesFilePatterns(pnpmWorkspacePath));
-        }
+        pmAnnotation.PackageFilesPatterns.AddRange(GetPnpmPatchedDependenciesFilePatterns(workingDirectory));
 
         resource
             .WithAnnotation(pmAnnotation)
@@ -3403,20 +3400,19 @@ public static partial class JavaScriptHostingExtensions
         return false;
     }
 
-    /// <summary>
-    /// Parses the pnpm-workspace.yaml file to extract patched dependencies and constructs copy patterns for them.
-    /// </summary>
-    /// <param name="pnpmWorkspacePath">The path to the pnpm-workspace.yaml file.</param>
-    /// <returns>An enumerable of <see cref="CopyFilePattern"/> representing the patched dependencies.</returns>
-    private static IEnumerable<CopyFilePattern> GetPnpmPatchedDependenciesFilePatterns(string pnpmWorkspacePath)
+    private static IEnumerable<CopyFilePattern> GetPnpmPatchedDependenciesFilePatterns(string workingDirectory)
     {
         object? pnpmWorkspaceYaml = null;
-        var copyPatterns = new Dictionary<string, List<string>>(); // key: destination path, value: patch files path
+        var patchPaths = new HashSet<string>(StringComparer.Ordinal);
+        var pnpmWorkspacePath = Path.Combine(workingDirectory, "pnpm-workspace.yaml");
 
         try
         {
-            using var reader = new StreamReader(pnpmWorkspacePath);
-            pnpmWorkspaceYaml = new Deserializer().Deserialize(reader);
+            if (File.Exists(pnpmWorkspacePath))
+            {
+                using var reader = new StreamReader(pnpmWorkspacePath);
+                pnpmWorkspaceYaml = new Deserializer().Deserialize(reader);
+            }
         }
         catch (Exception ex) when (ex is IOException or YamlException)
         {
@@ -3427,26 +3423,60 @@ public static partial class JavaScriptHostingExtensions
             yamlDict.TryGetValue("patchedDependencies", out var patchedDependenciesObj) &&
             patchedDependenciesObj is Dictionary<object, object> patchedDependencies)
         {
+            // pnpm-workspace.yaml: patchedDependencies: { "foo@1.0.0": "patches/foo.patch" }
             foreach (var (_, pdPath) in patchedDependencies)
             {
-                var sourcePath = pdPath as string;
-                if (!string.IsNullOrEmpty(sourcePath))
+                if (pdPath is string { Length: > 0 } sourcePath)
                 {
-                    var dirIdx = sourcePath.LastIndexOf('/');
-                    var destDir = dirIdx >= 0 ? sourcePath[..dirIdx] : ".";
-
-                    if (copyPatterns.TryGetValue(destDir, out var files))
-                    {
-                        files.Add(sourcePath);
-                    }
-                    else
-                    {
-                        copyPatterns[destDir] = [sourcePath];
-                    }
+                    patchPaths.Add(sourcePath);
                 }
             }
         }
 
-        return copyPatterns.Select(kvp => new CopyFilePattern(string.Join(' ', kvp.Value), kvp.Key));
+        try
+        {
+            var packageJsonPath = Path.Combine(workingDirectory, "package.json");
+            if (File.Exists(packageJsonPath))
+            {
+                using var packageJson = JsonDocument.Parse(File.ReadAllText(packageJsonPath));
+                // pnpm 9 uses package.json: { "pnpm": { "patchedDependencies": { "foo@1.0.0": "patches/foo.patch" } } }
+                if (packageJson.RootElement.ValueKind == JsonValueKind.Object &&
+                    packageJson.RootElement.TryGetProperty("pnpm", out var pnpm) &&
+                    pnpm.ValueKind == JsonValueKind.Object &&
+                    pnpm.TryGetProperty("patchedDependencies", out var dependencies) &&
+                    dependencies.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var dependency in dependencies.EnumerateObject())
+                    {
+                        if (dependency.Value.ValueKind == JsonValueKind.String &&
+                            dependency.Value.GetString() is { Length: > 0 } sourcePath)
+                        {
+                            patchPaths.Add(sourcePath);
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+        }
+
+        // Both configuration formats can coexist during a pnpm migration. Copy existing paths
+        // from both, so a stale entry in the unused format cannot break the Docker build.
+        foreach (var sourcePath in patchPaths)
+        {
+            if (!File.Exists(Path.Combine(workingDirectory, sourcePath)))
+            {
+                continue;
+            }
+
+            var dirIdx = sourcePath.LastIndexOf('/');
+            var destDir = dirIdx >= 0 ? sourcePath[..(dirIdx + 1)] : "./";
+
+            // Docker's JSON COPY form preserves spaces and makes the destination a directory.
+            // CopyFilePattern is rendered as "COPY {Source} {Destination}", so these two
+            // fragments together form one JSON array: COPY ["patches/foo.patch", "patches/"].
+            yield return new CopyFilePattern($"[{JsonSerializer.Serialize(sourcePath)},", $"{JsonSerializer.Serialize(destDir)}]");
+        }
     }
 }
