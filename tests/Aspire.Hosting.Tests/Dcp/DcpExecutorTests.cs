@@ -6,7 +6,6 @@
 #pragma warning disable ASPIRECOMMAND001 // Required-command annotations are removed to keep these launch-policy tests hermetic.
 #pragma warning disable ASPIREEXTENSION001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIRECERTIFICATES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-#pragma warning disable ASPIREPERSISTENCE001 // Resource lifetime APIs are experimental.
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
@@ -20,6 +19,7 @@ using System.Text.Json.Serialization;
 using System.Threading.Channels;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.Azure;
+using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Dcp;
 using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.DevTunnels;
@@ -45,6 +45,71 @@ namespace Aspire.Hosting.Tests.Dcp;
 [Trait("Partition", "4")]
 public class DcpExecutorTests(ITestOutputHelper outputHelper)
 {
+    [Fact]
+    public async Task ManagedBuildEnvironmentIsIsolatedOnCreationAndRestart()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var configuredSalt = "first";
+        var callbackCount = 0;
+        var buildResource = new ExecutableResource("__dotnet-project-build", "dotnet", builder.AppHostDirectory);
+        buildResource.Annotations.Add(NameValidationPolicyAnnotation.None);
+        var build = builder.AddResource(buildResource)
+            .WithEnvironment(context =>
+            {
+                callbackCount++;
+                context.EnvironmentVariables[MsBuildNodeReuseIsolation.HandshakeSaltEnvironmentVariable] = configuredSalt;
+            })
+            .Resource;
+        var application = builder.AddExecutable("application", "dotnet", builder.AppHostDirectory)
+            .WithEnvironment(MsBuildNodeReuseIsolation.HandshakeSaltEnvironmentVariable, "runtime")
+            .Resource;
+        var rebuilder = builder.AddResource(new ProjectRebuilderResource(
+            "rebuilder",
+            application,
+            Path.Combine(builder.AppHostDirectory, "application.csproj"))).Resource;
+
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Same(
+                app.Services.GetRequiredService<DcpHost>().MsBuildNodeReuseIsolation,
+                app.Services.GetRequiredService<MsBuildNodeReuseIsolation>());
+        }
+        else
+        {
+            Assert.Null(app.Services.GetService<MsBuildNodeReuseIsolation>());
+        }
+        var earlyEnvironment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(build, serviceProvider: app.Services);
+        Assert.Equal("first", earlyEnvironment[MsBuildNodeReuseIsolation.HandshakeSaltEnvironmentVariable]);
+
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            kubernetesService: kubernetesService);
+        await executor.RunApplicationAsync().DefaultTimeout();
+
+        var firstBuild = Assert.Single(GetCreatedExecutablesForResource(kubernetesService, build.Name));
+        var firstSalt = Assert.Single(firstBuild.Spec.Env!, variable => variable.Name == MsBuildNodeReuseIsolation.HandshakeSaltEnvironmentVariable).Value!;
+        var rebuild = Assert.Single(GetCreatedExecutablesForResource(kubernetesService, rebuilder.Name));
+        var rebuildSalt = Assert.Single(rebuild.Spec.Env!, variable => variable.Name == MsBuildNodeReuseIsolation.HandshakeSaltEnvironmentVariable).Value;
+        var runtime = Assert.Single(GetCreatedExecutablesForResource(kubernetesService, application.Name));
+        Assert.Equal("runtime", Assert.Single(runtime.Spec.Env!, variable => variable.Name == MsBuildNodeReuseIsolation.HandshakeSaltEnvironmentVariable).Value);
+        Assert.StartsWith("first:", firstSalt, StringComparison.Ordinal);
+        Assert.Equal(firstSalt["first".Length..], rebuildSalt);
+        Assert.Equal(1, callbackCount);
+
+        configuredSalt = "second";
+        var reference = executor.GetResource(firstBuild.Metadata.Name);
+        await executor.StopResourceAsync(reference, TestContext.Current.CancellationToken);
+        await executor.StartResourceAsync(reference, TestContext.Current.CancellationToken);
+
+        var restartedBuild = GetCreatedExecutablesForResource(kubernetesService, build.Name).Last();
+        var restartedSalt = Assert.Single(restartedBuild.Spec.Env!, variable => variable.Name == MsBuildNodeReuseIsolation.HandshakeSaltEnvironmentVariable).Value!;
+        Assert.StartsWith("second:", restartedSalt, StringComparison.Ordinal);
+        Assert.Equal(firstSalt["first".Length..], restartedSalt["second".Length..]);
+        Assert.Equal(2, callbackCount);
+    }
+
     [Fact]
     public async Task ExecutableCanRestartFromResourceChangedCallback()
     {
@@ -510,6 +575,44 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         Assert.Null(container.Spec.Build!.Platform);
     }
 
+    [Theory]
+    [InlineData(false, "http://localhost:18080")]
+    [InlineData(true, "http://localhost:18080/v1")]
+    public async Task DockerfileContainerBuildArgumentsUseLocalhostAndPreserveCaller(bool useExpression, string expectedUrl)
+    {
+        using var tempDockerfileContext = await DockerfileUtils.CreateTemporaryDockerfileAsync(outputHelper);
+        var builder = DistributedApplication.CreateBuilder();
+        var api = builder.AddContainer("api", "image")
+            .WithHttpEndpoint(port: 18080, targetPort: 8080);
+        var endpoint = api.GetEndpoint("http");
+        IExpressionValue endpointValue = useExpression ? ReferenceExpression.Create($"{endpoint}/v1") : endpoint;
+        ValueProviderContext? observedContext = null;
+        var argumentValue = new TestManifestValue(endpointValue.ValueExpression, (context, cancellationToken) =>
+        {
+            observedContext = context;
+            return endpointValue.GetValueAsync(context, cancellationToken);
+        }, endpoint);
+        var frontend = builder.AddDockerfile("frontend", tempDockerfileContext.ContextPath, tempDockerfileContext.DockerfilePath)
+            .WithBuildArg("API_URL", argumentValue);
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        await using var appExecutor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            kubernetesService: kubernetesService);
+
+        await appExecutor.RunApplicationAsync().DefaultTimeout();
+
+        var container = Assert.Single(kubernetesService.CreatedResources.OfType<Container>(),
+            c => c.AppModelResourceName == frontend.Resource.Name);
+        Assert.NotNull(container.Spec.Build);
+        Assert.NotNull(container.Spec.Build.Args);
+        var argument = Assert.Single(container.Spec.Build.Args);
+        Assert.Equal("API_URL", argument.Name);
+        Assert.Equal(expectedUrl, argument.Value);
+        Assert.NotNull(observedContext);
+        Assert.Same(frontend.Resource, observedContext.Caller);
+    }
+
     [Fact]
     public async Task ResourceStarted_ProjectHasReplicas_EventRaisedOnce()
     {
@@ -843,6 +946,35 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(["--port", "5678"], GetEnumerablePropertyValue<string>(snapshot, KnownProperties.Resource.AppArgs).ToArray());
         Assert.Equal(effectiveArgs, GetEnumerablePropertyValue<string>(snapshot, KnownProperties.Container.Args).ToArray());
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(null, "/bin/sh")]
+    [InlineData(false, "/bin/sh")]
+    [InlineData(true, "/bin/sh")]
+    public async Task CreateContainer_ShellExecutionPreservesEntrypointAndControlsArgumentWrapping(bool? shellExecution, string? entrypoint)
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var resource = builder.AddContainer("shell", "image")
+            .WithArgs("echo", "'two words'", "$VALUE");
+        resource.Resource.Entrypoint = entrypoint;
+        resource.Resource.ShellExecution = shellExecution;
+
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            kubernetesService: kubernetesService);
+        await executor.RunApplicationAsync().DefaultTimeout();
+
+        var container = Assert.Single(kubernetesService.CreatedResources.OfType<Container>(), c => c.AppModelResourceName == "shell");
+        Assert.Equal(entrypoint, container.Spec.Command);
+        Assert.Equal(
+            shellExecution is true ? ["-c", "echo 'two words' $VALUE"] : new[] { "echo", "'two words'", "$VALUE" },
+            container.Spec.Args);
     }
 
     [Theory]
@@ -6699,7 +6831,7 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
     public async Task PersistentPlainExecutable_UsesStableCertificateOutputPath()
     {
         var builder = DistributedApplication.CreateBuilder();
-        using var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build());
+        using var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
         using var aspireStoreDirectory = fileSystemService.TempDirectory.CreateTempSubdirectory("aspire-store");
 
         using var certificate = CreateTestCertificate();
@@ -6741,7 +6873,7 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
     public async Task PersistentPlainExecutable_WritesCustomBundleDirectoryOwnerOnly()
     {
         var builder = DistributedApplication.CreateBuilder();
-        using var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build());
+        using var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
         using var aspireStoreDirectory = fileSystemService.TempDirectory.CreateTempSubdirectory("aspire-store");
 
         using var certificate = CreateTestCertificate();
@@ -10785,6 +10917,362 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData(true, false, false, "aspire-dashboard", OtlpProtocol.Grpc)]
+    [InlineData(false, true, false, "aspire-dashboard", OtlpProtocol.HttpProtobuf)]
+    [InlineData(true, true, false, "aspire-dashboard", OtlpProtocol.Grpc)]
+    [InlineData(true, true, false, "aspire-dashboard", OtlpProtocol.HttpProtobuf)]
+    [InlineData(true, true, true, "aspire-dashboard", OtlpProtocol.Grpc)]
+    [InlineData(true, true, false, "ASPIRE-DASHBOARD", OtlpProtocol.Grpc)]
+    public async Task DashboardTunnelAutomaticallyExposesOnlyOtlpEndpoints(bool includeGrpc, bool includeHttp, bool useProject, string dashboardName, OtlpProtocol protocol)
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        IResourceBuilder<IResourceWithEndpoints> dashboard = useProject
+            ? builder.AddProject<Projects.ServiceA>(dashboardName, launchProfileName: null)
+            : builder.AddExecutable(dashboardName, "command", "");
+        AddDashboardTunnelEndpoints(dashboard, includeGrpc, includeHttp);
+        builder.AddContainer("telemetry", "image").WithOtlpExporter(protocol);
+
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            kubernetesService: kubernetesService);
+        await executor.RunApplicationAsync().DefaultTimeout();
+
+        var expectedEndpoints = new List<string>();
+        if (includeGrpc)
+        {
+            expectedEndpoints.Add(KnownEndpointNames.OtlpGrpcEndpointName);
+        }
+        if (includeHttp)
+        {
+            expectedEndpoints.Add(KnownEndpointNames.OtlpHttpEndpointName);
+        }
+
+        var tunnelServices = AssertTunnelEndpoints(kubernetesService, dashboard.Resource.Name, [.. expectedEndpoints]);
+        var exporterEndpointName = protocol == OtlpProtocol.Grpc
+            ? KnownEndpointNames.OtlpGrpcEndpointName
+            : KnownEndpointNames.OtlpHttpEndpointName;
+        var exporterService = Assert.Single(tunnelServices, service => service.EndpointName == exporterEndpointName);
+        var container = Assert.Single(kubernetesService.CreatedResources.OfType<Container>());
+        Assert.NotNull(container.Spec.Env);
+        Assert.Equal(
+            $"http://{KnownHostNames.DefaultContainerTunnelHostName}:{exporterService.AllocatedPort}",
+            Assert.Single(container.Spec.Env, variable => variable.Name == KnownOtelConfigNames.ExporterOtlpEndpoint).Value);
+        Assert.Equal(
+            protocol == OtlpProtocol.Grpc ? "grpc" : "http/protobuf",
+            Assert.Single(container.Spec.Env, variable => variable.Name == KnownOtelConfigNames.ExporterOtlpProtocol).Value);
+
+        var frontendUrl = await dashboard.GetEndpoint("http").GetValueAsync().DefaultTimeout();
+        Assert.Equal("http://localhost:18888", frontendUrl);
+    }
+
+    [Theory]
+    [InlineData("environment", false)]
+    [InlineData("environment", true)]
+    [InlineData("arguments", true)]
+    [InlineData("expression", true)]
+    [InlineData("property", true)]
+    [InlineData("reference", true)]
+    [InlineData("all-references", true)]
+    [InlineData("excluded-reference", true)]
+    [InlineData("host-url", true)]
+    public async Task DashboardTunnelPreservesExplicitReferences(string referenceKind, bool withExporter)
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        IResourceBuilder<IResourceWithEndpoints> dashboard = referenceKind == "all-references"
+            ? builder.AddProject<Projects.ServiceA>(KnownResourceNames.AspireDashboard, launchProfileName: null)
+            : builder.AddExecutable(KnownResourceNames.AspireDashboard, "command", "");
+        AddDashboardTunnelEndpoints(dashboard, includeGrpc: true, includeHttp: true);
+        var container = builder.AddContainer("consumer", "image");
+        if (withExporter)
+        {
+            container.WithOtlpExporter();
+        }
+
+        switch (referenceKind)
+        {
+            case "environment":
+                container.WithEnvironment("DASHBOARD_UI", dashboard.GetEndpoint("http"));
+                break;
+            case "arguments":
+                container.WithArgs(dashboard.GetEndpoint("http"));
+                break;
+            case "expression":
+                container.WithEnvironment("DASHBOARD_UI", ReferenceExpression.Create($"{dashboard.GetEndpoint("http")}/path"));
+                break;
+            case "property":
+                container.WithEnvironment("DASHBOARD_PORT", dashboard.GetEndpoint("http").Property(EndpointProperty.Port));
+                break;
+            case "reference":
+                container.WithReference(dashboard.GetEndpoint("http"));
+                break;
+            case "all-references":
+                container.WithReference(dashboard);
+                break;
+            case "excluded-reference":
+                container.WithReference(dashboard.GetEndpoint("diagnostics"));
+                break;
+            case "host-url":
+                container.WithEnvironment("DASHBOARD_UI", new HostUrl("http://localhost:18888/path"));
+                break;
+            default:
+                throw new InvalidOperationException($"Unexpected reference kind '{referenceKind}'.");
+        }
+
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            kubernetesService: kubernetesService);
+        await executor.RunApplicationAsync().DefaultTimeout();
+
+        var expectedEndpoints = new List<string>
+        {
+            KnownEndpointNames.OtlpGrpcEndpointName,
+            KnownEndpointNames.OtlpHttpEndpointName,
+            referenceKind == "excluded-reference" ? "diagnostics" : "http"
+        };
+        if (referenceKind == "all-references")
+        {
+            expectedEndpoints.Add("https");
+        }
+
+        var tunnelServices = AssertTunnelEndpoints(kubernetesService, dashboard.Resource.Name, [.. expectedEndpoints]);
+        var referencedEndpointName = referenceKind == "excluded-reference" ? "diagnostics" : "http";
+        var referencedService = Assert.Single(tunnelServices, service => service.EndpointName == referencedEndpointName);
+        var expectedUrl = $"http://{KnownHostNames.DefaultContainerTunnelHostName}:{referencedService.AllocatedPort}";
+        var dcpContainer = Assert.Single(kubernetesService.CreatedResources.OfType<Container>());
+        Assert.NotNull(dcpContainer.Spec.Env);
+
+        switch (referenceKind)
+        {
+            case "environment":
+                Assert.Equal(expectedUrl, Assert.Single(dcpContainer.Spec.Env, variable => variable.Name == "DASHBOARD_UI").Value);
+                break;
+            case "arguments":
+                Assert.Equal([expectedUrl], dcpContainer.Spec.Args);
+                break;
+            case "expression":
+            case "host-url":
+                Assert.Equal($"{expectedUrl}/path", Assert.Single(dcpContainer.Spec.Env, variable => variable.Name == "DASHBOARD_UI").Value);
+                break;
+            case "property":
+                Assert.Equal(referencedService.AllocatedPort.ToString(), Assert.Single(dcpContainer.Spec.Env, variable => variable.Name == "DASHBOARD_PORT").Value);
+                break;
+            case "reference":
+            case "all-references":
+            case "excluded-reference":
+                Assert.Equal(
+                    expectedUrl,
+                    Assert.Single(dcpContainer.Spec.Env, variable => variable.Name == $"services__{dashboard.Resource.Name}__{referencedEndpointName}__0").Value);
+                break;
+        }
+    }
+
+    [Fact]
+    public async Task DashboardTunnelUsesEffectiveCachedConfiguration()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var dashboard = builder.AddExecutable(KnownResourceNames.AspireDashboard, "command", "");
+        AddDashboardTunnelEndpoints(dashboard, includeGrpc: true, includeHttp: true);
+        var environmentCalls = 0;
+        var argumentCalls = 0;
+        builder.AddContainer("telemetry", "image")
+            .WithOtlpExporter()
+            .WithEnvironment(context =>
+            {
+                Interlocked.Increment(ref environmentCalls);
+                context.EnvironmentVariables["DASHBOARD_UI"] = dashboard.GetEndpoint("http");
+                context.EnvironmentVariables["DASHBOARD_STATE"] = "enabled";
+            })
+            .WithEnvironment(context => context.EnvironmentVariables.Remove("DASHBOARD_UI"))
+            .WithArgs(context =>
+            {
+                Interlocked.Increment(ref argumentCalls);
+                context.Args.Add(dashboard.GetEndpoint("https"));
+            })
+            .WithArgs(context => context.Args.Clear());
+
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            kubernetesService: kubernetesService);
+        await executor.RunApplicationAsync().DefaultTimeout();
+
+        AssertTunnelEndpoints(kubernetesService, dashboard.Resource.Name, KnownEndpointNames.OtlpGrpcEndpointName, KnownEndpointNames.OtlpHttpEndpointName);
+        Assert.Equal(1, environmentCalls);
+        Assert.Equal(1, argumentCalls);
+        var container = Assert.Single(kubernetesService.CreatedResources.OfType<Container>());
+        Assert.NotNull(container.Spec.Env);
+        Assert.Equal(
+            [("DASHBOARD_STATE", "enabled")],
+            container.Spec.Env
+                .Where(variable => variable.Name is { } name && name.StartsWith("DASHBOARD_", StringComparison.Ordinal))
+                .Select(variable => (variable.Name, variable.Value)));
+        Assert.Empty(container.Spec.Args ?? []);
+    }
+
+    [Fact]
+    public async Task DashboardTunnelPreservesExplicitLocalhostReferenceWithoutTunnelingIt()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var dashboard = builder.AddExecutable(KnownResourceNames.AspireDashboard, "command", "");
+        AddDashboardTunnelEndpoints(dashboard, includeGrpc: true, includeHttp: true);
+        builder.AddContainer("telemetry", "image")
+            .WithOtlpExporter()
+            .WithEnvironment("DASHBOARD_UI", dashboard.GetEndpoint("http", KnownNetworkIdentifiers.LocalhostNetwork));
+
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            kubernetesService: kubernetesService);
+        await executor.RunApplicationAsync().DefaultTimeout();
+
+        AssertTunnelEndpoints(kubernetesService, dashboard.Resource.Name, KnownEndpointNames.OtlpGrpcEndpointName, KnownEndpointNames.OtlpHttpEndpointName);
+        var container = Assert.Single(kubernetesService.CreatedResources.OfType<Container>());
+        Assert.NotNull(container.Spec.Env);
+        Assert.Equal("http://localhost:18888", Assert.Single(container.Spec.Env, variable => variable.Name == "DASHBOARD_UI").Value);
+    }
+
+    [Fact]
+    public async Task DashboardTunnelAccumulatesExplicitEndpointsAcrossConsumers()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var dashboard = builder.AddExecutable(KnownResourceNames.AspireDashboard, "command", "");
+        AddDashboardTunnelEndpoints(dashboard, includeGrpc: true, includeHttp: true);
+        builder.AddContainer("telemetry", "image").WithOtlpExporter();
+        var consumer = builder.AddContainer("consumer", "image")
+            .WithExplicitStart()
+            .WithEnvironment("DASHBOARD_UI", dashboard.GetEndpoint("http"));
+
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            kubernetesService: kubernetesService);
+        await executor.RunApplicationAsync().DefaultTimeout();
+
+        AssertTunnelEndpoints(kubernetesService, dashboard.Resource.Name, KnownEndpointNames.OtlpGrpcEndpointName, KnownEndpointNames.OtlpHttpEndpointName);
+
+        var reference = executor.GetResource(DcpExecutor.GetDcpInstance(consumer.Resource, instanceIndex: 0).Name);
+        await executor.StartResourceAsync(reference, CancellationToken.None).DefaultTimeout();
+
+        var tunnelServices = AssertTunnelEndpoints(
+            kubernetesService,
+            dashboard.Resource.Name,
+            KnownEndpointNames.OtlpGrpcEndpointName,
+            KnownEndpointNames.OtlpHttpEndpointName,
+            "http");
+        var uiService = Assert.Single(tunnelServices, service => service.EndpointName == "http");
+        var dcpConsumer = Assert.Single(kubernetesService.CreatedResources.OfType<Container>(), container => container.AppModelResourceName == consumer.Resource.Name);
+        Assert.NotNull(dcpConsumer.Spec.Env);
+        Assert.Equal(
+            $"http://{KnownHostNames.DefaultContainerTunnelHostName}:{uiService.AllocatedPort}",
+            Assert.Single(dcpConsumer.Spec.Env, variable => variable.Name == "DASHBOARD_UI").Value);
+    }
+
+    [Fact]
+    public async Task DashboardTunnelPreservesExplicitExecutableReference()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var dashboard = builder.AddExecutable(KnownResourceNames.AspireDashboard, "command", "");
+        AddDashboardTunnelEndpoints(dashboard, includeGrpc: true, includeHttp: true);
+        builder.AddContainer("container", "image");
+        var consumer = builder.AddExecutable("consumer", "command", "")
+            .WithEnvironment("DASHBOARD_UI", dashboard.GetEndpoint("http", KnownNetworkIdentifiers.DefaultAspireContainerNetwork));
+
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            kubernetesService: kubernetesService);
+        await executor.RunApplicationAsync().DefaultTimeout();
+
+        var tunnelService = Assert.Single(AssertTunnelEndpoints(kubernetesService, dashboard.Resource.Name, "http"));
+        var executable = Assert.Single(kubernetesService.CreatedResources.OfType<Executable>(), resource => resource.AppModelResourceName == consumer.Resource.Name);
+        Assert.NotNull(executable.Spec.Env);
+        Assert.Equal(
+            $"http://{KnownHostNames.DefaultContainerTunnelHostName}:{tunnelService.AllocatedPort}",
+            Assert.Single(executable.Spec.Env, variable => variable.Name == "DASHBOARD_UI").Value);
+    }
+
+    [Fact]
+    public async Task DashboardTunnelDoesNotCreateTunnelWhenNoEndpointsAreSelected()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var dashboard = builder.AddExecutable(KnownResourceNames.AspireDashboard, "command", "");
+        AddDashboardTunnelEndpoints(dashboard, includeGrpc: false, includeHttp: false);
+        builder.AddContainer("container", "image").WaitFor(dashboard);
+
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            kubernetesService: kubernetesService);
+        await executor.RunApplicationAsync().DefaultTimeout();
+
+        Assert.Empty(kubernetesService.CreatedResources.OfType<ContainerNetworkTunnelProxy>());
+        Assert.Equal(
+            ["diagnostics", "http", "https"],
+            kubernetesService.CreatedResources.OfType<Service>()
+                .Select(service => service.EndpointName)
+                .Order(StringComparers.EndpointAnnotationName));
+        Assert.Single(kubernetesService.CreatedResources.OfType<Container>());
+    }
+
+    [Fact]
+    public async Task DashboardTunnelPreservesLegacyMode()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var dashboard = builder.AddExecutable(KnownResourceNames.AspireDashboard, "command", "");
+        AddDashboardTunnelEndpoints(dashboard, includeGrpc: true, includeHttp: true);
+        builder.AddContainer("telemetry", "image").WithOtlpExporter();
+
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            kubernetesService: kubernetesService,
+            dcpOptions: new DcpOptions { EnableAspireContainerTunnel = false });
+        await executor.RunApplicationAsync().DefaultTimeout();
+
+        Assert.Empty(kubernetesService.CreatedResources.OfType<ContainerNetworkTunnelProxy>());
+        var containerNetworkServices = kubernetesService.CreatedResources.OfType<Service>()
+            .Where(service => service.AppModelResourceName == dashboard.Resource.Name &&
+                service.Metadata.Annotations.ContainsKey(CustomResource.ContainerNetworkAnnotation));
+        Assert.Equal(
+            new[] { "diagnostics", "http", "https", KnownEndpointNames.OtlpGrpcEndpointName, KnownEndpointNames.OtlpHttpEndpointName }.Order(StringComparers.EndpointAnnotationName),
+            containerNetworkServices.Select(service => service.EndpointName).Order(StringComparers.EndpointAnnotationName));
+        Assert.Equal(
+            "http://host.docker.internal:18888",
+            await dashboard.GetEndpoint("http", KnownNetworkIdentifiers.DefaultAspireContainerNetwork).GetValueAsync().DefaultTimeout());
+    }
+
+    [Fact]
+    public async Task ContainerTunnelPreservesAllNonDashboardHostEndpoints()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var executable = builder.AddExecutable("program", "command", "")
+            .WithEndpoint(name: "http", scheme: "http", port: 18888, targetPort: 11888, isProxied: true)
+            .WithEndpoint(name: "admin", port: 18889, targetPort: 11889, isProxied: true)
+            .WithEndpoint(name: KnownEndpointNames.OtlpGrpcEndpointName, port: 4317, targetPort: 14317, isProxied: true);
+        builder.AddContainer("consumer", "image")
+            .WithEnvironment("PROGRAM_URL", executable.GetEndpoint("http"));
+
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            kubernetesService: kubernetesService);
+        await executor.RunApplicationAsync().DefaultTimeout();
+
+        AssertTunnelEndpoints(kubernetesService, executable.Resource.Name, "http", "admin", KnownEndpointNames.OtlpGrpcEndpointName);
+    }
+
+    [Theory]
     [InlineData("localhost")]
     [InlineData("frontend.dev.localhost")]
     [InlineData("Frontend.Dev.Localhost")]
@@ -10972,6 +11460,235 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         var container = Assert.Single(kubernetesService.CreatedResources.OfType<Container>(), c => c.AppModelResourceName == "aContainer");
         Assert.True(container.TryGetAnnotationAsObjectList<AppLaunchArgumentAnnotation>(CustomResource.ResourceAppArgsAnnotation, out var argAnnotations));
         AssertEffectiveArgumentIndexesMatchSpecArgs(argAnnotations, container.Spec.Args);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ManualStartPublishesStartingBeforeLifecycleEvent(bool container, bool persistent)
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        IResourceBuilder<IResource> resource = container
+            ? builder.AddContainer("resource", "image")
+            : builder.AddExecutable("resource", "command", "");
+        resource.WithExplicitStart();
+        if (persistent)
+        {
+            resource.WithPersistentLifetime();
+        }
+
+        using var app = builder.Build();
+        var notifications = app.ResourceNotifications;
+        var events = new DcpExecutorEvents();
+        events.Subscribe<OnResourceChangedContext>(context =>
+            notifications.PublishUpdateAsync(context.Resource, context.DcpResourceName, context.UpdateSnapshot));
+        var startingEvents = 0;
+        events.Subscribe<OnResourceStartingContext>(context =>
+        {
+            Assert.NotNull(context.DcpResourceName);
+            Assert.True(notifications.TryGetCurrentState(context.DcpResourceName, out var current));
+            Assert.Equal(KnownResourceStates.Starting, current.Snapshot.State?.Text);
+            startingEvents++;
+            return Task.CompletedTask;
+        });
+        var kubernetesService = new TestKubernetesService();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AppHost:Sha256"] = "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
+        }).Build();
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            configuration: configuration,
+            kubernetesService: kubernetesService,
+            events: events);
+        await executor.RunApplicationAsync().DefaultTimeout();
+
+        var instance = DcpExecutor.GetDcpInstance(resource.Resource, instanceIndex: 0);
+        Assert.True(notifications.TryGetCurrentState(instance.Name, out var idle));
+        Assert.Equal(KnownResourceStates.NotStarted, idle.Snapshot.State?.Text);
+        Assert.Equal(0, startingEvents);
+
+        await executor.StartResourceAsync(executor.GetResource(instance.Name), TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.Equal(1, startingEvents);
+    }
+
+    [Fact]
+    public async Task ManualStartReportsMissingPostgresPasswordBeforeLifecycleEvent()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        var password = builder.AddParameter("password", secret: true);
+        password.Resource.EnsureValueTask();
+        var postgres = builder.AddPostgres("postgres", password: password).WithExplicitStart();
+        var idlePostgres = builder.AddPostgres("idle-postgres", password: password).WithExplicitStart();
+        using var app = builder.Build();
+        var notifications = app.ResourceNotifications;
+        var events = new DcpExecutorEvents();
+        events.Subscribe<OnResourceChangedContext>(context =>
+            notifications.PublishUpdateAsync(context.Resource, context.DcpResourceName, context.UpdateSnapshot));
+        var connectionStringReadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        events.Subscribe<OnConnectionStringAvailableContext>(async context =>
+        {
+            var read = builder.Eventing.PublishAsync(new ConnectionStringAvailableEvent(context.Resource, app.Services), context.CancellationToken);
+            connectionStringReadStarted.TrySetResult();
+            await read;
+        });
+        var startingEvents = 0;
+        events.Subscribe<OnResourceStartingContext>(_ =>
+        {
+            startingEvents++;
+            return Task.CompletedTask;
+        });
+        var kubernetesService = new TestKubernetesService();
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            kubernetesService: kubernetesService,
+            events: events);
+        await executor.RunApplicationAsync().DefaultTimeout();
+
+        var instance = DcpExecutor.GetDcpInstance(postgres.Resource, instanceIndex: 0);
+        var idleInstance = DcpExecutor.GetDcpInstance(idlePostgres.Resource, instanceIndex: 0);
+        Assert.True(notifications.TryGetCurrentState(instance.Name, out var initial));
+        Assert.Equal(KnownResourceStates.NotStarted, initial.Snapshot.State?.Text);
+        Assert.False(connectionStringReadStarted.Task.IsCompleted);
+
+        var startup = executor.StartResourceAsync(executor.GetResource(instance.Name), TestContext.Current.CancellationToken);
+        try
+        {
+            await connectionStringReadStarted.Task.DefaultTimeout();
+            Assert.False(startup.IsCompleted);
+            Assert.Equal(0, startingEvents);
+            Assert.True(notifications.TryGetCurrentState(instance.Name, out var waiting));
+            Assert.Equal(KnownResourceStates.UnresolvedParameters, waiting.Snapshot.State?.Text);
+            var unresolved = Assert.Single(waiting.Snapshot.Properties, p => p.Name == KnownProperties.Resource.UnresolvedParameters);
+            Assert.Equal(new[] { password.Resource.Name }, Assert.IsType<string[]>(unresolved.Value));
+            Assert.True(notifications.TryGetCurrentState(idleInstance.Name, out var idle));
+            Assert.Equal(KnownResourceStates.NotStarted, idle.Snapshot.State?.Text);
+        }
+        finally
+        {
+            await password.Resource.SetValueAsync("password-value");
+            await startup.DefaultTimeout();
+        }
+
+        Assert.Equal(1, startingEvents);
+        Assert.True(notifications.TryGetCurrentState(instance.Name, out var started));
+        Assert.Empty(started.Snapshot.Properties.Where(p => p.Name == KnownProperties.Resource.UnresolvedParameters));
+        var created = Assert.Single(GetCreatedContainersForResource(kubernetesService, postgres.Resource.Name));
+        Assert.Contains(created.Spec.Env!, e => e is { Name: "POSTGRES_PASSWORD", Value: "password-value" });
+        Assert.Empty(GetCreatedContainersForResource(kubernetesService, idlePostgres.Resource.Name));
+        Assert.True(notifications.TryGetCurrentState(idleInstance.Name, out var stillIdle));
+        Assert.Equal(KnownResourceStates.NotStarted, stillIdle.Snapshot.State?.Text);
+    }
+
+    [Fact]
+    public async Task ManualStartReportsMissingPersistentPostgresPasswordDuringInitialization()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        var password = builder.AddParameter("password", secret: true);
+        password.Resource.EnsureValueTask();
+        var postgres = builder.AddPostgres("postgres", password: password).WithExplicitStart().WithPersistentLifetime();
+        var idlePostgres = builder.AddPostgres("idle-postgres", password: password).WithExplicitStart().WithPersistentLifetime();
+        var passwordRead = ObservePasswordRead(postgres);
+        var idlePasswordRead = ObservePasswordRead(idlePostgres);
+        using var app = builder.Build();
+        var notifications = app.ResourceNotifications;
+        var events = new DcpExecutorEvents();
+        var resourcesPrepared = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        events.Subscribe<OnResourcesPreparedContext>(_ =>
+        {
+            resourcesPrepared.SetResult();
+            return Task.CompletedTask;
+        });
+        events.Subscribe<OnResourceChangedContext>(context =>
+            notifications.PublishUpdateAsync(context.Resource, context.DcpResourceName, context.UpdateSnapshot));
+        var startingEvents = 0;
+        events.Subscribe<OnResourceStartingContext>(_ =>
+        {
+            Interlocked.Increment(ref startingEvents);
+            return Task.CompletedTask;
+        });
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AppHost:Sha256"] = "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
+        }).Build();
+        var kubernetesService = new TestKubernetesService();
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            configuration: configuration,
+            kubernetesService: kubernetesService,
+            events: events,
+            executionContext: builder.ExecutionContext);
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        var initialization = executor.RunApplicationAsync(TestContext.Current.CancellationToken);
+        Task? startup = null;
+        string instanceName;
+        string idleInstanceName;
+        try
+        {
+            await resourcesPrepared.Task.WaitAsync(cts.Token);
+            instanceName = DcpExecutor.GetDcpInstance(postgres.Resource, instanceIndex: 0).Name;
+            idleInstanceName = DcpExecutor.GetDcpInstance(idlePostgres.Resource, instanceIndex: 0).Name;
+            await Task.WhenAll(passwordRead, idlePasswordRead).WaitAsync(cts.Token);
+            Assert.Equal(KnownResourceStates.NotStarted, GetSnapshot(instanceName).State?.Text);
+            Assert.Equal(KnownResourceStates.NotStarted, GetSnapshot(idleInstanceName).State?.Text);
+            Assert.False(initialization.IsCompleted);
+
+            startup = executor.StartResourceAsync(executor.GetResource(instanceName), TestContext.Current.CancellationToken);
+            AssertWaitingForPassword(instanceName, idleInstanceName);
+            Assert.False(startup.IsCompleted);
+            Assert.Equal(0, Volatile.Read(ref startingEvents));
+
+            // DCP can still report a delayed-start snapshot while the Start command awaits initialization.
+            await notifications.PublishUpdateAsync(postgres.Resource, instanceName, s => s with { State = KnownResourceStates.NotStarted });
+            AssertWaitingForPassword(instanceName, idleInstanceName);
+        }
+        finally
+        {
+            await password.Resource.SetValueAsync("password-value");
+            await Task.WhenAll(initialization, startup ?? Task.CompletedTask).DefaultTimeout();
+        }
+
+        Assert.Equal(1, Volatile.Read(ref startingEvents));
+        Assert.Empty(GetSnapshot(instanceName).Properties.Where(p => p.Name == KnownProperties.Resource.UnresolvedParameters));
+        var created = Assert.Single(GetCreatedContainersForResource(kubernetesService, postgres.Resource.Name));
+        Assert.True(created.Spec.Start);
+        Assert.Contains(created.Spec.Env!, e => e is { Name: "POSTGRES_PASSWORD", Value: "password-value" });
+        Assert.False(Assert.Single(GetCreatedContainersForResource(kubernetesService, idlePostgres.Resource.Name)).Spec.Start);
+
+        static Task ObservePasswordRead(IResourceBuilder<PostgresServerResource> resource)
+        {
+            var readStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            resource.WithEnvironment(context =>
+            {
+                var parameter = Assert.IsType<ParameterResource>(context.EnvironmentVariables["POSTGRES_PASSWORD"]);
+                // Forward the actual environment variable read so the test can observe it while the instance is still idle.
+                context.EnvironmentVariables["POSTGRES_PASSWORD"] = new TestManifestValue(parameter.ValueExpression, (valueContext, token) =>
+                {
+                    var value = parameter.GetValueAsync(valueContext, token);
+                    readStarted.TrySetResult();
+                    return value;
+                }, parameter);
+            });
+            return readStarted.Task;
+        }
+
+        CustomResourceSnapshot GetSnapshot(string resourceId)
+        {
+            Assert.True(notifications.TryGetCurrentState(resourceId, out var resourceEvent));
+            return resourceEvent.Snapshot;
+        }
+
+        void AssertWaitingForPassword(string instanceName, string idleInstanceName)
+        {
+            var snapshot = GetSnapshot(instanceName);
+            Assert.Equal(KnownResourceStates.UnresolvedParameters, snapshot.State?.Text);
+            var unresolved = Assert.Single(snapshot.Properties, p => p.Name == KnownProperties.Resource.UnresolvedParameters);
+            Assert.Equal(new[] { password.Resource.Name }, Assert.IsType<string[]>(unresolved.Value));
+            Assert.Equal(KnownResourceStates.NotStarted, GetSnapshot(idleInstanceName).State?.Text);
+        }
     }
 
     [Fact]
@@ -11697,6 +12414,60 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         await appExecutor.StopAsync(CancellationToken.None).DefaultTimeout();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => startTask).DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task StopAndWaitForResourceCleanupAsyncWaitsForDcpResourceCleanup()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        builder.AddContainer("container", "image");
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        var distributedAppModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        var appExecutor = CreateAppExecutor(distributedAppModel, kubernetesService: kubernetesService);
+        await appExecutor.RunApplicationAsync().DefaultTimeout();
+
+        var resourcesCleanedUp = await appExecutor.StopAndWaitForResourceCleanupAsync(CancellationToken.None).DefaultTimeout();
+
+        Assert.True(resourcesCleanedUp);
+        Assert.Equal(1, kubernetesService.CleanupResourcesCallCount);
+    }
+
+    [Fact]
+    public async Task StopAndWaitForResourceCleanupAsyncCannotConfirmCleanupAfterARegularStop()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        builder.AddContainer("container", "image");
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        var distributedAppModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        var appExecutor = CreateAppExecutor(distributedAppModel, kubernetesService: kubernetesService);
+        await appExecutor.RunApplicationAsync().DefaultTimeout();
+        await appExecutor.StopAsync(CancellationToken.None).DefaultTimeout();
+
+        var resourcesCleanedUp = await appExecutor.StopAndWaitForResourceCleanupAsync(CancellationToken.None).DefaultTimeout();
+
+        Assert.False(resourcesCleanedUp);
+        Assert.Equal(0, kubernetesService.CleanupResourcesCallCount);
+    }
+
+    [Fact]
+    public async Task StopAndWaitForResourceCleanupAsyncReportsCanceledCleanupAsUnconfirmed()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        builder.AddContainer("container", "image");
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        var distributedAppModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        var appExecutor = CreateAppExecutor(distributedAppModel, kubernetesService: kubernetesService);
+        await appExecutor.RunApplicationAsync().DefaultTimeout();
+
+        var resourcesCleanedUp = await appExecutor.StopAndWaitForResourceCleanupAsync(new CancellationToken(canceled: true)).DefaultTimeout();
+
+        Assert.False(resourcesCleanedUp);
     }
 
     [Fact]
@@ -12471,6 +13242,48 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         return new PersistentPortAllocationStore(stateStore, NullLogger<PersistentPortAllocationStore>.Instance);
     }
 
+    private static void AddDashboardTunnelEndpoints<T>(IResourceBuilder<T> dashboard, bool includeGrpc, bool includeHttp) where T : IResourceWithEndpoints
+    {
+        dashboard
+            .WithEndpoint(name: "http", scheme: "http", port: 18888, targetPort: 11888, isProxied: true)
+            .WithEndpoint(name: "https", scheme: "https", port: 18889, targetPort: 11889, isProxied: true)
+            .WithEndpoint(name: "diagnostics", scheme: "http", port: 18890, targetPort: 11890, isProxied: true)
+            .WithEndpoint("diagnostics", endpoint => endpoint.ExcludeReferenceEndpoint = true);
+        if (includeGrpc)
+        {
+            dashboard.WithEndpoint(name: KnownEndpointNames.OtlpGrpcEndpointName, scheme: "http", port: 4317, targetPort: 14317, isProxied: true);
+        }
+        if (includeHttp)
+        {
+            dashboard.WithEndpoint(name: KnownEndpointNames.OtlpHttpEndpointName, scheme: "http", port: 4318, targetPort: 14318, isProxied: true);
+        }
+    }
+
+    private static Service[] AssertTunnelEndpoints(TestKubernetesService kubernetesService, string resourceName, params string[] expectedEndpoints)
+    {
+        var services = kubernetesService.CreatedResources.OfType<Service>()
+            .Where(service => StringComparers.ResourceName.Equals(service.AppModelResourceName, resourceName) &&
+                service.Metadata.Annotations.ContainsKey(CustomResource.ContainerTunnelInstanceName))
+            .ToArray();
+        Assert.Equal(
+            expectedEndpoints.Order(StringComparers.EndpointAnnotationName),
+            services.Select(service => service.EndpointName).Order(StringComparers.EndpointAnnotationName));
+
+        var proxy = Assert.Single(kubernetesService.CreatedResources.OfType<ContainerNetworkTunnelProxy>());
+        Assert.NotNull(proxy.Spec.Tunnels);
+        Assert.Equal(
+            services.Select(service => service.Metadata.Name).Order(StringComparer.Ordinal),
+            proxy.Spec.Tunnels.Select(tunnel => tunnel.ClientServiceName).Order(StringComparer.Ordinal));
+        foreach (var service in services)
+        {
+            var tunnel = Assert.Single(proxy.Spec.Tunnels, tunnel => tunnel.ClientServiceName == service.Metadata.Name);
+            Assert.Equal(service.Metadata.Name, tunnel.Name);
+            Assert.Equal(service.Metadata.Annotations[CustomResource.PrimaryServiceNameAnnotation], tunnel.ServerServiceName);
+        }
+
+        return services;
+    }
+
     private static DcpExecutor CreateAppExecutor(
         DistributedApplicationModel distributedAppModel,
         IHostEnvironment? hostEnvironment = null,
@@ -12484,7 +13297,8 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         ILogger<DcpExecutor>? logger = null,
         DistributedApplicationOptions? distributedApplicationOptions = null,
         ProxylessEndpointPortAllocator? proxylessEndpointPortAllocator = null,
-        IDcpDependencyCheckService? dcpDependencyCheckService = null)
+        IDcpDependencyCheckService? dcpDependencyCheckService = null,
+        DistributedApplicationExecutionContext? executionContext = null)
     {
         if (configuration == null)
         {
@@ -12505,7 +13319,7 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         var developerCertificateService = new TestDeveloperCertificateService(new List<X509Certificate2>(), false, false, false);
 
         var nameGenerator = new DcpNameGenerator(configuration, Options.Create(dcpOptions));
-        var executionContext = new DistributedApplicationExecutionContext(new DistributedApplicationExecutionContextOptions(DistributedApplicationOperation.Run)
+        executionContext ??= new DistributedApplicationExecutionContext(new DistributedApplicationExecutionContextOptions(DistributedApplicationOperation.Run)
         {
             Services = new TestServiceProvider(configuration)
                 .AddService<IDeveloperCertificateService>(developerCertificateService)
@@ -12515,7 +13329,7 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         });
         var ks = kubernetesService ?? new TestKubernetesService();
         var dcpEvts = events ?? new DcpExecutorEvents();
-        var fileSystemService = new FileSystemService(configuration);
+        var fileSystemService = new FileSystemService(configuration, new Aspire.Shared.TemporaryStorage());
         var locations = new Locations(fileSystemService);
         var aspireStoreDirectory = configuration[AspireStore.AspireStorePathKeyName];
         if (string.IsNullOrWhiteSpace(aspireStoreDirectory))
@@ -12569,6 +13383,8 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
 
         var executableConfigurationResolver = new ExecutableConfigurationResolver(executionContext, locations, aspireStore);
         var executableLaunchPolicy = new ExecutableLaunchPolicy(configuration);
+        var msBuildNodeReuseIsolation = new MsBuildNodeReuseIsolation();
+        msBuildNodeReuseIsolation.StartDcpRun([]);
 
         var executableCreator = new ExecutableCreator(
             nameGenerator,
@@ -12579,7 +13395,9 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
             configuration,
             applicationOptions,
             executableLaunchPolicy,
-            NullLogger<ExecutableCreator>.Instance);
+            new SecretRedactionHistory(),
+            NullLogger<ExecutableCreator>.Instance,
+            msBuildNodeReuseIsolation);
 
         return new DcpExecutor(
             logger ?? NullLogger<DcpExecutor>.Instance,
