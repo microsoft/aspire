@@ -13,6 +13,8 @@ public class ParameterValueHelpersTests
     [InlineData(InputType.File, """[{"Id":"0c7a2f1e","Name":"cert.pfx"},{"Id":"91be44d0","Name":"key.pem"}]""", "cert.pfx, key.pem")]
     [InlineData(InputType.File, "not-json", "not-json")]
     [InlineData(InputType.File, "[]", "[]")]
+    [InlineData(InputType.File, "[null]", "[null]")]
+    [InlineData(InputType.File, """[null,{"Id":"0c7a2f1e","Name":"cert.pfx"}]""", "cert.pfx")]
     [InlineData(InputType.Text, """[{"Id":"0c7a2f1e","Name":"cert.pfx"}]""", """[{"Id":"0c7a2f1e","Name":"cert.pfx"}]""")]
     public void GetDisplayValue_ShowsFileNamesForFileInputs(InputType inputType, string value, string expected)
     {

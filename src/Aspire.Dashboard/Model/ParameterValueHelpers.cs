@@ -41,7 +41,7 @@ internal static class ParameterValueHelpers
         try
         {
             var files = JsonSerializer.Deserialize(value, DashboardJsonSerializerContext.DefaultContext.ListFileReferenceViewModel);
-            var names = files?.Select(file => file.Name).Where(name => !string.IsNullOrEmpty(name)).ToList();
+            var names = files?.Select(file => file?.Name).Where(name => !string.IsNullOrEmpty(name)).ToList();
             return names is { Count: > 0 } ? string.Join(", ", names) : value;
         }
         catch (JsonException)
