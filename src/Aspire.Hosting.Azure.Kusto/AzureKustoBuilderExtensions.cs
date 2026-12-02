@@ -2,8 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable AZPROVISION001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-#pragma warning disable ASPIREINTERACTION001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
+using System.Net;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Azure.Provisioning;
@@ -89,7 +89,8 @@ public static class AzureKustoBuilderExtensions
         };
 
         var resource = new AzureKustoClusterResource(name, configureInfrastructure);
-        var resourceBuilder = builder.AddResource(resource);
+        var resourceBuilder = builder.AddResource(resource)
+            .WithIconName("DatabaseMultiple");
 
         AddKustoHealthChecksAndLifecycleManagement(resourceBuilder);
         AddKustoCustomCommands(resourceBuilder);
@@ -117,13 +118,15 @@ public static class AzureKustoBuilderExtensions
 
         var kustoDatabase = new AzureKustoReadWriteDatabaseResource(name, databaseName, builder.Resource);
         builder.Resource.Databases.Add(kustoDatabase);
-        var resourceBuilder = builder.ApplicationBuilder.AddResource(kustoDatabase);
+        var resourceBuilder = builder.ApplicationBuilder.AddResource(kustoDatabase)
+            .WithIconName("Database");
 
         // Register a health check that will be used to verify database is available
         KustoConnectionStringBuilder? kcsb = null;
         resourceBuilder.OnConnectionStringAvailable(async (db, evt, ct) =>
         {
-            var connectionString = await db.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false) ??
+            var connectionString = await db.ConnectionStringExpression.GetValueAsync(
+                ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, db), ct).ConfigureAwait(false) ??
             throw new DistributedApplicationException($"ConnectionStringAvailableEvent published for resource '{db.Name}', but the connection string was null.");
 
             kcsb = GetConnectionStringBuilder(builder.Resource, connectionString);
@@ -133,7 +136,7 @@ public static class AzureKustoBuilderExtensions
         resourceBuilder.ApplicationBuilder
             .Services
             .AddHealthChecks()
-            .AddAzureKustoHealthCheck(healthCheckKey, isCluster: false, _ => kcsb!);
+            .AddAzureKustoHealthCheck(healthCheckKey, _ => new AzureKustoHealthCheck(kcsb!, checkCluster: false));
 
         resourceBuilder
             .WithHealthCheck(healthCheckKey);
@@ -145,6 +148,7 @@ public static class AzureKustoBuilderExtensions
     /// Configures the Kusto resource to run as an emulator using the Kustainer container.
     /// </summary>
     /// <remarks>
+    /// The emulator is considered healthy once it can answer queries against its default database.
     /// This version of the package defaults to the <inheritdoc cref="AzureKustoEmulatorContainerImageTags.Tag"/> tag of the <inheritdoc cref="AzureKustoEmulatorContainerImageTags.Registry"/>/<inheritdoc cref="AzureKustoEmulatorContainerImageTags.Image"/> container image.
     /// </remarks>
     /// <param name="builder">The resource builder to configure.</param>
@@ -238,17 +242,19 @@ public static class AzureKustoBuilderExtensions
         KustoConnectionStringBuilder? kcsb = null;
         resourceBuilder.OnConnectionStringAvailable(async (resource, evt, ct) =>
         {
-            var connectionString = await resource.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false) ??
+            var connectionString = await resource.ConnectionStringExpression.GetValueAsync(
+                ValueProviderContext.ForHost(resourceBuilder.ApplicationBuilder.ExecutionContext, resource), ct).ConfigureAwait(false) ??
             throw new DistributedApplicationException($"ConnectionStringAvailableEvent published for resource '{resource.Name}', but the connection string was null.");
 
             kcsb = GetConnectionStringBuilder(resource, connectionString);
         });
 
         var healthCheckKey = $"{resource.Name}_check";
+        // The emulator can respond to cluster commands before its default database can answer queries.
         resourceBuilder.ApplicationBuilder
             .Services
             .AddHealthChecks()
-            .AddAzureKustoHealthCheck(healthCheckKey, isCluster: true, _ => kcsb!);
+            .AddAzureKustoHealthCheck(healthCheckKey, _ => new AzureKustoHealthCheck(kcsb!, checkCluster: !resource.IsEmulator));
 
         // Execute any setup now that Kusto is ready
         resourceBuilder.OnResourceReady(async (server, evt, ct) =>
@@ -284,6 +290,7 @@ public static class AzureKustoBuilderExtensions
         crp.SetParameter(ClientRequestProperties.OptionQueryConsistency, ClientRequestProperties.OptionQueryConsistency_Strong);
 
         var script = databaseResource.GetDatabaseCreationScript();
+        var hasCustomScript = databaseResource.Annotations.OfType<AzureKustoCreateDatabaseScriptAnnotation>().Any();
 
         var logger = serviceProvider.GetRequiredService<ResourceLoggerService>().GetLogger(databaseResource);
         var rns = serviceProvider.GetRequiredService<ResourceNotificationService>();
@@ -292,7 +299,18 @@ public static class AzureKustoBuilderExtensions
 
         try
         {
+            if (hasCustomScript)
+            {
+                logger.LogInformation("Executing custom creation script for database '{DatabaseName}'", databaseResource.DatabaseName);
+            }
+
             await AzureKustoEmulatorResiliencePipelines.Default.ExecuteAsync(async ct => await adminProvider.ExecuteControlCommandAsync(databaseResource.DatabaseName, script, crp).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+
+            if (hasCustomScript)
+            {
+                logger.LogInformation("Completed custom creation script for database '{DatabaseName}'", databaseResource.DatabaseName);
+            }
+
             logger.LogDebug("Database '{DatabaseName}' created successfully", databaseResource.DatabaseName);
         }
         catch (Exception e)
@@ -305,11 +323,19 @@ public static class AzureKustoBuilderExtensions
         }
     }
 
-    private static KustoConnectionStringBuilder GetConnectionStringBuilder(AzureKustoClusterResource resource, string connectionString)
+    internal static KustoConnectionStringBuilder GetConnectionStringBuilder(AzureKustoClusterResource resource, string connectionString)
     {
         var builder = new KustoConnectionStringBuilder(connectionString);
 
-        if (!resource.IsEmulator)
+        if (resource.IsEmulator)
+        {
+            // Kusto.Data connects with a single socket via Socket.ConnectAsync(IPAddress[]). On Linux a socket can't be
+            // reused after a failed connection attempt, so when "localhost" resolves to [::1, 127.0.0.1] and the emulator
+            // endpoint isn't listening on ::1, every request fails with PlatformNotSupportedException and 127.0.0.1 is
+            // never tried. Target the IPv4 loopback directly for the clients used by the health checks and database setup.
+            builder.DataSource = UseIPv4LoopbackForLocalhost(builder.DataSource);
+        }
+        else
         {
             // When running against Azure, we use the DefaultAzureCredential to authenticate
             // with the Kusto server.
@@ -317,6 +343,18 @@ public static class AzureKustoBuilderExtensions
         }
 
         return builder;
+    }
+
+    private static string UseIPv4LoopbackForLocalhost(string dataSource)
+    {
+        if (!Uri.TryCreate(dataSource, UriKind.Absolute, out var uri) ||
+            !string.Equals(uri.Host, KnownHostNames.Localhost, StringComparison.OrdinalIgnoreCase))
+        {
+            return dataSource;
+        }
+
+        var ipv4Uri = new UriBuilder(uri) { Host = IPAddress.Loopback.ToString() }.Uri;
+        return ipv4Uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
     }
 
     private static void AddKustoCustomCommands(IResourceBuilder<AzureKustoClusterResource> resourceBuilder)
@@ -394,7 +432,7 @@ public static class AzureKustoBuilderExtensions
             {
                 // If the launcher fails (which may mean we're in a remote session or can't detect a browser),
                 // show a notification with a clickable link to the Kusto Web Explorer
-                var interactionService = context.ServiceProvider.GetRequiredService<IInteractionService>();
+                var interactionService = context.Services.GetRequiredService<IInteractionService>();
                 if (interactionService.IsAvailable)
                 {
                     _ = await interactionService.PromptMessageBoxAsync(

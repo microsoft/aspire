@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Aspire.Cli.Tests.Utils;
 using Aspire.Deployment.EndToEnd.Tests.Helpers;
 using Hex1b.Automation;
 using Xunit;
@@ -129,7 +128,7 @@ public sealed class AksWithAzureResourcesDeploymentTests(ITestOutputHelper outpu
 
                 // Insert AKS environment and Azure resources AFTER CreateBuilder
                 // so variables are available when apiservice references them.
-                content = content.Replace(
+                content = DotnetProjectDeploymentHelpers.ReplaceExactlyOnce(content,
                     "var builder = DistributedApplication.CreateBuilder(args);",
                     """
 var builder = DistributedApplication.CreateBuilder(args);
@@ -150,9 +149,10 @@ var blobs = storage.AddBlobs("blobs");
 """);
 
                 // Wire Azure resources to the API service
-                content = content.Replace(
-                    "builder.AddProject<Projects." + projectName + "_ApiService>(\"apiservice\")",
-                    "builder.AddProject<Projects." + projectName + "_ApiService>(\"apiservice\")\n    .WithReference(vault)\n    .WithReference(blobs)");
+                var apiServiceDeclaration = $"builder.AddDotnetProject(\"apiservice\", \"../{projectName}.ApiService/{projectName}.ApiService.csproj\")";
+                content = DotnetProjectDeploymentHelpers.ReplaceExactlyOnce(content,
+                    apiServiceDeclaration,
+                    $"{apiServiceDeclaration}\n    .WithReference(vault)\n    .WithReference(blobs)");
 
                 File.WriteAllText(appHostFilePath, content);
 
@@ -213,7 +213,9 @@ app.Run();
             await auto.WaitForSuccessPromptAsync(counter);
 
             // Step 10: Set environment variables for deployment
-            await auto.TypeAsync($"unset ASPIRE_PLAYGROUND && export AZURE__LOCATION=westus3 && export AZURE__RESOURCEGROUP={resourceGroupName}");
+            // Unset the job-level Azure__Location=westus3 the CI workflow injects: on Linux it coexists
+            // with AZURE__LOCATION (case-sensitive env) and .NET config may bind the inherited westus3 instead.
+            await auto.TypeAsync($"unset ASPIRE_PLAYGROUND && unset Azure__Location && export AZURE__LOCATION=westus3 && export AZURE__RESOURCEGROUP={resourceGroupName}");
             await auto.EnterAsync();
             await auto.WaitForSuccessPromptAsync(counter);
 

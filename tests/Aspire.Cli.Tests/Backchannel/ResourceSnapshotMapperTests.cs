@@ -5,12 +5,29 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
+using Aspire.Dashboard.Model;
 using Aspire.Shared.Model.Serialization;
 
 namespace Aspire.Cli.Tests.Backchannel;
 
 public class ResourceSnapshotMapperTests
 {
+    [Theory]
+    [InlineData("""{"Name":"cache","ResourceType":"Container"}""", "Container")]
+    [InlineData("""{"Name":"cache","ResourceType":"Container","ResourceTypeDisplayName":"Redis"}""", "Redis")]
+    [InlineData("""{"Name":"cache","ResourceType":"Container","ResourceTypeDisplayName":""}""", "Container")]
+    [InlineData("""{"Name":"cache","ResourceType":"Container","ResourceTypeDisplayName":null}""", "Container")]
+    public void ResourceTypeDisplayName_DeserializesAndMapsWithFallback(string json, string expected)
+    {
+        var snapshot = JsonSerializer.Deserialize(json, BackchannelJsonSerializerContext.Default.ResourceSnapshot);
+        Assert.NotNull(snapshot);
+
+        var result = ResourceSnapshotMapper.MapToResourceJson(snapshot, [snapshot]);
+
+        Assert.Equal("Container", result.ResourceType);
+        Assert.Equal(expected, result.ResourceTypeDisplayName);
+    }
+
     [Fact]
     public void ResourceSnapshotDeserialization_WithNumericPropertyValue_PreservesJsonNumber()
     {
@@ -29,6 +46,38 @@ public class ResourceSnapshotMapperTests
         Assert.NotNull(snapshot);
         var pid = Assert.IsAssignableFrom<JsonValue>(snapshot.Properties["executable.pid"]);
         Assert.Equal(12345, pid.GetValue<int>());
+    }
+
+    [Fact]
+    public void MapToResourceJson_WithDebugProperties_PreservesProperties()
+    {
+        var snapshot = new ResourceSnapshot
+        {
+            Name = "mauiapp-android-emulator",
+            DisplayName = "MAUI",
+            ResourceType = "Project",
+            State = "Running",
+            Properties =
+            {
+                [KnownProperties.Executable.Args] = null,
+                [KnownProperties.Project.Path] = JsonValue.Create("/repo/maui/MauiApp.csproj"),
+                [KnownProperties.Project.LaunchProfile] = JsonValue.Create("AndroidEmulator"),
+                [KnownProperties.Project.LaunchCommand] = JsonValue.Create("watch"),
+                [KnownProperties.Project.Configuration] = JsonValue.Create("Release"),
+                [KnownProperties.Project.TargetFramework] = JsonValue.Create("net10.0"),
+                [KnownProperties.Resource.LaunchConfigurationType] = JsonValue.Create("maui"),
+                [KnownProperties.Resource.ParentName] = JsonValue.Create("mauiapp"),
+            }
+        };
+
+        var result = ResourceSnapshotMapper.MapToResourceJson(snapshot, [snapshot]);
+
+        Assert.Null(result.Properties![KnownProperties.Executable.Args]);
+        Assert.Equal("maui", result.Properties![KnownProperties.Resource.LaunchConfigurationType]!.GetValue<string>());
+        Assert.Equal("watch", result.Properties[KnownProperties.Project.LaunchCommand]!.GetValue<string>());
+        Assert.Equal("Release", result.Properties[KnownProperties.Project.Configuration]!.GetValue<string>());
+        Assert.Equal("net10.0", result.Properties[KnownProperties.Project.TargetFramework]!.GetValue<string>());
+        Assert.Equal("MauiApp.csproj", result.Source);
     }
 
     [Fact]
@@ -176,9 +225,9 @@ public class ResourceSnapshotMapperTests
     }
 
     [Fact]
-    public void MapToResourceJson_IncludeDisabledStream_StampsRegistrationOrderOnCommands()
+    public void MapToResourceJson_IncludeDisabledStream_StampsSortOrderOnCommands()
     {
-        // Commands are provided in non-alphabetical order so RegistrationOrder must reflect
+        // Commands are provided in non-alphabetical order so SortOrder must reflect
         // registration (set-parameter before delete-parameter), not key order.
         var snapshot = new ResourceSnapshot
         {
@@ -196,22 +245,18 @@ public class ResourceSnapshotMapperTests
 
         var result = ResourceSnapshotMapper.MapToResourceJson(snapshot, [snapshot], includeDisabledCommands: true);
 
-        // Keys stay alphabetical for a stable JSON shape...
-        Assert.Equal(
-            ["custom-action", "delete-parameter", "set-parameter"],
-            result.Commands!.Keys);
-
-        // ...while RegistrationOrder reflects the registration order the dashboard uses.
-        Assert.Equal(0, result.Commands["set-parameter"].RegistrationOrder);
-        Assert.Equal(1, result.Commands["custom-action"].RegistrationOrder);
-        Assert.Equal(2, result.Commands["delete-parameter"].RegistrationOrder);
+        // SortOrder reflects the registration order the dashboard uses.
+        // Keys are sorted alphabetically for a stable JSON shape.
+        Assert.Equal(["custom-action", "delete-parameter", "set-parameter"], result.Commands!.Keys);
+        Assert.Equal(0, result.Commands["set-parameter"].SortOrder);
+        Assert.Equal(1, result.Commands["custom-action"].SortOrder);
+        Assert.Equal(2, result.Commands["delete-parameter"].SortOrder);
     }
 
     [Fact]
-    public void MapToResourceJson_DefaultStream_SortsCommandsAlphabeticallyAndStampsRegistrationOrder()
+    public void MapToResourceJson_DefaultStream_StampsSortOrder()
     {
-        // The default/API stream keeps alphabetical keys but still stamps RegistrationOrder,
-        // exactly like the include-disabled stream.
+        // The default/API stream stamps SortOrder just like the include-disabled stream.
         var snapshot = new ResourceSnapshot
         {
             Name = "parameter",
@@ -228,15 +273,12 @@ public class ResourceSnapshotMapperTests
 
         var result = ResourceSnapshotMapper.MapToResourceJson(snapshot, [snapshot]);
 
-        // Keys stay alphabetical for a stable JSON shape...
-        Assert.Equal(
-            ["custom-action", "delete-parameter", "set-parameter"],
-            result.Commands!.Keys);
-
-        // ...and RegistrationOrder reflects the registration order even on the default stream.
-        Assert.Equal(0, result.Commands["set-parameter"].RegistrationOrder);
-        Assert.Equal(1, result.Commands["custom-action"].RegistrationOrder);
-        Assert.Equal(2, result.Commands["delete-parameter"].RegistrationOrder);
+        // SortOrder reflects the registration order even on the default stream.
+        // Keys are sorted alphabetically for a stable JSON shape.
+        Assert.Equal(["custom-action", "delete-parameter", "set-parameter"], result.Commands!.Keys);
+        Assert.Equal(0, result.Commands["set-parameter"].SortOrder);
+        Assert.Equal(1, result.Commands["custom-action"].SortOrder);
+        Assert.Equal(2, result.Commands["delete-parameter"].SortOrder);
     }
 
     [Fact]

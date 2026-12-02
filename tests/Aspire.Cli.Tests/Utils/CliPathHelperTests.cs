@@ -13,7 +13,7 @@ public class CliPathHelperTests(ITestOutputHelper outputHelper)
     [Fact]
     public void CreateGuestAppHostSocketPath_UsesRandomizedIdentifier()
     {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         var socketPath1 = CliPathHelper.CreateGuestAppHostSocketPath("apphost.sock");
         var socketPath2 = CliPathHelper.CreateGuestAppHostSocketPath("apphost.sock");
@@ -34,13 +34,18 @@ public class CliPathHelperTests(ITestOutputHelper outputHelper)
             Assert.Equal(expectedDirectory, Path.GetDirectoryName(socketPath2));
             Assert.Matches("^h[A-Za-z0-9_-]{8}$", Path.GetFileName(socketPath1));
             Assert.Matches("^h[A-Za-z0-9_-]{8}$", Path.GetFileName(socketPath2));
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
+                    File.GetUnixFileMode(expectedDirectory));
+            }
         }
     }
 
     [Fact]
     public void CreateUnixDomainSocketPath_UsesRandomizedIdentifier()
     {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         var socketPath1 = CliPathHelper.CreateUnixDomainSocketPath("apphost.sock");
         var socketPath2 = CliPathHelper.CreateUnixDomainSocketPath("apphost.sock");
@@ -94,18 +99,50 @@ public class CliPathHelperTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void ComputeStagingFeedCacheKey_NormalizesWhitespaceAndCasing()
+    public void ComputeStagingFeedCacheKey_NormalizesWhitespaceSchemeAndHostCasing()
     {
-        // Trim + lowercase normalization keeps the cache from fragmenting when the same feed
-        // shows up with stray whitespace from a config file or with a mixed-case hostname.
+        // HTTP URI normalization keeps the cache from fragmenting when the same feed shows up
+        // with stray whitespace or case variations in URI components that are case-insensitive.
         const string baseUrl = "https://pkgs.dev.azure.com/dnceng/public/_packaging/darc-pub-microsoft-aspire-deadbeef/nuget/v3/index.json";
 
         var baseKey = CliPathHelper.ComputeStagingFeedCacheKey(baseUrl);
         var spacedKey = CliPathHelper.ComputeStagingFeedCacheKey("  " + baseUrl + "\t\n");
-        var upperKey = CliPathHelper.ComputeStagingFeedCacheKey(baseUrl.ToUpperInvariant());
+        var upperSchemeAndHostKey = CliPathHelper.ComputeStagingFeedCacheKey(
+            "HTTPS://PKGS.DEV.AZURE.COM/dnceng/public/_packaging/darc-pub-microsoft-aspire-deadbeef/nuget/v3/index.json");
 
         Assert.Equal(baseKey, spacedKey);
-        Assert.Equal(baseKey, upperKey);
+        Assert.Equal(baseKey, upperSchemeAndHostKey);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/Feed/index.json", "https://example.com/feed/index.json")]
+    [InlineData("https://example.com/index.json?token=AbC", "https://example.com/index.json?token=abc")]
+    public void ComputeStagingFeedCacheKey_PreservesCaseSensitiveComponents(string firstUrl, string secondUrl)
+    {
+        var first = CliPathHelper.ComputeStagingFeedCacheKey(firstUrl, length: 16);
+        var second = CliPathHelper.ComputeStagingFeedCacheKey(secondUrl, length: 16);
+
+        Assert.NotEqual(first, second);
+    }
+
+    [Fact]
+    public void ComputeStagingFeedCacheKey_PreservesCaseSensitiveLocalPathComponents()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows local paths are case-insensitive.");
+
+        var first = CliPathHelper.ComputeStagingFeedCacheKey("/packages/Feed", length: 16);
+        var second = CliPathHelper.ComputeStagingFeedCacheKey("/packages/feed", length: 16);
+
+        Assert.NotEqual(first, second);
+    }
+
+    [Fact]
+    public void ComputeStagingCacheIdentityKey_PreservesOpaqueIdentityCasing()
+    {
+        var first = CliPathHelper.ComputeStagingCacheIdentityKey("12:https://example.com/Feed", length: 16);
+        var second = CliPathHelper.ComputeStagingCacheIdentityKey("12:https://example.com/feed", length: 16);
+
+        Assert.NotEqual(first, second);
     }
 
     [Theory]
@@ -147,7 +184,7 @@ public class CliPathHelperTests(ITestOutputHelper outputHelper)
     [InlineData("localhive")]
     public void TryGetAspireHomeDirectoryFromInstallRoute_SharedPrefixRoute_ReturnsInstallPrefix(string source)
     {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var installPrefix = Path.Combine(workspace.WorkspaceRoot.FullName, "aspire");
         var binDir = Path.Combine(installPrefix, "bin");
         var binaryPath = WriteBinaryWithSidecar(binDir, source);
@@ -160,7 +197,7 @@ public class CliPathHelperTests(ITestOutputHelper outputHelper)
     [Fact]
     public void TryGetAspireHomeDirectoryFromInstallRoute_PrRoute_ReturnsOuterInstallPrefix()
     {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var installPrefix = Path.Combine(workspace.WorkspaceRoot.FullName, "aspire-pr-test");
         var binDir = Path.Combine(installPrefix, "dogfood", "pr-17159", "bin");
         var binaryPath = WriteBinaryWithSidecar(binDir, "pr");
@@ -174,10 +211,11 @@ public class CliPathHelperTests(ITestOutputHelper outputHelper)
     [InlineData("brew")]
     [InlineData("winget")]
     [InlineData("dotnet-tool")]
+    [InlineData("nix")]
     [InlineData("unknown")]
     public void TryGetAspireHomeDirectoryFromInstallRoute_PackageManagerOrUnknownRoute_ReturnsNull(string source)
     {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var binaryPath = WriteBinaryWithSidecar(workspace.WorkspaceRoot.FullName, source);
 
         var result = CliPathHelper.TryGetAspireHomeDirectoryFromInstallRoute(binaryPath);
@@ -188,7 +226,7 @@ public class CliPathHelperTests(ITestOutputHelper outputHelper)
     [Fact]
     public void GetAspireHomeDirectory_PrRoute_UsesOuterInstallPrefix()
     {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var installPrefix = Path.Combine(workspace.WorkspaceRoot.FullName, "portable");
         var binDir = Path.Combine(installPrefix, "dogfood", "pr-17159", "bin");
         var binaryPath = WriteBinaryWithSidecar(binDir, "pr");
@@ -249,7 +287,7 @@ public class CliPathHelperTests(ITestOutputHelper outputHelper)
     [SkipOnPlatform(TestPlatforms.Windows, "Symlink resolution test only runs on Linux/macOS where unprivileged symlink creation is reliable.")]
     public void ResolveSymlinkHelpers_Link_ReturnsTarget()
     {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var target = Path.Combine(workspace.WorkspaceRoot.FullName, "target-aspire");
         File.WriteAllText(target, string.Empty);
 
@@ -320,7 +358,7 @@ public class CliPathHelperTests(ITestOutputHelper outputHelper)
     [SkipOnPlatform(TestPlatforms.Windows | TestPlatforms.Linux, "Firmlink stripping in resolve helpers only applies on macOS.")]
     public void ResolveSymlinkToFullPath_OnMacOS_StripsFirmlinkPrefix()
     {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         // Place a real file under the workspace (which sits on /var/folders on macOS),
         // then construct the firmlinked-form input by prepending /private. Both forms
         // resolve to the same physical file at the kernel level, so File.Exists
@@ -340,7 +378,7 @@ public class CliPathHelperTests(ITestOutputHelper outputHelper)
     [SkipOnPlatform(TestPlatforms.Windows | TestPlatforms.Linux, "Firmlink stripping in resolve helpers only applies on macOS.")]
     public void ResolveSymlinkOrOriginalPath_OnMacOS_StripsFirmlinkPrefix()
     {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var realPath = Path.Combine(workspace.WorkspaceRoot.FullName, "binary-under-test");
         File.WriteAllText(realPath, string.Empty);
 
@@ -360,7 +398,7 @@ public class CliPathHelperTests(ITestOutputHelper outputHelper)
         // inherits the /private/ form and lands in nuget.config in a shape NuGet's packageSourceMapping
         // lookup silently drops. The fix lives in the resolve helpers; this test pins the propagation
         // so a future refactor doesn't reintroduce the asymmetry.
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var installPrefix = Path.Combine(workspace.WorkspaceRoot.FullName, "portable");
         var binDir = Path.Combine(installPrefix, "dogfood", "pr-17105", "bin");
         var binaryPath = WriteBinaryWithSidecar(binDir, "pr");

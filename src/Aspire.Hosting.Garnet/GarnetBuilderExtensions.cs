@@ -26,7 +26,7 @@ public static class GarnetBuilderExtensions
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
     /// var garnet = builder.AddGarnet("garnet");
-    /// var api = builder.AddProject&lt;Projects.Api&gt;("api)
+    /// var api = builder.AddDotnetProject("api", "../Api/Api.csproj")
     ///                  .WithReference(garnet);
     ///
     /// builder.Build().Run();
@@ -70,7 +70,7 @@ public static class GarnetBuilderExtensions
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
     /// var garnet = builder.AddGarnet("garnet");
-    /// var api = builder.AddProject&lt;Projects.Api&gt;("api)
+    /// var api = builder.AddDotnetProject("api", "../Api/Api.csproj")
     ///                  .WithReference(garnet);
     ///
     /// builder.Build().Run();
@@ -115,7 +115,8 @@ public static class GarnetBuilderExtensions
 
         builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(garnet, async (@event, ct) =>
         {
-            connectionString = await garnet.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+            connectionString = await garnet.ConnectionStringExpression.GetValueAsync(
+                ValueProviderContext.ForHost(builder.ExecutionContext, garnet), ct).ConfigureAwait(false);
 
             if (connectionString == null)
             {
@@ -130,6 +131,7 @@ public static class GarnetBuilderExtensions
             .WithEndpoint(port: port, targetPort: 6379, name: GarnetResource.PrimaryEndpointName)
             .WithImage(GarnetContainerImageTags.Image, GarnetContainerImageTags.Tag)
             .WithImageRegistry(GarnetContainerImageTags.Registry)
+            .WithIconName("Database")
             .WithHealthCheck(healthCheckKey)
             // see https://github.com/microsoft/aspire/issues/3838 for why the password is passed this way
             .WithEntrypoint("/bin/sh")

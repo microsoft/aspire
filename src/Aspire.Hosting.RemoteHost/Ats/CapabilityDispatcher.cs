@@ -32,6 +32,8 @@ internal sealed class CapabilityDispatcher
     private readonly Dictionary<string, HashSet<string>> _polyglotMethodNamesByClrName = new(StringComparer.Ordinal);
     private readonly HandleRegistry _handles;
     private readonly AtsMarshaller _marshaller;
+    private readonly CapabilityInvocationGate _invocationGate = new();
+    private readonly ExternalCapabilityRegistry? _externalRegistry;
     private readonly ILogger _logger;
     private readonly RemoteHostProfilingTelemetry _profilingTelemetry;
     private AtsContext? _atsContext;
@@ -58,17 +60,20 @@ internal sealed class CapabilityDispatcher
     /// <param name="handles">The handle registry for resolving handle references.</param>
     /// <param name="assemblyLoader">The assembly loader to get assemblies from.</param>
     /// <param name="marshaller">The marshaller for converting objects to/from JSON.</param>
+    /// <param name="externalRegistry">The shared registry for capabilities supplied by external integration hosts.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="profilingTelemetry">The remote host profiling telemetry helper.</param>
     public CapabilityDispatcher(
         HandleRegistry handles,
         AssemblyLoader assemblyLoader,
         AtsMarshaller marshaller,
+        ExternalCapabilityRegistry externalRegistry,
         ILogger<CapabilityDispatcher> logger,
         RemoteHostProfilingTelemetry profilingTelemetry)
     {
         _handles = handles;
         _marshaller = marshaller;
+        _externalRegistry = externalRegistry;
         _logger = logger;
         _profilingTelemetry = profilingTelemetry;
 
@@ -333,7 +338,8 @@ internal sealed class CapabilityDispatcher
                     var context = new AtsMarshaller.UnmarshalContext
                     {
                         CapabilityId = capabilityId,
-                        ParameterName = paramName
+                        ParameterName = paramName,
+                        CallbackTimeout = AttributeDataReader.GetAspireCallbackTimeout(param)
                     };
                     methodArgs[i] = UnmarshalArgument(
                         capability,
@@ -430,7 +436,8 @@ internal sealed class CapabilityDispatcher
                     var context = new AtsMarshaller.UnmarshalContext
                     {
                         CapabilityId = capabilityId,
-                        ParameterName = paramName
+                        ParameterName = paramName,
+                        CallbackTimeout = AttributeDataReader.GetAspireCallbackTimeout(param)
                     };
                     methodArgs[i] = UnmarshalArgument(
                         capability,
@@ -534,12 +541,35 @@ internal sealed class CapabilityDispatcher
     /// </summary>
     /// <param name="capabilityId">The capability ID.</param>
     /// <param name="args">The arguments as a JSON object.</param>
+    /// <param name="ownerInvoker">The callback invoker of the guest-side connection issuing this
+    /// call, used to route external capability callbacks back to the originating guest.</param>
+    /// <param name="cancellationToken">Cancellation of the incoming RPC request.</param>
     /// <returns>The result as JSON, or null for void methods.</returns>
-    public async Task<JsonNode?> InvokeAsync(string capabilityId, JsonObject? args)
+    public async Task<JsonNode?> InvokeAsync(
+        string capabilityId, JsonObject? args, JsonRpcCallbackInvoker? ownerInvoker = null, CancellationToken cancellationToken = default)
     {
-        // Look up the capability
+        // Look up the capability in the local (scoped) registry
         if (!_capabilities.TryGetValue(capabilityId, out var registration))
         {
+            // Fallback: check the shared external capability registry (integration hosts)
+            _logger.LogDebug("Capability {CapabilityId} not found locally, checking external registry (has registry: {HasRegistry})",
+                capabilityId, _externalRegistry is not null);
+
+            if (_externalRegistry is not null)
+            {
+                _logger.LogDebug("Calling ExternalCapabilityRegistry.TryInvokeAsync for {CapabilityId}", capabilityId);
+                using var externalCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+                    [cancellationToken, .. _externalRegistry.GetCancellationTokens(capabilityId, args, _marshaller)]);
+                var (found, result) = await _externalRegistry.TryInvokeAsync(
+                    capabilityId, args, ownerInvoker, externalCancellation.Token).ConfigureAwait(false);
+                _logger.LogDebug("ExternalCapabilityRegistry returned: found={Found}, result={Result}",
+                    found, result?.ToJsonString() ?? "null");
+                if (found)
+                {
+                    return result;
+                }
+            }
+
             throw CapabilityException.CapabilityNotFound(capabilityId);
         }
 
@@ -573,6 +603,14 @@ internal sealed class CapabilityDispatcher
                 _polyglotMethodNamesByClrName,
                 registration.Capability?.TargetParameterName,
                 errorCode: AtsErrorCodes.TypeMismatch).ToCapabilityException();
+        }
+        catch (ArgumentException ex)
+        {
+            activity.SetError(ex);
+            throw CapabilityException.InvalidArgument(
+                capabilityId,
+                ex.ParamName ?? registration.Capability?.TargetParameterName ?? "unknown",
+                ex.Message);
         }
         catch (InvalidCastException ex)
         {
@@ -617,7 +655,7 @@ internal sealed class CapabilityDispatcher
         return InvokeAsync(capabilityId, args).GetAwaiter().GetResult();
     }
 
-    private static async Task<object?> InvokeMethodAsync(MethodInfo method, object? target, object?[] methodArgs, bool runInvocationOnBackgroundThread)
+    private async Task<object?> InvokeMethodAsync(MethodInfo method, object? target, object?[] methodArgs, bool runInvocationOnBackgroundThread)
     {
         if (runInvocationOnBackgroundThread)
         {
@@ -627,7 +665,7 @@ internal sealed class CapabilityDispatcher
             return await Task.Run(() => InvokeMethodCore(method, target, methodArgs)).ConfigureAwait(false);
         }
 
-        return InvokeMethodCore(method, target, methodArgs);
+        return await _invocationGate.RunAsync(() => InvokeMethodCore(method, target, methodArgs)).ConfigureAwait(false);
     }
 
     private static async Task<object?> UnwrapAsyncResultAsync(object? result, Type returnType)
@@ -679,14 +717,7 @@ internal sealed class CapabilityDispatcher
 
     private static object? InvokeMethodCore(MethodInfo method, object? target, object?[] methodArgs)
     {
-        try
-        {
-            return method.Invoke(target, methodArgs);
-        }
-        catch (TargetInvocationException tie) when (tie.InnerException is not null)
-        {
-            throw tie.InnerException;
-        }
+        return method.Invoke(target, methodArgs);
     }
 
     /// <summary>
@@ -847,6 +878,13 @@ internal sealed class CapabilityDispatcher
             {
                 continue;
             }
+            catch (ArgumentException) when (IsRejectedEnumString(argNode, unionMemberType))
+            {
+                // Enum.Parse rejects unknown string values with ArgumentException. In a union,
+                // that only means this enum member did not match, so later members such as
+                // string still need a chance to accept the same JSON value.
+                continue;
+            }
         }
 
         throw CapabilityException.TypeMismatch(
@@ -918,6 +956,21 @@ internal sealed class CapabilityDispatcher
     private static string DescribeUnionTypes(IReadOnlyList<Type> unionMemberTypes)
     {
         return string.Join(" | ", unionMemberTypes.Select(static type => type.Name));
+    }
+
+    /// <summary>
+    /// Determines if the given JSON node represents a rejected enum string for the specified union member type.
+    /// A rejected enum string occurs when the union member type is an enum, but the JSON node is a string that does not match any of the enum's defined names. In this case, the value may still be valid for another union member type (e.g., string), so it should not cause an immediate type mismatch failure for the entire union parameter.
+    /// </summary>
+    /// <param name="node">The JSON node to check.</param>
+    /// <param name="unionMemberType">The union member type to check against.</param>
+    /// <returns>True if the JSON node is a rejected enum string; otherwise, false.</returns>
+    private static bool IsRejectedEnumString(JsonNode? node, Type unionMemberType)
+    {
+        var underlyingType = Nullable.GetUnderlyingType(unionMemberType) ?? unionMemberType;
+        return underlyingType.IsEnum &&
+            node is JsonValue value &&
+            value.TryGetValue<string>(out _);
     }
 
     private static string DescribeJsonNode(JsonNode? node)

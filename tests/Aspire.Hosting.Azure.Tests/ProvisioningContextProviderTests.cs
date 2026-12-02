@@ -1,21 +1,212 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREINTERACTION001
-#pragma warning disable ASPIREPIPELINES002
-#pragma warning disable ASPIREPIPELINES001
+#pragma warning disable ASPIREAZURE007 // Tenant-scoped resource annotations are experimental.
 
 using System.Reflection;
+using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Azure.Provisioning;
 using Aspire.Hosting.Azure.Provisioning.Internal;
+using Aspire.Hosting.Azure.Resources;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Tests;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Aspire.Hosting.Azure.Tests;
 
 public class ProvisioningContextProviderTests
 {
     private readonly TestInteractionService _defaultInteractionService = new() { IsAvailable = false };
+
+    [Theory]
+    [InlineData("dev-a")]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task PublishMode_TenantResourceSuffix_PromptsOnceAndPersists(string? selectedSuffix)
+    {
+        var interactionService = new TestInteractionService();
+        var options = ProvisioningTestHelpers.CreateOptions();
+        var deploymentState = ProvisioningTestHelpers.CreateUserSecretsManager();
+        var resource = new AzureBicepResource("registration", templateString: "param tenantResourceSuffix string = ''");
+        resource.Annotations.Add(new TenantScopedResourceAnnotation(new Dictionary<string, string>()));
+        var provider = CreatePublishModeProvider(interactionService, options, deploymentState, new([resource]));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        var promptTask = provider.RetrieveAzureProvisioningOptions(cts.Token);
+        var interaction = await interactionService.Interactions.Reader.ReadAsync(cts.Token);
+        Assert.Equal(AzureProvisioningStrings.InputsTitle, interaction.Title);
+        Assert.Equal(AzureProvisioningStrings.TenantResourceSuffixSelectionMessage, interaction.Message);
+        var input = Assert.Single(interaction.Inputs);
+        Assert.Equal(BaseProvisioningContextProvider.TenantResourceSuffixName, input.Name);
+        Assert.Equal(AzureProvisioningStrings.TenantResourceSuffixLabel, input.Label);
+        Assert.Equal(InputType.Text, input.InputType);
+        Assert.False(input.Required);
+        input.Value = selectedSuffix;
+        interaction.CompletionTcs.SetResult(InteractionResult.Ok(interaction.Inputs));
+        await promptTask.WaitAsync(cts.Token);
+
+        Assert.Equal(selectedSuffix ?? string.Empty, options.Value.TenantResourceSuffix);
+        await provider.CreateProvisioningContextAsync(cts.Token).WaitAsync(cts.Token);
+        var saved = await deploymentState.AcquireSectionAsync("Azure", cts.Token);
+        Assert.Equal(selectedSuffix ?? string.Empty, saved.Data["TenantResourceSuffix"]!.GetValue<string>());
+        Assert.False(interactionService.Interactions.Reader.TryRead(out _));
+    }
+
+    [Theory]
+    [InlineData(true, false, true, "configured")]
+    [InlineData(true, false, true, "")]
+    [InlineData(false, false, true, null)]
+    [InlineData(true, true, true, null)]
+    [InlineData(true, false, false, null)]
+    public async Task PublishMode_TenantResourceSuffix_SkipsUnnecessaryPrompt(
+        bool tenantScoped, bool excluded, bool interactive, string? configuredSuffix)
+    {
+        var interactionService = new TestInteractionService { IsAvailable = interactive };
+        var options = ProvisioningTestHelpers.CreateOptions();
+        options.Value.TenantResourceSuffix = configuredSuffix;
+        var resource = new AzureBicepResource("registration", templateString: "param tenantResourceSuffix string = ''");
+        if (tenantScoped)
+        {
+            resource.Annotations.Add(new TenantScopedResourceAnnotation(new Dictionary<string, string>()));
+        }
+        if (excluded)
+        {
+            resource.Annotations.Add(ManifestPublishingCallbackAnnotation.Ignore);
+        }
+        var provider = CreatePublishModeProvider(
+            interactionService, options, ProvisioningTestHelpers.CreateUserSecretsManager(), new([resource]));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        await provider.RetrieveAzureProvisioningOptions(cts.Token).WaitAsync(cts.Token);
+
+        Assert.Equal(configuredSuffix, options.Value.TenantResourceSuffix);
+        Assert.False(interactionService.Interactions.Reader.TryRead(out _));
+    }
+
+    [Fact]
+    public async Task PublishMode_TenantResourceSuffix_CancellationStopsContextCreation()
+    {
+        var interactionService = new TestInteractionService();
+        var options = ProvisioningTestHelpers.CreateOptions();
+        var resource = new AzureBicepResource("registration", templateString: "param tenantResourceSuffix string = ''");
+        resource.Annotations.Add(new TenantScopedResourceAnnotation(new Dictionary<string, string>()));
+        var provider = CreatePublishModeProvider(
+            interactionService, options, ProvisioningTestHelpers.CreateUserSecretsManager(), new([resource]));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        var contextTask = provider.CreateProvisioningContextAsync(cts.Token);
+        var interaction = await interactionService.Interactions.Reader.ReadAsync(cts.Token);
+        interaction.CompletionTcs.SetResult(InteractionResult.Cancel<InteractionInputCollection>());
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => contextTask.WaitAsync(cts.Token));
+        Assert.Null(options.Value.TenantResourceSuffix);
+    }
+
+    private static PublishModeProvisioningContextProvider CreatePublishModeProvider(
+        TestInteractionService interactionService,
+        IOptions<AzureProvisionerOptions> options,
+        IDeploymentStateManager deploymentState,
+        DistributedApplicationModel model) =>
+        new(interactionService,
+            options,
+            ProvisioningTestHelpers.CreateEnvironment(),
+            ProvisioningTestHelpers.CreateLogger<PublishModeProvisioningContextProvider>(),
+            ProvisioningTestHelpers.CreateArmClientProvider(),
+            ProvisioningTestHelpers.CreateAzurePrincipalProvider(),
+            ProvisioningTestHelpers.CreateTokenCredentialProvider(),
+            deploymentState,
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Publish),
+            new NullPublishingActivityReporter(),
+            model);
+
+    [Theory]
+    [InlineData(false, false, null, "")]
+    [InlineData(true, true, null, "")]
+    [InlineData(true, false, null, "dev-a")]
+    [InlineData(true, false, "configured", "")]
+    public async Task TenantResourceSuffix_IsConditionallyPromptedAndPersisted(
+        bool usesSuffix, bool excluded, string? configuredSuffix, string selectedSuffix)
+    {
+        var interactionService = new TestInteractionService();
+        var options = ProvisioningTestHelpers.CreateOptions();
+        options.Value.TenantResourceSuffix = configuredSuffix;
+        var deploymentState = ProvisioningTestHelpers.CreateUserSecretsManager();
+        var resource = new AzureBicepResource("registration", templateString: "param tenantResourceSuffix string = ''");
+        if (usesSuffix)
+        {
+            resource.Annotations.Add(new TenantScopedResourceAnnotation(new Dictionary<string, string>()));
+        }
+        if (excluded)
+        {
+            resource.Annotations.Add(ManifestPublishingCallbackAnnotation.Ignore);
+        }
+        var model = new DistributedApplicationModel([resource]);
+        using var provider = new RunModeProvisioningContextProvider(
+            interactionService,
+            options,
+            ProvisioningTestHelpers.CreateEnvironment(),
+            ProvisioningTestHelpers.CreateLogger(),
+            ProvisioningTestHelpers.CreateArmClientProvider(),
+            ProvisioningTestHelpers.CreateAzurePrincipalProvider(),
+            ProvisioningTestHelpers.CreateTokenCredentialProvider(),
+            deploymentState,
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            model);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        var promptTask = provider.EnsureProvisioningOptionsAsync(forcePrompt: true, cts.Token);
+        var interaction = await interactionService.Interactions.Reader.ReadAsync(cts.Token);
+        Assert.Equal(usesSuffix && !excluded ? 5 : 4, interaction.Inputs.Count);
+        if (usesSuffix && !excluded)
+        {
+            var input = interaction.Inputs[BaseProvisioningContextProvider.TenantResourceSuffixName];
+            Assert.Equal(InputType.Text, input.InputType);
+            Assert.False(input.Required);
+            Assert.Equal(AzureProvisioningStrings.TenantResourceSuffixLabel, input.Label);
+            Assert.Equal(AzureProvisioningStrings.TenantResourceSuffixDescription, input.Description);
+            Assert.Equal(configuredSuffix, input.Value);
+            input.Value = selectedSuffix;
+        }
+        interaction.CompletionTcs.SetResult(InteractionResult.Ok(interaction.Inputs));
+        Assert.True(await promptTask);
+        await provider.PersistProvisioningOptionsAsync(cts.Token);
+
+        var saved = await deploymentState.AcquireSectionAsync("Azure", cts.Token);
+        Assert.Equal(usesSuffix && !excluded ? selectedSuffix : configuredSuffix,
+            saved.Data["TenantResourceSuffix"]?.GetValue<string>());
+        Assert.True(await provider.EnsureProvisioningOptionsAsync(forcePrompt: false, cts.Token));
+        Assert.Equal(usesSuffix && !excluded ? selectedSuffix : configuredSuffix,
+            (await provider.GetProvisioningOptionsAsync(cts.Token)).TenantResourceSuffix);
+    }
+
+    [Fact]
+    public async Task TenantResourceSuffix_CommandUpdatePreservesOrClearsSavedValue()
+    {
+        var options = ProvisioningTestHelpers.CreateOptions();
+        options.Value.TenantResourceSuffix = "configured";
+        var deploymentState = ProvisioningTestHelpers.CreateUserSecretsManager();
+        using var provider = new RunModeProvisioningContextProvider(
+            _defaultInteractionService,
+            options,
+            ProvisioningTestHelpers.CreateEnvironment(),
+            ProvisioningTestHelpers.CreateLogger(),
+            ProvisioningTestHelpers.CreateArmClientProvider(),
+            ProvisioningTestHelpers.CreateAzurePrincipalProvider(),
+            ProvisioningTestHelpers.CreateTokenCredentialProvider(),
+            deploymentState,
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            new DistributedApplicationModel([]));
+
+        var updated = await provider.ApplyProvisioningOptionsAsync(new(null, null, null, null, "dev-a"));
+        Assert.Equal("dev-a", updated.TenantResourceSuffix);
+        updated = await provider.ApplyProvisioningOptionsAsync(new(null, null, null, null, null));
+        Assert.Equal("dev-a", updated.TenantResourceSuffix);
+        updated = await provider.ApplyProvisioningOptionsAsync(new(null, null, null, null, string.Empty));
+        Assert.Equal(string.Empty, updated.TenantResourceSuffix);
+        Assert.Equal(string.Empty, (await provider.GetProvisioningOptionsAsync()).TenantResourceSuffix);
+    }
 
     [Fact]
     public async Task CreateProvisioningContextAsync_ReturnsValidContext()
@@ -25,7 +216,7 @@ public class ProvisioningContextProviderTests
         var environment = ProvisioningTestHelpers.CreateEnvironment();
         var logger = ProvisioningTestHelpers.CreateLogger();
         var armClientProvider = ProvisioningTestHelpers.CreateArmClientProvider();
-        var userPrincipalProvider = ProvisioningTestHelpers.CreateUserPrincipalProvider();
+        var azurePrincipalProvider = ProvisioningTestHelpers.CreateAzurePrincipalProvider();
         var tokenCredentialProvider = ProvisioningTestHelpers.CreateTokenCredentialProvider();
         var deploymentStateManager = ProvisioningTestHelpers.CreateUserSecretsManager();
 
@@ -35,10 +226,11 @@ public class ProvisioningContextProviderTests
             environment,
             logger,
             armClientProvider,
-            userPrincipalProvider,
+            azurePrincipalProvider,
             tokenCredentialProvider,
             deploymentStateManager,
-            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            new DistributedApplicationModel([]));
 
         // Act
         var context = await provider.CreateProvisioningContextAsync(CancellationToken.None);
@@ -63,7 +255,7 @@ public class ProvisioningContextProviderTests
         var environment = ProvisioningTestHelpers.CreateEnvironment();
         var logger = ProvisioningTestHelpers.CreateLogger();
         var armClientProvider = ProvisioningTestHelpers.CreateArmClientProvider();
-        var userPrincipalProvider = ProvisioningTestHelpers.CreateUserPrincipalProvider();
+        var azurePrincipalProvider = ProvisioningTestHelpers.CreateAzurePrincipalProvider();
         var tokenCredentialProvider = ProvisioningTestHelpers.CreateTokenCredentialProvider();
         var deploymentStateManager = ProvisioningTestHelpers.CreateUserSecretsManager();
 
@@ -73,15 +265,90 @@ public class ProvisioningContextProviderTests
             environment,
             logger,
             armClientProvider,
-            userPrincipalProvider,
+            azurePrincipalProvider,
             tokenCredentialProvider,
             deploymentStateManager,
-            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            new DistributedApplicationModel([]));
 
         // Act & Assert
         var exception = await Assert.ThrowsAsync<MissingConfigurationException>(
             () => provider.CreateProvisioningContextAsync(CancellationToken.None));
         Assert.Contains("Azure subscription id is required", exception.Message);
+    }
+
+    [Fact]
+    public async Task CreateProvisioningContextAsync_DoesNotReuseStaleInMemoryOptionsAfterReset()
+    {
+        // Arrange
+        var optionValues = new AzureProvisionerOptions();
+        var options = Options.Create(optionValues);
+        var environment = ProvisioningTestHelpers.CreateEnvironment();
+        var logger = ProvisioningTestHelpers.CreateLogger();
+        var armClientProvider = ProvisioningTestHelpers.CreateArmClientProvider();
+        var azurePrincipalProvider = ProvisioningTestHelpers.CreateAzurePrincipalProvider();
+        var tokenCredentialProvider = ProvisioningTestHelpers.CreateTokenCredentialProvider();
+        var deploymentStateManager = ProvisioningTestHelpers.CreateUserSecretsManager();
+
+        var provider = new RunModeProvisioningContextProvider(
+            _defaultInteractionService,
+            options,
+            environment,
+            logger,
+            armClientProvider,
+            azurePrincipalProvider,
+            tokenCredentialProvider,
+            deploymentStateManager,
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            new DistributedApplicationModel([]));
+
+        // Simulate previously prompted values still hanging around in memory after reset.
+        optionValues.SubscriptionId = "12345678-1234-1234-1234-123456789012";
+        optionValues.Location = "westus2";
+        optionValues.ResourceGroup = "stale-rg";
+        optionValues.AllowResourceGroupCreation = true;
+
+        // Act & Assert
+        var exception = await Assert.ThrowsAsync<MissingConfigurationException>(
+            () => provider.CreateProvisioningContextAsync(CancellationToken.None));
+        Assert.Contains("Azure subscription id is required", exception.Message);
+    }
+
+    [Fact]
+    public async Task CreateProvisioningContextAsync_RehydratesStringBooleanAllowResourceGroupCreation()
+    {
+        var optionValues = new AzureProvisionerOptions();
+        var options = Options.Create(optionValues);
+        var environment = ProvisioningTestHelpers.CreateEnvironment();
+        var logger = ProvisioningTestHelpers.CreateLogger();
+        var armClientProvider = ProvisioningTestHelpers.CreateArmClientProvider();
+        var azurePrincipalProvider = ProvisioningTestHelpers.CreateAzurePrincipalProvider();
+        var tokenCredentialProvider = ProvisioningTestHelpers.CreateTokenCredentialProvider();
+        var deploymentStateManager = ProvisioningTestHelpers.CreateUserSecretsManager();
+        var azureSection = await deploymentStateManager.AcquireSectionAsync("Azure", CancellationToken.None);
+        azureSection.Data["SubscriptionId"] = "12345678-1234-1234-1234-123456789012";
+        azureSection.Data["Location"] = "westus3";
+        azureSection.Data["ResourceGroup"] = "rehydrated-rg";
+        azureSection.Data["AllowResourceGroupCreation"] = "true";
+        await deploymentStateManager.SaveSectionAsync(azureSection, CancellationToken.None);
+
+        var provider = new RunModeProvisioningContextProvider(
+            _defaultInteractionService,
+            options,
+            environment,
+            logger,
+            armClientProvider,
+            azurePrincipalProvider,
+            tokenCredentialProvider,
+            deploymentStateManager,
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            new DistributedApplicationModel([]));
+
+        var context = await provider.CreateProvisioningContextAsync(CancellationToken.None);
+
+        Assert.Equal("westus3", context.Location.Name);
+        Assert.Equal("rehydrated-rg", context.ResourceGroup.Name);
+        Assert.True(optionValues.AllowResourceGroupCreation);
     }
 
     [Fact]
@@ -92,7 +359,7 @@ public class ProvisioningContextProviderTests
         var environment = ProvisioningTestHelpers.CreateEnvironment();
         var logger = ProvisioningTestHelpers.CreateLogger();
         var armClientProvider = ProvisioningTestHelpers.CreateArmClientProvider();
-        var userPrincipalProvider = ProvisioningTestHelpers.CreateUserPrincipalProvider();
+        var azurePrincipalProvider = ProvisioningTestHelpers.CreateAzurePrincipalProvider();
         var tokenCredentialProvider = ProvisioningTestHelpers.CreateTokenCredentialProvider();
         var deploymentStateManager = ProvisioningTestHelpers.CreateUserSecretsManager();
 
@@ -102,10 +369,11 @@ public class ProvisioningContextProviderTests
             environment,
             logger,
             armClientProvider,
-            userPrincipalProvider,
+            azurePrincipalProvider,
             tokenCredentialProvider,
             deploymentStateManager,
-            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            new DistributedApplicationModel([]));
 
         // Act & Assert
         var exception = await Assert.ThrowsAsync<MissingConfigurationException>(
@@ -121,7 +389,7 @@ public class ProvisioningContextProviderTests
         var environment = ProvisioningTestHelpers.CreateEnvironment();
         var logger = ProvisioningTestHelpers.CreateLogger();
         var armClientProvider = ProvisioningTestHelpers.CreateArmClientProvider();
-        var userPrincipalProvider = ProvisioningTestHelpers.CreateUserPrincipalProvider();
+        var azurePrincipalProvider = ProvisioningTestHelpers.CreateAzurePrincipalProvider();
         var tokenCredentialProvider = ProvisioningTestHelpers.CreateTokenCredentialProvider();
         var deploymentStateManager = ProvisioningTestHelpers.CreateUserSecretsManager();
 
@@ -131,10 +399,11 @@ public class ProvisioningContextProviderTests
             environment,
             logger,
             armClientProvider,
-            userPrincipalProvider,
+            azurePrincipalProvider,
             tokenCredentialProvider,
             deploymentStateManager,
-            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            new DistributedApplicationModel([]));
 
         // Act
         var context = await provider.CreateProvisioningContextAsync(CancellationToken.None);
@@ -153,7 +422,7 @@ public class ProvisioningContextProviderTests
         var environment = ProvisioningTestHelpers.CreateEnvironment();
         var logger = ProvisioningTestHelpers.CreateLogger();
         var armClientProvider = ProvisioningTestHelpers.CreateArmClientProvider();
-        var userPrincipalProvider = ProvisioningTestHelpers.CreateUserPrincipalProvider();
+        var azurePrincipalProvider = ProvisioningTestHelpers.CreateAzurePrincipalProvider();
         var tokenCredentialProvider = ProvisioningTestHelpers.CreateTokenCredentialProvider();
         var deploymentStateManager = ProvisioningTestHelpers.CreateUserSecretsManager();
 
@@ -163,10 +432,11 @@ public class ProvisioningContextProviderTests
             environment,
             logger,
             armClientProvider,
-            userPrincipalProvider,
+            azurePrincipalProvider,
             tokenCredentialProvider,
             deploymentStateManager,
-            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            new DistributedApplicationModel([]));
 
         // Act
         var context = await provider.CreateProvisioningContextAsync(CancellationToken.None);
@@ -177,14 +447,14 @@ public class ProvisioningContextProviderTests
     }
 
     [Fact]
-    public async Task CreateProvisioningContextAsync_RetrievesUserPrincipal()
+    public async Task CreateProvisioningContextAsync_RetrievesPrincipal()
     {
         // Arrange
         var options = ProvisioningTestHelpers.CreateOptions();
         var environment = ProvisioningTestHelpers.CreateEnvironment();
         var logger = ProvisioningTestHelpers.CreateLogger();
         var armClientProvider = ProvisioningTestHelpers.CreateArmClientProvider();
-        var userPrincipalProvider = ProvisioningTestHelpers.CreateUserPrincipalProvider();
+        var azurePrincipalProvider = ProvisioningTestHelpers.CreateAzurePrincipalProvider();
         var tokenCredentialProvider = ProvisioningTestHelpers.CreateTokenCredentialProvider();
         var deploymentStateManager = ProvisioningTestHelpers.CreateUserSecretsManager();
 
@@ -194,10 +464,11 @@ public class ProvisioningContextProviderTests
             environment,
             logger,
             armClientProvider,
-            userPrincipalProvider,
+            azurePrincipalProvider,
             tokenCredentialProvider,
             deploymentStateManager,
-            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            new DistributedApplicationModel([]));
 
         // Act
         var context = await provider.CreateProvisioningContextAsync(CancellationToken.None);
@@ -216,7 +487,7 @@ public class ProvisioningContextProviderTests
         var environment = ProvisioningTestHelpers.CreateEnvironment();
         var logger = ProvisioningTestHelpers.CreateLogger();
         var armClientProvider = ProvisioningTestHelpers.CreateArmClientProvider();
-        var userPrincipalProvider = ProvisioningTestHelpers.CreateUserPrincipalProvider();
+        var azurePrincipalProvider = ProvisioningTestHelpers.CreateAzurePrincipalProvider();
         var tokenCredentialProvider = ProvisioningTestHelpers.CreateTokenCredentialProvider();
         var deploymentStateManager = ProvisioningTestHelpers.CreateUserSecretsManager();
 
@@ -226,10 +497,11 @@ public class ProvisioningContextProviderTests
             environment,
             logger,
             armClientProvider,
-            userPrincipalProvider,
+            azurePrincipalProvider,
             tokenCredentialProvider,
             deploymentStateManager,
-            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            new DistributedApplicationModel([]));
 
         // Act
         var context = await provider.CreateProvisioningContextAsync(CancellationToken.None);
@@ -241,7 +513,7 @@ public class ProvisioningContextProviderTests
     }
 
     [Fact]
-    public async Task CreateProvisioningContextAsync_PromptsIfNoOptions()
+    public async Task EnsureProvisioningOptionsAsync_PromptsIfNoOptions()
     {
         // Arrange
         var testInteractionService = new TestInteractionService();
@@ -249,7 +521,7 @@ public class ProvisioningContextProviderTests
         var environment = ProvisioningTestHelpers.CreateEnvironment();
         var logger = ProvisioningTestHelpers.CreateLogger();
         var armClientProvider = ProvisioningTestHelpers.CreateArmClientProvider();
-        var userPrincipalProvider = ProvisioningTestHelpers.CreateUserPrincipalProvider();
+        var azurePrincipalProvider = ProvisioningTestHelpers.CreateAzurePrincipalProvider();
         var tokenCredentialProvider = ProvisioningTestHelpers.CreateTokenCredentialProvider();
         var deploymentStateManager = ProvisioningTestHelpers.CreateUserSecretsManager();
 
@@ -259,24 +531,21 @@ public class ProvisioningContextProviderTests
             environment,
             logger,
             armClientProvider,
-            userPrincipalProvider,
+            azurePrincipalProvider,
             tokenCredentialProvider,
             deploymentStateManager,
-            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            new DistributedApplicationModel([]));
         // Act
-        var createTask = provider.CreateProvisioningContextAsync(CancellationToken.None);
-
-        // Assert - Wait for the first interaction (message bar)
-        var messageBarInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
-        Assert.Equal("Azure provisioning", messageBarInteraction.Title);
-
-        // Complete the message bar interaction to proceed to inputs dialog
-        messageBarInteraction.CompletionTcs.SetResult(InteractionResult.Ok(true));// Data = true (user clicked Enter Values)
+        var ensureTask = provider.EnsureProvisioningOptionsAsync(forcePrompt: true, CancellationToken.None);
 
         // Wait for the inputs interaction
-        var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
-        Assert.Equal("Azure provisioning", inputsInteraction.Title);
-        Assert.True(inputsInteraction.Options!.EnableMessageMarkdown);
+        var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
+        Assert.Equal(AzureProvisioningStrings.InputsTitle, inputsInteraction.Title);
+        var interactionOptions = Assert.IsType<InputsDialogInteractionOptions>(inputsInteraction.Options);
+        Assert.True(interactionOptions.EnableMessageMarkdown);
+        Assert.Equal(AzureProvisioningStrings.InputsPrimaryButtonText, interactionOptions.PrimaryButtonText);
+        Assert.Equal(AzureProvisioningStrings.InputsSecondaryButtonText, interactionOptions.SecondaryButtonText);
 
         Assert.Collection(inputsInteraction.Inputs,
             input =>
@@ -297,7 +566,7 @@ public class ProvisioningContextProviderTests
             {
                 Assert.Equal(BaseProvisioningContextProvider.ResourceGroupName, input.Name);
                 Assert.Equal("Resource group", input.Label);
-                Assert.Equal(InputType.Choice, input.InputType);
+                Assert.Equal(InputType.Text, input.InputType);
                 Assert.False(input.Required);
             },
             input =>
@@ -309,15 +578,6 @@ public class ProvisioningContextProviderTests
             });
 
         inputsInteraction.Inputs[BaseProvisioningContextProvider.SubscriptionIdName].Value = "12345678-1234-1234-1234-123456789012";
-
-        // Trigger dynamic update of resource groups based on subscription.
-        await inputsInteraction.Inputs[BaseProvisioningContextProvider.ResourceGroupName].DynamicLoading!.LoadCallback(new LoadInputContext
-        {
-            AllInputs = inputsInteraction.Inputs,
-            CancellationToken = CancellationToken.None,
-            Input = inputsInteraction.Inputs[BaseProvisioningContextProvider.ResourceGroupName],
-            Services = new ServiceCollection().BuildServiceProvider()
-        });
 
         // Set a custom resource group name (new resource group)
         inputsInteraction.Inputs[BaseProvisioningContextProvider.ResourceGroupName].Value = "test-new-rg";
@@ -335,8 +595,10 @@ public class ProvisioningContextProviderTests
 
         inputsInteraction.CompletionTcs.SetResult(InteractionResult.Ok(inputsInteraction.Inputs));
 
-        // Wait for the create task to complete
-        var context = await createTask;
+        Assert.True(await ensureTask);
+        await provider.PersistProvisioningOptionsAsync(CancellationToken.None);
+
+        var context = await provider.CreateProvisioningContextAsync(CancellationToken.None);
 
         // Assert
         Assert.NotNull(context.Tenant);
@@ -348,14 +610,14 @@ public class ProvisioningContextProviderTests
     }
 
     [Fact]
-    public async Task CreateProvisioningContextAsync_Prompt_ValidatesSubAndResourceGroup()
+    public async Task EnsureProvisioningOptionsAsync_Prompt_ValidatesSubAndResourceGroup()
     {
         var testInteractionService = new TestInteractionService();
         var options = ProvisioningTestHelpers.CreateOptions(null, null, null);
         var environment = ProvisioningTestHelpers.CreateEnvironment();
         var logger = ProvisioningTestHelpers.CreateLogger();
         var armClientProvider = ProvisioningTestHelpers.CreateArmClientProvider();
-        var userPrincipalProvider = ProvisioningTestHelpers.CreateUserPrincipalProvider();
+        var azurePrincipalProvider = ProvisioningTestHelpers.CreateAzurePrincipalProvider();
         var tokenCredentialProvider = ProvisioningTestHelpers.CreateTokenCredentialProvider();
         var deploymentStateManager = ProvisioningTestHelpers.CreateUserSecretsManager();
 
@@ -365,20 +627,16 @@ public class ProvisioningContextProviderTests
             environment,
             logger,
             armClientProvider,
-            userPrincipalProvider,
+            azurePrincipalProvider,
             tokenCredentialProvider,
             deploymentStateManager,
-            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            new DistributedApplicationModel([]));
 
-        var createTask = provider.CreateProvisioningContextAsync(CancellationToken.None);
-
-        // Wait for the first interaction (message bar)
-        var messageBarInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
-        // Complete the message bar interaction to proceed to inputs dialog
-        messageBarInteraction.CompletionTcs.SetResult(InteractionResult.Ok(true));// Data = true (user clicked Enter Values)
+        var ensureTask = provider.EnsureProvisioningOptionsAsync(forcePrompt: true, CancellationToken.None);
 
         // Wait for the inputs interaction
-        var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
         inputsInteraction.Inputs[BaseProvisioningContextProvider.SubscriptionIdName].Value = "not a guid";
 
         // Trigger dynamic update of locations based on subscription.
@@ -405,10 +663,13 @@ public class ProvisioningContextProviderTests
         await inputOptions.ValidationCallback(context);
 
         Assert.True((bool)context.GetType().GetProperty("HasErrors", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(context, null)!);
+
+        inputsInteraction.CompletionTcs.SetResult(InteractionResult.Cancel<InteractionInputCollection>());
+        Assert.False(await ensureTask);
     }
 
     [Fact]
-    public async Task CreateProvisioningContextAsync_DoesNotPromptForTenantWhenSubscriptionIdProvided()
+    public async Task EnsureProvisioningOptionsAsync_IncludesTenantWhenSubscriptionIdProvided()
     {
         // Arrange
         var testInteractionService = new TestInteractionService();
@@ -417,7 +678,7 @@ public class ProvisioningContextProviderTests
         var environment = ProvisioningTestHelpers.CreateEnvironment();
         var logger = ProvisioningTestHelpers.CreateLogger();
         var armClientProvider = ProvisioningTestHelpers.CreateArmClientProvider();
-        var userPrincipalProvider = ProvisioningTestHelpers.CreateUserPrincipalProvider();
+        var azurePrincipalProvider = ProvisioningTestHelpers.CreateAzurePrincipalProvider();
         var tokenCredentialProvider = ProvisioningTestHelpers.CreateTokenCredentialProvider();
         var deploymentStateManager = ProvisioningTestHelpers.CreateUserSecretsManager();
 
@@ -427,33 +688,33 @@ public class ProvisioningContextProviderTests
             environment,
             logger,
             armClientProvider,
-            userPrincipalProvider,
+            azurePrincipalProvider,
             tokenCredentialProvider,
             deploymentStateManager,
-            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            new DistributedApplicationModel([]));
 
         // Act
-        var createTask = provider.CreateProvisioningContextAsync(CancellationToken.None);
-
-        // Assert - Wait for the first interaction (message bar)
-        var messageBarInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
-        Assert.Equal("Azure provisioning", messageBarInteraction.Title);
-
-        // Complete the message bar interaction to proceed to inputs dialog
-        messageBarInteraction.CompletionTcs.SetResult(InteractionResult.Ok(true)); // Data = true (user clicked Enter Values)
+        var ensureTask = provider.EnsureProvisioningOptionsAsync(forcePrompt: true, CancellationToken.None);
 
         // Wait for the inputs interaction
-        var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
-        Assert.Equal("Azure provisioning", inputsInteraction.Title);
+        var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
+        Assert.Equal(AzureProvisioningStrings.InputsTitle, inputsInteraction.Title);
         Assert.True(inputsInteraction.Options!.EnableMessageMarkdown);
 
-        // Assert that only 3 inputs are present (no tenant input since subscription is provided)
         Assert.Collection(inputsInteraction.Inputs,
+            input =>
+            {
+                Assert.Equal(BaseProvisioningContextProvider.TenantName, input.Name);
+                Assert.Equal("Tenant ID", input.Label);
+                Assert.Equal(InputType.Choice, input.InputType);
+                Assert.True(input.Required);
+            },
             input =>
             {
                 Assert.Equal(BaseProvisioningContextProvider.SubscriptionIdName, input.Name);
                 Assert.Equal("Subscription ID", input.Label);
-                Assert.Equal(InputType.Text, input.InputType);
+                Assert.Equal(InputType.Choice, input.InputType);
                 Assert.True(input.Disabled);
                 Assert.True(input.Required);
             },
@@ -461,7 +722,7 @@ public class ProvisioningContextProviderTests
             {
                 Assert.Equal(BaseProvisioningContextProvider.ResourceGroupName, input.Name);
                 Assert.Equal("Resource group", input.Label);
-                Assert.Equal(InputType.Choice, input.InputType);
+                Assert.Equal(InputType.Text, input.InputType);
                 Assert.False(input.Required);
             },
             input =>
@@ -471,15 +732,6 @@ public class ProvisioningContextProviderTests
                 Assert.Equal(InputType.Choice, input.InputType);
                 Assert.True(input.Required);
             });
-
-        // Trigger dynamic update of resource groups based on subscription.
-        await inputsInteraction.Inputs[BaseProvisioningContextProvider.ResourceGroupName].DynamicLoading!.LoadCallback(new LoadInputContext
-        {
-            AllInputs = inputsInteraction.Inputs,
-            CancellationToken = CancellationToken.None,
-            Input = inputsInteraction.Inputs[BaseProvisioningContextProvider.ResourceGroupName],
-            Services = new ServiceCollection().BuildServiceProvider()
-        });
 
         // Set a custom resource group name
         inputsInteraction.Inputs[BaseProvisioningContextProvider.ResourceGroupName].Value = "test-new-rg";
@@ -506,8 +758,10 @@ public class ProvisioningContextProviderTests
 
         inputsInteraction.CompletionTcs.SetResult(InteractionResult.Ok(inputsInteraction.Inputs));
 
-        // Wait for the create task to complete
-        var context = await createTask;
+        Assert.True(await ensureTask);
+        await provider.PersistProvisioningOptionsAsync(CancellationToken.None);
+
+        var context = await provider.CreateProvisioningContextAsync(CancellationToken.None);
 
         // Assert
         Assert.NotNull(context.Tenant);
@@ -526,7 +780,7 @@ public class ProvisioningContextProviderTests
         var environment = ProvisioningTestHelpers.CreateEnvironment();
         var logger = ProvisioningTestHelpers.CreateLogger<PublishModeProvisioningContextProvider>();
         var armClientProvider = ProvisioningTestHelpers.CreateArmClientProvider();
-        var userPrincipalProvider = ProvisioningTestHelpers.CreateUserPrincipalProvider();
+        var azurePrincipalProvider = ProvisioningTestHelpers.CreateAzurePrincipalProvider();
         var tokenCredentialProvider = ProvisioningTestHelpers.CreateTokenCredentialProvider();
         var deploymentStateManager = ProvisioningTestHelpers.CreateUserSecretsManager();
 
@@ -536,11 +790,12 @@ public class ProvisioningContextProviderTests
             environment,
             logger,
             armClientProvider,
-            userPrincipalProvider,
+            azurePrincipalProvider,
             tokenCredentialProvider,
             deploymentStateManager,
             new DistributedApplicationExecutionContext(DistributedApplicationOperation.Publish),
-            new NullPublishingActivityReporter());
+            new NullPublishingActivityReporter(),
+            new DistributedApplicationModel([]));
 
         // Act
         var context = await provider.CreateProvisioningContextAsync(CancellationToken.None);
@@ -566,7 +821,7 @@ public class ProvisioningContextProviderTests
         var environment = ProvisioningTestHelpers.CreateEnvironment();
         var logger = ProvisioningTestHelpers.CreateLogger();
         var armClientProvider = ProvisioningTestHelpers.CreateArmClientProvider();
-        var userPrincipalProvider = ProvisioningTestHelpers.CreateUserPrincipalProvider();
+        var azurePrincipalProvider = ProvisioningTestHelpers.CreateAzurePrincipalProvider();
         var tokenCredentialProvider = ProvisioningTestHelpers.CreateTokenCredentialProvider();
         var deploymentStateManager = ProvisioningTestHelpers.CreateUserSecretsManager();
 
@@ -576,20 +831,17 @@ public class ProvisioningContextProviderTests
             environment,
             logger,
             armClientProvider,
-            userPrincipalProvider,
+            azurePrincipalProvider,
             tokenCredentialProvider,
             deploymentStateManager,
-            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            new DistributedApplicationModel([]));
 
         // Act
-        _ = provider.CreateProvisioningContextAsync(CancellationToken.None);
-
-        // Assert - Wait for the first interaction (message bar)
-        var messageBarInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
-        messageBarInteraction.CompletionTcs.SetResult(InteractionResult.Ok(true));
+        var ensureTask = provider.EnsureProvisioningOptionsAsync(forcePrompt: true, CancellationToken.None);
 
         // Wait for the inputs interaction
-        var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
 
         // Find the subscription input
         var subscriptionInput = inputsInteraction.Inputs[BaseProvisioningContextProvider.SubscriptionIdName];
@@ -599,9 +851,12 @@ public class ProvisioningContextProviderTests
         Assert.NotNull(subscriptionInput.DynamicLoading);
         Assert.Equal(InputType.Choice, subscriptionInput.InputType);
 
-        // Assert Resource Group input has no default value initially
+        // Assert Resource Group input starts with the generated default used by the configure dialog.
         var resourceGroupInput = inputsInteraction.Inputs[BaseProvisioningContextProvider.ResourceGroupName];
-        Assert.Null(resourceGroupInput.Value);
+        Assert.StartsWith("rg-aspire-testapp-", resourceGroupInput.Value, StringComparison.Ordinal);
+
+        inputsInteraction.CompletionTcs.SetResult(InteractionResult.Cancel<InteractionInputCollection>());
+        Assert.False(await ensureTask);
     }
 
     [Fact]
@@ -613,7 +868,7 @@ public class ProvisioningContextProviderTests
         var environment = ProvisioningTestHelpers.CreateEnvironment();
         var logger = ProvisioningTestHelpers.CreateLogger();
         var armClientProvider = ProvisioningTestHelpers.CreateArmClientProvider();
-        var userPrincipalProvider = ProvisioningTestHelpers.CreateUserPrincipalProvider();
+        var azurePrincipalProvider = ProvisioningTestHelpers.CreateAzurePrincipalProvider();
         var tokenCredentialProvider = ProvisioningTestHelpers.CreateTokenCredentialProvider();
         var deploymentStateManager = ProvisioningTestHelpers.CreateUserSecretsManager();
 
@@ -623,20 +878,17 @@ public class ProvisioningContextProviderTests
             environment,
             logger,
             armClientProvider,
-            userPrincipalProvider,
+            azurePrincipalProvider,
             tokenCredentialProvider,
             deploymentStateManager,
-            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            new DistributedApplicationModel([]));
 
         // Act
-        _ = provider.CreateProvisioningContextAsync(CancellationToken.None);
-
-        // Assert - Wait for the first interaction (message bar)
-        var messageBarInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
-        messageBarInteraction.CompletionTcs.SetResult(InteractionResult.Ok(true));
+        var ensureTask = provider.EnsureProvisioningOptionsAsync(forcePrompt: true, CancellationToken.None);
 
         // Wait for the inputs interaction
-        var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
 
         // Find the subscription input
         var subscriptionInput = inputsInteraction.Inputs[BaseProvisioningContextProvider.SubscriptionIdName];
@@ -646,6 +898,9 @@ public class ProvisioningContextProviderTests
         Assert.NotNull(subscriptionInput.DynamicLoading.DependsOnInputs);
         var dependsOnInputs = Assert.Single(subscriptionInput.DynamicLoading.DependsOnInputs);
         Assert.Equal(BaseProvisioningContextProvider.TenantName, dependsOnInputs);
+
+        inputsInteraction.CompletionTcs.SetResult(InteractionResult.Cancel<InteractionInputCollection>());
+        Assert.False(await ensureTask);
     }
 
     [Fact]
@@ -657,7 +912,7 @@ public class ProvisioningContextProviderTests
         var environment = ProvisioningTestHelpers.CreateEnvironment();
         var logger = ProvisioningTestHelpers.CreateLogger();
         var armClientProvider = ProvisioningTestHelpers.CreateArmClientProvider();
-        var userPrincipalProvider = ProvisioningTestHelpers.CreateUserPrincipalProvider();
+        var azurePrincipalProvider = ProvisioningTestHelpers.CreateAzurePrincipalProvider();
         var tokenCredentialProvider = ProvisioningTestHelpers.CreateTokenCredentialProvider();
         var deploymentStateManager = ProvisioningTestHelpers.CreateUserSecretsManager();
 
@@ -667,20 +922,17 @@ public class ProvisioningContextProviderTests
             environment,
             logger,
             armClientProvider,
-            userPrincipalProvider,
+            azurePrincipalProvider,
             tokenCredentialProvider,
             deploymentStateManager,
-            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            new DistributedApplicationModel([]));
 
         // Act
-        var createTask = provider.CreateProvisioningContextAsync(CancellationToken.None);
-
-        // Assert - Wait for the first interaction (message bar)
-        var messageBarInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
-        messageBarInteraction.CompletionTcs.SetResult(InteractionResult.Ok(true));
+        var ensureTask = provider.EnsureProvisioningOptionsAsync(forcePrompt: true, CancellationToken.None);
 
         // Wait for the inputs interaction
-        var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
 
         // Set tenant ID
         inputsInteraction.Inputs[BaseProvisioningContextProvider.TenantName].Value = "87654321-4321-4321-4321-210987654321";
@@ -704,6 +956,9 @@ public class ProvisioningContextProviderTests
         Assert.False(subscriptionInput.Disabled, "Subscription ID input should be enabled after tenant selection");
         Assert.NotNull(subscriptionInput.Options);
         Assert.NotEmpty(subscriptionInput.Options);
+
+        inputsInteraction.CompletionTcs.SetResult(InteractionResult.Cancel<InteractionInputCollection>());
+        Assert.False(await ensureTask);
     }
 
     [Fact]
@@ -716,7 +971,7 @@ public class ProvisioningContextProviderTests
         var environment = ProvisioningTestHelpers.CreateEnvironment();
         var logger = ProvisioningTestHelpers.CreateLogger();
         var armClientProvider = ProvisioningTestHelpers.CreateArmClientProvider();
-        var userPrincipalProvider = ProvisioningTestHelpers.CreateUserPrincipalProvider();
+        var azurePrincipalProvider = ProvisioningTestHelpers.CreateAzurePrincipalProvider();
         var tokenCredentialProvider = ProvisioningTestHelpers.CreateTokenCredentialProvider();
         var deploymentStateManager = ProvisioningTestHelpers.CreateUserSecretsManager();
 
@@ -726,29 +981,29 @@ public class ProvisioningContextProviderTests
             environment,
             logger,
             armClientProvider,
-            userPrincipalProvider,
+            azurePrincipalProvider,
             tokenCredentialProvider,
             deploymentStateManager,
-            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            new DistributedApplicationModel([]));
 
         // Act
-        _ = provider.CreateProvisioningContextAsync(CancellationToken.None);
-
-        // Assert - Wait for the first interaction (message bar)
-        var messageBarInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
-        messageBarInteraction.CompletionTcs.SetResult(InteractionResult.Ok(true));
+        var ensureTask = provider.EnsureProvisioningOptionsAsync(forcePrompt: true, CancellationToken.None);
 
         // Wait for the inputs interaction
-        var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
 
         // Find the subscription input
         var subscriptionInput = inputsInteraction.Inputs[BaseProvisioningContextProvider.SubscriptionIdName];
 
-        // Assert that subscription ID has no dynamic loading when pre-configured
-        Assert.Null(subscriptionInput.DynamicLoading);
-        Assert.True(subscriptionInput.Disabled, "Subscription ID input should remain disabled when pre-configured");
-        Assert.Equal(InputType.Text, subscriptionInput.InputType);
+        // Forced configuration lets users change the subscription, but it stays disabled until tenant selection.
+        Assert.NotNull(subscriptionInput.DynamicLoading);
+        Assert.True(subscriptionInput.Disabled, "Subscription ID input should start disabled until tenant selection");
+        Assert.Equal(InputType.Choice, subscriptionInput.InputType);
         Assert.Equal(subscriptionId, subscriptionInput.Value);
+
+        inputsInteraction.CompletionTcs.SetResult(InteractionResult.Cancel<InteractionInputCollection>());
+        Assert.False(await ensureTask);
     }
 
     [Fact]
@@ -760,7 +1015,7 @@ public class ProvisioningContextProviderTests
         var environment = ProvisioningTestHelpers.CreateEnvironment();
         var logger = ProvisioningTestHelpers.CreateLogger();
         var armClientProvider = ProvisioningTestHelpers.CreateArmClientProvider();
-        var userPrincipalProvider = ProvisioningTestHelpers.CreateUserPrincipalProvider();
+        var azurePrincipalProvider = ProvisioningTestHelpers.CreateAzurePrincipalProvider();
         var tokenCredentialProvider = ProvisioningTestHelpers.CreateTokenCredentialProvider();
         var deploymentStateManager = ProvisioningTestHelpers.CreateUserSecretsManager();
 
@@ -770,42 +1025,30 @@ public class ProvisioningContextProviderTests
             environment,
             logger,
             armClientProvider,
-            userPrincipalProvider,
+            azurePrincipalProvider,
             tokenCredentialProvider,
             deploymentStateManager,
-            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            new DistributedApplicationModel([]));
 
         // Act
-        _ = provider.CreateProvisioningContextAsync(CancellationToken.None);
-
-        // Assert - Wait for the first interaction (message bar)
-        var messageBarInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
-        messageBarInteraction.CompletionTcs.SetResult(InteractionResult.Ok(true));
+        var ensureTask = provider.EnsureProvisioningOptionsAsync(forcePrompt: true, CancellationToken.None);
 
         // Wait for the inputs interaction
-        var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
 
         // Find the resource group input
         var resourceGroupInput = inputsInteraction.Inputs[BaseProvisioningContextProvider.ResourceGroupName];
 
-        // Resource group should have no default value initially (PR #13065 change)
-        Assert.Null(resourceGroupInput.Value);
+        Assert.StartsWith("rg-aspire-testapp-", resourceGroupInput.Value, StringComparison.Ordinal);
 
         // Set subscription ID to trigger resource group loading
         inputsInteraction.Inputs[BaseProvisioningContextProvider.SubscriptionIdName].Value = "12345678-1234-1234-1234-123456789012";
 
-        // Trigger dynamic loading callback for resource group
-        await resourceGroupInput.DynamicLoading!.LoadCallback(new LoadInputContext
-        {
-            AllInputs = inputsInteraction.Inputs,
-            CancellationToken = CancellationToken.None,
-            Input = resourceGroupInput,
-            Services = new ServiceCollection().BuildServiceProvider()
-        });
+        Assert.Null(resourceGroupInput.DynamicLoading);
+        Assert.Equal(InputType.Text, resourceGroupInput.InputType);
 
-        // After dynamic loading with existing resource groups found, value should still be null
-        // Default value is only set when NO existing resource groups are found
-        Assert.Null(resourceGroupInput.Value);
-        Assert.NotEmpty(resourceGroupInput.Options!);
+        inputsInteraction.CompletionTcs.SetResult(InteractionResult.Cancel<InteractionInputCollection>());
+        Assert.False(await ensureTask);
     }
 }

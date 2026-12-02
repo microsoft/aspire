@@ -8,6 +8,7 @@ using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.Otlp;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
+using Aspire.Dashboard.ServiceClient;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Configs;
 using BenchmarkDotNet.Diagnosers;
@@ -25,7 +26,6 @@ using OtlpProtoSpan = OpenTelemetry.Proto.Trace.V1.Span;
 namespace Aspire.Dashboard.Benchmarks;
 
 [MemoryDiagnoser]
-[ThreadingDiagnoser]
 [Config(typeof(Config))]
 public class TelemetryRepositoryBenchmarks
 {
@@ -63,95 +63,136 @@ public class TelemetryRepositoryBenchmarks
     ];
 
     private RepeatedField<ResourceSpans> _resourceSpans = [];
-    private TelemetryRepository _queryRepository = null!;
+    private string _temporaryDirectory = null!;
+    private DashboardSqliteDatabase _queryDatabase = null!;
+    private SqliteTelemetryRepository _queryRepository = null!;
+    private DashboardSqliteDatabase? _addDatabase;
+    private SqliteTelemetryRepository? _addRepository;
+    private AddContext _addContext = null!;
 
     [GlobalSetup]
-    public void Setup()
+    public async Task Setup()
     {
         _resourceSpans = CreateResourceSpans(TraceCount, SpansPerTrace);
-        _queryRepository = CreateRepository();
-        _queryRepository.AddTraces(new AddContext(), _resourceSpans);
+        _temporaryDirectory = Directory.CreateTempSubdirectory("aspire-dashboard-telemetry-benchmark-").FullName;
+        _queryDatabase = new DashboardSqliteDatabase(Path.Combine(_temporaryDirectory, "query.db"));
+        await _queryDatabase.InitializeSchemaAsync(CancellationToken.None);
+        _queryRepository = CreateRepository(_queryDatabase);
+        await _queryRepository.AddTracesAsync(new AddContext(), _resourceSpans);
     }
 
     [GlobalCleanup]
     public void Cleanup()
     {
+        DisposeAddTracesDatabase();
         _queryRepository.Dispose();
+        _queryDatabase.ClearPool();
+        _queryDatabase.Dispose();
+        Directory.Delete(_temporaryDirectory, recursive: true);
     }
 
-    [Benchmark(Description = "TelemetryRepository: add 10k spans")]
-    public int AddTracesLargeBatch()
+    [IterationSetup(Target = nameof(AddTracesLargeBatch))]
+    public async Task SetupAddTracesIteration()
     {
-        using var repository = CreateRepository();
-        var context = new AddContext();
-        repository.AddTraces(context, _resourceSpans);
+        var databasePath = Path.Combine(_temporaryDirectory, "add", "telemetry.db");
+        _addDatabase = new DashboardSqliteDatabase(databasePath);
+        await _addDatabase.InitializeSchemaAsync(CancellationToken.None);
+        _addRepository = CreateRepository(_addDatabase);
+        _addContext = new AddContext();
+    }
 
-        return context.SuccessCount;
+    [IterationCleanup(Target = nameof(AddTracesLargeBatch))]
+    public void CleanupAddTracesIteration()
+    {
+        DisposeAddTracesDatabase();
+        Directory.Delete(Path.Combine(_temporaryDirectory, "add"), recursive: true);
+        if (_addContext.SuccessCount != TraceCount * SpansPerTrace)
+        {
+            throw new InvalidOperationException($"Expected to ingest {TraceCount * SpansPerTrace} spans, but ingested {_addContext.SuccessCount}.");
+        }
+    }
+
+    // Run exactly one batch per iteration so that every invocation starts with an empty database.
+    [InvocationCount(1)]
+    [Benchmark(Description = "TelemetryRepository: add 10k spans")]
+    public async Task<int> AddTracesLargeBatch()
+    {
+        await _addRepository!.AddTracesAsync(_addContext, _resourceSpans);
+        return _addContext.SuccessCount;
     }
 
     [Benchmark(Description = "TelemetryRepository: query no filters")]
-    public int GetTracesNoFilters()
+    public async Task<int> GetTracesNoFilters()
     {
-        var result = _queryRepository.GetTraces(new GetTracesRequest
+        var result = await _queryRepository.GetTracesAsync(new GetTracesRequest
         {
-            ResourceKey = null,
-            FilterText = string.Empty,
+            ResourceKeys = [],
             Filters = [],
             StartIndex = 0,
             Count = 100
-        });
+        }, CancellationToken.None);
 
         return result.PagedResult.Items.Count;
     }
 
     [Benchmark(Description = "TelemetryRepository: duration filter 10k spans")]
-    public int GetTracesDurationFilter()
+    public async Task<int> GetTracesDurationFilter()
     {
-        var result = _queryRepository.GetTraces(new GetTracesRequest
+        var result = await _queryRepository.GetTracesAsync(new GetTracesRequest
         {
-            ResourceKey = null,
-            FilterText = string.Empty,
+            ResourceKeys = [],
             Filters = _durationFilters,
             StartIndex = 0,
             Count = 100
-        });
+        }, CancellationToken.None);
 
         return result.PagedResult.Items.Count;
     }
 
     [Benchmark(Description = "TelemetryRepository: no-match duration 10k spans")]
-    public int GetTracesNoMatchDurationFilter()
+    public async Task<int> GetTracesNoMatchDurationFilter()
     {
-        var result = _queryRepository.GetTraces(new GetTracesRequest
+        var result = await _queryRepository.GetTracesAsync(new GetTracesRequest
         {
-            ResourceKey = null,
-            FilterText = string.Empty,
+            ResourceKeys = [],
             Filters = _noMatchDurationFilters,
             StartIndex = 0,
             Count = 100
-        });
+        }, CancellationToken.None);
 
         return result.PagedResult.Items.Count;
     }
 
     [Benchmark(Description = "TelemetryRepository: no-match filter 10k spans")]
-    public int GetTracesNoMatchAttributeFilter()
+    public async Task<int> GetTracesNoMatchAttributeFilter()
     {
-        var result = _queryRepository.GetTraces(new GetTracesRequest
+        var result = await _queryRepository.GetTracesAsync(new GetTracesRequest
         {
-            ResourceKey = null,
-            FilterText = string.Empty,
+            ResourceKeys = [],
             Filters = _noMatchAttributeFilters,
             StartIndex = 0,
             Count = 100
-        });
+        }, CancellationToken.None);
 
         return result.PagedResult.Items.Count;
     }
 
-    private static TelemetryRepository CreateRepository()
+    private void DisposeAddTracesDatabase()
     {
-        return new TelemetryRepository(
+        _addRepository?.Dispose();
+        _addRepository = null;
+        if (_addDatabase is not null)
+        {
+            _addDatabase.ClearPool();
+            _addDatabase.Dispose();
+            _addDatabase = null;
+        }
+    }
+
+    private static SqliteTelemetryRepository CreateRepository(DashboardSqliteDatabase database)
+    {
+        return new SqliteTelemetryRepository(
+            database,
             NullLoggerFactory.Instance,
             Options.Create(new DashboardOptions
             {
@@ -161,6 +202,7 @@ public class TelemetryRepositoryBenchmarks
                 }
             }),
             new PauseManager(),
+            TimeProvider.System,
             []);
     }
 

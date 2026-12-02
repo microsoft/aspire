@@ -137,6 +137,126 @@ public class ReleaseScriptPSFunctionTests(ITestOutputHelper testOutput)
         Assert.Equal(expectedUrl, result.Output.Trim());
     }
 
+    [Fact]
+    public async Task GetLatestStableVersion_ReturnsNormalizedGitHubLatestReleaseTag_WindowsPowerShellResponseShape()
+    {
+        // Windows PowerShell 5.1's Invoke-WebRequest wraps System.Net.HttpWebResponse, which exposes
+        // the final (post-redirect) URL via BaseResponse.ResponseUri.
+        using var env = new TestEnvironment();
+        using var cmd = new ScriptFunctionCommand(
+            s_releaseScript,
+            """
+            function Invoke-SecureWebRequest {
+                param([string]$Uri, [string]$Method)
+                if ($Uri -ne 'https://github.com/microsoft/aspire/releases/latest' -or $Method -ne 'Head') {
+                    throw 'Unexpected release request.'
+                }
+
+                [PSCustomObject]@{
+                    BaseResponse = [PSCustomObject]@{
+                        ResponseUri = [Uri]'https://github.com/microsoft/aspire/releases/tag/v13.5.4'
+                    }
+                }
+            }
+            Get-LatestStableVersion
+            """,
+            env,
+            _testOutput);
+
+        var result = await cmd.ExecuteAsync();
+
+        result.EnsureSuccessful();
+        Assert.Equal("13.5.4", result.Output.Trim());
+    }
+
+    [Fact]
+    public async Task GetLatestStableVersion_ReturnsNormalizedGitHubLatestReleaseTag_ModernPowerShellResponseShape()
+    {
+        // PowerShell 7+'s Invoke-WebRequest wraps System.Net.Http.HttpResponseMessage, which has no
+        // ResponseUri member at all; the final (post-redirect) URL is only available via
+        // BaseResponse.RequestMessage.RequestUri. Regression test for the PS7 path being dead
+        // (BaseResponse.ResponseUri silently resolving to $null and throwing).
+        using var env = new TestEnvironment();
+        using var cmd = new ScriptFunctionCommand(
+            s_releaseScript,
+            """
+            function Invoke-SecureWebRequest {
+                param([string]$Uri, [string]$Method)
+                if ($Uri -ne 'https://github.com/microsoft/aspire/releases/latest' -or $Method -ne 'Head') {
+                    throw 'Unexpected release request.'
+                }
+
+                [PSCustomObject]@{
+                    BaseResponse = [PSCustomObject]@{
+                        RequestMessage = [PSCustomObject]@{
+                            RequestUri = [Uri]'https://github.com/microsoft/aspire/releases/tag/v13.5.4'
+                        }
+                    }
+                }
+            }
+            Get-LatestStableVersion
+            """,
+            env,
+            _testOutput);
+
+        var result = await cmd.ExecuteAsync();
+
+        result.EnsureSuccessful();
+        Assert.Equal("13.5.4", result.Output.Trim());
+    }
+
+    [Fact]
+    public async Task GetLatestStableVersion_NoRedirect_Throws()
+    {
+        // A response that never redirected (no ResponseUri, no RequestMessage.RequestUri) must
+        // fail cleanly so the caller can fall back to the stable channel URL.
+        using var env = new TestEnvironment();
+        using var cmd = new ScriptFunctionCommand(
+            s_releaseScript,
+            """
+            function Invoke-SecureWebRequest {
+                param([string]$Uri, [string]$Method)
+                [PSCustomObject]@{
+                    BaseResponse = [PSCustomObject]@{}
+                }
+            }
+            Get-LatestStableVersion
+            """,
+            env,
+            _testOutput);
+
+        var result = await cmd.ExecuteAsync();
+
+        Assert.NotEqual(0, result.ExitCode);
+    }
+
+    [Fact]
+    public async Task GetLatestStableVersion_PrereleaseRedirectTarget_Throws()
+    {
+        // A "latest release" redirect that unexpectedly points at a prerelease tag must be
+        // rejected, not passed through as a stable version.
+        using var env = new TestEnvironment();
+        using var cmd = new ScriptFunctionCommand(
+            s_releaseScript,
+            """
+            function Invoke-SecureWebRequest {
+                param([string]$Uri, [string]$Method)
+                [PSCustomObject]@{
+                    BaseResponse = [PSCustomObject]@{
+                        ResponseUri = [Uri]'https://github.com/microsoft/aspire/releases/tag/v13.6.0-preview.1'
+                    }
+                }
+            }
+            Get-LatestStableVersion
+            """,
+            env,
+            _testOutput);
+
+        var result = await cmd.ExecuteAsync();
+
+        Assert.NotEqual(0, result.ExitCode);
+    }
+
     [Theory]
     [InlineData("13.3.0-dev")]
     [InlineData("13.3.0-preview.1.25366.3")]
@@ -395,6 +515,68 @@ public class ReleaseScriptPSFunctionTests(ITestOutputHelper testOutput)
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("not supported", result.Output, StringComparison.OrdinalIgnoreCase);
+    }
+
+    #endregion
+
+    #region Invoke-AspireCliBundleSetup
+
+    [Fact]
+    public async Task InvokeAspireCliBundleSetup_InvokesSetupAndPropagatesFailure()
+    {
+        using var env = new TestEnvironment();
+        var cliPath = Path.Combine(env.TempDirectory, OperatingSystem.IsWindows() ? "aspire.cmd" : "aspire");
+        var capturePath = Path.Combine(env.TempDirectory, "setup-args.txt");
+        var contents = OperatingSystem.IsWindows()
+            ? $"""
+                @echo off
+                > "{capturePath}" echo %~1
+                exit /b 23
+                """
+            : $$"""
+                #!/bin/sh
+                printf '%s\n' "$@" > "{{capturePath}}"
+                exit 23
+                """;
+        await FileHelper.WriteExecutableFileAsync(cliPath, contents.ReplaceLineEndings(OperatingSystem.IsWindows() ? "\r\n" : "\n"));
+
+        var escapedCliPath = cliPath.Replace("'", "''");
+        using var cmd = new ScriptFunctionCommand(
+            s_releaseScript,
+            $"Invoke-AspireCliBundleSetup -CliPath '{escapedCliPath}' -TargetOS (Get-OperatingSystem) -TargetArchitecture (Get-CLIArchitectureFromArchitecture '<auto>')",
+            env,
+            _testOutput);
+
+        var result = await cmd.ExecuteAsync();
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal("setup", (await File.ReadAllTextAsync(capturePath)).Trim());
+        Assert.Contains("bundle setup failed", result.Output, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("23", result.Output);
+    }
+
+    [Fact]
+    public async Task InvokeAspireCliBundleSetup_UnsupportedHostArchitecture_SkipsSetup()
+    {
+        using var env = new TestEnvironment();
+        var cliPath = Path.Combine(env.TempDirectory, "setup-invoked.txt");
+        var escapedCliPath = cliPath.Replace("'", "''");
+        var expression = $$"""
+            function Get-MachineArchitecture { 'mips' }
+            Invoke-AspireCliBundleSetup -CliPath '{{escapedCliPath}}' -TargetOS (Get-OperatingSystem) -TargetArchitecture 'x64'
+            """;
+        using var cmd = new ScriptFunctionCommand(
+            s_releaseScript,
+            expression,
+            env,
+            _testOutput);
+
+        var result = await cmd.ExecuteAsync();
+
+        result.EnsureSuccessful();
+        Assert.Contains("Skipping Aspire CLI bundle setup because the current platform could not be detected", result.Output);
+        Assert.Contains("not supported", result.Output, StringComparison.OrdinalIgnoreCase);
+        Assert.False(File.Exists(cliPath));
     }
 
     #endregion

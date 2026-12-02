@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Cli.EndToEnd.Tests.Helpers;
-using Aspire.Cli.Tests.Utils;
 using Hex1b.Automation;
 using Aspire.TestUtilities;
 using Xunit;
@@ -41,7 +40,8 @@ public sealed class NewWithAgentInitTests(ITestOutputHelper output)
         var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
         await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
 
-        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        // The CLI installs the newest @playwright/cli release by exact version, which a release-age cutoff would reject.
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace, useSettledNpmReleases: false);
         await auto.InstallAspireCliAsync(strategy, counter);
 
         // Create .claude folder so agent init detects a Claude Code environment.
@@ -53,7 +53,8 @@ public sealed class NewWithAgentInitTests(ITestOutputHelper output)
 
         // Run aspire new with the Starter template, going through all prompts manually
         // so we can ACCEPT the agent init prompt instead of declining it.
-        await auto.TypeAsync("aspire new");
+        // Explicit asset choices isolate Playwright acquisition from the Aspire skills source.
+        await auto.TypeAsync("aspire new --agents claude --scope project --skills playwright-cli");
         await auto.EnterAsync();
 
         // Template selection: accept default Starter App
@@ -107,32 +108,9 @@ public sealed class NewWithAgentInitTests(ITestOutputHelper output)
         await auto.WaitAsync(500);
         await auto.TypeAsync("y");
 
-        // Agent init: skill location - select Claude Code
-        await auto.WaitUntilAsync(
-            s => s.ContainsText("skill files be installed"),
-            timeout: TimeSpan.FromSeconds(60),
-            description: "skill location prompt");
-        await auto.TypeAsync(" "); // Toggle off default Standard location
-        await auto.DownAsync();
-        await auto.TypeAsync(" "); // Toggle on Claude Code location
-        await auto.EnterAsync();
-
-        // Agent init: skill selection - this test validates Playwright acquisition,
-        // so deselect the default Aspire bundle skills and select only Playwright CLI.
-        await auto.WaitUntilAsync(
-            s => s.ContainsText("skills should be installed"),
-            timeout: TimeSpan.FromSeconds(30),
-            description: "skill selection prompt");
-        await auto.TypeAsync(" "); // Toggle off Aspire
-        await auto.DownAsync();
-        await auto.TypeAsync(" "); // Toggle off aspireify
-        await auto.DownAsync();
-        await auto.TypeAsync(" "); // Toggle off aspire-deployment
-        await auto.DownAsync();
-        await auto.TypeAsync(" "); // Toggle on Playwright CLI
-        await auto.EnterAsync();
-
         // Wait for agent init to complete (downloads @playwright/cli from npm).
+        // Client, scope, and skill selections are provided via flags
+        // on the aspire new invocation above, so no interactive navigation is needed here.
         // Fail the test immediately if a provenance verification error appears.
         await auto.WaitUntilAsync(s =>
         {

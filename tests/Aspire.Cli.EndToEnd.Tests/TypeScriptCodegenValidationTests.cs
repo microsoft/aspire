@@ -3,7 +3,6 @@
 
 using System.Text.RegularExpressions;
 using Aspire.Cli.EndToEnd.Tests.Helpers;
-using Aspire.Cli.Tests.Utils;
 using Hex1b.Automation;
 using Xunit;
 
@@ -62,6 +61,15 @@ public sealed class TypeScriptCodegenValidationTests(ITestOutputHelper output)
             CliE2ETestHelpers.WriteLocalChannelSettings(workspace.WorkspaceRoot.FullName, localChannel.SdkVersion);
         }
 
+        // Init supplies SDK sources without the restore cache metadata. Establish a restored
+        // baseline before saving it so the stale-cache assertions exercise an actual prior restore.
+        await auto.RunCommandAsync("aspire restore --non-interactive", counter, TimeSpan.FromMinutes(3));
+        await auto.RunCommandAsync("cp -a .aspire/modules ~/typescript-sdk-baseline", counter);
+        var baselineSdkPath = Path.Combine(workspace.WorkspaceRoot.FullName, ".aspire", "modules", "aspire.mts");
+        var baselineSdk = File.ReadAllText(baselineSdkPath);
+        var baselineHashPath = Path.Combine(workspace.WorkspaceRoot.FullName, ".aspire", "modules", ".codegen-hash");
+        var baselineHash = File.ReadAllText(baselineHashPath);
+
         // Step 2: Add two integrations.
         await auto.TypeAsync("aspire add Aspire.Hosting.Redis");
         await auto.EnterAsync();
@@ -71,11 +79,18 @@ public sealed class TypeScriptCodegenValidationTests(ITestOutputHelper output)
         await auto.EnterAsync();
         await auto.WaitForAspireAddSuccessAsync(counter, TimeSpan.FromMinutes(2));
 
+        // Add already regenerated the SDK; put back the stale files before exercising restore.
+        await auto.RunCommandAsync("rm -rf .aspire/modules && cp -a ~/typescript-sdk-baseline .aspire/modules", counter);
+        Assert.Equal(baselineSdk, File.ReadAllText(baselineSdkPath));
+        Assert.Equal(baselineHash, File.ReadAllText(baselineHashPath));
+
         // Step 3: Run aspire restore and verify success.
         await auto.TypeAsync("aspire restore");
         await auto.EnterAsync();
         await auto.WaitUntilTextAsync("SDK code restored successfully", timeout: TimeSpan.FromMinutes(3));
         await auto.WaitForSuccessPromptAsync(counter);
+
+        Assert.NotEqual(baselineHash, File.ReadAllText(baselineHashPath));
 
         var lockFilePath = Path.Combine(
             workspace.WorkspaceRoot.FullName,
@@ -85,6 +100,32 @@ public sealed class TypeScriptCodegenValidationTests(ITestOutputHelper output)
             throw new InvalidOperationException(
                 $"Expected {TypeScriptAppHostToolchainTestHelpers.GetDisplayName(toolchain)} restore to create '{lockFilePath}'.");
         }
+
+        var appHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.mts");
+        File.WriteAllText(appHostPath, """
+            import { createBuilder, SqlServerReplCommand, type SqlServerReplOptions } from './.aspire/modules/aspire.mjs';
+
+            const builder = await createBuilder();
+            await builder.addRedis("cache");
+            await builder.addSqlServer("sql-default").withRepl();
+            await builder.addSqlServer("sql-empty-options").withRepl({});
+            await builder.addSqlServer("sql-configured").withRepl({
+                configure: async (options: SqlServerReplOptions) => {
+                    const command: string = await options.command.get();
+                    await options.command.set(command);
+
+                    const version17: "/opt/mssql-tools/bin/sqlcmd" = SqlServerReplCommand.Version17;
+                    const version18: "/opt/mssql-tools18/bin/sqlcmd" = SqlServerReplCommand.Version18;
+                    await options.command.set(version17);
+                    await options.command.set(version18);
+                    await options.command.set("/custom tools/sqlcmd-wrapper");
+
+                    // @ts-expect-error Commands must remain string paths, not numeric versions.
+                    await options.command.set(18);
+                }
+            });
+            await builder.build().run();
+            """);
 
         await auto.TypeAsync(TypeScriptAppHostToolchainTestHelpers.GetTypeCheckCommand(toolchain, "tsconfig.apphost.json"));
         await auto.EnterAsync();
@@ -188,11 +229,17 @@ public sealed class TypeScriptCodegenValidationTests(ITestOutputHelper output)
         var codegenHashPath = Path.Combine(modulesDir, ".codegen-hash");
         var initialCodegenHash = File.Exists(codegenHashPath) ? File.ReadAllText(codegenHashPath) : null;
 
+        await auto.RunCommandAsync("cp -a .aspire/modules ~/typescript-sdk-baseline", counter);
+
         // Step 2: Add a new integration that is not present in the initial generated SDK.
         await auto.TypeAsync("aspire add Aspire.Hosting.Redis");
         await auto.EnterAsync();
         await auto.WaitUntilTextAsync("The package Aspire.Hosting.", timeout: TimeSpan.FromMinutes(2));
         await auto.WaitForSuccessPromptAsync(counter);
+
+        await auto.RunCommandAsync("rm -rf .aspire/modules && cp -a ~/typescript-sdk-baseline .aspire/modules", counter);
+        Assert.Equal(initialAspireTs, File.ReadAllText(aspireModulePath));
+        Assert.Equal(initialCodegenHash, File.ReadAllText(codegenHashPath));
 
         // Step 3: Run aspire restore and verify the generated SDK picks up the new exports.
         await auto.TypeAsync("aspire restore");
@@ -252,6 +299,88 @@ public sealed class TypeScriptCodegenValidationTests(ITestOutputHelper output)
 
     [Fact]
     [CaptureWorkspaceOnFailure]
+    public async Task ProcessCommandCallbackReceivesCliArguments()
+    {
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
+        if (strategy.Mode == CliInstallMode.InstallScript && strategy.Quality is null && strategy.Version is null)
+        {
+            Assert.Skip("This test exercises unreleased TypeScript AppHost SDK surface. Build a local Aspire CLI bundle or run in CI so the test uses current PR bits instead of the GA CLI.");
+        }
+
+        var workspace = TemporaryWorkspace.Create(output);
+
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(
+            repoRoot,
+            strategy,
+            output,
+            variant: CliE2ETestHelpers.DockerfileVariant.DotNet,
+            mountDockerSocket: false,
+            workspace: workspace);
+        var counter = new SequenceCounter();
+        var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
+
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
+
+        await auto.TypeAsync("aspire init --language typescript --non-interactive");
+        await auto.EnterAsync();
+        await auto.WaitUntilTextAsync("Created apphost.mts", timeout: TimeSpan.FromMinutes(2));
+        await auto.WaitForSuccessPromptAsync(counter);
+
+        await auto.TypeAsync("aspire restore");
+        await auto.EnterAsync();
+        await auto.WaitUntilTextAsync("SDK code restored successfully", timeout: TimeSpan.FromMinutes(3));
+        await auto.WaitForSuccessPromptAsync(counter);
+
+        var appHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.mts");
+        var newContent = """
+            import { createBuilder, InputType } from './.aspire/modules/aspire.mjs';
+
+            const builder = await createBuilder();
+
+            const target = await builder.addParameter("target");
+            await target.withProcessCommand("node-message", "Node message", {
+                createProcessSpec: async (context) => {
+                    const args = await context.arguments();
+                    const message = await args.requiredValue("message");
+                    return {
+                        executablePath: "node",
+                        arguments: ["-e", "console.log(process.argv[1])", message],
+                    };
+                },
+                commandOptions: {
+                    arguments: [{
+                        name: "message",
+                        inputType: InputType.Text,
+                        required: true,
+                    }],
+                },
+            });
+
+            await builder.build().run();
+            """;
+
+        File.WriteAllText(appHostPath, newContent);
+
+        await auto.TypeAsync("npx tsc --noEmit --project tsconfig.apphost.json");
+        await auto.EnterAsync();
+        await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(2));
+
+        await auto.AspireStartAsync(counter);
+        await auto.AssertResourcesExistAsync(counter, "target");
+
+        await auto.TypeAsync("aspire resource target node-message --message hello-from-typescript-e2e");
+        await auto.EnterAsync();
+        await auto.WaitUntilTextAsync("hello-from-typescript-e2e", timeout: TimeSpan.FromSeconds(30));
+        await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(30));
+
+        await auto.AspireStopAsync(counter);
+    }
+
+    [Fact]
+    [CaptureWorkspaceOnFailure]
     public async Task UnAwaitedChainsCompileWithAutoResolvePromises()
     {
         var repoRoot = CliE2ETestHelpers.GetRepoRoot();
@@ -306,10 +435,11 @@ public sealed class TypeScriptCodegenValidationTests(ITestOutputHelper output)
             builder.addContainer("consumer", "nginx")
                 .withReference(db);
 
-            // build() flushes all pending promises before proceeding. If the
-            // flush implementation deadlocks (e.g. re-awaiting a promise tracked
-            // after flush starts), this line hangs and the test times out.
-            await builder.build().run();
+            // Invoke build() through another fluent promise. The build wrapper and its
+            // synchronously chained run() call must stay out of build()'s promise flush.
+            await builder.addHealthCheck("chained-build", async () => ({}))
+                .build()
+                .run();
             """;
 
         File.WriteAllText(appHostPath, newContent);

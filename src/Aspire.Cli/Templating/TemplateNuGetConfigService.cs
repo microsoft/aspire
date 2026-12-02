@@ -1,18 +1,22 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
+
 using Aspire.Cli.Commands;
 using Aspire.Cli.DotNet;
 using Aspire.Cli.Exceptions;
 using Aspire.Cli.Interaction;
+using Aspire.Cli.NuGet;
 using Aspire.Cli.Packaging;
+using Aspire.Cli.Projects;
 using Aspire.Cli.Utils;
 using NuGetPackage = Aspire.Shared.NuGetPackageCli;
 
 namespace Aspire.Cli.Templating;
 
 /// <summary>
-/// Handles NuGet.config creation and updates for template output directories,
+/// Creates template NuGet.config files and configures existing .NET AppHosts,
 /// and provides channel-aware template package resolution and installation.
 /// </summary>
 internal sealed class TemplateNuGetConfigService(
@@ -20,7 +24,8 @@ internal sealed class TemplateNuGetConfigService(
     CliExecutionContext executionContext,
     IPackagingService packagingService,
     ITemplateVersionPrompter templateVersionPrompter,
-    ICliHostEnvironment hostEnvironment)
+    ICliHostEnvironment hostEnvironment,
+    BundleNuGetService nuGetService)
 {
     /// <summary>
     /// The name of the NuGet package that ships the Aspire project templates.
@@ -28,57 +33,75 @@ internal sealed class TemplateNuGetConfigService(
     public const string TemplatesPackageName = "Aspire.ProjectTemplates";
 
     /// <summary>
-    /// Applies NuGet.config create/update behavior for a resolved package channel.
+    /// Applies explicitly requested template NuGet policy without overwriting template-owned configuration.
     /// </summary>
-    /// <param name="channel">The resolved package channel.</param>
-    /// <param name="outputPath">The output path where the project was created.</param>
-    /// <param name="cancellationToken">A cancellation token.</param>
-    public async Task PromptToCreateOrUpdateNuGetConfigAsync(PackageChannel channel, string outputPath, CancellationToken cancellationToken)
+    /// <remarks>
+    /// The template engine calls this only after a createNuGetConfig host opt-in. The opt-in
+    /// requests channel policy, not unconditional file creation: nuget.org-only sources still
+    /// use ambient configuration, while custom sources can require a new output-root file.
+    /// This source-based decision is specific to template-engine generation; built-in
+    /// scaffolding retains its channel-based policy.
+    /// </remarks>
+    public Task CreateNuGetConfigIfMissingAsync(PackageChannel channel, string outputPath, CancellationToken cancellationToken)
+        => CreateNuGetConfigIfMissingAsync(channel, outputPath, outputPath, cancellationToken);
+
+    /// <summary>
+    /// Creates staged policy using the final output's workload identity, not a temporary path's.
+    /// </summary>
+    internal async Task CreateNuGetConfigIfMissingAsync(
+        PackageChannel channel, string outputPath, string logicalOutputPath, CancellationToken cancellationToken)
     {
-        if (channel.Type is not PackageChannelType.Explicit)
+        cancellationToken.ThrowIfCancellationRequested();
+        var outputDirectory = new DirectoryInfo(outputPath);
+        // Templates can own private-package routing, including exact Aspire.Hosting.* mappings
+        // that override the CLI's broader Aspire* feed. Never merge over their generated config.
+        if (outputDirectory.Exists &&
+            DotNetAppHostNuGetConfigMerger.TryFindNuGetConfigInDirectory(outputDirectory, out _))
         {
             return;
         }
 
-        var mappings = channel.Mappings;
-        if (mappings is null || mappings.Length == 0)
+        if (channel.Mappings is { } mappings &&
+            mappings.Any(static mapping =>
+                !PackageSourceIdentity.Comparer.Equals(mapping.Source, PackageSources.NuGetOrg)))
         {
-            return;
+            if (mappings.Any(static mapping => PackageSourceOverrideMappings.HasCredentialMaterial(mapping.Source)))
+            {
+                throw new ArgumentException(Resources.NewCommandStrings.SourceWithCredentialsCannotBePersisted);
+            }
+
+            await WriteNewAppHostNuGetConfigAsync(channel, sourceOverride: null, outputDirectory, logicalOutputPath, cancellationToken);
         }
-
-        var workingDir = executionContext.WorkingDirectory;
-        var outputDir = new DirectoryInfo(outputPath);
-
-        var normalizedOutputPath = Path.GetFullPath(outputPath);
-        var normalizedWorkingPath = workingDir.FullName;
-        var isInPlaceCreation = string.Equals(normalizedOutputPath, normalizedWorkingPath, StringComparison.OrdinalIgnoreCase);
-
-        var nugetConfigPrompter = new NuGetConfigPrompter(interactionService);
-
-        if (!isInPlaceCreation)
-        {
-            await nugetConfigPrompter.CreateOrUpdateWithoutPromptAsync(outputDir, channel, cancellationToken);
-            return;
-        }
-
-        await nugetConfigPrompter.PromptToCreateOrUpdateAsync(workingDir, channel, cancellationToken);
     }
 
     /// <summary>
-    /// Applies NuGet.config create/update behavior for a channel name resolved from any of
-    /// the equivalent channel-name sources: <c>--channel</c>, per-project
-    /// <c>aspire.config.json#channel</c>, or the running CLI's
-    /// <see cref="CliExecutionContext.IdentityChannel"/>.
+    /// Creates initial template NuGet configuration when the selected channel requires it.
     /// </summary>
-    /// <param name="channelName">
-    /// The channel name to look up in the packaging service. May be sourced from
-    /// <c>--channel</c>, per-project <c>aspire.config.json#channel</c>, or the running
-    /// CLI's <see cref="CliExecutionContext.IdentityChannel"/> — all are name-equivalent
-    /// lookup keys for this entrypoint.
-    /// </param>
-    /// <param name="outputPath">The output path where the project was created.</param>
-    /// <param name="cancellationToken">A cancellation token.</param>
-    public async Task PromptToCreateOrUpdateNuGetConfigAsync(string? channelName, string outputPath, CancellationToken cancellationToken)
+    public async Task PromptToCreateNuGetConfigAsync(PackageChannel channel, string outputPath, CancellationToken cancellationToken)
+    {
+        if (!channel.ShouldCreateNuGetConfig())
+        {
+            return;
+        }
+
+        var outputDir = new DirectoryInfo(outputPath);
+        if (string.Equals(outputDir.FullName, executionContext.WorkingDirectory.FullName, StringComparisons.FileSystemPath) &&
+            !await interactionService.PromptConfirmAsync(
+                Resources.TemplatingStrings.CreateNugetConfigConfirmation,
+                binding: PromptBinding.CreateDefault(true),
+                cancellationToken: cancellationToken))
+        {
+            return;
+        }
+
+        await WriteNewAppHostNuGetConfigAsync(channel, sourceOverride: null, outputDir, outputPath, cancellationToken);
+        interactionService.DisplayMessage(KnownEmojis.Package, Resources.TemplatingStrings.NuGetConfigCreatedConfirmationMessage);
+    }
+
+    /// <summary>
+    /// Resolves a channel name and creates its initial template NuGet configuration.
+    /// </summary>
+    public async Task PromptToCreateNuGetConfigAsync(string? channelName, string outputPath, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(channelName))
         {
@@ -87,36 +110,20 @@ internal sealed class TemplateNuGetConfigService(
 
         var channels = await packagingService.GetChannelsAsync(cancellationToken, channelName);
         var matchingChannel = channels.FirstOrDefault(c =>
-            string.Equals(c.Name, channelName, StringComparison.OrdinalIgnoreCase));
+            string.Equals(c.Name, channelName, StringComparisons.ChannelName));
 
         if (matchingChannel is null)
         {
             return;
         }
 
-        await PromptToCreateOrUpdateNuGetConfigAsync(matchingChannel, outputPath, cancellationToken);
+        await PromptToCreateNuGetConfigAsync(matchingChannel, outputPath, cancellationToken);
     }
 
     /// <summary>
-    /// Creates or updates NuGet.config for the given channel name without prompting the user
-    /// and without displaying a confirmation message containing "NuGet.config" (which can
-    /// trip up automation/tests that match on substrings). Suitable for non-interactive
-    /// code paths such as <c>aspire init</c> where the caller wants to display its own
-    /// message (or none). The channel name may come from any of the equivalent
-    /// channel-name sources: <c>--channel</c>, per-project
-    /// <c>aspire.config.json#channel</c>, or the running CLI's
-    /// <see cref="CliExecutionContext.IdentityChannel"/>.
+    /// Applies a channel's shared NuGet policy to a .NET AppHost's local configuration without prompting.
     /// </summary>
-    /// <param name="channelName">
-    /// The channel name to look up in the packaging service. May be sourced from
-    /// <c>--channel</c>, per-project <c>aspire.config.json#channel</c>, or the running
-    /// CLI's <see cref="CliExecutionContext.IdentityChannel"/> — all are name-equivalent
-    /// lookup keys for this entrypoint.
-    /// </param>
-    /// <param name="outputPath">The output path where the NuGet.config should be created or updated.</param>
-    /// <param name="cancellationToken">A cancellation token.</param>
-    /// <returns><see langword="true"/> if a NuGet.config was created or updated; otherwise <see langword="false"/>.</returns>
-    public async Task<bool> CreateOrUpdateNuGetConfigWithoutPromptAsync(string? channelName, string outputPath, CancellationToken cancellationToken)
+    public async Task<bool> ConfigureDotNetAppHostNuGetConfigAsync(string? channelName, string outputPath, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(channelName))
         {
@@ -125,30 +132,53 @@ internal sealed class TemplateNuGetConfigService(
 
         var channels = await packagingService.GetChannelsAsync(cancellationToken, channelName);
         var matchingChannel = channels.FirstOrDefault(c =>
-            string.Equals(c.Name, channelName, StringComparison.OrdinalIgnoreCase));
+            string.Equals(c.Name, channelName, StringComparisons.ChannelName));
 
-        if (matchingChannel is null || matchingChannel.Type is not PackageChannelType.Explicit)
+        if (matchingChannel is null)
         {
             return false;
         }
 
-        var mappings = matchingChannel.Mappings;
-        if (mappings is null || mappings.Length == 0)
+        if (matchingChannel.Mappings is not { Length: > 0 } &&
+            !string.Equals(matchingChannel.Name, PackageChannelNames.Stable, StringComparisons.ChannelName))
         {
             return false;
         }
 
-        // Call the merger directly — bypass NuGetConfigPrompter so we don't emit a
-        // confirmation message containing the substring "NuGet.config", which the
-        // AspireInitAsync test helper false-matches as a user-facing Y/n prompt.
-        await NuGetConfigMerger.CreateOrUpdateAsync(new DirectoryInfo(outputPath), matchingChannel, cancellationToken: cancellationToken);
+        // Stable uses ambient configuration. Only update an existing file to retire old
+        // channel policy; do not create a redundant local config.
+        // See: https://github.com/microsoft/aspire/issues/18124
+        if (!matchingChannel.ShouldCreateNuGetConfig())
+        {
+            var targetDir = new DirectoryInfo(outputPath);
+            if (!targetDir.Exists || !DotNetAppHostNuGetConfigMerger.TryFindNuGetConfigInDirectory(targetDir, out _))
+            {
+                return false;
+            }
+        }
+
+        var targetDirectory = new DirectoryInfo(outputPath);
+        var configuration = nuGetService.BuildChannelConfiguration(
+            targetDirectory,
+            AppHostWorkloadId.Create(targetDirectory.FullName),
+            matchingChannel,
+            packageSourceOverride: null,
+            executionContext.NuGetServiceIndexOverride,
+            cancellationToken);
+        await new DotNetAppHostNuGetConfigMerger(nuGetService).CreateOrUpdateAsync(
+            targetDirectory,
+            configuration,
+            matchingChannel.ShouldCreateNuGetConfig(),
+            matchingChannel.ConfigureGlobalPackagesFolder ? CliPathHelper.StagingNuGetPackagesFolderName : null,
+            confirmationCallback: null,
+            cancellationToken);
         return true;
     }
 
     /// <summary>
-    /// Creates or updates a project NuGet.config that maps Aspire packages to an explicit package source override.
+    /// Creates initial template NuGet configuration for an explicit package source override.
     /// </summary>
-    public async Task<bool> CreateOrUpdateNuGetConfigForSourceOverrideAsync(
+    public async Task<bool> CreateNuGetConfigForSourceOverrideAsync(
         string? sourceOverride,
         string? channelName,
         string outputPath,
@@ -165,16 +195,16 @@ internal sealed class TemplateNuGetConfigService(
         {
             var channels = await packagingService.GetChannelsAsync(cancellationToken, channelName);
             matchingChannel = channels.FirstOrDefault(c =>
-                string.Equals(c.Name, channelName, StringComparison.OrdinalIgnoreCase));
+                string.Equals(c.Name, channelName, StringComparisons.ChannelName));
         }
 
-        return await CreateOrUpdateNuGetConfigForSourceOverrideAsync(sourceOverride, matchingChannel, outputPath, cancellationToken);
+        return await CreateNuGetConfigForSourceOverrideAsync(sourceOverride, matchingChannel, outputPath, cancellationToken);
     }
 
     /// <summary>
-    /// Creates or updates a project NuGet.config that maps Aspire packages to an explicit package source override.
+    /// Creates initial template NuGet configuration for an explicit package source override.
     /// </summary>
-    public static async Task<bool> CreateOrUpdateNuGetConfigForSourceOverrideAsync(
+    public async Task<bool> CreateNuGetConfigForSourceOverrideAsync(
         string? sourceOverride,
         PackageChannel? channel,
         string outputPath,
@@ -184,14 +214,48 @@ internal sealed class TemplateNuGetConfigService(
         {
             return false;
         }
+        if (PackageSourceOverrideMappings.HasCredentialMaterial(sourceOverride))
+        {
+            throw new ArgumentException("Credential-bearing HTTP sources cannot be persisted.", nameof(sourceOverride));
+        }
 
-        var mappings = PackageSourceOverrideMappings.Create(sourceOverride, channel);
-        await NuGetConfigMerger.CreateOrUpdateAsync(
-            new DirectoryInfo(outputPath),
-            mappings,
-            channel?.ConfigureGlobalPackagesFolder ?? false,
-            cancellationToken: cancellationToken);
+        await WriteNewAppHostNuGetConfigAsync(channel, sourceOverride, new DirectoryInfo(outputPath), outputPath, cancellationToken);
         return true;
+    }
+
+    private async Task WriteNewAppHostNuGetConfigAsync(
+        PackageChannel? channel,
+        string? sourceOverride,
+        DirectoryInfo outputDirectory,
+        string logicalOutputPath,
+        CancellationToken cancellationToken)
+    {
+        outputDirectory.Create();
+        var existingConfig = outputDirectory.EnumerateFiles()
+            .FirstOrDefault(static file => string.Equals(file.Name, "nuget.config", StringComparison.OrdinalIgnoreCase));
+        if (existingConfig is not null)
+        {
+            throw new IOException($"Cannot create template NuGet configuration because '{existingConfig.FullName}' already exists.");
+        }
+
+        var configuration = nuGetService.BuildChannelConfiguration(
+            outputDirectory,
+            AppHostWorkloadId.Create(Path.GetFullPath(logicalOutputPath)),
+            channel,
+            sourceOverride,
+            executionContext.NuGetServiceIndexOverride,
+            cancellationToken);
+        var targetFile = new FileInfo(Path.Combine(outputDirectory.FullName, "nuget.config"));
+        var content = await new DotNetAppHostNuGetConfigMerger(nuGetService).CreatePersistentNuGetConfigContentAsync(
+            configuration,
+            targetFile,
+            originalContent: null,
+            channel?.ConfigureGlobalPackagesFolder == true ? CliPathHelper.StagingNuGetPackagesFolderName : null,
+            cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        await using var stream = targetFile.Open(
+            FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        await stream.WriteAsync(content, CancellationToken.None);
     }
 
     /// <summary>
@@ -205,24 +269,52 @@ internal sealed class TemplateNuGetConfigService(
     public async Task<TemplatePackageSelection> ResolveTemplatePackageAsync(TemplatePackageQuery query, CancellationToken cancellationToken)
     {
         var allChannels = await packagingService.GetChannelsAsync(cancellationToken, query.RequestedChannel);
+        var isUnqualifiedLocalResolution =
+            query.IncludePrHives &&
+            string.Equals(executionContext.IdentityChannel, PackageChannelNames.Local, StringComparisons.ChannelName) &&
+            string.IsNullOrWhiteSpace(query.RequestedChannel) &&
+            string.IsNullOrWhiteSpace(query.VersionOverride) &&
+            string.IsNullOrWhiteSpace(query.SourceOverride);
 
         // Honor PR hives only when the caller opts in. Init suppresses this so a developer
         // with stale ~/.aspire/hives/* doesn't get a different template than on a clean machine.
         // PR dogfood installs can discover a matching local-build channel outside the default
         // hives directory, so also treat an installed local-build source as a hive signal.
-        var hasPrHives = query.IncludePrHives &&
-            (executionContext.GetHiveCount() > 0 ||
-                allChannels.Any(static c => c.Type is PackageChannelType.Explicit && HasInstalledLocalBuildPackageSource(c)));
+        //
+        // An ASPIRE_CLI_PACKAGES / sidecar `packages` override is different from a stale hive: it
+        // is a deliberate, per-invocation instruction to resolve Aspire.* from a local directory
+        // (used to emulate a released/staging build entirely from locally built packages). Honor it
+        // unconditionally — even when PR-hive discovery is suppressed (e.g. `init`) and regardless of
+        // the emulated channel name (stable/daily/staging) — otherwise template resolution silently
+        // falls back to nuget.org instead of the local packages. See docs/specs/cli-identity-sidecar.md.
+        var hasLocalPackagesOverride = executionContext.IdentityPackagesDirectory is not null;
+        var hasPrHives = hasLocalPackagesOverride ||
+            (query.IncludePrHives &&
+                (executionContext.GetHiveCount() > 0 ||
+                    allChannels.Any(static c => c.Type is PackageChannelType.Explicit && HasInstalledLocalBuildPackageSource(c))));
 
         IEnumerable<PackageChannel> channels;
-        if (!string.IsNullOrEmpty(query.RequestedChannel))
+        if (isUnqualifiedLocalResolution)
+        {
+            channels = allChannels.Where(c =>
+                c.IsBackedByLocalPackageDirectory &&
+                string.Equals(c.Name, executionContext.IdentityChannel, StringComparisons.ChannelName));
+        }
+        else if (!string.IsNullOrEmpty(query.RequestedChannel))
         {
             var matchingChannel = allChannels.FirstOrDefault(c =>
-                    string.Equals(c.Name, query.RequestedChannel, StringComparison.OrdinalIgnoreCase))
+                    string.Equals(c.Name, query.RequestedChannel, StringComparisons.ChannelName))
                 ?? throw new ChannelNotFoundException(
                     $"No channel found matching '{query.RequestedChannel}'. Valid options are: " +
                     $"{string.Join(", ", allChannels.Select(c => c.Name))}");
             channels = [matchingChannel];
+        }
+        else if (!string.IsNullOrWhiteSpace(query.SourceOverride))
+        {
+            // Every channel would query the same explicit source, so querying PR/local channels as
+            // well would attach identical results to whichever channel finishes first. Keep the
+            // implicit channel as the deterministic owner unless the user requested a channel.
+            channels = allChannels.Where(c => c.Type is PackageChannelType.Implicit);
         }
         else
         {
@@ -240,7 +332,25 @@ internal sealed class TemplateNuGetConfigService(
 
             await Parallel.ForEachAsync(channels, cancellationToken, async (channel, ct) =>
             {
-                var templatePackages = await channel.GetTemplatePackagesAsync(executionContext.WorkingDirectory, ct);
+                // Init and explicit source/version overrides historically enumerate the source
+                // before this service selects a version. Keep pin filtering only for channel
+                // resolution in `aspire new`; unqualified local resolution selects the exact
+                // CLI identity version below from the complete candidate set.
+                var filterLocalPackagesToPinnedVersion =
+                    query.IncludePrHives &&
+                    !isUnqualifiedLocalResolution &&
+                    string.IsNullOrWhiteSpace(query.VersionOverride) &&
+                    string.IsNullOrWhiteSpace(query.SourceOverride);
+                var templatePackages = string.IsNullOrWhiteSpace(query.SourceOverride)
+                    ? await channel.GetTemplatePackagesFromChannelAsync(
+                        executionContext.WorkingDirectory,
+                        filterLocalPackagesToPinnedVersion,
+                        ct)
+                    : await channel.GetTemplatePackagesAsync(
+                        executionContext.WorkingDirectory,
+                        PackageSourceOverrideMappings.CreateForSourceOnlyOperations(query.SourceOverride),
+                        filterLocalPackagesToPinnedVersion,
+                        ct);
                 lock (resultsLock)
                 {
                     results.AddRange(templatePackages.Select(p => (p, channel)));
@@ -250,25 +360,49 @@ internal sealed class TemplateNuGetConfigService(
             return results;
         });
 
-        if (!packagesFromChannels.Any())
+        if (isUnqualifiedLocalResolution)
         {
-            throw new EmptyChoicesException(Resources.TemplatingStrings.NoTemplateVersionsFound);
+            var localMatch = packagesFromChannels.FirstOrDefault(p =>
+                string.Equals(p.Package.Version, executionContext.IdentitySdkVersion, StringComparison.OrdinalIgnoreCase));
+            if (localMatch.Package is null)
+            {
+                throw new EmptyChoicesException(
+                    string.Format(
+                        CultureInfo.CurrentCulture,
+                        Resources.TemplatingStrings.NoMatchingLocalTemplatePackage,
+                        executionContext.IdentitySdkVersion));
+            }
+
+            return new TemplatePackageSelection(localMatch.Package, localMatch.Channel);
         }
 
         var orderedPackagesFromChannels = packagesFromChannels.OrderByDescending(p => Semver.SemVersion.Parse(p.Package.Version), Semver.SemVersion.PrecedenceComparer);
 
         if (query.VersionOverride is { } version)
         {
-            var explicitMatch = orderedPackagesFromChannels.FirstOrDefault(p => p.Package.Version == version);
+            var explicitMatch = orderedPackagesFromChannels.FirstOrDefault(p =>
+                string.Equals(p.Package.Version, version, StringComparison.OrdinalIgnoreCase));
             if (explicitMatch.Package is not null)
             {
                 return new TemplatePackageSelection(explicitMatch.Package, explicitMatch.Channel);
             }
+
+            throw new EmptyChoicesException(
+                string.Format(
+                    CultureInfo.CurrentCulture,
+                    Resources.TemplatingStrings.TemplateVersionNotFound,
+                    version));
+        }
+
+        if (!packagesFromChannels.Any())
+        {
+            throw new EmptyChoicesException(Resources.TemplatingStrings.NoTemplateVersionsFound);
         }
 
         if (VersionHelper.TryGetCurrentCliVersionMatch(
             orderedPackagesFromChannels,
             p => p.Package.Version,
+            executionContext.IdentitySdkVersion,
             out var cliVersionMatch,
             channelName: query.RequestedChannel,
             hasPrHives: hasPrHives))
@@ -299,17 +433,14 @@ internal sealed class TemplateNuGetConfigService(
     private static bool HasInstalledLocalBuildPackageSource(PackageChannel channel)
     {
         return VersionHelper.IsLocalBuildChannel(channel.Name) &&
-            channel.Mappings?.Any(static mapping =>
-                mapping.PackageFilter.StartsWith("Aspire", StringComparison.OrdinalIgnoreCase) &&
-                mapping.PackageFilter != PackageMapping.AllPackages &&
-                !UrlHelper.IsHttpUrl(mapping.Source) &&
-                Directory.Exists(mapping.Source)) == true;
+            channel.Mappings?.Any(static mapping => mapping.IsAspireDirectoryMapping) == true;
     }
 
     /// <summary>
-    /// Installs the resolved Aspire project templates package, generating a temporary NuGet.config from the channel mappings when the channel is explicit.
+    /// Installs the resolved Aspire project templates package, generating a temporary NuGet.config from source-adjusted mappings when needed.
     /// </summary>
     /// <param name="selection">The template package + channel returned by <see cref="ResolveTemplatePackageAsync"/>.</param>
+    /// <param name="sourceOverride">Optional package source override applied to Aspire packages for installation.</param>
     /// <param name="runner">The .NET CLI runner used to invoke <c>dotnet new install</c>. Passed in (rather than injected) because the runner has a transient DI lifetime.</param>
     /// <param name="statusMessage">Status text shown while the install runs.</param>
     /// <param name="statusEmoji">Optional emoji prefix shown next to the status message.</param>
@@ -317,24 +448,16 @@ internal sealed class TemplateNuGetConfigService(
     /// <returns>The install exit code, the parsed template version (if available), and the captured stdout/stderr lines.</returns>
     public async Task<TemplateInstallOutcome> InstallTemplatePackageAsync(
         TemplatePackageSelection selection,
+        string? sourceOverride,
         IDotNetCliRunner runner,
         string statusMessage,
         KnownEmoji? statusEmoji,
         CancellationToken cancellationToken)
     {
-        // Whilst we install the templates - if we are using an explicit channel we need to
-        // generate a temporary NuGet.config file to make sure we install the right package
-        // from the right feed. If we are using an implicit channel then we just use the
-        // ambient configuration (although we should still specify the source) because
-        // the user would have selected it.
-        //
-        // The temporary config is disposed when this method returns. That is intentional —
-        // only `dotnet new install` consumes the config; the subsequent `dotnet new <template>`
-        // call (in DotNetTemplateFactory and InitCommand) operates against the already-installed
-        // template hive and uses the ambient NuGet configuration.
-        using var temporaryConfig = selection.Channel.Type == PackageChannelType.Explicit
-            ? await TemporaryNuGetConfig.CreateAsync(selection.Channel.Mappings!)
-            : null;
+        using var installationConfiguration = await selection.Channel.CreatePackageOperationConfigurationAsync(
+            executionContext.WorkingDirectory,
+            sourceOverride,
+            cancellationToken);
 
         var collector = new OutputCollector();
 
@@ -351,8 +474,11 @@ internal sealed class TemplateNuGetConfigService(
                 return await runner.InstallTemplateAsync(
                     packageName: TemplatesPackageName,
                     version: selection.Package.Version,
-                    nugetConfigFile: temporaryConfig?.ConfigFile,
-                    nugetSource: selection.Package.Source,
+                    // dotnet new install has no --configfile option. Running from the generated
+                    // overlay directory lets NuGet discover the overlay and continue walking the
+                    // original workspace hierarchy for ambient sources and credentials.
+                    nugetConfigFile: installationConfiguration.ConfigurationFile,
+                    nugetSource: string.IsNullOrWhiteSpace(sourceOverride) ? selection.Package.Source : sourceOverride,
                     force: true,
                     options: options,
                     cancellationToken: cancellationToken);
@@ -373,7 +499,11 @@ internal sealed class TemplateNuGetConfigService(
 /// back to PR-hive discovery or implicit-only depending on <paramref name="IncludePrHives"/>.
 /// </param>
 /// <param name="VersionOverride">Optional explicit template version (e.g. from <c>--version</c>).</param>
-/// <param name="SourceOverride">Optional source override carried for symmetry with <see cref="TemplateInputs"/>; not consulted by resolution today.</param>
+/// <param name="SourceOverride">
+/// Optional package source override used exclusively for template discovery and installation. Without
+/// <paramref name="RequestedChannel"/>, the implicit channel owns the result so installed hives cannot
+/// assign an unrelated channel identity to a package discovered from this source.
+/// </param>
 /// <param name="IncludePrHives">When true (e.g. for <c>aspire new</c>), local PR hive directories under <c>~/.aspire/hives</c> participate in channel discovery; when false (e.g. for <c>aspire init</c>), they are ignored.</param>
 internal sealed record TemplatePackageQuery(
     string? RequestedChannel,

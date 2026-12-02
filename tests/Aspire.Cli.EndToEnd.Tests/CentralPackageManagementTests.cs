@@ -1,10 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 using Aspire.Cli.EndToEnd.Tests.Helpers;
-using Aspire.Cli.Tests.Utils;
 using Hex1b.Automation;
 using Xunit;
 
@@ -55,7 +56,7 @@ public sealed class CentralPackageManagementTests(ITestOutputHelper output)
                 <Sdk Name="Aspire.AppHost.Sdk" Version="9.1.0" />
                 <PropertyGroup>
                     <OutputType>Exe</OutputType>
-                    <TargetFramework>net9.0</TargetFramework>
+                    <TargetFramework>net10.0</TargetFramework>
                     <IsAspireHost>true</IsAspireHost>
                 </PropertyGroup>
                 <ItemGroup>
@@ -86,12 +87,8 @@ public sealed class CentralPackageManagementTests(ITestOutputHelper output)
         await auto.EnterAsync();
         await auto.WaitUntilTextAsync("Perform updates?", timeout: TimeSpan.FromSeconds(60));
         await auto.EnterAsync(); // confirm "Perform updates?" (default: Yes)
-        // The updater may prompt for a NuGet.config location and ask to apply changes
-        // when the project doesn't have an existing NuGet.config. Accept defaults for both.
-        await auto.WaitUntilTextAsync("Which directory for NuGet.config file?", timeout: TimeSpan.FromSeconds(30));
-        await auto.EnterAsync(); // accept default directory
-        await auto.WaitUntilTextAsync("Apply these changes to NuGet.config?", timeout: TimeSpan.FromSeconds(30));
-        await auto.EnterAsync(); // confirm "Apply these changes to NuGet.config?" (default: Yes)
+        // Stable channel does not prompt for NuGet.config creation because it maps
+        // Aspire* to nuget.org and there is no existing config.
         await auto.WaitUntilTextAsync("Update successful!", timeout: TimeSpan.FromSeconds(60));
         await auto.WaitForSuccessPromptAsync(counter);
 
@@ -173,7 +170,7 @@ public sealed class CentralPackageManagementTests(ITestOutputHelper output)
                 <Sdk Name="Aspire.AppHost.Sdk" Version="9.1.0" />
                 <PropertyGroup>
                     <OutputType>Exe</OutputType>
-                    <TargetFramework>net9.0</TargetFramework>
+                    <TargetFramework>net10.0</TargetFramework>
                     <IsAspireHost>true</IsAspireHost>
                 </PropertyGroup>
             </Project>
@@ -194,13 +191,11 @@ public sealed class CentralPackageManagementTests(ITestOutputHelper output)
             """);
 
         // First update: migrate to the new SDK format on the latest stable version.
+        // Stable channel does not prompt for NuGet.config creation because it maps
+        // Aspire* to nuget.org and there is no existing config.
         await auto.TypeAsync($"aspire update --project \"{containerAppHostCsprojPath}\" --channel stable");
         await auto.EnterAsync();
         await auto.WaitUntilTextAsync("Perform updates?", timeout: TimeSpan.FromSeconds(60));
-        await auto.EnterAsync();
-        await auto.WaitUntilTextAsync("Which directory for NuGet.config file?", timeout: TimeSpan.FromSeconds(30));
-        await auto.EnterAsync();
-        await auto.WaitUntilTextAsync("Apply these changes to NuGet.config?", timeout: TimeSpan.FromSeconds(30));
         await auto.EnterAsync();
         await auto.WaitUntilTextAsync("Update successful!", timeout: TimeSpan.FromSeconds(60));
         await auto.WaitForSuccessPromptAsync(counter);
@@ -236,17 +231,12 @@ public sealed class CentralPackageManagementTests(ITestOutputHelper output)
         // Second update: SDK is already current, so AnalyzeAppHostSdkAsync will
         // skip the SDK update step. The updater must still detect and remove the
         // orphan PackageVersion - that cleanup is itself an update step, so the
-        // run prompts for confirmation just like the first update did, and
-        // re-prompts for the NuGet.config because any update step (not just SDK
-        // migration) can introduce package mappings the existing config may not
-        // cover.
+        // run prompts for confirmation just like the first update did.
+        // Stable channel does not prompt for NuGet.config because it maps Aspire*
+        // to nuget.org and there is no existing config.
         await auto.TypeAsync($"aspire update --project \"{containerAppHostCsprojPath}\" --channel stable");
         await auto.EnterAsync();
         await auto.WaitUntilTextAsync("Perform updates?", timeout: TimeSpan.FromSeconds(60));
-        await auto.EnterAsync();
-        await auto.WaitUntilTextAsync("Which directory for NuGet.config file?", timeout: TimeSpan.FromSeconds(30));
-        await auto.EnterAsync();
-        await auto.WaitUntilTextAsync("Apply these changes to NuGet.config?", timeout: TimeSpan.FromSeconds(30));
         await auto.EnterAsync();
         await auto.WaitUntilTextAsync("Update successful!", timeout: TimeSpan.FromSeconds(60));
         await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(120));
@@ -300,7 +290,7 @@ public sealed class CentralPackageManagementTests(ITestOutputHelper output)
             <Project Sdk="Aspire.AppHost.Sdk/13.1.2">
                 <PropertyGroup>
                     <OutputType>Exe</OutputType>
-                    <TargetFramework>net9.0</TargetFramework>
+                    <TargetFramework>net10.0</TargetFramework>
                     <IsAspireHost>true</IsAspireHost>
                 </PropertyGroup>
             </Project>
@@ -355,5 +345,83 @@ public sealed class CentralPackageManagementTests(ITestOutputHelper output)
         await auto.TypeAsync($"dotnet restore \"{containerAppHostCsprojPath}\"");
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(120));
+    }
+
+    /// <summary>
+    /// Regression test for https://github.com/microsoft/aspire/issues/22073: a file-based
+    /// AppHost under CPM declares <c>#:package Aspire.Hosting.AppHost</c> without a version
+    /// (NuGet rejects an inline version with NU1008), and has no <c>#:sdk</c> directive.
+    /// The CLI must still discover it and be able to start it.
+    /// </summary>
+    [CaptureWorkspaceOnFailure]
+    [Fact]
+    public async Task VersionlessFileBasedAppHostIsDiscoveredAndStarts()
+    {
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
+        var workspace = TemporaryWorkspace.Create(output);
+
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, workspace: workspace);
+        var counter = new SequenceCounter();
+        var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
+
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
+
+        // Scaffold with `aspire init` so the package versions, NuGet.config, and channel
+        // match whatever CLI build is under test, rather than hard-coding a version.
+        await auto.RunCommandAsync(
+            "aspire init --file-based --language csharp --non-interactive --suppress-agent-init",
+            counter,
+            TimeSpan.FromMinutes(2));
+
+        var appHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs");
+        var directoryPackagesPropsPath = Path.Combine(workspace.WorkspaceRoot.FullName, "Directory.Packages.props");
+
+        // Convert the generated AppHost to CPM: move each "#:package <Id>@<Version>" version
+        // into Directory.Packages.props and leave a versionless "#:package <Id>" directive.
+        var originalSource = File.ReadAllText(appHostPath);
+        var packageDirectiveRegex = new Regex(
+            @"^#:package[\t ]+(?<id>[a-zA-Z0-9\._]+)@(?<version>[^\s]+)[\t ]*\r?$",
+            RegexOptions.Multiline);
+        var packageVersions = packageDirectiveRegex.Matches(originalSource)
+            .Select(m => (Id: m.Groups["id"].Value, Version: m.Groups["version"].Value))
+            .ToList();
+        Assert.Contains(packageVersions, p => p.Id == "Aspire.Hosting.AppHost");
+
+        var cpmSource = packageDirectiveRegex.Replace(originalSource, m => $"#:package {m.Groups["id"].Value}");
+        Assert.Matches(@"(?m)^#:package Aspire\.Hosting\.AppHost\r?$", cpmSource);
+        Assert.DoesNotContain("#:sdk", cpmSource);
+        Assert.DoesNotContain("#:package Aspire.Hosting.AppHost@", cpmSource);
+        File.WriteAllText(appHostPath, cpmSource);
+
+        var packageVersionItems = string.Join(
+            Environment.NewLine,
+            packageVersions.Select(p => $"""        <PackageVersion Include="{p.Id}" Version="{p.Version}" />"""));
+        File.WriteAllText(directoryPackagesPropsPath, $"""
+            <Project>
+                <PropertyGroup>
+                    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+                </PropertyGroup>
+                <ItemGroup>
+            {packageVersionItems}
+                </ItemGroup>
+            </Project>
+            """);
+
+        // Discovery: before the fix, `aspire ls` returned [] for a versionless directive.
+        await auto.RunCommandAsync("aspire ls --format json > ls.json", counter, TimeSpan.FromMinutes(1));
+        var lsOutput = File.ReadAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "ls.json"));
+        var candidates = Assert.IsType<JsonArray>(JsonNode.Parse(lsOutput));
+        Assert.Collection(
+            candidates,
+            candidate => Assert.EndsWith("/apphost.cs", candidate?["path"]?.GetValue<string>()));
+
+        // Startup: before the fix, `--apphost apphost.cs` failed with "The --apphost option
+        // specified a project that does not exist." A successful start also proves the
+        // versionless directives restore through Directory.Packages.props.
+        await auto.AspireStartAsync(counter, apphost: "apphost.cs", additionalArgs: "--non-interactive");
+        await auto.AspireStopAsync(counter);
     }
 }
