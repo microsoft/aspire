@@ -64,13 +64,18 @@ internal static class TelemetryTestHelper
     /// <param name="hostEnvironment">
     /// The host environment to use. Defaults to the test default, where stdout is not an interactive terminal.
     /// </param>
+    /// <param name="timeProvider">
+    /// The time provider to use. Defaults to the system clock and local time zone; pass one with a fixed time zone
+    /// when the output includes formatted timestamps that are compared with a snapshot.
+    /// </param>
     internal static ServiceProvider CreateTelemetryTestServices(
         TemporaryWorkspace workspace,
         ITestOutputHelper outputHelper,
         TestOutputTextWriter outputWriter,
         ResourceInfoJson[] resources,
         Dictionary<string, string> telemetryEndpoints,
-        ICliHostEnvironment? hostEnvironment = null)
+        ICliHostEnvironment? hostEnvironment = null,
+        TimeProvider? timeProvider = null)
     {
         var resourcesJson = JsonSerializer.Serialize(resources, OtlpJsonSerializerContext.Default.ResourceInfoJsonArray);
 
@@ -126,6 +131,10 @@ internal static class TelemetryTestHelper
             if (hostEnvironment is not null)
             {
                 options.CliHostEnvironmentFactory = _ => hostEnvironment;
+            }
+            if (timeProvider is not null)
+            {
+                options.TimeProvider = timeProvider;
             }
         });
 

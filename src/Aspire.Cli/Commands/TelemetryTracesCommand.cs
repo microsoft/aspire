@@ -380,7 +380,10 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         //                  UPDATE orders SET status = 'seen'
         //                  Npgsql.PostgresException: 25006: cannot execute UPDATE in a read-only transaction
         // Labels are padded to the longest localized label so the span lines line up, and detail lines are
-        // indented two columns past the start of the span line.
+        // indented two columns past the start of the span line. Widths are terminal cells, not characters,
+        // because a translated label can use wide (two-cell) characters such as CJK ideographs.
+        // Optional parts (timestamp, duration, span ID, HTTP status...) are skipped rather than left as
+        // empty strings, so a missing value doesn't leave a double space in the line.
         var rowLinkDashboardUrl = TelemetryCommandHelpers.GetRowLinkDashboardUrl(HostEnvironment, dashboardUrl);
         string[] labels =
         [
@@ -390,7 +393,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
             TelemetryCommandStrings.TraceSummaryFirstErrorSpanLabel
         ];
         // The width of the longest "label:".
-        var labelWidth = labels.Max(l => l.Length) + 1;
+        var labelWidth = labels.Max(l => (l + ":").GetCellWidth());
         var detailIndent = new string(' ', 2 + labelWidth + 1 + 2);
 
         for (var i = 0; i < summaries.Count; i++)
@@ -409,8 +412,13 @@ internal sealed class TelemetryTracesCommand : BaseCommand
             var traceLink = TelemetryCommandHelpers.FormatTraceLink(InteractionService, rowLinkDashboardUrl, summary.TraceId, OtlpHelpers.ToShortenedId(summary.TraceId));
             var title = FormatHelpers.TruncateText(summary.Title ?? "", MaxSpanNameLength, "...").EscapeMarkup();
             var spanCount = string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.TraceSummarySpanCount, summary.SpanCount);
-            InteractionService.DisplayMarkupLine(
-                $"{timestamp} [bold {resourceColor}]{rootResource.EscapeMarkup()}[/]: [bold]{title}[/] [grey]{traceLink}[/] {FormatDurationMs(summary.DurationMs)} {spanCount.EscapeMarkup()} {FormatStatus(summary.HasError)}".TrimStart());
+            InteractionService.DisplayMarkupLine(JoinParts(
+                timestamp,
+                $"[bold {resourceColor}]{rootResource.EscapeMarkup()}[/]: [bold]{title}[/]",
+                $"[grey]{traceLink}[/]",
+                FormatDurationMs(summary.DurationMs),
+                spanCount.EscapeMarkup(),
+                FormatStatus(summary.HasError)));
 
             var resources = string.Join(", ", summary.Resources.Select(r => $"[{_resourceColorMap.GetColor(r)}]{r.EscapeMarkup()}[/]"));
             InteractionService.DisplayMarkupLine($"  {FormatLabel(TelemetryCommandStrings.TraceSummaryResourcesLabel)}{resources}");
@@ -420,7 +428,11 @@ internal sealed class TelemetryTracesCommand : BaseCommand
             DisplaySpanSummary(TelemetryCommandStrings.TraceSummaryFirstErrorSpanLabel, summary.FirstErrorSpan, summary.TraceId);
         }
 
-        string FormatLabel(string label) => $"[grey]{(label + ":").PadRight(labelWidth).EscapeMarkup()}[/] ";
+        string FormatLabel(string label)
+        {
+            var text = label + ":";
+            return $"[grey]{text.EscapeMarkup()}[/]{new string(' ', labelWidth - text.GetCellWidth() + 1)}";
+        }
 
         void DisplaySpanSummary(string label, SpanSummary? span, string traceId)
         {
@@ -429,21 +441,27 @@ internal sealed class TelemetryTracesCommand : BaseCommand
                 return;
             }
 
-            var spanIdLink = span.SpanId is { } spanId
-                ? TelemetryCommandHelpers.FormatTraceLink(InteractionService, rowLinkDashboardUrl, traceId, OtlpHelpers.ToShortenedId(spanId), spanId: spanId)
+            var spanIdLink = span.SpanId is { Length: > 0 } spanId
+                ? $"[dim]{TelemetryCommandHelpers.FormatTraceLink(InteractionService, rowLinkDashboardUrl, traceId, OtlpHelpers.ToShortenedId(spanId), spanId: spanId)}[/]"
                 : "";
             var source = $"[{_resourceColorMap.GetColor(span.Source)}]{span.Source.EscapeMarkup()}[/]";
             var destination = span.Destination is { } destinationName
                 ? $" → [{_resourceColorMap.GetColor(destinationName)}]{destinationName.EscapeMarkup()}[/]"
                 : "";
             var name = FormatHelpers.TruncateText(span.Name ?? "", MaxSpanNameLength, "...").EscapeMarkup();
-            var httpStatus = span.HttpStatus is { } status ? $" [dim]{status.EscapeMarkup()}[/]" : "";
+            var duration = FormatDurationMs(span.DurationMs) is { Length: > 0 } durationText ? $"[dim]{durationText}[/]" : "";
+            var httpStatus = span.HttpStatus is { Length: > 0 } status ? $"[dim]{status.EscapeMarkup()}[/]" : "";
             var statusMessage = span.StatusMessage is { Length: > 0 } message
-                ? $" [dim]{FormatSingleLine(message).EscapeMarkup()}[/]"
+                ? $"[dim]{FormatSingleLine(message).EscapeMarkup()}[/]"
                 : "";
 
-            InteractionService.DisplayMarkupLine(
-                $"  {FormatLabel(label)}[dim]{spanIdLink}[/] {source}{destination}: {name} {FormatStatus(span.Status == "Error")} [dim]{FormatDurationMs(span.DurationMs)}[/]{httpStatus}{statusMessage}");
+            InteractionService.DisplayMarkupLine("  " + FormatLabel(label) + JoinParts(
+                spanIdLink,
+                $"{source}{destination}: {name}",
+                FormatStatus(span.Status == "Error"),
+                duration,
+                httpStatus,
+                statusMessage));
 
             // The statement and exception usually explain why the span is slow or failed, so they get their own
             // lines instead of being cut short at the end of an already long span line.
@@ -457,6 +475,8 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         }
 
         static string FormatStatus(bool hasError) => hasError ? "[red]ERR[/]" : "[green]OK[/]";
+
+        static string JoinParts(params string[] parts) => string.Join(' ', parts.Where(p => p.Length > 0));
 
         static string FormatDurationMs(int? durationMs) => durationMs is { } ms
             ? TelemetryCommandHelpers.FormatDuration(TimeSpan.FromMilliseconds(ms))

@@ -11,12 +11,14 @@ using Aspire.Cli.Mcp.Tools;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Cli.Utils;
 using Aspire.Dashboard.Utils;
 using Aspire.Otlp.Serialization;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using ModelContextProtocol.Protocol;
 
 namespace Aspire.Cli.Tests.Commands;
@@ -952,16 +954,14 @@ public class TelemetryTracesCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await command.Parse("otel traces --view summary --format json").InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.Success, exitCode);
-        var cliJson = JsonNode.Parse(outputWriter.Logs.Single(l => l.TrimStart().StartsWith('[')))!;
+        var cliOutput = outputWriter.Logs.Single(l => l.TrimStart().StartsWith('['));
 
         // The CLI and the MCP tool share the summary builder, so the same trace must produce the same summary.
+        var cliJson = JsonNode.Parse(cliOutput)!;
         var mcpJson = await GetMcpTraceSummariesAsync();
         Assert.True(JsonNode.DeepEquals(mcpJson, cliJson), $"CLI: {cliJson.ToJsonString()}{Environment.NewLine}MCP: {mcpJson.ToJsonString()}");
 
-        var summary = Assert.Single(cliJson.AsArray())!;
-        Assert.Equal(TelemetryTestHelper.SummaryTraceId, summary["traceId"]!.GetValue<string>());
-        Assert.Equal("2000000000000001", summary["slowestSpan"]!["spanId"]!.GetValue<string>());
-        Assert.Equal("2000000000000002", summary["firstErrorSpan"]!["spanId"]!.GetValue<string>());
+        await Verify(TelemetryTestHelper.FormatJson(cliOutput), "json");
     }
 
     [Fact]
@@ -977,19 +977,23 @@ public class TelemetryTracesCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
 
         // Like the full view for one trace, a single trace prints as an object rather than an array.
-        var cliJson = JsonNode.Parse(outputWriter.Logs.Single(l => l.TrimStart().StartsWith('{')))!;
+        var cliOutput = outputWriter.Logs.Single(l => l.TrimStart().StartsWith('{'));
+        var cliJson = JsonNode.Parse(cliOutput)!;
         var mcpJson = await GetMcpTraceSummariesAsync();
         Assert.True(JsonNode.DeepEquals(Assert.Single(mcpJson.AsArray()), cliJson), $"CLI: {cliJson.ToJsonString()}{Environment.NewLine}MCP: {mcpJson.ToJsonString()}");
+
+        await Verify(TelemetryTestHelper.FormatJson(cliOutput), "json");
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task TelemetryTracesCommand_SummaryView_TextOutput_ShowsRootSlowestAndFailedSpans(bool withTraceId)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task TelemetryTracesCommand_SummaryView_TextOutput_ShowsRootSlowestAndFailedSpans(bool withTraceId, bool interactiveOutput)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var outputWriter = new TestOutputTextWriter(outputHelper);
-        using var provider = CreateSummaryTraceServices(workspace, outputWriter);
+        using var provider = CreateSummaryTraceServices(workspace, outputWriter, interactiveOutput ? TestHelpers.CreateInteractiveHostEnvironment() : null);
 
         var command = provider.GetRequiredService<RootCommand>();
         var commandLine = withTraceId
@@ -999,22 +1003,13 @@ public class TelemetryTracesCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, exitCode);
 
-        var timestamp = FormatHelpers.FormatConsoleTime(TimeProvider.System, new DateTime(2024, 1, 29, 15, 0, 0, DateTimeKind.Utc));
-        string[] expected =
-        [
-            $"{timestamp} frontend: GET /orders 0af7651 1.2s 4 spans ERR",
-            "  Resources: frontend, api",
-            "  Root:      1000000 frontend: GET /orders ERR 1.2s 500 Internal Server Error",
-            "  Slowest:   2000000 api: postgres OK 0.9s",
-            "               SELECT * FROM orders WHERE customer_id = $1",
-            "  Failed:    2000000 api: postgres ERR 70ms permission denied",
-            "               UPDATE orders SET status = 'seen'",
-            "               Npgsql.PostgresException: 25006: cannot execute UPDATE in a read-only transaction",
-            .. withTraceId ? Array.Empty<string>() : ["Showing 1 of 1 traces"]
-        ];
-        var firstLine = outputWriter.Logs.ToList().FindIndex(l => l.StartsWith(timestamp, StringComparison.Ordinal));
+        // Snapshot from the first summary line: earlier lines are AppHost discovery output. The fixed UTC time zone
+        // makes the timestamp stable. Interactive output links IDs to the dashboard; the test console writes a
+        // link as "text (url)".
+        var firstLine = outputWriter.Logs.ToList().FindIndex(l => l.StartsWith("15:00:00.000 ", StringComparison.Ordinal));
         Assert.True(firstLine >= 0, "Summary header line not found.");
-        Assert.Equal(expected, outputWriter.Logs.Skip(firstLine).Where(l => l.Length > 0).ToArray());
+        await Verify(string.Join('\n', outputWriter.Logs.Skip(firstLine)), "txt")
+            .UseParameters(withTraceId, interactiveOutput);
     }
 
     [Theory]
@@ -1038,7 +1033,7 @@ public class TelemetryTracesCommandTests(ITestOutputHelper outputHelper)
         Assert.Contains(expectedOutput, outputWriter.Logs);
     }
 
-    private ServiceProvider CreateSummaryTraceServices(TemporaryWorkspace workspace, TestOutputTextWriter outputWriter)
+    private ServiceProvider CreateSummaryTraceServices(TemporaryWorkspace workspace, TestOutputTextWriter outputWriter, ICliHostEnvironment? hostEnvironment = null)
     {
         var tracesJson = JsonSerializer.Serialize(
             new TelemetryApiResponse
@@ -1056,7 +1051,16 @@ public class TelemetryTracesCommandTests(ITestOutputHelper outputHelper)
                 new ResourceInfoJson { Name = "frontend", InstanceId = null },
                 new ResourceInfoJson { Name = "api", InstanceId = null },
             ],
-            telemetryEndpoints: new Dictionary<string, string> { ["/api/telemetry/traces"] = tracesJson });
+            telemetryEndpoints: new Dictionary<string, string> { ["/api/telemetry/traces"] = tracesJson },
+            hostEnvironment,
+            timeProvider: CreateUtcTimeProvider());
+    }
+
+    private static FakeTimeProvider CreateUtcTimeProvider()
+    {
+        var timeProvider = new FakeTimeProvider();
+        timeProvider.SetLocalTimeZone(TimeZoneInfo.Utc);
+        return timeProvider;
     }
 
     /// <summary>
