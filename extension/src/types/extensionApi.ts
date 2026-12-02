@@ -249,6 +249,8 @@ export type AspireExtensionE2EControlCommand =
     | { name: 'getDefinitions'; filePath: string; line: number; character: number }
     | { name: 'getJavaProjects' }
     | { name: 'getCodeLenses'; filePath: string }
+    | { name: 'inspectAspireSetting'; setting: string }
+    | { name: 'updateAspireSetting'; setting: string; value: boolean | null; target: 'global' | 'workspace' }
     | { name: 'snapshotClipboard' }
     | { name: 'restoreClipboardSnapshot' }
     | { name: 'captureWorkspaceAppHostPathClipboardExpectation' }

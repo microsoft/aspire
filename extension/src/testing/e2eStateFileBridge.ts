@@ -1011,6 +1011,27 @@ export async function executeE2eControlCommand(
       markStarted();
       return await getCodeLensesForFile(filePath);
     }
+    case 'inspectAspireSetting': {
+      markStarted();
+      const inspected = vscode.workspace.getConfiguration('aspire').inspect(getE2eAspireSettingName(command.setting));
+      // undefined does not survive the JSON bridge, so an unset scope is reported as null.
+      return { globalValue: inspected?.globalValue ?? null, workspaceValue: inspected?.workspaceValue ?? null };
+    }
+    case 'updateAspireSetting': {
+      markStarted();
+      if (command.value !== null && typeof command.value !== 'boolean') {
+        throw new Error('Aspire extension E2E updateAspireSetting requires a boolean or null value.');
+      }
+      if (command.target !== 'global' && command.target !== 'workspace') {
+        throw new Error('Aspire extension E2E updateAspireSetting requires a global or workspace target.');
+      }
+      // null removes the value from that scope so later specs see the default again.
+      await vscode.workspace.getConfiguration('aspire').update(
+        getE2eAspireSettingName(command.setting),
+        command.value ?? undefined,
+        command.target === 'global' ? vscode.ConfigurationTarget.Global : vscode.ConfigurationTarget.Workspace);
+      return undefined;
+    }
     case 'snapshotClipboard': {
       markStarted();
       // The state and control files are uploaded as E2E diagnostics, so arbitrary user
@@ -3152,6 +3173,15 @@ function getE2eBlazorCloseMode(value: unknown): 'explicit' | 'natural' {
   }
 
   return value;
+}
+
+function getE2eAspireSettingName(setting: unknown): string {
+  // The bridge can write settings, so keep it to plain `aspire.<name>` keys.
+  if (typeof setting !== 'string' || !/^[A-Za-z]+$/.test(setting)) {
+    throw new Error('Aspire extension E2E setting commands require an aspire setting name such as enableCodeLens.');
+  }
+
+  return setting;
 }
 
 function getE2eAspireCommandId(commandId: unknown): string {

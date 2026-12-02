@@ -776,6 +776,19 @@ export async function waitForEditorTitle(expectedText: string, timeoutMs = 60000
  * read like the editor does, e.g. `Run | Debug | ⚠️ Do not click the Java Run or Debug actions...`.
  */
 export async function waitForCodeLensText(fileName: string, expectedText: string, timeoutMs = 60000): Promise<string[]> {
+    return await waitForCodeLensLines(
+        fileName,
+        texts => texts.some(text => text.includes(expectedText)),
+        `a CodeLens containing '${expectedText}'`,
+        timeoutMs);
+}
+
+/** Waits until the per-line CodeLens texts read as {@link waitForCodeLensText} describes satisfy `predicate`. */
+export async function waitForCodeLensLines(
+    fileName: string,
+    predicate: (texts: readonly string[]) => boolean,
+    description: string,
+    timeoutMs = 60000): Promise<string[]> {
     let lastTexts: string[] = [];
 
     try {
@@ -790,12 +803,36 @@ export async function waitForCodeLensText(fileName: string, expectedText: string
                 return false;
             }
 
-            return lastTexts.some(text => text.includes(expectedText)) ? lastTexts : false;
-        }, timeoutMs, `Timed out waiting for a CodeLens containing '${expectedText}' in '${fileName}'.`);
+            return predicate(lastTexts) ? lastTexts : false;
+        }, timeoutMs, `Timed out waiting for ${description} in '${fileName}'.`);
     }
     catch (error) {
         throw withWaitDiagnostics(error, [`CodeLenses: ${formatDiagnosticList(lastTexts)}`]);
     }
+}
+
+/**
+ * Clicks the CodeLens link whose text is exactly `title`, the way a user would. Clickable lenses are
+ * `a[id]` anchors inside the line's `codelens.widget` span; the click is dispatched in the page
+ * because the anchors are re-rendered whenever the provider refreshes, which makes a WebElement
+ * handle go stale between finding and clicking it.
+ */
+export async function clickCodeLens(fileName: string, title: string, timeoutMs = 60000): Promise<void> {
+    await VSBrowser.instance.driver.wait(async () => {
+        try {
+            await new EditorView().openEditor(fileName);
+            return await VSBrowser.instance.driver.executeScript<boolean>(
+                `const link = Array.from(document.querySelectorAll('[widgetid*="codelens.widget"] a[id]')).find(a => (a.textContent || '').trim() === arguments[0]);
+                 if (!link) { return false; }
+                 link.click();
+                 return true;`,
+                title);
+        }
+        catch (error) {
+            throwIfWebDriverSessionFailure(error);
+            return false;
+        }
+    }, timeoutMs, `Timed out waiting to click the '${title}' CodeLens in '${fileName}'.`);
 }
 
 export async function waitForWorkbenchText(expectedText: string, timeoutMs = 30000): Promise<string> {
