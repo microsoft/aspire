@@ -11112,6 +11112,12 @@ type ContainerBuildOptionsCallbackContext interface {
 
 	// LocalImageName gets the local image name for the built container.
 	//
+	// For Dockerfile builds, this name applies when the image is written to an
+	// archive (OutputPath is set). It names the built image, the archive file and
+	// the image reference recorded in the archive. Builds that load the image into
+	// the container runtime keep the resource's container image name, which
+	// deployment and push steps rely on.
+	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
@@ -11119,6 +11125,9 @@ type ContainerBuildOptionsCallbackContext interface {
 	LocalImageName() (*string, error)
 
 	// LocalImageTag gets the local image tag for the built container.
+	//
+	// For Dockerfile builds, this tag applies under the same conditions as
+	// LocalImageName.
 	//
 	// # Experimental
 	//
@@ -11136,12 +11145,12 @@ type ContainerBuildOptionsCallbackContext interface {
 
 	// OutputPath gets the output path for the container archive.
 	//
-	// For .NET SDK publishing, a non-existent path with any filename extension is
-	// an archive filename. End a directory path with the platform's directory
-	// separator to make directory intent explicit, especially when its name
-	// contains a period. Prefer an explicit archive filename to avoid ambiguity.
-	// Other container image builders may interpret this path as an output
-	// directory.
+	// A non-existent path with any filename extension is an archive filename;
+	// otherwise the path is a directory that receives an archive named after the
+	// image. This applies to .NET SDK publishing and to Dockerfile builds. End a
+	// directory path with the platform's directory separator to make directory
+	// intent explicit, especially when its name contains a period. Prefer an
+	// explicit archive filename to avoid ambiguity.
 	//
 	// # Experimental
 	//
@@ -11183,6 +11192,12 @@ type ContainerBuildOptionsCallbackContext interface {
 
 	// SetLocalImageName sets the local image name for the built container.
 	//
+	// For Dockerfile builds, this name applies when the image is written to an
+	// archive (OutputPath is set). It names the built image, the archive file and
+	// the image reference recorded in the archive. Builds that load the image into
+	// the container runtime keep the resource's container image name, which
+	// deployment and push steps rely on.
+	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
@@ -11190,6 +11205,9 @@ type ContainerBuildOptionsCallbackContext interface {
 	SetLocalImageName(value *string) ContainerBuildOptionsCallbackContext
 
 	// SetLocalImageTag sets the local image tag for the built container.
+	//
+	// For Dockerfile builds, this tag applies under the same conditions as
+	// LocalImageName.
 	//
 	// # Experimental
 	//
@@ -11199,12 +11217,12 @@ type ContainerBuildOptionsCallbackContext interface {
 
 	// SetOutputPath sets the output path for the container archive.
 	//
-	// For .NET SDK publishing, a non-existent path with any filename extension is
-	// an archive filename. End a directory path with the platform's directory
-	// separator to make directory intent explicit, especially when its name
-	// contains a period. Prefer an explicit archive filename to avoid ambiguity.
-	// Other container image builders may interpret this path as an output
-	// directory.
+	// A non-existent path with any filename extension is an archive filename;
+	// otherwise the path is a directory that receives an archive named after the
+	// image. This applies to .NET SDK publishing and to Dockerfile builds. End a
+	// directory path with the platform's directory separator to make directory
+	// intent explicit, especially when its name contains a period. Prefer an
+	// explicit archive filename to avoid ambiguity.
 	//
 	// # Experimental
 	//
