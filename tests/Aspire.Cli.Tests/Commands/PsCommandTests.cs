@@ -698,8 +698,11 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
         yield break;
     }
 
-    [Fact]
-    public async Task PsCommand_Follow_ExitsWhenLauncherIsKilledWhileStreamIsIdle()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task PsCommand_Follow_ExitsWhenLauncherIsKilledWhileStreamIsIdle(bool stampStartTime, bool stampStableStartTime)
     {
         // The launcher-death tests above arm the watchdog against a PID that was already gone, so they
         // only prove the immediate pre-tick probe. This one starts with a live launcher, lets the
@@ -718,7 +721,11 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
             options.LauncherWatchdogPollInterval = TestLauncher.PollInterval;
         });
         using var launcher = new TestLauncher();
-        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(launcher.Id));
+        // A correctly stamped identity must keep the follower alive while the launcher lives.
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(
+            launcher.Id,
+            startTimeUnixSeconds: stampStartTime ? launcher.StartTimeUnixSeconds : null,
+            stableStartTimeMilliseconds: stampStableStartTime ? launcher.StableStartTimeMilliseconds : null));
         using var provider = services.BuildServiceProvider();
 
         var invocation = provider.GetRequiredService<RootCommand>()
