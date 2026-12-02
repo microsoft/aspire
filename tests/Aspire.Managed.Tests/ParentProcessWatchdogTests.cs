@@ -123,6 +123,61 @@ public class ParentProcessWatchdogTests
     }
 
     [Fact]
+    public async Task CancellationBackstopSurvivesDisarmWhileCancellationCallbackBlocks()
+    {
+        // A command can finish and dispose the monitor while a cancellation callback is still blocked.
+        // Disposal cancels stopToken and waits for the callback, so only the force-exit can end that wait.
+        using var operationCts = new CancellationTokenSource();
+        using var stopCts = new CancellationTokenSource();
+        using var callbackStarted = new ManualResetEventSlim();
+        using var releaseCallback = new ManualResetEventSlim();
+        using var registration = operationCts.Token.Register(() =>
+        {
+            callbackStarted.Set();
+            releaseCallback.Wait();
+        });
+        var exitCode = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var cancellationTask = Task.Run(() => ParentProcessWatchdog.CancelAndForceExitAsync(
+            operationCts,
+            stopCts.Token,
+            forceExitGracePeriod: TimeSpan.FromMilliseconds(500),
+            exit: code => exitCode.TrySetResult(code)));
+
+        try
+        {
+            Assert.True(callbackStarted.Wait(TimeSpan.FromSeconds(10)));
+            await stopCts.CancelAsync();
+            Assert.Equal(124, await exitCode.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+        }
+        finally
+        {
+            releaseCallback.Set();
+        }
+
+        await cancellationTask.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task CancellationBackstopIsDisarmedOnceCancellationCompletes()
+    {
+        using var operationCts = new CancellationTokenSource();
+        using var stopCts = new CancellationTokenSource();
+        int? exitCode = null;
+
+        var cancellationTask = ParentProcessWatchdog.CancelAndForceExitAsync(
+            operationCts,
+            stopCts.Token,
+            forceExitGracePeriod: TimeSpan.FromMinutes(5),
+            exit: code => exitCode = code);
+
+        await stopCts.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancellationTask.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Null(exitCode);
+    }
+
+    [Fact]
     public async Task StartCliParentScope_WithoutLauncherIdentity_IsNotWatchingButStillLinked()
     {
         using var launcherPid = new EnvVarScope(KnownConfigNames.CliParentProcessId, null);
