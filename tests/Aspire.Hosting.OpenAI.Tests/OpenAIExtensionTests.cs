@@ -50,6 +50,25 @@ public class OpenAIExtensionTests
     }
 
     [Fact]
+    public async Task EmptyDashedApiKeyUsesEnvironmentVariableWhenDeploymentStateHasNoValue()
+    {
+        var previousValue = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+        try
+        {
+            Environment.SetEnvironmentVariable("OPENAI_API_KEY", "environment-value");
+            using var builder = TestDistributedApplicationBuilder.Create();
+            builder.Configuration["Parameters:openai-openai-apikey"] = "";
+            var parent = builder.AddOpenAI("openai");
+
+            Assert.Equal("environment-value", await parent.Resource.Key.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("OPENAI_API_KEY", previousValue);
+        }
+    }
+
+    [Fact]
     public async Task OpenAIApiKeyEnvironmentVariableOverridesDeploymentState()
     {
         var tempDirectory = Directory.CreateTempSubdirectory();
@@ -57,32 +76,32 @@ public class OpenAIExtensionTests
         try
         {
             Environment.SetEnvironmentVariable("OPENAI_API_KEY", "environment-value");
-            string[] args =
-            [
-                "--publisher",
-                "manifest",
-                $"ASPIRE_HOME={tempDirectory.FullName}"
-            ];
-            var discoveryBuilder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
-            {
-                Args = args,
-                ProjectDirectory = tempDirectory.FullName,
-                DisableDashboard = true
-            });
-            var appHostSha = discoveryBuilder.Configuration["AppHost:DeploymentStatePathSha256"]!;
-            var statePath = Path.Combine(tempDirectory.FullName, "deployments", appHostSha, "production.json");
-            Directory.CreateDirectory(Path.GetDirectoryName(statePath)!);
-            await File.WriteAllTextAsync(statePath, """{"Parameters:openai-openai-apikey":"cached-value"}""");
-
-            var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
-            {
-                Args = args,
-                ProjectDirectory = tempDirectory.FullName,
-                DisableDashboard = true
-            });
+            var builder = await CreatePublishBuilderWithDeploymentState(tempDirectory);
             var parent = builder.AddOpenAI("openai");
 
             Assert.Equal("environment-value", await parent.Resource.Key.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("OPENAI_API_KEY", previousValue);
+            tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task EmptyConfiguredApiKeyUsesDeploymentStateWithoutEnvironmentVariable()
+    {
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        var previousValue = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+        try
+        {
+            Environment.SetEnvironmentVariable("OPENAI_API_KEY", null);
+            var builder = await CreatePublishBuilderWithDeploymentState(
+                tempDirectory,
+                "Parameters:openai-openai-apikey=");
+            var parent = builder.AddOpenAI("openai");
+
+            Assert.Equal("cached-value", await parent.Resource.Key.GetValueAsync(CancellationToken.None));
         }
         finally
         {
@@ -448,5 +467,33 @@ public class OpenAIExtensionTests
 
         var connectionString = openai.Resource.ConnectionStringExpression.ValueExpression;
         Assert.Contains($"Model={modelName}", connectionString);
+    }
+
+    private static async Task<IDistributedApplicationBuilder> CreatePublishBuilderWithDeploymentState(
+        DirectoryInfo tempDirectory,
+        params string[] additionalArgs)
+    {
+        string[] args =
+        [
+            "--publisher",
+            "manifest",
+            "--environment",
+            "Production",
+            $"ASPIRE_HOME={tempDirectory.FullName}",
+            .. additionalArgs
+        ];
+        var options = new DistributedApplicationOptions
+        {
+            Args = args,
+            ProjectDirectory = tempDirectory.FullName,
+            DisableDashboard = true
+        };
+        var discoveryBuilder = DistributedApplication.CreateBuilder(options);
+        var appHostSha = discoveryBuilder.Configuration["AppHost:DeploymentStatePathSha256"]!;
+        var statePath = Path.Combine(tempDirectory.FullName, "deployments", appHostSha, "production.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(statePath)!);
+        await File.WriteAllTextAsync(statePath, """{"Parameters:openai-openai-apikey":"cached-value"}""");
+
+        return DistributedApplication.CreateBuilder(options);
     }
 }

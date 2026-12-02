@@ -2,37 +2,84 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration.Json;
 
 namespace Aspire.Hosting;
 
 internal static class DeploymentStateConfiguration
 {
-    public static string? GetValue(IConfiguration configuration, string configurationKey) =>
-        GetCurrentValue(configuration, configurationKey) ??
-        configuration.GetValueWithNormalizedKey(configurationKey);
+    public static string? GetValue(
+        IConfiguration configuration,
+        string configurationKey,
+        string? fallbackValue = null)
+    {
+        if (configuration is not IConfigurationRoot configurationRoot)
+        {
+            return configuration.GetValueWithNormalizedKey(configurationKey) ?? fallbackValue;
+        }
 
-    public static string? GetCurrentValue(IConfiguration configuration, string configurationKey) =>
-        configuration is IConfigurationRoot configurationRoot
-            ? GetValueFromCurrentProvidersWithNormalizedKey(configurationRoot, configurationKey)
-            : configuration.GetValueWithNormalizedKey(configurationKey);
+        var currentValue = GetValueWithNormalizedKey(
+            configurationRoot,
+            configurationKey);
+        if (!string.IsNullOrEmpty(currentValue))
+        {
+            return currentValue;
+        }
 
-    private static string? GetValueFromCurrentProvidersWithNormalizedKey(
+        if (!string.IsNullOrEmpty(fallbackValue))
+        {
+            return fallbackValue;
+        }
+
+        return configuration.GetValueWithNormalizedKey(configurationKey) ?? fallbackValue;
+    }
+
+    public static string? GetExactValue(IConfiguration configuration, string configurationKey)
+    {
+        if (configuration is not IConfigurationRoot configurationRoot)
+        {
+            return configuration[configurationKey];
+        }
+
+        if (TryGetValue(configurationRoot, configurationKey, out var currentValue) &&
+            !string.IsNullOrEmpty(currentValue))
+        {
+            return currentValue;
+        }
+
+        return configuration[configurationKey];
+    }
+
+    private static string? GetValueWithNormalizedKey(
         IConfigurationRoot configuration,
         string configurationKey)
     {
-        var value = GetValueFromCurrentProviders(configuration, configurationKey);
+        TryGetValue(
+            configuration,
+            configurationKey,
+            out var value);
         if (!string.IsNullOrEmpty(value))
         {
             return value;
         }
 
         var normalizedKey = configurationKey.Replace("-", "_", StringComparison.Ordinal);
-        return string.Equals(configurationKey, normalizedKey, StringComparison.Ordinal)
-            ? value
-            : GetValueFromCurrentProviders(configuration, normalizedKey) ?? value;
+        if (string.Equals(configurationKey, normalizedKey, StringComparison.Ordinal))
+        {
+            return value;
+        }
+
+        TryGetValue(
+            configuration,
+            normalizedKey,
+            out var normalizedValue);
+        return normalizedValue;
     }
 
-    private static string? GetValueFromCurrentProviders(IConfigurationRoot configuration, string configurationKey)
+    private static bool TryGetValue(
+        IConfigurationRoot configuration,
+        string configurationKey,
+        out string? value)
     {
         foreach (var provider in configuration.Providers.Reverse())
         {
@@ -41,13 +88,21 @@ internal static class DeploymentStateConfiguration
                 continue;
             }
 
-            if (provider.TryGet(configurationKey, out var value))
+            try
             {
-                return value;
+                if (provider.TryGet(configurationKey, out value))
+                {
+                    return true;
+                }
+            }
+            catch (ObjectDisposedException)
+            {
+                // ConfigurationManager can dispose replaced providers during concurrent source updates.
             }
         }
 
-        return null;
+        value = null;
+        return false;
     }
 }
 
@@ -57,22 +112,12 @@ internal sealed class DeploymentStateConfigurationSource(byte[] data) : IConfigu
         new DeploymentStateConfigurationProvider(data);
 }
 
-internal sealed class DeploymentStateConfigurationProvider(byte[] data) : ConfigurationProvider
+internal sealed class DeploymentStateConfigurationProvider(byte[] data)
+    : JsonStreamConfigurationProvider(new JsonStreamConfigurationSource())
 {
     public override void Load()
     {
         using var stream = new MemoryStream(data, writable: false);
-        var configuration = new ConfigurationBuilder()
-            .AddJsonStream(stream)
-            .Build();
-        try
-        {
-            Data = configuration.AsEnumerable()
-                .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
-        }
-        finally
-        {
-            (configuration as IDisposable)?.Dispose();
-        }
+        Load(stream);
     }
 }

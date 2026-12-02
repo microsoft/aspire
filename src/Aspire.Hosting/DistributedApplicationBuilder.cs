@@ -382,8 +382,8 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
             ["AppHost:Sha256"] = appHostSha
         });
 
-        // Load deployment state early in the configuration chain if in publish mode
-        // This must happen before command line args are added so they can override saved state
+        // Preserve deployment state as the final aggregate source for compatibility with non-parameter consumers.
+        // Parameter and connection-string resolution explicitly treats it as fallback.
         if (ExecutionContext.IsPublishMode)
         {
             LoadDeploymentState(deploymentStatePathSha, legacyDeploymentStatePathSha);

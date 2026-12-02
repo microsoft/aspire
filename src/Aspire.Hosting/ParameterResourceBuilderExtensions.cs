@@ -362,7 +362,7 @@ public static class ParameterResourceBuilderExtensions
         return builder.AddParameter(
                 new ConnectionStringParameterResource(
                     name,
-                    _ => DeploymentStateConfiguration.GetValue(builder.Configuration, $"ConnectionStrings:{name}") ??
+                    _ => DeploymentStateConfiguration.GetExactValue(builder.Configuration, $"ConnectionStrings:{name}") ??
                         throw new MissingParameterValueException($"Connection string parameter resource could not be used because connection string '{name}' is missing."),
                     environmentVariableName)
                 );
