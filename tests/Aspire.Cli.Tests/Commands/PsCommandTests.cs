@@ -689,12 +689,21 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
             KnownConfigNames.CliParentProcessStarted,
             EnvVarOverride.CreateMismatchedStartTimeUnixSeconds(launcher));
 
-        var exitCode = await provider.GetRequiredService<RootCommand>()
-            .Parse("ps --format json --follow")
-            .InvokeAsync()
-            .DefaultTimeout(TestConstants.LongTimeoutDuration);
+        try
+        {
+            var exitCode = await provider.GetRequiredService<RootCommand>()
+                .Parse("ps --format json --follow")
+                .InvokeAsync()
+                .DefaultTimeout(TestConstants.LongTimeoutDuration);
 
-        Assert.Equal(CliExitCodes.Success, exitCode);
+            Assert.Equal(CliExitCodes.Success, exitCode);
+        }
+        finally
+        {
+            // Disposing the Process only releases the handle; the stand-in launcher is still running.
+            launcher.Kill(entireProcessTree: true);
+            launcher.WaitForExit();
+        }
     }
 
     private static async IAsyncEnumerable<IReadOnlyList<IAppHostAuxiliaryBackchannel>> IdleConnectionsAsync(
