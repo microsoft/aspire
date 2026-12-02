@@ -15,93 +15,159 @@ internal static class DeploymentStateConfiguration
     {
         if (configuration is not IConfigurationRoot configurationRoot)
         {
-            return configuration.GetValueWithNormalizedKey(configurationKey) ?? fallbackValue;
+            var value = configuration.GetValueWithNormalizedKey(configurationKey);
+            return !string.IsNullOrEmpty(value)
+                ? value
+                : !string.IsNullOrEmpty(fallbackValue)
+                    ? fallbackValue
+                    : null;
         }
 
-        var currentValue = GetValueWithNormalizedKey(
-            configurationRoot,
-            configurationKey);
-        if (!string.IsNullOrEmpty(currentValue))
+        ObjectDisposedException? lastException = null;
+        for (var attempt = 0; attempt < 2; attempt++)
         {
-            return currentValue;
+            var providers = configurationRoot.Providers.Reverse().ToArray();
+            var currentProviders = providers
+                .Where(provider => provider is not DeploymentStateConfigurationProvider)
+                .ToArray();
+            if (TryGetValueWithNormalizedKey(
+                currentProviders,
+                configurationKey,
+                out var currentValue,
+                out lastException))
+            {
+                return currentValue;
+            }
+
+            if (lastException is not null)
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrEmpty(fallbackValue))
+            {
+                return fallbackValue;
+            }
+
+            var deploymentStateProviders = providers
+                .Where(provider => provider is DeploymentStateConfigurationProvider)
+                .ToArray();
+            if (TryGetValueWithNormalizedKey(
+                deploymentStateProviders,
+                configurationKey,
+                out var deploymentStateValue,
+                out lastException))
+            {
+                return deploymentStateValue;
+            }
+
+            if (lastException is null)
+            {
+                return null;
+            }
         }
 
-        if (!string.IsNullOrEmpty(fallbackValue))
-        {
-            return fallbackValue;
-        }
-
-        return configuration.GetValueWithNormalizedKey(configurationKey) ?? fallbackValue;
+        throw lastException!;
     }
 
     public static string? GetExactValue(IConfiguration configuration, string configurationKey)
     {
         if (configuration is not IConfigurationRoot configurationRoot)
         {
-            return configuration[configurationKey];
+            var value = configuration[configurationKey];
+            return !string.IsNullOrEmpty(value) ? value : null;
         }
 
-        if (TryGetValue(configurationRoot, configurationKey, out var currentValue) &&
-            !string.IsNullOrEmpty(currentValue))
+        ObjectDisposedException? lastException = null;
+        for (var attempt = 0; attempt < 2; attempt++)
         {
-            return currentValue;
+            var providers = configurationRoot.Providers.Reverse().ToArray();
+            var currentProviders = providers
+                .Where(provider => provider is not DeploymentStateConfigurationProvider)
+                .ToArray();
+            if (TryGetValue(
+                currentProviders,
+                configurationKey,
+                out var currentValue,
+                out lastException))
+            {
+                return currentValue;
+            }
+
+            if (lastException is not null)
+            {
+                continue;
+            }
+
+            var deploymentStateProviders = providers
+                .Where(provider => provider is DeploymentStateConfigurationProvider)
+                .ToArray();
+            if (TryGetValue(
+                deploymentStateProviders,
+                configurationKey,
+                out var deploymentStateValue,
+                out lastException))
+            {
+                return deploymentStateValue;
+            }
+
+            if (lastException is null)
+            {
+                return null;
+            }
         }
 
-        return configuration[configurationKey];
+        throw lastException!;
     }
 
-    private static string? GetValueWithNormalizedKey(
-        IConfigurationRoot configuration,
-        string configurationKey)
+    private static bool TryGetValueWithNormalizedKey(
+        IConfigurationProvider[] providers,
+        string configurationKey,
+        out string? value,
+        out ObjectDisposedException? exception)
     {
-        TryGetValue(
-            configuration,
-            configurationKey,
-            out var value);
-        if (!string.IsNullOrEmpty(value))
+        if (TryGetValue(providers, configurationKey, out value, out exception) ||
+            exception is not null)
         {
-            return value;
+            return exception is null;
         }
 
         var normalizedKey = configurationKey.Replace("-", "_", StringComparison.Ordinal);
         if (string.Equals(configurationKey, normalizedKey, StringComparison.Ordinal))
         {
-            return value;
+            return false;
         }
 
-        TryGetValue(
-            configuration,
-            normalizedKey,
-            out var normalizedValue);
-        return normalizedValue;
+        return TryGetValue(providers, normalizedKey, out value, out exception);
     }
 
     private static bool TryGetValue(
-        IConfigurationRoot configuration,
+        IConfigurationProvider[] providers,
         string configurationKey,
-        out string? value)
+        out string? value,
+        out ObjectDisposedException? exception)
     {
-        foreach (var provider in configuration.Providers.Reverse())
+        foreach (var provider in providers)
         {
-            if (provider is DeploymentStateConfigurationProvider)
-            {
-                continue;
-            }
-
             try
             {
-                if (provider.TryGet(configurationKey, out value))
+                if (provider.TryGet(configurationKey, out value) &&
+                    !string.IsNullOrEmpty(value))
                 {
+                    exception = null;
                     return true;
                 }
             }
-            catch (ObjectDisposedException)
+            catch (ObjectDisposedException ex)
             {
-                // ConfigurationManager can dispose replaced providers during concurrent source updates.
+                value = null;
+                exception = ex;
+                return false;
             }
         }
 
         value = null;
+        exception = null;
         return false;
     }
 }

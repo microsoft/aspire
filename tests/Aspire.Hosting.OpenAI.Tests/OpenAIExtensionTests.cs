@@ -69,6 +69,26 @@ public class OpenAIExtensionTests
     }
 
     [Fact]
+    public async Task NormalizedConfiguredApiKeyOverridesEnvironmentVariableWhenDashedKeyIsEmpty()
+    {
+        var previousValue = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+        try
+        {
+            Environment.SetEnvironmentVariable("OPENAI_API_KEY", "environment-value");
+            using var builder = TestDistributedApplicationBuilder.Create();
+            builder.Configuration["Parameters:openai-openai-apikey"] = "";
+            builder.Configuration["Parameters:openai_openai_apikey"] = "configured-value";
+            var parent = builder.AddOpenAI("openai");
+
+            Assert.Equal("configured-value", await parent.Resource.Key.GetValueAsync(CancellationToken.None));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("OPENAI_API_KEY", previousValue);
+        }
+    }
+
+    [Fact]
     public async Task OpenAIApiKeyEnvironmentVariableOverridesDeploymentState()
     {
         var tempDirectory = Directory.CreateTempSubdirectory();
