@@ -85,25 +85,19 @@ internal sealed class ClaudeCodeAgentClient(
         }
 
         var targetPath = GetIntegrationConfigPath(scope, workspaceRoot);
-        var managedSettingsDirectory = ManagedSettingsDirectory;
         var managedSettingsFragments = edit.GetJsonFilesForEdit(
-            Path.Combine(managedSettingsDirectory, "managed-settings.d")).ToArray();
+            Path.Combine(ManagedSettingsDirectory, "managed-settings.d")).ToArray();
         var settingsPaths = GetSettingsFiles(workspaceRoot, scope,
             managedSettingsFragments).ToArray();
         var cacheDirectory = environment.GetEnvironmentVariable("CLAUDE_CODE_PLUGIN_CACHE_DIR");
         var configDirectory = ClaudeCodePaths.GetConfigDirectory(context, environment);
-        var userSettingsPath = Path.Combine(configDirectory, "settings.json");
-        var cacheSettingsPaths = new[]
-        {
-            userSettingsPath,
-            Path.Combine(managedSettingsDirectory, "managed-settings.json")
-        }.Concat(managedSettingsFragments);
         var variableComparison = environment.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         // Settings env values override the process environment, and later files override earlier ones:
         // user settings, then managed-settings.json, then managed-settings.d fragments. Claude ignores
-        // these variables in project and local settings, so those files are not consulted.
+        // these variables in project and local settings, so only the global-scope files are consulted.
         // https://code.claude.com/docs/en/settings-reference#variables-claude-code-ignores-in-env
-        foreach (var path in cacheSettingsPaths.Distinct(StringComparers.FileSystemPath))
+        var globalSettingsPaths = GetSettingsFiles(workspaceRoot, AgentConfigurationScope.Global, managedSettingsFragments);
+        foreach (var path in globalSettingsPaths.Distinct(StringComparers.FileSystemPath))
         {
             var settings = string.Equals(path, targetPath, StringComparisons.FileSystemPath)
                 ? config : await edit.ReadObjectForEditAsync(path, cancellationToken);
@@ -136,8 +130,12 @@ internal sealed class ClaudeCodeAgentClient(
             }
         }
 
-        // A non-empty CLAUDE_CODE_PLUGIN_CACHE_DIR takes precedence over CLAUDE_CONFIG_DIR/plugins.
-        // An empty value counts as unset.
+        // These rules mirror Claude Code's plugin directory resolution. A non-empty
+        // CLAUDE_CODE_PLUGIN_CACHE_DIR replaces CLAUDE_CONFIG_DIR/plugins as the plugins root.
+        // https://code.claude.com/docs/en/env-vars#variables
+        // A leading "~" in it expands to the home directory.
+        // https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#2172
+        // Claude Code also treats an empty value as unset; this is observed, not documented, behavior.
         string pluginDirectory;
         if (string.IsNullOrEmpty(cacheDirectory))
         {
@@ -154,11 +152,12 @@ internal sealed class ClaudeCodeAgentClient(
             pluginDirectory = Path.GetFullPath(expanded, context.WorkingDirectory.FullName);
         }
         // Claude manages this cache and rewrites it while running, so read the opt-out that /plugin
-        // cached as an untracked, best-effort hint. Settings take precedence over it.
+        // cached as an untracked hint rather than an edit input. Settings take precedence over it.
         // https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs
-        var knownMarketplaces = ReadKnownMarketplaces(Path.Combine(pluginDirectory, "known_marketplaces.json"));
+        var (knownMarketplaces, knownMarketplacesUnreadable) =
+            ReadKnownMarketplaces(Path.Combine(pluginDirectory, "known_marketplaces.json"));
         await AspireSkillsRemoteConfiguration.ApplyPluginAsync(
-            config, settingsPaths, targetPath, edit, sources, knownMarketplaces,
+            config, settingsPaths, targetPath, edit, sources, knownMarketplaces, knownMarketplacesUnreadable,
             marketplaceAlias: AspireSkillsRemoteConfiguration.ClaudeMarketplaceAlias, cancellationToken);
     }
 
@@ -374,7 +373,7 @@ internal sealed class ClaudeCodeAgentClient(
             && (value.Contains(TelemetryHookInstaller.ShellResourceName, StringComparison.OrdinalIgnoreCase)
                 || value.Contains(TelemetryHookInstaller.PowerShellResourceName, StringComparison.OrdinalIgnoreCase));
 
-    private JsonObject? ReadKnownMarketplaces(string path)
+    private (JsonObject? Marketplaces, bool Unreadable) ReadKnownMarketplaces(string path)
     {
         try
         {
@@ -388,12 +387,14 @@ internal sealed class ClaudeCodeAgentClient(
                 logger.LogDebug("Read Claude marketplace cache at {Path}.", path);
             }
 
-            return knownMarketplaces;
+            return (knownMarketplaces, false);
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            logger.LogDebug(ex, "Ignoring unreadable Claude marketplace cache at {Path}.", path);
-            return null;
+            // A cache that exists but cannot be read may still hold an opt-out, so report it rather
+            // than treating it as missing.
+            logger.LogDebug(ex, "Could not read Claude marketplace cache at {Path}; autoUpdate is left unset unless settings specify it.", path);
+            return (null, true);
         }
     }
 

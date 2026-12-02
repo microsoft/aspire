@@ -625,6 +625,8 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
     [InlineData("CLAUDE_CODE_PLUGIN_CACHE_DIR", "environment", "{home}/cache", "{home}/cache")]
     [InlineData("CLAUDE_CODE_PLUGIN_CACHE_DIR", "user", "{home}/cache", "{home}/cache")]
     [InlineData("CLAUDE_CODE_PLUGIN_CACHE_DIR", "managed", "{home}/cache", "{home}/cache")]
+    // At global scope, the user settings file is the target, so registration reads its env from the pending edit.
+    [InlineData("CLAUDE_CODE_PLUGIN_CACHE_DIR", "global", "{home}/cache", "{home}/cache")]
     [InlineData("CLAUDE_CODE_PLUGIN_CACHE_DIR", "project", "{home}/cache", "{claude}/plugins")]
     [InlineData("CLAUDE_CODE_PLUGIN_CACHE_DIR", "environment", "~/cache", "{home}/cache")]
     // The shared context uses a Windows environment, where Claude also expands "~\".
@@ -650,7 +652,7 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
         {
             await WriteEnvAsync(source switch
             {
-                "user" => _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project),
+                "user" or "global" => _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project),
                 "managed" => Path.Combine(_context.ClaudeManagedDirectory, "managed-settings.json"),
                 _ => _context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Project, _context.Project)
             }, new() { [variable] = value });
@@ -658,7 +660,8 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
         // Only the expected directory holds a cache, so reading any other location enables auto-update.
         await WriteCacheAsync(Expand(expected), false);
 
-        Assert.False(await ConfigureClaudeProjectAsync());
+        Assert.False(await ConfigureClaudeAsync(_context.ClaudeCode,
+            source == "global" ? AgentConfigurationScope.Global : AgentConfigurationScope.Project));
     }
 
     [Fact]
@@ -696,7 +699,7 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
         await WriteCacheAsync(Path.Combine(_context.Home.FullName, "cache"), true);
         await WriteCacheAsync(decoy, true);
 
-        Assert.False(await ConfigureClaudeProjectAsync(client));
+        Assert.False(await ConfigureClaudeAsync(client, AgentConfigurationScope.Project));
     }
 
     [Theory]
@@ -818,16 +821,30 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
     }
 
     [Theory]
-    [InlineData("{broken")]
-    [InlineData("[]")]
-    [InlineData("""{"aspire-skills":{"autoUpdate":"false"}}""")]
-    public async Task Claude_IgnoresMalformedMarketplaceCache(string known)
+    [InlineData("{broken", null)]
+    [InlineData("[]", null)]
+    // A directory at the cache path cannot be read.
+    [InlineData(null, null)]
+    [InlineData("""{"aspire-skills":{"autoUpdate":"false"}}""", true)]
+    public async Task Claude_HandlesUnusableMarketplaceCache(string? known, bool? expected)
     {
         var knownPath = Path.Combine(_context.ClaudeDirectory, "plugins", "known_marketplaces.json");
-        await AgentConfigurationTestContext.WriteAsync(knownPath, known);
+        if (known is null)
+        {
+            Directory.CreateDirectory(knownPath);
+        }
+        else
+        {
+            await AgentConfigurationTestContext.WriteAsync(knownPath, known);
+        }
 
-        Assert.True(await ConfigureClaudeProjectAsync());
-        Assert.Equal(known, await File.ReadAllTextAsync(knownPath));
+        Assert.Equal(expected, await ConfigureClaudeProjectAsync());
+        if (known is not null)
+        {
+            Assert.Equal(known, await File.ReadAllTextAsync(knownPath));
+        }
+        Assert.Equal(AgentConfigurationStatus.Unchanged, Assert.Single(
+            await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.ClaudeCode])).Status);
     }
 
     [Theory]
@@ -1054,13 +1071,14 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
 
     public void Dispose() => _context.Dispose();
 
-    private Task<bool> ConfigureClaudeProjectAsync() => ConfigureClaudeProjectAsync(_context.ClaudeCode);
+    private Task<bool?> ConfigureClaudeProjectAsync() => ConfigureClaudeAsync(_context.ClaudeCode, AgentConfigurationScope.Project);
 
-    private async Task<bool> ConfigureClaudeProjectAsync(IAgentClient client)
+    // Returns null when registration leaves autoUpdate unset.
+    private async Task<bool?> ConfigureClaudeAsync(IAgentClient client, AgentConfigurationScope scope)
     {
-        var result = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [client]));
+        var result = Assert.Single(await _context.ConfigureIntegrationAsync(scope, [client]));
         Assert.Equal(AgentConfigurationStatus.Configured, result.Status);
-        return AgentConfiguration.ReadObject(result.TargetPath)!["extraKnownMarketplaces"]!["aspire-skills"]!["autoUpdate"]!.GetValue<bool>();
+        return AgentConfiguration.ReadObject(result.TargetPath)!["extraKnownMarketplaces"]!["aspire-skills"]!["autoUpdate"]?.GetValue<bool>();
     }
 
     private static Task WriteCacheAsync(string directory, bool autoUpdate) => AgentConfigurationTestContext.WriteAsync(

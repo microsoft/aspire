@@ -144,7 +144,7 @@ internal static class AspireSkillsRemoteConfiguration
     public static async Task ApplyPluginAsync(
         JsonObject root, IEnumerable<string> settingsPaths, string targetPath,
         AgentConfiguration edit, IReadOnlyList<SkillSource> sources, JsonObject? knownMarketplaces,
-        string? marketplaceAlias,
+        bool knownMarketplacesUnreadable, string? marketplaceAlias,
         CancellationToken cancellationToken)
     {
         if (sources.Count == 0)
@@ -181,7 +181,8 @@ internal static class AspireSkillsRemoteConfiguration
         }
         foreach (var skillSource in sources)
         {
-            ApplyPlugin(root, original, settings, knownMarketplaces, marketplaceAlias, originalMarketplaceAlias, skillSource);
+            ApplyPlugin(root, original, settings, knownMarketplaces, knownMarketplacesUnreadable,
+                marketplaceAlias, originalMarketplaceAlias, skillSource);
         }
     }
 
@@ -212,13 +213,16 @@ internal static class AspireSkillsRemoteConfiguration
 
     private static void ApplyPlugin(
         JsonObject root, JsonObject? original, IReadOnlyList<JsonObject> settings,
-        JsonObject? knownMarketplaces, string? marketplaceAlias, string? originalMarketplaceAlias, SkillSource skillSource)
+        JsonObject? knownMarketplaces, bool knownMarketplacesUnreadable, string? marketplaceAlias,
+        string? originalMarketplaceAlias, SkillSource skillSource)
     {
         var marketplaceName = skillSource.Marketplace!;
         var pluginNames = skillSource.GetPluginNames().ToArray();
         JsonObject? selectedSource = null;
-        // Claude manages the marketplace cache and does not document its format, so treat it as a
-        // best-effort hint: ignore entries that are not objects with a boolean autoUpdate.
+        // Claude owns this cache, so an entry in an unexpected shape is ignored rather than failing
+        // registration; only a boolean autoUpdate on an object entry counts. Entries look like:
+        //   "aspire-skills": { "source": { ... }, "installLocation": "...", "lastUpdated": "...", "autoUpdate": false }
+        // https://code.claude.com/docs/en/plugins/loading#check-which-stage-a-plugin-reached
         var cachedAutoUpdateDisabled = knownMarketplaces?[marketplaceName] is JsonObject known &&
             IsExplicitlyFalse(known["autoUpdate"]);
         var settingsAutoUpdateDisabled = false;
@@ -268,7 +272,8 @@ internal static class AspireSkillsRemoteConfiguration
         }
 
         // Keep an explicit false from any consulted settings file, even when a higher-priority true
-        // shadows it. This is deliberately conservative: registration never overrides an opt-out.
+        // shadows it. This is deliberately conservative: registration never overrides an opt-out in
+        // a file it reads.
         // Claude applies the highest-priority marketplace entry as a whole. When that entry omits
         // autoUpdate, Claude uses the preference /plugin cached, even if a lower-priority entry sets autoUpdate.
         // https://code.claude.com/docs/en/settings-reference#extraknownmarketplaces
@@ -300,10 +305,21 @@ internal static class AspireSkillsRemoteConfiguration
         var originalMarketplace = originalMarketplaces is null ? null : OptionalObject(originalMarketplaces, marketplaceName);
         if (originalMarketplace?.ContainsKey("autoUpdate") is not true)
         {
-            // Copilot and Claude can process a shared target in either order. Reconsider a default
-            // added by the first client if the second finds an explicit opt-out, but keep an opt-out
-            // the first client already found.
-            target["autoUpdate"] = autoUpdateDisabled ? false : Boolean(target, "autoUpdate") ?? true;
+            // Copilot and Claude can process a shared target in either order, and only Claude reads
+            // its cache, so the first client may have added a default that the second client's
+            // opt-out must replace. An opt-out the first client found is kept. A Claude cache that
+            // exists but cannot be read may hold an opt-out, so Claude adds no default unless settings
+            // specify a preference; a later registration adds it once the cache can be read. Copilot,
+            // which does not read that cache, still adds its default to a target it shares with Claude.
+            if (autoUpdateDisabled)
+            {
+                target["autoUpdate"] = false;
+            }
+            else if (Boolean(target, "autoUpdate") is null &&
+                !(knownMarketplacesUnreadable && effectiveSettingsAutoUpdate is null))
+            {
+                target["autoUpdate"] = true;
+            }
         }
 
         // Registration edits only settings; it writes no installed-plugin or cache metadata.

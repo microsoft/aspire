@@ -65,7 +65,7 @@ internal sealed class CopilotAgentClient(
         AgentConfiguration edit, IReadOnlyList<SkillSource> sources, CancellationToken cancellationToken)
         => AspireSkillsRemoteConfiguration.ApplyPluginAsync(config, GetSettingsFiles(workspaceRoot, scope),
             GetIntegrationConfigPath(scope, workspaceRoot), edit, sources,
-            knownMarketplaces: null, marketplaceAlias: null, cancellationToken);
+            knownMarketplaces: null, knownMarketplacesUnreadable: false, marketplaceAlias: null, cancellationToken);
 
     public string GetMcpConfigPath(AgentConfigurationScope scope, DirectoryInfo workspaceRoot)
         => scope is AgentConfigurationScope.Project ? Path.Combine(workspaceRoot.FullName, ".mcp.json")
