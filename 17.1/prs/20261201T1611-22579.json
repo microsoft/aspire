@@ -1,0 +1,9 @@
+{
+  "author": "sebastienros",
+  "comment": "Flag resources that send no telemetry",
+  "mergedAt": "2026-12-01T16:11:07Z",
+  "number": 22579,
+  "runDate": "2026-12-02T06:10:00Z",
+  "status": "included",
+  "title": "Flag OTLP-configured resources that have sent no telemetry in describe and MCP list_resources"
+}

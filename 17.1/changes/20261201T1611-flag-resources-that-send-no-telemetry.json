@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "`aspire describe` and the MCP `list_resources` tool now report when an OTLP-configured resource has not sent any telemetry, with a note explaining that the app needs an OpenTelemetry SDK.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "📡",
+  "firstMergedAt": "2026-12-01T16:11:07Z",
+  "lastMergedAt": "2026-12-01T16:11:07Z",
+  "name": "Flag resources that send no telemetry",
+  "owner": "sebastienros",
+  "prs": [
+    22579
+  ]
+}

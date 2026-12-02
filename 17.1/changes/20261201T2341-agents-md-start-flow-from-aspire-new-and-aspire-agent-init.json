@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [],
+  "description": "`aspire new` and `aspire agent init` now write a short `AGENTS.md` that tells coding agents the AppHost path and the start flow (`aspire start`, `aspire describe`, `aspire wait`). `--suppress-agent-init` opts out for `aspire new`.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🧭",
+  "firstMergedAt": "2026-12-01T23:41:57Z",
+  "lastMergedAt": "2026-12-01T23:41:57Z",
+  "name": "AGENTS.md start flow from aspire new and aspire agent init",
+  "owner": "sebastienros",
+  "prs": [
+    22582
+  ]
+}

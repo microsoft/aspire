@@ -1,0 +1,9 @@
+{
+  "author": "karolz-ms",
+  "comment": "Test-only CI fix for extension E2E download cache",
+  "mergedAt": "2026-12-02T01:42:32Z",
+  "number": 22842,
+  "runDate": "2026-12-02T06:10:00Z",
+  "status": "excluded",
+  "title": "Compare E2E download cache file identities as BigInt"
+}

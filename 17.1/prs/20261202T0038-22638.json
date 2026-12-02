@@ -1,0 +1,9 @@
+{
+  "author": "karolz-ms",
+  "comment": "MSBuild workers isolated between DCP runs on Windows",
+  "mergedAt": "2026-12-02T00:38:11Z",
+  "number": 22638,
+  "runDate": "2026-12-02T06:10:00Z",
+  "status": "included",
+  "title": "Isolate MSBuild workers between DCP runs"
+}

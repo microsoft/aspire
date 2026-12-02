@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-only change",
+  "mergedAt": "2026-12-01T23:22:04Z",
+  "number": 22521,
+  "runDate": "2026-12-02T06:10:00Z",
+  "status": "excluded",
+  "title": "[automated] Wait for native provider cleanup in replacement test"
+}

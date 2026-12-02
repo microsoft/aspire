@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-only change to a smoke harness",
+  "mergedAt": "2026-12-01T23:22:17Z",
+  "number": 22447,
+  "runDate": "2026-12-02T06:10:00Z",
+  "status": "excluded",
+  "title": "[automated] Wait for Stop delivery in the Windows tray smoke test"
+}

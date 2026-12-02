@@ -1,0 +1,9 @@
+{
+  "author": "IEvangelist",
+  "comment": "Docs site accessibility fixes; no matching changelog entry",
+  "mergedAt": "2026-12-02T04:53:43Z",
+  "number": 2283,
+  "runDate": "2026-12-02T06:10:00Z",
+  "status": "excluded",
+  "title": "Fix aria-hidden-focus on sidebar toggles and aria-allowed-attr in YouTube embeds"
+}

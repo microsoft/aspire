@@ -1,0 +1,19 @@
+{
+  "area": "Other",
+  "areaEmoji": "📦",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "The Windows tray flyout is now anchored so the tray icon stays visible and clickable, including when the icon is in the notification overflow, falling back to below or side placement when there is no room above.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🪟",
+  "firstMergedAt": "2026-12-01T07:51:01Z",
+  "lastMergedAt": "2026-12-01T07:51:01Z",
+  "name": "Windows tray panel stays visible above overflow icons",
+  "owner": "davidfowl",
+  "prs": [
+    22791
+  ]
+}
