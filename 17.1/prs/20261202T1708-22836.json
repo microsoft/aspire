@@ -1,0 +1,9 @@
+{
+  "author": "app/dependabot",
+  "comment": "Dependabot bump",
+  "mergedAt": "2026-12-02T17:08:26Z",
+  "number": 22836,
+  "runDate": "2026-12-02T18:06:00Z",
+  "status": "excluded",
+  "title": "Bump node-forge from 1.4.3 to 1.4.4 in /extension"
+}

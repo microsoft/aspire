@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Extension test-only change",
+  "mergedAt": "2026-12-02T15:32:50Z",
+  "number": 22844,
+  "runDate": "2026-12-02T18:06:00Z",
+  "status": "excluded",
+  "title": "Scope fake timers in PID-less CLI termination tests"
+}

@@ -1,0 +1,9 @@
+{
+  "author": "IEvangelist",
+  "comment": "Internal agentic workflow fix",
+  "mergedAt": "2026-12-02T16:16:42Z",
+  "number": 22847,
+  "runDate": "2026-12-02T18:06:00Z",
+  "status": "excluded",
+  "title": "Fix auto-sec scrub failing on root-owned AWF logs"
+}

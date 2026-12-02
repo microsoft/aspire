@@ -1,0 +1,9 @@
+{
+  "author": "IEvangelist",
+  "comment": "Lockfile dependency bump",
+  "mergedAt": "2026-12-02T16:14:32Z",
+  "number": 22856,
+  "runDate": "2026-12-02T18:06:00Z",
+  "status": "excluded",
+  "title": "Update cross-spawn to 7.1.2 in CLI and project template lockfiles"
+}

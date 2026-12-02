@@ -1,0 +1,9 @@
+{
+  "author": "IEvangelist",
+  "comment": "Docs site tooling or content with no matching changelog entry",
+  "mergedAt": "2026-12-02T14:36:10Z",
+  "number": 2282,
+  "runDate": "2026-12-02T18:06:00Z",
+  "status": "excluded",
+  "title": "Bump sharp to 0.35.5 and satori to 0.33.5 to resolve Dependabot alerts"
+}

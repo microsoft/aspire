@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Release pipeline engineering change",
+  "mergedAt": "2026-12-02T16:28:01Z",
+  "number": 22493,
+  "runDate": "2026-12-02T18:06:00Z",
+  "status": "excluded",
+  "title": "fix(release): Allow WinGet submission from any release-pipeline branch, matching NuGet/npm/Homebrew"
+}

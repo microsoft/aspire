@@ -1,0 +1,9 @@
+{
+  "author": "IEvangelist",
+  "comment": "Docs site tooling or content with no matching changelog entry",
+  "mergedAt": "2026-12-02T14:42:15Z",
+  "number": 2247,
+  "runDate": "2026-12-02T18:06:00Z",
+  "status": "excluded",
+  "title": "Fix page-ssr CSS 404s on incrementally cached API pages"
+}

@@ -1,0 +1,9 @@
+{
+  "author": "ellahathaway",
+  "comment": "Improves aspire agent init MCP detection",
+  "mergedAt": "2026-12-02T16:11:29Z",
+  "number": 22234,
+  "runDate": "2026-12-02T18:06:00Z",
+  "status": "included",
+  "title": "Detect existing Copilot MCP setup in project configurations"
+}

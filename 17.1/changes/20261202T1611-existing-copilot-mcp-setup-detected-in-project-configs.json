@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "`aspire agent init` now recognizes Aspire MCP registrations that exist only in `.vscode/mcp.json` or `.github/copilot/mcp.json` and refreshes the telemetry hook, without modifying those files and even if another config file is unreadable.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔎",
+  "firstMergedAt": "2026-12-02T16:11:29Z",
+  "lastMergedAt": "2026-12-02T16:11:29Z",
+  "name": "Existing Copilot MCP setup detected in project configs",
+  "owner": "ellahathaway",
+  "prs": [
+    22234
+  ]
+}

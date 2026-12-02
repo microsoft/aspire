@@ -1,0 +1,9 @@
+{
+  "author": "app/dependabot",
+  "comment": "Dependabot bump",
+  "mergedAt": "2026-12-02T16:17:02Z",
+  "number": 22839,
+  "runDate": "2026-12-02T18:06:00Z",
+  "status": "excluded",
+  "title": "Bump terser from 5.46.1 to 5.51.4 in /extension"
+}

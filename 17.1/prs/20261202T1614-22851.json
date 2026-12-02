@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-only change",
+  "mergedAt": "2026-12-02T16:14:54Z",
+  "number": 22851,
+  "runDate": "2026-12-02T18:06:00Z",
+  "status": "excluded",
+  "title": "test(hosting): isolate HTTPS endpoint selection from DCP"
+}
