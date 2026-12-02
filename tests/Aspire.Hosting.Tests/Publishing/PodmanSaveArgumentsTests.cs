@@ -209,8 +209,11 @@ public class PodmanSaveArgumentsTests(ITestOutputHelper output)
         Assert.Equal("build", buildSpec.ArgumentList![0]);
     }
 
-    [Fact]
-    public async Task BuildImageAsync_WithOutputPath_BuildsUnderPrivateTagAndWritesRequestedTag()
+    [Theory]
+    [InlineData("myapp")]
+    // A dotted single-component name is still unqualified, so Podman saves it as localhost/worker.api.
+    [InlineData("worker.api")]
+    public async Task BuildImageAsync_WithOutputPath_BuildsUnderPrivateTagAndWritesRequestedTag(string imageName)
     {
         using var workspace = TemporaryWorkspace.Create(output);
         var outputPath = workspace.WorkspaceRoot.FullName;
@@ -218,7 +221,7 @@ public class PodmanSaveArgumentsTests(ITestOutputHelper output)
         var runtime = CreateRuntime(processRunner);
         var options = new ContainerImageBuildOptions
         {
-            ImageName = "myapp",
+            ImageName = imageName,
             Tag = "latest",
             OutputPath = outputPath,
             ImageFormat = ContainerImageFormat.Docker
@@ -226,9 +229,9 @@ public class PodmanSaveArgumentsTests(ITestOutputHelper output)
 
         await BuildImageAsync(runtime, options);
 
-        // `podman build` stores the image locally, so the requested myapp:latest must never be tagged there.
+        // `podman build` stores the image locally, so the requested <name>:latest must never be tagged there.
         // The build and save use a private tag, which is removed afterwards.
-        var archivePath = ResourceExtensions.GetContainerImageArchivePath(outputPath, "myapp:latest");
+        var archivePath = ResourceExtensions.GetContainerImageArchivePath(outputPath, $"{imageName}:latest");
         string? privateImage = null;
         Assert.Collection(
             processRunner.ProcessSpecs,
@@ -236,7 +239,7 @@ public class PodmanSaveArgumentsTests(ITestOutputHelper output)
             {
                 Assert.Equal("build", build.ArgumentList![0]);
                 privateImage = GetBuildTag(build);
-                Assert.Matches("^myapp:aspire-archive-[0-9a-f]{32}$", privateImage);
+                Assert.Matches($"^{Regex.Escape(imageName)}:aspire-archive-[0-9a-f]{{32}}$", privateImage);
             },
             save =>
             {
@@ -249,7 +252,7 @@ public class PodmanSaveArgumentsTests(ITestOutputHelper output)
             },
             remove => Assert.Equal($"rmi \"{privateImage}\"", remove.Arguments));
 
-        Assert.Equal(["localhost/myapp:latest"], TestContainerImageArchive.ReadDockerImageReferences(archivePath));
+        Assert.Equal([$"localhost/{imageName}:latest"], TestContainerImageArchive.ReadDockerImageReferences(archivePath));
         Assert.Equal([Path.GetFileName(archivePath)], Directory.EnumerateFiles(outputPath).Select(Path.GetFileName));
     }
 
