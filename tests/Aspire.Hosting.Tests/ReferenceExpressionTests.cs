@@ -206,6 +206,25 @@ public class ReferenceExpressionTests
     }
 
     [Fact]
+    public async Task ThrowingCancellationCallbackDoesNotHideTheFailureOrAbandonPendingReads()
+    {
+        var first = new GatedValue("first");
+        var callbackFailure = new InvalidOperationException("Cancellation callback failed.");
+        var second = new GatedValue("second") { CancellationFailure = callbackFailure };
+        var expression = ReferenceExpression.Create($"{first}-{second}");
+
+        var read = expression.GetValueAsync(CancellationToken.None).AsTask();
+        first.Fail();
+        await second.Canceled.DefaultTimeout();
+        var completedBeforeSecondRead = read.IsCompleted;
+        second.Complete("completed");
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => read).DefaultTimeout();
+        Assert.False(completedBeforeSecondRead);
+        Assert.Equal("first failed", exception.Message);
+    }
+
+    [Fact]
     public async Task CallerCancellationBeforeReadsDoesNotReturnAnExpressionWithSkippedValues()
     {
         var value = new Value();
@@ -451,6 +470,8 @@ public class ReferenceExpressionTests
 
         public Task Canceled => _canceled.Task;
 
+        public Exception? CancellationFailure { get; init; }
+
         public void Complete(string value) => _value.SetResult(value);
 
         public void Fail() => _value.SetException(new InvalidOperationException($"{name} failed"));
@@ -458,8 +479,15 @@ public class ReferenceExpressionTests
         public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default)
         {
             // The returned value deliberately ignores the token, like a provider running a callback that
-            // doesn't observe cancellation. The registration only lets the test see when cancellation happens.
-            cancellationToken.Register(() => _canceled.TrySetResult());
+            // doesn't observe cancellation.
+            cancellationToken.Register(() =>
+            {
+                _canceled.TrySetResult();
+                if (CancellationFailure is { } failure)
+                {
+                    throw failure;
+                }
+            });
             return new(_value.Task);
         }
     }

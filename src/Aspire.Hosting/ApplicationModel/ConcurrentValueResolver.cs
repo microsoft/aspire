@@ -25,6 +25,7 @@ internal static class ConcurrentValueResolver
     /// reads fail independently the reported error doesn't depend on which one failed first. A read that observes
     /// the cancellation before reaching its own failure throws <see cref="OperationCanceledException"/> instead,
     /// so its failure never occurs and can't be reported.
+    /// Exceptions from cancellation callbacks do not replace the read failure.
     /// </remarks>
     public static async ValueTask<TResult[]> ResolveAllAsync<TResult>(
         int count,
@@ -101,7 +102,16 @@ internal static class ConcurrentValueResolver
             // Classifying by exception type rather than by timing keeps the lowest-index fault as the
             // reported error regardless of which fault happens first.
             var isFault = ex is not OperationCanceledException || !failureCts.IsCancellationRequested;
-            failureCts.Cancel();
+            try
+            {
+                failureCts.Cancel();
+            }
+            catch (AggregateException)
+            {
+                // Cancellation is best-effort. Report the read failure, not errors from canceling sibling reads.
+                // Revisit reporting callback errors separately if user feedback shows they are needed for diagnostics.
+            }
+
             return new(default!, ExceptionDispatchInfo.Capture(ex), isFault);
         }
     }
