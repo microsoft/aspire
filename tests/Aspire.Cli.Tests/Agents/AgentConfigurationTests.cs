@@ -9,8 +9,11 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using Aspire.Cli.Agents;
 using Aspire.Cli.Agents.AspireSkills;
+using Aspire.Cli.Agents.ClaudeCode;
 using Aspire.Cli.Tests.TestServices;
+using Aspire.Cli.Tests.Utils;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Cli.Tests.Agents;
 
@@ -677,6 +680,25 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
         Assert.False(await ConfigureClaudeProjectAsync());
     }
 
+    [Fact]
+    public async Task Claude_ResolvesMarketplaceCacheDirectoryWithUnixRules()
+    {
+        var environment = TestEnvironment.CreateLinux(new Dictionary<string, string?> { ["CLAUDE_CODE_PLUGIN_CACHE_DIR"] = @"~\cache" });
+        Assert.SkipWhen(Directory.Exists(AgentPath.GetManagedSettingsDirectory(_context.ExecutionContext, environment, "ClaudeCode", "claude-code")),
+            "Host Claude managed settings would affect the result.");
+        var client = new ClaudeCodeAgentClient(_context.ExecutionContext, environment, NullLogger<ClaudeCodeAgentClient>.Instance);
+        var decoy = Path.Combine(_context.Home.FullName, "decoy");
+        // On Unix, a lowercase settings name does not override the process variable, and "~\" is a
+        // literal relative path rather than the home directory.
+        await WriteEnvAsync(client.GetIntegrationConfigPath(AgentConfigurationScope.Global, _context.Project),
+            new() { ["claude_code_plugin_cache_dir"] = decoy });
+        await WriteCacheAsync(Path.Combine(_context.Project.FullName, @"~\cache"), false);
+        await WriteCacheAsync(Path.Combine(_context.Home.FullName, "cache"), true);
+        await WriteCacheAsync(decoy, true);
+
+        Assert.False(await ConfigureClaudeProjectAsync(client));
+    }
+
     [Theory]
     [InlineData("claude")]
     [InlineData("copilot-first")]
@@ -1032,9 +1054,11 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
 
     public void Dispose() => _context.Dispose();
 
-    private async Task<bool> ConfigureClaudeProjectAsync()
+    private Task<bool> ConfigureClaudeProjectAsync() => ConfigureClaudeProjectAsync(_context.ClaudeCode);
+
+    private async Task<bool> ConfigureClaudeProjectAsync(IAgentClient client)
     {
-        var result = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [_context.ClaudeCode]));
+        var result = Assert.Single(await _context.ConfigureIntegrationAsync(AgentConfigurationScope.Project, [client]));
         Assert.Equal(AgentConfigurationStatus.Configured, result.Status);
         return AgentConfiguration.ReadObject(result.TargetPath)!["extraKnownMarketplaces"]!["aspire-skills"]!["autoUpdate"]!.GetValue<bool>();
     }
