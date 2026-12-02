@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -1305,6 +1306,140 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task LogsCommand_Head_ReturnsFirstLinesOrderedAcrossReplicas()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var requests = new List<GetConsoleLogsRequest>();
+
+        // Two replicas log alternately, one line per second: abc123 on even seconds and def456 on odd seconds. Each
+        // replica's history arrives in one block, so arrival order isn't log order.
+        var logLines = new List<ResourceLogLine>();
+        foreach (var (replica, firstSecond) in new[] { ("apiservice-def456", 1), ("apiservice-abc123", 0) })
+        {
+            for (var second = firstSecond; second < 30; second += 2)
+            {
+                logLines.Add(new ResourceLogLine
+                {
+                    ResourceName = replica,
+                    LineNumber = second / 2 + 1,
+                    Content = $"2025-01-15T10:30:{second:00}Z line {second}",
+                    IsError = false
+                });
+            }
+        }
+
+        using var provider = CreateLogsTestServices(workspace, outputWriter, disableAnsi: true, logLines: logLines,
+            configureConnection: connection =>
+            {
+                // An AppHost without console-log-snapshots.v1 ignores Head and returns the whole history, so the CLI
+                // has to pick the first lines itself.
+                connection.GetConsoleLogsHandler = (request, cancellationToken) =>
+                {
+                    requests.Add(request);
+                    return connection.GetResourceLogsAsync(request.ResourceName, request.Follow, cancellationToken);
+                };
+            });
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("logs apiservice --head 20 --format json");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+
+        var request = Assert.Single(requests);
+        Assert.Equal("apiservice", request.ResourceName);
+        Assert.Equal(20, request.Head);
+        Assert.Null(request.Tail);
+
+        var jsonOutput = outputWriter.Logs.FirstOrDefault(l => l.Contains("\"logs\"", StringComparison.Ordinal));
+        Assert.NotNull(jsonOutput);
+        var logsOutput = JsonSerializer.Deserialize(jsonOutput, LogsCommandJsonContext.Snapshot.LogsOutput);
+        Assert.NotNull(logsOutput);
+        Assert.Equal(
+            Enumerable.Range(0, 20).Select(second => $"line {second}"),
+            logsOutput.Logs.Select(log => log.Content));
+    }
+
+    [Fact]
+    public async Task LogsCommand_Head_KeepsLinesBoundedByAppHost()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var requests = new List<GetConsoleLogsRequest>();
+
+        using var provider = CreateLogsTestServices(workspace, outputWriter, disableAnsi: true,
+            configureConnection: connection =>
+            {
+                connection.SupportsV3 = true;
+                connection.SupportsConsoleLogSnapshotsV1 = true;
+                connection.GetResourceLogsHandler = static (_, _, _) => throw new InvalidOperationException("The whole log history should not be streamed when the AppHost bounds the snapshot.");
+                connection.GetConsoleLogBatchesHandler = (request, cancellationToken) =>
+                {
+                    requests.Add(request);
+                    return EnumerateLogBatchesAsync(
+                    [
+                        new ResourceLogBatch
+                        {
+                            Lines =
+                            [
+                                new ResourceLogLine { ResourceName = "apiservice-def456", LineNumber = 1, Content = "2025-01-15T10:30:00Z replica 2 failed to start", IsError = true },
+                                new ResourceLogLine { ResourceName = "apiservice-abc123", LineNumber = 1, Content = "2025-01-15T10:30:01Z replica 1 started", IsError = false }
+                            ],
+                            TotalMatchCount = 10
+                        }
+                    ], cancellationToken);
+                };
+            });
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("logs apiservice --head 2 --format json");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(2, Assert.Single(requests).Head);
+
+        var jsonOutput = outputWriter.Logs.FirstOrDefault(l => l.Contains("\"logs\"", StringComparison.Ordinal));
+        Assert.NotNull(jsonOutput);
+        var logsOutput = JsonSerializer.Deserialize(jsonOutput, LogsCommandJsonContext.Snapshot.LogsOutput);
+        Assert.NotNull(logsOutput);
+        Assert.Equal(["replica 2 failed to start", "replica 1 started"], logsOutput.Logs.Select(log => log.Content));
+    }
+
+    [Theory]
+    [InlineData("logs apiservice --head 0", nameof(LogsCommandStrings.HeadMustBePositive))]
+    [InlineData("logs apiservice --head 5 --tail 5", nameof(LogsCommandStrings.HeadAndTailCannotBeCombined))]
+    [InlineData("logs apiservice --head 5 --follow", nameof(LogsCommandStrings.HeadCannotBeCombinedWithFollow))]
+    public async Task LogsCommand_WithInvalidHead_ReturnsError(string commandLine, string expectedMessageName)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var errorWriter = new StringWriter();
+        var logRequests = 0;
+        using var provider = CreateLogsTestServices(workspace, outputWriter, disableAnsi: true,
+            configureConnection: connection =>
+            {
+                connection.GetResourceLogsHandler = (resourceName, follow, cancellationToken) =>
+                {
+                    Interlocked.Increment(ref logRequests);
+                    return EmptyLogsAsync(cancellationToken);
+                };
+            },
+            errorTextWriter: errorWriter);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse(commandLine);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Contains(LogsCommandStrings.ResourceManager.GetString(expectedMessageName, CultureInfo.CurrentUICulture)!, errorWriter.ToString(), StringComparison.Ordinal);
+        Assert.Equal(0, logRequests);
+    }
+
+    [Fact]
     public async Task LogsCommand_AllResourcesSnapshot_UsesLegacyLogsRpc()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -1657,6 +1792,13 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
         }
 
         await Task.CompletedTask;
+    }
+
+    private static async IAsyncEnumerable<ResourceLogLine> EmptyLogsAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await Task.CompletedTask;
+        cancellationToken.ThrowIfCancellationRequested();
+        yield break;
     }
 
     private static async IAsyncEnumerable<ResourceLogBatch> EnumerateLogBatchesAsync(
