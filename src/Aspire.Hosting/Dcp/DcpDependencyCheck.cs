@@ -29,6 +29,9 @@ internal sealed partial class DcpDependencyCheck : IDcpDependencyCheckService
         _dcpOptions = dcpOptions.Value;
     }
 
+    // Written under _lock but read without it, so read it volatile to see the latest completed fetch.
+    public DcpInfo? CachedDcpInfo => Volatile.Read(ref _dcpInfo);
+
     public async Task<DcpInfo?> GetDcpInfoAsync(bool force = false, CancellationToken cancellationToken = default)
     {
         await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);

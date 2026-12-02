@@ -9,9 +9,9 @@ using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dcp;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Orchestrator;
-using Aspire.Hosting.Publishing;
 using Aspire.Shared;
 using Aspire.Shared.ConsoleLogs;
 using Microsoft.Extensions.Configuration;
@@ -23,7 +23,6 @@ using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
 #pragma warning disable ASPIRETERMINAL001 // Internal consumer of the experimental AppHost terminal API.
-#pragma warning disable ASPIRECONTAINERRUNTIME001 // The connect command uses the configured container runtime.
 
 namespace Aspire.Hosting.Backchannel;
 
@@ -1267,23 +1266,25 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             })
             .ToArray();
 
+        // Snapshots are built one after another, so connect resolution must not wait on anything: read the container
+        // runtime DCP already selected and cached instead of starting or awaiting runtime discovery. DCP reports it
+        // before it creates any container, so it is known by the time a container command can be shown (the
+        // container must be running). An empty runtime means DCP could not query it.
+        var containerRuntime = serviceProvider.GetService<IDcpDependencyCheckService>()?.CachedDcpInfo?.Containers?.Runtime is { Length: > 0 } dcpRuntime
+            ? dcpRuntime
+            : null;
         var connect = await ConnectCommandLineResolver.ResolveAsync(
             resource,
-            resourceEvent.ResourceId,
-            async ct =>
-            {
-                var runtime = await serviceProvider.GetRequiredService<IContainerRuntimeResolver>().ResolveAsync(ct).ConfigureAwait(false);
-                return ConnectCommandLineResolver.GetContainerRuntimeCommand(runtime);
-            },
+            snapshot,
+            containerRuntime,
             logger,
             cancellationToken).ConfigureAwait(false);
 
         if (connect is not null)
         {
-            // Connect resolution can await container runtime detection, during which a secret can be assigned or
-            // replaced. Re-read the add-only redaction history after that await so the filter sees every secret
-            // value known by the time the command is published, not only those known when environment values were
-            // redacted above.
+            // Re-read the add-only redaction history after resolving the command so the filter sees every secret value
+            // known by the time the command is published, not only those known when environment values were redacted
+            // above.
             var connectSecretValues = await GetResolvedSecretParameterValuesAsync(cancellationToken).ConfigureAwait(false);
             connect = OmitConnectContainingSecretValue(connect, resourceEvent.ResourceId, connectSecretValues);
         }

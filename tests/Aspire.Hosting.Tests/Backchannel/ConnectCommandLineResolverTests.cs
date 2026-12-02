@@ -2,12 +2,10 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
-#pragma warning disable ASPIRECONTAINERRUNTIME001 // The connect command uses the configured container runtime.
 
-using Aspire.Hosting.Publishing;
-using Aspire.Hosting.Tests.Utils;
+using System.Collections.Immutable;
+using Aspire.Dashboard.Model;
 using Aspire.Hosting.Utils;
-using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -136,23 +134,6 @@ public class ConnectCommandLineResolverTests
     }
 
     [Fact]
-    public async Task OmitsContainerCommandWhenContainerRuntimeCannotBeResolved()
-    {
-        using var builder = TestDistributedApplicationBuilder.Create();
-        var container = builder.AddContainer("db", "image")
-            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client"));
-
-        var connect = await ConnectCommandLineResolver.ResolveAsync(
-            container.Resource,
-            "db-abcdefgh",
-            _ => Task.FromException<string>(new InvalidOperationException("No service for type 'IContainerRuntime' has been registered.")),
-            NullLogger.Instance,
-            CancellationToken.None);
-
-        Assert.Null(connect);
-    }
-
-    [Fact]
     public async Task OmitsCommandThatReferencesAnotherResourcesEndpoint()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
@@ -240,107 +221,18 @@ public class ConnectCommandLineResolverTests
         Assert.Null(await ResolveAsync(container.Resource, "nats-abcdefgh", "docker").DefaultTimeout());
     }
 
-    [Fact]
-    public async Task RetriesContainerRuntimeDetectionCancelledByAnotherCaller()
-    {
-        using var builder = TestDistributedApplicationBuilder.Create();
-        var container = builder.AddContainer("db", "image")
-            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client"));
-        var attempts = 0;
-
-        var connect = await ConnectCommandLineResolver.ResolveAsync(
-            container.Resource,
-            "db-abcdefgh",
-            _ => ++attempts == 1 ? Task.FromCanceled<string>(new CancellationToken(canceled: true)) : Task.FromResult("docker"),
-            NullLogger.Instance,
-            CancellationToken.None);
-
-        Assert.Equal(2, attempts);
-        Assert.Equal("docker exec -i db-abcdefgh sh -c 'exec client \"$@\"' sh", connect?.Command);
-    }
-
-    [Fact]
-    public async Task OmitsContainerCommandWhenRuntimeDetectionIsRepeatedlyCancelledByAnotherCaller()
-    {
-        using var builder = TestDistributedApplicationBuilder.Create();
-        var container = builder.AddContainer("db", "image")
-            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client"));
-        var attempts = 0;
-
-        var connect = await ConnectCommandLineResolver.ResolveAsync(
-            container.Resource,
-            "db-abcdefgh",
-            _ =>
-            {
-                attempts++;
-                return Task.FromCanceled<string>(new CancellationToken(canceled: true));
-            },
-            NullLogger.Instance,
-            CancellationToken.None);
-
-        Assert.Null(connect);
-        Assert.Equal(2, attempts);
-    }
-
-    [Fact]
-    public async Task PropagatesCallerCancellationDuringContainerRuntimeDetection()
-    {
-        using var builder = TestDistributedApplicationBuilder.Create();
-        var container = builder.AddContainer("db", "image")
-            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client"));
-        using var cts = new CancellationTokenSource();
-        var attempts = 0;
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ConnectCommandLineResolver.ResolveAsync(
-            container.Resource,
-            "db-abcdefgh",
-            ct =>
-            {
-                attempts++;
-                cts.Cancel();
-                return Task.FromCanceled<string>(ct);
-            },
-            NullLogger.Instance,
-            cts.Token));
-
-        Assert.Equal(1, attempts);
-    }
-
-    [Fact]
-    public async Task PropagatesCallerCancellationWhileAwaitingSharedContainerRuntimeDetection()
-    {
-        using var builder = TestDistributedApplicationBuilder.Create();
-        var container = builder.AddContainer("db", "image")
-            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client"));
-        using var cts = new CancellationTokenSource();
-
-        // The shared probe was started by another caller, so it never observes this request's token.
-        var sharedProbe = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ConnectCommandLineResolver.ResolveAsync(
-            container.Resource,
-            "db-abcdefgh",
-            _ =>
-            {
-                cts.Cancel();
-                return sharedProbe.Task;
-            },
-            NullLogger.Instance,
-            cts.Token)).DefaultTimeout();
-    }
-
     [Theory]
     [InlineData("db;touch x")]
     [InlineData("db $(id)")]
     [InlineData("-db")]
     [InlineData("db\n")]
-    public async Task OmitsContainerCommandWhenContainerNameIsNotAValidContainerName(string containerName)
+    public async Task OmitsContainerCommandWhenContainerIdIsNotShellSafe(string containerId)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var container = builder.AddContainer("db", "image")
             .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client"));
 
-        Assert.Null(await ResolveAsync(container.Resource, containerName, "docker"));
+        Assert.Null(await ResolveAsync(container.Resource, containerId, "docker"));
     }
 
     [Theory]
@@ -366,32 +258,6 @@ public class ConnectCommandLineResolverTests
 
         Assert.NotNull(connect);
         Assert.StartsWith("wslc exec -i db-abcdefgh ", connect.Command);
-    }
-
-    // WslcContainerRuntime throws when constructed on any other OS.
-    public static TheoryData<string> BuiltInContainerRuntimes => OperatingSystem.IsWindows()
-        ? new() { KnownContainerRuntimes.Docker, KnownContainerRuntimes.Podman, KnownContainerRuntimes.Wslc }
-        : new() { KnownContainerRuntimes.Docker, KnownContainerRuntimes.Podman };
-
-    [Theory]
-    [MemberData(nameof(BuiltInContainerRuntimes))]
-    public async Task ContainerRuntimeCommandIsTheRuntimeExecutable(string runtimeName)
-    {
-        var runner = new TestProcessRunner();
-        IContainerRuntime runtime = runtimeName switch
-        {
-            KnownContainerRuntimes.Docker => new DockerContainerRuntime(NullLogger<DockerContainerRuntime>.Instance, runner),
-            KnownContainerRuntimes.Podman => new PodmanContainerRuntime(NullLogger<PodmanContainerRuntime>.Instance, runner),
-            KnownContainerRuntimes.Wslc => new WslcContainerRuntime(NullLogger<WslcContainerRuntime>.Instance, runner),
-            _ => throw new ArgumentOutOfRangeException(nameof(runtimeName))
-        };
-
-        // The executable is protected on ContainerRuntimeBase, so read it from the process the runtime starts.
-        await runtime.CheckIfRunningAsync(TestContext.Current.CancellationToken);
-        var executable = runner.ProcessSpecs[0].ExecutablePath;
-
-        Assert.Equal(runtimeName, executable);
-        Assert.Equal(executable, ConnectCommandLineResolver.GetContainerRuntimeCommand(runtime));
     }
 
     [Fact]
@@ -486,13 +352,94 @@ public class ConnectCommandLineResolverTests
         Assert.Null(await ResolveAsync(container.Resource, "db-abcdefgh", "docker"));
     }
 
-    private static Task<ResourceSnapshotConnect?> ResolveAsync(IResource resource, string resourceId, string runtime)
+    [Fact]
+    public async Task UsesTheRunningContainerIdRatherThanTheResourceName()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("db", "image")
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client"));
+
+        var connect = await ResolveAsync(container.Resource, "3f9c2a6b1d4e", "docker");
+
+        Assert.NotNull(connect);
+        Assert.Equal("docker exec -i 3f9c2a6b1d4e sh -c 'exec client \"$@\"' sh", connect.Command);
+    }
+
+    [Theory]
+    [InlineData("Starting", "3f9c2a6b1d4e")]
+    [InlineData("Exited", "3f9c2a6b1d4e")]
+    [InlineData("Running", null)]
+    [InlineData("Running", "")]
+    public async Task OmitsContainerCommandUntilTheContainerRunsWithAnId(string state, string? containerId)
+    {
+        // Before Aspire creates the container, or after it stops, its intended name can belong to an unrelated
+        // container, so the command waits for the running container's ID.
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("db", "image")
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client"));
+
+        Assert.Null(await ResolveAsync(container.Resource, CreateSnapshot(state, containerId), "docker"));
+    }
+
+    [Fact]
+    public async Task OmitsContainerCommandUntilTheContainerRuntimeIsKnown()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("db", "image")
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client"));
+
+        Assert.Null(await ResolveAsync(container.Resource, "3f9c2a6b1d4e", runtime: null));
+    }
+
+    [Fact]
+    public async Task ResolvesHostCommandWithoutARunningContainerOrRuntime()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("nats", "nats")
+            .WithEndpoint(targetPort: 4222, name: "tcp")
+            .WithEndpoint("tcp", e => e.AllocatedEndpoint = new(e, "localhost", 14222));
+        container.WithConnectCommandLine(
+            "nats",
+            ConnectCommandLineLocation.Host,
+            ReferenceExpression.Create($"nats --server nats://localhost:{container.GetEndpoint("tcp").Property(EndpointProperty.Port)}"));
+
+        var connect = await ResolveAsync(container.Resource, CreateSnapshot(KnownResourceStates.Starting, containerId: null), runtime: null);
+
+        Assert.Equal("nats --server nats://localhost:14222", connect?.Command);
+    }
+
+    [Fact]
+    public async Task LowercasesTheRuntimeReportedByOrchestration()
+    {
+        // DCP reports the runtime as configured, so ASPIRE_CONTAINER_RUNTIME=WSLC is reported as "WSLC".
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("db", "image")
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client"));
+
+        var connect = await ResolveAsync(container.Resource, "3f9c2a6b1d4e", "WSLC");
+
+        Assert.StartsWith("wslc exec -i 3f9c2a6b1d4e ", connect?.Command);
+    }
+
+    private static Task<ResourceSnapshotConnect?> ResolveAsync(IResource resource, string containerId, string? runtime)
+        => ResolveAsync(resource, CreateSnapshot(KnownResourceStates.Running, containerId), runtime);
+
+    private static Task<ResourceSnapshotConnect?> ResolveAsync(IResource resource, CustomResourceSnapshot snapshot, string? runtime)
         => ConnectCommandLineResolver.ResolveAsync(
             resource,
-            resourceId,
-            _ => Task.FromResult(runtime),
+            snapshot,
+            runtime,
             NullLogger.Instance,
             CancellationToken.None);
+
+    private static CustomResourceSnapshot CreateSnapshot(string state, string? containerId) => new()
+    {
+        ResourceType = KnownResourceTypes.Container,
+        State = new ResourceStateSnapshot(state, null),
+        Properties = containerId is null
+            ? []
+            : ImmutableArray.Create(new ResourcePropertySnapshot(KnownProperties.Container.Id, containerId))
+    };
 
     // Stands in for any subclass of the unsealed EndpointReferenceExpression, which the resolver must not trust.
     private sealed class DerivedEndpointReferenceExpression(EndpointReference endpointReference, EndpointProperty property)

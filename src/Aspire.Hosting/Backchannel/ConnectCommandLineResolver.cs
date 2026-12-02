@@ -2,12 +2,11 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRECONNECT001 // Snapshot publishing consumes the experimental connect command annotation.
-#pragma warning disable ASPIRECONTAINERRUNTIME001 // The container command starts with the configured container runtime.
 
 using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
-using Aspire.Hosting.Publishing;
+using Aspire.Dashboard.Model;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
@@ -18,11 +17,13 @@ namespace Aspire.Hosting.Backchannel;
 /// </summary>
 internal static partial class ConnectCommandLineResolver
 {
-    // \z, not $: in .NET, $ also matches before a final "\n", so "db\n" would pass and the newline would end the
-    // printed `docker exec` line, running the rest of the command on the host.
+    // The container ID is written unquoted into a host command line. Runtimes report IDs such as 64 hex characters,
+    // but the value comes from the runtime through DCP, so reject anything a shell would interpret rather than trust
+    // its format. \z, not $: in .NET, $ also matches before a final "\n", so "db\n" would pass and the newline
+    // would end the printed `docker exec` line, running the rest of the command on the host.
     // See https://learn.microsoft.com/dotnet/standard/base-types/anchors-in-regular-expressions.
     [GeneratedRegex(@"^[a-zA-Z0-9][a-zA-Z0-9_.-]+\z")]
-    private static partial Regex ContainerNameRegex();
+    private static partial Regex ContainerIdRegex();
 
     // Endpoint values (hosts, ports, URLs) are written unquoted into a shell command line, and for container commands
     // the inner `sh -c` parses the script again. Allocated values come from the AppHost, which can set any host text,
@@ -36,20 +37,22 @@ internal static partial class ConnectCommandLineResolver
 
     /// <summary>
     /// Resolves the connect command for a resource, or returns <see langword="null"/> when the resource has none or it
-    /// cannot be resolved without blocking (for example, before its endpoints are allocated).
+    /// cannot be resolved without blocking (for example, before its endpoints are allocated or its container runs).
     /// </summary>
     /// <param name="resource">The resource.</param>
-    /// <param name="resourceId">
-    /// The runtime resource name. For containers this is also the container name, because Aspire names each container
-    /// after its DCP instance, e.g. <c>cache-abcdefgh</c>.
+    /// <param name="snapshot">
+    /// The resource instance's current snapshot. Container commands target the container ID it reports while running.
     /// </param>
-    /// <param name="getContainerRuntimeName">Returns the lowercase container runtime command, such as <c>docker</c> or <c>podman</c>.</param>
+    /// <param name="containerRuntime">
+    /// The container runtime command orchestration selected, such as <c>docker</c> or <c>podman</c>, or
+    /// <see langword="null"/> when it is not known yet.
+    /// </param>
     /// <param name="logger">The logger.</param>
     /// <param name="cancellationToken">A cancellation token.</param>
     public static async Task<ResourceSnapshotConnect?> ResolveAsync(
         IResource resource,
-        string resourceId,
-        Func<CancellationToken, Task<string>> getContainerRuntimeName,
+        CustomResourceSnapshot snapshot,
+        string? containerRuntime,
         ILogger logger,
         CancellationToken cancellationToken)
     {
@@ -58,22 +61,46 @@ internal static partial class ConnectCommandLineResolver
             return null;
         }
 
-        // A container command needs a container to run in. Resources such as Azure services that only run as a
-        // container when emulated have no container otherwise.
-        if (annotation.Location == ConnectCommandLineLocation.Container && !resource.IsContainer())
+        string? containerId = null;
+        string? runtime = null;
+        if (annotation.Location == ConnectCommandLineLocation.Container)
         {
-            return null;
-        }
+            // A container command needs a container to run in. Resources such as Azure services that only run as a
+            // container when emulated have no container otherwise.
+            if (!resource.IsContainer())
+            {
+                return null;
+            }
 
-        // The container name is written unquoted into a host command line. Aspire generates names such as
-        // cache-abcdefgh, but WithContainerName accepts any text, and a name with shell metacharacters such as
-        // "db;rm x" would make the printed command run something else on the host. Docker and Podman only accept
-        // [a-zA-Z0-9][a-zA-Z0-9_.-]+ (see https://github.com/moby/moby/blob/master/daemon/names/names.go), so such a
-        // container cannot exist and the entry is omitted.
-        if (annotation.Location == ConnectCommandLineLocation.Container && !ContainerNameRegex().IsMatch(resourceId))
-        {
-            logger.LogDebug("Connect command for resource '{ResourceName}' is not shown: container name '{ContainerName}' is not a valid container name.", resource.Name, resourceId);
-            return null;
+            // Target the running container by its runtime ID, as the REPL command does, never by the name Aspire
+            // intends to give it: before Aspire creates the container, or after it stops, that name can belong to an
+            // unrelated container, and the command would reach it. The ID also follows restarts, because the
+            // resource publishes a new snapshot with the new ID.
+            if (snapshot.State?.Text != KnownResourceStates.Running ||
+                snapshot.Properties.FirstOrDefault(p => p.Name == KnownProperties.Container.Id)?.Value is not string { Length: > 0 } id)
+            {
+                logger.LogDebug("Connect command for resource '{ResourceName}' is not shown: the container is not running.", resource.Name);
+                return null;
+            }
+
+            if (!ContainerIdRegex().IsMatch(id))
+            {
+                logger.LogDebug("Connect command for resource '{ResourceName}' is not shown: container ID '{ContainerId}' contains characters a shell would interpret.", resource.Name, id);
+                return null;
+            }
+
+            // The runtime name becomes the executable of a `{runtime} exec -i` command line. Only the built-in
+            // runtimes are known to be on PATH under that name and to accept Docker-compatible `exec` syntax; a custom
+            // runtime guarantees neither, so omit the entry. DCP reports the name it was configured with, whose case
+            // follows ASPIRE_CONTAINER_RUNTIME, so compare it lowercased.
+            runtime = containerRuntime?.ToLowerInvariant();
+            if (runtime is not (KnownContainerRuntimes.Docker or KnownContainerRuntimes.Podman or KnownContainerRuntimes.Wslc))
+            {
+                logger.LogDebug("Connect command for resource '{ResourceName}' is not shown: container runtime '{Runtime}' is not known yet or is not a built-in runtime.", resource.Name, containerRuntime);
+                return null;
+            }
+
+            containerId = id;
         }
 
         // The command is displayed by tooling. Only endpoint values and literals are allowed so that a parameter,
@@ -113,24 +140,9 @@ internal static partial class ConnectCommandLineResolver
         }
 
         string runs;
-        if (annotation.Location == ConnectCommandLineLocation.Container)
+        if (containerId is not null && runtime is not null)
         {
-            var runtime = await GetContainerRuntimeNameAsync(resource, getContainerRuntimeName, logger, cancellationToken).ConfigureAwait(false);
-            if (runtime is null)
-            {
-                return null;
-            }
-
-            // The runtime name becomes the executable of a `{runtime} exec -i` command line. Only the built-in
-            // runtimes are known to be on PATH under that name and to accept Docker-compatible `exec` syntax; a custom
-            // keyed IContainerRuntime selected through ASPIRE_CONTAINER_RUNTIME guarantees neither, so omit the entry.
-            if (runtime is not (KnownContainerRuntimes.Docker or KnownContainerRuntimes.Podman or KnownContainerRuntimes.Wslc))
-            {
-                logger.LogDebug("Connect command for resource '{ResourceName}' is not shown: container runtime '{Runtime}' is not a built-in runtime.", resource.Name, runtime);
-                return null;
-            }
-
-            command = FormatContainerCommand(runtime, resourceId, command);
+            command = FormatContainerCommand(runtime, containerId, command);
             runs = ResourceSnapshotConnect.RunsInContainer;
         }
         else
@@ -148,68 +160,18 @@ internal static partial class ConnectCommandLineResolver
         };
     }
 
-    private static async Task<string?> GetContainerRuntimeNameAsync(
-        IResource resource,
-        Func<CancellationToken, Task<string>> getContainerRuntimeName,
-        ILogger logger,
-        CancellationToken cancellationToken)
-    {
-        // Runtime detection is shared: concurrent callers await the probe started with the first caller's token, so
-        // the probe can be cancelled while this request is still active. The resolver discards a cancelled probe, so
-        // one retry starts detection with this request's token. If that is also cancelled by another caller, omit the
-        // optional entry rather than failing the snapshot.
-        const int maxAttempts = 2;
-        for (var attempt = 1; ; attempt++)
-        {
-            try
-            {
-                // WaitAsync observes this request's token even when the returned task is a shared probe that was
-                // started with another caller's token and would otherwise keep this request waiting after it is cancelled.
-                return await getContainerRuntimeName(cancellationToken).WaitAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
-            {
-                if (attempt < maxAttempts)
-                {
-                    continue;
-                }
-
-                logger.LogDebug(ex, "Connect command for resource '{ResourceName}' is not shown: container runtime detection was cancelled.", resource.Name);
-                return null;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                // The resolver caches a faulted task for a misconfigured ASPIRE_CONTAINER_RUNTIME. Omit the optional
-                // entry rather than failing the snapshot, so the resource listing stays available for diagnosis.
-                logger.LogDebug(ex, "Connect command for resource '{ResourceName}' is not shown: the container runtime could not be resolved.", resource.Name);
-                return null;
-            }
-        }
-    }
-
-    /// <summary>
-    /// Returns the command that starts <paramref name="runtime"/> on the command line, such as <c>docker</c>.
-    /// </summary>
-    /// <remarks>
-    /// <see cref="IContainerRuntime"/> exposes only a display name; the executable is a protected member of
-    /// <c>ContainerRuntimeBase</c>. The built-in display names (<c>Docker</c>, <c>Podman</c>, <c>WSLc</c>) lowercase to
-    /// their executables, and the built-in runtime check in <see cref="ResolveAsync"/> relies on that. A test pins the
-    /// mapping so that renaming a display name fails a test instead of silently dropping every container connect command.
-    /// </remarks>
-    internal static string GetContainerRuntimeCommand(IContainerRuntime runtime) => runtime.Name.ToLowerInvariant();
-
     /// <summary>
     /// Wraps an in-container script so that it runs with the container's environment and forwards appended arguments.
     /// </summary>
     /// <remarks>
-    /// For the script <c>exec redis-cli -p 6379</c> in container <c>cache-abcdefgh</c> this produces:
-    /// <code>docker exec -i cache-abcdefgh sh -c 'exec redis-cli -p 6379 "$@"' sh</code>
+    /// For the script <c>exec redis-cli -p 6379</c> in the container with ID <c>3f9c2a6b1d4e</c> this produces:
+    /// <code>docker exec -i 3f9c2a6b1d4e sh -c 'exec redis-cli -p 6379 "$@"' sh</code>
     /// <c>sh -c</c> binds the arguments after the script to <c>$0</c>, <c>$1</c>, ..., so the trailing <c>sh</c> fills
     /// <c>$0</c> and arguments appended by the caller reach the client through <c>"$@"</c>. The script is single-quoted
     /// for the host shell, so embedded single quotes are written as <c>'\''</c>.
     /// See https://pubs.opengroup.org/onlinepubs/9799919799/utilities/sh.html.
     /// </remarks>
-    internal static string FormatContainerCommand(string runtime, string containerName, string script)
+    internal static string FormatContainerCommand(string runtime, string containerId, string script)
     {
         var quotedScript = EscapeForSingleQuotedShellString(script);
 
@@ -221,7 +183,7 @@ internal static partial class ConnectCommandLineResolver
         // https://docs.podman.io/en/latest/markdown/podman-exec.1.html and, for WSLc, which documents no options
         // for exec yet, the argument list in
         // https://github.com/microsoft/WSL/blob/master/src/windows/wslc/commands/ContainerExecCommand.cpp.
-        return $"{runtime} exec -i {containerName} sh -c '{quotedScript} \"$@\"' sh";
+        return $"{runtime} exec -i {containerId} sh -c '{quotedScript} \"$@\"' sh";
     }
 
     /// <summary>
