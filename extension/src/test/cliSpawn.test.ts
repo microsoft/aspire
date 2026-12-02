@@ -7,7 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { PassThrough } from 'stream';
 import * as sinon from 'sinon';
-import { getCliParentWatchdogEnvironment, getCliSpawnCommand, getCliSpawnDiagnostics, linuxClockTicksPerSecondFallback, mergeCliSpawnEnvironment, parseLinuxClockTicksPerSecond, spawnCliProcess, terminateCliProcess, warmCurrentProcessStartTime } from '../utils/process/cliProcess';
+import { getCliParentWatchdogEnvironment, getCliSpawnCommand, getCliSpawnDiagnostics, linuxClockTicksPerSecondFallback, mergeCliSpawnEnvironment, parseLinuxClockTicksPerSecond, parsePsStartTimeUnixMilliseconds, spawnCliProcess, terminateCliProcess, warmCurrentProcessStartTime } from '../utils/process/cliProcess';
 import { terminalCommandArgumentControlCharacters } from '../loc/strings';
 import type { AspireTerminalProvider } from '../utils/AspireTerminalProvider';
 import { canVsCodeQuoteCommandShimLaunch, getCmdShimSpawnCommandWithoutVerbatimArguments } from '../utils/cmdShim';
@@ -39,6 +39,16 @@ suite('spawnCliProcess tests', () => {
             const estimateSeconds = (Date.now() - process.uptime() * 1000) / 1000;
             assert.ok(Math.abs(Number(env[1].value) - estimateSeconds) < 5, `expected ${env[1].value} to be near ${estimateSeconds}`);
         }
+    });
+
+    test('reads ps start times as UTC regardless of the local time zone', () => {
+        // 01:30 on this date occurs twice in US time zones, so a local-time reading would be ambiguous.
+        assert.strictEqual(parsePsStartTimeUnixMilliseconds('Sun Nov  1 01:30:00 2026\n'), Date.UTC(2026, 10, 1, 1, 30, 0));
+    });
+
+    test('ignores ps output without a start time', () => {
+        assert.strictEqual(parsePsStartTimeUnixMilliseconds('\n'), undefined);
+        assert.strictEqual(parsePsStartTimeUnixMilliseconds('not a date'), undefined);
     });
 
     // AT_CLKTCK is 17; every other entry is filler so the scan has to walk past it.

@@ -231,11 +231,23 @@ export function parseLinuxClockTicksPerSecond(auxv: Buffer, entrySize: 8 | 16): 
 }
 
 async function queryProcessStartTimeUnixMilliseconds(command: string, args: string[]): Promise<number | undefined> {
-    // `ps -o lstart=` prints e.g. "Fri Nov 20 14:32:48 2026" (no leading label because of the '=').
-    // .NET's Process.StartTime uses the same field; the one-second identity tolerance absorbs the
-    // second-level truncation. The C locale keeps the month and day names parseable by Date.parse.
-    const stdout = await execFileText(command, args, { ...process.env, LC_ALL: 'C' });
-    const startTime = stdout === undefined ? NaN : Date.parse(stdout.trim());
+    // `ps` prints a wall-clock time without a zone. In local time the hour repeated when daylight saving
+    // ends is ambiguous, and reading it an hour off would make the CLI exit under a healthy host, so ask
+    // for UTC. The C locale keeps the month and day names parseable by Date.parse.
+    const stdout = await execFileText(command, args, { ...process.env, LC_ALL: 'C', TZ: 'UTC0' });
+    return stdout === undefined ? undefined : parsePsStartTimeUnixMilliseconds(stdout);
+}
+
+/**
+ * Parses the output of `ps -o lstart=` run with `TZ=UTC0` and the C locale, for example
+ * `Sun Nov  1 01:30:00 2026` (no header because of the `=`, and a padded single-digit day).
+ *
+ * Exported for tests: the macOS lookup cannot run on other platforms.
+ */
+export function parsePsStartTimeUnixMilliseconds(output: string): number | undefined {
+    const value = output.trim();
+    // Without an explicit zone Date.parse would read the value in the extension host's local time.
+    const startTime = value ? Date.parse(`${value} UTC`) : NaN;
     return Number.isFinite(startTime) ? startTime : undefined;
 }
 
