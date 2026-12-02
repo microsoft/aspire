@@ -13,6 +13,7 @@ internal sealed class ConfigSourceTestContext
 {
     private const string NewCommand = "aspire new aspire-empty --language csharp --name SourceApp --output SourceApp " +
         "--suppress-agent-init --localhost-tld false";
+    private const string RefreshCommand = "aspire update --config-source --yes --non-interactive";
     private const string SshRepository = "ssh://git@config-source.example/config";
 
     private readonly string _root;
@@ -154,7 +155,7 @@ internal sealed class ConfigSourceTestContext
         await _auto.EnterAsync();
         if (!useOption)
         {
-            var consentPrompt = new CellPatternSearcher().Find("Use configuration from this source? [Y/n]:");
+            var consentPrompt = new CellPatternSearcher().Find("Create app using configuration from this source? [Y/n]:");
             await _auto.WaitUntilAsync(snapshot => consentPrompt.Search(snapshot).Count > 0,
                 timeout: TimeSpan.FromMinutes(2), description: "waiting for configuration source consent");
             // Confirmation consumes a single key; an extra Enter could reach the next prompt.
@@ -195,14 +196,33 @@ internal sealed class ConfigSourceTestContext
 
     public async Task AssertNonInteractiveConsentRequiredAsync()
     {
+        // Wrapped error text can contain ANSI style resets between words.
         await _auto.RunCommandAsync(
-            $"{NewCommand} --non-interactive > \"$ASPIRE_E2E_WORKSPACE/consent.log\" 2>&1; " +
+            $"env -u ASPIRE_ANSI_PASS_THRU NO_COLOR=1 {NewCommand} --non-interactive > \"$ASPIRE_E2E_WORKSPACE/consent.log\" 2>&1; " +
             $"result=$?; cat \"$ASPIRE_E2E_WORKSPACE/consent.log\"; test \"$result\" -eq {CliExitCodes.InvalidCommand}",
             _counter, timeout: TimeSpan.FromMinutes(3));
         var consentOutput = await File.ReadAllTextAsync(Path.Combine(_root, "consent.log"), _cancellationToken);
-        Assert.Contains("Specify --use-config-source to accept it or --use-config-source false",
+        Assert.Contains("Specify --use-config-source to use it, or --use-config-source false",
             Regex.Replace(consentOutput, @"\s+", " "));
         Assert.False(Directory.Exists(Path.Combine(_root, "SourceApp")));
+        await AssertSourceNotAcquiredAsync();
+    }
+
+    public Task SetConfigSourceEnabledAsync(bool enabled)
+        => _auto.RunCommandAsync($"aspire config set features.configSourceEnabled {(enabled ? "true" : "false")} --global", _counter);
+
+    public async Task CreateProjectAndAssertSourceDisabledAsync()
+    {
+        await AssertConfigSourceDisabledErrorAsync($"{NewCommand} --use-config-source --non-interactive");
+        Assert.False(Directory.Exists(Path.Combine(_root, "SourceApp")));
+
+        await _auto.RunCommandAsync($"{NewCommand} --non-interactive", _counter, timeout: TimeSpan.FromMinutes(3));
+        await ConfigureProjectAsync();
+        var configuration = await ReadConfigurationAsync();
+        Assert.Equal("""{"custom":"keep"}""", configuration["docs"]!.ToJsonString());
+        Assert.Null(configuration["configSource"]);
+        Assert.Null(configuration["skillSources"]);
+        Assert.Null(configuration["integrationSources"]);
         await AssertSourceNotAcquiredAsync();
     }
 
@@ -337,13 +357,27 @@ internal sealed class ConfigSourceTestContext
 
     public Task RefreshConfigurationAsync()
         => _auto.RunCommandAsync(
-            "set -o pipefail; aspire update --config-source --yes --non-interactive 2>&1 | tee \"$ASPIRE_E2E_WORKSPACE/update.log\"",
+            $"set -o pipefail; {RefreshCommand} 2>&1 | tee \"$ASPIRE_E2E_WORKSPACE/update.log\"",
             _counter, timeout: TimeSpan.FromMinutes(2));
+
+    public Task AssertRefreshDisabledAsync() => AssertConfigSourceDisabledErrorAsync(RefreshCommand);
+
+    private async Task AssertConfigSourceDisabledErrorAsync(string command)
+    {
+        await _auto.RunCommandAsync(
+            $"env -u ASPIRE_ANSI_PASS_THRU NO_COLOR=1 {command} > \"$ASPIRE_E2E_WORKSPACE/source-disabled.log\" 2>&1; " +
+            $"result=$?; cat \"$ASPIRE_E2E_WORKSPACE/source-disabled.log\"; test \"$result\" -eq {CliExitCodes.InvalidCommand}",
+            _counter, timeout: TimeSpan.FromMinutes(2));
+        var output = await File.ReadAllTextAsync(Path.Combine(_root, "source-disabled.log"), _cancellationToken);
+        // Narrow terminals may wrap the message, e.g. "Configuration sources are disabled.\nSet features.configSourceEnabled to true".
+        Assert.Contains("Configuration sources are disabled. Set features.configSourceEnabled to true",
+            Regex.Replace(output, @"\s+", " "));
+    }
 
     public async Task AssertRefreshWithoutBindingAsync()
     {
         await _auto.RunCommandAsync(
-            "aspire update --config-source --yes --non-interactive > \"$ASPIRE_E2E_WORKSPACE/missing-source.log\" 2>&1",
+            $"{RefreshCommand} > \"$ASPIRE_E2E_WORKSPACE/missing-source.log\" 2>&1",
             _counter, timeout: TimeSpan.FromMinutes(2));
         var output = await File.ReadAllTextAsync(Path.Combine(_root, "missing-source.log"), _cancellationToken);
         Assert.Contains("No configuration source to update.", Regex.Replace(output, @"\s+", " "));
@@ -355,7 +389,7 @@ internal sealed class ConfigSourceTestContext
         await _auto.TypeAsync("aspire update --yes --nuget-config-dir .");
         await _auto.EnterAsync();
         var candidate = new CellPatternSearcher().Find("Git source:");
-        var consentPrompt = new CellPatternSearcher().Find("Use configuration from this source? [Y/n]:");
+        var consentPrompt = new CellPatternSearcher().Find("Update app to use configuration from this source? [Y/n]:");
         await _auto.WaitUntilAsync(snapshot => candidate.Search(snapshot).Count > 0 && consentPrompt.Search(snapshot).Count > 0,
             timeout: TimeSpan.FromMinutes(2), description: "waiting for brownfield configuration source consent");
         await _auto.TypeAsync("y");

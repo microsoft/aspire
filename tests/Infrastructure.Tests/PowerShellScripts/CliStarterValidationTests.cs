@@ -17,7 +17,7 @@ public sealed class CliStarterValidationTests(ITestOutputHelper output)
     [InlineData(false, "start")]
     [InlineData(true, "start")]
     [RequiresTools(["pwsh"])]
-    public async Task ValidatesGoFrontendAndStopsWithoutDeletingDependencies(bool linux, string failedPhase)
+    public async Task ValidatesGoFrontendAndCleansUpDependencies(bool linux, string failedPhase)
     {
         using var workspace = TemporaryWorkspace.Create(output);
         var wrapperPath = Path.Combine(workspace.Path, "validate.ps1");
@@ -155,7 +155,7 @@ public sealed class CliStarterValidationTests(ITestOutputHelper output)
 
         foreach (var relativePath in new[] { "node_modules", Path.Combine("frontend", "node_modules") })
         {
-            Assert.Equal("installed dependency", File.ReadAllText(Path.Combine(goProject, relativePath, "preserved.txt")).Trim());
+            Assert.False(Directory.Exists(Path.Combine(goProject, relativePath)));
         }
     }
 }

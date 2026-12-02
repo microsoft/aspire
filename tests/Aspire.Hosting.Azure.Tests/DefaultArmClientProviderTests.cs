@@ -1,4 +1,4 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
@@ -10,6 +10,7 @@ using Azure;
 using Azure.Core;
 using Azure.Core.Pipeline;
 using Azure.ResourceManager;
+using Microsoft.AspNetCore.InternalTesting;
 
 namespace Aspire.Hosting.Azure.Tests;
 
@@ -395,10 +396,10 @@ public class DefaultArmClientProviderTests
         public int MaxConcurrentNestedDeploymentOperationRequests => Volatile.Read(ref _maxConcurrentNestedDeploymentOperationRequests);
 
         public Task WaitForKeyVaultDeletePollAsync()
-            => _keyVaultDeletePollStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            => _keyVaultDeletePollStarted.Task.DefaultTimeout();
 
         public Task WaitForDeletedKeyVaultPurgePollAsync()
-            => _deletedKeyVaultPurgePollStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            => _deletedKeyVaultPurgePollStarted.Task.DefaultTimeout();
 
         public override Request CreateRequest()
             => new TestRequest();
@@ -571,7 +572,7 @@ public class DefaultArmClientProviderTests
                     _nestedDeploymentOperationRequestsStarted.TrySetResult();
                 }
 
-                await _nestedDeploymentOperationRequestsStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+                await _nestedDeploymentOperationRequestsStarted.Task.DefaultTimeout().ConfigureAwait(false);
             }
             finally
             {
@@ -779,7 +780,7 @@ public class DefaultArmClientProviderTests
                     timerCreatedTask = _timerCreated.Task;
                 }
 
-                await timerCreatedTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+                await timerCreatedTask.DefaultTimeout().ConfigureAwait(false);
             }
         }
 

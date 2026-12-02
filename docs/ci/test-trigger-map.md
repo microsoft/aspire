@@ -110,11 +110,10 @@ platforms. The Go scenario waits for the frontend before stopping the first run,
 then waits for the API and frontend on every platform and Redis on Linux after restart.
 Containerless macOS/Windows runners use `--use-redis-cache false`; the default
 Redis-enabled starter remains covered by Linux runners and Docker CLI E2E tests.
-Diagnostics are staged separately for upload, preserving generated projects while
-skipping `node_modules` before traversal: `aspire stop` can return while npm is
-still rolling back an interrupted install. Symbolic links are also skipped. The
-validation script does not delete dependencies during cleanup. Script changes
-also select the behavioral tests in `Infrastructure.Tests`.
+Diagnostics are archived for upload without traversing `node_modules`: `aspire stop`
+can return while npm is still rolling back an interrupted install. Dependency
+cleanup is best effort, and symbolic links are archived without being followed.
+Script changes also select the behavioral tests in `Infrastructure.Tests`.
 Changes to their hosting/code-generation packages select this lane through runtime consumer rules.
 The stabilization smoke separately scaffolds and restores Go and Java starters
 against the isolated local stable feed; it runs only when the stabilization gate
@@ -215,7 +214,7 @@ global.json, NuGet.config
 Directory.Build.*, Directory.Packages.props
 eng/Build.props, eng/Testing.props, eng/Versions.props, eng/*.targets
 eng/common/**, eng/OuterPreBuild.proj
-tests/Shared/**/*.props, tests/Shared/**/*.targets, tests/Shared/Dockerfile*
+tests/Shared/RepoTesting/**/*.props, tests/Shared/RepoTesting/**/*.targets
 .github/workflows/tests.yml, run-tests.yml, ...
 ```
 
@@ -303,6 +302,11 @@ Highlights:
   `Infrastructure.Tests` guard instead of the expensive extension E2E matrix.
   Dedicated package-input directories use broad `/**` rules when enumerating
   files or RIDs would let a newly added input silently miss its consumers.
+
+Some shared files are consumed at runtime or in test archives rather than as
+evaluated project inputs, so the project graph cannot infer those dependencies.
+Keep explicit routes for these non-obvious consumers. Deleted shared inputs also
+need routes because they are absent from the HEAD-only graph.
 
 Native Dashboard validation is a custom job, not an MSBuild test-project
 selection. Its path rule explicitly covers the native browser fixture's shared
