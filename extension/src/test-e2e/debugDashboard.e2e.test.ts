@@ -1,27 +1,83 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import { getCommandInvocationCount, getDebugLaunchCount, getStoppingPathEventCount, getTreeAppHostLabel, isSamePath, waitForAppHostLaunching, waitForCommandOutcome, waitForDebugConsoleOutput, waitForDebugDashboardUrl, waitForDebugLaunch, waitForDebugSessionStartup, waitForExtensionState, waitForHttpText, waitForNoDebugSessions, waitForNoRunningAppHost, waitForRepositoryIdle, waitForRunningAppHost, waitForStoppingPathEvent, waitForWorkspaceAppHost } from './helpers/assertions';
-import { executeE2eControlCommand, restoreWorkspaceCliPath, runE2eTeardown, setCliUnavailableForE2E, setShowStatusDelayForE2E, stopPrimaryAppHostIfRunning, writeFileWithRetry } from './helpers/fixtures';
+import { getBrowserDebugSessions, getCommandInvocationCount, getDebugLaunchCount, getStoppingPathEventCount, getTreeAppHostLabel, isSamePath, waitForAppHostLaunching, waitForBrowserDebugSession, waitForCommandOutcome, waitForDebugConsoleOutput, waitForDebugDashboardUrl, waitForDebugLaunch, waitForDebugSessionStartup, waitForExtensionState, waitForHttpText, waitForNoBrowserDebugSessions, waitForNoDebugSessions, waitForNoRunningAppHost, waitForRepositoryIdle, waitForRunningAppHost, waitForStoppingPathEvent, waitForWorkspaceAppHost } from './helpers/assertions';
+import { VSBrowser } from './helpers/extester';
+import { executeE2eControlCommand, resetDashboardDefaultChangedNotificationForE2E, restoreWorkspaceCliPath, runE2eTeardown, setCliUnavailableForE2E, setShowStatusDelayForE2E, stopPrimaryAppHostIfRunning, writeFileWithRetry, writeWorkspaceSetting } from './helpers/fixtures';
 import { getPrimaryAppHostProjectPath } from './helpers/paths';
-import { openAspireView, waitForEditorTitle, waitForTreeItem, waitForWorkbenchTextAfterIntegratedBrowserNavigation } from './helpers/vscode';
+import { dismissModalDialogIfPresent, getNotificationMessages, openAspireView, waitForEditorTitle, waitForNotificationMessage, waitForTreeItem, waitForWorkbenchTextAfterIntegratedBrowserNavigation } from './helpers/vscode';
 
 suite('Aspire debug dashboard E2E', function () {
     this.timeout(240000);
 
-    teardown(async () => {
+    const debugDashboardBrowserTestTimeoutMs = 900000;
+    const debugDashboardTeardownTimeoutMs = 900000;
+    let requireBrowserDebugSessionCleanup = false;
+
+    teardown(async function () {
+        this.timeout(debugDashboardTeardownTimeoutMs);
+        // The Aspire session ending does not prove that VS Code stopped its child browser session,
+        // which previously left orphaned dashboard browsers behind (https://github.com/microsoft/aspire/issues/19289).
+        // Keep this assertion in teardown so its cleanup budget cannot hide the original launch error.
+        const failOnBrowserDebugSessionCleanup = requireBrowserDebugSessionCleanup;
+        requireBrowserDebugSessionCleanup = false;
+
         await runE2eTeardown([
+            // Initial launch failures are reported by the browser-start assertion.
+            // Teardown also checks after stopping the browser; late dialogs are dismissed
+            // to unblock the workbench, not used as a second launch-success assertion.
+            () => failOnBrowserDebugSessionCleanup
+                ? dismissModalDialogIfPresent('Cancel', 10000, 'dashboard-debug-launch-failure', 'Unable to launch browser')
+                : undefined,
             () => setCliUnavailableForE2E(false),
             () => setShowStatusDelayForE2E(undefined),
+            () => resetDashboardDefaultChangedNotificationForE2E(),
+            () => writeWorkspaceSetting('aspire.dashboardBrowser', undefined),
+            () => writeWorkspaceSetting('aspire.enableAspireDashboardAutoLaunch', undefined),
             () => restoreWorkspaceCliPath(),
             () => executeE2eControlCommand({ name: 'stopDebugging' }),
             () => stopPrimaryAppHostIfRunning(),
-            () => waitForNoDebugSessions().catch(() => undefined),
+            () => failOnBrowserDebugSessionCleanup
+                ? waitForNoDebugSessions()
+                : waitForNoDebugSessions().catch(() => undefined),
+            () => failOnBrowserDebugSessionCleanup
+                ? waitForNoBrowserDebugSessions()
+                : waitForNoBrowserDebugSessions(15000).catch(() => undefined),
+            () => failOnBrowserDebugSessionCleanup
+                ? dismissModalDialogIfPresent('Cancel', 10000, 'dashboard-debug-launch-failure', 'Unable to launch browser')
+                : undefined,
             () => waitForNoRunningAppHost().catch(() => undefined),
         ], 'Debug dashboard E2E teardown failed.');
     });
 
+    test('debugs the AppHost with unconfigured dashboard launch defaults', async () => {
+        await openAspireView();
+        await resetDashboardDefaultChangedNotificationForE2E();
+        await waitForRepositoryIdle();
+        const discovered = await waitForWorkspaceAppHost();
+        const appHostPath = discovered.state.workspaceAppHostPath ?? getPrimaryAppHostProjectPath();
+
+        const before = getCommandInvocationCount('aspire-vscode.debugAppHost');
+        await executeE2eControlCommand({ name: 'debugAppHost', appHostPath }, { waitFor: 'started' });
+        await waitForCommandOutcome('aspire-vscode.debugAppHost', 'success', 60000, before);
+
+        await waitForDebugSessionStartup();
+        await waitForDebugConsoleOutput('Dashboard:', appHostPath, 120000);
+        const dashboardUrl = await waitForDashboardLoginUrl(appHostPath);
+        // Probing the origin proves the dashboard endpoint is available without trying to
+        // authenticate through the one-time login URL. A 200 from the dashboard host is enough
+        // for this regression: the unconfigured default must not auto-open, but the dashboard
+        // URL must still be emitted for the panel/debug console path.
+        await waitForHttpText(new URL(dashboardUrl).origin, 'Aspire', 120000);
+        await waitForNotificationMessage('The Aspire Dashboard does not open automatically', 60000);
+
+        await executeE2eControlCommand({ name: 'stopDebugging' });
+        await waitForNoDebugSessions();
+    });
+
     test('debugs the AppHost and opens the dashboard in the integrated browser', async () => {
+        writeWorkspaceSetting('aspire.dashboardBrowser', 'integratedBrowser');
+
         await openAspireView();
         await waitForRepositoryIdle();
         const discovered = await waitForWorkspaceAppHost();
@@ -59,8 +115,40 @@ suite('Aspire debug dashboard E2E', function () {
         await waitForNoDebugSessions();
     });
 
-    test('workspace debug stop removes running apphost', async () => {
+    test('starts the AppHost without waiting for the dashboard debug browser and closes the browser on Windows', async function () {
+        this.timeout(debugDashboardBrowserTestTimeoutMs);
+
+        if (process.platform !== 'win32') {
+            this.skip();
+        }
+
+        requireBrowserDebugSessionCleanup = true;
+        writeWorkspaceSetting('aspire.dashboardBrowser', 'debugChrome');
+
         await openAspireView();
+        await waitForRepositoryIdle();
+        const discovered = await waitForWorkspaceAppHost();
+        const appHostPath = discovered.state.workspaceAppHostPath ?? getPrimaryAppHostProjectPath();
+
+        const before = getCommandInvocationCount('aspire-vscode.debugAppHost');
+        await executeE2eControlCommand({ name: 'debugAppHost', appHostPath }, { waitFor: 'started' });
+        await waitForCommandOutcome('aspire-vscode.debugAppHost', 'success', 60000, before);
+
+        await waitForDebugSessionStartup();
+
+        // The debug browser is only launched once the dashboard URL is known, so wait for that
+        // milestone separately. Folding both waits into one budget makes a slow dashboard start
+        // look like a missing browser session.
+        await waitForDebugDashboardUrl();
+
+        const browserSession = await waitForBrowserDebugSession();
+
+        assert.deepStrictEqual(
+            getBrowserDebugSessions().filter(session => session.parentSessionType === 'aspire').map(session => ({ id: session.id, type: session.type })),
+            [{ id: browserSession.id, type: 'pwa-chrome' }]);
+    });
+
+    test('workspace debug stop removes running apphost', async () => {
         await waitForRepositoryIdle();
         const discovered = await waitForWorkspaceAppHost();
         const appHostPath = discovered.state.workspaceAppHostPath ?? getPrimaryAppHostProjectPath();
@@ -136,7 +224,9 @@ suite('Aspire debug dashboard E2E', function () {
         const beforeDebugLaunch = getDebugLaunchCount();
         await setShowStatusDelayForE2E(2500);
         try {
-            await executeE2eControlCommand({ name: 'publishAppHost', appHostPath }, { waitFor: 'started', timeoutMs: 30000 });
+            const beforePublish = getCommandInvocationCount('aspire-vscode.publishAppHost');
+            await executeE2eControlCommand({ name: 'publishAppHostAction', appHostPath }, { waitFor: 'started', timeoutMs: 30000 });
+            await waitForCommandOutcome('aspire-vscode.publishAppHost', 'success', 60000, beforePublish);
             await waitForDebugLaunch(
                 event => event.command === 'publish' && event.appHostPath !== undefined && isSamePath(event.appHostPath, appHostPath),
                 `publish launch for AppHost '${appHostPath}'`,
@@ -186,10 +276,24 @@ suite('Aspire debug dashboard E2E', function () {
             await waitForDebugConsoleOutput('The project could not be built', appHostPath, 120000);
             const logOutput = await waitForDebugConsoleOutput('See logs at', appHostPath, 120000);
             assert.ok(!logOutput.output.includes('\u001b]8;'), `Expected debug console log output to omit terminal hyperlinks: ${JSON.stringify(logOutput.output)}`);
+            const logFileMatch = /See logs at (.+?\.log)(?:\r?\n|$)/.exec(logOutput.output);
+            assert.ok(logFileMatch, `Expected the Debug Console to contain a CLI log path: ${JSON.stringify(logOutput.output)}`);
+            const logFilePath = logFileMatch[1].trim();
+
+            const notification = await waitForNotificationMessage('The project could not be built.', 60000);
+            const buildFailureNotifications = (await getNotificationMessages()).filter(message =>
+                message.includes('The project could not be built') || message.includes('See logs at'));
+            assert.deepStrictEqual(buildFailureNotifications, ['The project could not be built.']);
+            await VSBrowser.instance.takeScreenshot('apphost-build-failure-notification').catch(() => undefined);
+
+            await notification.takeAction('Open CLI Log');
+            await waitForEditorTitle(path.basename(logFilePath), 60000);
+            await VSBrowser.instance.takeScreenshot('apphost-build-failure-open-log').catch(() => undefined);
         }
         finally {
             await runE2eTeardown([
                 () => setShowStatusDelayForE2E(undefined),
+                () => executeE2eControlCommand({ name: 'closeAllEditors' }),
                 () => writeFileWithRetry(appHostSourcePath, originalSource),
                 () => executeE2eControlCommand({ name: 'stopDebugging' }),
                 () => waitForNoDebugSessions().catch(() => undefined),
@@ -197,3 +301,11 @@ suite('Aspire debug dashboard E2E', function () {
         }
     });
 });
+
+async function waitForDashboardLoginUrl(appHostPath: string): Promise<string> {
+    const loginOutput = await waitForDebugConsoleOutput('/login?t=', appHostPath, 120000);
+    const match = loginOutput.output.match(/https?:\/\/\S*\/login\?t=[^\s\u001b]+/);
+    assert.ok(match, `Expected dashboard login URL in output: ${loginOutput.output}`);
+
+    return match[0];
+}

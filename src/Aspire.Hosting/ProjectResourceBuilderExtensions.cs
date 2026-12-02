@@ -2,11 +2,12 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREEXTENSION001
+#pragma warning disable ASPIRECERTIFICATES001
+#pragma warning disable ASPIREPROJECTS001 // WithProjectDefaults is experimental.
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dashboard;
-using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.Utils;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -22,8 +23,6 @@ namespace Aspire.Hosting;
 /// </summary>
 public static class ProjectResourceBuilderExtensions
 {
-    private const string AspNetCoreForwardedHeadersEnabledVariableName = "ASPNETCORE_FORWARDEDHEADERS_ENABLED";
-
     /// <summary>
     /// Adds a .NET project to the application model.
     /// </summary>
@@ -32,6 +31,10 @@ public static class ProjectResourceBuilderExtensions
     /// <param name="name">The name of the resource. This name will be used for service discovery when referenced in a dependency.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
     /// <remarks>
+    /// <para>
+    /// This method is obsolete. Use <c>AddDotnetProject</c> from the <c>Aspire.Hosting.Dotnet</c> package instead.
+    /// See the <see href="https://github.com/microsoft/aspire/blob/main/docs/migrate-from-addproject.md">migration guide</see>.
+    /// </para>
     /// <para>
     /// This overload of the <see cref="AddProject{TProject}(IDistributedApplicationBuilder, string)"/> method takes
     /// a <typeparamref name="TProject"/> type parameter. The <typeparamref name="TProject"/> type parameter is constrained
@@ -53,7 +56,7 @@ public static class ProjectResourceBuilderExtensions
     /// to build the equivalent <see cref="EndpointAnnotation"/>.
     /// </para>
     /// <example>
-    /// Example of adding a project to the application model.
+    /// Legacy example of adding a project to the application model.
     /// <code lang="csharp">
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
@@ -65,6 +68,7 @@ public static class ProjectResourceBuilderExtensions
     /// <remarks>This method is not available in polyglot app hosts. Use the overload with projectPath instead.</remarks>
     /// </remarks>
     [AspireExportIgnore(Reason = "Uses IProjectMetadata generic constraint which is a .NET-specific type.")]
+    [Obsolete("Use AddDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead. There is no generic AddDotnetProject<TProject>; pass the project path instead of the TProject type.")]
     public static IResourceBuilder<ProjectResource> AddProject<TProject>(this IDistributedApplicationBuilder builder, [ResourceName] string name) where TProject : IProjectMetadata, new()
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -82,13 +86,17 @@ public static class ProjectResourceBuilderExtensions
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
     /// <remarks>
     /// <para>
+    /// This method is obsolete. Use <c>AddDotnetProject</c> from the <c>Aspire.Hosting.Dotnet</c> package instead.
+    /// See the <see href="https://github.com/microsoft/aspire/blob/main/docs/migrate-from-addproject.md">migration guide</see>.
+    /// </para>
+    /// <para>
     /// This overload of the <see cref="AddProject(IDistributedApplicationBuilder, string, string)"/> method adds a project to the application
     /// model using a path to the project file. This allows for projects to be referenced that may not be part of the same solution. If the project
     /// path is not an absolute path then it will be computed relative to the app host directory.
     /// </para>
     /// <inheritdoc cref="AddProject(IDistributedApplicationBuilder, string)" path="/remarks/para[@name='kestrel']" />
     /// <example>
-    /// Add a project to the app model via a project path.
+    /// Legacy example of adding a project to the app model via a project path.
     /// <code lang="csharp">
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
@@ -98,7 +106,8 @@ public static class ProjectResourceBuilderExtensions
     /// </code>
     /// </example>
     /// </remarks>
-    [AspireExportIgnore(Reason = "Polyglot app hosts use the internal addProject dispatcher export.")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addProject dispatcher export.")]
+    [Obsolete("Use AddDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.")]
     public static IResourceBuilder<ProjectResource> AddProject(this IDistributedApplicationBuilder builder, [ResourceName] string name, string projectPath)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -112,6 +121,7 @@ public static class ProjectResourceBuilderExtensions
     /// Adds a .NET project resource
     /// </summary>
     [AspireExport("addProject")]
+    [Obsolete("Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.")]
     internal static IResourceBuilder<ProjectResource> AddProjectForPolyglot(
         this IDistributedApplicationBuilder builder,
         [ResourceName] string name,
@@ -142,6 +152,10 @@ public static class ProjectResourceBuilderExtensions
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
     /// <remarks>
     /// <para>
+    /// This method is obsolete. Use <c>AddDotnetProject</c> from the <c>Aspire.Hosting.Dotnet</c> package instead.
+    /// See the <see href="https://github.com/microsoft/aspire/blob/main/docs/migrate-from-addproject.md">migration guide</see>.
+    /// </para>
+    /// <para>
     /// This overload of the <see cref="AddProject{TProject}(IDistributedApplicationBuilder, string)"/> method takes
     /// a <typeparamref name="TProject"/> type parameter. The <typeparamref name="TProject"/> type parameter is constrained
     /// to types that implement the <see cref="IProjectMetadata"/> interface.
@@ -159,7 +173,7 @@ public static class ProjectResourceBuilderExtensions
     /// </para>
     /// <inheritdoc cref="AddProject(IDistributedApplicationBuilder, string)" path="/remarks/para[@name='kestrel']" />
     /// <example>
-    /// Example of adding a project to the application model.
+    /// Legacy example of adding a project to the application model.
     /// <code lang="csharp">
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
@@ -171,6 +185,7 @@ public static class ProjectResourceBuilderExtensions
     /// <remarks>This method is not available in polyglot app hosts. Use the overload with projectPath instead.</remarks>
     /// </remarks>
     [AspireExportIgnore(Reason = "Uses IProjectMetadata generic constraint which is a .NET-specific type.")]
+    [Obsolete("Use AddDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead. There is no generic AddDotnetProject<TProject>; pass the project path instead of the TProject type.")]
     public static IResourceBuilder<ProjectResource> AddProject<TProject>(this IDistributedApplicationBuilder builder, [ResourceName] string name, string? launchProfileName) where TProject : IProjectMetadata, new()
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -193,13 +208,17 @@ public static class ProjectResourceBuilderExtensions
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
     /// <remarks>
     /// <para>
+    /// This method is obsolete. Use <c>AddDotnetProject</c> from the <c>Aspire.Hosting.Dotnet</c> package instead.
+    /// See the <see href="https://github.com/microsoft/aspire/blob/main/docs/migrate-from-addproject.md">migration guide</see>.
+    /// </para>
+    /// <para>
     /// This overload of the <see cref="AddProject(IDistributedApplicationBuilder, string, string)"/> method adds a project to the application
     /// model using a path to the project file. This allows for projects to be referenced that may not be part of the same solution. If the project
     /// path is not an absolute path then it will be computed relative to the app host directory.
     /// </para>
     /// <inheritdoc cref="AddProject(IDistributedApplicationBuilder, string)" path="/remarks/para[@name='kestrel']" />
     /// <example>
-    /// Add a project to the app model via a project path.
+    /// Legacy example of adding a project to the app model via a project path.
     /// <code lang="csharp">
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
@@ -209,7 +228,8 @@ public static class ProjectResourceBuilderExtensions
     /// </code>
     /// </example>
     /// </remarks>
-    [AspireExportIgnore(Reason = "Polyglot app hosts use the internal addProject dispatcher export.")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addProject dispatcher export.")]
+    [Obsolete("Use AddDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.")]
     public static IResourceBuilder<ProjectResource> AddProject(this IDistributedApplicationBuilder builder, [ResourceName] string name, string projectPath, string? launchProfileName)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -233,6 +253,10 @@ public static class ProjectResourceBuilderExtensions
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
     /// <remarks>
     /// <para>
+    /// This method is obsolete. Use <c>AddDotnetProject</c> from the <c>Aspire.Hosting.Dotnet</c> package instead.
+    /// See the <see href="https://github.com/microsoft/aspire/blob/main/docs/migrate-from-addproject.md">migration guide</see>.
+    /// </para>
+    /// <para>
     /// This overload of the <see cref="AddProject{TProject}(IDistributedApplicationBuilder, string)"/> method takes
     /// a <typeparamref name="TProject"/> type parameter. The <typeparamref name="TProject"/> type parameter is constrained
     /// to types that implement the <see cref="IProjectMetadata"/> interface.
@@ -249,7 +273,7 @@ public static class ProjectResourceBuilderExtensions
     /// that references the project can have a <c>AspireProjectMetadataTypeName="..."</c> attribute added to override the name.
     /// </para>
     /// <example>
-    /// Example of adding a project to the application model.
+    /// Legacy example of adding a project to the application model.
     /// <code lang="csharp">
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
@@ -261,6 +285,7 @@ public static class ProjectResourceBuilderExtensions
     /// <remarks>This method is not available in polyglot app hosts. Use the overload with projectPath instead.</remarks>
     /// </remarks>
     [AspireExportIgnore(Reason = "Uses IProjectMetadata generic constraint which is a .NET-specific type.")]
+    [Obsolete("Use AddDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead. There is no generic AddDotnetProject<TProject>; pass the project path instead of the TProject type.")]
     public static IResourceBuilder<ProjectResource> AddProject<TProject>(this IDistributedApplicationBuilder builder, [ResourceName] string name, Action<ProjectResourceOptions> configure) where TProject : IProjectMetadata, new()
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -275,7 +300,6 @@ public static class ProjectResourceBuilderExtensions
         var project = new ProjectResource(name);
         return builder.AddResource(project)
                       .WithAnnotation(projectMetadata)
-                      .WithDebugSupport(mode => new ProjectLaunchConfiguration { ProjectPath = projectMetadata.ProjectPath, Mode = mode }, "project")
                       .WithProjectDefaults(options);
     }
 
@@ -289,12 +313,16 @@ public static class ProjectResourceBuilderExtensions
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
     /// <remarks>
     /// <para>
+    /// This method is obsolete. Use <c>AddDotnetProject</c> from the <c>Aspire.Hosting.Dotnet</c> package instead.
+    /// See the <see href="https://github.com/microsoft/aspire/blob/main/docs/migrate-from-addproject.md">migration guide</see>.
+    /// </para>
+    /// <para>
     /// This overload of the <see cref="AddProject(IDistributedApplicationBuilder, string, string)"/> method adds a project to the application
     /// model using a path to the project file or directory. This allows for projects to be referenced that may not be part of the same solution. If the project
     /// path is not an absolute path then it will be computed relative to the app host directory.
     /// </para>
     /// <example>
-    /// Add a project to the app model via a project path.
+    /// Legacy example of adding a project to the app model via a project path.
     /// <code lang="csharp">
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
@@ -304,7 +332,8 @@ public static class ProjectResourceBuilderExtensions
     /// </code>
     /// </example>
     /// </remarks>
-    [AspireExportIgnore(Reason = "Polyglot app hosts use the internal addProject dispatcher export.")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addProject dispatcher export.")]
+    [Obsolete("Use AddDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.")]
     public static IResourceBuilder<ProjectResource> AddProject(this IDistributedApplicationBuilder builder, [ResourceName] string name, string projectPath, Action<ProjectResourceOptions> configure)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -321,7 +350,6 @@ public static class ProjectResourceBuilderExtensions
 
         return builder.AddResource(project)
                       .WithAnnotation(new ProjectMetadata(projectPath))
-                      .WithDebugSupport(mode => new ProjectLaunchConfiguration { ProjectPath = projectPath, Mode = mode }, "project")
                       .WithProjectDefaults(options);
     }
 
@@ -333,6 +361,9 @@ public static class ProjectResourceBuilderExtensions
     /// <param name="path">The path to the file-based app file, project file, or project directory.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
     /// <remarks>
+    /// <para>
+    /// This method is obsolete. Use <c>AddDotnetProject</c> from the <c>Aspire.Hosting.Dotnet</c> package instead.
+    /// </para>
     /// <para>
     /// This overload of the <see cref="AddCSharpApp(IDistributedApplicationBuilder, string, string)"/> method adds a C# project or file-based app to the application
     /// model using a path to the file-based app .cs file, project file (.csproj), or project directory.
@@ -349,8 +380,8 @@ public static class ProjectResourceBuilderExtensions
     /// </code>
     /// </example>
     /// </remarks>
-    [Experimental("ASPIRECSHARPAPPS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
-    [AspireExportIgnore(Reason = "Polyglot app hosts use the internal addCSharpApp dispatcher export.")]
+    [Obsolete("Use AddDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addCSharpApp dispatcher export.")]
     public static IResourceBuilder<ProjectResource> AddCSharpApp(this IDistributedApplicationBuilder builder, string name, string path)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -363,7 +394,7 @@ public static class ProjectResourceBuilderExtensions
     /// <summary>
     /// Adds a C# application resource
     /// </summary>
-    [Experimental("ASPIRECSHARPAPPS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [Obsolete("Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.")]
     [AspireExport("addCSharpApp")]
     internal static IResourceBuilder<CSharpAppResource> AddCSharpAppForPolyglot(
         this IDistributedApplicationBuilder builder,
@@ -386,6 +417,9 @@ public static class ProjectResourceBuilderExtensions
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
     /// <remarks>
     /// <para>
+    /// This method is obsolete. Use <c>AddDotnetProject</c> from the <c>Aspire.Hosting.Dotnet</c> package instead.
+    /// </para>
+    /// <para>
     /// This overload of the <see cref="AddCSharpApp(IDistributedApplicationBuilder, string, string)"/> method adds a C# project or file-based app to the application
     /// model using a path to the file-based app .cs file, project file (.csproj), or project directory.
     /// If the path is not an absolute path then it will be computed relative to the app host directory.
@@ -401,8 +435,8 @@ public static class ProjectResourceBuilderExtensions
     /// </code>
     /// </example>
     /// </remarks>
-    [Experimental("ASPIRECSHARPAPPS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
-    [AspireExportIgnore(Reason = "Polyglot app hosts use the internal addCSharpApp dispatcher export.")]
+    [Obsolete("Use AddDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addCSharpApp dispatcher export.")]
     public static IResourceBuilder<CSharpAppResource> AddCSharpApp(this IDistributedApplicationBuilder builder, [ResourceName] string name, string path, Action<ProjectResourceOptions> configure)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -420,10 +454,9 @@ public static class ProjectResourceBuilderExtensions
 
         var resource = builder.AddResource(app)
                               .WithAnnotation(projectMetadata)
-                              .WithDebugSupport(mode => new ProjectLaunchConfiguration { ProjectPath = projectMetadata.ProjectPath, Mode = mode }, "project")
                               .WithProjectDefaults(options);
 
-        resource.OnBeforeResourceStarted(async (r, e, ct) =>
+        resource.OnBeforeResourceStarted((r, e, ct) =>
         {
             var projectPath = projectMetadata.ProjectPath;
 
@@ -437,17 +470,7 @@ public static class ProjectResourceBuilderExtensions
                 throw new DistributedApplicationException(message);
             }
 
-            // Validate .NET version
-            if (((IProjectMetadata)projectMetadata).IsFileBasedApp
-                && await DotnetSdkUtils.TryGetVersionAsync(Path.GetDirectoryName(projectPath)).ConfigureAwait(false) is { } version
-                && version.Major < 10)
-            {
-                // File-based apps are only supported on .NET 10 or later
-                var versionValue = version is not null
-                    ? $"is {version}"
-                    : "could not be determined";
-                throw new DistributedApplicationException($"File-based apps are only supported on .NET 10 or later. The version active in '{Path.GetDirectoryName(projectPath)}' {versionValue}.");
-            }
+            return Task.CompletedTask;
         });
 
         return resource;
@@ -463,13 +486,120 @@ public static class ProjectResourceBuilderExtensions
         target.ExcludeKestrelEndpoints = source.ExcludeKestrelEndpoints;
     }
 
-    private static IResourceBuilder<TProjectResource> WithProjectDefaults<TProjectResource>(this IResourceBuilder<TProjectResource> builder, ProjectResourceOptions options)
-        where TProjectResource : ProjectResource
+    /// <summary>
+    /// Applies the standard .NET launch defaults to a resource that is started through the .NET SDK.
+    /// </summary>
+    /// <typeparam name="TProjectResource">The resource type.</typeparam>
+    /// <param name="builder">The resource builder.</param>
+    /// <param name="options">Options controlling launch profile and Kestrel endpoint handling.</param>
+    /// <returns>The resource builder.</returns>
+    /// <exception cref="InvalidOperationException">The resource does not carry exactly one <see cref="IProjectMetadata"/> annotation, project metadata changes after defaults are applied, or defaults were already applied.</exception>
+    /// <remarks>
+    /// <para>
+    /// This is the wiring shared by every .NET-launched resource: OpenTelemetry exporter configuration,
+    /// launch profile selection and materialization, endpoints derived from launch profile and Kestrel
+    /// configuration, <c>ASPNETCORE_URLS</c> / <c>HTTP_PORTS</c> / <c>HTTPS_PORTS</c> and
+    /// <c>Kestrel__Endpoints__*__Url</c> environment overrides, and (in run mode) the hidden rebuilder
+    /// resource behind the Rebuild command.
+    /// </para>
+    /// <para>
+    /// For TLS-enabled endpoints, an available HTTPS certificate is mapped to Kestrel's default certificate
+    /// unless the resource environment already contains <c>Kestrel__Certificates__Default__Path</c>,
+    /// <c>Kestrel__Certificates__Default__KeyPath</c>, or <c>Kestrel__Certificates__Default__Subject</c>.
+    /// These names are matched case-insensitively. The presence of any of them preserves the existing
+    /// certificate configuration, including its password. Settings supplied by earlier HTTPS certificate
+    /// callbacks participate in this check.
+    /// </para>
+    /// <para>
+    /// A password alone does not suppress the default PFX configuration. It is replaced by the selected
+    /// certificate's password, or removed when that certificate has no password. Certificate settings
+    /// loaded separately by the resource application, such as from <c>appsettings.json</c>, are not checked.
+    /// </para>
+    /// <para>
+    /// The resource must carry <see cref="IProjectMetadata"/>. It is intended for language integration
+    /// packages that add their own .NET resource type, such as <c>Aspire.Hosting.Dotnet</c>; use
+    /// <c>AddDotnetProject</c> from that package for ordinary projects.
+    /// </para>
+    /// <para>
+    /// The project metadata annotation must not be added, removed, or replaced after this method returns.
+    /// Aspire validates this before the distributed application starts or publishes.
+    /// </para>
+    /// </remarks>
+    [Experimental("ASPIREPROJECTS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExportIgnore(Reason = "Project launch defaults are applied by the .NET language integration, not by polyglot AppHosts.")]
+    public static IResourceBuilder<TProjectResource> WithProjectDefaults<TProjectResource>(this IResourceBuilder<TProjectResource> builder, ProjectResourceOptions options)
+        where TProjectResource : class, IResourceWithEnvironment, IResourceWithEndpoints, IResourceWithArgs
     {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(options);
+
+        var projectMetadata = builder.Resource.GetProjectMetadata();
+
+        // Carries the per-endpoint state the wiring below needs, and marks the resource as
+        // ".NET-launched" for core features such as the Rebuild command.
+        if (!builder.Resource.TryGetLastAnnotation<ProjectLaunchDefaultsAnnotation>(out var launchDefaults))
+        {
+            launchDefaults = new ProjectLaunchDefaultsAnnotation();
+            builder.WithAnnotation(launchDefaults);
+        }
+
+        // Applying the defaults twice is rejected rather than ignored because most of the settings and infrastructure
+        // added below are not idempotent.
+        if (!launchDefaults.TrySetAppliedProjectMetadata(projectMetadata))
+        {
+            throw new InvalidOperationException(
+                $"Project defaults have already been applied to resource '{builder.Resource.Name}'. " +
+                $"{nameof(WithProjectDefaults)} can only be called once per resource, and {nameof(AddProject)}, " +
+                $"{nameof(AddCSharpApp)} and AddDotnetProject already call it. " +
+                $"Pass {nameof(ProjectResourceOptions)} to the method that adds the resource instead.");
+        }
+
+        launchDefaults.BuildConfiguration = builder.ApplicationBuilder.Configuration["AppHost:BuildConfiguration"];
+
+        var launchConfigurationType = ProjectLaunchConfigurationFactory.GetLaunchConfigurationType(
+            builder.Resource,
+            projectMetadata);
+        builder.WithDebugSupport(
+            mode => ProjectLaunchConfigurationFactory.Create(builder.Resource, mode),
+            launchConfigurationType);
+
+        // File-based apps (a bare .cs file) are a .NET 10 SDK feature. The check lives here rather than in
+        // each Add* method so every .NET-launched resource gets it, and it is deferred to start time because
+        // resolving the SDK version shells out to `dotnet --version`.
+        builder.OnBeforeResourceStarted(async (r, e, ct) =>
+        {
+            var currentProjectMetadata = r.GetProjectMetadata();
+            if (!currentProjectMetadata.IsFileBasedApp)
+            {
+                return;
+            }
+
+            var projectDirectory = Path.GetDirectoryName(currentProjectMetadata.ProjectPath);
+            var versionProvider = e.Services.GetRequiredService<IDotnetSdkVersionProvider>();
+            if (await versionProvider.TryGetVersionAsync(projectDirectory, ct).ConfigureAwait(false) is { } version &&
+                version.Major < 10)
+            {
+                throw new DistributedApplicationException($"File-based apps are only supported on .NET 10 or later. The version active in '{projectDirectory}' is {version}.");
+            }
+        });
+
         // .NET SDK has experimental support for retries. Enable with env var.
         // https://github.com/open-telemetry/opentelemetry-dotnet/pull/5495
         // Remove once retry feature in opentelemetry-dotnet is enabled by default.
         builder.WithEnvironment(KnownOtelConfigNames.DotnetExperimentalOtlpRetry, "in_memory");
+
+        if (builder.ApplicationBuilder.ExecutionContext.IsRunMode)
+        {
+            // Starting with .NET 11, the `dotnet` CLI exports its own traces and metrics (service name "dotnet-cli")
+            // over OTLP whenever standard OTEL_EXPORTER_OTLP_* variables are present. Project resources are launched
+            // with `dotnet run`/`dotnet watch` using the same environment as the app, so the CLI process would
+            // report to the dashboard as unrelated "dotnet-cli-<id>" resources with long-running "dotnet run" spans.
+            // DOTNET_CLI_TELEMETRY_DISABLE_TRACE_EXPORT only disables the Azure Monitor exporter, not OTLP, so opting
+            // out of CLI telemetry is the only switch that stops this without affecting the app's own OTLP export.
+            // https://github.com/dotnet/sdk/blob/main/documentation/project-docs/telemetry.md#opentelemetry-otlp-exporter
+            // https://github.com/microsoft/aspire/issues/20885
+            builder.WithEnvironment(KnownConfigNames.DotnetCliTelemetryOptOut, "true");
+        }
 
         // OTEL settings that are used to improve local development experience.
         if (builder.ApplicationBuilder.ExecutionContext.IsRunMode && builder.ApplicationBuilder.Environment.IsDevelopment())
@@ -479,7 +609,13 @@ public static class ProjectResourceBuilderExtensions
             builder.WithEnvironment(KnownOtelConfigNames.DotnetExperimentalHttpClientDisableUrlQueryRedaction, "true");
         }
 
-        builder.WithOtlpExporter();
+        // The dashboard generates telemetry while processing received telemetry, so automatically exporting
+        // that telemetry back to the dashboard would create a loop. Dashboard telemetry export is opt-in.
+        if (!string.Equals(builder.Resource.Name, KnownResourceNames.AspireDashboard, StringComparisons.ResourceName))
+        {
+            builder.WithOtlpExporter();
+        }
+
         builder.ConfigureConsoleLogs();
 
         if (OperatingSystem.IsWindows())
@@ -502,12 +638,45 @@ public static class ProjectResourceBuilderExtensions
             return Task.CompletedTask;
         });
 
+        builder.WithHttpsCertificateConfiguration(ctx =>
+        {
+            if (!ctx.Resource.Annotations.OfType<EndpointAnnotation>().Any(e => e.TlsEnabled))
+            {
+                return Task.CompletedTask;
+            }
+
+            // Preserve an explicit certificate selection as a group. Replacing a PEM Path with a PFX
+            // path while retaining KeyPath makes Kestrel load incompatible files.
+            // https://github.com/microsoft/aspire/issues/20019
+            if (ctx.EnvironmentVariables.Keys.Any(name =>
+                string.Equals(name, KnownAspNetCoreConfigNames.KestrelCertificatesDefaultPath, StringComparisons.EnvironmentVariableName) ||
+                string.Equals(name, KnownAspNetCoreConfigNames.KestrelCertificatesDefaultKeyPath, StringComparisons.EnvironmentVariableName) ||
+                string.Equals(name, KnownAspNetCoreConfigNames.KestrelCertificatesDefaultSubject, StringComparisons.EnvironmentVariableName)))
+            {
+                return Task.CompletedTask;
+            }
+
+            // Kestrel's default certificate configuration accepts PFX paths directly. This avoids
+            // PEM key-pair path handling differences in local development environments.
+            ctx.EnvironmentVariables[KnownAspNetCoreConfigNames.KestrelCertificatesDefaultPath] = ctx.PfxPath;
+            if (ctx.Password is not null)
+            {
+                ctx.EnvironmentVariables[KnownAspNetCoreConfigNames.KestrelCertificatesDefaultPassword] = ctx.Password;
+            }
+            else
+            {
+                ctx.EnvironmentVariables.Remove(KnownAspNetCoreConfigNames.KestrelCertificatesDefaultPassword);
+            }
+
+            return Task.CompletedTask;
+        });
+
         var projectResource = builder.Resource;
 
         // In run mode, create a hidden rebuilder resource for this project.
         if (builder.ApplicationBuilder.ExecutionContext.IsRunMode)
         {
-            AddRebuilderResource(builder, projectResource);
+            AddRebuilderResource(builder, projectResource, launchDefaults);
         }
 
         if (builder.ApplicationBuilder.ExecutionContext.IsPublishMode)
@@ -517,7 +686,7 @@ public static class ProjectResourceBuilderExtensions
                 // If we have any endpoints & the forwarded headers wasn't disabled then add it
                 if (projectResource.GetEndpoints().Any() && !projectResource.Annotations.OfType<DisableForwardedHeadersAnnotation>().Any())
                 {
-                    context.EnvironmentVariables[AspNetCoreForwardedHeadersEnabledVariableName] = "true";
+                    context.EnvironmentVariables[KnownAspNetCoreConfigNames.ForwardedHeadersEnabled] = "true";
                 }
             });
         }
@@ -602,14 +771,14 @@ public static class ProjectResourceBuilderExtensions
 
                     adjustTransport(e, endpoint.Protocols);
                     // Keep track of the host separately since EndpointAnnotation doesn't have a host property
-                    builder.Resource.KestrelEndpointAnnotationHosts[e] = e.TargetHost;
+                    launchDefaults.KestrelEndpointAnnotationHosts[e] = e.TargetHost;
                 },
                 createIfNotExists: true);
             }
         }
 
         // Use environment variables to override endpoints if there is a Kestrel config
-        builder.SetKestrelUrlOverrideEnvVariables();
+        builder.SetKestrelUrlOverrideEnvVariables(launchDefaults);
 
         if (builder.ApplicationBuilder.ExecutionContext.IsRunMode)
         {
@@ -720,7 +889,7 @@ public static class ProjectResourceBuilderExtensions
             //   This is because launch profile endpoints are not meant to be used in production.
             if (!kestrelEndpointsByScheme.Any())
             {
-                builder.SetBothPortsEnvVariables();
+                builder.SetBothPortsEnvVariables(launchDefaults);
             }
 
             // If we aren't a web project (looking at both launch profile and Kestrel config) we don't automatically add bindings.
@@ -747,7 +916,7 @@ public static class ProjectResourceBuilderExtensions
                         // Keep track of the default https endpoint so we can exclude it from HTTPS_PORTS & Kestrel env vars
                         if (scheme == "https")
                         {
-                            builder.Resource.DefaultHttpsEndpoint = e;
+                            launchDefaults.DefaultHttpsEndpoint = e;
                         }
                     },
                     createIfNotExists: true);
@@ -788,7 +957,8 @@ public static class ProjectResourceBuilderExtensions
     /// within a cluster of instances.
     /// </para>
     /// <example>
-    /// Start multiple instances of the same service.
+    /// Start multiple instances of a legacy <see cref="ProjectResource"/>.
+    /// For <c>AddDotnetProject</c> resources, use the overload from <c>Aspire.Hosting.Dotnet</c>.
     /// <code lang="csharp">
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
@@ -825,7 +995,8 @@ public static class ProjectResourceBuilderExtensions
     /// extension is used this environment variable will not be set.
     /// </para>
     /// <example>
-    /// Disable forwarded headers for a project.
+    /// Disable forwarded headers for a legacy <see cref="ProjectResource"/>.
+    /// For <c>AddDotnetProject</c> resources, use the overload from <c>Aspire.Hosting.Dotnet</c>.
     /// <code lang="csharp">
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
@@ -934,7 +1105,7 @@ public static class ProjectResourceBuilderExtensions
             context.WriteContainerAsync(container));
     }
 
-    private static IConfiguration GetConfiguration(ProjectResource projectResource)
+    private static IConfiguration GetConfiguration(IResource projectResource)
     {
         var projectMetadata = projectResource.GetProjectMetadata();
 
@@ -945,7 +1116,7 @@ public static class ProjectResourceBuilderExtensions
         }
 
         var projectDirectoryPath = Path.GetDirectoryName(projectMetadata.ProjectPath)!;
-        var env = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT");
+        var env = Environment.GetEnvironmentVariable(KnownAspNetCoreConfigNames.Environment) ?? Environment.GetEnvironmentVariable(KnownAspNetCoreConfigNames.DotNetEnvironment);
         var appSettingsPath = Path.Combine(projectDirectoryPath, "appsettings.json");
         var appSettingsEnvironmentPath = Path.Combine(projectDirectoryPath, $"appsettings.{env}.json");
         // .NET 10 introduced support for application-specific settings files: https://github.com/dotnet/runtime/pull/116987
@@ -964,22 +1135,39 @@ public static class ProjectResourceBuilderExtensions
     /// <summary>
     /// Creates a hidden rebuilder resource that runs 'dotnet build' on demand via the rebuild command.
     /// </summary>
-    private static void AddRebuilderResource<TProjectResource>(IResourceBuilder<TProjectResource> builder, TProjectResource projectResource)
-        where TProjectResource : ProjectResource
+    private static void AddRebuilderResource<TProjectResource>(
+        IResourceBuilder<TProjectResource> builder,
+        TProjectResource projectResource,
+        ProjectLaunchDefaultsAnnotation launchDefaults)
+        where TProjectResource : class, IResource
     {
-        var projectMetadata = projectResource.Annotations.OfType<IProjectMetadata>().SingleOrDefault();
-        if (projectMetadata is null || projectMetadata.IsFileBasedApp)
-        {
-            return;
-        }
-
+        var projectMetadata = projectResource.GetProjectMetadata();
         var rebuilderName = $"{projectResource.Name}-rebuilder";
         var rebuilder = new ProjectRebuilderResource(rebuilderName, projectResource, projectMetadata.ProjectPath);
         rebuilder.Annotations.Add(NameValidationPolicyAnnotation.None);
         var rebuilderBuilder = builder.ApplicationBuilder.AddResource(rebuilder);
 
         rebuilderBuilder
-            .WithArgs("build", projectMetadata.ProjectPath)
+            .WithArgs(context =>
+            {
+                context.Args.Add("build");
+                context.Args.Add(projectMetadata.ProjectPath);
+
+                if (!string.IsNullOrEmpty(launchDefaults.BuildConfiguration))
+                {
+                    context.Args.Add("--configuration");
+                    context.Args.Add(launchDefaults.BuildConfiguration);
+                }
+
+                // Rebuild into the same artifacts path the project is launched from. Only legacy ProjectResource
+                // launches forward the AppHost's global artifacts path, see ExecutableLaunchRecipe.
+                var options = context.ExecutionContext.Services.GetRequiredService<DistributedApplicationOptions>();
+                if (projectResource is ProjectResource && !string.IsNullOrEmpty(options.GlobalArtifactsPath))
+                {
+                    context.Args.Add("--artifacts-path");
+                    context.Args.Add(options.GlobalArtifactsPath);
+                }
+            })
             .WithAnnotation(new ExplicitStartupAnnotation())
             .WithAnnotation(new ExcludeLifecycleCommandsAnnotation())
             .ExcludeFromManifest()
@@ -992,11 +1180,12 @@ public static class ProjectResourceBuilderExtensions
             });
     }
 
-    private static void SetAspNetCoreUrls(this IResourceBuilder<ProjectResource> builder)
+    private static void SetAspNetCoreUrls<T>(this IResourceBuilder<T> builder)
+        where T : IResourceWithEnvironment, IResourceWithEndpoints
     {
         builder.WithEnvironment(context =>
         {
-            if (context.EnvironmentVariables.ContainsKey("ASPNETCORE_URLS"))
+            if (context.EnvironmentVariables.ContainsKey(KnownAspNetCoreConfigNames.Urls))
             {
                 // If the user has already set ASPNETCORE_URLS, we don't want to override it.
                 return;
@@ -1019,7 +1208,7 @@ public static class ProjectResourceBuilderExtensions
                 {
                     // Add the environment variable for the HTTPS port if we have an HTTPS service. This will make sure the
                     // HTTPS redirection middleware avoids redirecting to the internal port.
-                    context.EnvironmentVariables["ASPNETCORE_HTTPS_PORT"] = e.Property(EndpointProperty.Port);
+                    context.EnvironmentVariables[KnownAspNetCoreConfigNames.HttpsPort] = e.Property(EndpointProperty.Port);
 
                     processedHttpsPort = true;
                 }
@@ -1031,21 +1220,23 @@ public static class ProjectResourceBuilderExtensions
             if (!aspnetCoreUrls.IsEmpty)
             {
                 // Combine into a single expression
-                context.EnvironmentVariables["ASPNETCORE_URLS"] = aspnetCoreUrls.Build();
+                context.EnvironmentVariables[KnownAspNetCoreConfigNames.Urls] = aspnetCoreUrls.Build();
             }
         });
     }
 
-    private static void SetBothPortsEnvVariables(this IResourceBuilder<ProjectResource> builder)
+    private static void SetBothPortsEnvVariables<T>(this IResourceBuilder<T> builder, ProjectLaunchDefaultsAnnotation launchDefaults)
+        where T : IResourceWithEnvironment, IResourceWithEndpoints
     {
         builder.WithEnvironment(context =>
         {
-            builder.SetOnePortsEnvVariable(context, "HTTP_PORTS", "http");
-            builder.SetOnePortsEnvVariable(context, "HTTPS_PORTS", "https");
+            builder.SetOnePortsEnvVariable(context, launchDefaults, "HTTP_PORTS", "http");
+            builder.SetOnePortsEnvVariable(context, launchDefaults, "HTTPS_PORTS", "https");
         });
     }
 
-    private static void SetOnePortsEnvVariable(this IResourceBuilder<ProjectResource> builder, EnvironmentCallbackContext context, string portEnvVariable, string scheme)
+    private static void SetOnePortsEnvVariable<T>(this IResourceBuilder<T> builder, EnvironmentCallbackContext context, ProjectLaunchDefaultsAnnotation launchDefaults, string portEnvVariable, string scheme)
+        where T : IResourceWithEnvironment, IResourceWithEndpoints
     {
         if (context.EnvironmentVariables.ContainsKey(portEnvVariable))
         {
@@ -1060,7 +1251,7 @@ public static class ProjectResourceBuilderExtensions
         foreach (var e in builder.Resource.GetEndpoints().Where(builder.Resource.ShouldInjectEndpointEnvironment))
         {
             // Skip the default https endpoint because the container likely won't be set up to listen on https (e.g. ACA case)
-            if (e.EndpointAnnotation.UriScheme == scheme && e.EndpointAnnotation != builder.Resource.DefaultHttpsEndpoint)
+            if (e.EndpointAnnotation.UriScheme == scheme && e.EndpointAnnotation != launchDefaults.DefaultHttpsEndpoint)
             {
                 Debug.Assert(!e.EndpointAnnotation.FromLaunchProfile, "Endpoints from launch profile should never make it here");
 
@@ -1080,18 +1271,19 @@ public static class ProjectResourceBuilderExtensions
         }
     }
 
-    private static void SetKestrelUrlOverrideEnvVariables(this IResourceBuilder<ProjectResource> builder)
+    private static void SetKestrelUrlOverrideEnvVariables<T>(this IResourceBuilder<T> builder, ProjectLaunchDefaultsAnnotation launchDefaults)
+        where T : IResourceWithEnvironment, IResourceWithEndpoints
     {
         builder.WithEnvironment(context =>
         {
             // If there are any Kestrel endpoints, we need to override all endpoints, even if they
             // don't come from Kestrel. This is because having Kestrel endpoints overrides everything
-            if (builder.Resource.HasKestrelEndpoints)
+            if (launchDefaults.HasKestrelEndpoints)
             {
                 foreach (var e in builder.Resource.GetEndpoints().Where(builder.Resource.ShouldInjectEndpointEnvironment))
                 {
                     // Skip the default https endpoint because the container likely won't be set up to listen on https (e.g. ACA case)
-                    if (e.EndpointAnnotation == builder.Resource.DefaultHttpsEndpoint)
+                    if (e.EndpointAnnotation == launchDefaults.DefaultHttpsEndpoint)
                     {
                         continue;
                     }
@@ -1099,7 +1291,7 @@ public static class ProjectResourceBuilderExtensions
                     // In Run mode, we keep the original Kestrel config host.
                     // In Publish mode, we always use *, so it can work in a container (where localhost wouldn't work).
                     var host = builder.ApplicationBuilder.ExecutionContext.IsRunMode &&
-                        builder.Resource.KestrelEndpointAnnotationHosts.TryGetValue(e.EndpointAnnotation, out var kestrelHost) ? kestrelHost : "*";
+                        launchDefaults.KestrelEndpointAnnotationHosts.TryGetValue(e.EndpointAnnotation, out var kestrelHost) ? kestrelHost : "*";
 
                     var url = ReferenceExpression.Create($"{e.EndpointAnnotation.UriScheme}://{host}:{e.Property(EndpointProperty.TargetPort)}");
 

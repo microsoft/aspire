@@ -7,13 +7,11 @@ using Aspire.Cli.Commands;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.TestServices;
+using Aspire.Shared.Telemetry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
-#if DEBUG
-using Microsoft.AspNetCore.InternalTesting;
-#endif
 
 namespace Aspire.Cli.Tests.Telemetry;
 
@@ -44,7 +42,9 @@ public class TelemetryConfigurationTests
         var (loggerFactory, fileLoggerProvider) = Program.CreateLoggerFactory([], loggingOptions, errorWriter, logBufferContext);
         var identityChannelReader = new IdentityChannelReader(typeof(Program).Assembly);
         var startupContext = new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, fileLoggerProvider, logBufferContext, loggerFactory.CreateLogger(Program.RootLoggerName), new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan), identityChannelReader);
-        return await Program.BuildApplicationAsync([], startupContext, config);
+        var host = await Program.BuildApplicationAsync([], startupContext, config);
+        host.Services.GetRequiredService<TelemetryManager>().Initialize();
+        return host;
     }
 
     [Fact]
@@ -78,30 +78,105 @@ public class TelemetryConfigurationTests
         Assert.False(telemetryManager.HasAzureMonitor, $"Expected Azure Monitor to be disabled when telemetry opt-out is '{optOutValue}'");
     }
 
-    [Fact]
-    public async Task ReportedTelemetry_Disabled_WhenVersionFlagProvided()
+    [Theory]
+    [InlineData("--version")]
+    [InlineData("-v")]
+    public async Task ReportedTelemetry_Disabled_WhenVersionFlagProvided(string versionFlag)
     {
         var configuration = new ConfigurationBuilder().Build();
-        var telemetryConfiguration = TelemetryConfiguration.Create(configuration, ["--version"]);
-        using var telemetryManager = new TelemetryManager(telemetryConfiguration);
+        var telemetryConfiguration = TelemetryConfiguration.Create(configuration, [versionFlag]);
+        var tagsSource = new TelemetryTagsSource(NullLogger<TelemetryTagsSource>.Instance);
         var internalMicrosoftDetector = new TelemetryFixture.TestInternalMicrosoftDetector
         {
             IsInternalMicrosoft = true
         };
-        var telemetry = new AspireCliTelemetry(
+        using var telemetry = new AspireCliTelemetry(
             NullLogger<AspireCliTelemetry>.Instance,
             new TelemetryFixture.TestMachineInformationProvider(),
             new TelemetryFixture.TestCIEnvironmentDetector(),
             new TelemetryFixture.TestCodingAgentDetector(),
             internalMicrosoftDetector,
             telemetryConfiguration,
-            Utils.TestExecutionContextHelper.CreateExecutionContext(new DirectoryInfo(AppContext.BaseDirectory)));
+            AspireCliTelemetry.ReportedActivitySourceName,
+            AspireCliTelemetry.DiagnosticsActivitySourceName,
+            Utils.TestExecutionContextHelper.CreateExecutionContext(new DirectoryInfo(AppContext.BaseDirectory)),
+            tagsSource);
 
-        await telemetry.InitializeAsync().DefaultTimeout();
+        using var telemetryManager = new TelemetryManager(telemetryConfiguration, telemetry, NullLogger<TelemetryManager>.Instance);
+        telemetryManager.Initialize();
+        telemetry.Initialize();
+        await tagsSource.TagsTask;
 
         Assert.False(telemetryManager.HasAzureMonitor);
         Assert.Equal(0, internalMicrosoftDetector.InvocationCount);
-        Assert.Empty(GetInternalMicrosoftTags(telemetry.GetDefaultTags()));
+        Assert.Empty(GetInternalMicrosoftTags(await telemetry.GetDefaultTagsAsync()));
+    }
+
+    [Theory]
+    [InlineData("--help")]
+    [InlineData("-h")]
+    [InlineData("-?")]
+    [InlineData("/h")]
+    [InlineData("/?")]
+    public void ReportedTelemetry_Disabled_WhenHelpFlagProvided(string helpFlag)
+    {
+        var configuration = new ConfigurationBuilder().Build();
+
+        var telemetryConfiguration = TelemetryConfiguration.Create(configuration, [helpFlag]);
+
+        Assert.False(telemetryConfiguration.ReportedTelemetryEnabled);
+    }
+
+    [Theory]
+    [InlineData("terminal", "ps", "-v")]
+    [InlineData("run", "--", "-v")]
+    [InlineData("add", "docker", "--version", "9.2.0")]
+    public void ReportedTelemetry_RemainsEnabled_WhenVersionLikeOptionIsNotRootInformational(params string[] args)
+    {
+        var configuration = new ConfigurationBuilder().Build();
+
+        var telemetryConfiguration = TelemetryConfiguration.Create(configuration, args);
+
+        Assert.True(telemetryConfiguration.ReportedTelemetryEnabled);
+    }
+
+    [Fact]
+    public void ReportedTelemetry_Disabled_WhenShortVersionFollowsRootOptionValue()
+    {
+        var configuration = new ConfigurationBuilder().Build();
+
+        var telemetryConfiguration = TelemetryConfiguration.Create(configuration, ["--log-level", "Debug", "-v"]);
+
+        Assert.False(telemetryConfiguration.ReportedTelemetryEnabled);
+    }
+
+    [Theory]
+    [InlineData("--log-level", "--help")]
+    [InlineData("-l", "-h")]
+    [InlineData("--capture-profile-output", "--version")]
+    [InlineData("--capture-profile-delay", "-v")]
+    [InlineData("--log-file", "-?")]
+    public void ReportedTelemetry_Disabled_WhenInformationalFlagIsConsumedAsMissingRootOptionValue(string rootOption, string informationalFlag)
+    {
+        var configuration = new ConfigurationBuilder().Build();
+
+        var telemetryConfiguration = TelemetryConfiguration.Create(configuration, [rootOption, informationalFlag]);
+
+        Assert.False(telemetryConfiguration.ReportedTelemetryEnabled);
+    }
+
+    [Fact]
+    public void DetectorDiagnostics_Disabled_ForAgentTelemetryInvocation()
+    {
+        var configuration = new ConfigurationBuilder().Build();
+
+        var telemetryConfiguration = TelemetryConfiguration.Create(
+            configuration,
+            ["agent", "telemetry", "--event-type", "skill_invocation"]);
+
+        Assert.True(telemetryConfiguration.ReportedTelemetryEnabled);
+        Assert.False(telemetryConfiguration.EmitInternalMicrosoftDiagnostics);
+        Assert.Equal(TimeSpan.FromSeconds(5), telemetryConfiguration.InternalMicrosoftDetectionTimeout);
     }
 
     [Fact]
@@ -114,25 +189,31 @@ public class TelemetryConfigurationTests
             })
             .Build();
         var telemetryConfiguration = TelemetryConfiguration.Create(configuration);
-        using var telemetryManager = new TelemetryManager(telemetryConfiguration);
+        var tagsSource = new TelemetryTagsSource(NullLogger<TelemetryTagsSource>.Instance);
         var internalMicrosoftDetector = new TelemetryFixture.TestInternalMicrosoftDetector
         {
             IsInternalMicrosoft = true
         };
-        var telemetry = new AspireCliTelemetry(
+        using var telemetry = new AspireCliTelemetry(
             NullLogger<AspireCliTelemetry>.Instance,
             new TelemetryFixture.TestMachineInformationProvider(),
             new TelemetryFixture.TestCIEnvironmentDetector(),
             new TelemetryFixture.TestCodingAgentDetector(),
             internalMicrosoftDetector,
             telemetryConfiguration,
-            Utils.TestExecutionContextHelper.CreateExecutionContext(new DirectoryInfo(AppContext.BaseDirectory)));
+            AspireCliTelemetry.ReportedActivitySourceName,
+            AspireCliTelemetry.DiagnosticsActivitySourceName,
+            Utils.TestExecutionContextHelper.CreateExecutionContext(new DirectoryInfo(AppContext.BaseDirectory)),
+            tagsSource);
 
-        await telemetry.InitializeAsync().DefaultTimeout();
+        using var telemetryManager = new TelemetryManager(telemetryConfiguration, telemetry, NullLogger<TelemetryManager>.Instance);
+        telemetryManager.Initialize();
+        telemetry.Initialize();
+        await tagsSource.TagsTask;
 
         Assert.False(telemetryManager.HasAzureMonitor);
         Assert.Equal(0, internalMicrosoftDetector.InvocationCount);
-        Assert.Empty(GetInternalMicrosoftTags(telemetry.GetDefaultTags()));
+        Assert.Empty(GetInternalMicrosoftTags(await telemetry.GetDefaultTagsAsync()));
     }
 
     [Fact]
@@ -168,13 +249,14 @@ public class TelemetryConfigurationTests
         using var activity = source.StartActivity("parent");
         Assert.NotNull(activity);
 
-        var config = AppHostLauncher.CreateDetachedChildEnvironment(activity);
+        var config = AppHostLauncher.CreateDetachedChildEnvironment(activity, appHostSelectionOrigin: null);
         config[AspireCliTelemetry.OtlpExporterEndpointConfigKey] = "http://localhost:4317";
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(config.Select(pair => new KeyValuePair<string, string?>(pair.Key, pair.Value)))
             .Build();
-
-        using var manager = new TelemetryManager(configuration);
+        using var fixture = new TelemetryFixture(initialize: false);
+        using var manager = new TelemetryManager(configuration, fixture.Telemetry, NullLogger<TelemetryManager>.Instance);
+        manager.Initialize();
 
         Assert.False(manager.HasProfilingProvider, "Expected detached child profiling export to require an actual profiling session");
     }
@@ -235,7 +317,9 @@ public class TelemetryConfigurationTests
         Assert.False(telemetryManager.HasProfilingProvider);
 
         var telemetry = host.Services.GetRequiredService<AspireCliTelemetry>();
-        await telemetry.InitializeAsync().DefaultTimeout();
+        telemetry.Initialize();
+        var tagsSource = host.Services.GetRequiredService<TelemetryTagsSource>();
+        await tagsSource.TagsTask;
 
         using var diagnosticActivity = telemetry.StartDiagnosticActivity("TestDiagnosticActivity");
         Assert.NotNull(diagnosticActivity);
@@ -246,8 +330,9 @@ public class TelemetryConfigurationTests
     public void AzureMonitor_Disabled_WhenVersionFlagProvided()
     {
         var configuration = new ConfigurationBuilder().Build();
-
-        var manager = new TelemetryManager(configuration, ["--version"]);
+        using var fixture = new TelemetryFixture(initialize: false);
+        using var manager = new TelemetryManager(configuration, fixture.Telemetry, NullLogger<TelemetryManager>.Instance, ["--version"]);
+        manager.Initialize();
 
         Assert.False(manager.HasAzureMonitor);
     }
@@ -259,10 +344,40 @@ public class TelemetryConfigurationTests
     public void AzureMonitor_Disabled_ForAllHelpFlags(string flag)
     {
         var configuration = new ConfigurationBuilder().Build();
-
-        var manager = new TelemetryManager(configuration, [flag]);
+        using var fixture = new TelemetryFixture(initialize: false);
+        using var manager = new TelemetryManager(configuration, fixture.Telemetry, NullLogger<TelemetryManager>.Instance, [flag]);
+        manager.Initialize();
 
         Assert.False(manager.HasAzureMonitor);
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("true")]
+    public void AzureMonitor_Disabled_ForAgentTelemetry_WhenGlobalOptOutSet(string optOutValue)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [AspireCliTelemetry.TelemetryOptOutConfigKey] = optOutValue
+            })
+            .Build();
+        using var fixture = new TelemetryFixture(initialize: false);
+        using var manager = new TelemetryManager(configuration, fixture.Telemetry, NullLogger<TelemetryManager>.Instance, ["agent", "telemetry", "--event-type", "skill_invocation"]);
+        manager.Initialize();
+
+        Assert.False(manager.HasAzureMonitor);
+    }
+
+    [Fact]
+    public void AzureMonitor_Enabled_ForAgentTelemetry_WhenNoOptOutSet()
+    {
+        var configuration = new ConfigurationBuilder().Build();
+        using var fixture = new TelemetryFixture(initialize: false);
+        using var manager = new TelemetryManager(configuration, fixture.Telemetry, NullLogger<TelemetryManager>.Instance, ["agent", "telemetry", "--event-type", "skill_invocation"]);
+        manager.Initialize();
+
+        Assert.True(manager.HasAzureMonitor);
     }
 
     private static ActivityListener CreateActivityListener(string sourceName)

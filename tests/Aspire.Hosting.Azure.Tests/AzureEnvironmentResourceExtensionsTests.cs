@@ -1,9 +1,8 @@
-#pragma warning disable ASPIREAZURE001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-#pragma warning disable ASPIREPIPELINES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-#pragma warning disable ASPIREPIPELINES002 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-
+﻿
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
+
+#pragma warning disable ASPIREAZURE007 // Tenant-scoped resource annotations are experimental.
 
 using System.Collections.Immutable;
 using System.Text.Json.Nodes;
@@ -17,6 +16,7 @@ using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Tests;
 using Azure;
 using Azure.Core;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -26,8 +26,305 @@ using Microsoft.Extensions.Options;
 
 namespace Aspire.Hosting.Azure.Tests;
 
-public class AzureEnvironmentResourceExtensionsTests
+public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutputHelper)
 {
+    [Fact]
+    public void TenantScopedResourceAnnotation_CopiesAndValidatesObjectIdMetadata()
+    {
+        var outputs = new Dictionary<string, string> { ["Microsoft.Graph/applications"] = "objectId" };
+        var annotation = new TenantScopedResourceAnnotation(outputs);
+        outputs.Clear();
+
+        Assert.Equal("objectId", Assert.Single(annotation.ResourceIdOutputs).Value);
+        Assert.Throws<ArgumentNullException>(() => new TenantScopedResourceAnnotation(null!));
+        Assert.Throws<ArgumentException>(() => new TenantScopedResourceAnnotation(
+            new Dictionary<string, string> { [""] = "objectId" }));
+        Assert.Throws<ArgumentException>(() => new TenantScopedResourceAnnotation(
+            new Dictionary<string, string> { ["Microsoft.Graph/applications"] = "" }));
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(true, 404)]
+    [InlineData(true, 409)]
+    public async Task DeleteAzureResourcesCommand_PreservesAndReportsNonArmObjects(bool cachedOnly, int deleteStatus)
+    {
+        var builder = CreateBuilder(isRunMode: true);
+        var deploymentState = new TestDeploymentStateManager();
+        var resourceGroup = deleteStatus == 0
+            ? new TestResourceGroupResource("test-rg")
+            : new TestResourceGroupResource("test-rg", new RequestFailedException(deleteStatus, "Delete failed."));
+        AddTestAzureProvisioning(builder, armClientProvider: new TestArmClientProvider(resourceGroup), deploymentStateManager: deploymentState);
+        var storage = builder.AddBicepTemplateString("storage", "param location string");
+        var directory = builder.AddBicepTemplateString("directory", "param location string")
+            .WithAnnotation(new TenantScopedResourceAnnotation(new Dictionary<string, string>
+            {
+                ["Microsoft.Graph/applications"] = "objectId",
+                ["Microsoft.Graph/servicePrincipals"] = "servicePrincipalId"
+            }));
+        builder.AddBicepTemplateString("existing", "param location string")
+            .WithAnnotation(new TenantScopedResourceAnnotation(new Dictionary<string, string>
+            {
+                ["Microsoft.Graph/applications"] = "objectId"
+            }))
+            .ExcludeFromManifest();
+        using var app = builder.Build();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var environment = Assert.Single(model.Resources.OfType<AzureEnvironmentResource>());
+        var azure = await deploymentState.AcquireSectionAsync("Azure", cts.Token);
+        azure.Data["SubscriptionId"] = "12345678-1234-1234-1234-123456789012";
+        azure.Data["ResourceGroup"] = "test-rg";
+        azure.Data["Location"] = "westus2";
+        await deploymentState.SaveSectionAsync(azure, cts.Token);
+        var directoryState = await deploymentState.AcquireSectionAsync("Azure:Deployments:directory", cts.Token);
+        directoryState.Data["Id"] = "directory-deployment";
+        directoryState.Data["Outputs"] = """
+            {"objectId":{"value":"aaaabbbb-0000-cccc-1111-dddd2222eeee"},"servicePrincipalId":{"value":"00001111-aaaa-2222-bbbb-3333cccc4444"},"tenantId":{"value":"87654321-4321-4321-4321-210987654321"},"secret":{"value":"not-for-reporting"}}
+            """;
+        await deploymentState.SaveSectionAsync(directoryState, cts.Token);
+        var originalDirectoryState = directoryState.Data.ToJsonString();
+        if (!cachedOnly)
+        {
+            directory.Resource.Outputs["objectId"] = "aaaabbbb-0000-cccc-1111-dddd2222eeee";
+            directory.Resource.Outputs["servicePrincipalId"] = "00001111-aaaa-2222-bbbb-3333cccc4444";
+            directory.Resource.Outputs["tenantId"] = "87654321-4321-4321-4321-210987654321";
+        }
+        var originalOutputs = new Dictionary<string, object?>(directory.Resource.Outputs);
+        var storageState = await deploymentState.AcquireSectionAsync("Azure:Deployments:storage", cts.Token);
+        storageState.Data["Id"] = "storage-deployment";
+        await deploymentState.SaveSectionAsync(storageState, cts.Token);
+        storage.Resource.Outputs["id"] = "storage-resource";
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        await notifications.PublishUpdateAsync(directory.Resource, snapshot => snapshot with
+        {
+            State = KnownResourceStates.Running,
+            Urls = [new("Entra registration", "https://entra.microsoft.com", IsInternal: false)]
+        });
+        var delete = Assert.Single(environment.Annotations.OfType<ResourceCommandAnnotation>(),
+            command => command.Name == AzureProvisioningController.DeleteAzureResourcesCommandName);
+
+        var result = await delete.ExecuteCommand(new ExecuteCommandContext
+        {
+            Services = app.Services,
+            ResourceName = environment.Name,
+            CancellationToken = cts.Token,
+            Logger = NullLogger.Instance,
+            Arguments = new InteractionInputCollection([])
+        }).WaitAsync(cts.Token);
+
+        Assert.Equal(1, resourceGroup.DeleteCallCount);
+        Assert.Equal(deleteStatus != 409, result.Success);
+        Assert.Equal(originalDirectoryState, (await deploymentState.AcquireSectionAsync("Azure:Deployments:directory", cts.Token)).Data.ToJsonString());
+        Assert.Equal(originalOutputs, directory.Resource.Outputs);
+        Assert.True(notifications.TryGetCurrentState(directory.Resource.Name, out var directorySnapshot));
+        Assert.Equal(KnownResourceStates.Running, directorySnapshot.Snapshot.State?.Text);
+        Assert.Single(directorySnapshot.Snapshot.Urls);
+        if (result.Success)
+        {
+            Assert.Empty((await deploymentState.AcquireSectionAsync("Azure:Deployments:storage", cts.Token)).Data);
+            Assert.Empty(storage.Resource.Outputs);
+            var json = JsonNode.Parse(Assert.IsType<string>(result.Data!.Value))!;
+            Assert.True(result.Data.DisplayImmediately);
+            var remaining = json["remainingResources"]!.AsArray();
+            Assert.Equal(2, remaining.Count);
+            Assert.Equal("aaaabbbb-0000-cccc-1111-dddd2222eeee", remaining[0]!["objectId"]!.GetValue<string>());
+            Assert.Equal("00001111-aaaa-2222-bbbb-3333cccc4444", remaining[1]!["objectId"]!.GetValue<string>());
+            Assert.Contains("Microsoft.Graph/applications", result.Message);
+            Assert.Contains("Microsoft.Graph/servicePrincipals", result.Message);
+            await Verify(json.ToJsonString(), "json");
+        }
+        else
+        {
+            Assert.Equal("storage-deployment", (await deploymentState.AcquireSectionAsync("Azure:Deployments:storage", cts.Token)).Data["Id"]!.GetValue<string>());
+            Assert.Equal("storage-resource", storage.Resource.Outputs["id"]);
+        }
+    }
+
+    [Fact]
+    public async Task NonArmResources_ExposeOnlyDeploymentCommandsAndAllowEnvironmentDeletion()
+    {
+        var builder = CreateBuilder(isRunMode: true);
+        AddTestAzureProvisioning(builder);
+        var directory = builder.AddBicepTemplateString("directory", "param location string");
+        directory.WithAnnotation(new TenantScopedResourceAnnotation(new Dictionary<string, string>
+        {
+            ["Microsoft.Graph/applications"] = "objectId"
+        }));
+        using var app = builder.Build();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var preparer = new AzureResourcePreparer(
+            app.Services.GetRequiredService<IOptions<AzureProvisioningOptions>>(),
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>());
+        await preparer.PrepareResourcesAsync(model, CancellationToken.None);
+
+        Assert.Equal(new[]
+        {
+            AzureProvisioningController.CancelCommandName,
+            AzureProvisioningController.ForgetStateCommandName,
+            AzureProvisioningController.ReprovisionResourceCommandName
+        }.Order(), directory.Resource.Annotations.OfType<ResourceCommandAnnotation>().Select(command => command.Name).Order());
+        var environment = Assert.Single(model.Resources.OfType<AzureEnvironmentResource>());
+        var delete = Assert.Single(environment.Annotations.OfType<ResourceCommandAnnotation>(),
+            command => command.Name == AzureProvisioningController.DeleteAzureResourcesCommandName);
+        Assert.Equal(ResourceCommandState.Enabled, delete.UpdateState(new UpdateCommandStateContext
+        {
+            Services = app.Services,
+            ResourceSnapshot = new CustomResourceSnapshot
+            {
+                ResourceType = nameof(AzureEnvironmentResource),
+                Properties = []
+            }
+        }));
+        var result = await delete.ExecuteCommand(new ExecuteCommandContext
+        {
+            Services = app.Services,
+            ResourceName = environment.Name,
+            CancellationToken = CancellationToken.None,
+            Logger = NullLogger.Instance,
+            Arguments = new InteractionInputCollection([])
+        });
+        Assert.True(result.Success);
+        var json = JsonNode.Parse(Assert.IsType<string>(result.Data!.Value))!;
+        var remaining = Assert.Single(json["remainingResources"]!.AsArray())!;
+        Assert.Equal("directory", remaining["resourceName"]!.GetValue<string>());
+        Assert.Equal("Microsoft.Graph/applications", remaining["resourceType"]!.GetValue<string>());
+        Assert.Null(remaining["objectId"]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ArmResources_KeepManagementCommandsRegardlessOfDeploymentScope(bool tenantScoped)
+    {
+        var builder = CreateBuilder(isRunMode: true);
+        AddTestAzureProvisioning(builder);
+        var arm = builder.AddBicepTemplateString("arm", "param location string");
+        if (tenantScoped)
+        {
+            arm.Resource.Scope = AzureBicepResourceScope.CreateForTenant();
+        }
+        using var app = builder.Build();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var preparer = new AzureResourcePreparer(
+            app.Services.GetRequiredService<IOptions<AzureProvisioningOptions>>(),
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>());
+        await preparer.PrepareResourcesAsync(model, CancellationToken.None);
+
+        Assert.Equal(AzureProvisioningController.ResourceCommandDefinitions.Select(command => command.Name).Order(),
+            arm.Resource.Annotations.OfType<ResourceCommandAnnotation>().Select(command => command.Name).Order());
+        Assert.False(AzureResourcePreparer.RequiresTenantResourceSuffix(model));
+    }
+
+    [Theory]
+    [InlineData("delete")]
+    [InlineData("location")]
+    public async Task NonArmResources_RejectDirectArmOperations(string operation)
+    {
+        var builder = CreateBuilder(isRunMode: true);
+        AddTestAzureProvisioning(builder);
+        var directory = builder.AddBicepTemplateString("directory", "param location string");
+        directory.WithAnnotation(new TenantScopedResourceAnnotation(new Dictionary<string, string>()));
+        using var app = builder.Build();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var controller = app.Services.GetRequiredService<AzureProvisioningController>();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => operation == "delete"
+            ? controller.DeleteAzureResourceAsync(model, directory.Resource.Name)
+            : controller.ChangeResourceLocationAsync(model, directory.Resource.Name, CancellationToken.None));
+
+        Assert.Equal("This operation cannot manage non-ARM extension resources. Manage those resources through their provider.", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, true)]
+    public async Task ChangeAzureContextCommand_ConditionallyIncludesTenantResourceSuffix(
+        bool tenantScoped, bool hasSuffixParameter, bool excluded)
+    {
+        var builder = CreateBuilder(isRunMode: true);
+        builder.Configuration["Azure:TenantResourceSuffix"] = "configured";
+        var registration = builder.AddBicepTemplateString("registration", "param tenantResourceSuffix string = ''");
+        if (hasSuffixParameter)
+        {
+            registration.WithParameter(AzureBicepResource.KnownParameters.TenantResourceSuffix);
+        }
+        if (tenantScoped)
+        {
+            registration.WithAnnotation(new TenantScopedResourceAnnotation(new Dictionary<string, string>()));
+        }
+        if (excluded)
+        {
+            registration.ExcludeFromManifest();
+        }
+        using var app = builder.Build();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var preparer = new AzureResourcePreparer(
+            app.Services.GetRequiredService<IOptions<AzureProvisioningOptions>>(),
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>());
+        await preparer.PrepareResourcesAsync(model, CancellationToken.None);
+
+        var environment = Assert.Single(model.Resources.OfType<AzureEnvironmentResource>());
+        var command = Assert.Single(environment.Annotations.OfType<ResourceCommandAnnotation>(),
+            command => command.Name == AzureProvisioningController.ChangeAzureContextCommandName);
+        Assert.Equal(tenantScoped && !excluded ? 5 : 4, command.Arguments.Count);
+        if (tenantScoped && !excluded)
+        {
+            var inputs = CloneInputs(command.Arguments);
+            var suffix = inputs[AzureBicepResource.KnownParameters.TenantResourceSuffix];
+            Assert.Equal(InputType.Text, suffix.InputType);
+            Assert.False(suffix.Required);
+            Assert.True(suffix.Disabled);
+            await LoadInputAsync(app.Services, inputs, suffix);
+            Assert.False(suffix.Disabled);
+            Assert.Equal("configured", suffix.Value);
+        }
+    }
+
+    [Fact]
+    public async Task ChangeAzureContextCommand_PersistsAndReportsTenantResourceSuffix()
+    {
+        var builder = CreateBuilder(isRunMode: true);
+        var deploymentState = new TestDeploymentStateManager();
+        AddTestAzureProvisioning(builder, deploymentStateManager: deploymentState);
+        builder.AddBicepTemplateString("registration", "param tenantResourceSuffix string = ''")
+            .WithParameter(AzureBicepResource.KnownParameters.TenantResourceSuffix)
+            .WithAnnotation(new TenantScopedResourceAnnotation(new Dictionary<string, string>()));
+        using var app = builder.Build();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var environment = Assert.Single(model.Resources.OfType<AzureEnvironmentResource>());
+        var command = Assert.Single(environment.Annotations.OfType<ResourceCommandAnnotation>(),
+            command => command.Name == AzureProvisioningController.ChangeAzureContextCommandName);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        var result = await command.ExecuteCommand(new ExecuteCommandContext
+        {
+            Services = app.Services,
+            ResourceName = environment.Name,
+            CancellationToken = cts.Token,
+            Logger = NullLogger.Instance,
+            Arguments = new InteractionInputCollection([
+                new() { Name = "tenantId", InputType = InputType.Text, Value = "87654321-4321-4321-4321-210987654321" },
+                new() { Name = "subscriptionId", InputType = InputType.Text, Value = "12345678-1234-1234-1234-123456789012" },
+                new() { Name = "resourceGroup", InputType = InputType.Text, Value = "test-rg" },
+                new() { Name = "location", InputType = InputType.Text, Value = "westus2" },
+                new() { Name = AzureBicepResource.KnownParameters.TenantResourceSuffix, InputType = InputType.Text, Value = "dev-a" }
+            ])
+        }).WaitAsync(cts.Token);
+
+        Assert.True(result.Success);
+        var saved = await deploymentState.AcquireSectionAsync("Azure", cts.Token);
+        Assert.Equal("dev-a", saved.Data["TenantResourceSuffix"]!.GetValue<string>());
+        var json = JsonNode.Parse(Assert.IsType<string>(result.Data!.Value))!;
+        Assert.Equal("dev-a", json["tenantResourceSuffix"]!.GetValue<string>());
+        Assert.Equal("dev-a", json["azureContext"]!["tenantResourceSuffix"]!.GetValue<string>());
+    }
+
     [Fact]
     public void AddAzureEnvironment_ShouldAddResourceToBuilder_InPublishMode()
     {
@@ -416,12 +713,12 @@ public class AzureEnvironmentResourceExtensionsTests
             Arguments = new InteractionInputCollection([])
         });
 
-        var result = await commandTask.WaitAsync(s_testSynchronizationTimeout);
+        var result = await commandTask.DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.False(result.Success);
         Assert.True(result.Canceled);
 
-        var interaction = await testInteractionService.Interactions.Reader.ReadAsync().AsTask().WaitAsync(s_testSynchronizationTimeout);
+        var interaction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.Equal(AzureProvisioningStrings.NotificationTitle, interaction.Title);
         Assert.Equal(AzureProvisioningStrings.NotificationMessage, interaction.Message);
@@ -449,7 +746,7 @@ public class AzureEnvironmentResourceExtensionsTests
 
         await controller.EnsureProvisionedAsync(model);
 
-        var notification = await testInteractionService.Interactions.Reader.ReadAsync().AsTask().WaitAsync(s_testSynchronizationTimeout);
+        var notification = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.Equal(AzureProvisioningStrings.NotificationTitle, notification.Title);
         Assert.Equal(AzureProvisioningStrings.NotificationMessage, notification.Message);
@@ -460,7 +757,7 @@ public class AzureEnvironmentResourceExtensionsTests
 
         notification.CompletionTcs.SetResult(InteractionResult.Ok(true));
 
-        var inputs = await testInteractionService.Interactions.Reader.ReadAsync().AsTask().WaitAsync(s_testSynchronizationTimeout);
+        var inputs = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.Equal(AzureProvisioningStrings.InputsTitle, inputs.Title);
         Assert.Equal(AzureProvisioningStrings.InputsMessage, inputs.Message);
@@ -471,7 +768,7 @@ public class AzureEnvironmentResourceExtensionsTests
 
         inputs.CompletionTcs.SetResult(InteractionResult.Cancel<InteractionInputCollection>());
 
-        var repeatedNotification = await testInteractionService.Interactions.Reader.ReadAsync().AsTask().WaitAsync(s_testSynchronizationTimeout);
+        var repeatedNotification = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.Equal(AzureProvisioningStrings.NotificationTitle, repeatedNotification.Title);
         Assert.Equal(AzureProvisioningStrings.NotificationMessage, repeatedNotification.Message);
@@ -496,6 +793,31 @@ public class AzureEnvironmentResourceExtensionsTests
         Assert.True(notifications.TryGetCurrentState(storage.Resource.Name, out var storageEvent));
         Assert.Equal("Running", storageEvent.Snapshot.State?.Text);
         Assert.Equal("https://storage.blob.core.windows.net/", storage.Resource.Outputs["blobEndpoint"]);
+    }
+
+    [Fact]
+    public async Task EnsureProvisionedAsync_UpdatesNestedChildResources()
+    {
+        var builder = CreateBuilder(isRunMode: true);
+        AddTestAzureProvisioning(builder);
+
+        var cosmos = builder.AddAzureCosmosDB("cosmosdb");
+        var db = cosmos.AddCosmosDatabase("db");
+        var entries = db.AddContainer("entries", "/id");
+
+        using var app = builder.Build();
+
+        var controller = app.Services.GetRequiredService<AzureProvisioningController>();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+
+        await controller.EnsureProvisionedAsync(model);
+
+        foreach (var resource in new IResource[] { cosmos.Resource, db.Resource, entries.Resource })
+        {
+            Assert.True(notifications.TryGetCurrentState(resource.Name, out var resourceEvent), $"No state was published for '{resource.Name}'.");
+            Assert.Equal(KnownResourceStates.Running, resourceEvent.Snapshot.State?.Text);
+        }
     }
 
     [Fact]
@@ -524,7 +846,7 @@ public class AzureEnvironmentResourceExtensionsTests
 
         Assert.Same(existingTcs, storage.Resource.ProvisioningTaskCompletionSource);
         Assert.True(existingTcs.Task.IsCompletedSuccessfully);
-        Assert.Equal("https://storage.blob.core.windows.net/", await outputTask.WaitAsync(s_testSynchronizationTimeout));
+        Assert.Equal("https://storage.blob.core.windows.net/", await outputTask.DefaultTimeout(s_testSynchronizationTimeout));
     }
 
     [Fact]
@@ -637,6 +959,28 @@ public class AzureEnvironmentResourceExtensionsTests
     }
 
     [Fact]
+    public async Task EnsureProvisioned_DoesNotCreateProvisioningContextWhenAllResourcesAreSatisfiedFromCachedState()
+    {
+        var builder = CreateBuilder(isRunMode: true);
+        var cachedStateProvisioner = new CachedStateTestBicepProvisioner();
+        var provisioningContextProvider = new TestProvisioningContextProvider();
+        AddTestAzureProvisioning(builder, bicepProvisioner: cachedStateProvisioner, provisioningContextProvider: provisioningContextProvider);
+
+        builder.AddBicepTemplateString("storage", "resource storage 'Microsoft.Storage/storageAccounts@2024-01-01' = {}");
+        builder.AddBicepTemplateString("storage2", "resource storage 'Microsoft.Storage/storageAccounts@2024-01-01' = {}");
+
+        using var app = builder.Build();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var controller = app.Services.GetRequiredService<AzureProvisioningController>();
+
+        await controller.EnsureProvisionedAsync(model);
+
+        Assert.Equal(2, cachedStateProvisioner.ConfigureResourceCallCount);
+        Assert.Equal(0, cachedStateProvisioner.GetOrCreateResourceCallCount);
+        Assert.Equal(0, provisioningContextProvider.CreateProvisioningContextCallCount);
+    }
+
+    [Fact]
     public async Task OnBeforeStartAsync_AddsPerResourceCommandsToDeployableAzureResourcesOnly()
     {
         var builder = CreateBuilder(isRunMode: true);
@@ -656,10 +1000,22 @@ public class AzureEnvironmentResourceExtensionsTests
 
         Assert.Contains(storage.Resource.Annotations.OfType<ResourceCommandAnnotation>(), c => c.Name == AzureProvisioningController.ForgetStateCommandName);
         var changeLocationCommand = Assert.Single(storage.Resource.Annotations.OfType<ResourceCommandAnnotation>(), c => c.Name == AzureProvisioningController.ChangeResourceLocationCommandName);
-        var locationArgument = Assert.Single(changeLocationCommand.Arguments);
-        Assert.Equal(AzureBicepResource.KnownParameters.Location, locationArgument.Name);
-        Assert.True(locationArgument.Required);
-        Assert.True(locationArgument.Disabled);
+        Assert.Contains("permanently lost", changeLocationCommand.DisplayDescription, StringComparison.Ordinal);
+        Assert.Collection(
+            changeLocationCommand.Arguments,
+            locationArgument =>
+            {
+                Assert.Equal(AzureBicepResource.KnownParameters.Location, locationArgument.Name);
+                Assert.True(locationArgument.Required);
+                Assert.True(locationArgument.Disabled);
+            },
+            confirmDeleteArgument =>
+            {
+                Assert.Equal(AzureProvisioningController.ConfirmDeleteArgumentName, confirmDeleteArgument.Name);
+                Assert.Equal(InputType.Boolean, confirmDeleteArgument.InputType);
+                Assert.Equal("false", confirmDeleteArgument.Value);
+                Assert.Contains("permanently lost", confirmDeleteArgument.Description, StringComparison.Ordinal);
+            });
         Assert.Contains(storage.Resource.Annotations.OfType<ResourceCommandAnnotation>(), c => c.Name == AzureProvisioningController.GetAzureResourceCommandName);
         var cancelCommand = Assert.Single(storage.Resource.Annotations.OfType<ResourceCommandAnnotation>(), c => c.Name == AzureProvisioningController.CancelCommandName);
         var deleteCommand = Assert.Single(storage.Resource.Annotations.OfType<ResourceCommandAnnotation>(), c => c.Name == AzureProvisioningController.DeleteAzureResourceCommandName);
@@ -700,6 +1056,54 @@ public class AzureEnvironmentResourceExtensionsTests
         AssertCommandState(keyVaultEvent.Snapshot, AzureProvisioningController.DeleteAzureResourceCommandName, ResourceCommandState.Enabled);
         AssertCommandState(keyVaultEvent.Snapshot, AzureProvisioningController.ForgetStateCommandName, ResourceCommandState.Enabled);
         AssertCommandState(keyVaultEvent.Snapshot, AzureProvisioningController.ReprovisionResourceCommandName, ResourceCommandState.Enabled);
+    }
+
+    [Fact]
+    public async Task ChangeLocationCommand_IsEnabledForResourcesWithImplicitKeyVaultChildren()
+    {
+        var builder = CreateBuilder(isRunMode: true);
+        var deploymentStateManager = new TestDeploymentStateManager();
+        var testBicepProvisioner = new TestBicepProvisioner();
+
+        builder.Configuration["Azure:SubscriptionId"] = "12345678-1234-1234-1234-123456789012";
+        builder.Configuration["Azure:Location"] = "eastus";
+        builder.Configuration["Azure:ResourceGroup"] = "test-rg";
+        AddTestAzureProvisioning(builder, bicepProvisioner: testBicepProvisioner, deploymentStateManager: deploymentStateManager);
+
+        var postgres = builder.AddAzurePostgresFlexibleServer("pg")
+            .WithPasswordAuthentication();
+
+        using var app = builder.Build();
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        var preparer = new AzureResourcePreparer(
+            app.Services.GetRequiredService<IOptions<AzureProvisioningOptions>>(),
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>());
+
+        await preparer.OnBeforeStartAsync(new BeforeStartEvent(app.Services, model), CancellationToken.None);
+        await notifications.PublishUpdateAsync(postgres.Resource, state => state with { State = KnownResourceStates.Running });
+
+        Assert.True(notifications.TryGetCurrentState(postgres.Resource.Name, out var postgresEvent));
+        AssertCommandState(postgresEvent.Snapshot, AzureProvisioningController.ChangeResourceLocationCommandName, ResourceCommandState.Enabled);
+
+        var changeLocationCommand = Assert.Single(postgres.Resource.Annotations.OfType<ResourceCommandAnnotation>(), c => c.Name == AzureProvisioningController.ChangeResourceLocationCommandName);
+
+        var result = await changeLocationCommand.ExecuteCommand(new ExecuteCommandContext
+        {
+            Services = app.Services,
+            ResourceName = postgres.Resource.Name,
+            CancellationToken = CancellationToken.None,
+            Logger = NullLogger.Instance,
+            Arguments = CreateArguments((AzureBicepResource.KnownParameters.Location, "West US 3"))
+        });
+
+        Assert.True(result.Success);
+        Assert.Equal("westus3", testBicepProvisioner.ProvisionedLocations["pg"]);
+        Assert.DoesNotContain("pg-kv", testBicepProvisioner.ProvisionedLocations.Keys);
+
+        var data = AssertCommandJsonData(result);
+        Assert.Equal(1, data["resourceCount"]?.GetValue<int>());
     }
 
     [Fact]
@@ -875,6 +1279,7 @@ public class AzureEnvironmentResourceExtensionsTests
 
     [Theory]
     [InlineData(AzureProvisioningFailureDetails.MissingLiveResourceReason, "reprovision-or-forget-state")]
+    [InlineData(AzureProvisioningFailureDetails.KeyVaultDeletedStateTombstoneNotFoundReason, "retry-reprovision")]
     [InlineData(AzureProvisioningFailureDetails.ResourceGroupBeingDeletedErrorCode, "change-resource-group")]
     [InlineData(AzureProvisioningFailureDetails.SubscriptionNotFoundErrorCode, "change-subscription")]
     [InlineData(AzureProvisioningFailureDetails.ServiceModelDeprecatedErrorCode, "choose-supported-model-version")]
@@ -1446,7 +1851,7 @@ public class AzureEnvironmentResourceExtensionsTests
             CancellationToken = CancellationToken.None,
             Logger = NullLogger.Instance,
             Arguments = new InteractionInputCollection([])
-        }).WaitAsync(s_testSynchronizationTimeout);
+        }).DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.True(result.Success);
         Assert.Equal("Azure cancellation requested.", result.Message);
@@ -1456,7 +1861,7 @@ public class AzureEnvironmentResourceExtensionsTests
         Assert.Equal(BicepProvisioner.DeploymentStateProvisioningStateCanceled, storageSection.Data[BicepProvisioner.DeploymentStateProvisioningStateKey]?.GetValue<string>());
 
         testBicepProvisioner.AllowFirstProvisionToComplete.TrySetResult();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provisioningTask.WaitAsync(s_testSynchronizationTimeout));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provisioningTask.DefaultTimeout(s_testSynchronizationTimeout));
     }
 
     [Fact]
@@ -1504,7 +1909,7 @@ public class AzureEnvironmentResourceExtensionsTests
                 CancellationToken = CancellationToken.None,
                 Logger = NullLogger.Instance,
                 Arguments = new InteractionInputCollection([])
-            }).WaitAsync(s_testSynchronizationTimeout);
+            }).DefaultTimeout(s_testSynchronizationTimeout);
 
             Assert.False(result.Success);
             Assert.Contains("already running or queued", result.Message, StringComparison.Ordinal);
@@ -1514,7 +1919,7 @@ public class AzureEnvironmentResourceExtensionsTests
         Assert.Equal([storage.Resource.Name], testBicepProvisioner.ProvisionedResources);
 
         testBicepProvisioner.AllowFirstProvisionToComplete.TrySetResult();
-        Assert.True(await activeReprovisionTask.WaitAsync(s_testSynchronizationTimeout));
+        Assert.True(await activeReprovisionTask.DefaultTimeout(s_testSynchronizationTimeout));
     }
 
     [Fact]
@@ -1567,14 +1972,14 @@ public class AzureEnvironmentResourceExtensionsTests
             CancellationToken = CancellationToken.None,
             Logger = NullLogger.Instance,
             Arguments = new InteractionInputCollection([])
-        }).WaitAsync(s_testSynchronizationTimeout);
+        }).DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.False(result.Success);
         Assert.Contains("already running or queued", result.Message, StringComparison.Ordinal);
 
         testBicepProvisioner.AllowFirstProvisionToComplete.TrySetResult();
-        Assert.True(await activeReprovisionTask.WaitAsync(s_testSynchronizationTimeout));
-        Assert.True((await queuedReprovisionTask.WaitAsync(s_testSynchronizationTimeout)).Success);
+        Assert.True(await activeReprovisionTask.DefaultTimeout(s_testSynchronizationTimeout));
+        Assert.True((await queuedReprovisionTask.DefaultTimeout(s_testSynchronizationTimeout)).Success);
     }
 
     [Fact]
@@ -2278,7 +2683,7 @@ public class AzureEnvironmentResourceExtensionsTests
 
         await controller.ProcessQueuedOperationForTesting(queuedOperation);
 
-        await Assert.ThrowsAsync<TaskCanceledException>(() => completion.Task.WaitAsync(s_testSynchronizationTimeout));
+        await Assert.ThrowsAsync<TaskCanceledException>(() => completion.Task.DefaultTimeout(s_testSynchronizationTimeout));
         Assert.Equal(ResourceCommandState.Enabled, controller.GetEnvironmentCommandState());
     }
 
@@ -2406,11 +2811,11 @@ public class AzureEnvironmentResourceExtensionsTests
             CancellationToken = CancellationToken.None,
             Logger = NullLogger.Instance,
             Arguments = new InteractionInputCollection([])
-        }).WaitAsync(s_testSynchronizationTimeout);
+        }).DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.True(cancelResult.Success);
         Assert.Equal("Azure cancellation requested.", cancelResult.Message);
-        await testBicepProvisioner.OperationCancellationRequested.Task.WaitAsync(s_testSynchronizationTimeout);
+        await testBicepProvisioner.OperationCancellationRequested.Task.DefaultTimeout(s_testSynchronizationTimeout);
         Assert.False(commandTask.IsCompleted);
 
         Assert.True(notifications.TryGetCurrentState(storage.Resource.Name, out storageEvent));
@@ -2420,7 +2825,7 @@ public class AzureEnvironmentResourceExtensionsTests
         Assert.Equal("Canceling", blobsEvent.Snapshot.State?.Text);
 
         testBicepProvisioner.AllowFirstProvisionToComplete.TrySetResult();
-        var result = await commandTask.WaitAsync(s_testSynchronizationTimeout);
+        var result = await commandTask.DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.False(result.Success);
         Assert.True(result.Canceled);
@@ -2487,7 +2892,7 @@ public class AzureEnvironmentResourceExtensionsTests
             CancellationToken = CancellationToken.None,
             Logger = NullLogger.Instance,
             Arguments = new InteractionInputCollection([])
-        }).WaitAsync(s_testSynchronizationTimeout);
+        }).DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.True(cancelResult.Success);
 
@@ -2498,7 +2903,7 @@ public class AzureEnvironmentResourceExtensionsTests
         Assert.True(notifications.TryGetCurrentState(storage2.Resource.Name, out var storage2Event));
         Assert.Equal("Running", storage2Event.Snapshot.State?.Text);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provisioningTask.WaitAsync(s_testSynchronizationTimeout));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provisioningTask.DefaultTimeout(s_testSynchronizationTimeout));
 
         Assert.True(notifications.TryGetCurrentState(storage2.Resource.Name, out storage2Event));
         Assert.Equal("Running", storage2Event.Snapshot.State?.Text);
@@ -2600,7 +3005,7 @@ public class AzureEnvironmentResourceExtensionsTests
             CancellationToken = CancellationToken.None,
             Logger = NullLogger.Instance,
             Arguments = new InteractionInputCollection([])
-        }).WaitAsync(s_testSynchronizationTimeout);
+        }).DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.False(cancelResult.Success);
         Assert.False(cancelResult.Canceled);
@@ -2609,7 +3014,7 @@ public class AzureEnvironmentResourceExtensionsTests
         Assert.False(commandTask.IsCompleted);
 
         testBicepProvisioner.AllowFirstProvisionToComplete.TrySetResult();
-        var result = await commandTask.WaitAsync(s_testSynchronizationTimeout);
+        var result = await commandTask.DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.True(result.Success);
     }
@@ -2728,7 +3133,7 @@ public class AzureEnvironmentResourceExtensionsTests
             Arguments = new InteractionInputCollection([])
         });
 
-        var interaction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var interaction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
         interaction.Inputs[AzureBicepResource.KnownParameters.Location].Value = "westus2";
         interaction.CompletionTcs.SetResult(InteractionResult.Ok(interaction.Inputs));
 
@@ -2902,7 +3307,7 @@ public class AzureEnvironmentResourceExtensionsTests
             Arguments = new InteractionInputCollection([])
         });
 
-        var interaction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var interaction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
         var locationInput = interaction.Inputs[AzureBicepResource.KnownParameters.Location];
 
         Assert.Equal(InputType.Choice, locationInput.InputType);
@@ -2917,6 +3322,71 @@ public class AzureEnvironmentResourceExtensionsTests
 
         Assert.True(result.Success);
         Assert.Equal("Azure resource location updated and reprovisioning completed.", result.Message);
+    }
+
+    [Fact]
+    public async Task ChangeLocationCommand_RequiresConfirmationBeforeDeletingCachedResource()
+    {
+        var builder = CreateBuilder(isRunMode: true);
+        var deploymentStateManager = new TestDeploymentStateManager();
+        var testBicepProvisioner = new TestBicepProvisioner();
+        var deletedResourceIds = new List<string>();
+        const string resourceId = "/subscriptions/12345678-1234-1234-1234-123456789012/resourceGroups/test-rg/providers/Microsoft.Storage/storageAccounts/storage26wmkwq4f4li52";
+
+        builder.Configuration["Azure:SubscriptionId"] = "12345678-1234-1234-1234-123456789012";
+        builder.Configuration["Azure:Location"] = "westus2";
+        builder.Configuration["Azure:ResourceGroup"] = "test-rg";
+        AddTestAzureProvisioning(builder, armClientProvider: ProvisioningTestHelpers.CreateArmClientProvider([resourceId], deletedResourceIds), bicepProvisioner: testBicepProvisioner, deploymentStateManager: deploymentStateManager);
+
+        var storage = builder.AddBicepTemplateString("storage", "resource storage 'Microsoft.Storage/storageAccounts@2024-01-01' = {}");
+
+        using var app = builder.Build();
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        var preparer = new AzureResourcePreparer(
+            app.Services.GetRequiredService<IOptions<AzureProvisioningOptions>>(),
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>());
+
+        await preparer.OnBeforeStartAsync(new BeforeStartEvent(app.Services, model), CancellationToken.None);
+
+        var storageSection = await deploymentStateManager.AcquireSectionAsync("Azure:Deployments:storage");
+        storageSection.Data["Outputs"] = new JsonObject
+        {
+            ["id"] = new JsonObject
+            {
+                ["type"] = "String",
+                ["value"] = resourceId
+            }
+        }.ToJsonString();
+        await deploymentStateManager.SaveSectionAsync(storageSection);
+
+        await notifications.PublishUpdateAsync(storage.Resource, state => state with
+        {
+            State = KnownResourceStates.Running,
+            Properties = [new("azure.location", "westus2")]
+        });
+
+        var changeLocationCommand = Assert.Single(storage.Resource.Annotations.OfType<ResourceCommandAnnotation>(), c => c.Name == AzureProvisioningController.ChangeResourceLocationCommandName);
+        var result = await changeLocationCommand.ExecuteCommand(new ExecuteCommandContext
+        {
+            Services = app.Services,
+            ResourceName = storage.Resource.Name,
+            CancellationToken = CancellationToken.None,
+            Logger = NullLogger.Instance,
+            Arguments = CreateArguments((AzureBicepResource.KnownParameters.Location, "westus3"))
+        });
+
+        Assert.False(result.Success);
+        Assert.False(result.Canceled);
+        Assert.Contains(AzureProvisioningController.ConfirmDeleteArgumentName, result.Message, StringComparison.Ordinal);
+        Assert.True(notifications.TryGetCurrentState(storage.Resource.Name, out var storageEvent));
+        Assert.Equal(KnownResourceStates.Running, storageEvent.Snapshot.State?.Text);
+        Assert.Empty(deletedResourceIds);
+        Assert.DoesNotContain("storage", testBicepProvisioner.ProvisionedLocations.Keys);
+
+        storageSection = await deploymentStateManager.AcquireSectionAsync("Azure:Deployments:storage");
+        Assert.False(storageSection.Data.ContainsKey(AzureProvisioningController.LocationOverrideKey));
     }
 
     [Fact]
@@ -2968,8 +3438,9 @@ public class AzureEnvironmentResourceExtensionsTests
             Arguments = new InteractionInputCollection([])
         });
 
-        var interaction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var interaction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
         interaction.Inputs[AzureBicepResource.KnownParameters.Location].Value = "westus3";
+        interaction.Inputs[AzureProvisioningController.ConfirmDeleteArgumentName].Value = "true";
         interaction.CompletionTcs.SetResult(InteractionResult.Ok(interaction.Inputs));
 
         var result = await executionTask;
@@ -3033,7 +3504,9 @@ public class AzureEnvironmentResourceExtensionsTests
             ResourceName = storage.Resource.Name,
             CancellationToken = CancellationToken.None,
             Logger = NullLogger.Instance,
-            Arguments = CreateArguments((AzureBicepResource.KnownParameters.Location, "westus3"))
+            Arguments = CreateArguments(
+                (AzureBicepResource.KnownParameters.Location, "westus3"),
+                (AzureProvisioningController.ConfirmDeleteArgumentName, "true"))
         });
 
         Assert.True(result.Success);
@@ -3091,8 +3564,9 @@ public class AzureEnvironmentResourceExtensionsTests
             Arguments = new InteractionInputCollection([])
         });
 
-        var interaction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var interaction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
         interaction.Inputs[AzureBicepResource.KnownParameters.Location].Value = "westus3";
+        interaction.Inputs[AzureProvisioningController.ConfirmDeleteArgumentName].Value = "true";
         interaction.CompletionTcs.SetResult(InteractionResult.Ok(interaction.Inputs));
 
         var result = await executionTask;
@@ -3153,13 +3627,79 @@ public class AzureEnvironmentResourceExtensionsTests
             Arguments = new InteractionInputCollection([])
         });
 
-        var interaction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var interaction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
         interaction.Inputs[AzureBicepResource.KnownParameters.Location].Value = "westus3";
+        interaction.Inputs[AzureProvisioningController.ConfirmDeleteArgumentName].Value = "true";
         interaction.CompletionTcs.SetResult(InteractionResult.Ok(interaction.Inputs));
 
         var result = await executionTask;
 
         Assert.True(result.Success);
+        Assert.Equal("westus3", testBicepProvisioner.ProvisionedLocations["storage"]);
+
+        storageSection = await deploymentStateManager.AcquireSectionAsync("Azure:Deployments:storage");
+        Assert.Equal("westus3", storageSection.Data[AzureProvisioningController.LocationOverrideKey]?.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task ChangeLocationCommand_DoesNotRequireConfirmationWhenCachedResourceIsAlreadyAbsent()
+    {
+        var builder = CreateBuilder(isRunMode: true);
+        var deploymentStateManager = new TestDeploymentStateManager();
+        var testBicepProvisioner = new TestBicepProvisioner();
+        var deletedResourceIds = new List<string>();
+        const string resourceId = "/subscriptions/12345678-1234-1234-1234-123456789012/resourceGroups/test-rg/providers/Microsoft.Storage/storageAccounts/storage26wmkwq4f4li52";
+
+        builder.Configuration["Azure:SubscriptionId"] = "12345678-1234-1234-1234-123456789012";
+        builder.Configuration["Azure:Location"] = "westus2";
+        builder.Configuration["Azure:ResourceGroup"] = "test-rg";
+        AddTestAzureProvisioning(
+            builder,
+            armClientProvider: ProvisioningTestHelpers.CreateArmClientProvider(Array.Empty<string>(), deletedResourceIds),
+            bicepProvisioner: testBicepProvisioner,
+            deploymentStateManager: deploymentStateManager);
+
+        var storage = builder.AddBicepTemplateString("storage", "resource storage 'Microsoft.Storage/storageAccounts@2024-01-01' = {}");
+
+        using var app = builder.Build();
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        var preparer = new AzureResourcePreparer(
+            app.Services.GetRequiredService<IOptions<AzureProvisioningOptions>>(),
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>());
+
+        await preparer.OnBeforeStartAsync(new BeforeStartEvent(app.Services, model), CancellationToken.None);
+
+        var storageSection = await deploymentStateManager.AcquireSectionAsync("Azure:Deployments:storage");
+        storageSection.Data["Outputs"] = new JsonObject
+        {
+            ["id"] = new JsonObject
+            {
+                ["type"] = "String",
+                ["value"] = resourceId
+            }
+        }.ToJsonString();
+        await deploymentStateManager.SaveSectionAsync(storageSection);
+
+        await notifications.PublishUpdateAsync(storage.Resource, state => state with
+        {
+            State = KnownResourceStates.Running,
+            Properties = [new("azure.location", "westus2")]
+        });
+
+        var changeLocationCommand = Assert.Single(storage.Resource.Annotations.OfType<ResourceCommandAnnotation>(), c => c.Name == AzureProvisioningController.ChangeResourceLocationCommandName);
+        var result = await changeLocationCommand.ExecuteCommand(new ExecuteCommandContext
+        {
+            Services = app.Services,
+            ResourceName = storage.Resource.Name,
+            CancellationToken = CancellationToken.None,
+            Logger = NullLogger.Instance,
+            Arguments = CreateArguments((AzureBicepResource.KnownParameters.Location, "westus3"))
+        });
+
+        Assert.True(result.Success);
+        Assert.Empty(deletedResourceIds);
         Assert.Equal("westus3", testBicepProvisioner.ProvisionedLocations["storage"]);
 
         storageSection = await deploymentStateManager.AcquireSectionAsync("Azure:Deployments:storage");
@@ -3670,6 +4210,7 @@ public class AzureEnvironmentResourceExtensionsTests
         const string subscriptionId = "12345678-1234-1234-1234-123456789012";
         const string resourceGroup = "test-rg";
         const string keyVaultResourceId = $"/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.KeyVault/vaults/kv-test";
+        var deletedResourceIds = new List<string>();
         var purgedDeletedKeyVaults = new List<(string ResourceId, string Location)>();
         var testBicepProvisioner = new KeyVaultSoftDeleteConflictThenSuccessProvisioner(keyVaultResourceId);
 
@@ -3681,7 +4222,7 @@ public class AzureEnvironmentResourceExtensionsTests
         builder.Services.RemoveAll<IArmClientProvider>();
         builder.Services.AddSingleton<IArmClientProvider>(ProvisioningTestHelpers.CreateArmClientProvider(
             existingResourceIds: [],
-            deletedResourceIds: null,
+            deletedResourceIds: deletedResourceIds,
             deploymentTargetResourceIds: null,
             canceledDeploymentIds: null,
             purgedDeletedKeyVaults: purgedDeletedKeyVaults));
@@ -3730,12 +4271,172 @@ public class AzureEnvironmentResourceExtensionsTests
 
         Assert.True(result.Success);
         Assert.Equal(2, testBicepProvisioner.GetOrCreateResourceCallCount);
+        Assert.Empty(deletedResourceIds);
         var purgedDeletedKeyVault = Assert.Single(purgedDeletedKeyVaults);
         Assert.Equal(keyVaultResourceId, purgedDeletedKeyVault.ResourceId);
         Assert.Equal("ukwest", purgedDeletedKeyVault.Location);
 
         Assert.True(notifications.TryGetCurrentState(keyVault.Resource.Name, out var keyVaultEvent));
         Assert.Equal("Running", keyVaultEvent.Snapshot.State?.Text);
+    }
+
+    [Fact]
+    public async Task ReprovisionResourceCommand_FailsWithDiagnosticWhenSoftDeleteConflictTombstoneIsNotDiscoverable()
+    {
+        var builder = CreateBuilder(isRunMode: true);
+        var deploymentStateManager = new TestDeploymentStateManager();
+        var testProvisioningContextProvider = new TestProvisioningContextProvider();
+        const string subscriptionId = "12345678-1234-1234-1234-123456789012";
+        const string resourceGroup = "test-rg";
+        const string keyVaultResourceId = $"/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.KeyVault/vaults/kv-test";
+        var deletedResourceIds = new List<string>();
+        var purgedDeletedKeyVaults = new List<(string ResourceId, string Location)>();
+        var testBicepProvisioner = new KeyVaultSoftDeleteConflictThenSuccessProvisioner(keyVaultResourceId);
+
+        builder.Configuration["Azure:SubscriptionId"] = subscriptionId;
+        builder.Configuration["Azure:Location"] = "westus2";
+        builder.Configuration["Azure:ResourceGroup"] = resourceGroup;
+        builder.Services.AddSingleton<IDeploymentStateManager>(deploymentStateManager);
+        builder.AddAzureProvisioning();
+        builder.Services.RemoveAll<IArmClientProvider>();
+        builder.Services.AddSingleton<IArmClientProvider>(ProvisioningTestHelpers.CreateArmClientProvider(
+            existingResourceIds: [],
+            deletedResourceIds: deletedResourceIds,
+            deploymentTargetResourceIds: null,
+            canceledDeploymentIds: null,
+            purgedDeletedKeyVaults: purgedDeletedKeyVaults,
+            purgeDeletedKeyVaultResult: false));
+        builder.Services.RemoveAll<AzureProvisioningController>();
+        builder.Services.AddSingleton(sp => new AzureProvisioningController(
+            sp.GetRequiredService<IConfiguration>(),
+            sp.GetRequiredService<IOptions<AzureProvisionerOptions>>(),
+            sp,
+            testBicepProvisioner,
+            deploymentStateManager,
+            sp.GetRequiredService<IDistributedApplicationEventing>(),
+            testProvisioningContextProvider,
+            sp.GetRequiredService<IAzureProvisioningOptionsManager>(),
+            sp.GetRequiredService<ResourceNotificationService>(),
+            sp.GetRequiredService<ResourceLoggerService>(),
+            sp.GetRequiredService<ILogger<AzureProvisioningController>>()));
+
+        var keyVault = builder.AddBicepTemplateString("kv3", "resource kv 'Microsoft.KeyVault/vaults@2024-11-01' = {}");
+
+        using var app = builder.Build();
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        var preparer = new AzureResourcePreparer(
+            app.Services.GetRequiredService<IOptions<AzureProvisioningOptions>>(),
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>());
+
+        await preparer.OnBeforeStartAsync(new BeforeStartEvent(app.Services, model), CancellationToken.None);
+
+        var keyVaultSection = await deploymentStateManager.AcquireSectionAsync("Azure:Deployments:kv3");
+        keyVaultSection.Data[AzureProvisioningController.LocationOverrideKey] = "ukwest";
+        await deploymentStateManager.SaveSectionAsync(keyVaultSection);
+
+        await notifications.PublishUpdateAsync(keyVault.Resource, state => state with { State = new("Canceled", KnownResourceStateStyles.Info) });
+
+        var reprovisionCommand = Assert.Single(keyVault.Resource.Annotations.OfType<ResourceCommandAnnotation>(), c => c.Name == AzureProvisioningController.ReprovisionResourceCommandName);
+
+        var result = await reprovisionCommand.ExecuteCommand(new ExecuteCommandContext
+        {
+            Services = app.Services,
+            ResourceName = keyVault.Resource.Name,
+            CancellationToken = CancellationToken.None,
+            Logger = NullLogger.Instance,
+            Arguments = new InteractionInputCollection([])
+        });
+
+        Assert.False(result.Success);
+        Assert.False(result.Canceled);
+        Assert.Equal(1, testBicepProvisioner.GetOrCreateResourceCallCount);
+        Assert.Empty(deletedResourceIds);
+        Assert.Collection(
+            purgedDeletedKeyVaults,
+            purgedDeletedKeyVault =>
+            {
+                Assert.Equal(keyVaultResourceId, purgedDeletedKeyVault.ResourceId);
+                Assert.Equal("ukwest", purgedDeletedKeyVault.Location);
+            },
+            purgedDeletedKeyVault =>
+            {
+                Assert.Equal(keyVaultResourceId, purgedDeletedKeyVault.ResourceId);
+                Assert.Equal("westus2", purgedDeletedKeyVault.Location);
+            });
+
+        var data = AssertCommandJsonData(result);
+        Assert.False(data["success"]?.GetValue<bool>());
+        var diagnostics = Assert.IsType<JsonArray>(data["diagnostics"]);
+        var diagnostic = Assert.IsType<JsonObject>(Assert.Single(diagnostics));
+        Assert.Equal("Microsoft.KeyVault", diagnostic["provider"]?.GetValue<string>());
+        Assert.Equal("Microsoft.KeyVault/vaults", diagnostic["resourceType"]?.GetValue<string>());
+        Assert.Equal("kv-test", diagnostic["resourceName"]?.GetValue<string>());
+        Assert.Equal(keyVaultResourceId, diagnostic["targetResourceId"]?.GetValue<string>());
+        Assert.Equal(AzureProvisioningFailureDetails.KeyVaultDeletedStateTombstoneNotFoundReason, diagnostic["errorCode"]?.GetValue<string>());
+        Assert.Equal(409, diagnostic["httpStatus"]?.GetValue<int>());
+        Assert.Contains("deleted vault was not found", diagnostic["errorMessage"]?.GetValue<string>(), StringComparison.Ordinal);
+        var recommendedActions = Assert.IsType<JsonArray>(diagnostic["recommendedActions"]);
+        Assert.Contains(recommendedActions, action => action?["code"]?.GetValue<string>() == "retry-reprovision");
+
+        Assert.True(notifications.TryGetCurrentState(keyVault.Resource.Name, out var keyVaultEvent));
+        Assert.Equal("Failed to Provision", keyVaultEvent.Snapshot.State?.Text);
+        Assert.Equal(AzureProvisioningFailureDetails.KeyVaultDeletedStateTombstoneNotFoundReason, keyVaultEvent.Snapshot.Properties.Single(p => p.Name == "azure.provisioning.error.code").Value?.ToString());
+        var snapshotRecommendedActions = Assert.IsType<string[]>(keyVaultEvent.Snapshot.Properties.Single(p => p.Name == "azure.provisioning.error.recommendedActions").Value);
+        Assert.Contains(snapshotRecommendedActions, action => action.Contains("deleted Key Vault tombstone", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ReprovisionResourceCommand_ProvisionsImplicitKeyVaultBeforePasswordAuthenticatedPostgres()
+    {
+        var builder = CreateBuilder(isRunMode: true);
+        var testBicepProvisioner = new ParentChildOrderingBicepProvisioner("pg-kv", "pg");
+
+        builder.Configuration["Azure:SubscriptionId"] = "12345678-1234-1234-1234-123456789012";
+        builder.Configuration["Azure:Location"] = "westus2";
+        builder.Configuration["Azure:ResourceGroup"] = "test-rg";
+        AddTestAzureProvisioning(builder, bicepProvisioner: testBicepProvisioner);
+
+        var postgres = builder.AddAzurePostgresFlexibleServer("pg")
+            .WithPasswordAuthentication();
+
+        using var app = builder.Build();
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        var preparer = new AzureResourcePreparer(
+            app.Services.GetRequiredService<IOptions<AzureProvisioningOptions>>(),
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>());
+
+        await preparer.OnBeforeStartAsync(new BeforeStartEvent(app.Services, model), CancellationToken.None);
+        await notifications.PublishUpdateAsync(postgres.Resource, state => state with { State = KnownResourceStates.Running });
+
+        var reprovisionCommand = Assert.Single(postgres.Resource.Annotations.OfType<ResourceCommandAnnotation>(), c => c.Name == AzureProvisioningController.ReprovisionResourceCommandName);
+
+        var commandTask = reprovisionCommand.ExecuteCommand(new ExecuteCommandContext
+        {
+            Services = app.Services,
+            ResourceName = postgres.Resource.Name,
+            CancellationToken = CancellationToken.None,
+            Logger = NullLogger.Instance,
+            Arguments = new InteractionInputCollection([])
+        });
+
+        await testBicepProvisioner.ChildProvisionStarted.Task.DefaultTimeout(s_testSynchronizationTimeout);
+        Assert.DoesNotContain("pg", testBicepProvisioner.ProvisionedResources);
+
+        testBicepProvisioner.AllowChildProvisionToComplete.TrySetResult();
+        var result = await commandTask.DefaultTimeout(s_testSynchronizationTimeout);
+
+        Assert.True(result.Success);
+        Assert.False(testBicepProvisioner.ParentStartedBeforeChildCompleted);
+        var provisionedResources = testBicepProvisioner.ProvisionedResources.ToArray();
+        var childIndex = Array.IndexOf(provisionedResources, "pg-kv");
+        var parentIndex = Array.IndexOf(provisionedResources, "pg");
+        Assert.Equal(0, childIndex);
+        Assert.NotEqual(-1, parentIndex);
+        Assert.True(childIndex < parentIndex);
     }
 
     [Fact]
@@ -3774,7 +4475,7 @@ public class AzureEnvironmentResourceExtensionsTests
             Arguments = new InteractionInputCollection([])
         });
 
-        var interaction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var interaction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout(s_testSynchronizationTimeout);
         interaction.Inputs[AzureBicepResource.KnownParameters.Location].Value = "westus2";
         interaction.CompletionTcs.SetResult(InteractionResult.Ok(interaction.Inputs));
 
@@ -4456,17 +5157,17 @@ public class AzureEnvironmentResourceExtensionsTests
             CancellationToken = CancellationToken.None,
             Logger = NullLogger.Instance,
             Arguments = new InteractionInputCollection([])
-        }).WaitAsync(s_testSynchronizationTimeout);
+        }).DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.True(cancelResult.Success);
         Assert.Equal([deploymentId], canceledDeploymentIds);
-        await testBicepProvisioner.OperationCancellationRequested.Task.WaitAsync(s_testSynchronizationTimeout);
+        await testBicepProvisioner.OperationCancellationRequested.Task.DefaultTimeout(s_testSynchronizationTimeout);
 
         Assert.True(notifications.TryGetCurrentState(storage.Resource.Name, out var storageEvent));
         Assert.Equal(AzureProvisioningController.CancelingState, storageEvent.Snapshot.State?.Text);
 
         testBicepProvisioner.AllowFirstProvisionToComplete.TrySetResult();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provisioningTask.WaitAsync(s_testSynchronizationTimeout));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provisioningTask.DefaultTimeout(s_testSynchronizationTimeout));
 
         Assert.True(notifications.TryGetCurrentState(storage.Resource.Name, out storageEvent));
         Assert.Equal(AzureProvisioningStrings.ResourceStateCanceled, storageEvent.Snapshot.State?.Text);
@@ -4531,6 +5232,18 @@ public class AzureEnvironmentResourceExtensionsTests
     }
 
     [Fact]
+    public void AddAzureEnvironment_UsesCloudCubeIcon()
+    {
+        var builder = CreateBuilder(isRunMode: true);
+
+        var resourceBuilder = builder.AddAzureEnvironment();
+
+        var icon = Assert.Single(resourceBuilder.Resource.Annotations.OfType<ResourceIconAnnotation>());
+        Assert.Equal("CloudCube", icon.IconName);
+        Assert.Equal(IconVariant.Filled, icon.IconVariant);
+    }
+
+    [Fact]
     public void AzureEnvironmentResource_PreservesDefaultResourceNameValidation()
     {
         var builder = CreateBuilder(isRunMode: true);
@@ -4590,10 +5303,10 @@ public class AzureEnvironmentResourceExtensionsTests
         Assert.Equal(expectedResourceGroup.Resource, resource.ResourceGroupName);
     }
 
-    private static IDistributedApplicationBuilder CreateBuilder(bool isRunMode = false)
+    private IDistributedApplicationBuilder CreateBuilder(bool isRunMode = false)
     {
         var operation = isRunMode ? DistributedApplicationOperation.Run : DistributedApplicationOperation.Publish;
-        return TestDistributedApplicationBuilder.Create(operation);
+        return TestDistributedApplicationBuilder.Create(operation, testOutputHelper);
     }
 
     /// <summary>
@@ -5026,6 +5739,9 @@ public class AzureEnvironmentResourceExtensionsTests
             return Task.FromResult(new DeploymentStateSection(sectionName, data, version: 0));
         }
 
+        public Task<DeploymentStateSection> AcquireCurrentSectionAsync(string sectionName, CancellationToken cancellationToken = default)
+            => AcquireSectionAsync(sectionName, cancellationToken);
+
         public Task DeleteSectionAsync(DeploymentStateSection section, CancellationToken cancellationToken = default)
         {
             lock (_lock)
@@ -5195,7 +5911,8 @@ public class AzureEnvironmentResourceExtensionsTests
                 azureSection.Data["SubscriptionId"]?.GetValue<string>(),
                 azureSection.Data["ResourceGroup"]?.GetValue<string>(),
                 azureSection.Data["Location"]?.GetValue<string>(),
-                azureSection.Data["TenantId"]?.GetValue<string>());
+                azureSection.Data["TenantId"]?.GetValue<string>(),
+                azureSection.Data["TenantResourceSuffix"]?.GetValue<string>());
         }
 
         public Task PersistProvisioningOptionsAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -5206,6 +5923,10 @@ public class AzureEnvironmentResourceExtensionsTests
             azureSection.Data["SubscriptionId"] = options.SubscriptionId;
             azureSection.Data["Location"] = options.Location;
             azureSection.Data["ResourceGroup"] = options.ResourceGroup;
+            if (options.TenantResourceSuffix is not null)
+            {
+                azureSection.Data["TenantResourceSuffix"] = options.TenantResourceSuffix;
+            }
 
             if (!string.IsNullOrEmpty(options.TenantId))
             {
@@ -5217,7 +5938,8 @@ public class AzureEnvironmentResourceExtensionsTests
             }
 
             await deploymentStateManager.SaveSectionAsync(azureSection, cancellationToken);
-            return new AzureProvisioningOptionsState(options.SubscriptionId, options.ResourceGroup, options.Location, options.TenantId);
+            return new AzureProvisioningOptionsState(options.SubscriptionId, options.ResourceGroup, options.Location, options.TenantId,
+                azureSection.Data["TenantResourceSuffix"]?.GetValue<string>());
         }
     }
 
@@ -5378,6 +6100,71 @@ public class AzureEnvironmentResourceExtensionsTests
 
             resource.Outputs["id"] = keyVaultResourceId;
             return Task.CompletedTask;
+        }
+    }
+
+    private sealed class ParentChildOrderingBicepProvisioner(string childResourceName, string parentResourceName) : IBicepProvisioner
+    {
+        private readonly object _lock = new();
+        private readonly List<string> _provisionedResources = [];
+        private int _childCompleted;
+        private int _parentStartedBeforeChildCompleted;
+
+        public TaskCompletionSource ChildProvisionStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource AllowChildProvisionToComplete { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool ParentStartedBeforeChildCompleted => Volatile.Read(ref _parentStartedBeforeChildCompleted) == 1;
+
+        public IReadOnlyList<string> ProvisionedResources
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return [.. _provisionedResources];
+                }
+            }
+        }
+
+        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, CancellationToken cancellationToken)
+            => Task.FromResult(false);
+
+        public Task<bool> ReconcileDeploymentStateAsync(AzureBicepResource resource, ProvisioningContext context, CancellationToken cancellationToken)
+            => Task.FromResult(false);
+
+        public async Task GetOrCreateResourceAsync(AzureBicepResource resource, ProvisioningContext context, CancellationToken cancellationToken)
+        {
+            if (string.Equals(resource.Name, childResourceName, StringComparison.Ordinal))
+            {
+                AddProvisionedResource(resource);
+                ChildProvisionStarted.TrySetResult();
+                await AllowChildProvisionToComplete.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+                Volatile.Write(ref _childCompleted, 1);
+                return;
+            }
+
+            if (string.Equals(resource.Name, parentResourceName, StringComparison.Ordinal) &&
+                Volatile.Read(ref _childCompleted) == 0)
+            {
+                Volatile.Write(ref _parentStartedBeforeChildCompleted, 1);
+            }
+
+            AddProvisionedResource(resource);
+        }
+
+        private void AddProvisionedResource(AzureBicepResource resource)
+        {
+            lock (_lock)
+            {
+                _provisionedResources.Add(resource.Name);
+            }
+
+            resource.Outputs["id"] = $"/subscriptions/12345678-1234-1234-1234-123456789012/resourceGroups/test-rg/providers/Microsoft.Test/resources/{resource.Name}";
+            resource.Outputs["name"] = resource.Name;
+            resource.Outputs["vaultUri"] = $"https://{resource.Name}.vault.azure.net/";
+            resource.Outputs["connectionString"] = $"Host={resource.Name}.postgres.database.azure.com";
+            resource.Outputs["hostName"] = $"{resource.Name}.postgres.database.azure.com";
         }
     }
 
@@ -5734,4 +6521,5 @@ public class AzureEnvironmentResourceExtensionsTests
         public IAsyncEnumerable<AzureDeploymentOperationDetails> GetDeploymentOperationsAsync(string deploymentId, bool recursive = true, CancellationToken cancellationToken = default)
             => _inner.GetDeploymentOperationsAsync(deploymentId, recursive, cancellationToken);
     }
+
 }

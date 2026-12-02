@@ -9,6 +9,8 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Aspire.Cli;
+using Aspire.Cli.Certificates;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -35,9 +37,6 @@ internal abstract class CertificateManager
     private const string ServerAuthenticationEnhancedKeyUsageOid = "1.3.6.1.5.5.7.3.1";
     private const string ServerAuthenticationEnhancedKeyUsageOidFriendlyName = "Server Authentication";
 
-    internal const string SubjectKeyIdentifierOid = "2.5.29.14";
-    internal const string AuthorityKeyIdentifierOid = "2.5.29.35";
-
     // dns names of the host from a container
     private const string LocalhostDockerHttpsDnsName = "host.docker.internal";
     private const string ContainersDockerHttpsDnsName = "host.containers.internal";
@@ -50,17 +49,22 @@ internal abstract class CertificateManager
     private const string LocalhostHttpsDnsName = "localhost";
     internal const string LocalhostHttpsDistinguishedName = "CN=" + LocalhostHttpsDnsName;
 
-    public const int RSAMinimumKeySizeInBits = 2048;
-
-    public static CertificateManager Create(ILogger logger, IEnvironment environment) => OperatingSystem.IsWindows() ?
+    public static CertificateManager Create(ILogger logger, IEnvironment environment, ITemporaryStorage temporaryStorage, CertificateConfiguration.NssDbOverride? nssDbOverride) => environment.IsWindows() ?
 #pragma warning disable CA1416 // Validate platform compatibility
-            new WindowsCertificateManager(logger) :
+            new WindowsCertificateManager(logger, temporaryStorage) :
 #pragma warning restore CA1416 // Validate platform compatibility
-            OperatingSystem.IsMacOS() ?
-            new MacOSCertificateManager(logger) as CertificateManager :
-            new UnixCertificateManager(logger, environment);
+            environment.IsMacOS() ?
+            new MacOSCertificateManager(logger, temporaryStorage) as CertificateManager :
+            new UnixCertificateManager(logger, environment, temporaryStorage, nssDbOverride);
 
     protected CertificateManagerLogger Log { get; }
+
+    // The subject/version constructors exist only for tests that never write certificates to disk, so they
+    // leave this unset rather than silently allocating from a default location.
+    private readonly ITemporaryStorage? _temporaryStorage;
+
+    protected ITemporaryStorage TemporaryStorage => _temporaryStorage
+        ?? throw new InvalidOperationException($"{GetType().Name} was constructed without temporary storage.");
 
     // Setting to 0 means we don't append the version byte,
     // which is what all machines currently have.
@@ -94,19 +98,20 @@ internal abstract class CertificateManager
 
     public string Subject { get; }
 
-    public CertificateManager(ILogger logger) : this(logger, LocalhostHttpsDistinguishedName, CurrentAspNetCoreCertificateVersion, CurrentMinimumAspNetCoreCertificateVersion)
+    public CertificateManager(ILogger logger, ITemporaryStorage temporaryStorage) : this(logger, LocalhostHttpsDistinguishedName, CurrentAspNetCoreCertificateVersion, CurrentMinimumAspNetCoreCertificateVersion, temporaryStorage)
     {
     }
 
     // For testing purposes only
     internal CertificateManager(string subject, int version)
-        : this(NullLogger.Instance, subject, version, version)
+        : this(NullLogger.Instance, subject, version, version, temporaryStorage: null)
     {
     }
 
     // For testing purposes only
-    internal CertificateManager(ILogger logger, string subject, int generatedVersion, int minimumVersion)
+    internal CertificateManager(ILogger logger, string subject, int generatedVersion, int minimumVersion, ITemporaryStorage? temporaryStorage)
     {
+        _temporaryStorage = temporaryStorage;
         Log = new CertificateManagerLogger(logger);
         Subject = subject;
         AspNetHttpsCertificateVersion = generatedVersion;
@@ -742,7 +747,7 @@ internal abstract class CertificateManager
             // Create a temp file with the correct Unix file mode before moving it to the expected path.
             if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {
-                var tempFilename = Path.GetTempFileName();
+                var tempFilename = TemporaryStorage.GetTempFileName();
                 File.Move(tempFilename, path, overwrite: true);
             }
 
@@ -770,7 +775,7 @@ internal abstract class CertificateManager
                 // Create a temp file with the correct Unix file mode before moving it to the expected path.
                 if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
                 {
-                    var tempFilename = Path.GetTempFileName();
+                    var tempFilename = TemporaryStorage.GetTempFileName();
                     File.Move(tempFilename, keyPath, overwrite: true);
                 }
 
@@ -849,7 +854,7 @@ internal abstract class CertificateManager
         extensions.Add(sanBuilder.Build(critical: true));
         extensions.Add(aspNetHttpsExtension);
 
-        var certificate = CreateSelfSignedCertificate(subject, extensions, notBefore, notAfter);
+        var certificate = CertificateFactory.CreateSelfSignedCertificate(subject, extensions, notBefore, notAfter);
         return certificate;
     }
 
@@ -928,61 +933,6 @@ internal abstract class CertificateManager
     internal abstract CheckCertificateStateResult CheckCertificateState(X509Certificate2 candidate);
 
     internal abstract void CorrectCertificateState(X509Certificate2 candidate);
-
-    /// <summary>
-    /// Creates a self-signed certificate with the specified subject, extensions, and validity period.
-    /// </summary>
-    /// <param name="subject">The subject distinguished name for the certificate.</param>
-    /// <param name="extensions">The collection of X509 extensions to include in the certificate.</param>
-    /// <param name="notBefore">The date and time before which the certificate is not valid.</param>
-    /// <param name="notAfter">The date and time after which the certificate is not valid.</param>
-    /// <returns>The created X509Certificate2 instance.</returns>
-    /// <exception cref="InvalidOperationException">If a key with the specified minimum size cannot be created.</exception>
-    /// <remarks>
-    /// If making changes to the certificate generated by this method, ensure that the <see cref="CurrentAspNetCoreCertificateVersion"/> constant is updated accordingly.
-    /// </remarks>
-    internal static X509Certificate2 CreateSelfSignedCertificate(
-        X500DistinguishedName subject,
-        IEnumerable<X509Extension> extensions,
-        DateTimeOffset notBefore,
-        DateTimeOffset notAfter)
-    {
-        using var key = CreateKeyMaterial(RSAMinimumKeySizeInBits);
-
-        var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        foreach (var extension in extensions)
-        {
-            request.CertificateExtensions.Add(extension);
-        }
-
-        // Only add the SKI and AKI extensions if neither is already present.
-        // OpenSSL needs these to correctly identify the trust chain for a private key. If multiple certificates don't have a subject key identifier and share the same subject,
-        // the wrong certificate can be chosen for the trust chain, leading to validation errors.
-        if (!request.CertificateExtensions.Any(ext => ext.Oid?.Value is SubjectKeyIdentifierOid or AuthorityKeyIdentifierOid))
-        {
-            // RFC 5280 section 4.2.1.2
-            var subjectKeyIdentifier = new X509SubjectKeyIdentifierExtension(request.PublicKey, X509SubjectKeyIdentifierHashAlgorithm.Sha256, critical: false);
-            // RFC 5280 section 4.2.1.1
-            var authorityKeyIdentifier = X509AuthorityKeyIdentifierExtension.CreateFromSubjectKeyIdentifier(subjectKeyIdentifier);
-
-            request.CertificateExtensions.Add(subjectKeyIdentifier);
-            request.CertificateExtensions.Add(authorityKeyIdentifier);
-        }
-
-        var result = request.CreateSelfSigned(notBefore, notAfter);
-        return result;
-
-        static RSA CreateKeyMaterial(int minimumKeySize)
-        {
-            var rsa = RSA.Create(minimumKeySize);
-            if (rsa.KeySize < minimumKeySize)
-            {
-                throw new InvalidOperationException($"Failed to create a key with a size of {minimumKeySize} bits");
-            }
-
-            return rsa;
-        }
-    }
 
     internal static void DisposeCertificates(IEnumerable<X509Certificate2> disposables)
     {
@@ -1373,12 +1323,12 @@ internal abstract class CertificateManager
             _logger.LogDebug("Reading OpenSSL trusted certificates location from {NssDbOverrideVariableName}.", nssDbOverrideVariableName);
 
         // Event 73 - Verbose
-        internal void UnixNssDbOverridePresent(string environmentVariable) =>
-            _logger.LogDebug("Reading NSS database locations from {EnvironmentVariable}.", environmentVariable);
+        internal void UnixNssDbOverridePresent(string source) =>
+            _logger.LogDebug("Reading NSS database locations from {Source}.", source);
 
         // Event 74 - Warning
-        internal void UnixNssDbDoesNotExist(string nssDb, string environmentVariable) =>
-            _logger.LogWarning("The NSS database '{NssDb}' provided via {EnvironmentVariable} does not exist.", nssDb, environmentVariable);
+        internal void UnixNssDbDoesNotExist(string nssDb, string source) =>
+            _logger.LogWarning("The NSS database '{NssDb}' provided via {Source} does not exist.", nssDb, source);
 
         // Event 75 - Warning
         internal void UnixNotTrustedByDotnet() =>

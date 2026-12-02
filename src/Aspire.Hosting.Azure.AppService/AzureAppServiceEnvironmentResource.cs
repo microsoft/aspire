@@ -1,14 +1,13 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001
-#pragma warning disable ASPIREAZURE001
+#pragma warning disable ASPIREPROJECTS001
 
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.AppService;
+using Azure.Core;
 using Aspire.Hosting.Pipelines;
 using Azure.Provisioning;
 using Azure.Provisioning.AppService;
@@ -24,12 +23,60 @@ namespace Aspire.Hosting.Azure;
 /// Represents an Azure App Service Environment resource.
 /// </summary>
 #pragma warning disable CS0618 // Type or member is obsolete
+#pragma warning disable ASPIREAZURE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 public class AzureAppServiceEnvironmentResource :
     AzureProvisioningResource,
     IAzureComputeEnvironmentResource,
-    IAzureContainerRegistry
+    IAzureContainerRegistry,
+    IAzureDelegatedSubnetResource,
+    IAzureCdnPrivateLinkTarget
 #pragma warning restore CS0618 // Type or member is obsolete
+#pragma warning restore ASPIREAZURE003
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Azure App Service Environment";
+
+    /// <inheritdoc />
+    string IAzureDelegatedSubnetResource.DelegatedSubnetServiceName => AzureSubnetServiceDelegations.AppServiceEnvironments;
+
+#pragma warning disable ASPIREAZURE003 // Private networking APIs are experimental.
+    BicepOutputReference IAzureCdnPrivateLinkTarget.GetPrivateLinkResourceId(IResource origin) =>
+        new("resourceId", GetPrivateLinkWebsite(origin));
+
+    BicepOutputReference IAzureCdnPrivateLinkTarget.GetPrivateLinkLocation(IResource origin) =>
+        new("resourceLocation", GetPrivateLinkWebsite(origin));
+
+    string IAzureCdnPrivateLinkTarget.PrivateLinkGroupId => "sites";
+
+    internal bool IsPublicNetworkAccessDisabled => this.HasAnnotationOfType<PrivateEndpointTargetAnnotation>();
+#pragma warning restore ASPIREAZURE003
+
+    private readonly Dictionary<IResource, AzureAppServiceWebSiteResource> _websites = new(new ResourceNameComparer());
+
+    internal AzureAppServiceWebSiteResource GetOrCreateWebsite(IResource origin)
+    {
+        if (!_websites.TryGetValue(origin, out var website))
+        {
+            // Front Door discovers Azure dependencies before BeforeStart materializes deployment targets.
+            // Keep the website's identity stable across those phases, but defer building its template until
+            // the environment context has processed endpoints, identities, and environment variables.
+            website = new AzureAppServiceWebSiteResource(origin.Name + "-website", infrastructure =>
+            {
+                if (!this.TryGetLastAnnotation<AzureAppServiceEnvironmentContextAnnotation>(out var annotation))
+                {
+                    throw new InvalidOperationException($"App Service environment '{Name}' has not prepared its deployment targets.");
+                }
+
+                annotation.EnvironmentContext.GetAppServiceContext(origin).BuildWebSite(infrastructure);
+            }, origin);
+            _websites.Add(origin, website);
+        }
+
+        return website;
+    }
+
+    private AzureAppServiceWebSiteResource GetPrivateLinkWebsite(IResource origin) => GetOrCreateWebsite(origin);
+
     /// <summary>
     /// Initializes a new instance of the <see cref="AzureAppServiceEnvironmentResource"/> class.
     /// </summary>
@@ -204,8 +251,9 @@ public class AzureAppServiceEnvironmentResource :
 
         foreach (var resource in appModel.GetComputeResources())
         {
-            // Support project resources and containers with Dockerfile
-            if (resource is not ProjectResource && !(resource.IsContainer() && resource.TryGetAnnotationsOfType<DockerfileBuildAnnotation>(out _)))
+            // Support SDK-published .NET programs and containers with Dockerfiles.
+            if (!resource.SupportsDotnetProgramPublishing() &&
+                !(resource.IsContainer() && resource.TryGetAnnotationsOfType<DockerfileBuildAnnotation>(out _)))
             {
                 continue;
             }
@@ -364,6 +412,21 @@ public class AzureAppServiceEnvironmentResource :
     internal BicepOutputReference WebSiteSuffix => new("webSiteSuffix", this);
 
     /// <summary>
+    /// Gets the delegated subnet ID configured for this environment, if any.
+    /// </summary>
+#pragma warning disable ASPIREAZURE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+    internal BicepValue<ResourceIdentifier>? GetDelegatedSubnetId(AzureResourceInfrastructure infra)
+    {
+        if (this.TryGetLastAnnotation<DelegatedSubnetAnnotation>(out var subnetAnnotation))
+        {
+            return subnetAnnotation.SubnetId.AsProvisioningParameter(infra);
+        }
+
+        return null;
+    }
+#pragma warning restore ASPIREAZURE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+
+    /// <summary>
     /// When true, HTTP endpoints are not upgraded to HTTPS. Default is false (HTTP→HTTPS upgrade is enabled).
     /// </summary>
     internal bool PreserveHttpEndpoints { get; set; }
@@ -482,7 +545,6 @@ public class AzureAppServiceEnvironmentResource :
 #pragma warning restore CS0618 // Type or member is obsolete
 
     /// <inheritdoc/>
-    [Experimental("ASPIRECOMPUTE002", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public ReferenceExpression GetHostAddressExpression(EndpointReference endpointReference)
     {
         var resource = endpointReference.Resource;
@@ -490,7 +552,6 @@ public class AzureAppServiceEnvironmentResource :
     }
 
     /// <inheritdoc/>
-    [Experimental("ASPIRECOMPUTE002", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public ReferenceExpression GetEndpointPropertyExpression(EndpointReferenceExpression endpointReferenceExpression)
     {
         ArgumentNullException.ThrowIfNull(endpointReferenceExpression);
@@ -498,6 +559,12 @@ public class AzureAppServiceEnvironmentResource :
         var endpointReference = endpointReferenceExpression.Endpoint;
         var property = endpointReferenceExpression.Property;
         var endpoint = endpointReference.EndpointAnnotation;
+        if (property is (EndpointProperty.BrowserOrigins or EndpointProperty.PrimaryBrowserOrigin) && (!endpoint.IsExternal || endpoint.UriScheme is not ("http" or "https")))
+        {
+            throw new NotSupportedException(
+                $"Azure App Service environment '{Name}' cannot provide browser origins for endpoint '{endpoint.Name}' on resource '{endpointReference.Resource.Name}' because it is not an external HTTP(S) endpoint. " +
+                "Reference an external HTTP(S) endpoint or supply an explicit origin parameter.");
+        }
         var scheme = PreserveHttpEndpoints ? endpoint.UriScheme : "https";
         var port = string.Equals(scheme, "http", StringComparison.OrdinalIgnoreCase) ? 80 : 443;
         var tlsEnabled = string.Equals(scheme, "https", StringComparison.OrdinalIgnoreCase) || endpoint.TlsEnabled;
@@ -505,6 +572,8 @@ public class AzureAppServiceEnvironmentResource :
 
         return property switch
         {
+            EndpointProperty.BrowserOrigins or EndpointProperty.PrimaryBrowserOrigin =>
+                ReferenceExpression.Create($"{scheme}://{host}"),
             EndpointProperty.Url => ReferenceExpression.Create($"{scheme}://{host}"),
             EndpointProperty.Host or EndpointProperty.IPV4Host => host,
             EndpointProperty.Port => ReferenceExpression.Create($"{port.ToString(CultureInfo.InvariantCulture)}"),

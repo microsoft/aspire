@@ -1,6 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+
 namespace Aspire.Cli;
 
 /// <summary>
@@ -18,9 +21,14 @@ public sealed class HostEnvironment : IEnvironment
             .Select(e => (Name: e.Key?.ToString() ?? string.Empty, Value: e.Value?.ToString()));
     }
 
-    public bool IsWindows => OperatingSystem.IsWindows();
+    public string RuntimeIdentifier => RuntimeInformation.RuntimeIdentifier;
 
-    public bool IsLinux => OperatingSystem.IsLinux();
+    [SupportedOSPlatformGuard("windows")]
+    public bool IsWindows() => OperatingSystem.IsWindows();
 
-    public bool IsMacOS => OperatingSystem.IsMacOS();
+    [SupportedOSPlatformGuard("linux")]
+    public bool IsLinux() => OperatingSystem.IsLinux();
+
+    [SupportedOSPlatformGuard("macos")]
+    public bool IsMacOS() => OperatingSystem.IsMacOS();
 }
