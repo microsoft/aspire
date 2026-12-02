@@ -262,22 +262,6 @@ internal sealed class ParentProcessWatchdogScope : IAsyncDisposable
 
     internal void MarkLauncherExited() => _launcherExited = true;
 
-    /// <summary>
-    /// Requests cancellation of <see cref="Token"/> without disarming the watchdog, so the force-exit
-    /// backstop stays armed while the command unwinds. A no-op once the scope is disposed.
-    /// </summary>
-    public async Task CancelAsync()
-    {
-        try
-        {
-            await _operationCts.CancelAsync().ConfigureAwait(false);
-        }
-        catch (ObjectDisposedException)
-        {
-            // The command already completed and disposed its scope; there is nothing left to cancel.
-        }
-    }
-
     public async ValueTask DisposeAsync()
     {
         if (_watchdog is not null)

@@ -246,22 +246,6 @@ public class ParentProcessWatchdogTests
     }
 
     [Fact]
-    public async Task StartCliParentScope_CancelAsync_DoesNotCancelCallerToken()
-    {
-        var environment = CreateLauncherEnvironment(null);
-        using var callerCts = new CancellationTokenSource();
-
-        await using var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token, environment.GetValueOrDefault, pollInterval: null, forceExit: static _ => { });
-
-        await scope.CancelAsync();
-
-        // Cancelling the scope is how a command stops its own background work; it must not look like the
-        // user pressed Ctrl+C, so the caller's token stays untouched.
-        Assert.True(scope.Token.IsCancellationRequested);
-        Assert.False(callerCts.IsCancellationRequested);
-    }
-
-    [Fact]
     public async Task StartCliParentScope_DisposeIsIdempotent()
     {
         var environment = CreateLauncherEnvironment(null);
@@ -274,7 +258,7 @@ public class ParentProcessWatchdogTests
     }
 
     [Fact]
-    public async Task StartCliParentScope_TokenAndCancelRemainUsableAfterDispose()
+    public async Task StartCliParentScope_TokenRemainsReadableAfterDispose()
     {
         var environment = CreateLauncherEnvironment(null);
         using var callerCts = new CancellationTokenSource();
@@ -284,8 +268,6 @@ public class ParentProcessWatchdogTests
 
         // Cancellation handlers and catch filters run while the scope is being disposed, so inspecting
         // the token then must not throw ObjectDisposedException.
-        Assert.False(scope.Token.IsCancellationRequested);
-        await scope.CancelAsync();
         Assert.False(scope.Token.IsCancellationRequested);
     }
 

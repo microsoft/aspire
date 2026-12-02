@@ -108,7 +108,7 @@ The watchdog tears down in two stages, mirroring `aspire-managed`:
 
 A launcher-triggered cancellation is a normal end of stream: `BaseCommand` maps it to a successful exit, and commands must not report it as a failure. The scope token is linked to the caller's token, so `BaseCommand` checks `ParentProcessWatchdogScope.LauncherExited` rather than the token. The caller's own cancellation stays distinct — it still produces the cancelled exit code and message.
 
-Commands that cancel their own token source to stop background work (for example `ps --follow` stopping its watcher) must not dispose the scope; the force-exit backstop stays armed until `BaseCommand` disposes it.
+Commands that need to stop background work (for example `ps --follow` stopping its watcher) cancel their own linked token source. `BaseCommand` alone disposes the scope, so the force-exit backstop stays armed until the command has unwound.
 
 ## Cancellation and disposal
 
