@@ -4,9 +4,8 @@ import * as assert from 'assert';
 import * as path from 'path';
 import * as sinon from 'sinon';
 import * as vscode from 'vscode';
-import { createWithAspireCommand } from '../commands/createWithAspire';
+import { createWithAspireCommand, createWithAspireDiscoveryWaitMs } from '../commands/createWithAspire';
 import { AspireEditorCommandProvider } from '../editor/AspireEditorCommandProvider';
-import { errorMessage } from '../loc/strings';
 import { AppHostLaunchService } from '../services/AppHostLaunchService';
 import { AppHostDiscoveryService, type CandidateAppHostDisplayInfo } from '../utils/appHostDiscovery';
 import { AspireTerminalProvider } from '../utils/AspireTerminalProvider';
@@ -82,25 +81,6 @@ suite('createWithAspireCommand', () => {
         const items = showQuickPickStub.firstCall.args[0] as { command: string }[];
         assert.deepStrictEqual(items.map(item => item.command), ['aspire-vscode.new', 'aspire-vscode.init']);
         assert.ok(discoverStub.calledOnceWithExactly(folder));
-        assert.ok(executeCommandStub.calledOnceWithExactly('aspire-vscode.init', workspaceFolderCliPathTarget(folder), 'tree'));
-    });
-
-    test('offers init when the CLI is unavailable and no AppHost exists', async () => {
-        const folder = createWorkspaceFolder('without-apphost', path.resolve('repo', 'without-apphost'));
-        workspaceFoldersStub.value([folder]);
-        discoverStub.restore();
-        terminalProvider.getAspireCliExecutablePath.resolves(path.join(folder.uri.fsPath, 'missing-aspire'));
-        terminalProvider.resolveAspireCliPath.resolves({
-            cliPath: 'aspire',
-            available: false,
-            source: 'not-found',
-        });
-
-        await createWithAspireCommand(discovery);
-
-        const items = showQuickPickStub.firstCall.args[0] as { command: string }[];
-        assert.deepStrictEqual(items.map(item => item.command), ['aspire-vscode.new', 'aspire-vscode.init']);
-        assert.strictEqual(showErrorMessageStub.called, false);
         assert.ok(executeCommandStub.calledOnceWithExactly('aspire-vscode.init', workspaceFolderCliPathTarget(folder), 'tree'));
     });
 
@@ -268,34 +248,46 @@ suite('createWithAspireCommand', () => {
         assert.strictEqual(executeCommandStub.called, false);
     });
 
-    test('keeps new available but does not initialize a folder whose discovery failed', async () => {
+    test('offers init for a folder whose discovery failed, since failure is not proof of an AppHost', async () => {
         const folder = createWorkspaceFolder('a', path.resolve('repo', 'a'));
-        const error = new Error('discovery failed');
         workspaceFoldersStub.value([folder]);
-        discoverStub.rejects(error);
-        showQuickPickStub.callsFake(async (items: { command: string }[]) => items.find(item => item.command === 'aspire-vscode.new'));
-
-        await createWithAspireCommand(discovery);
-
-        const items = showQuickPickStub.firstCall.args[0] as { command: string }[];
-        assert.deepStrictEqual(items.map(item => item.command), ['aspire-vscode.new']);
-        assert.ok(showErrorMessageStub.calledOnceWithExactly(errorMessage(error)));
-        assert.ok(executeCommandStub.calledOnceWithExactly('aspire-vscode.new', 'tree'));
-    });
-
-    test('keeps known eligible folders available when discovery fails in another folder', async () => {
-        const folderA = createWorkspaceFolder('a', path.resolve('repo', 'a'));
-        const folderB = createWorkspaceFolder('b', path.resolve('repo', 'b'), 1);
-        const error = new Error('discovery failed');
-        workspaceFoldersStub.value([folderA, folderB]);
-        discoverStub.withArgs(folderA).rejects(error);
+        discoverStub.rejects(new Error('aspire ls is not supported by this CLI'));
 
         await createWithAspireCommand(discovery);
 
         const items = showQuickPickStub.firstCall.args[0] as { command: string }[];
         assert.deepStrictEqual(items.map(item => item.command), ['aspire-vscode.new', 'aspire-vscode.init']);
-        assert.ok(showErrorMessageStub.calledOnceWithExactly(errorMessage(error)));
+        assert.strictEqual(showErrorMessageStub.called, false);
+        assert.ok(executeCommandStub.calledOnceWithExactly('aspire-vscode.init', workspaceFolderCliPathTarget(folder), 'tree'));
+    });
+
+    test('keeps a folder with a failed discovery eligible next to an empty one', async () => {
+        const folderA = createWorkspaceFolder('a', path.resolve('repo', 'a'));
+        const folderB = createWorkspaceFolder('b', path.resolve('repo', 'b'), 1);
+        workspaceFoldersStub.value([folderA, folderB]);
+        discoverStub.withArgs(folderA).rejects(new Error('discovery failed'));
+        showQuickPickStub.onSecondCall().callsFake(async (items: WorkspaceFolderItem[]) => items.find(item => item.folder === folderB));
+
+        await createWithAspireCommand(discovery);
+
+        const folderItems = showQuickPickStub.secondCall.args[0] as WorkspaceFolderItem[];
+        assert.deepStrictEqual(folderItems.map(item => item.folder), [folderA, folderB]);
         assert.ok(executeCommandStub.calledOnceWithExactly('aspire-vscode.init', workspaceFolderCliPathTarget(folderB), 'tree'));
+    });
+
+    test('shows the picker with init once discovery has run for the wait limit', async () => {
+        const clock = sandbox.useFakeTimers();
+        const folder = createWorkspaceFolder('slow', path.resolve('repo', 'slow'));
+        workspaceFoldersStub.value([folder]);
+        discoverStub.returns(new Promise(() => { }));
+
+        const command = createWithAspireCommand(discovery);
+        await clock.tickAsync(createWithAspireDiscoveryWaitMs);
+        await command;
+
+        const items = showQuickPickStub.firstCall.args[0] as { command: string }[];
+        assert.deepStrictEqual(items.map(item => item.command), ['aspire-vscode.new', 'aspire-vscode.init']);
+        assert.ok(executeCommandStub.calledOnceWithExactly('aspire-vscode.init', workspaceFolderCliPathTarget(folder), 'tree'));
     });
 
     test('propagates discovery cancellation without offering setup actions', async () => {
