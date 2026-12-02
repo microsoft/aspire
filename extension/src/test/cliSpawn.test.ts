@@ -7,7 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { PassThrough } from 'stream';
 import * as sinon from 'sinon';
-import { getCliParentWatchdogEnvironment, getCliSpawnCommand, getCliSpawnDiagnostics, linuxClockTicksPerSecondFallback, mergeCliSpawnEnvironment, parseLinuxClockTicksPerSecond, parsePsStartTimeUnixMilliseconds, spawnCliProcess, terminateCliProcess, warmCurrentProcessStartTime } from '../utils/process/cliProcess';
+import { buildCliParentWatchdogEnvironment, getCliParentWatchdogEnvironment, getCliSpawnCommand, getCliSpawnDiagnostics, linuxClockTicksPerSecondFallback, mergeCliSpawnEnvironment, parseLinuxClockTicksPerSecond, parsePsStartTimeUnixMilliseconds, spawnCliProcess, terminateCliProcess, warmCurrentProcessStartTime } from '../utils/process/cliProcess';
 import { terminalCommandArgumentControlCharacters } from '../loc/strings';
 import type { AspireTerminalProvider } from '../utils/AspireTerminalProvider';
 import { canVsCodeQuoteCommandShimLaunch, getCmdShimSpawnCommandWithoutVerbatimArguments } from '../utils/cmdShim';
@@ -18,23 +18,45 @@ import { getPsFollowProcessLogPath, readPsFollowProcesses } from '../testing/psF
 import { withScopedFakeTimers } from './helpers/scopedFakeTimers';
 import { removeDirectorySafely } from './testHelpers';
 suite('spawnCliProcess tests', () => {
-    test('cli parent watchdog environment stamps the start time in the domain the CLI verifies', async () => {
+    test('cli parent watchdog environment uses the start time variable for each platform clock domain', () => {
+        const processId = { name: EnvironmentVariables.ASPIRE_CLI_PARENT_PID, value: '42' };
+
+        assert.deepStrictEqual(buildCliParentWatchdogEnvironment(42, 'linux', 4990), [
+            processId,
+            { name: EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED_STABLE, value: '4990' },
+        ]);
+        for (const platform of ['win32', 'darwin'] as const) {
+            // The fraction is above one half so that rounding instead of truncating fails here.
+            assert.deepStrictEqual(buildCliParentWatchdogEnvironment(42, platform, 1_700_000_000_999), [
+                processId,
+                { name: EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED, value: '1700000000' },
+            ]);
+        }
+    });
+
+    test('cli parent watchdog environment sends only the process id without an OS start time', () => {
+        for (const platform of ['linux', 'win32', 'darwin'] as const) {
+            assert.deepStrictEqual(buildCliParentWatchdogEnvironment(42, platform, undefined), [
+                { name: EnvironmentVariables.ASPIRE_CLI_PARENT_PID, value: '42' },
+            ]);
+        }
+    });
+
+    test('cli parent watchdog environment reads the start time of this process from the OS', async function () {
         await warmCurrentProcessStartTime();
         const env = getCliParentWatchdogEnvironment();
 
-        assert.strictEqual(env[0].name, EnvironmentVariables.ASPIRE_CLI_PARENT_PID);
         assert.strictEqual(env[0].value, String(process.pid));
-        assert.strictEqual(env.length, 2);
+        if (process.platform !== 'linux' && env.length === 1) {
+            // The external lookup failed on this machine, which the extension tolerates by design.
+            this.skip();
+        }
 
         if (process.platform === 'linux') {
-            // The CLI reads Linux identities as milliseconds since boot. Sending that number through the
-            // Unix-seconds variable makes the CLI treat a healthy extension host as gone.
             const stat = fs.readFileSync('/proc/self/stat', 'utf8');
             const startTicks = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19]);
-            assert.strictEqual(env[1].name, EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED_STABLE);
             assert.strictEqual(env[1].value, String(Math.floor((startTicks * 1000) / 100)));
         } else {
-            assert.strictEqual(env[1].name, EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED);
             // process.uptime() starts slightly after process creation, so allow a few seconds of slack.
             const estimateSeconds = (Date.now() - process.uptime() * 1000) / 1000;
             assert.ok(Math.abs(Number(env[1].value) - estimateSeconds) < 5, `expected ${env[1].value} to be near ${estimateSeconds}`);

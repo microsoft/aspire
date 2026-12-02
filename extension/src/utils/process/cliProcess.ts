@@ -97,22 +97,40 @@ export function mergeCliSpawnEnvironment(env: Record<string, string | undefined>
  * drifts across wall-clock steps and suspend/resume and would make the CLI exit under a healthy host.
  */
 export function getCliParentWatchdogEnvironment(): EnvVar[] {
-    const environment: EnvVar[] = [
-        { name: EnvironmentVariables.ASPIRE_CLI_PARENT_PID, value: String(process.pid) },
-    ];
-
     if (process.platform === 'linux') {
-        const millisecondsSinceBoot = readLinuxProcessStartTimeMillisecondsSinceBoot();
-        if (millisecondsSinceBoot !== undefined) {
-            environment.push({ name: EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED_STABLE, value: String(millisecondsSinceBoot) });
-        }
-    } else if (currentProcessStartTimeUnixMilliseconds !== undefined) {
-        // Truncate, matching the CLI's DateTimeOffset.ToUnixTimeSeconds(). Rounding up would use up the
-        // whole one-second identity tolerance before any real clock jitter.
-        environment.push({ name: EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED, value: String(Math.floor(currentProcessStartTimeUnixMilliseconds / 1000)) });
-    } else {
+        return buildCliParentWatchdogEnvironment(process.pid, process.platform, readLinuxProcessStartTimeMillisecondsSinceBoot());
+    }
+
+    if (currentProcessStartTimeUnixMilliseconds === undefined) {
         // Kick off the lookup in case activation did not, so later spawns carry the start time.
         void warmCurrentProcessStartTime();
+    }
+
+    return buildCliParentWatchdogEnvironment(process.pid, process.platform, currentProcessStartTimeUnixMilliseconds);
+}
+
+/**
+ * Formats a launcher identity for the CLI. `startTimeMilliseconds` counts from boot on Linux and from the
+ * Unix epoch elsewhere, and is `undefined` when the OS value is unavailable.
+ *
+ * Exported for tests: the OS lookup runs an external command that can fail on a constrained machine, and
+ * only one platform's lookup can run on any given machine.
+ */
+export function buildCliParentWatchdogEnvironment(processId: number, platform: NodeJS.Platform, startTimeMilliseconds: number | undefined): EnvVar[] {
+    const environment: EnvVar[] = [
+        { name: EnvironmentVariables.ASPIRE_CLI_PARENT_PID, value: String(processId) },
+    ];
+
+    if (startTimeMilliseconds === undefined) {
+        return environment;
+    }
+
+    if (platform === 'linux') {
+        environment.push({ name: EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED_STABLE, value: String(startTimeMilliseconds) });
+    } else {
+        // Truncate, matching the CLI's DateTimeOffset.ToUnixTimeSeconds(). Rounding up would use up the
+        // whole one-second identity tolerance before any real clock jitter.
+        environment.push({ name: EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED, value: String(Math.floor(startTimeMilliseconds / 1000)) });
     }
 
     return environment;
