@@ -548,7 +548,8 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         provider.MarkLogFileDiscardableUnlessRetained(CancellationToken.None);
         ILoggerFactory loggerFactory = throwOnLoggerFactoryDispose ? new ThrowingLoggerFactory() : new LoggerFactory();
         var loggingOptions = new Program.CliLoggingOptions(null, false, workspace.Path, logFilePath, true);
-        var startupContext = new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, provider, new ConsoleLogBufferContext(), loggerFactory.CreateLogger(Program.RootLoggerName), new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan), new Aspire.Cli.Acquisition.IdentityChannelReader(typeof(Program).Assembly));
+        using var cancellationManager = new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan);
+        var startupContext = new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, provider, new ConsoleLogBufferContext(), loggerFactory.CreateLogger(Program.RootLoggerName), cancellationManager, new Aspire.Cli.Acquisition.IdentityChannelReader(typeof(Program).Assembly));
 
         if (throwOnLoggerFactoryDispose)
         {
@@ -575,7 +576,8 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         errorWriter.WriteMarkup("Startup warning");
         var loggerFactory = new LoggerFactory();
         var loggingOptions = new Program.CliLoggingOptions(null, false, workspace.Path, logFilePath, true);
-        var startupContext = new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, provider, new ConsoleLogBufferContext(), loggerFactory.CreateLogger(Program.RootLoggerName), new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan), new Aspire.Cli.Acquisition.IdentityChannelReader(typeof(Program).Assembly));
+        using var cancellationManager = new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan);
+        var startupContext = new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, provider, new ConsoleLogBufferContext(), loggerFactory.CreateLogger(Program.RootLoggerName), cancellationManager, new Aspire.Cli.Acquisition.IdentityChannelReader(typeof(Program).Assembly));
 
         startupContext.Dispose();
 

@@ -22,6 +22,9 @@ internal static class UnreachableSocketReports
 {
     private const string MarkerDirectoryName = "unreachable-sockets";
 
+    // XxHash3 produces 8 bytes, written as 16 lowercase hex characters.
+    private const int MarkerFileNameLength = 16;
+
     /// <summary>
     /// Records that <paramref name="socketPath"/> was found unreachable.
     /// </summary>
@@ -43,7 +46,7 @@ internal static class UnreachableSocketReports
             //   638745840000000000
             //   /home/user/.aspire/cli/backchannels/auxi.sock.1a2b3c4d.12345
             var socketCreationTicks = socket.CreationTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture);
-            // Markers contain socket paths, so both directories are owner-only. The logs directory is created
+            // Markers contain socket paths, so on Unix both directories are owner-only. The logs directory is created
             // explicitly because a custom --log-file can leave it missing, and on Unix creating a nested directory
             // applies the requested mode only to the last segment.
             DirectoryHelper.CreateWithOwnerOnlyPermissions(logsDirectory);
@@ -73,14 +76,16 @@ internal static class UnreachableSocketReports
         socketPath = string.Empty;
         try
         {
-            var lines = File.ReadAllLines(markerPath);
-            if (lines is not [var ticks, var path])
+            // Split on the first newline only: a Unix socket path can itself contain a newline.
+            var content = File.ReadAllText(markerPath);
+            var separator = content.IndexOf('\n');
+            if (separator < 0)
             {
                 return false;
             }
 
-            creationTicks = ticks;
-            socketPath = path;
+            creationTicks = content[..separator];
+            socketPath = content[(separator + 1)..];
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -96,6 +101,13 @@ internal static class UnreachableSocketReports
     {
         foreach (var marker in markerDirectory.EnumerateFiles())
         {
+            // Skip names that can't be a marker hash without opening them, so an unrelated file such as a FIFO
+            // can't block the scan.
+            if (marker.Name.Length != MarkerFileNameLength || !marker.Name.All(char.IsAsciiHexDigitLower))
+            {
+                continue;
+            }
+
             try
             {
                 if (TryReadMarker(marker.FullName, out var creationTicks, out var socketPath) &&

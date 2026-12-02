@@ -595,8 +595,9 @@ internal sealed class AuxiliaryBackchannelMonitor(
 
                 // A persistent failure such as AccessDenied repeats on every run. Logging an exception keeps the
                 // log file, so only the first run that reports this socket logs it as an error, as for handshake
-                // failures below.
-                if (UnreachableSocketReports.TryRecordFirstReport(executionContext.LogsDirectory.FullName, socketPath))
+                // failures below, unless console logging was requested.
+                var isFirstReport = UnreachableSocketReports.TryRecordFirstReport(executionContext.LogsDirectory.FullName, socketPath);
+                if (ShouldLogConnectionFailureAsError(isFirstReport))
                 {
                     logger.LogError(ex, "Failed to connect to socket: {SocketPath}", socketPath);
                 }
@@ -688,8 +689,9 @@ internal sealed class AuxiliaryBackchannelMonitor(
             // connect plus handshake, which is the unbounded-cost shape MarkUnreachable exists to
             // prevent. An AppHost that was merely mid-startup still recovers once the delay expires.
             // Logging an exception keeps the log file, so only the first run that reports this socket logs the
-            // failure as an error. Polling commands would otherwise keep a log on every run.
-            if (MarkUnreachable(socketPath))
+            // failure as an error, unless console logging was requested. Polling commands would otherwise keep a
+            // log on every run.
+            if (ShouldLogConnectionFailureAsError(MarkUnreachable(socketPath)))
             {
                 logger.LogError(ex, "Failed to connect to socket: {SocketPath}", socketPath);
             }
@@ -699,6 +701,11 @@ internal sealed class AuxiliaryBackchannelMonitor(
             }
         }
     }
+
+    // A run with console logging requested already keeps its log, and its user expects to see connection failures
+    // at the requested level, so it logs them as errors even after an earlier run reported the socket.
+    private bool ShouldLogConnectionFailureAsError(bool isFirstReport)
+        => isFirstReport || executionContext.ConsoleLogLevel is not null;
 
     private bool IsAppHostInScope(string? appHostPath)
         => IsAppHostInScopeOfDirectory(appHostPath, executionContext.WorkingDirectory.FullName);
