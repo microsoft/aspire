@@ -21,13 +21,14 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
     public Action<string>? DisplaySubtleMessageCallback { get; set; }
     public Action<string>? DisplayConsoleWriteLineMessage { get; set; }
     public Action? LaunchAppHostCallback { get; set; }
+    public Func<Task>? LaunchAppHostAsyncCallback { get; set; }
     public Action? NotifyAppHostStartupCompletedCallback { get; set; }
     public Action<DashboardUrlsState>? DisplayDashboardUrlsCallback { get; set; }
     public Action<string, string?, bool, DebugSessionOptions?>? StartDebugSessionCallback { get; set; }
     public Action<string, bool, string?>? WriteDebugSessionMessageCallback { get; set; }
     public Action<ExtensionAppHostLogEntry>? WriteAppHostLogEntryCallback { get; set; }
     public Action<string, bool>? ConsoleDisplaySubtleMessageCallback { get; set; }
-    public Func<string?, string, string?, CancellationToken, Task<bool>>? TryDisplayCommandFailureAsyncCallback { get; set; }
+    public Func<string?, string, string?, bool, CancellationToken, Task<bool>>? TryDisplayCommandFailureAsyncCallback { get; set; }
     public Func<string, bool, bool>? ConfirmCallback { get; set; }
     public Func<string, Func<string, ValidationResult>?, bool, bool, PromptBinding<string?>?, CancellationToken, Task<string>>? PromptForStringCallback { get; set; }
     public Func<string, IReadOnlyList<string>, string>? SelectionCallback { get; set; }
@@ -62,7 +63,7 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
         action();
     }
 
-    public Task<string> PromptForStringAsync(string promptText, Func<string, ValidationResult>? validator = null, bool isSecret = false, bool required = false, PromptBinding<string?>? binding = null, CancellationToken cancellationToken = default)
+    public Task<string> PromptForStringAsync(string promptText, Func<string, ValidationResult>? validator = null, bool isSecret = false, bool required = false, PromptBinding<string?>? binding = null, bool logResponse = true, CancellationToken cancellationToken = default)
     {
         if (PromptForStringCallback is not null)
         {
@@ -74,7 +75,7 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
 
     public Task<string> PromptForFilePathAsync(string promptText, Func<string, ValidationResult>? validator = null, bool directory = false, bool required = false, PromptBinding<string?>? binding = null, bool retryOnValidationFailure = false, CancellationToken cancellationToken = default)
     {
-        return PromptForStringAsync(promptText, validator, isSecret: false, required, binding, cancellationToken);
+        return PromptForStringAsync(promptText, validator, isSecret: false, required, binding, cancellationToken: cancellationToken);
     }
 
     public Task<T> PromptForSelectionAsync<T>(string promptText, IEnumerable<T> choices, Func<T, string> choiceFormatter, PromptBinding<string?>? binding = null, bool echoSelected = true, CancellationToken cancellationToken = default) where T : notnull
@@ -170,9 +171,10 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
         string? errorMessage,
         string cliLogFilePath,
         string? appHostCliLogFilePath,
+        bool allowMarkup,
         CancellationToken cancellationToken)
     {
-        return TryDisplayCommandFailureAsyncCallback?.Invoke(errorMessage, cliLogFilePath, appHostCliLogFilePath, cancellationToken)
+        return TryDisplayCommandFailureAsyncCallback?.Invoke(errorMessage, cliLogFilePath, appHostCliLogFilePath, allowMarkup, cancellationToken)
             ?? Task.FromResult(false);
     }
 
@@ -208,6 +210,12 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
 
     public Task<bool> PromptConfirmAsync(string promptText, PromptBinding<bool>? binding = null, CancellationToken cancellationToken = default)
     {
+        var (wasProvided, value, _) = PromptBinding.Resolve(binding);
+        if (wasProvided)
+        {
+            return Task.FromResult(value);
+        }
+
         var defaultValue = binding?.DefaultValue ?? false;
         return Task.FromResult(ConfirmCallback?.Invoke(promptText, defaultValue) ?? true);
     }
@@ -286,10 +294,13 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
         LogMessageCallback?.Invoke(logLevel, message);
     }
 
-    public Task LaunchAppHostAsync(string projectFile, List<string> arguments, List<EnvVar> environment, bool debug)
+    public async Task LaunchAppHostAsync(string projectFile, List<string> arguments, List<EnvVar> environment, bool debug)
     {
         LaunchAppHostCallback?.Invoke();
-        return Task.CompletedTask;
+        if (LaunchAppHostAsyncCallback is not null)
+        {
+            await LaunchAppHostAsyncCallback().ConfigureAwait(false);
+        }
     }
 
     public void ConsoleDisplaySubtleMessage(string message, bool allowMarkup = false)

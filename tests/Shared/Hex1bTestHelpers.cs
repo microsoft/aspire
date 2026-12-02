@@ -67,6 +67,18 @@ internal enum AspireTemplate
     /// Prompts: template, language, project name, output path, URLs. No Redis or test project prompt.
     /// </summary>
     JavaEmptyAppHost,
+
+    /// <summary>
+    /// Starter App (Go API/React, Go AppHost) — visible only when experimental Go support is enabled.
+    /// Prompts: template, project name, output path, URLs, and optional Redis.
+    /// </summary>
+    GoStarter,
+
+    /// <summary>
+    /// Empty (Go AppHost) — visible only in the language picker when experimental Go support is enabled.
+    /// Prompts: template, language, project name, output path, URLs. No Redis or test project prompt.
+    /// </summary>
+    GoEmptyAppHost,
 }
 
 /// <summary>
@@ -441,6 +453,26 @@ internal static class Hex1bTestHelpers
                     .Type("Java")
                     .Enter();
                 break;
+
+            case AspireTemplate.GoStarter:
+                // The list omits the C# starters when the image has no .NET SDK, so search by text instead of counting Downs.
+                var goStarterSelected = new CellPatternSearcher()
+                    .Find("> Starter App (Go API/React, Go AppHost)");
+                builder.Type("Go API")
+                    .WaitUntil(s => goStarterSelected.Search(s).Count > 0, TimeSpan.FromSeconds(5))
+                    .Enter();
+                break;
+
+            case AspireTemplate.GoEmptyAppHost:
+                var goLanguageSelected = new CellPatternSearcher()
+                    .Find("> Go");
+                builder.Type("Empty AppHost")
+                    .Enter()
+                    .WaitUntil(s => waitingForAppHostLanguagePrompt.Search(s).Count > 0, TimeSpan.FromSeconds(10))
+                    .Type("Go")
+                    .WaitUntil(s => goLanguageSelected.Search(s).Count > 0, TimeSpan.FromSeconds(5))
+                    .Enter();
+                break;
         }
 
         // Step 3: Enter project name
@@ -456,8 +488,8 @@ internal static class Hex1bTestHelpers
         builder.WaitUntil(s => waitingForUrlsPrompt.Search(s).Count > 0, TimeSpan.FromSeconds(10))
             .Enter(); // Accept default "No"
 
-        // Step 6: Redis prompt (only Starter, JsReact, PythonReact)
-        if (template is AspireTemplate.Starter or AspireTemplate.JsReact or AspireTemplate.PythonReact)
+        // Step 6: Redis prompt
+        if (template is AspireTemplate.Starter or AspireTemplate.JsReact or AspireTemplate.PythonReact or AspireTemplate.GoStarter)
         {
             var waitingForRedisPrompt = new CellPatternSearcher()
                 .Find("Use Redis Cache");
@@ -533,7 +565,7 @@ internal static class Hex1bTestHelpers
         {
             // PowerShell environment setup for bundle
             return builder
-                .Type("$env:PATH=\"$HOME\\.aspire\\bin;$HOME\\.aspire;$env:PATH\"; $env:ASPIRE_PLAYGROUND='true'; $env:DOTNET_CLI_TELEMETRY_OPTOUT='true'; $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE='true'; $env:DOTNET_GENERATE_ASPNET_CERTIFICATE='false'")
+                .Type("$env:PATH=\"$HOME\\.aspire\\bin;$HOME\\.aspire;$env:PATH\"; $env:ASPIRE_PLAYGROUND='true'; $env:ASPIRE_CLI_TELEMETRY_OPTOUT='true'; $env:ASPIRE_DASHBOARD_TELEMETRY_OPTOUT='true'; $env:DOTNET_CLI_TELEMETRY_OPTOUT='true'; $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE='true'; $env:DOTNET_GENERATE_ASPNET_CERTIFICATE='false'")
                 .Enter()
                 .WaitForSuccessPrompt(counter);
         }
@@ -543,7 +575,7 @@ internal static class Hex1bTestHelpers
         // The install script is downloaded from raw.githubusercontent.com which has CDN caching,
         // so the old version may still be served for a while after push.
         return builder
-            .Type("export PATH=~/.aspire/bin:~/.aspire:$PATH ASPIRE_PLAYGROUND=true TERM=xterm DOTNET_CLI_TELEMETRY_OPTOUT=true DOTNET_SKIP_FIRST_TIME_EXPERIENCE=true DOTNET_GENERATE_ASPNET_CERTIFICATE=false")
+            .Type("export PATH=~/.aspire/bin:~/.aspire:$PATH ASPIRE_PLAYGROUND=true TERM=xterm ASPIRE_CLI_TELEMETRY_OPTOUT=true ASPIRE_DASHBOARD_TELEMETRY_OPTOUT=true DOTNET_CLI_TELEMETRY_OPTOUT=true DOTNET_SKIP_FIRST_TIME_EXPERIENCE=true DOTNET_GENERATE_ASPNET_CERTIFICATE=false")
             .Enter()
             .WaitForSuccessPrompt(counter);
     }

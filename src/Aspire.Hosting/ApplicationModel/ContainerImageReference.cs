@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREPIPELINES003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+#pragma warning disable ASPIREPROJECTS001
 
 using System.Diagnostics;
 using Aspire.Hosting.Publishing;
@@ -60,6 +61,13 @@ public class ContainerImageReference : IManifestExpressionProvider, IValueWithRe
                 if (!string.IsNullOrEmpty(buildOptionsContext.OutputPath))
                 {
                     var imageName = buildOptionsContext.LocalImageName ?? Resource.Name.ToLowerInvariant();
+                    if (Resource.SupportsDotnetProgramPublishing())
+                    {
+                        // .NET SDK publishing follows the SDK's archive naming whether or not container
+                        // files are layered into the image afterwards.
+                        return DotnetProgramPublishing.GetArchiveOutputPath(buildOptionsContext.OutputPath, imageName);
+                    }
+
                     var imageTag = buildOptionsContext.LocalImageTag;
                     return ResourceExtensions.GetContainerImageArchivePath(buildOptionsContext.OutputPath, imageName, imageTag);
                 }
