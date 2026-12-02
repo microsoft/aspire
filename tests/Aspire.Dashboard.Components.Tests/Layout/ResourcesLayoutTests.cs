@@ -1752,10 +1752,13 @@ public class ResourcesLayoutTests : DashboardTestContext
         {
             var menu = cut.FindComponents<AspireMenuButton>().Single(button => button.Instance.MenuButtonId == "resourcePaneGroupingButton");
             var menuItems = menu.Instance.ItemsProvider().ToList();
-            // The nesting items follow the grouping choices, after a divider.
+            // The nesting items follow the grouping choices in their own titled section.
             var divider = menuItems.FindIndex(item => item.IsDivider);
             Assert.Equal(5, divider);
-            return menuItems.Skip(divider + 1).ToList();
+            Assert.Equal([Resources.Layout.ResourcePaneGrouping, Resources.Layout.ResourcePaneChildResources],
+                menuItems.Where(item => item.IsHeader).Select(item => item.Text));
+            Assert.True(menuItems[divider + 1].IsHeader);
+            return menuItems.Skip(divider + 2).ToList();
         }
     }
 

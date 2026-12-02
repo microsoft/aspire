@@ -372,6 +372,11 @@
         <target state="translated">{0} 的子系</target>
         <note>{0} is the parent resource name. This is hierarchy, not a dependency.</note>
       </trans-unit>
+      <trans-unit id="ResourcePaneChildResources">
+        <source>Child resources</source>
+        <target state="new">Child resources</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ResourcePaneClose">
         <source>Hide resource list</source>
         <target state="translated">隱藏資源清單</target>
@@ -418,8 +423,8 @@
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGrouping">
-        <source>Group resources</source>
-        <target state="translated">群組資源</target>
+        <source>Group by</source>
+        <target state="needs-review-translation">群組資源</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGroupingNone">

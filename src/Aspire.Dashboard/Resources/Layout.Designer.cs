@@ -727,6 +727,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Child resources.
+        /// </summary>
+        public static string ResourcePaneChildResources {
+            get {
+                return ResourceManager.GetString("ResourcePaneChildResources", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Hide resource list.
         /// </summary>
         public static string ResourcePaneClose {
@@ -799,7 +808,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Group resources.
+        ///   Looks up a localized string similar to Group by.
         /// </summary>
         public static string ResourcePaneGrouping {
             get {

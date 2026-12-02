@@ -1487,9 +1487,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         return items;
     }
 
-    // Expanding and collapsing all nested resources is beside the grouping choices because it is also a choice of how
-    // the list is arranged. Children are only nested under their parents when the list isn't grouped, so the items are
-    // only offered then. The menu's items are created each time it opens, so their state is current.
+    // Expanding and collapsing all nested resources shares the view options menu with the grouping choices because it is
+    // also a choice of how the list is arranged. Children are only nested under their parents when the list isn't grouped,
+    // so the section is only offered then. The menu's items are created each time it opens, so their state is current.
     private void AddNestedResourceMenuItems(List<MenuButtonItem> items)
     {
         if (IsResourcePaneGrouped)
@@ -1519,6 +1519,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         var collapsedCount = parentKeys.Count(DisplayStore.IsResourceCollapsed);
 
         items.Add(new MenuButtonItem { IsDivider = true, RenderKey = "resource-nesting-divider" });
+        items.Add(new MenuButtonItem
+        {
+            IsHeader = true,
+            Text = Loc[nameof(Resources.Layout.ResourcePaneChildResources)],
+            Icon = new Icons.Regular.Size16.TextBulletListTree(),
+            RenderKey = "resource-nesting-header"
+        });
         items.Add(new MenuButtonItem
         {
             Id = "resource-nesting-expand-all",

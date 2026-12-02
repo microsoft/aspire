@@ -311,7 +311,10 @@
     <value>Hide resource list</value>
   </data>
   <data name="ResourcePaneGrouping" xml:space="preserve">
-    <value>Group resources</value>
+    <value>Group by</value>
+  </data>
+  <data name="ResourcePaneChildResources" xml:space="preserve">
+    <value>Child resources</value>
   </data>
   <data name="ResourcePaneGroupingNone" xml:space="preserve">
     <value>None</value>

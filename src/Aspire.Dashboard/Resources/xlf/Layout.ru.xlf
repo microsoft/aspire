@@ -372,6 +372,11 @@
         <target state="translated">Дочерний элемент {0}</target>
         <note>{0} is the parent resource name. This is hierarchy, not a dependency.</note>
       </trans-unit>
+      <trans-unit id="ResourcePaneChildResources">
+        <source>Child resources</source>
+        <target state="new">Child resources</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ResourcePaneClose">
         <source>Hide resource list</source>
         <target state="translated">Скрыть список ресурсов</target>
@@ -418,8 +423,8 @@
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGrouping">
-        <source>Group resources</source>
-        <target state="translated">Группировка ресурсов</target>
+        <source>Group by</source>
+        <target state="needs-review-translation">Группировка ресурсов</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGroupingNone">

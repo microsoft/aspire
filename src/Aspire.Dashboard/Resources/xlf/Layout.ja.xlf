@@ -372,6 +372,11 @@
         <target state="translated">{0} の子</target>
         <note>{0} is the parent resource name. This is hierarchy, not a dependency.</note>
       </trans-unit>
+      <trans-unit id="ResourcePaneChildResources">
+        <source>Child resources</source>
+        <target state="new">Child resources</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ResourcePaneClose">
         <source>Hide resource list</source>
         <target state="translated">リソース リストを非表示する</target>
@@ -418,8 +423,8 @@
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGrouping">
-        <source>Group resources</source>
-        <target state="translated">リソースをグループ化する</target>
+        <source>Group by</source>
+        <target state="needs-review-translation">リソースをグループ化する</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGroupingNone">
