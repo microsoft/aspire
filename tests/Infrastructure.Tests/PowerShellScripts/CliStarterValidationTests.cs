@@ -18,6 +18,7 @@ public sealed class CliStarterValidationTests(ITestOutputHelper output)
     [InlineData(true, "start")]
     [InlineData(false, "http")]
     [InlineData(false, "http-status")]
+    [InlineData(false, "http-start")]
     [InlineData(false, "http-retry")]
     [RequiresTools(["pwsh"])]
     public async Task ValidatesGoFrontendAndCleansUpDependencies(bool linux, string failedPhase)
@@ -113,6 +114,7 @@ public sealed class CliStarterValidationTests(ITestOutputHelper output)
                 Write-Invocation 'http' @($Uri)
                 $global:TestHttpAttempts++
                 if ($env:TEST_FAIL_PHASE -eq 'http' -or
+                    ($env:TEST_FAIL_PHASE -eq 'http-start' -and $global:TestPhase -eq 'start') -or
                     ($env:TEST_FAIL_PHASE -eq 'http-retry' -and $global:TestHttpAttempts -eq 1))
                 {
                     throw 'connection refused'
@@ -137,11 +139,11 @@ public sealed class CliStarterValidationTests(ITestOutputHelper output)
             .WithEnvironmentVariable("TEST_FAIL_PHASE", failedPhase);
 
         var result = await command.ExecuteAsync();
-        if (failedPhase is "http" or "http-status")
+        if (failedPhase is "http" or "http-status" or "http-start")
         {
             Assert.NotEqual(0, result.ExitCode);
             Assert.Contains("frontend at 'http://localhost:12345' did not respond", result.Output);
-            Assert.Contains(failedPhase == "http" ? "connection refused" : "HTTP 503", result.Output);
+            Assert.Contains(failedPhase == "http-status" ? "HTTP 503" : "connection refused", result.Output);
         }
         else if (failedPhase is "run" or "start")
         {
@@ -177,13 +179,26 @@ public sealed class CliStarterValidationTests(ITestOutputHelper output)
         else
         {
             Assert.Equal(linux && failedPhase != "start" ? ["frontend", "app", "frontend", "cache"] : ["frontend", "app", "frontend"], waitedResources);
-            var finalCommands = failedPhase == "start" ? new[] { "logs", "stop" } : ["stop"];
             var requests = failedPhase == "http-retry" ? new[] { "http", "http" } : ["http"];
-            Assert.Equal(["add", "run", "wait", "describe", .. requests, "stop", "start", "resources", .. waitedResources.Skip(1).Select(_ => "wait"), .. finalCommands], commands);
+            string[] startCommands = ["add", "run", "wait", "describe", .. requests, "stop", "start", "resources", .. waitedResources.Skip(1).Select(_ => "wait")];
+            if (failedPhase == "start")
+            {
+                Assert.Equal([.. startCommands, "logs", "stop"], commands);
+            }
+            else if (failedPhase == "http-start")
+            {
+                Assert.Equal([.. startCommands, "describe"], commands[..(startCommands.Length + 1)]);
+                Assert.All(commands[(startCommands.Length + 1)..^2], invocation => Assert.Equal("http", invocation));
+                Assert.Equal(["logs", "stop"], commands[^2..]);
+            }
+            else
+            {
+                Assert.Equal([.. startCommands, "describe", "http", "stop"], commands);
+            }
         }
 
         var goProject = Path.Combine(validationRoot, "aspire-go-starter", "AspireCliGoStarterSmoke");
-        if (failedPhase is "run" or "start" or "http" or "http-status")
+        if (failedPhase is "run" or "start" or "http" or "http-status" or "http-start")
         {
             var logInvocation = Assert.Single(invocations, item => item.GetProperty("command").GetString() == "logs");
             Assert.Contains("--include-hidden", logInvocation.GetProperty("arguments").EnumerateArray().Select(arg => arg.GetString()));

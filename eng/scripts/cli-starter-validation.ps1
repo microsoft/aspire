@@ -290,13 +290,14 @@ function Wait-GoFrontend
 {
     param(
         [string]$TemplateId,
+        [string]$Phase,
         [string]$WorkingDirectory,
         [string]$DiagnosticsDirectory,
         [int]$TimeoutSeconds
     )
 
-    $stdoutPath = Join-Path $DiagnosticsDirectory 'aspire-describe-frontend.stdout.json'
-    $stderrPath = Join-Path $DiagnosticsDirectory 'aspire-describe-frontend.stderr.log'
+    $stdoutPath = Join-Path $DiagnosticsDirectory "aspire-describe-$Phase-frontend.stdout.json"
+    $stderrPath = Join-Path $DiagnosticsDirectory "aspire-describe-$Phase-frontend.stderr.log"
 
     try
     {
@@ -357,8 +358,9 @@ function Wait-GoFrontend
     {
         try
         {
+            $logsFile = if ($Phase -eq 'run') { 'aspire-run-resource-logs.log' } else { 'aspire-resource-logs.log' }
             aspire logs --include-hidden *>&1 |
-                Out-File -FilePath (Join-Path $DiagnosticsDirectory 'aspire-run-resource-logs.log') -Encoding utf8
+                Out-File -FilePath (Join-Path $DiagnosticsDirectory $logsFile) -Encoding utf8
         }
         catch
         {
@@ -447,7 +449,7 @@ foreach ($template in $templates)
                     Wait-AspireResource -ResourceName 'frontend' -Phase 'run' -TemplateId $templateId `
                         -WorkingDirectory $projectRoot -DiagnosticsDirectory $diagnosticsDir `
                         -TimeoutSeconds $ResourceReadyTimeoutSeconds
-                    Wait-GoFrontend -TemplateId $templateId -WorkingDirectory $projectRoot `
+                    Wait-GoFrontend -TemplateId $templateId -Phase 'run' -WorkingDirectory $projectRoot `
                         -DiagnosticsDirectory $diagnosticsDir -TimeoutSeconds $ResourceReadyTimeoutSeconds
                 }
 
@@ -518,6 +520,12 @@ foreach ($template in $templates)
                 Wait-AspireResource -ResourceName $resourceName -Phase 'start' -TemplateId $templateId `
                     -WorkingDirectory $projectRoot -DiagnosticsDirectory $diagnosticsDir `
                     -TimeoutSeconds $ResourceReadyTimeoutSeconds
+            }
+
+            if ($templateId -eq 'aspire-go-starter')
+            {
+                Wait-GoFrontend -TemplateId $templateId -Phase 'start' -WorkingDirectory $projectRoot `
+                    -DiagnosticsDirectory $diagnosticsDir -TimeoutSeconds $ResourceReadyTimeoutSeconds
             }
 
             Write-Host "$templateId aspire start started in $([math]::Round($startElapsed.TotalSeconds, 2)) seconds."
