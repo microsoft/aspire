@@ -24,6 +24,14 @@ internal static partial class ConnectCommandLineResolver
     [GeneratedRegex(@"^[a-zA-Z0-9][a-zA-Z0-9_.-]+\z")]
     private static partial Regex ContainerNameRegex();
 
+    // Endpoint values (hosts, ports, URLs) are written unquoted into a shell command line, and for container commands
+    // the inner `sh -c` parses the script again. Allocated values come from the AppHost, which can set any host text,
+    // so a value such as "localhost$(id)" would run a command substitution instead of naming a host. Accept only
+    // characters that hosts, IP literals (including bracketed IPv6), ports, and scheme://host:port URLs use, none of
+    // which a POSIX shell interprets unquoted. \z rather than $, which also matches before a final "\n".
+    [GeneratedRegex(@"^[A-Za-z0-9._:/\[\]-]+\z")]
+    private static partial Regex ShellSafeEndpointValueRegex();
+
     private static readonly ResourceNameComparer s_resourceNameComparer = new();
 
     /// <summary>
@@ -82,9 +90,14 @@ internal static partial class ConnectCommandLineResolver
                 return null;
             }
 
-            command = await annotation.Command.GetValueAsync(
-                new ValueProviderContext { Network = KnownNetworkIdentifiers.LocalhostNetwork },
-                cancellationToken).ConfigureAwait(false);
+            var context = new ValueProviderContext { Network = KnownNetworkIdentifiers.LocalhostNetwork };
+            if (await FindShellUnsafeEndpointValueAsync(annotation.Command, context, cancellationToken).ConfigureAwait(false) is { } unsafeValue)
+            {
+                logger.LogDebug("Connect command for resource '{ResourceName}' is not shown: endpoint value '{Value}' contains characters a shell would interpret.", resource.Name, unsafeValue);
+                return null;
+            }
+
+            command = await annotation.Command.GetValueAsync(context, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -217,16 +230,56 @@ internal static partial class ConnectCommandLineResolver
     internal static string EscapeForSingleQuotedShellString(string value)
         => value.Replace("'", "'\\''", StringComparison.Ordinal);
 
-    internal static bool CanResolveWithoutSecrets(object? valueProvider, IResource owner, [NotNullWhen(false)] out string? reason)
+    /// <summary>
+    /// Returns the first endpoint value in <paramref name="valueProvider"/> that is not safe to write unquoted into a
+    /// shell command line, or <see langword="null"/> when all are safe.
+    /// </summary>
+    /// <remarks>
+    /// Runs after <see cref="CanResolveWithoutSecrets"/>, so the expression contains only built-in reference
+    /// expressions and the resource's own allocated endpoints, and resolving them does not wait.
+    /// </remarks>
+    private static async Task<string?> FindShellUnsafeEndpointValueAsync(object? valueProvider, ValueProviderContext context, CancellationToken cancellationToken)
     {
         switch (valueProvider)
         {
             case ReferenceExpression { IsConditional: true } conditional:
+                return await FindShellUnsafeEndpointValueAsync(conditional.Condition, context, cancellationToken).ConfigureAwait(false) ??
+                    await FindShellUnsafeEndpointValueAsync(conditional.WhenTrue, context, cancellationToken).ConfigureAwait(false) ??
+                    await FindShellUnsafeEndpointValueAsync(conditional.WhenFalse, context, cancellationToken).ConfigureAwait(false);
+
+            case ReferenceExpression expression:
+                foreach (var provider in expression.ValueProviders)
+                {
+                    if (await FindShellUnsafeEndpointValueAsync(provider, context, cancellationToken).ConfigureAwait(false) is { } unsafeValue)
+                    {
+                        return unsafeValue;
+                    }
+                }
+
+                return null;
+
+            case EndpointReference or EndpointReferenceExpression:
+                var value = await ((IValueProvider)valueProvider).GetValueAsync(context, cancellationToken).ConfigureAwait(false);
+                return value is null || ShellSafeEndpointValueRegex().IsMatch(value) ? null : value;
+
+            default:
+                return null;
+        }
+    }
+
+    internal static bool CanResolveWithoutSecrets(object? valueProvider, IResource owner, [NotNullWhen(false)] out string? reason)
+    {
+        // ReferenceExpression and EndpointReferenceExpression are not sealed. Match the exact built-in types: the
+        // command is later resolved by dispatching to each value provider, and a subclass could resolve to something
+        // other than the endpoint value validated here, or wait on something else. EndpointReference is sealed.
+        switch (valueProvider)
+        {
+            case ReferenceExpression { IsConditional: true } conditional when conditional.GetType() == typeof(ReferenceExpression):
                 return CanResolveWithoutSecrets(conditional.Condition, owner, out reason) &&
                     CanResolveWithoutSecrets(conditional.WhenTrue, owner, out reason) &&
                     CanResolveWithoutSecrets(conditional.WhenFalse, owner, out reason);
 
-            case ReferenceExpression expression:
+            case ReferenceExpression expression when expression.GetType() == typeof(ReferenceExpression):
                 foreach (var provider in expression.ValueProviders)
                 {
                     if (!CanResolveWithoutSecrets(provider, owner, out reason))
@@ -241,7 +294,7 @@ internal static partial class ConnectCommandLineResolver
             case EndpointReference endpoint:
                 return IsOwnEndpoint(endpoint, owner, out reason) && IsAllocated(endpoint, out reason);
 
-            case EndpointReferenceExpression endpointExpression:
+            case EndpointReferenceExpression endpointExpression when endpointExpression.GetType() == typeof(EndpointReferenceExpression):
                 return IsOwnEndpoint(endpointExpression.Endpoint, owner, out reason) &&
                     IsResolvableProperty(endpointExpression, out reason) &&
                     IsAllocated(endpointExpression.Endpoint, out reason);

@@ -416,6 +416,76 @@ public class ConnectCommandLineResolverTests
         Assert.Equal(ConnectCommandLineLocation.Host, annotation.Location);
     }
 
+    [Theory]
+    [InlineData("localhost$(touch x)")]
+    [InlineData("localhost;touch x")]
+    [InlineData("local host")]
+    [InlineData("localhost\n")]
+    public async Task OmitsHostCommandWhenEndpointValueIsNotShellSafe(string host)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("nats", "nats")
+            .WithEndpoint(targetPort: 4222, name: "tcp")
+            .WithEndpoint("tcp", e => e.AllocatedEndpoint = new(e, host, 14222));
+        container.WithConnectCommandLine(
+            "nats",
+            ConnectCommandLineLocation.Host,
+            ReferenceExpression.Create($"nats --server nats://{container.GetEndpoint("tcp").Property(EndpointProperty.Host)}:{container.GetEndpoint("tcp").Property(EndpointProperty.Port)}"));
+
+        Assert.Null(await ResolveAsync(container.Resource, "nats-abcdefgh", "docker"));
+    }
+
+    [Fact]
+    public async Task OmitsContainerCommandWhenEndpointValueIsNotShellSafe()
+    {
+        // The inner `sh -c` parses the script again, so an unsafe value is as dangerous inside the container.
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("db", "image")
+            .WithEndpoint(targetPort: 5432, name: "tcp")
+            .WithEndpoint("tcp", e => e.AllocatedEndpoint = new(e, "localhost$(touch x)", 15432));
+        container.WithConnectCommandLine(
+            "client",
+            ConnectCommandLineLocation.Container,
+            ReferenceExpression.Create($"exec client --host {container.GetEndpoint("tcp").Property(EndpointProperty.Host)}"));
+
+        Assert.Null(await ResolveAsync(container.Resource, "db-abcdefgh", "docker"));
+    }
+
+    [Theory]
+    [InlineData("localhost")]
+    [InlineData("127.0.0.1")]
+    [InlineData("[::1]")]
+    [InlineData("host.docker.internal")]
+    public async Task ResolvesHostCommandWithShellSafeEndpointValue(string host)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("web", "image")
+            .WithHttpEndpoint(targetPort: 80, name: "http")
+            .WithEndpoint("http", e => e.AllocatedEndpoint = new(e, host, 18080));
+        container.WithConnectCommandLine(
+            "curl",
+            ConnectCommandLineLocation.Host,
+            ReferenceExpression.Create($"curl -sS {container.GetEndpoint("http")}/"));
+
+        var connect = await ResolveAsync(container.Resource, "web-abcdefgh", "docker");
+
+        Assert.NotNull(connect);
+        Assert.Equal($"curl -sS http://{host}:18080/", connect.Command);
+    }
+
+    [Fact]
+    public async Task OmitsCommandReferencingDerivedEndpointExpression()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("db", "image")
+            .WithEndpoint(targetPort: 5432, name: "tcp")
+            .WithEndpoint("tcp", e => e.AllocatedEndpoint = new(e, "localhost", 15432));
+        var derived = new DerivedEndpointReferenceExpression(container.GetEndpoint("tcp"), EndpointProperty.Port);
+        container.WithConnectCommandLine("client", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"client --port {derived}"));
+
+        Assert.Null(await ResolveAsync(container.Resource, "db-abcdefgh", "docker"));
+    }
+
     private static Task<ResourceSnapshotConnect?> ResolveAsync(IResource resource, string resourceId, string runtime)
         => ConnectCommandLineResolver.ResolveAsync(
             resource,
@@ -423,4 +493,8 @@ public class ConnectCommandLineResolverTests
             _ => Task.FromResult(runtime),
             NullLogger.Instance,
             CancellationToken.None);
+
+    // Stands in for any subclass of the unsealed EndpointReferenceExpression, which the resolver must not trust.
+    private sealed class DerivedEndpointReferenceExpression(EndpointReference endpointReference, EndpointProperty property)
+        : EndpointReferenceExpression(endpointReference, property);
 }

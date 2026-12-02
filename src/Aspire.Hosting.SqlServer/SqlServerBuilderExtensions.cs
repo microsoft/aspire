@@ -114,8 +114,11 @@ public static partial class SqlServerBuilderExtensions
     }
 
     // Quotes a value for a POSIX shell only when it contains characters the shell would interpret.
+    // \z, not $: in .NET, $ also matches before a final "\n", which would leave a path ending in a newline unquoted
+    // and split the script into two commands.
+    // See https://learn.microsoft.com/dotnet/standard/base-types/anchors-in-regular-expressions.
     private static string QuoteForShell(string value)
-        => Regex.IsMatch(value, "^[A-Za-z0-9_./-]+$") ? value : $"'{value.Replace("'", "'\\''", StringComparison.Ordinal)}'";
+        => Regex.IsMatch(value, @"^[A-Za-z0-9_./-]+\z") ? value : $"'{value.Replace("'", "'\\''", StringComparison.Ordinal)}'";
 
     /// <summary>
     /// Creates the connection string used by the SQL Server health checks.

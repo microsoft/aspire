@@ -22,6 +22,7 @@ public class AddSqlServerTests
     [InlineData(null, "/opt/mssql-tools18/bin/sqlcmd")]
     [InlineData(SqlServerReplCommand.Version17, "/opt/mssql-tools/bin/sqlcmd")]
     [InlineData("/opt/my tools/sqlcmd", "'/opt/my tools/sqlcmd'")]
+    [InlineData("/opt/sqlcmd\n", "'/opt/sqlcmd\n'")]
     public async Task AddSqlServerDeclaresSqlcmdConnectCommandLineMatchingReplClient(string? replCommand, string expectedExecutable)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
