@@ -180,11 +180,10 @@ public class ParentProcessWatchdogTests
     [Fact]
     public async Task StartCliParentScope_WithoutLauncherIdentity_IsNotWatchingButStillLinked()
     {
-        using var launcherPid = new EnvVarScope(KnownConfigNames.CliParentProcessId, null);
-        using var launcherStarted = new EnvVarScope(KnownConfigNames.CliParentProcessStarted, null);
+        var environment = CreateLauncherEnvironment(null);
         using var callerCts = new CancellationTokenSource();
 
-        await using var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token);
+        await using var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token, environment.GetValueOrDefault, pollInterval: null);
 
         // No launcher identity means nothing to watch, but the scope must still exist so callers have a
         // single code path. Only the caller's own cancellation can end the command.
@@ -198,11 +197,10 @@ public class ParentProcessWatchdogTests
     [Fact]
     public async Task StartCliParentScope_WithLauncherIdentity_IsWatchingAndCancelsWhenLauncherIsGone()
     {
-        using var launcherPid = new EnvVarScope(KnownConfigNames.CliParentProcessId, GetExitedProcessId());
-        using var launcherStarted = new EnvVarScope(KnownConfigNames.CliParentProcessStarted, null);
+        var environment = CreateLauncherEnvironment(GetExitedProcessId());
         using var callerCts = new CancellationTokenSource();
 
-        await using var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token);
+        await using var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token, environment.GetValueOrDefault, pollInterval: null);
 
         Assert.True(scope.IsWatchingLauncher);
 
@@ -215,11 +213,10 @@ public class ParentProcessWatchdogTests
     [Fact]
     public async Task StartCliParentScope_DisposeStopsWatchingWithoutCancellingToken()
     {
-        using var launcherPid = new EnvVarScope(KnownConfigNames.CliParentProcessId, Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
-        using var launcherStarted = new EnvVarScope(KnownConfigNames.CliParentProcessStarted, null);
+        var environment = CreateLauncherEnvironment(Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
         using var callerCts = new CancellationTokenSource();
 
-        var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token);
+        var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token, environment.GetValueOrDefault, pollInterval: null);
         Assert.True(scope.IsWatchingLauncher);
 
         // Disposing the scope disarms the monitor; it must not manufacture a cancellation on the way out,
@@ -233,11 +230,10 @@ public class ParentProcessWatchdogTests
     [Fact]
     public async Task StartCliParentScope_CancelAsync_DoesNotCancelCallerToken()
     {
-        using var launcherPid = new EnvVarScope(KnownConfigNames.CliParentProcessId, null);
-        using var launcherStarted = new EnvVarScope(KnownConfigNames.CliParentProcessStarted, null);
+        var environment = CreateLauncherEnvironment(null);
         using var callerCts = new CancellationTokenSource();
 
-        await using var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token);
+        await using var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token, environment.GetValueOrDefault, pollInterval: null);
 
         await scope.CancelAsync();
 
@@ -250,11 +246,10 @@ public class ParentProcessWatchdogTests
     [Fact]
     public async Task StartCliParentScope_DisposeIsIdempotent()
     {
-        using var launcherPid = new EnvVarScope(KnownConfigNames.CliParentProcessId, null);
-        using var launcherStarted = new EnvVarScope(KnownConfigNames.CliParentProcessStarted, null);
+        var environment = CreateLauncherEnvironment(null);
         using var callerCts = new CancellationTokenSource();
 
-        var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token);
+        var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token, environment.GetValueOrDefault, pollInterval: null);
 
         await scope.DisposeAsync();
         await scope.DisposeAsync();
@@ -263,11 +258,10 @@ public class ParentProcessWatchdogTests
     [Fact]
     public async Task StartCliParentScope_TokenAndCancelRemainUsableAfterDispose()
     {
-        using var launcherPid = new EnvVarScope(KnownConfigNames.CliParentProcessId, null);
-        using var launcherStarted = new EnvVarScope(KnownConfigNames.CliParentProcessStarted, null);
+        var environment = CreateLauncherEnvironment(null);
         using var callerCts = new CancellationTokenSource();
 
-        var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token);
+        var scope = ParentProcessWatchdog.StartCliParentScope(callerCts.Token, environment.GetValueOrDefault, pollInterval: null);
         await scope.DisposeAsync();
 
         // Cancellation handlers and catch filters run while the scope is being disposed, so inspecting
@@ -300,18 +294,6 @@ public class ParentProcessWatchdogTests
         return exited.Id.ToString(CultureInfo.InvariantCulture);
     }
 
-    private sealed class EnvVarScope : IDisposable
-    {
-        private readonly string _name;
-        private readonly string? _previous;
-
-        public EnvVarScope(string name, string? value)
-        {
-            _name = name;
-            _previous = Environment.GetEnvironmentVariable(name);
-            Environment.SetEnvironmentVariable(name, value);
-        }
-
-        public void Dispose() => Environment.SetEnvironmentVariable(_name, _previous);
-    }
+    private static Dictionary<string, string?> CreateLauncherEnvironment(string? processId)
+        => new() { [KnownConfigNames.CliParentProcessId] = processId };
 }

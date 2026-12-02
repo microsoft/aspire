@@ -11,7 +11,6 @@ using Aspire.Cli.Interaction;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
-using Aspire.Hosting;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -649,11 +648,9 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
         {
             options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
         });
+        // A launcher that has already exited: the watchdog probes it immediately.
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateExitedEnvironment());
         using var provider = services.BuildServiceProvider();
-
-        // A launcher PID that has already exited: the watchdog probes it immediately.
-        using var parentPid = EnvVarOverride.CreateForExitedProcess(KnownConfigNames.CliParentProcessId);
-        using var parentStarted = new EnvVarOverride(KnownConfigNames.CliParentProcessStarted, null);
 
         var exitCode = await provider.GetRequiredService<RootCommand>()
             .Parse("ps --format json --follow")
@@ -679,31 +676,19 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
-            options.LauncherWatchdogPollInterval = EnvVarOverride.LauncherWatchdogTestPollInterval;
+            options.LauncherWatchdogPollInterval = TestLauncher.PollInterval;
         });
+        using var launcher = new TestLauncher();
+        // Far enough from the real start time that the one-second identity tolerance cannot absorb it.
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(launcher.Id, startTimeUnixSeconds: launcher.StartTimeUnixSeconds - 10));
         using var provider = services.BuildServiceProvider();
 
-        using var launcher = TestProcesses.StartLongRunning();
-        using var parentPid = EnvVarOverride.CreateForRunningProcess(KnownConfigNames.CliParentProcessId, launcher);
-        using var parentStarted = new EnvVarOverride(
-            KnownConfigNames.CliParentProcessStarted,
-            EnvVarOverride.CreateMismatchedStartTimeUnixSeconds(launcher));
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("ps --format json --follow")
+            .InvokeAsync()
+            .DefaultTimeout(TestConstants.LongTimeoutDuration);
 
-        try
-        {
-            var exitCode = await provider.GetRequiredService<RootCommand>()
-                .Parse("ps --format json --follow")
-                .InvokeAsync()
-                .DefaultTimeout(TestConstants.LongTimeoutDuration);
-
-            Assert.Equal(CliExitCodes.Success, exitCode);
-        }
-        finally
-        {
-            // Disposing the Process only releases the handle; the stand-in launcher is still running.
-            launcher.Kill(entireProcessTree: true);
-            launcher.WaitForExit();
-        }
+        Assert.Equal(CliExitCodes.Success, exitCode);
     }
 
     private static async IAsyncEnumerable<IReadOnlyList<IAppHostAuxiliaryBackchannel>> IdleConnectionsAsync(
@@ -730,38 +715,24 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
-            options.LauncherWatchdogPollInterval = EnvVarOverride.LauncherWatchdogTestPollInterval;
+            options.LauncherWatchdogPollInterval = TestLauncher.PollInterval;
         });
+        using var launcher = new TestLauncher();
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(launcher.Id));
         using var provider = services.BuildServiceProvider();
-
-        using var launcher = TestProcesses.StartLongRunning();
-        using var parentPid = EnvVarOverride.CreateForRunningProcess(KnownConfigNames.CliParentProcessId, launcher);
-        using var parentStarted = new EnvVarOverride(KnownConfigNames.CliParentProcessStarted, null);
 
         var invocation = provider.GetRequiredService<RootCommand>()
             .Parse("ps --format json --follow")
             .InvokeAsync();
 
-        try
-        {
-            // Let the follower arm the watchdog and settle into its idle wait before the launcher dies.
-            await Task.Delay(TimeSpan.FromSeconds(2));
-            Assert.False(invocation.IsCompleted, "ps --follow should still be streaming while its launcher is alive.");
+        // Let the follower arm the watchdog and settle into its idle wait before the launcher dies.
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        Assert.False(invocation.IsCompleted, "ps --follow should still be streaming while its launcher is alive.");
 
-            launcher.Kill(entireProcessTree: true);
-            launcher.WaitForExit();
+        launcher.Kill();
 
-            var exitCode = await invocation.DefaultTimeout();
-            Assert.Equal(CliExitCodes.Success, exitCode);
-        }
-        finally
-        {
-            if (!launcher.HasExited)
-            {
-                launcher.Kill(entireProcessTree: true);
-                launcher.WaitForExit();
-            }
-        }
+        var exitCode = await invocation.DefaultTimeout();
+        Assert.Equal(CliExitCodes.Success, exitCode);
     }
 
     [Fact]

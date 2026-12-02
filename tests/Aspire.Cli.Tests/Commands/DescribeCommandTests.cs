@@ -10,7 +10,6 @@ using Aspire.Cli.Resources;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Dashboard.Model;
-using Aspire.Hosting;
 using Aspire.Shared.Model.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.InternalTesting;
@@ -1314,6 +1313,8 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         using var provider = CreateDescribeTestServices(workspace, outputWriter, [],
             disableAnsi: true,
             errorTextWriter: errorWriter,
+            // A launcher that has already exited: the watchdog probes it immediately and cancels setup.
+            environment: TestLauncher.CreateExitedEnvironment(),
             configureConnection: connection =>
             {
                 // The AppHost stops answering while the follower is still loading its initial snapshot,
@@ -1333,10 +1334,6 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
                     return [];
                 };
             });
-
-        // A parent PID that has already exited: the watchdog probes it immediately and cancels setup.
-        using var parentPid = EnvVarOverride.CreateForExitedProcess(KnownConfigNames.CliParentProcessId);
-        using var parentStarted = new EnvVarOverride(KnownConfigNames.CliParentProcessStarted, null);
 
         var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --follow --format json").InvokeAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
 
@@ -1373,38 +1370,24 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
             options.OutputTextWriter = outputWriter;
             options.DisableAnsi = true;
-            options.LauncherWatchdogPollInterval = EnvVarOverride.LauncherWatchdogTestPollInterval;
+            options.LauncherWatchdogPollInterval = TestLauncher.PollInterval;
         });
+        using var launcher = new TestLauncher();
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(launcher.Id));
         using var provider = services.BuildServiceProvider();
-
-        using var launcher = TestProcesses.StartLongRunning();
-        using var parentPid = EnvVarOverride.CreateForRunningProcess(KnownConfigNames.CliParentProcessId, launcher);
-        using var parentStarted = new EnvVarOverride(KnownConfigNames.CliParentProcessStarted, null);
 
         var invocation = provider.GetRequiredService<RootCommand>()
             .Parse("describe --follow --format json")
             .InvokeAsync();
 
-        try
-        {
-            // Let the follower arm the watchdog and settle into its idle wait before the launcher dies.
-            await Task.Delay(TimeSpan.FromSeconds(2));
-            Assert.False(invocation.IsCompleted, "describe --follow should still be streaming while its launcher is alive.");
+        // Let the follower arm the watchdog and settle into its idle wait before the launcher dies.
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        Assert.False(invocation.IsCompleted, "describe --follow should still be streaming while its launcher is alive.");
 
-            launcher.Kill(entireProcessTree: true);
-            launcher.WaitForExit();
+        launcher.Kill();
 
-            var exitCode = await invocation.DefaultTimeout();
-            Assert.Equal(CliExitCodes.Success, exitCode);
-        }
-        finally
-        {
-            if (!launcher.HasExited)
-            {
-                launcher.Kill(entireProcessTree: true);
-                launcher.WaitForExit();
-            }
-        }
+        var exitCode = await invocation.DefaultTimeout();
+        Assert.Equal(CliExitCodes.Success, exitCode);
     }
 
     [Fact]
@@ -1432,31 +1415,19 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
             options.OutputTextWriter = outputWriter;
             options.DisableAnsi = true;
-            options.LauncherWatchdogPollInterval = EnvVarOverride.LauncherWatchdogTestPollInterval;
+            options.LauncherWatchdogPollInterval = TestLauncher.PollInterval;
         });
+        using var launcher = new TestLauncher();
+        // Far enough from the real start time that the one-second identity tolerance cannot absorb it.
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(launcher.Id, startTimeUnixSeconds: launcher.StartTimeUnixSeconds - 10));
         using var provider = services.BuildServiceProvider();
 
-        using var launcher = TestProcesses.StartLongRunning();
-        using var parentPid = EnvVarOverride.CreateForRunningProcess(KnownConfigNames.CliParentProcessId, launcher);
-        using var parentStarted = new EnvVarOverride(
-            KnownConfigNames.CliParentProcessStarted,
-            EnvVarOverride.CreateMismatchedStartTimeUnixSeconds(launcher));
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("describe --follow --format json")
+            .InvokeAsync()
+            .DefaultTimeout(TestConstants.LongTimeoutDuration);
 
-        try
-        {
-            var exitCode = await provider.GetRequiredService<RootCommand>()
-                .Parse("describe --follow --format json")
-                .InvokeAsync()
-                .DefaultTimeout(TestConstants.LongTimeoutDuration);
-
-            Assert.Equal(CliExitCodes.Success, exitCode);
-        }
-        finally
-        {
-            // Disposing the Process only releases the handle; the stand-in launcher is still running.
-            launcher.Kill(entireProcessTree: true);
-            launcher.WaitForExit();
-        }
+        Assert.Equal(CliExitCodes.Success, exitCode);
     }
 
     [Fact]
@@ -1491,11 +1462,9 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             options.OutputTextWriter = outputWriter;
             options.DisableAnsi = true;
         });
+        // A launcher that has already exited: the watchdog probes it immediately.
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateExitedEnvironment());
         using var provider = services.BuildServiceProvider();
-
-        // A parent PID that has already exited: the watchdog probes it immediately and cancels setup.
-        using var parentPid = EnvVarOverride.CreateForExitedProcess(KnownConfigNames.CliParentProcessId);
-        using var parentStarted = new EnvVarOverride(KnownConfigNames.CliParentProcessStarted, null);
 
         var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --follow --format json").InvokeAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
 
@@ -1532,10 +1501,9 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             options.OutputTextWriter = outputWriter;
             options.DisableAnsi = true;
         });
+        // A launcher that has already exited: the watchdog probes it immediately.
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateExitedEnvironment());
         using var provider = services.BuildServiceProvider();
-
-        using var parentPid = EnvVarOverride.CreateForExitedProcess(KnownConfigNames.CliParentProcessId);
-        using var parentStarted = new EnvVarOverride(KnownConfigNames.CliParentProcessStarted, null);
         using var cts = new CancellationTokenSource();
 
         var invocation = provider.GetRequiredService<RootCommand>()
@@ -1607,7 +1575,8 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         bool disableAnsi = false,
         DashboardUrlsState? dashboardUrlsState = null,
         Action<TestAppHostAuxiliaryBackchannel>? configureConnection = null,
-        StringWriter? errorTextWriter = null)
+        StringWriter? errorTextWriter = null,
+        IEnvironment? environment = null)
     {
         var monitor = new TestAuxiliaryBackchannelMonitor();
         var connection = new TestAppHostAuxiliaryBackchannel
@@ -1631,6 +1600,10 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             options.ErrorTextWriter = errorTextWriter;
             options.DisableAnsi = disableAnsi;
         });
+        if (environment is not null)
+        {
+            services.AddSingleton(environment);
+        }
 
         return services.BuildServiceProvider();
     }
