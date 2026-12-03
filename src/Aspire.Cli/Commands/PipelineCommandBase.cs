@@ -447,7 +447,7 @@ internal abstract class PipelineCommandBase : BaseCommand
         {
             // Send terminal progress bar stop sequence on exception
             StopTerminalProgressBar();
-            return HandleProjectLocatorException(ex, InteractionService, Telemetry);
+            return HandleProjectLocatorException(ex);
         }
         catch (DotNetSdkNotInstalledException)
         {

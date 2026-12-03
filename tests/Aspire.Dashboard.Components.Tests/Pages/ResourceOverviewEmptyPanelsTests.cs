@@ -27,6 +27,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.FluentUI.AspNetCore.Components;
 using OpenTelemetry.Proto.Logs.V1;
 using Xunit;
+using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
@@ -523,6 +524,35 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         {
             Assert.Equal(["overview-status-title", "parameter-value-title"],
                 cut.FindComponent<ParameterOverview>().FindAll("section").Select(section => section.GetAttribute("aria-labelledby")));
+        }
+    }
+
+    [Fact]
+    public async Task ProvisioningResource_UpdatesIndicatorAndPreservesStateText()
+    {
+        var changes = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+        SetupOverview(new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("test", stateText: "Waiting for Deployment", stateStyle: "info", isStateInProgress: true)],
+            resourceChannelProvider: () => changes));
+        var cut = RenderOverview(s_viewport);
+        var pendingIcon = Render<FluentIcon<Icon>>(p => p.Add(i => i.Value, new Icons.Filled.Size16.CircleHint()));
+        var infoIcon = Render<FluentIcon<Icon>>(p => p.Add(i => i.Value, new Icons.Filled.Size16.Info()));
+
+        cut.WaitForAssertion(() => AssertState("Waiting for deployment", "state-pending", pendingIcon));
+
+        await changes.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert,
+            ModelTestHelpers.CreateResource("test", stateText: "Canceled", stateStyle: "info"))]);
+
+        cut.WaitForAssertion(() => AssertState("Canceled", "state-neutral", infoIcon));
+
+        void AssertState(string text, string stateClass, IRenderedComponent<FluentIcon<Icon>> expectedIcon)
+        {
+            var status = cut.FindComponent<OverviewStatusCard>();
+            var state = Assert.Single(status.FindAll("td.nameColumn"), cell => cell.TextContent.Trim() == "State").NextElementSibling!;
+            Assert.Equal(text, state.TextContent.Trim());
+            Assert.Equal(expectedIcon.Find("svg").InnerHtml, state.QuerySelector("svg.severity-icon")!.InnerHtml);
+            Assert.Equal(text, cut.Find("[data-resource-name='test'] .state-dot + span").TextContent);
+            Assert.Contains(stateClass, cut.Find("[data-resource-name='test'] .state-dot").ClassList);
         }
     }
 
