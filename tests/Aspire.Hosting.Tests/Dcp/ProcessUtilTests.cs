@@ -1,6 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.IO.Pipes;
 using System.Text.Json;
 using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Tests.Utils;
@@ -220,9 +223,9 @@ public class ProcessUtilTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var app = DotnetFileAppProcess.WriteApp(workspace.Path, "legacy-lines.cs", """
             #:sdk Microsoft.NET.Sdk
-            var input = await Console.In.ReadToEndAsync();
+            var input = await Console.In.ReadToEndAsync().ConfigureAwait(false);
             Console.WriteLine(Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(input)));
-            Console.Write("\nfirst\r\n\nlast");
+            Console.Write("\nfirst\r\n\nsecond\rthird\nlast");
             """);
         var lines = new List<string>();
         var spec = new ProcessSpec(DotnetFileAppProcess.ResolvedExecutablePath)
@@ -236,7 +239,7 @@ public class ProcessUtilTests(ITestOutputHelper outputHelper)
         {
             var result = await pending.DefaultTimeout(TestConstants.LongTimeoutDuration);
             Assert.Equal(0, result.ExitCode);
-            Assert.Equal(new[] { Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("test input" + Environment.NewLine)), "first", "last" }, lines);
+            Assert.Equal(new[] { Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("test input" + Environment.NewLine)), "first", "second", "third", "last" }, lines);
         }
     }
 
@@ -306,6 +309,135 @@ public class ProcessUtilTests(ITestOutputHelper outputHelper)
             await Assert.ThrowsAsync<IOException>(() => pending).DefaultTimeout(TestConstants.LongTimeoutDuration);
             Assert.True(child.HasExited);
             Assert.True(stoppedExitCode is not null and not 0);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, false, false)]
+    [InlineData(17, false, false)]
+    [InlineData(17, true, false)]
+    [InlineData(17, false, true)]
+    public Task Run_ExitedProcessWithDescendantHoldingInput_SettlesInputAndPreservesResult(
+        int exitCode, bool throwOnNonZeroReturnCode, bool disposeAfterRootExit)
+        => RunWithDescendantHoldingStreamsAsync(
+            holdStandardInput: true, hasStandardInput: true, exitCode, throwOnNonZeroReturnCode, disposeAfterRootExit);
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(17, false)]
+    [InlineData(17, true)]
+    public Task Run_InputFailureWithDescendantHoldingOutput_PreservesResultAndDiagnostics(
+        int exitCode, bool throwOnNonZeroReturnCode)
+        => RunWithDescendantHoldingStreamsAsync(
+            holdStandardInput: false, hasStandardInput: true, exitCode, throwOnNonZeroReturnCode, disposeAfterRootExit: false);
+
+    [Fact]
+    public Task Run_ExitedProcessWithDescendantHoldingOutput_BoundsDrain()
+        => RunWithDescendantHoldingStreamsAsync(
+            holdStandardInput: false, hasStandardInput: false, exitCode: 0, throwOnNonZeroReturnCode: false, disposeAfterRootExit: false);
+
+    private async Task RunWithDescendantHoldingStreamsAsync(
+        bool holdStandardInput, bool hasStandardInput, int exitCode, bool throwOnNonZeroReturnCode, bool disposeAfterRootExit)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        // Unix named pipes use path-limited domain sockets under the temp directory.
+        var pipeName = Guid.NewGuid().ToString("N")[..16];
+        await using var descendantPipe = new NamedPipeServerStream(
+            pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        var (executable, arguments) = await DotnetFileAppProcess.CreateDescendantHoldingStreamsProcessAsync(
+            workspace.Path, pipeName, holdStandardInput, hasStandardInput, exitCode, TestContext.Current.CancellationToken);
+        var stdout = new ConcurrentQueue<string>();
+        var stderr = new ConcurrentQueue<string>();
+        Process? root = null;
+        Process? descendant = null;
+        int? stoppedExitCode = null;
+        var (pending, disposable) = ProcessUtil.Run(new ProcessSpec(executable)
+        {
+            ArgumentList = arguments,
+            StandardInputContent = hasStandardInput ? new string('x', 2_000_000) : null,
+            ThrowOnNonZeroReturnCode = throwOnNonZeroReturnCode,
+            RetainedOutputLineCount = 10,
+            OnStart = pid => root = Process.GetProcessById(pid),
+            OnStop = code => stoppedExitCode = code,
+            OnOutputData = stdout.Enqueue,
+            OnErrorData = stderr.Enqueue
+        });
+
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            timeout.CancelAfter(TestConstants.LongTimeoutDuration);
+            await descendantPipe.WaitForConnectionAsync(timeout.Token);
+            using var reader = new StreamReader(descendantPipe, leaveOpen: true);
+            var descendantId = await reader.ReadLineAsync(timeout.Token);
+            Assert.NotNull(descendantId);
+            descendant = Process.GetProcessById(int.Parse(descendantId));
+            Assert.False(descendant.HasExited);
+            Assert.NotNull(root);
+            await root.WaitForExitAsync(timeout.Token);
+
+            if (disposeAfterRootExit)
+            {
+                await disposable.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(20), timeout.Token);
+            }
+
+            if (exitCode == 0 && hasStandardInput)
+            {
+                await Assert.ThrowsAsync<IOException>(() => pending.WaitAsync(TimeSpan.FromSeconds(20), timeout.Token));
+            }
+            else if (throwOnNonZeroReturnCode)
+            {
+                var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+                    () => pending.WaitAsync(TimeSpan.FromSeconds(20), timeout.Token));
+                Assert.Contains("returned non-zero exit code 17", exception.Message);
+                Assert.Contains("root-stdout", exception.Message);
+                Assert.Contains("root-stderr-without-newline", exception.Message);
+            }
+            else
+            {
+                var result = await pending.WaitAsync(TimeSpan.FromSeconds(20), timeout.Token);
+                Assert.Equal(exitCode, result.ExitCode);
+                Assert.Equal(2, result.TotalProcessOutputLineCount);
+                Assert.Equal(["root-stderr-without-newline", "root-stdout"], result.ProcessOutput.Order().ToArray());
+            }
+
+            Assert.Equal(exitCode, stoppedExitCode);
+            Assert.Equal(["root-stdout"], stdout.ToArray());
+            Assert.Equal(["root-stderr-without-newline"], stderr.ToArray());
+            Assert.False(descendant.HasExited);
+        }
+        finally
+        {
+            if (descendantPipe.IsConnected)
+            {
+                try
+                {
+                    await descendantPipe.WriteAsync(new byte[] { 1 });
+                }
+                catch (IOException)
+                {
+                    // The descendant may already have exited after an earlier test failure.
+                }
+            }
+
+            if (descendant is not null)
+            {
+                try
+                {
+                    await descendant.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                }
+                catch (TimeoutException)
+                {
+                    if (!descendant.HasExited)
+                    {
+                        descendant.Kill();
+                    }
+                }
+                descendant.Dispose();
+            }
+
+            await disposable.DisposeAsync();
+            root?.Dispose();
         }
     }
 

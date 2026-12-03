@@ -73,158 +73,216 @@ internal static partial class ProcessUtil
             process.StartInfo.Environment[key] = value;
         }
 
-        // Use a reset event to prevent output processing and exited events from running until OnStart is complete.
-        // OnStart might have logic that sets up data structures that then are used by these events.
-        var startupComplete = new ManualResetEventSlim(false);
-
-        // Note: even though the child process has exited, its children may be alive and still producing output.
-        // See https://github.com/dotnet/runtime/issues/29232#issuecomment-1451584094 for how this might affect waiting for process exit.
-        // We are going to discard that (grandchild) output by checking process.HasExited.
-
-        var stdoutComplete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var stderrComplete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        process.OutputDataReceived += (_, e) =>
-        {
-            startupComplete.Wait();
-
-            if (e.Data is null)
-            {
-                stdoutComplete.TrySetResult();
-                return;
-            }
-
-            if (string.IsNullOrEmpty(e.Data))
-            {
-                return;
-            }
-
-            outputCapture?.Add(e.Data);
-            processSpec.OnOutputData?.Invoke(e.Data);
-        };
-
-        process.ErrorDataReceived += (_, e) =>
-        {
-            startupComplete.Wait();
-
-            if (e.Data is null)
-            {
-                stderrComplete.TrySetResult();
-                return;
-            }
-
-            if (string.IsNullOrEmpty(e.Data))
-            {
-                return;
-            }
-
-            outputCapture?.Add(e.Data);
-            processSpec.OnErrorData?.Invoke(e.Data);
-        };
-
+        // WaitForExitAsync also waits for redirected output to reach EOF. Descendants may
+        // inherit those pipes, so observe the root's exit independently of output draining.
+        // See https://github.com/dotnet/runtime/issues/29232#issuecomment-1451584094.
+        var processExited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        process.Exited += (_, _) => processExited.TrySetResult();
         var processLifetimeTcs = new TaskCompletionSource<ProcessResult>();
 
-        try
+        process.Start();
+        processSpec.OnStart?.Invoke(process.Id);
+
+        _ = Task.Run(async () =>
         {
-            process.Start();
-            processSpec.OnStart?.Invoke(process.Id);
-            startupComplete.Set();
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
-
-            _ = Task.Run(async () =>
+            using var inputCancellation = new CancellationTokenSource();
+            using var outputCancellation = new CancellationTokenSource();
+            try
             {
-                startupComplete.Wait();
-
+                var stdoutTask = ReadOutputAsync(process.StandardOutput, processSpec.OnOutputData, outputCancellation.Token);
+                var stderrTask = ReadOutputAsync(process.StandardError, processSpec.OnErrorData, outputCancellation.Token);
+                var inputTask = WriteStandardInputAsync(inputCancellation.Token);
+                IOException? inputError = null;
+                var inputShutdownRequested = false;
                 try
                 {
-                    // Return process ownership before writing input: a child may never read stdin,
-                    // so a full pipe must not prevent the caller from disposing/killing the process.
-                    var exitTask = process.WaitForExitAsync();
-                    IOException? inputError = null;
-                    var inputShutdownRequested = false;
+                    // A descendant can inherit stdin after the root exits. Allow an in-flight write
+                    // to finish, but cancel it if the root is gone or disposal is requested and the
+                    // pipe stays full; otherwise it can retain the complete input indefinitely.
+                    var first = await Task.WhenAny(inputTask, processExited.Task, stopRequested.Task).ConfigureAwait(false);
+                    if (first != inputTask && !inputTask.IsCompleted)
+                    {
+                        if (processExited.Task.IsCompleted && !stopRequested.Task.IsCompleted)
+                        {
+                            await Task.WhenAny(inputTask, stopRequested.Task, Task.Delay(s_processExitTimeout)).ConfigureAwait(false);
+                        }
+
+                        if (!inputTask.IsCompleted)
+                        {
+                            inputCancellation.Cancel();
+                        }
+                    }
+
+                    await inputTask.ConfigureAwait(false);
+                }
+                catch (OperationCanceledException ex) when (inputCancellation.IsCancellationRequested)
+                {
+                    inputError = new IOException("Standard input could not be fully written before the process exited or was stopped.", ex);
+                }
+                catch (IOException ex)
+                {
+                    inputError = ex;
+                }
+
+                if (inputError is not null)
+                {
+                    // A child can reject input before emitting diagnostics and exiting. Give it
+                    // the normal exit grace period, but do not wait indefinitely if it stays alive.
                     try
                     {
-                        await WriteStandardInputAsync().ConfigureAwait(false);
+                        await processExited.Task.WaitAsync(s_processExitTimeout).ConfigureAwait(false);
                     }
-                    catch (IOException ex)
+                    catch (TimeoutException)
                     {
-                        inputError = ex;
-                        // A child can reject input before emitting diagnostics and exiting. Give it
-                        // the normal exit grace period, but do not wait indefinitely if it stays alive.
-                        try
+                        if (!process.HasExited)
                         {
-                            await exitTask.WaitAsync(s_processExitTimeout).ConfigureAwait(false);
+                            // Once the grace period expires with a live root, the input error
+                            // owns the result even if natural exit races the shutdown attempt.
+                            inputShutdownRequested = true;
+                            Kill(process, processSpec.KillEntireProcessTree);
                         }
-                        catch (TimeoutException)
-                        {
-                            if (!process.HasExited)
-                            {
-                                // Once the grace period expires with a live root, the input error
-                                // owns the result even if natural exit races the shutdown attempt.
-                                inputShutdownRequested = true;
-                                Kill(process, processSpec.KillEntireProcessTree);
-                            }
-                        }
-                    }
-
-                    await exitTask.ConfigureAwait(false);
-                    await Task.WhenAll(stdoutComplete.Task, stderrComplete.Task).ConfigureAwait(false);
-
-                    processSpec.OnStop?.Invoke(process.ExitCode);
-
-                    // Like text capture, preserve a natural nonzero result for caller-defined result
-                    // handling. A zero exit cannot hide incomplete input, nor can an exit after
-                    // we committed to shutting down a child that outlived its input-error grace.
-                    if (inputError is not null && (inputShutdownRequested || process.ExitCode == 0))
-                    {
-                        ExceptionDispatchInfo.Capture(inputError).Throw();
-                    }
-
-                    if (processSpec.ThrowOnNonZeroReturnCode && process.ExitCode != 0)
-                    {
-                        var message = $"Command {processSpec.ExecutablePath} {FormatProcessArgumentsForDisplay(processSpec)} returned non-zero exit code {process.ExitCode}";
-
-                        if (outputCapture?.TotalLineCount > 0)
-                        {
-                            message = $"{message}{Environment.NewLine}{outputCapture.GetFormattedOutput()}";
-                        }
-
-                        processLifetimeTcs.TrySetException(new InvalidOperationException(message));
-                    }
-                    else
-                    {
-                        processLifetimeTcs.TrySetResult(CreateProcessResult(process.ExitCode, outputCapture));
                     }
                 }
-                catch (Exception ex)
+
+                await processExited.Task.ConfigureAwait(false);
+                var outputTask = Task.WhenAll(stdoutTask, stderrTask);
+                try
                 {
-                    processLifetimeTcs.TrySetException(ex);
+                    await outputTask.WaitAsync(s_processExitTimeout).ConfigureAwait(false);
                 }
-            });
-        }
-        finally
-        {
-            startupComplete.Set(); // Allow output/error/exit handlers to start processing data.
-        }
+                catch (TimeoutException)
+                {
+                    // Once the root is gone, reparented descendants cannot reliably be killed
+                    // through Process.Kill. Cancel our reads after allowing buffered diagnostics
+                    // to drain, and wait for any active callbacks before returning the result.
+                    outputCancellation.Cancel();
+                    await outputTask.ConfigureAwait(false);
+                }
 
-        return (processLifetimeTcs.Task, new ProcessDisposable(process, processLifetimeTcs.Task, processSpec.KillEntireProcessTree));
+                processSpec.OnStop?.Invoke(process.ExitCode);
 
-        async Task WriteStandardInputAsync()
+                // Like text capture, preserve a natural nonzero result for caller-defined result
+                // handling. A zero exit cannot hide incomplete input, nor can an exit after
+                // we committed to shutting down a child that outlived its input-error grace.
+                if (inputError is not null && (inputShutdownRequested || process.ExitCode == 0))
+                {
+                    ExceptionDispatchInfo.Capture(inputError).Throw();
+                }
+
+                if (processSpec.ThrowOnNonZeroReturnCode && process.ExitCode != 0)
+                {
+                    var message = $"Command {processSpec.ExecutablePath} {FormatProcessArgumentsForDisplay(processSpec)} returned non-zero exit code {process.ExitCode}";
+
+                    if (outputCapture?.TotalLineCount > 0)
+                    {
+                        message = $"{message}{Environment.NewLine}{outputCapture.GetFormattedOutput()}";
+                    }
+
+                    processLifetimeTcs.TrySetException(new InvalidOperationException(message));
+                }
+                else
+                {
+                    processLifetimeTcs.TrySetResult(CreateProcessResult(process.ExitCode, outputCapture));
+                }
+            }
+            catch (Exception ex)
+            {
+                inputCancellation.Cancel();
+                outputCancellation.Cancel();
+                processLifetimeTcs.TrySetException(ex);
+            }
+        });
+
+        return (processLifetimeTcs.Task, new ProcessDisposable(process, processLifetimeTcs.Task, processSpec.KillEntireProcessTree, stopRequested));
+
+        async Task WriteStandardInputAsync(CancellationToken cancellationToken)
         {
             if (processSpec.StandardInputContent is not null)
             {
                 var writer = process.StandardInput;
                 try
                 {
-                    await writer.WriteLineAsync(processSpec.StandardInputContent).ConfigureAwait(false);
-                    await writer.FlushAsync().ConfigureAwait(false);
+                    await writer.WriteLineAsync(processSpec.StandardInputContent.AsMemory(), cancellationToken).ConfigureAwait(false);
+                    await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
                 }
                 finally
                 {
                     // Flush only on success; closing the writer could retry a failed write and
                     // replace the original exception. Closing its stream still delivers EOF.
                     writer.BaseStream.Close();
+                }
+            }
+        }
+
+        async Task ReadOutputAsync(StreamReader reader, Action<string>? onData, CancellationToken cancellationToken)
+        {
+            // Start both readers independently, even when a stream has buffered data or a callback blocks.
+            await Task.Yield();
+            using (reader)
+            {
+                var buffer = new char[1024];
+                var line = new StringBuilder();
+                var previousWasCarriageReturn = false;
+
+                while (true)
+                {
+                    int count;
+                    try
+                    {
+                        count = await reader.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch (IOException)
+                    {
+                        // Process's asynchronous line reader also treats a broken output pipe as EOF.
+                        break;
+                    }
+
+                    if (count == 0)
+                    {
+                        break;
+                    }
+
+                    for (var i = 0; i < count; i++)
+                    {
+                        var c = buffer[i];
+                        if (c is '\r' or '\n')
+                        {
+                            if (c == '\n' && previousWasCarriageReturn)
+                            {
+                                previousWasCarriageReturn = false;
+                                continue;
+                            }
+
+                            EmitLine();
+                            previousWasCarriageReturn = c == '\r';
+                        }
+                        else
+                        {
+                            previousWasCarriageReturn = false;
+                            line.Append(c);
+                        }
+                    }
+                }
+
+                // Preserve an unterminated diagnostic even if a descendant prevented EOF.
+                EmitLine();
+
+                void EmitLine()
+                {
+                    if (line.Length == 0)
+                    {
+                        return;
+                    }
+
+                    var text = line.ToString();
+                    line.Clear();
+                    outputCapture?.Add(text);
+                    onData?.Invoke(text);
                 }
             }
         }
@@ -305,47 +363,45 @@ internal static partial class ProcessUtil
         private readonly System.Diagnostics.Process _process;
         private readonly Task _processLifetimeTask;
         private readonly bool _entireProcessTree;
+        private readonly TaskCompletionSource _stopRequested;
+        private int _disposed;
 
-        public ProcessDisposable(System.Diagnostics.Process process, Task processLifetimeTask, bool entireProcessTree)
+        public ProcessDisposable(System.Diagnostics.Process process, Task processLifetimeTask, bool entireProcessTree, TaskCompletionSource stopRequested)
         {
             _process = process;
             _processLifetimeTask = processLifetimeTask;
             _entireProcessTree = entireProcessTree;
+            _stopRequested = stopRequested;
         }
 
         public async ValueTask DisposeAsync()
         {
-            if (_process.HasExited)
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
             {
-                return; // nothing to do
+                return;
             }
 
-            if (OperatingSystem.IsWindows())
-            {
-                if (!_process.CloseMainWindow())
-                {
-                    Kill(_process, _entireProcessTree);
-                }
-            }
-            else
-            {
-                sys_kill(_process.Id, sig: 2); // SIGINT
-            }
-
+            _stopRequested.TrySetResult();
             try
             {
-                await _processLifetimeTask.WaitAsync(s_processExitTimeout).ConfigureAwait(false);
-            }
-            catch (IOException) when (_process.HasExited)
-            {
-                // Stopping a child that is not reading stdin breaks its pending input write.
-                // The lifetime task still reports the error to callers awaiting execution.
-            }
-            catch (TimeoutException)
-            {
+                if (_process.HasExited && _processLifetimeTask.IsCompleted)
+                {
+                    return;
+                }
+
                 if (!_process.HasExited)
                 {
-                    Kill(_process, entireProcessTree: true);
+                    if (OperatingSystem.IsWindows())
+                    {
+                        if (!_process.CloseMainWindow())
+                        {
+                            Kill(_process, _entireProcessTree);
+                        }
+                    }
+                    else
+                    {
+                        sys_kill(_process.Id, sig: 2); // SIGINT
+                    }
                 }
 
                 try
@@ -354,19 +410,49 @@ internal static partial class ProcessUtil
                 }
                 catch (IOException) when (_process.HasExited)
                 {
-                    // Killing the child can break a pending stdin write as well.
+                    // The lifetime task reports the input error to its own caller.
+                }
+                catch (InvalidOperationException) when (_process.HasExited && _processLifetimeTask.IsFaulted)
+                {
+                    // A nonzero exit is also reported by the lifetime task.
                 }
                 catch (TimeoutException)
                 {
-                    // The process may have exited while inherited stdout/stderr pipes are still held open by descendants.
-                    // Do not let cleanup throw and skip the final kill attempt below.
+                    if (!_process.HasExited)
+                    {
+                        Kill(_process, entireProcessTree: true);
+                    }
+
+                    try
+                    {
+                        await _processLifetimeTask.WaitAsync(s_processExitTimeout).ConfigureAwait(false);
+                    }
+                    catch (IOException) when (_process.HasExited)
+                    {
+                        // Killing the child can break a pending stdin write as well.
+                    }
+                    catch (InvalidOperationException) when (_process.HasExited && _processLifetimeTask.IsFaulted)
+                    {
+                        // A nonzero exit is also reported by the lifetime task.
+                    }
+                    catch (TimeoutException)
+                    {
+                        // A caller's output callback may still be running; do not dispose its process underneath it.
+                    }
+                }
+
+                if (!_process.HasExited)
+                {
+                    // Always try to kill the entire process tree here if all of the above has failed.
+                    Kill(_process, entireProcessTree: true);
                 }
             }
-
-            if (!_process.HasExited)
+            finally
             {
-                // Always try to kill the entire process tree here if all of the above has failed.
-                Kill(_process, entireProcessTree: true);
+                if (_processLifetimeTask.IsCompleted)
+                {
+                    _process.Dispose();
+                }
             }
         }
     }

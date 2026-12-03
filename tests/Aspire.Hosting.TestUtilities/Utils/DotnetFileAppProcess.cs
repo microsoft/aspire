@@ -67,6 +67,79 @@ internal static class DotnetFileAppProcess
             : ("/bin/sh", ["-c", """exec 0</dev/null; exec "$@" """, "reject-input", ResolvedExecutablePath, assemblyPath, exitCode]);
     }
 
+    public static async Task<(string ExecutablePath, string[] Arguments)> CreateDescendantHoldingStreamsProcessAsync(
+        string directoryPath, string pipeName, bool holdStandardInput, bool hasStandardInput, int exitCode, CancellationToken cancellationToken)
+    {
+        var appPath = WriteApp(directoryPath, "hold-streams.cs", """
+            #:sdk Microsoft.NET.Sdk
+            using System.Diagnostics;
+            using System.IO.Pipes;
+            using System.Reflection;
+            using System.Runtime.InteropServices;
+            using Microsoft.Win32.SafeHandles;
+
+            if (args[0] == "descendant")
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+                using var pipe = new NamedPipeClientStream(".", args[1], PipeDirection.InOut, PipeOptions.Asynchronous);
+                await pipe.ConnectAsync(timeout.Token);
+                using var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
+                await writer.WriteLineAsync(Environment.ProcessId.ToString());
+                await pipe.ReadAsync(new byte[1], timeout.Token);
+                return 0;
+            }
+
+            var holdInput = args[0] == "input";
+            var processPath = Environment.ProcessPath ?? throw new InvalidOperationException("The process path is unavailable.");
+            var start = new ProcessStartInfo(processPath) { UseShellExecute = false };
+            if (Path.GetFileNameWithoutExtension(processPath).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+            {
+                start.ArgumentList.Add(Assembly.GetExecutingAssembly().Location);
+            }
+            start.ArgumentList.Add("descendant");
+            start.ArgumentList.Add(args[1]);
+            if (holdInput)
+            {
+                start.RedirectStandardOutput = true;
+                start.RedirectStandardError = true;
+            }
+            else
+            {
+                start.RedirectStandardInput = true;
+            }
+            using var descendant = Process.Start(start) ?? throw new InvalidOperationException("Could not start the descendant.");
+
+            if (args[0] == "output" && OperatingSystem.IsWindows())
+            {
+                using var input = new SafeFileHandle(GetStdHandle(-10), ownsHandle: true);
+            }
+
+            Console.WriteLine("root-stdout");
+            Console.Error.Write("root-stderr-without-newline");
+            Console.Error.Flush();
+            return int.Parse(args[2]);
+
+            [DllImport("kernel32.dll")]
+            static extern IntPtr GetStdHandle(int nStdHandle);
+            """);
+        var outputDirectory = Path.Combine(directoryPath, "bin");
+        var (pending, disposable) = ProcessUtil.Run(new ProcessSpec(ResolvedExecutablePath)
+        {
+            ArgumentList = ["build", appPath, "--output", outputDirectory, "-p:PublishAot=false", "-p:UseAppHost=false"]
+        });
+        await using (disposable)
+        {
+            await pending.WaitAsync(TimeSpan.FromMinutes(2), cancellationToken);
+        }
+
+        var assemblyPath = Path.Combine(outputDirectory, "hold-streams.dll");
+        var mode = holdStandardInput ? "input" : hasStandardInput ? "output" : "output-no-input";
+        return holdStandardInput || !hasStandardInput || OperatingSystem.IsWindows()
+            ? (ResolvedExecutablePath, [assemblyPath, mode, pipeName, exitCode.ToString()])
+            // Close the pipe before .NET duplicates stdin during Unix runtime startup.
+            : ("/bin/sh", ["-c", """exec 0</dev/null; exec "$@" """, "hold-streams", ResolvedExecutablePath, assemblyPath, mode, pipeName, exitCode.ToString()]);
+    }
+
     public static ProcessCommandSpec CreateProcessCommandSpec(
         string appPath,
         IReadOnlyList<string>? arguments = null,
