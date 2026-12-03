@@ -286,6 +286,15 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Resource &apos;{0}&apos; is ambiguous because it has multiple replicas. Specify the exact instance name..
+        /// </summary>
+        internal static string ResourceAmbiguous {
+            get {
+                return ResourceManager.GetString("ResourceAmbiguous", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Outcome.
         /// </summary>
         internal static string HeaderOutcome {

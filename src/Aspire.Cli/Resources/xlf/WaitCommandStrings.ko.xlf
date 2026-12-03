@@ -47,6 +47,11 @@
         <target state="new">No resources to wait for.</target>
         <note />
       </trans-unit>
+      <trans-unit id="ResourceAmbiguous">
+        <source>Resource '{0}' is ambiguous because it has multiple replicas. Specify the exact instance name.</source>
+        <target state="new">Resource '{0}' is ambiguous because it has multiple replicas. Specify the exact instance name.</target>
+        <note>{0} is the resource name.</note>
+      </trans-unit>
       <trans-unit id="ResourceAndAllConflict">
         <source>Resource names cannot be combined with --all.</source>
         <target state="new">Resource names cannot be combined with --all.</target>

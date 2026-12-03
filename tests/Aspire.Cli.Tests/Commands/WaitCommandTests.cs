@@ -1064,6 +1064,32 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
             RenderTable(interactionService));
     }
 
+    [Fact]
+    public async Task WaitCommand_JsonAmbiguousReplicas_UsesLocalizedError()
+    {
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ResourceSnapshots =
+            [
+                new ResourceSnapshot { Name = "api-1", DisplayName = "api", State = "Running", HealthStatus = "Healthy" },
+                new ResourceSnapshot { Name = "api-2", DisplayName = "api", State = "Running", HealthStatus = "Healthy" }
+            ],
+            WaitForResourceResult = new WaitForResourceResponse { Success = false, ResourceAmbiguous = true, ErrorMessage = "Unlocalized AppHost text." }
+        };
+        var interactionService = new TestInteractionService();
+
+        var exitCode = await RunWaitAsync("wait api --format json --timeout 5", backchannel, interactionService);
+
+        Assert.Equal(CliExitCodes.WaitResourceFailed, exitCode);
+        var (json, _) = Assert.Single(interactionService.DisplayedRawText);
+        using var document = JsonDocument.Parse(json);
+        var resource = Assert.Single(document.RootElement.GetProperty("resources").EnumerateArray());
+        Assert.Equal("failure", resource.GetProperty("outcome").GetString());
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceAmbiguous, "api"),
+            resource.GetProperty("error").GetString());
+    }
+
     // Trailing padding is trimmed so that expected tables can be written as plain text.
     private static string RenderTable(TestInteractionService interactionService)
     {

@@ -476,6 +476,7 @@ internal sealed class WaitCommand : BaseCommand
             endedOnTerminalState ? result.Health : snapshot?.HealthStatus ?? result.Health,
             exitCode,
             result.ResourceNotFound,
+            result.ResourceAmbiguous,
             matches.SelectMany(static s => s.Urls).ToArray(),
             result.Outcome == ResourceWaitOutcome.Failure ? result.ErrorMessage : null);
     }
@@ -494,6 +495,7 @@ internal sealed class WaitCommand : BaseCommand
             snapshot?.HealthStatus,
             snapshot?.ExitCode,
             ResourceNotFound: false,
+            ResourceAmbiguous: false,
             snapshot?.Urls ?? [],
             Error: null);
     }
@@ -557,9 +559,14 @@ internal sealed class WaitCommand : BaseCommand
         _ => "failure"
     };
 
-    private static string? GetError(WaitReport report) => report.ResourceNotFound
-        ? string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceNotFound, report.DisplayLabel)
-        : report.Error;
+    // The AppHost's own messages are not localized, so prefer the CLI's text for the failures it can identify.
+    // Older AppHosts do not flag ambiguous names, so their message is shown as is.
+    private static string? GetError(WaitReport report) => report switch
+    {
+        { ResourceNotFound: true } => string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceNotFound, report.DisplayLabel),
+        { ResourceAmbiguous: true } => string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceAmbiguous, report.DisplayLabel),
+        _ => report.Error
+    };
 
     private static WaitResourceJson ToJson(WaitReport report)
     {
@@ -749,6 +756,7 @@ internal sealed class WaitCommand : BaseCommand
         string? Health,
         int? ExitCode,
         bool ResourceNotFound,
+        bool ResourceAmbiguous,
         ResourceSnapshotUrl[] Urls,
         string? Error);
 }
