@@ -933,6 +933,7 @@ public sealed class SelectTestsAcceptanceTests(ITestOutputHelper outputHelper) :
         Assert.False(filter.IsExcluded(".vscode/tasks.json"));
         Assert.False(filter.IsExcluded(".editorconfig"));
         Assert.False(filter.IsExcluded(".gitattributes"));
+        Assert.False(filter.IsExcluded("Directory.Solution.props"));
 
         // Kept: real source the patterns file does not list.
         Assert.False(filter.IsExcluded("src/Aspire.Cli/Program.cs"));
@@ -1029,6 +1030,19 @@ public sealed class SelectTestsAcceptanceTests(ITestOutputHelper outputHelper) :
     }
 
     [Fact]
+    public void RealMapApiManagementProjectChangeRunsPolyglotValidation()
+    {
+        var mapPath = Path.Combine(RepoRoot.Path, "eng", "github-ci", "test-trigger-map.yml");
+        var selector = new TestSelector(mapPath, EnumerateMatrixTestProjects(), LoadProjectDirectories(), EnumerateAllTestProjects());
+
+        var result = selector.Select([], ["Aspire.Hosting.Azure.ApiManagement"], new SelectorOptions());
+
+        Assert.False(result.SelectsAll);
+        Assert.Contains("job:polyglot", result.Jobs);
+        Assert.Contains("job:typescript-api-compat", result.Jobs);
+    }
+
+    [Fact]
     public void RealMapRepresentativeExtensionRuntimeConsumerSelectsExtensionE2e()
     {
         var mapPath = Path.Combine(RepoRoot.Path, "eng", "github-ci", "test-trigger-map.yml");
@@ -1066,6 +1080,8 @@ public sealed class SelectTestsAcceptanceTests(ITestOutputHelper outputHelper) :
     [InlineData("Aspire.Hosting.CodeGeneration.Go")]
     [InlineData("Aspire.Hosting.Azure.Storage")]
     [InlineData("Aspire.Azure.Storage.Blobs")]
+    [InlineData("Aspire.Hosting.Nats")]
+    [InlineData("Aspire.NATS.Net")]
     public void RealMapRepresentativeCliE2eRuntimeConsumerSelectsCliE2e(string project)
     {
         var mapPath = Path.Combine(RepoRoot.Path, "eng", "github-ci", "test-trigger-map.yml");
@@ -1080,9 +1096,6 @@ public sealed class SelectTestsAcceptanceTests(ITestOutputHelper outputHelper) :
     {
         // The regular PR test selects the published Azure Redis package rather than this repo-built package.
         "Aspire.Hosting.Azure.Redis",
-        // This Hosting/client pair is consumed only by quarantined tests.
-        "Aspire.Hosting.Nats",
-        "Aspire.NATS.Net",
         // This package is consumed only by a LocalHive-only test that regular PR CI skips.
         "Aspire.Hosting.Kafka",
     };

@@ -3,12 +3,16 @@
 
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using Aspire.Components.TestUtilities;
 using Azure.Core;
 using Azure.Security.KeyVault.Certificates;
 using Azure.Security.KeyVault.Keys;
 using Azure.Security.KeyVault.Secrets;
+using Microsoft.Extensions.Azure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Xunit;
 
@@ -75,6 +79,102 @@ public class AspireKeyVaultExtensionsTests
             host.Services.GetRequiredService<SecretClient>();
 
         Assert.Equal(new Uri(ConformanceConstants.VaultUri), client.VaultUri);
+    }
+
+    [Theory]
+    [InlineData(null, "AzureKeyVaultSecretsHealthCheck")]
+    [InlineData("health-probe", "health-probe")]
+    public async Task HealthCheckUsesConfiguredSecretName(string? configuredName, string expectedName)
+    {
+        var transport = new MockTransport(new MockResponse(404));
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+        builder.Configuration.AddInMemoryCollection([
+            new KeyValuePair<string, string?>("ConnectionStrings:secrets", ConformanceConstants.VaultUri)
+        ]);
+
+        builder.AddAzureKeyVaultClient(
+            "secrets",
+            configureSettings: configuredName is null ? null : settings => settings.HealthCheckSecretName = configuredName,
+            configureClientBuilder: client => client.ConfigureOptions(options => options.Transport = transport));
+
+        using var host = builder.Build();
+        var report = await host.Services.GetRequiredService<HealthCheckService>().CheckHealthAsync();
+
+        Assert.Equal(HealthStatus.Healthy, report.Status);
+        var request = Assert.Single(transport.Requests);
+        Assert.Equal(RequestMethod.Get, request.Method);
+        Assert.Equal($"/secrets/{expectedName}/", request.Uri.ToUri().AbsolutePath);
+    }
+
+    [Fact]
+    public async Task HealthCheckCreatesConfiguredSecretWhenNotFound()
+    {
+        // The Azure SDK caches authentication challenges by vault authority across clients.
+        var vaultUri = $"https://health-probe-{Guid.NewGuid():N}.vault.azure.net/";
+        string? createdSecretValue = null;
+        var transport = new MockTransport(request =>
+        {
+            if (!request.Headers.TryGetValue("Authorization", out _))
+            {
+                return new MockResponse(401).AddHeader("WWW-Authenticate",
+                    """Bearer authorization="https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000", resource="https://vault.azure.net" """);
+            }
+
+            if (request.Method.Equals(RequestMethod.Get))
+            {
+                return new MockResponse(404);
+            }
+
+            using var content = new MemoryStream();
+            var requestContent = request.Content ?? throw new InvalidOperationException($"No content for {request.Method} {request.Uri}.");
+            requestContent.WriteTo(content, CancellationToken.None);
+            content.Position = 0;
+            using var document = JsonDocument.Parse(content);
+            createdSecretValue = document.RootElement.GetProperty("value").GetString();
+
+            return CreateResponse($$"""
+                {
+                    "value": "named-probe",
+                    "id": "{{vaultUri}}secrets/named-probe/1a78b8580ee548c3be0d146aab3817e2"
+                }
+                """);
+        });
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+        builder.Configuration.AddInMemoryCollection([
+            new KeyValuePair<string, string?>("ConnectionStrings:secrets", vaultUri),
+            new KeyValuePair<string, string?>("Aspire:Azure:Security:KeyVault:HealthCheckSecretName", "global-probe"),
+            new KeyValuePair<string, string?>("Aspire:Azure:Security:KeyVault:HealthCheckCreateSecretWhenNotFound", "false"),
+            new KeyValuePair<string, string?>("Aspire:Azure:Security:KeyVault:secrets:HealthCheckSecretName", "named-probe"),
+            new KeyValuePair<string, string?>("Aspire:Azure:Security:KeyVault:secrets:HealthCheckCreateSecretWhenNotFound", "true")
+        ]);
+
+        builder.AddKeyedAzureKeyVaultClient(
+            "secrets",
+            configureSettings: settings => settings.Credential = new FoundryTestTokenCredential(),
+            configureClientBuilder: client => client.ConfigureOptions(options => options.Transport = transport));
+
+        using var host = builder.Build();
+        var report = await host.Services.GetRequiredService<HealthCheckService>().CheckHealthAsync();
+
+        Assert.Null(Assert.Single(report.Entries).Value.Exception);
+        Assert.Equal(HealthStatus.Healthy, report.Status);
+        Assert.Collection(transport.Requests,
+            request =>
+            {
+                Assert.Equal(RequestMethod.Get, request.Method);
+                Assert.Equal("/secrets/named-probe/", request.Uri.ToUri().AbsolutePath);
+            },
+            request =>
+            {
+                Assert.Equal(RequestMethod.Get, request.Method);
+                Assert.Equal("/secrets/named-probe/", request.Uri.ToUri().AbsolutePath);
+            },
+            request =>
+            {
+                Assert.Equal(RequestMethod.Put, request.Method);
+                Assert.Equal("/secrets/named-probe", request.Uri.ToUri().AbsolutePath);
+            });
+        Assert.Equal("named-probe", createdSecretValue);
     }
 
     [Theory]
