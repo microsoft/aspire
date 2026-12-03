@@ -107,6 +107,24 @@ public class AddYarpTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public void VerifyMultipleWithConfigurationCallsAddUniqueRoutesToResource()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+
+        var backend = builder.AddResource(new TestServiceDiscoveryResource("backend"))
+            .WithHttpEndpoint();
+
+        var yarp = builder.AddYarp("yarp")
+            .WithConfiguration(config => config.AddRoute("/api/{**catchall}", backend))
+            .WithConfiguration(config => config.AddRoute("/other/{**catchall}", backend));
+
+        Assert.Collection(yarp.Resource.Routes,
+            route => Assert.Equal("route0", route.RouteConfig.RouteId),
+            route => Assert.Equal("route1", route.RouteConfig.RouteId));
+        Assert.Equal(2, yarp.Resource.Clusters.Count);
+    }
+
+    [Fact]
     public async Task VerifyWithStaticFilesAddsEnvironmentVariable()
     {
         var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
