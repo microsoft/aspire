@@ -444,6 +444,14 @@ internal abstract class PipelineCommandBase : BaseCommand
             Telemetry.RecordError($"AppHost is incompatible. Required capability: {ListStepsCapability}", ex);
             return CommandResult.Failure(CliExitCodes.AppHostIncompatible, ListStepsIncompatibleMessage);
         }
+        catch (AppHostCodeGenerationException ex)
+        {
+            // GuestAppHostProject already renders the actionable code-generation diagnostic.
+            // Record telemetry here without showing the generic pipeline error a second time.
+            StopTerminalProgressBar();
+            Telemetry.RecordError("AppHost code generation failed.", ex);
+            return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts);
+        }
         catch (AppHostStartupException ex)
         {
             // The AppHost failed before the backchannel handshake. Report the failed phase once:

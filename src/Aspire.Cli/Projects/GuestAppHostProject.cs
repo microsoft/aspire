@@ -1468,6 +1468,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             var (prepareSuccess, prepareOutput, _, needsCodeGen) = await PrepareAppHostServerAsync(appHostServerProject, sdkVersion, integrations, config.Channel, cancellationToken: cancellationToken);
             if (!prepareSuccess)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 // Set OutputCollector so PipelineCommandBase can display errors
                 context.OutputCollector = prepareOutput;
                 // Signal the backchannel completion source so the caller doesn't wait forever
@@ -1529,6 +1531,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     cancellationToken);
                 if (bootstrapResult != 0)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
+
                     context.BackchannelCompletionSource?.TrySetException(
                         new AppHostStartupException(AppHostStartupPhase.DependencyInstall, exitCode: null, innerException: null));
                     return bootstrapResult;
@@ -1537,6 +1541,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
             if (!await RestoreIntegrationHostDependenciesAsync(integrations, cancellationToken))
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 // The restore failure details are logged; the pipeline command reports the failed phase.
                 context.BackchannelCompletionSource?.TrySetException(
                     new AppHostStartupException(AppHostStartupPhase.DependencyInstall, exitCode: null, innerException: null));
@@ -1632,6 +1638,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                         cancellationToken);
                 if (installResult != 0)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
+
                     context.BackchannelCompletionSource?.TrySetException(
                         new AppHostStartupException(AppHostStartupPhase.DependencyInstall, exitCode: null, innerException: null));
 
@@ -1680,6 +1688,10 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     },
                     cancellationToken);
             }
+
+            // ProcessGuestLauncher returns the process exit code after cancellation has killed the
+            // guest, so distinguish that teardown from an AppHost startup failure.
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (guestExitCode != 0)
             {

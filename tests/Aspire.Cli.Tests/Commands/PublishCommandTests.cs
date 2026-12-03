@@ -6,6 +6,7 @@ using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Exceptions;
 using Aspire.Cli.Interaction;
+using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.Telemetry;
@@ -211,6 +212,31 @@ public class PublishCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task PublishCommandDoesNotReportCodeGenerationFailureTwice()
+    {
+        var exception = new AppHostCodeGenerationException(
+            "Code generation failed.",
+            new AppHostCodeGenerationDiagnostic());
+        var result = await RunPublishWithStartupFailureAsync(
+            runner =>
+            {
+                runner.RunAsyncCallback = (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, cancellationToken) =>
+                {
+                    backchannelCompletionSource!.SetException(exception);
+                    return Task.FromResult(CliExitCodes.FailedToDotnetRunAppHost);
+                };
+            },
+            configureInteraction: interaction => interaction.DisplayError("Code generation failed."));
+
+        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, result.ExitCode);
+        Assert.Equal(["Code generation failed."], result.Interaction.DisplayedErrors);
+        var errorEvent = Assert.Single(result.TelemetryLogger.Collector.GetSnapshot(), record => record.Id.Name == TelemetryConstants.Events.Error);
+        Assert.NotNull(errorEvent.StructuredState);
+        Assert.Equal(typeof(AppHostCodeGenerationException).FullName,
+            errorEvent.StructuredState.Single(t => t.Key == TelemetryConstants.Tags.ExceptionType).Value);
+    }
+
+    [Fact]
     public async Task PublishCommandReportsConnectionTimeoutWhileAppHostIsStillRunning()
     {
         var appHostExit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -302,12 +328,14 @@ public class PublishCommandTests(ITestOutputHelper outputHelper)
 
     private async Task<PublishStartupFailureResult> RunPublishWithStartupFailureAsync(
         Action<TestDotNetCliRunner> configureRunner,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Action<TestInteractionService>? configureInteraction = null)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
         using var telemetry = new TelemetryFixture(logger: telemetryLogger);
         var interaction = new TestInteractionService();
+        configureInteraction?.Invoke(interaction);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.ProjectLocatorFactory = _ => new TestProjectLocator();

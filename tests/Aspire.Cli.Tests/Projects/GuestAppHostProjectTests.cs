@@ -2349,6 +2349,69 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.Empty(interaction.DisplayedErrors);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PublishAsync_TreatsGuestCancellationAsCancellationInsteadOfStartupFailure(bool duringDependencyInstall)
+    {
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "// test apphost");
+        var runtimeExecutable = Environment.ProcessPath;
+        Assert.NotNull(runtimeExecutable);
+        using var cancellationSource = new CancellationTokenSource();
+        var processExecutionFactory = new TestProcessExecutionFactory
+        {
+            AsyncAttemptCallback = (_, _, _) =>
+            {
+                cancellationSource.Cancel();
+                return Task.FromResult((137, (string?)null));
+            }
+        };
+        var rpcClient = new FakeAppHostRpcClient
+        {
+            RuntimeSpec = new RuntimeSpec
+            {
+                Language = "typescript/nodejs",
+                DisplayName = "TypeScript (Node.js)",
+                CodeGenLanguage = "TypeScript",
+                DetectionPatterns = ["apphost.ts"],
+                InstallDependencies = duringDependencyInstall
+                    ? new CommandSpec { Command = runtimeExecutable, Args = ["--version"] }
+                    : null,
+                Execute = new CommandSpec { Command = runtimeExecutable, Args = ["--version"] }
+            }
+        };
+        var backchannel = new TestAppHostBackchannel
+        {
+            ConnectAsyncCallback = (_, _) =>
+                Task.FromException(new SocketException((int)SocketError.ConnectionRefused))
+        };
+        var interaction = new TestInteractionService();
+        var project = CreateGuestAppHostProject(
+            interactionService: interaction,
+            backchannel: backchannel,
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: new FakeAppHostServerSessionFactory { Session = new FakeAppHostServerSession(rpcClient) },
+            processExecutionFactory: processExecutionFactory);
+        var backchannelCompletion = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var context = new PublishContext
+        {
+            AppHostFile = appHostFile,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            BackchannelCompletionSource = backchannelCompletion
+        };
+
+        var exitCode = await project.PublishAsync(context, cancellationSource.Token);
+
+        Assert.Equal(CliExitCodes.Cancelled, exitCode);
+        Assert.False(backchannelCompletion.Task.IsFaulted);
+        Assert.Empty(interaction.DisplayedErrors);
+    }
+
     [Fact]
     public async Task PublishAsync_ExposesGuestOutputWhileGuestIsStillRunning()
     {
