@@ -31,7 +31,7 @@ public sealed class SpanType
     // https://opentelemetry.io/docs/specs/semconv/messaging/messaging-spans/
     public static readonly SpanType Messaging = new SpanType(
         "messaging",
-        new SpanHasAttributeTelemetryFilter(["messaging.system"]));
+        new SpanHasAttributeTelemetryFilter([TraceHelpers.MessagingSystemNameAttribute, TraceHelpers.LegacyMessagingSystemAttribute]));
 
     // https://opentelemetry.io/docs/specs/semconv/rpc/rpc-spans/
     public static readonly SpanType Rpc = new SpanType(

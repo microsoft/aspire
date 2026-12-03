@@ -181,7 +181,7 @@ internal sealed class LogsCommand : BaseCommand
             return CommandResult.Failure(CliExitCodes.InvalidCommand, LogsCommandStrings.HeadCannotBeCombinedWithFollow);
         }
 
-        var result = await _connectionResolver.ResolveConnectionAsync(
+        await using var result = await _connectionResolver.ResolveConnectionAsync(
             passedAppHostProjectFile,
             SharedCommandStrings.ScanningForRunningAppHosts,
             string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.SelectAppHost, LogsCommandStrings.SelectAppHostAction),

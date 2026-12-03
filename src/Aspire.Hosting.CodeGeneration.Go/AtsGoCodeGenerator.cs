@@ -79,6 +79,7 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
 
     // typeId → documentation captured for the handle type
     private readonly Dictionary<string, AtsDocumentationInfo> _handleDocumentation = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _propertyDeprecations = new(StringComparer.Ordinal);
 
     // Short C# type name used in documentation text → generated Go type name. A short name shared by two
     // generated types maps to null so it is never turned into a doc link to the wrong type.
@@ -126,7 +127,9 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
 
     private static AtsContext FilterObsoleteSymbols(AtsContext context)
     {
-            var capabilities = context.Capabilities.Where(capability => !IsObsoleteCapability(context, capability)).ToList();
+            // Deprecation must not remove callable APIs when an existing AppHost regenerates its SDK.
+            // Go callers retain the method with a Deprecated: paragraph, per https://go.dev/wiki/Deprecated.
+            var capabilities = context.Capabilities.ToList();
             var exportedValues = context.ExportedValues.Where(value => !AtsTypeSystemCompatibility.IsObsolete(value)).ToList();
             var requiredTypeIds = new HashSet<string>(StringComparer.Ordinal);
 
@@ -285,13 +288,6 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
         }
     }
 
-    private static bool IsObsoleteCapability(AtsContext context, AtsCapabilityInfo capability)
-    {
-        return capability.IsObsolete
-            || context.Properties.TryGetValue(capability.CapabilityId, out var property)
-                && AttributeDataReader.GetObsoleteData(property) is not null;
-    }
-
     private static string FormatGoSource(string fileName, string source)
     {
         using var process = new Process
@@ -377,6 +373,16 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
         _acceptingNames.Clear();
         _acceptingMarkers.Clear();
         _reservedNames.Clear();
+        _propertyDeprecations.Clear();
+
+        // Property accessors can carry their deprecation only on the source property, not the capability.
+        foreach (var (capabilityId, property) in context.Properties)
+        {
+            if (AttributeDataReader.GetObsoleteData(property) is { } obsolete)
+            {
+                _propertyDeprecations[capabilityId] = obsolete.Message ?? string.Empty;
+            }
+        }
 
         foreach (var resourceName in new[] { "base.go", "transport.go" })
         {
@@ -943,6 +949,7 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
 
     private GoDocContent CreateCapabilityDoc(AtsCapabilityInfo capability)
     {
+        var deprecationMessage = GetDeprecationMessage(capability);
         var targetParamName = capability.TargetParameterName ?? "builder";
         var (requiredParams, optionalParams) = SplitParameters(capability.Parameters
             .Where(p => !string.Equals(p.Name, targetParamName, StringComparison.Ordinal))
@@ -981,10 +988,15 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
             Returns = returnsValue ? capability.Documentation?.Returns : null,
             Notes = GetUnionNotes(capability),
             IsExperimental = AtsTypeSystemCompatibility.IsExperimental(capability),
-            IsObsolete = capability.IsObsolete,
-            ObsoleteMessage = capability.ObsoleteMessage,
+            IsObsolete = deprecationMessage is not null,
+            ObsoleteMessage = deprecationMessage,
         };
     }
+
+    private string? GetDeprecationMessage(AtsCapabilityInfo capability)
+        => capability.IsObsolete
+            ? capability.ObsoleteMessage ?? string.Empty
+            : _propertyDeprecations.GetValueOrDefault(capability.CapabilityId);
 
     // A doc link only resolves to a declared package-level identifier; anything else (such as the
     // map[string]any fallback for an unknown DTO) is written as plain text.
@@ -1961,7 +1973,7 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
             WriteLine($"\tif {receiverErr} != nil {{ return s }}");
             EmitHandleParamErrorChecks("\t", capability, "s.setPropagatedErr(err); return s");
             EmitUnionTypeChecks("\t", capability, methodName, new[] { "s.setErr(err); return s" });
-            EmitArgsConstruction("\t", capability, requiredParams, optionalParams, targetParamName, "s.handle");
+            EmitArgsConstruction("\t", capability, requiredParams, optionalParams, targetParamName, "s.handle", "s.setPropagatedErr(err); return s");
                 WriteLine($"\tif _, err := s.client.invokeCapability(ctx, {GoStringLiteral(capability.CapabilityId)}, reqArgs); err != nil {{ s.setErr(err) }}");
             WriteLine("\treturn s");
             return;
@@ -1981,7 +1993,7 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
             WriteLine($"\tif {receiverErr} != nil {{ return nil }}");
             EmitHandleParamErrorChecks("\t", capability, "s.setPropagatedErr(err); return nil");
             EmitUnionTypeChecks("\t", capability, methodName, new[] { "s.setErr(err); return nil" });
-            EmitArgsConstruction("\t", capability, requiredParams, optionalParams, targetParamName, "s.handle");
+            EmitArgsConstruction("\t", capability, requiredParams, optionalParams, targetParamName, "s.handle", "s.setPropagatedErr(err); return nil");
                 WriteLine($"\tresult, err := s.client.invokeCapability(ctx, {GoStringLiteral(capability.CapabilityId)}, reqArgs)");
             WriteLine("\tif err != nil { s.setErr(err); return nil }");
             WriteLine($"\ttyped, ok := result.({returnGoType})");
@@ -2001,7 +2013,8 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
         {
             $"return &{childImplName}{{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}}",
         });
-        EmitArgsConstruction("\t", capability, requiredParams, optionalParams, targetParamName, "s.handle");
+        EmitArgsConstruction("\t", capability, requiredParams, optionalParams, targetParamName, "s.handle",
+            $"return &{childImplName}{{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}}");
         WriteLine($"\tresult, err := s.client.invokeCapability(ctx, {GoStringLiteral(capability.CapabilityId)}, reqArgs)");
         WriteLine("\tif err != nil {");
         WriteLine($"\t\treturn &{childImplName}{{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}}");
@@ -2031,7 +2044,7 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
         WriteLine($"\tif err := s.Err(); err != nil {{ var zero {returnGoType}; return zero, err }}");
         EmitHandleParamErrorChecks("\t", capability, $"var zero {returnGoType}; return zero, err");
         EmitUnionTypeChecks("\t", capability, methodName, new[] { $"var zero {returnGoType}", "return zero, err" });
-        EmitArgsConstruction("\t", capability, requiredParams, optionalParams, targetParamName, "s.handle");
+                EmitArgsConstruction("\t", capability, requiredParams, optionalParams, targetParamName, "s.handle", $"var zero {returnGoType}; return zero, err");
         WriteLine($"\tresult, err := s.client.invokeCapability(ctx, {GoStringLiteral(capability.CapabilityId)}, reqArgs)");
         WriteLine("\tif err != nil {");
         WriteLine($"\t\tvar zero {returnGoType}");
@@ -2053,7 +2066,7 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
         WriteLine("\tif err := s.Err(); err != nil { return err }");
         EmitHandleParamErrorChecks("\t", capability, "return err");
         EmitUnionTypeChecks("\t", capability, methodName, new[] { "return err" });
-        EmitArgsConstruction("\t", capability, requiredParams, optionalParams, targetParamName, "s.handle");
+        EmitArgsConstruction("\t", capability, requiredParams, optionalParams, targetParamName, "s.handle", "return err");
         WriteLine($"\t_, err := s.client.invokeCapability(ctx, {GoStringLiteral(capability.CapabilityId)}, reqArgs)");
         WriteLine("\treturn err");
     }
@@ -2078,6 +2091,17 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
             var paramName = GetLocalIdentifier(p.Name);
             WriteLine($"{indent}if {paramName} != nil {{ if err := {paramName}.Err(); err != nil {{ {errorAction} }} }}");
         }
+
+        // Handle-valued unions are plain `any` locals, so the wrapper's Err is read through
+        // an interface assertion on handleReference so unrelated values with an Err method
+        // (for example a context.Context) still reach union validation. Without the guard
+        // serializeValue turns an errored wrapper into nil.
+        foreach (var p in GetUnionParameters(capability))
+        {
+            if (p.Type!.UnionTypes is not { } members || !members.Any(m => m.Category == AtsTypeCategory.Handle)) { continue; }
+            var paramName = GetLocalIdentifier(p.Name);
+            WriteLine($"{indent}if e, ok := {paramName}.(handleReference); ok {{ if err := e.Err(); err != nil {{ {errorAction} }} }}");
+        }
     }
 
     private void EmitArgsConstruction(
@@ -2086,7 +2110,8 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
         List<AtsParameterInfo> requiredParams,
         List<AtsParameterInfo> optionalParams,
         string targetParamName,
-        string targetHandleVar)
+        string targetHandleVar,
+        string handleErrorAction)
     {
         // ctx defaults to Background. If the caller provided a CancellationToken
         // via Options, we override ctx inside the options block below so the
@@ -2144,6 +2169,33 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
             WriteLine($"{indent}\tfor _, opt := range options {{");
             WriteLine($"{indent}\t\tif opt != nil {{ opt.apply(merged) }}");
             WriteLine($"{indent}\t}}");
+            // Optional handles and handle-valued unions only become available after the options are
+            // merged, so they are checked here rather than with the required parameters. Without this
+            // guard serializeValue turns an errored wrapper into nil and the capability runs with the
+            // argument missing instead of propagating the builder error. The handleReference assertion
+            // plus isNil covers interface fields, pointer fields, and `any` union fields uniformly.
+            foreach (var p in optionalParams)
+            {
+                if (p.IsCallback || IsCancellationToken(p)) { continue; }
+                var isHandle = p.Type?.Category == AtsTypeCategory.Handle;
+                var isHandleUnion = p.Type?.Category == AtsTypeCategory.Union
+                    && p.Type.UnionTypes is { } members
+                    && members.Any(m => m.Category == AtsTypeCategory.Handle);
+                if (!isHandle && !isHandleUnion) { continue; }
+                var fieldName = ToPascalCase(p.Name);
+                string Check(string value) =>
+                    $"if e, ok := any({value}).(handleReference); ok && !isNil(e) {{ if err := e.Err(); err != nil {{ {handleErrorAction} }} }}";
+                // Mirrors ToMap: handle interfaces that are not nilable on their own are stored as a
+                // pointer to the interface, so the field must be dereferenced before the assertion.
+                if (isHandle && !IsNilableGoType(MapInputTypeRefToGo(p.Type, isOptional: false)))
+                {
+                    WriteLine($"{indent}\tif merged.{fieldName} != nil {{ {Check($"*merged.{fieldName}")} }}");
+                }
+                else
+                {
+                    WriteLine($"{indent}\t{Check($"merged.{fieldName}")}");
+                }
+            }
             WriteLine($"{indent}\tfor k, v := range merged.ToMap() {{ reqArgs[k] = v }}");
             // Callbacks: wrap the typed user function in a positional `any`
             // shim that the transport's invokeCallback can call.
@@ -2186,8 +2238,8 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
 
     // Emits a strongly-typed DTO callback property into the DTO's ToMap output. Method parameters
     // pre-register their callback (putting a string id into reqArgs), but DTO properties instead
-    // embed the shim func directly in the map; the client's marshalTransportValue walks the
-    // serialized args, finds the func(...any) any value, and registers it. This keeps the public
+    // embed a clientCallback in the map; the client's marshalTransportValue walks the
+    // serialized args, binds itself to that shim, and registers it. This keeps the public
     // DTO field strongly typed (e.g. func(ctx InputsDialogValidationContext)) while reusing the
     // exact arg-decoding/return/writeback behavior of method-parameter callbacks.
     private void EmitDtoCallbackToMap(AtsDtoPropertyInfo property, string propertyName)
@@ -2195,9 +2247,9 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
         var p = DtoPropertyToParameterInfo(property);
         WriteLine($"\tif d.{propertyName} != nil {{");
         WriteLine($"\t\tcb := d.{propertyName}");
-        WriteLine($"\t\tm[{GoStringLiteral(JsonNamingPolicy.CamelCase.ConvertName(property.Name))}] = func(args ...any) any {{");
-        EmitGoCallbackShimBody("\t\t\t", p, clientExpression: null);
-        WriteLine($"\t\t}}");
+        WriteLine($"\t\tm[{GoStringLiteral(JsonNamingPolicy.CamelCase.ConvertName(property.Name))}] = clientCallback(func(c *client, args ...any) any {{");
+        EmitGoCallbackShimBody("\t\t\t", p, clientExpression: "c");
+        WriteLine($"\t\t}})");
         WriteLine($"\t}}");
     }
 
