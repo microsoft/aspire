@@ -22,6 +22,11 @@
         <target state="translated">{0} ( {1} で最後に実行)</target>
         <note>{0} is the health status like "Unhealthy", {1} is the local time when the health check ran</note>
       </trans-unit>
+      <trans-unit id="HomeActivityBucketErrorTraceHint">
+        <source>View traces with error spans that started in this interval.</source>
+        <target state="translated">この間隔に開始されたエラー スパンを含むトレースを表示します。</target>
+        <note />
+      </trans-unit>
       <trans-unit id="HomeActivityBucketTooltip">
         <source>{0} · {1} requests, {2} failed</source>
         <target state="translated">{0} · {1} 件の要求、{2} 件が失敗しました</target>
@@ -29,12 +34,12 @@
       </trans-unit>
       <trans-unit id="HomeActivityBucketTraceCaveat">
         <source>Some traces may not include a request counted in this bar.</source>
-        <target state="new">Some traces may not include a request counted in this bar.</target>
+        <target state="translated">一部のトレースには、このバーでカウントされた要求が含まれていない場合があります。</target>
         <note />
       </trans-unit>
       <trans-unit id="HomeActivityBucketTraceHint">
         <source>View traces with spans that started in this interval.</source>
-        <target state="new">View traces with spans that started in this interval.</target>
+        <target state="translated">この間隔に開始されたスパンを含むトレースを表示します。</target>
         <note />
       </trans-unit>
       <trans-unit id="HomeActivityChartLabel">
@@ -264,7 +269,7 @@
       </trans-unit>
       <trans-unit id="HomeSingleRequestCount">
         <source>{0} request</source>
-        <target state="new">{0} request</target>
+        <target state="translated">{0} 件の要求</target>
         <note>{0} is the request count, which is one.</note>
       </trans-unit>
       <trans-unit id="HomeSlowestEndpoints">
@@ -659,7 +664,7 @@
       </trans-unit>
       <trans-unit id="ResourceOverviewOpenConsole">
         <source>Expand console logs</source>
-        <target state="needs-review-translation">コンソールを開く</target>
+        <target state="translated">コンソール ログを展開する</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceOverviewPageTitle">
@@ -789,7 +794,7 @@
       </trans-unit>
       <trans-unit id="ResourceTagsLimitReached">
         <source>Can't add this tag. The limit is {0} tag assignments per application. Remove an existing tag assignment first.</source>
-        <target state="new">Can't add this tag. The limit is {0} tag assignments per application. Remove an existing tag assignment first.</target>
+        <target state="translated">このタグを追加できません。制限は、アプリケーションあたりのタグ割り当て {0} です。最初に既存のタグ割り当てを削除します。</target>
         <note>{0} is the maximum number of user-added resource tag assignments.</note>
       </trans-unit>
       <trans-unit id="ResourceTagsRemove">

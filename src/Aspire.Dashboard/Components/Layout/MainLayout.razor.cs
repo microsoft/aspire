@@ -127,31 +127,6 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
         await DashboardAuthenticationState.EnsureAuthenticatedAsync(Options.CurrentValue, AuthenticationState);
 
         ViewPreferences.Changed += OnViewPreferencesChanged;
-        await ViewPreferences.EnsureLoadedAsync();
-
-        if (RunStore.SupportsRunSelection)
-        {
-            var selectedRunResult = await SessionStorage.GetAsync<string>(BrowserStorageKeys.SelectedDashboardRunId);
-            var selectedRunId = selectedRunResult is { Success: true } ? selectedRunResult.Value : null;
-            if (!_runSelectionChanged && !string.IsNullOrEmpty(selectedRunId))
-            {
-                try
-                {
-                    RunSelection.SelectRun(selectedRunId);
-                }
-                catch (Exception exception)
-                {
-                    Logger.LogError(exception, "Failed to restore dashboard run '{RunId}'. Falling back to the current run.", selectedRunId);
-                    RunSelection.SelectRun(runId: null);
-                }
-
-                if (RunSelection.SelectedRun.IsCurrent)
-                {
-                    await SessionStorage.SetAsync(BrowserStorageKeys.SelectedDashboardRunId, string.Empty);
-                }
-            }
-        }
-
         NotificationService.OnChange += HandleNotificationsChanged;
 
         // Theme change can be triggered from the settings dialog. This logic applies the new theme to the browser window.
@@ -182,18 +157,20 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
 
         try
         {
-            var result = await JS.InvokeAsync<BrowserInfo>("window.getBrowserInfo");
-            TimeProvider.SetBrowserTimeZone(result.TimeZone);
-            TimeProvider.SetBrowserTimeFormat(result.Is24HourTime ? TimeFormat.TwentyFourHour : TimeFormat.TwelveHour);
-            TelemetryContextProvider.SetBrowserUserAgent(result.UserAgent);
+            // The layout's own local storage settings share one browser call. The dismissed keys are only needed
+            // when there is an unsecured endpoint message to show.
+            var unsecuredEndpointsMessage = GetUnsecuredEndpointsMessage();
+            var storedSettingsTask = LocalStorage.ReadSnapshotAsync(unsecuredEndpointsMessage is null
+                ? [BrowserStorageKeys.TimeFormat]
+                : [BrowserStorageKeys.TimeFormat, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey]);
 
-            var timeFormatResult = await LocalStorage.GetAsync<TimeFormat>(BrowserStorageKeys.TimeFormat);
-            if (timeFormatResult.Success)
-            {
-                TimeProvider.SetConfiguredTimeFormat(timeFormatResult.Value);
-            }
-
-            await DisplayUnsecuredEndpointsMessageAsync();
+            // Run independent browser storage and JS interop reads concurrently so Blazor Server
+            // pipelines them in a single round-trip wave instead of awaiting each sequentially.
+            await Task.WhenAll(
+                ViewPreferences.EnsureLoadedAsync(),
+                RestoreSelectedRunAsync(),
+                InitializeBrowserInfoAsync(storedSettingsTask),
+                DisplayStartupMessagesAsync(unsecuredEndpointsMessage, storedSettingsTask));
         }
         catch (JSDisconnectedException ex)
         {
@@ -205,7 +182,72 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
         }
     }
 
-    private async Task DisplayUnsecuredEndpointsMessageAsync()
+    private async Task DisplayStartupMessagesAsync(string? unsecuredEndpointsMessage, Task<ILocalStorageSnapshot> storedSettingsTask)
+    {
+        if (unsecuredEndpointsMessage is null)
+        {
+            return;
+        }
+
+        // Check UnsecuredTelemetryMessageDismissedKey for backwards compatibility.
+        var storedSettings = await storedSettingsTask;
+        if (!IsDismissed(storedSettings, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey) &&
+            !IsDismissed(storedSettings, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey))
+        {
+            await ShowUnsecuredEndpointsMessageAsync(unsecuredEndpointsMessage);
+        }
+
+        static bool IsDismissed(ILocalStorageSnapshot snapshot, string key)
+        {
+            var result = snapshot.GetUnprotected<bool>(key);
+            return result.Success && result.Value;
+        }
+    }
+
+    private async Task RestoreSelectedRunAsync()
+    {
+        if (!RunStore.SupportsRunSelection)
+        {
+            return;
+        }
+
+        var selectedRunResult = await SessionStorage.GetAsync<string>(BrowserStorageKeys.SelectedDashboardRunId);
+        var selectedRunId = selectedRunResult is { Success: true } ? selectedRunResult.Value : null;
+        if (!_runSelectionChanged && !string.IsNullOrEmpty(selectedRunId))
+        {
+            try
+            {
+                RunSelection.SelectRun(selectedRunId);
+            }
+            catch (Exception exception)
+            {
+                Logger.LogError(exception, "Failed to restore dashboard run '{RunId}'. Falling back to the current run.", selectedRunId);
+                RunSelection.SelectRun(runId: null);
+            }
+
+            if (RunSelection.SelectedRun.IsCurrent)
+            {
+                await SessionStorage.SetAsync(BrowserStorageKeys.SelectedDashboardRunId, string.Empty);
+            }
+        }
+    }
+
+    private async Task InitializeBrowserInfoAsync(Task<ILocalStorageSnapshot> storedSettingsTask)
+    {
+        var result = await JS.InvokeAsync<BrowserInfo>("window.getBrowserInfo");
+        TimeProvider.SetBrowserTimeZone(result.TimeZone);
+        TimeProvider.SetBrowserTimeFormat(result.Is24HourTime ? TimeFormat.TwentyFourHour : TimeFormat.TwelveHour);
+        TelemetryContextProvider.SetBrowserUserAgent(result.UserAgent);
+
+        // Apply the stored time format after the browser's so the user's configured choice wins.
+        var timeFormatResult = (await storedSettingsTask).Get<TimeFormat>(BrowserStorageKeys.TimeFormat);
+        if (timeFormatResult.Success)
+        {
+            TimeProvider.SetConfiguredTimeFormat(timeFormatResult.Value);
+        }
+    }
+
+    private string? GetUnsecuredEndpointsMessage()
     {
         var unsecuredEndpointsMessage = new StringBuilder();
         if (ShouldShowUnsecuredTelemetryMessage())
@@ -217,33 +259,22 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
             unsecuredEndpointsMessage.AppendLine(Loc[nameof(Resources.Layout.MessageUnsecuredEndpointApiBody)]);
         }
 
-        if (unsecuredEndpointsMessage.Length > 0)
-        {
-            // Check UnsecuredTelemetryMessageDismissedKey for backwards compatibility.
-            var skipMessage = (await ShouldSkipMessageAsync(LocalStorage, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey) ||
-                await ShouldSkipMessageAsync(LocalStorage, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey));
+        return unsecuredEndpointsMessage.Length > 0 ? unsecuredEndpointsMessage.ToString() : null;
+    }
 
-            if (!skipMessage)
+    private Task ShowUnsecuredEndpointsMessageAsync(string unsecuredEndpointsMessage)
+    {
+        return MessageService.ShowAsync(
+            new DashboardMessageBarContent
             {
-                await MessageService.ShowAsync(
-                    new DashboardMessageBarContent
-                    {
-                        Title = Loc[nameof(Resources.Layout.MessageUnsecuredEndpointTitle)],
-                        Message = unsecuredEndpointsMessage.ToString(),
-                        LinkText = Loc[nameof(Resources.Layout.MessageUnsecuredEndpointLink)],
-                        LinkUrl = "https://aka.ms/aspire/api-endpoint-unsecured"
-                    },
-                    MessageBarIntent.Warning,
-                    DashboardUIHelpers.MessageBarSection,
-                    _ => LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true));
-            }
-        }
-
-        static async Task<bool> ShouldSkipMessageAsync(ILocalStorage localStorage, string storageKey)
-        {
-            var dismissedResult = await localStorage.GetUnprotectedAsync<bool>(storageKey);
-            return dismissedResult.Success && dismissedResult.Value;
-        }
+                Title = Loc[nameof(Resources.Layout.MessageUnsecuredEndpointTitle)],
+                Message = unsecuredEndpointsMessage,
+                LinkText = Loc[nameof(Resources.Layout.MessageUnsecuredEndpointLink)],
+                LinkUrl = "https://aka.ms/aspire/api-endpoint-unsecured"
+            },
+            MessageBarIntent.Warning,
+            DashboardUIHelpers.MessageBarSection,
+            _ => LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true));
     }
 
     private bool ShouldShowUnsecuredTelemetryMessage()

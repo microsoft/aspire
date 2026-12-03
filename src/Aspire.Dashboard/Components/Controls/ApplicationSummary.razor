@@ -320,16 +320,26 @@
                                 var errorHeight = errors * 92.0 / max;
                                 var bucketStart = activity.WindowStart + (s_activityBucketSize * i);
                                 var bucketSummary = Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketTooltip), FormatHelpers.FormatTimeWithOptionalDate(TimeProvider, bucketStart), FormatCount(ok + errors), FormatCount(errors)];
-                                var traceHint = Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketTraceHint)];
                                 var traceCaveat = Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketTraceCaveat)];
-                                var tooltip = $"{bucketSummary}\n\n{traceHint}\n{traceCaveat}";
-                                <a class="home-chart-bar @(i == ActivityBucketCount - 1 ? "current" : null)" href="@GetActivityBucketTracesUrl(bucketStart)" aria-label="@tooltip" data-tooltip="@tooltip">
-                                    <rect class="ok" x="@Svg(x)" y="@Svg(ChartHeight - okHeight)" width="@Svg(barWidth)" height="@Svg(okHeight)" />
+                                var currentClass = i == ActivityBucketCount - 1 ? "current" : null;
+                                <g>
+                                    @if (ok > 0)
+                                    {
+                                        var traceHint = Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketTraceHint)];
+                                        var tooltip = $"{bucketSummary}\n\n{traceHint}\n{traceCaveat}";
+                                        <a class="home-chart-bar @currentClass" href="@GetActivityBucketTracesUrl(bucketStart, failed: false)" aria-label="@tooltip" data-tooltip="@tooltip">
+                                            <rect class="ok" x="@Svg(x)" y="@Svg(ChartHeight - okHeight)" width="@Svg(barWidth)" height="@Svg(okHeight)" />
+                                        </a>
+                                    }
                                     @if (errors > 0)
                                     {
-                                        <rect class="error" x="@Svg(x)" y="@Svg(ChartHeight - okHeight - errorHeight)" width="@Svg(barWidth)" height="@Svg(errorHeight)" />
+                                        var traceHint = Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketErrorTraceHint)];
+                                        var tooltip = $"{bucketSummary}\n\n{traceHint}\n{traceCaveat}";
+                                        <a class="home-chart-bar @currentClass" href="@GetActivityBucketTracesUrl(bucketStart, failed: true)" aria-label="@tooltip" data-tooltip="@tooltip">
+                                            <rect class="error" x="@Svg(x)" y="@Svg(ChartHeight - okHeight - errorHeight)" width="@Svg(barWidth)" height="@Svg(errorHeight)" />
+                                        </a>
                                     }
-                                </a>
+                                </g>
                             }
                         }
                     </svg>

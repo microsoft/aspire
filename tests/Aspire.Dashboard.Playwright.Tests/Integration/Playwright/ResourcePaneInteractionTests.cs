@@ -316,23 +316,6 @@ public sealed class ResourcePaneInteractionTests : PlaywrightTestsBase<Resources
             Assert.Equal(string.Empty, await page.EvaluateAsync<string>("() => window.getSelection().toString()"));
             Assert.Equal(0, await page.EvaluateAsync<int>("() => window.getSelection().rangeCount"));
 
-            var hint = page.Locator(".resource-selection-hint");
-            await Assertions.Expect(hint).ToBeVisibleAsync();
-            var hintGeometry = await hint.EvaluateAsync<double[]>("""
-                hint => {
-                    const h=hint.getBoundingClientRect(),f=hint.parentElement.getBoundingClientRect();
-                    const groups=[...hint.querySelectorAll('.resource-selection-instruction')].map(e=>e.getBoundingClientRect());
-                    const counts=hint.parentElement.firstElementChild.getBoundingClientRect();
-                    const actions=hint.parentElement.querySelector('.resource-pane-foot-actions').getBoundingClientRect();
-                    return [actions.left-h.right,Math.abs(groups[0].y-groups[1].y),
-                        h.height,counts.right<=h.left && actions.left>=h.right ? 1:0];
-                }
-                """);
-            // The hint is right-aligned, just before the view options, so the counts keep their full width.
-            Assert.InRange(hintGeometry[0], 0, 8.5);
-            Assert.Equal(0, hintGeometry[1]);
-            Assert.InRange(hintGeometry[2], 0, 18);
-            Assert.Equal(1, hintGeometry[3]);
             await GetRowLink("multi-a").ClickAsync();
             await Assertions.Expect(GetRowLink("multi-a")).ToHaveAttributeAsync("aria-current", "page");
             await GetRowLink("multi-b").ClickAsync(new LocatorClickOptions { Modifiers = [selectionModifier] });
@@ -361,30 +344,15 @@ public sealed class ResourcePaneInteractionTests : PlaywrightTestsBase<Resources
             Assert.Equal(allNames.Where(name => name != "multi-b").Order(), selectedNames.Order());
             await Assertions.Expect(GetRowLink("multi-b")).Not.ToHaveAttributeAsync("aria-current", "true");
 
-            // The full-page list, which lives on the Overview tab (the dashboard's home), shows the same hint at the end of
-            // its footer, before the view options.
+            // The structured logs page puts its log count in the status bar beside the list.
+            var statusBar = page.Locator(".resource-workspace-foot");
+            await Assertions.Expect(statusBar).ToBeVisibleAsync();
+
+            // The full-page list, which lives on the Overview tab (the dashboard's home), has no page status, so it has no
+            // status bar.
             await page.GotoAsync("/");
             await Assertions.Expect(page.Locator(".resources-layout.pane-full-canvas")).ToBeVisibleAsync();
-            await Assertions.Expect(hint).ToBeVisibleAsync();
-            await page.WaitForFunctionAsync("""
-                () => Math.abs(document.querySelector('.resource-pane').getBoundingClientRect().width -
-                    document.querySelector('.resources-layout').getBoundingClientRect().width) < .5
-                """);
-            var footerBounds = await page.Locator(".resource-workspace-foot .resource-pane-foot").BoundingBoxAsync();
-            var hintBounds = await hint.BoundingBoxAsync();
-            Assert.NotNull(footerBounds);
-            Assert.NotNull(hintBounds);
-            var footerActionsBounds = await page.Locator(".resource-workspace-foot .resource-pane-foot-actions").BoundingBoxAsync();
-            Assert.NotNull(footerActionsBounds);
-            Assert.InRange(footerActionsBounds.X - (hintBounds.X + hintBounds.Width), 0, 8.5);
-            Assert.True(hintBounds.X > footerBounds.X + footerBounds.Width / 2);
-            await Assertions.Expect(hint.Locator("kbd").First).ToHaveTextAsync(usesCommand ? "⌘ + click" : "Ctrl + click");
-            await Assertions.Expect(hint.Locator("kbd").Last).ToHaveTextAsync("Shift + click");
-            await Assertions.Expect(hint).ToContainTextAsync("Add/remove");
-            await Assertions.Expect(hint).ToContainTextAsync("Select range");
-            await Assertions.Expect(hint).ToHaveAttributeAsync("aria-label", usesCommand
-                ? Resources.Layout.ResourcePaneSelectionCommandDescription
-                : Resources.Layout.ResourcePaneSelectionControlDescription);
+            await Assertions.Expect(statusBar).ToBeHiddenAsync();
 
             ILocator GetRowLink(string resourceName) => pane.GetByText(resourceName, new() { Exact = true }).Last.Locator("xpath=ancestor::a");
         });
