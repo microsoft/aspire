@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Cli.Acquisition;
+using Infrastructure.Tests;
 using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.Text;
@@ -561,48 +562,26 @@ internal static class FakePeerScript
     {
         var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var argvFile = Path.Combine(workspace.WorkspaceRoot.FullName, "argv.txt");
-        var path = OperatingSystem.IsWindows()
-            ? Path.Combine(workspace.WorkspaceRoot.FullName, "peer.cmd")
-            : Path.Combine(workspace.WorkspaceRoot.FullName, "peer");
-
-        var body = ScriptBody.ArgvRecorder(argvFile);
-        var content = OperatingSystem.IsWindows() ? body.RenderBatch() : body.RenderShell();
-        File.WriteAllText(path, content);
-
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(path,
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-                UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
-                UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-        }
-
-        DumpScript(outputHelper, path, content);
-        return new FakeScriptResult(path, workspace, ArgvFile: argvFile);
+        return BuildInternal(outputHelper, workspace, ScriptBody.ArgvRecorder(argvFile), argvFile);
     }
 
     private static FakeScriptResult BuildInternal(ITestOutputHelper outputHelper, ScriptBody body)
+        => BuildInternal(outputHelper, TemporaryWorkspace.CreateForCli(outputHelper), body, argvFile: null);
+
+    private static FakeScriptResult BuildInternal(ITestOutputHelper outputHelper, TemporaryWorkspace workspace, ScriptBody body, string? argvFile)
     {
-        var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var path = OperatingSystem.IsWindows()
             ? Path.Combine(workspace.WorkspaceRoot.FullName, "peer.cmd")
             : Path.Combine(workspace.WorkspaceRoot.FullName, "peer");
 
         var content = OperatingSystem.IsWindows() ? body.RenderBatch() : body.RenderShell();
-        File.WriteAllText(path, content);
-
-        if (!OperatingSystem.IsWindows())
-        {
-            // chmod +x for /bin/sh execution. File.SetUnixFileMode is the
-            // .NET-supported way to do this on Unix.
-            File.SetUnixFileMode(path,
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-                UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
-                UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-        }
+        ExecutableFile.Write(path, content,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+            UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+            UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
 
         DumpScript(outputHelper, path, content);
-        return new FakeScriptResult(path, workspace);
+        return new FakeScriptResult(path, workspace, argvFile);
     }
 
     // Write the rendered script body to the test output so a failed run's
