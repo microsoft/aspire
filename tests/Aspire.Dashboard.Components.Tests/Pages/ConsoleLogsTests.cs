@@ -604,9 +604,8 @@ public partial class ConsoleLogsTests : DashboardTestContext
     }
 
     [Fact]
-    public void UtcTimestampsMenuItem_HiddenWhenTimestampsDisabled_VisibleWhenTimestampsEnabled()
+    public async Task UtcTimestampsMenuItem_ShownOnlyWhenTimestampsEnabled()
     {
-        // Arrange
         var testResource = ModelTestHelpers.CreateResource(resourceName: "test-resource", state: KnownResourceState.Running);
         var consoleLogsChannel = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
         var resourceChannel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
@@ -620,59 +619,36 @@ public partial class ConsoleLogsTests : DashboardTestContext
         var viewport = CreateViewport(isDesktop: true);
         var cut = RenderConsoleLogsPage(viewport, testResource.Name);
 
-        // Wait for resource to be selected
         cut.WaitForState(() => cut.Instance.PageViewModel.SelectedResource?.Id?.InstanceId == testResource.Name);
 
-        // Act & Assert 1: When timestamps are enabled, UTC timestamps option should be visible
-        var settingsMenuButton = cut.Find("fluent-button[title='" + Resources.ConsoleLogs.ConsoleLogsSettings + "']");
-        Assert.NotNull(settingsMenuButton);
-        settingsMenuButton.Click();
+        var settingsMenu = cut.FindComponents<AspireMenuButton>()
+            .Single(menu => menu.Instance.Title == Resources.ConsoleLogs.ConsoleLogsSettings);
 
-        cut.WaitForAssertion(() =>
-        {
-            var menuItems = cut.FindAll("fluent-menu-item");
-            var utcTimestampsMenuItem = menuItems.FirstOrDefault(item =>
-            {
-                var text = item.TextContent;
-                return text.Contains(Resources.ConsoleLogs.ConsoleLogsTimestampShowUtc);
-            });
+        // Timestamps are disabled by default, so the UTC option is not offered.
+        Assert.Equal(
+            new[] { Resources.ConsoleLogs.ConsoleLogsTimestampShow },
+            GetTimestampMenuItemTexts());
 
-            Assert.NotNull(utcTimestampsMenuItem, "UTC timestamps option should be visible when timestamps are enabled");
-        });
+        var showTimestampsItem = Assert.Single(settingsMenu.Instance.ItemsProvider(), item => item.Text == Resources.ConsoleLogs.ConsoleLogsTimestampShow);
+        await cut.InvokeAsync(showTimestampsItem.OnClick!);
 
-        // Close the menu
-        settingsMenuButton.Click();
-        cut.WaitForAssertion(() => Assert.False(cut.FindComponents<AspireMenu>().Single(m => m.Instance.Items.Any(i => i.Text == Resources.ConsoleLogs.ConsoleLogsSettings)).Instance.Open));
+        cut.WaitForAssertion(() => Assert.Equal(
+            new[] { Resources.ConsoleLogs.ConsoleLogsTimestampHide, Resources.ConsoleLogs.ConsoleLogsTimestampShowUtc },
+            GetTimestampMenuItemTexts()));
 
-        // Act & Assert 2: When timestamps are disabled, UTC timestamps option should be hidden
-        // Click the "Hide timestamps" menu item
-        settingsMenuButton.Click();
-        cut.WaitForAssertion(() => Assert.True(cut.FindComponents<AspireMenu>().Single(m => m.Instance.Items.Any(i => i.Text == Resources.ConsoleLogs.ConsoleLogsSettings)).Instance.Open));
+        var hideTimestampsItem = Assert.Single(settingsMenu.Instance.ItemsProvider(), item => item.Text == Resources.ConsoleLogs.ConsoleLogsTimestampHide);
+        await cut.InvokeAsync(hideTimestampsItem.OnClick!);
 
-        var hideTimestampMenuItem = cut.FindComponents<AspireMenu>().Single(m => m.Instance.Items.Any(i => i.Text == Resources.ConsoleLogs.ConsoleLogsTimestampHide)).Instance.Items
-            .First(i => i.Text == Resources.ConsoleLogs.ConsoleLogsTimestampHide);
-        Assert.NotNull(hideTimestampMenuItem.OnClick);
-        cut.InvokeAsync(hideTimestampMenuItem.OnClick);
-        cut.Render();
+        cut.WaitForAssertion(() => Assert.Equal(
+            new[] { Resources.ConsoleLogs.ConsoleLogsTimestampShow },
+            GetTimestampMenuItemTexts()));
 
-        // Wait for menu to close
-        cut.WaitForAssertion(() => Assert.False(cut.FindComponents<AspireMenu>().Single(m => m.Instance.Items.Any(i => i.Text == Resources.ConsoleLogs.ConsoleLogsSettings)).Instance.Open));
-
-        // Open menu again to verify UTC timestamps option is hidden
-        settingsMenuButton.Click();
-        cut.WaitForAssertion(() => Assert.True(cut.FindComponents<AspireMenu>().Single(m => m.Instance.Items.Any(i => i.Text == Resources.ConsoleLogs.ConsoleLogsSettings)).Instance.Open));
-
-        cut.WaitForAssertion(() =>
-        {
-            var menuItems = cut.FindAll("fluent-menu-item");
-            var utcTimestampsMenuItem = menuItems.FirstOrDefault(item =>
-            {
-                var text = item.TextContent;
-                return text.Contains(Resources.ConsoleLogs.ConsoleLogsTimestampShowUtc);
-            });
-
-            Assert.Null(utcTimestampsMenuItem, "UTC timestamps option should be hidden when timestamps are disabled");
-        });
+        string[] GetTimestampMenuItemTexts() => settingsMenu.Instance.ItemsProvider()
+            .Select(item => item.Text ?? string.Empty)
+            .Where(text => text == Resources.ConsoleLogs.ConsoleLogsTimestampShow
+                || text == Resources.ConsoleLogs.ConsoleLogsTimestampHide
+                || text == Resources.ConsoleLogs.ConsoleLogsTimestampShowUtc)
+            .ToArray();
     }
 
     [Theory]

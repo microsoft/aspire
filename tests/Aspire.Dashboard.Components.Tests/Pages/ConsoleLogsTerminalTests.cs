@@ -45,15 +45,18 @@ public partial class ConsoleLogsTests
             Assert.Single(viewer.Instance.LogEntries!.GetEntries(), l => l.RawContent == "startup output");
             Assert.Empty(cut.FindComponents<TerminalView>());
             Assert.Equal("console-logs-search", cut.FindComponent<FluentTextInput>().Instance.Name);
-            Assert.Equal(
-                new[]
-                {
-                    Resources.ConsoleLogs.DownloadLogs,
-                    viewer.Instance.ShowTimestamp ? Resources.ConsoleLogs.ConsoleLogsTimestampHide : Resources.ConsoleLogs.ConsoleLogsTimestampShow,
-                    Resources.ConsoleLogs.ConsoleLogsTimestampShowUtc,
-                    viewer.Instance.NoWrapLogs ? Resources.ConsoleLogs.ConsoleLogsWrapLogs : Resources.ConsoleLogs.ConsoleLogsNoWrapLogs
-                },
-                cut.Instance.LogsMenuItemsForTest.Where(i => !i.IsDivider).Select(i => i.Text));
+            var expectedItems = new List<string>
+            {
+                Resources.ConsoleLogs.DownloadLogs,
+                viewer.Instance.ShowTimestamp ? Resources.ConsoleLogs.ConsoleLogsTimestampHide : Resources.ConsoleLogs.ConsoleLogsTimestampShow
+            };
+            // The UTC option only applies while timestamps are visible.
+            if (viewer.Instance.ShowTimestamp)
+            {
+                expectedItems.Add(Resources.ConsoleLogs.ConsoleLogsTimestampShowUtc);
+            }
+            expectedItems.Add(viewer.Instance.NoWrapLogs ? Resources.ConsoleLogs.ConsoleLogsWrapLogs : Resources.ConsoleLogs.ConsoleLogsNoWrapLogs);
+            Assert.Equal(expectedItems, cut.Instance.LogsMenuItemsForTest.Where(i => !i.IsDivider).Select(i => i.Text));
         });
     }
 }
