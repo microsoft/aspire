@@ -6,6 +6,11 @@ const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const {
+  createBrowserDebuggerAppHostProject,
+  resolveAppHostSdkVersion: resolveAppHostSdkVersionFromResult,
+  selectCompanionPackageVersion,
+} = require('./e2e-apphost-sdk-version');
+const {
   ensureDownloadCache,
   projectDownloadCache,
   removePathWithoutFollowingLinks,
@@ -1733,27 +1738,11 @@ function writeBrowserDebuggerAppHostProject(projectName, resolvedAppHostSdkVersi
   fs.mkdirSync(projectDirectory, { recursive: true });
   // The standalone client still consumes generated Projects metadata. Keep that SDK and
   // the browser fixtures' project-reference graph for restore/build prewarming.
-  fs.writeFileSync(path.join(projectDirectory, `${projectName}.csproj`), `<Project Sdk="Aspire.AppHost.Sdk/${resolvedAppHostSdkVersion}">
-
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework>net11.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="../StandaloneClient/StandaloneClient.csproj" />
-    <ProjectReference Include="../HostedGlobal/HostedGlobal/HostedGlobal.csproj" />
-    <ProjectReference Include="../HostedGlobal/HostedGlobal.Client/HostedGlobal.Client.csproj" />
-    <ProjectReference Include="../HostedPerPage/HostedPerPage/HostedPerPage.csproj" />
-    <ProjectReference Include="../HostedPerPage/HostedPerPage.Client/HostedPerPage.Client.csproj" />
-    <PackageReference Include="Aspire.Hosting.Blazor" Version="${resolvedAppHostSdkVersion}" />
-    <PackageReference Include="Aspire.Hosting.Dotnet" Version="${resolvedAppHostSdkVersion}" />
-  </ItemGroup>
-
-</Project>
-`);
+  const blazorPackageVersion = selectCompanionPackageVersion(resolvedAppHostSdkVersion, getAvailableCompanionPackageVersions(resolvedAppHostSdkVersion, 'Aspire.Hosting.Blazor'));
+  if (blazorPackageVersion !== resolvedAppHostSdkVersion) {
+    console.log(`Using local Aspire.Hosting.Blazor ${blazorPackageVersion} with Aspire.AppHost.Sdk ${resolvedAppHostSdkVersion} because Aspire.Hosting.Blazor is not stabilized with the other packages.`);
+  }
+  fs.writeFileSync(path.join(projectDirectory, `${projectName}.csproj`), createBrowserDebuggerAppHostProject(resolvedAppHostSdkVersion, blazorPackageVersion));
 
   fs.writeFileSync(path.join(projectDirectory, 'AppHost.cs'), `${csharpFileHeader}#pragma warning disable ASPIREBLAZOR001
 using Aspire.Hosting.ApplicationModel;
@@ -2209,40 +2198,26 @@ func main() {
 }
 
 function resolveAppHostSdkVersion(resolvedCliPath) {
-  if (process.env.ASPIRE_EXTENSION_E2E_APPHOST_SDK_VERSION) {
-    return process.env.ASPIRE_EXTENSION_E2E_APPHOST_SDK_VERSION;
-  }
-
-  const availablePackageVersions = getAvailableAppHostSdkVersions();
   const versionResult = spawnSync(resolvedCliPath, ['--version'], {
     cwd: extensionRoot,
     env: getAspireCliEnvironment(),
     shell: false,
     encoding: 'utf8',
   });
-  if (versionResult.status === 0) {
-    const version = versionResult.stdout.trim().split('+')[0];
-    if (/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
-      if (availablePackageVersions.includes(version) || process.env.CI) {
-        return version;
-      }
-
-      const localVersion = availablePackageVersions[0];
-      if (localVersion) {
-        console.warn(`Using local Aspire.AppHost.Sdk ${localVersion} for E2E fixture restore because ${version} is not available in local package sources.`);
-        return localVersion;
-      }
-
-      return version;
-    }
+  const resolution = resolveAppHostSdkVersionFromResult(versionResult, getAvailableAppHostSdkVersions, () => {
+    const versionsProps = fs.readFileSync(path.join(repoRoot, 'eng', 'Versions.props'), 'utf8');
+    const major = getXmlProperty(versionsProps, 'MajorVersion');
+    const minor = getXmlProperty(versionsProps, 'MinorVersion');
+    const patch = getXmlProperty(versionsProps, 'PatchVersion');
+    const prerelease = getXmlProperty(versionsProps, 'PreReleaseVersionLabel');
+    return `${major}.${minor}.${patch}-${prerelease}`;
+  }, process.env);
+  if (resolution.usedLocalVersion) {
+    const cliVersion = versionResult.stdout.trim().split('+')[0];
+    console.warn(`Using local Aspire.AppHost.Sdk ${resolution.version} for E2E fixture restore because ${cliVersion} is not available in local package sources.`);
   }
 
-  const versionsProps = fs.readFileSync(path.join(repoRoot, 'eng', 'Versions.props'), 'utf8');
-  const major = getXmlProperty(versionsProps, 'MajorVersion');
-  const minor = getXmlProperty(versionsProps, 'MinorVersion');
-  const patch = getXmlProperty(versionsProps, 'PatchVersion');
-  const prerelease = getXmlProperty(versionsProps, 'PreReleaseVersionLabel');
-  return `${major}.${minor}.${patch}-${prerelease}`;
+  return resolution.version;
 }
 
 /**
@@ -2362,11 +2337,16 @@ function getApprovedFallbackPackageSources() {
   ];
 }
 
-function getAvailablePackageVersions(packageId) {
+// Discovery registers every directory containing packages as its own source, so read only the
+// files directly in each source. Recursing would attribute a nested source's packages to its
+// parent and let the companion fallback borrow from a different source than the SDK.
+function getAvailablePackageVersions(packageId, sourceDirectories = getLocalPackageSourceDirectories()) {
   const versions = [];
-  for (const sourceDirectory of getLocalPackageSourceDirectories()) {
-    for (const packagePath of getFilesRecursive(sourceDirectory)) {
-      const packageName = path.basename(packagePath);
+  for (const sourceDirectory of sourceDirectories) {
+    const packageNames = fs.readdirSync(sourceDirectory, { withFileTypes: true })
+      .filter(entry => entry.isFile())
+      .map(entry => entry.name);
+    for (const packageName of packageNames) {
       const escapedPackageId = packageId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const match = packageName.match(new RegExp(`^${escapedPackageId}\\.(.+)\\.nupkg$`));
       if (match) {
@@ -2376,6 +2356,22 @@ function getAvailablePackageVersions(packageId) {
   }
 
   return Array.from(new Set(versions)).sort(comparePackageVersionsDescending);
+}
+
+function getAvailableCompanionPackageVersions(appHostSdkVersion, packageId) {
+  const sourceDirectories = getLocalPackageSourceDirectories();
+  const versions = getAvailablePackageVersions(packageId, sourceDirectories);
+  if (versions.includes(appHostSdkVersion)) {
+    return [appHostSdkVersion];
+  }
+
+  // The E2E workflow and PR installer flatten a build's packages into a hive's packages
+  // directory; repo outputs are discovered before cached hives. Keep the source associated
+  // with the selected SDK instead of letting an unrelated hive's 17.0.1-pr.* outrank
+  // that source's 17.0.1-ci. If it has no companion, leave restore to report the missing pin.
+  const appHostSource = sourceDirectories.find(sourceDirectory =>
+    getAvailablePackageVersions('Aspire.AppHost.Sdk', [sourceDirectory]).includes(appHostSdkVersion));
+  return appHostSource ? getAvailablePackageVersions(packageId, [appHostSource]) : [];
 }
 
 function getAvailableAppHostSdkVersions() {

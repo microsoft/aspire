@@ -1,6 +1,6 @@
 # Aspire Tray
 
-An experimental **C# NativeAOT** companion for the Aspire CLI, bundled on macOS, Windows, and glibc Linux.
+A preview **C# NativeAOT** companion for the Aspire CLI, bundled on macOS, Windows, and glibc Linux.
 It uses a native AppKit status item on macOS and a Win32 notification icon on Windows
 through small platform interop layers. Activating the icon opens a shared flyout panel
 on macOS, Windows, and compatible Linux desktops. Linux uses GTK 3, Cairo and
@@ -269,6 +269,7 @@ panel, so it looks the same on both platforms and screen readers see its items a
 Clicking **More** again, picking an item, or acting on anything else closes it.
 Clicking a row itself does nothing, whether the AppHost runs or not; only its buttons act.
 The list scrolls when it is taller than the screen allows; the header and footer stay in place.
+Drag the scrollbar thumb or click its track to move through the list.
 The keyboard works too: Up/Down and Home/End move between rows and action list items, Tab
 and Shift-Tab also reach the row buttons, Enter or Space activates, and Escape steps back
 out of the Open in applications, then the action list, then closes the panel. Command-comma on macOS or Ctrl+comma on Windows opens Settings,
