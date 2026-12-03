@@ -103,7 +103,7 @@
                                                 ItemKey="@(r => r.InternalId)"
                                                 ItemComparer="@s_logSummaryComparer"
                                                 OnRowClick="@(r => r.ExecuteOnDefault(d => OnShowPropertiesAsync(d, focusElementId: ScrollContainerId)))"
-                                                Class="main-grid enable-row-click aspire-scroll-border-grid">
+                                                Class="main-grid enable-row-click">
                                     <ChildContent>
                                         <AspireTemplateColumn ColumnId="@ResourceColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.StructuredLogs.StructuredLogsResourceColumnHeader)]">
                                             <span style="padding-left:5px; border-left-width: 5px; border-left-style: solid; border-left-color: @(ColorGenerator.Instance.GetColorVariableByKey(GetResourceName(context.Resource)));">
@@ -174,7 +174,8 @@
                            SingularText="@Loc[nameof(Dashboard.Resources.StructuredLogs.TotalItemsFooterSingularText)]"
                            PluralText="@Loc[nameof(Dashboard.Resources.StructuredLogs.TotalItemsFooterPluralText)]"
                            PartialText="@Loc[nameof(Dashboard.Resources.StructuredLogs.VirtualizedLimitText)]"
-                           PauseText="@PauseText" />;
+                           PausedAt="@PausedAt"
+                           PauseCaptureType="@Loc[nameof(Dashboard.Resources.StructuredLogs.StructuredLogsHeader)]" />;
 
     private RenderFragment GetFilterToolbar()
     {

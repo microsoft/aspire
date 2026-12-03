@@ -159,11 +159,8 @@ namespace Aspire.Hosting
         [AspireExport]
         public static ApplicationModel.IResourceBuilder<Foundry.AzureAISearchToolResource> AddAISearchTool(this ApplicationModel.IResourceBuilder<Foundry.AzureCognitiveServicesProjectResource> project, string name, string? indexName = null) { throw null; }
 
-        [AspireExportIgnore(Reason = "BinaryData parameter is not ATS-compatible. Use the string overload instead.")]
-        public static ApplicationModel.IResourceBuilder<Foundry.AzureFunctionToolResource> AddAzureFunctionTool(this ApplicationModel.IResourceBuilder<Foundry.AzureCognitiveServicesProjectResource> project, string name, string functionName, string description, System.BinaryData parameters, string inputQueueEndpoint, string inputQueueName, string outputQueueEndpoint, string outputQueueName) { throw null; }
-
         [AspireExport]
-        public static ApplicationModel.IResourceBuilder<Foundry.AzureFunctionToolResource> AddAzureFunctionTool(this ApplicationModel.IResourceBuilder<Foundry.AzureCognitiveServicesProjectResource> project, string name, string functionName, string description, string parametersJson, string inputQueueEndpoint, string inputQueueName, string outputQueueEndpoint, string outputQueueName) { throw null; }
+        public static ApplicationModel.IResourceBuilder<Foundry.AzureFunctionToolResource> AddAzureFunctionTool(this ApplicationModel.IResourceBuilder<Foundry.AzureCognitiveServicesProjectResource> project, string name, Foundry.AzureFunctionToolOptions options) { throw null; }
 
         [AspireExport]
         public static ApplicationModel.IResourceBuilder<Foundry.BingGroundingToolResource> AddBingGroundingTool(this ApplicationModel.IResourceBuilder<Foundry.AzureCognitiveServicesProjectResource> project, string name) { throw null; }
@@ -273,6 +270,24 @@ namespace Aspire.Hosting.Foundry
         public override void SetName(global::Azure.Provisioning.CognitiveServices.CognitiveServicesProject provisionableResource, global::Azure.Provisioning.BicepValue<string> name) { }
 
         public bool TryGetAppIdentityResource(out Azure.IAppIdentityResource? identity) { throw null; }
+    }
+
+    [AspireDto]
+    public sealed partial class AzureFunctionToolOptions
+    {
+        public required string Description { get { throw null; } init { } }
+
+        public required string FunctionName { get { throw null; } init { } }
+
+        public required string InputQueueEndpoint { get { throw null; } init { } }
+
+        public required string InputQueueName { get { throw null; } init { } }
+
+        public required string OutputQueueEndpoint { get { throw null; } init { } }
+
+        public required string OutputQueueName { get { throw null; } init { } }
+
+        public required string ParametersJson { get { throw null; } init { } }
     }
 
     [AspireExport]
@@ -472,6 +487,8 @@ namespace Aspire.Hosting.Foundry
 
         public FoundryResource Parent { get { throw null; } set { } }
 
+        public override string ResourceTypeDisplayName { get { throw null; } }
+
         public int SkuCapacity { get { throw null; } set { } }
 
         public string SkuName { get { throw null; } set { } }
@@ -495,11 +512,19 @@ namespace Aspire.Hosting.Foundry
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel ClaudeFable51;
             [AspireValue("FoundryModels")]
+            public static readonly FoundryModel ClaudeFable52;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel ClaudeFable52Fast;
+            [AspireValue("FoundryModels")]
             public static readonly FoundryModel ClaudeHaiku45;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel ClaudeMythos5;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel ClaudeMythos51;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel ClaudeMythos52;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel ClaudeMythos52Fast;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel ClaudeMythosPreview;
             [AspireValue("FoundryModels")]
@@ -513,11 +538,17 @@ namespace Aspire.Hosting.Foundry
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel ClaudeOpus5;
             [AspireValue("FoundryModels")]
+            public static readonly FoundryModel ClaudeOpus55;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel ClaudeOpus55Fast;
+            [AspireValue("FoundryModels")]
             public static readonly FoundryModel ClaudeSonnet45;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel ClaudeSonnet46;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel ClaudeSonnet5;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel ClaudeSonnet55;
         }
 
         public static partial class BlackForestLabs
@@ -543,11 +574,19 @@ namespace Aspire.Hosting.Foundry
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel CohereEmbedV3Multilingual;
             [AspireValue("FoundryModels")]
+            public static readonly FoundryModel CohereEmbedV5Fast;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel CohereEmbedV5Pro;
+            [AspireValue("FoundryModels")]
             public static readonly FoundryModel CohereParseV5;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel CohereRerankV40Fast;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel CohereRerankV40Pro;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel CohereRerankV5Fast;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel CohereRerankV5Pro;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel EmbedV40;
         }
@@ -559,6 +598,10 @@ namespace Aspire.Hosting.Foundry
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel DeepSeekV32Speciale;
             [AspireValue("FoundryModels")]
+            public static readonly FoundryModel DeepSeekV41Flash;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel DeepSeekV41Flash1017;
+            [AspireValue("FoundryModels")]
             public static readonly FoundryModel DeepSeekV4Flash;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel DeepSeekV4Flash0731;
@@ -568,6 +611,8 @@ namespace Aspire.Hosting.Foundry
 
         public static partial class Local
         {
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel ClmV018b;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel DeepseekR114b;
             [AspireValue("FoundryModels")]
@@ -579,6 +624,14 @@ namespace Aspire.Hosting.Foundry
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel GptOss20b;
             [AspireValue("FoundryModels")]
+            public static readonly FoundryModel Kev08b;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel Kev4b;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel Ling30Tiny;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel MaiCode11Flash;
+            [AspireValue("FoundryModels")]
             public static readonly FoundryModel Ministral33bInstruct2512;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel Mistral7bV02;
@@ -586,6 +639,8 @@ namespace Aspire.Hosting.Foundry
             public static readonly FoundryModel MistralNemo12bInstruct;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel Nemotron35AsrStreaming06b;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel Nemotron35Bolt74bA9b;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel NemotronSpeechStreamingEn06b;
             [AspireValue("FoundryModels")]
@@ -643,6 +698,8 @@ namespace Aspire.Hosting.Foundry
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel Qwen359b;
             [AspireValue("FoundryModels")]
+            public static readonly FoundryModel Qwen3827b;
+            [AspireValue("FoundryModels")]
             public static readonly FoundryModel Qwen38b;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel Qwen3Embedding06b;
@@ -675,9 +732,7 @@ namespace Aspire.Hosting.Foundry
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel MetaLlama318BInstruct;
             [AspireValue("FoundryModels")]
-            public static readonly FoundryModel MuseSpark;
-            [AspireValue("FoundryModels")]
-            public static readonly FoundryModel MuseSpark13;
+            public static readonly FoundryModel MuseGlimmer30B;
         }
 
         public static partial class Microsoft
@@ -729,9 +784,19 @@ namespace Aspire.Hosting.Foundry
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel MaiVoice2;
             [AspireValue("FoundryModels")]
+            public static readonly FoundryModel MaiVoice21;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel MaiVoice21Flash;
+            [AspireValue("FoundryModels")]
             public static readonly FoundryModel MaiVoice2Flash;
             [AspireValue("FoundryModels")]
+            public static readonly FoundryModel MicrosoftDecision1;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel MicrosoftDecision11;
+            [AspireValue("FoundryModels")]
             public static readonly FoundryModel ModelRouter;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel ModelRouterDev;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel Phi3Small8kInstruct;
             [AspireValue("FoundryModels")]
@@ -759,6 +824,8 @@ namespace Aspire.Hosting.Foundry
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel MistralLarge3;
             [AspireValue("FoundryModels")]
+            public static readonly FoundryModel MistralLarge4Latest;
+            [AspireValue("FoundryModels")]
             public static readonly FoundryModel MistralMedium2505;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel MistralMedium35;
@@ -766,6 +833,14 @@ namespace Aspire.Hosting.Foundry
             public static readonly FoundryModel MistralOcr40;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel MistralSmall2503;
+        }
+
+        public static partial class Nvidia
+        {
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel Nemotron3Super120BA12BBF16;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel Nemotron3Ultra550BA55BBF16;
         }
 
         public static partial class OpenAI
@@ -833,7 +908,19 @@ namespace Aspire.Hosting.Foundry
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel Gpt5Pro;
             [AspireValue("FoundryModels")]
+            public static readonly FoundryModel Gpt61Sol;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel Gpt61Terra;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel Gpt62Astra;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel Gpt62Sol;
+            [AspireValue("FoundryModels")]
             public static readonly FoundryModel Gpt6Astra;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel Gpt6Luna;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel Gpt6Sol;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel GptAudio;
             [AspireValue("FoundryModels")]
@@ -856,8 +943,6 @@ namespace Aspire.Hosting.Foundry
             public static readonly FoundryModel GptLive1;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel GptLiveTranscribe;
-            [AspireValue("FoundryModels")]
-            public static readonly FoundryModel GptOss120b;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel GptOss20b;
             [AspireValue("FoundryModels")]
@@ -931,6 +1016,8 @@ namespace Aspire.Hosting.Foundry
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel Grok46;
             [AspireValue("FoundryModels")]
+            public static readonly FoundryModel Grok47;
+            [AspireValue("FoundryModels")]
             public static readonly FoundryModel GrokCodeFast1;
         }
     }
@@ -957,6 +1044,8 @@ namespace Aspire.Hosting.Foundry
         public bool IsEmulator { get { throw null; } }
 
         public Azure.BicepOutputReference NameOutputReference { get { throw null; } }
+
+        public override string ResourceTypeDisplayName { get { throw null; } }
 
         public ApplicationModel.ReferenceExpression UriExpression { get { throw null; } }
 
@@ -1083,9 +1172,6 @@ namespace Aspire.Hosting.Foundry
 
         [AspireExportIgnore(Reason = "Azure SDK-specific type not usable from polyglot hosts.")]
         public System.Collections.Generic.IList<global::Azure.AI.Projects.Agents.ProtocolVersionRecord> ProtocolVersions { get { throw null; } init { } }
-
-        [AspireExportIgnore(Reason = "Azure SDK-specific type not usable from polyglot hosts.")]
-        public System.Collections.Generic.IList<global::Azure.AI.Projects.Agents.ProjectsAgentTool> Tools { get { throw null; } init { } }
     }
 
     public enum HostedAgentProtocol

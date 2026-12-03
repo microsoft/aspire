@@ -17,6 +17,8 @@ Config sources let organizations provide shared Aspire CLI configuration through
 1. **Acquire configuration:** select a remote source, obtain consent, acquire the file using Git, and merge allowlisted values into the application's `aspire.config.json`. Retain the fetched source and metadata in Aspire home for tracking.
 2. **Acquire content:** use the application's saved configuration to acquire skills, templates, and integrations.
 
+Debug logs trace source selection and consent, advisory-check skip reasons, version-check and snapshot cache reuse, settings application, and repository-template resolution, checkout, and discovery. Configuration-source and template-source decision logs can include local paths for project settings, template directories, and caches, but omit configuration values and raw repository addresses. Git failures are recorded by failure category and exit code rather than raw exception details.
+
 This specification covers the first phase, named agent skill sources, and runtime template-source inheritance. Other content acquisition is summarized at the end; its detailed schema and behavior are deferred.
 
 The application's `aspire.config.json` is the runtime configuration, including values previously copied from a source. Normal CLI configuration precedence and explicit parent-setting inheritance continue to apply. The source is not an additional general-purpose runtime configuration provider. Named template sources have a separate, runtime-only inheritance path described below.
@@ -28,6 +30,26 @@ Configuration sources are supported in project-local modern `aspire.config.json`
 Source-driven writes to app configuration happen only during initial materialization by `aspire new` or `aspire init`, consented adoption by `aspire update`, or an explicit `aspire update --config-source`. Configuration sources never refresh global configuration. Runtime template discovery and consented template-source listing can also acquire configuration and publish the user-directory tracking snapshot, but use only the `templateSources` overlay without saving inherited values into app or global configuration. Other commands may check for updates and report their availability, but must not apply them. This restriction does not prohibit explicit local configuration edits or a command's unrelated project bookkeeping.
 
 ## Phase 1: Acquire remote configuration
+
+### Disable config-source activity
+
+`features.configSourceEnabled` defaults to `true`. To disable it in the global CLI configuration:
+
+```shell
+aspire config set features.configSourceEnabled false --global
+```
+
+The feature uses standard CLI precedence: the nearest configuration from the working
+directory overrides global configuration, which overrides the `features__configSourceEnabled`
+environment variable. Selecting another AppHost with `--apphost` does not change where the
+flag is read.
+
+When disabled, ordinary commands skip candidate detection, consent, Git acquisition,
+background update checks and notices, and runtime template inheritance from the config
+source. `--use-config-source` (including explicit `true`) and `aspire update --config-source`
+fail with instructions to re-enable the feature. `--use-config-source false` continues
+without writing a project opt-out. Saved bindings, previously copied settings, and
+independently configured template, skill, and integration sources are unaffected.
 
 ### Select a source
 
@@ -535,7 +557,7 @@ Each additional source requires a GitHub `owner/repository` or Git repository ad
 
 Existing matching registrations and agent-side pins are retained. GitHub shorthand and the equivalent HTTPS repository URL match an existing native GitHub registration, including URLs with a `.git` suffix. HTTPS and SSH URL schemes and hostnames match case-insensitively; non-GitHub repository paths and SSH usernames remain case-sensitive. Explicitly disabled plugins, mismatched marketplace repositories, and existing marketplace policies are conflicts rather than permission to overwrite user settings. Each target file is updated atomically, so a conflict in any source leaves that target unchanged.
 
-Before skill selection, when additional enabled sources apply to the selected clients, the CLI displays **One or more skill sources are configured. A skill source lets an organization share skills to customize your development experience.** Aligned source-detail blocks identify those sources using **Name**. The `default` source's details are omitted without changing its registration. Selected plugin clients see **Git source**, an explicit **Git ref**, and **Plugins**. **Marketplace** is displayed only when it differs from the source name, compared case-insensitively like source and marketplace identifiers. OpenCode clients see configured V1/V2 catalog URLs. Disabled sources and catalogs unused by the selected clients are omitted. The shared source-trust warning follows the details on stderr, even if configuration or template onboarding already displayed it. Default-only registration does not display source onboarding.
+Before interactive skill selection, or before registration when `--skills aspire` is supplied, the CLI displays **One or more skill sources are configured. A skill source lets an organization share skills to customize your development experience.** when enabled sources apply to the selected clients. Aligned source-detail blocks identify every applicable source using **Name**, including the built-in `default` source and any overrides to it. Selected plugin clients see **Git source**, an explicit **Git ref**, and **Plugins**. **Marketplace** is displayed only when it differs from the source name, compared case-insensitively like source and marketplace identifiers. OpenCode clients see configured V1/V2 catalog URLs. Disabled sources and catalogs unused by the selected clients are omitted. The shared source-trust warning follows the details on stderr, at most once per command invocation, including when chained from configuration or template onboarding. Explicitly selecting only unrelated skills, `--skills none`, or no agents skips this source notice.
 
 Successful registration is summarized as **Configured sources in {files}**, listing configuration file paths with their agent names in parentheses, for example `.github/copilot/settings.json (GitHub Copilot)`. Multiple files are separated by commas. Repository and catalog URLs are not repeated in this summary.
 
