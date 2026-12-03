@@ -167,7 +167,7 @@ button { font-family: inherit; cursor: pointer; }
 /* Header */
 .topbar {
   position: sticky; top: 0; z-index: 20;
-  display: flex; align-items: center; gap: 12px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
   padding: 10px 16px;
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(10px);
@@ -191,6 +191,11 @@ button.brand:focus-visible { outline: 2px solid var(--focus); outline-offset: 1p
 .tab.active { color: var(--fg); background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--border); }
 .spacer { flex: 1; }
 .tb-actions { display: inline-flex; align-items: center; gap: 6px; }
+.layout-select {
+  height: 30px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--fg); font: inherit; font-size: 12px;
+}
+.layout-select:disabled { opacity: .65; }
 .refresh-pref {
   height: 30px; display: inline-flex; align-items: center; gap: 6px;
   border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
@@ -261,7 +266,7 @@ button.brand:focus-visible { outline: 2px solid var(--focus); outline-offset: 1p
 
 /* View router */
 .viewport { flex: 1; }
-.view { animation: viewEnter .22s ease both; }
+.view.forward { animation: viewEnter .22s ease both; }
 .view.back { animation: viewEnterBack .22s ease both; }
 .view.no-motion { animation: none; }
 @keyframes viewEnter { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
@@ -323,6 +328,8 @@ button.brand:focus-visible { outline: 2px solid var(--focus); outline-offset: 1p
 /* Masonry card flow: cards pack into columns and use available vertical space
    instead of stretching to equal-height rows. Responsive via column-width. */
 .grid { column-width: 280px; column-gap: 12px; }
+/* Large queues contain many off-screen cards. Skip their layout until they approach the viewport. */
+.grid .card { content-visibility: auto; contain-intrinsic-size: auto 160px; }
 /* When JS lays the queue out as real columns, .grid becomes a flex row of
    .mcol-col stacks so cards fill the left column first (predictable reading
    order) instead of multi-column height balancing. */
@@ -335,6 +342,21 @@ button.brand:focus-visible { outline: 2px solid var(--focus); outline-offset: 1p
 }
 .focus-queue > li { min-width: 0; }
 .focus-queue .card { margin-bottom: 0; }
+.rows-view .grid { column-width: auto; }
+.rows-view .focus-queue { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.rows-view .focus-queue > li { display: flex; align-items: baseline; gap: 10px; }
+.rows-view .focus-queue > li > .queue-position { min-width: 3ch; flex: none; }
+.rows-view .focus-queue .card { flex: 1; min-width: 0; }
+.rows-view .card { margin-bottom: 8px; padding: 10px 12px; }
+.rows-view .card-main { min-width: 0; gap: 4px; }
+.rows-view .card-sub { flex-wrap: wrap; }
+@media (min-width: 821px) {
+  .rows-view .card { flex-direction: row; align-items: center; gap: 16px; }
+  .rows-view .card > .card-main:first-child { flex: 2 1 320px; }
+  .rows-view .card > .pills { flex: 1 1 180px; }
+  .rows-view .card > .card-actions { flex: 1 1 220px; margin-top: 0; }
+  .rows-view .card > .linked-pr { flex: 1 1 180px; }
+}
 .queue-position { display: block; margin-bottom: 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .queue-remainder { margin: 10px 0 0; padding: 0; list-style: none; }
 .queue-remainder > li { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
@@ -344,7 +366,7 @@ button.brand:focus-visible { outline: 2px solid var(--focus); outline-offset: 1p
 .queue-reference a:hover { text-decoration: underline; }
 .queue-reference .repo { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
 
-/* Review board section dividers (For you / Needs attention / breakdown / Community). */
+/* Review board section dividers (PR queue / For you / breakdown / Community). */
 .board-sep {
   margin: 13px 2px 2px; padding-top: 12px; border-top: 1px solid var(--border);
   font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
@@ -359,7 +381,7 @@ button.brand:focus-visible { outline: 2px solid var(--focus); outline-offset: 1p
 .collapse-body > .collapse-inner { overflow: hidden; min-height: 0; }
 .collapsible.collapsed > .collapse-body { grid-template-rows: 0fr; opacity: 0; }
 
-/* Primary queue panels: For you / Needs attention / Your PRs outside.
+/* Primary queue panels: PR queue / For you / Your PRs outside.
    Collapsible sections that lead the review board. */
 .qpanel { display: flex; flex-direction: column; }
 .qhead {
@@ -428,6 +450,14 @@ button.brand:focus-visible { outline: 2px solid var(--focus); outline-offset: 1p
   break-inside: avoid; -webkit-column-break-inside: avoid; margin-bottom: 12px;
 }
 .card:hover { border-color: var(--border-strong); background: var(--card-hover); }
+.card.card-urgent { border-color: var(--danger); border-inline-start-width: 3px; }
+.urgent-badge {
+  display: inline-flex; align-self: flex-start; padding: 2px 7px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; line-height: 1.4;
+  color: color-mix(in srgb, var(--danger), var(--fg) 25%);
+  background: color-mix(in srgb, var(--danger) 10%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border));
+}
 .card-main { display: flex; flex-direction: column; gap: 8px; }
 .card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .card-btn {
@@ -559,6 +589,9 @@ button.brand:focus-visible { outline: 2px solid var(--focus); outline-offset: 1p
   gap: 10px; align-items: stretch;
 }
 .health-source-group .health-card { min-height: 252px; box-shadow: none; }
+.rows-view .health-grid, .rows-view .health-group-cards { grid-template-columns: minmax(0, 1fr); }
+.rows-view .health-source-group { grid-column: auto; }
+.rows-view .health-card { min-height: 0; }
 .health-source-group .health-card:hover {
   border-color: var(--border-strong);
   box-shadow: 0 2px 8px color-mix(in srgb, var(--fg) 7%, transparent);
@@ -624,6 +657,7 @@ button.brand:focus-visible { outline: 2px solid var(--focus); outline-offset: 1p
 }
 .health-unit:hover .health-drag, .health-drag:hover { opacity: 1; color: var(--fg); }
 .health-drag:hover { background: var(--surface-3); }
+.health-drag:disabled { opacity: .4; cursor: default; }
 .health-drag:active { cursor: grabbing; transform: scale(.94); }
 .health-drag:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .health-drag::before {
@@ -984,6 +1018,7 @@ button.brand:focus-visible { outline: 2px solid var(--focus); outline-offset: 1p
 .state .state-cta { margin-top: 16px; display: flex; gap: 8px; justify-content: center; }
 .errbar { margin: 12px 16px 0; padding: 9px 12px; border-radius: 8px; background: color-mix(in srgb, var(--danger) 12%, transparent); border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent); color: var(--danger); font-size: 11.5px; }
 .errbar.loaderr { display: flex; align-items: center; gap: 8px; }
+.errbar.loaderr[hidden] { display: none; }
 .errbar-x { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; padding: 2px; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; opacity: .75; }
 .errbar-x:hover { opacity: 1; background: color-mix(in srgb, var(--danger) 18%, transparent); }
 .errbar-x svg { width: 13px; height: 13px; }
@@ -1006,7 +1041,7 @@ button.brand:focus-visible { outline: 2px solid var(--focus); outline-offset: 1p
 .sk-card { height: 96px; border-radius: var(--radius); display: block; width: 100%; }
 
 @media (prefers-reduced-motion: reduce) {
-  .view, .view.back { animation: none; }
+  .view.forward, .view.back { animation: none; }
   .loadbar { transition: opacity .25s ease; }
   .sk::after { animation: none; }
   .iconbtn.spin svg, .rescan-btn.spin svg, .card-btn.spin .cb-ico svg { animation: none; }
@@ -1064,6 +1099,8 @@ const app = document.getElementById("app");
 const loadbar = document.getElementById("loadbar");
 let state = null;
 let prefs = null;
+let settingsPrefsRequest = null;
+let settingsPrefsError = null;
 let view = "queue";       // queue | settings | accounts | notifications | filters
 let keysBound = false;
 let cbMenuBound = false;
@@ -1082,6 +1119,8 @@ let refreshInFlight = 0;
 let refreshGen = 0;
 let rescanning = false;
 let loadError = null;
+let requestedMode = null;
+let modeRequestGeneration = 0;
 // A dashboard pushed over SSE while the user is on a form-bearing view (accounts editor,
 // settings, etc.) is stashed here and applied when they return to the queue, so a
 // background refresh never clobbers an in-progress edit.
@@ -1091,6 +1130,7 @@ let pendingState = null;
 let updateAvailable = null;
 let applyingUpdate = false;
 let savingAutoApply = false;
+let savingLayout = false;
 let nextPollAt = null;
 let pollCountdownTimer = null;
 // Monotonic revision of the snapshot currently applied. fetchedAt is a wall-clock display
@@ -1103,9 +1143,23 @@ let lastAppliedSeq = -1;
 function adoptAppliedRev() {
   if (state && typeof state.seq === "number") lastAppliedSeq = state.seq;
 }
+function layoutRevision(value) {
+  return Number.isSafeInteger(value?.layoutRevision) && value.layoutRevision >= 0 ? value.layoutRevision : 0;
+}
+function mergeLayoutPreference(nextPrefs) {
+  if (!prefs || !nextPrefs || typeof nextPrefs !== "object") return nextPrefs;
+  const currentRevision = layoutRevision(prefs);
+  const nextRevision = layoutRevision(nextPrefs);
+  // Dashboard revisions and HTTP response order do not order layout writes. Keep a pending
+  // choice, or a newer committed layout, when an older preferences payload arrives.
+  if (nextRevision < currentRevision || (savingLayout && nextRevision === currentRevision)) {
+    return { ...nextPrefs, layout: prefs.layout, layoutRevision: currentRevision };
+  }
+  return nextPrefs;
+}
 function adoptState(payload) {
   state = payload.dashboard;
-  prefs = payload.prefs;
+  prefs = mergeLayoutPreference(payload.prefs);
   loadError = null;
   adoptAppliedRev();
   const appliedSeq = state && state.seq;
@@ -1244,6 +1298,29 @@ async function readJson(res) {
   return data;
 }
 
+function loadSettingsPrefs() {
+  if (settingsPrefsRequest) return settingsPrefsRequest;
+  if (prefs) return Promise.resolve();
+  settingsPrefsError = null;
+  const request = (async () => {
+    try {
+      const data = await readJson(await fetch("api/prefs"));
+      if (!data.prefs || typeof data.prefs !== "object") throw new Error("Invalid settings response");
+      if (!prefs) {
+        prefs = data.prefs;
+        if (view === "settings") render();
+      }
+    } catch (e) {
+      if (!prefs) {
+        settingsPrefsError = String((e && e.message) || e);
+        if (view === "settings") render();
+      }
+    }
+  })();
+  settingsPrefsRequest = request.finally(() => { settingsPrefsRequest = null; });
+  return settingsPrefsRequest;
+}
+
 async function load() {
   // Capture the applied revision at request start. GET /api/state may be served stale-while-
   // revalidate and can still be in flight when an SSE 'state' event (applyPushedState) applies a
@@ -1261,21 +1338,24 @@ async function load() {
     // state/lastAppliedSeq backward. Mirrors the withRefresh/applyPushedState gate.
     const seq = data.dashboard && data.dashboard.seq;
     if (typeof seq !== "number" || seq > lastAppliedSeq) {
-      adoptState(data);
-      changed = true;
+      if (view !== "queue" && (state || (view === "settings" && prefs))) stashPendingState(data);
+      else {
+        adoptState(data);
+        changed = true;
+      }
     }
   } catch (e) {
     // Only publish this failure if no newer revision was applied while the GET was pending. A late
     // failure from a superseded request must not clobber the newer valid state (or its banner).
     if (lastAppliedSeq === startSeq) {
       loadError = String((e && e.message) || e);
-      changed = true;
+      changed = !(view === "settings" && prefs);
     }
   }
   if (changed) render(); else updateRefreshControls();
 }
 
-async function withRefresh(fn) {
+async function withRefresh(fn, deferWhileEditing = false) {
   const myGen = ++refreshGen;
   let changed = false;
   refreshInFlight++;
@@ -1289,8 +1369,11 @@ async function withRefresh(fn) {
       // (which would show stale data and corrupt later seq gates). Mirrors applyPushedState's gate.
       const seq = data.dashboard.seq;
       if (typeof seq !== "number" || seq > lastAppliedSeq) {
-        adoptState(data);
-        changed = true;
+        if (deferWhileEditing && view !== "queue" && (state || (view === "settings" && prefs))) stashPendingState(data);
+        else {
+          adoptState(data);
+          changed = true;
+        }
       }
     }
   } catch (e) {
@@ -1299,7 +1382,7 @@ async function withRefresh(fn) {
     // path is seq-gated for the same reason, but rejections carry no seq, so gate on refreshGen.
     if (myGen === refreshGen) {
       loadError = String((e && e.message) || e);
-      changed = true;
+      changed = !(deferWhileEditing && view !== "queue");
     }
   } finally {
     refreshInFlight--;
@@ -1368,11 +1451,8 @@ function setProgress(done, total) {
   beginProgress();
   const pct = total > 0 ? Math.max(8, Math.min(100, Math.round((done / total) * 100))) : 8;
   loadbar.style.width = pct + "%";
-  // Only fade on a terminal tick when this is the last in-flight refresh. Forced computes are
-  // serialized server-side, so when two withRefresh() calls overlap the FIRST compute emits its
-  // done>=total tick while the second is still fetching; fading here would bypass the counter's
-  // "last operation settles" invariant and flicker the bar back on at the second compute's first
-  // tick. withRefresh's finally (endProgress at refreshInFlight === 0) remains the backstop.
+  // Overlapping loads can finish in any order. Keep the bar visible until the last refresh
+  // settles; withRefresh's finally remains the backstop if a terminal tick is missed.
   if (total > 0 && done >= total && refreshInFlight <= 1) { endProgress(); }
 }
 function endProgress() {
@@ -1396,7 +1476,12 @@ function endProgress() {
 // dropped; and scroll position is preserved across the re-render.
 function applyPushedState(payload) {
   if (!payload || !payload.dashboard) return;
-  if (view !== "queue") { pendingState = payload; return; }
+  if (view !== "queue") {
+    if (!state && !(view === "settings" && prefs)) { adoptState(payload); render(); }
+    else stashPendingState(payload);
+    return;
+  }
+  if (requestedMode && payload.dashboard.mode !== requestedMode) return;
   const seq = payload.dashboard.seq;
   if (typeof seq === "number" && seq <= lastAppliedSeq) {
     // Stale or duplicate: the request response may have already applied this snapshot, or an older
@@ -1407,11 +1492,30 @@ function applyPushedState(payload) {
   // shows. Adopt its revision and preferences without rebuilding the grid, which would cancel
   // the in-progress FLIP animation and appear as a flash.
   if (healthOrderSaving && sameRenderedHealthDashboard(state, payload.dashboard)) {
-    state = payload.dashboard; prefs = payload.prefs; loadError = null;
+    state = payload.dashboard; prefs = mergeLayoutPreference(payload.prefs); loadError = null;
     adoptAppliedRev();
     return;
   }
+  // Keep the first useful partial board interactive rather than rebuilding it for every
+  // repository completion. The progress bar continues to update until the final board arrives.
+  if (state?.loading && payload.dashboard.loading && state.mode === payload.dashboard.mode &&
+      (partialHasResults(state) ||
+       (!partialHasResults(payload.dashboard) && (state.errors?.length || !payload.dashboard.errors?.length)))) return;
   applyState(payload);
+}
+
+function stashPendingState(payload) {
+  const seq = payload.dashboard?.seq;
+  const pendingSeq = pendingState?.dashboard?.seq;
+  if (typeof seq !== "number" || typeof pendingSeq !== "number" || seq > pendingSeq) pendingState = payload;
+}
+
+function partialHasResults(dashboard) {
+  const attention = dashboard.attention;
+  return !!(dashboard.health?.items?.length ||
+    dashboard.lanes?.some((lane) => lane.items?.length) ||
+    attention?.focus?.length || attention?.forMe?.length || attention?.community?.length ||
+    attention?.focusExclusions?.length || attention?.buckets?.some((bucket) => bucket.items?.length));
 }
 
 function sameRenderedHealthDashboard(left, right) {
@@ -1441,9 +1545,13 @@ function onUpdateAvailable(payload) {
 
 function onPreferences(nextPrefs) {
   if (!nextPrefs || typeof nextPrefs !== "object") return;
+  const showSettings = view === "settings" && !prefs;
   const wasEnabled = autoApplyEnabled();
-  prefs = nextPrefs;
+  prefs = mergeLayoutPreference(nextPrefs);
+  reconcilePendingLayout();
+  if (showSettings) render();
   updateRefreshControls();
+  applyLayout();
   if (!wasEnabled && autoApplyEnabled() && updateAvailable) {
     applyAvailableUpdate();
   }
@@ -1451,8 +1559,17 @@ function onPreferences(nextPrefs) {
 
 function onSnapshot(payload) {
   onPollSchedule(payload);
+  const showSettings = view === "settings" && !prefs;
+  // Display preferences can change without advancing the dashboard revision.
+  if (payload?.prefs && typeof payload.prefs === "object") {
+    prefs = mergeLayoutPreference(payload.prefs);
+    reconcilePendingLayout();
+    applyLayout();
+    // The settings form waits for preferences, and loadSettingsPrefs skips rendering once prefs
+    // exist, so show it as soon as any snapshot supplies them (even one with a stale revision).
+    if (showSettings) render();
+  }
   if (!payload || typeof payload.seq !== "number" || payload.seq <= lastAppliedSeq) return;
-  if (payload.prefs && typeof payload.prefs === "object") prefs = payload.prefs;
   // Initial load already reads the complete cache. On reconnect, replay either applies the missed
   // state automatically or restores the pending-update affordance without touching the board.
   if (!state) return;
@@ -1479,12 +1596,16 @@ async function applyAvailableUpdate() {
     const seq = data.dashboard && data.dashboard.seq;
     if (view !== "queue") {
       pendingState = data;
-      prefs = data.prefs;
+      prefs = mergeLayoutPreference(data.prefs);
+      reconcilePendingLayout();
+      applyLayout();
       updateAvailable = null;
     } else if (typeof seq !== "number" || seq > lastAppliedSeq) {
       applyState(data);
     } else {
-      prefs = data.prefs;
+      prefs = mergeLayoutPreference(data.prefs);
+      reconcilePendingLayout();
+      applyLayout();
       updateAvailable = null;
     }
   } catch (e) {
@@ -1505,7 +1626,11 @@ async function toggleAutoApply() {
   updateRefreshControls();
   try {
     const data = await postJSON("api/auto-apply", { enabled });
-    if (data && data.prefs) prefs = data.prefs;
+    if (data && data.prefs) {
+      prefs = mergeLayoutPreference(data.prefs);
+      reconcilePendingLayout();
+      applyLayout();
+    }
     if (enabled && updateAvailable) await applyAvailableUpdate();
   } catch (e) {
     prefs = { ...(prefs || {}), autoApplyUpdates: previous };
@@ -1514,6 +1639,56 @@ async function toggleAutoApply() {
   } finally {
     savingAutoApply = false;
     updateRefreshControls();
+  }
+}
+
+function reconcilePendingLayout() {
+  // Deferred dashboard data must not restore a layout superseded by a preference update.
+  if (pendingState) {
+    pendingState = {
+      ...pendingState,
+      prefs: { ...pendingState.prefs, layout: prefs?.layout, layoutRevision: layoutRevision(prefs) },
+    };
+  }
+}
+
+function applyLayout() {
+  app.classList.toggle("rows-view", prefs?.layout === "rows");
+  const select = document.getElementById("layout-select");
+  if (select) {
+    select.value = prefs?.layout === "rows" ? "rows" : "grid";
+    select.disabled = savingLayout || !prefs;
+  }
+  layoutGrids();
+}
+
+async function setLayout(layout) {
+  if (!prefs || savingLayout || (layout !== "grid" && layout !== "rows")) return;
+  const previous = prefs?.layout === "rows" ? "rows" : "grid";
+  const previousRevision = layoutRevision(prefs);
+  if (layout === previous) return;
+  prefs = { ...(prefs || {}), layout };
+  reconcilePendingLayout();
+  savingLayout = true;
+  applyLayout();
+  try {
+    const data = await postJSON("api/layout", { layout });
+    if (!data?.prefs || !["grid", "rows"].includes(data.prefs.layout) ||
+        !Number.isSafeInteger(data.prefs.layoutRevision) || data.prefs.layoutRevision < 0) {
+      throw new Error("Invalid layout response");
+    }
+    // The response can predate other preference updates; only its layout belongs to this save.
+    onPreferences({ ...prefs, layout: data.prefs.layout, layoutRevision: data.prefs.layoutRevision });
+  } catch (e) {
+    if (layoutRevision(prefs) === previousRevision) {
+      prefs = { ...(prefs || {}), layout: previous };
+    }
+    reconcilePendingLayout();
+    loadError = String((e && e.message) || e);
+    updateLoadErrorBanner();
+  } finally {
+    savingLayout = false;
+    applyLayout();
   }
 }
 
@@ -1531,7 +1706,29 @@ async function openLinkedPr(link) {
 }
 
 const refresh = () => withRefresh(() => postJSON("api/refresh"));
-const setMode = (mode) => { if (state && state.mode === mode) return; goView("queue", false); return withRefresh(() => postJSON("api/mode", { mode })); };
+function setMode(mode) {
+  const alreadySelected = !requestedMode && state && state.mode === mode;
+  if (alreadySelected && view === "queue") return;
+  requestedMode = mode;
+  goView("queue", false);
+  if (alreadySelected) {
+    requestedMode = null;
+    return;
+  }
+  // Send every selection immediately: the server can return a cached board even while a
+  // different mode is still loading. Older responses cannot clear the latest selection.
+  const generation = ++modeRequestGeneration;
+  return withRefresh(async () => {
+    const data = await postJSON("api/mode", { mode });
+    return generation === modeRequestGeneration ? data : null;
+  }, true).finally(() => {
+    if (generation === modeRequestGeneration) {
+      const needsRender = !state || state.mode !== requestedMode;
+      requestedMode = null;
+      if (needsRender && view === "queue") render();
+    }
+  });
+}
 const toggleAccountActive = (id, active) => withRefresh(() => postJSON("api/account/toggle", { id, active }));
 
 function captureSettingsDraft() {
@@ -1585,7 +1782,7 @@ async function mutateAzurePipeline(path, body, clearDraft) {
   restoreSettingsDraft(settingsDraft);
   try {
     const data = await postJSON(path, body);
-    if (data && data.prefs) prefs = data.prefs;
+    if (data && data.prefs) prefs = mergeLayoutPreference(data.prefs);
     if (data && data.dashboard) {
       const seq = data.dashboard.seq;
       if (typeof seq !== "number" || seq > lastAppliedSeq) {
@@ -1752,7 +1949,11 @@ async function commitHealthOrder(nextItems, previousItems, focusId) {
 
   try {
     const data = await postJSON("api/health/order", { order: nextItems.map((item) => item.id) });
-    if (data?.prefs) prefs = data.prefs;
+    if (data?.prefs) {
+      prefs = mergeLayoutPreference(data.prefs);
+      reconcilePendingLayout();
+      applyLayout();
+    }
     if (data?.dashboard) {
       const seq = data.dashboard.seq;
       if (typeof seq !== "number" || seq > lastAppliedSeq) {
@@ -1979,7 +2180,7 @@ function closeCbMenus() {
 }
 
 // Open a split-button dropdown as a viewport-fixed overlay. The menu is portaled to <body>
-// before positioning: the .view element runs a forward-filling keyframe animation
+// before positioning: a transitioning .view uses a forward-filling keyframe animation
 // (animation-fill-mode: both) whose frames include a transform, and a filling transform
 // animation establishes a containing block for position:fixed descendants in Blink/WebKit.
 // Left inside .view, the menu's fixed coordinates resolve against .view (which starts below
@@ -2101,9 +2302,11 @@ const restoreNotifs = () => withRefresh(() => postJSON("api/notifications/restor
 /* ---- navigation ---- */
 
 function goView(next, forward) {
+  const changedView = view !== next;
   if (view === "accounts" && next !== "accounts") { for (const k in editingByAcct) editingByAcct[k] = -1; }
   prevRank = RANK[view] || 0;
   view = next;
+  if (next === "settings" && !prefs) loadSettingsPrefs();
   // Returning to the queue is the moment to fold in any dashboard that streamed in while
   // the user was editing a form on another view.
   if (next === "queue" && pendingState) {
@@ -2116,7 +2319,7 @@ function goView(next, forward) {
       adoptState(payload);
     }
   }
-  render(forward === undefined ? undefined : forward);
+  render(changedView ? (forward ?? ((RANK[view] || 0) >= prevRank)) : undefined);
 }
 
 /* ---- cards ---- */
@@ -2148,7 +2351,7 @@ const signalExplanations = {
   "aged out community": "An external contributor's public PR has had no update for more than 14 days. Re-engage the contributor and arrange review or clarify whether the work should continue.",
   "community wait": "An external contributor's public PR has waited at least 12 hours for its first review, or has been reviewed and idle for at least 7 days. Follow up with a review or a clear next step.",
   "community": "This public PR is from an external contributor. Welcome the contribution and help the author reach the next review step.",
-  "community list": "This active external-contributor PR is routed to the Community list instead of Needs attention. Follow up there.",
+  "community list": "This active external-contributor PR is routed to the Community list instead of PR queue. Follow up there.",
   "unstick": "The PR has had no update for at least 7 days. Ask what is blocking progress and agree on the next step.",
   "stalled": "The PR has had no update for at least 7 days. Ask what is blocking progress and agree on the next step.",
   "stalled only": "The PR has gone quiet without a fresher actionable lane. Check whether it still needs work and identify the next owner.",
@@ -2164,9 +2367,9 @@ const signalExplanations = {
   "docs review": "This is a generated docs PR in microsoft/aspire.dev with the docs-from-code label. Review the generated documentation for accuracy.",
   "community toolkit": "The PR belongs to CommunityToolkit/Aspire. Review it in the toolkit's specialized lane.",
   "toolkit review": "The PR belongs to CommunityToolkit/Aspire. Review it in the toolkit's specialized lane.",
-  "docs lane": "This PR is routed to the generated documentation lane instead of Needs attention. Review it there.",
-  "community toolkit lane": "This PR is routed to the Community Toolkit lane instead of Needs attention. Review it there.",
-  "bots / automation lane": "This PR is routed to the automation lane instead of Needs attention. Check its changes and CI there.",
+  "docs lane": "This PR is routed to the generated documentation lane instead of PR queue. Review it there.",
+  "community toolkit lane": "This PR is routed to the Community Toolkit lane instead of PR queue. Review it there.",
+  "bots / automation lane": "This PR is routed to the automation lane instead of PR queue. Check its changes and CI there.",
   "held by label": "A needs-author-action or no-merge label keeps this PR out of the focused queue. Address the hold before proceeding.",
   "stale activity": "The PR's actionable lane has no fresh activity within 14 days. Reassess the work and arrange the next action.",
   "outside queue": "The PR does not match a focused actionable lane. Check its current state before choosing a next action.",
@@ -2319,14 +2522,8 @@ function cardActionBtn(pr, a) {
   // If a click's POST is still in flight when this card re-renders (e.g. from a streamed
   // 'state' event), keep the replacement split disabled so it can't re-queue the same action.
   const inflight = inflightActions.has(actionKey(a.kind, pr.url || "", pr.repository || "", pr.number));
-  // While a forced refresh is finalizing, keep actions disabled so a click cannot race a user-driven
-  // mode/account change whose replacement snapshot has not committed yet.
-  const finalizing = refreshing && !inflight;
-  const busyCls = (inflight || finalizing) ? " busy" : "";
-  const spinCls = finalizing ? " spin" : "";
-  const disabledAttr = (!agentActions.available || inflight || refreshing) ? " disabled" : "";
-  const mainIcon = finalizing ? '<span class="cb-ico">' + ICONS.refresh + "</span>" : icon;
-  const mainLabel = finalizing ? "Finalizing\u2026" : a.label;
+  const busyCls = inflight ? " busy" : "";
+  const disabledAttr = (!agentActions.available || inflight) ? " disabled" : "";
   // open_pr_session can only target github.com, so the server degrades a new-session action on a
   // GHES/EMU (non-dotcom) PR to the current session. Detect that here from the server-resolved PR
   // url and don't advertise "Open in new session" for those cards: render a single current-session
@@ -2338,8 +2535,8 @@ function cardActionBtn(pr, a) {
   // request runs so focus may move away. Announcing politely surfaces that async result to screen
   // readers even after the button loses focus. A full re-render swaps in a fresh element with its
   // initial label, which does not announce, so only the in-place status updates are spoken.
-  const mainBtn = '<button type="button" class="card-btn cb-main' + busyCls + spinCls + '" data-target="' + mainTarget + '" aria-live="polite"' + disabledAttr + '>' +
-    mainIcon + '<span class="cb-label">' + esc(mainLabel) + "</span></button>";
+  const mainBtn = '<button type="button" class="card-btn cb-main' + busyCls + '" data-target="' + mainTarget + '" aria-live="polite"' + disabledAttr + '>' +
+    icon + '<span class="cb-label">' + esc(a.label) + "</span></button>";
   // GHES cards only support the current-session target. Without an active session,
   // neither target works, so omit the menu and expose the disabled group's explanation.
   if (!isDotcom || !agentActions.available) {
@@ -2435,7 +2632,7 @@ function signalActions(item) {
   return out;
 }
 
-// Which action buttons a "Needs attention" or "Your PRs outside" card gets. A review-debt card
+// Which action buttons a "PR queue" or "Your PRs outside" card gets. A review-debt card
 // (aged without an approving review) offers Address review (a fresh review) plus Discuss review
 // (talk through existing feedback) — on every card carrying the debt, including your own, so a
 // review-debt card is never actionless. Focus cards carry a reviewDebt flag (isReviewDebtItem)
@@ -2515,12 +2712,18 @@ function isReviewDebtItem(item) {
 }
 
 // Your own PR is "author response" when a reviewer requested changes (pr.review.state), or when the
-// "Your PRs outside Needs attention" lane tagged the card with the "Author response" exclusion pill.
+// "Your PRs outside PR queue" lane tagged the card with the "Author response" exclusion pill.
 // Either way the ball is in your court, so focusCardActions offers Address feedback + Discuss review.
 function isAuthorResponseItem(item) {
   var pr = (item && item.pr) || {};
   if (pr.review && pr.review.state === "changes_requested") return true;
   return ((item && item.signals) || []).some((s) => s && /^Author response$/i.test(s.label || ""));
+}
+
+function urgencyBadge(item) {
+  return item.urgent
+    ? '<span class="urgent-badge" title="review-urgent, urgent-review, or fixes-ci label: prioritized ahead of regular eligible PRs.">Urgent</span>'
+    : "";
 }
 
 function prCard(item, actions) {
@@ -2540,7 +2743,7 @@ function prCard(item, actions) {
   const acts = (actions && actions.length)
     ? '<div class="card-actions">' + actions.map((a) => cardActionBtn(pr, a)).join("") + "</div>"
     : "";
-  return '<div class="card">' + main + signals + acts + "</div>";
+  return '<div class="card' + (item.urgent ? " card-urgent" : "") + '">' + urgencyBadge(item) + main + signals + acts + "</div>";
 }
 
 function issueCard(item) {
@@ -2585,7 +2788,8 @@ function laneIcon(lane) {
 }
 
 function laneHtml(lane) {
-  const items = (lane.items || []).map((it) => (it.pr ? prCard(it, laneCardActions(lane, it)) : issueCard(it))).join("");
+  const collapsed = collapsedLanes.has(lane.id);
+  const items = collapsed ? "" : (lane.items || []).map((it) => (it.pr ? prCard(it, laneCardActions(lane, it)) : issueCard(it))).join("");
   const tone = lane.tone || "muted";
   const repos = new Set((lane.items || []).map((it) => (it.pr || it.issue || {}).repository).filter(Boolean));
   const repoLabel = repos.size + (repos.size === 1 ? " repo" : " repos");
@@ -2593,8 +2797,8 @@ function laneHtml(lane) {
   const detail = capped
     ? "top " + lane.items.length + " of " + lane.cappedTotal
     : repoLabel;
-  const collapsed = collapsedLanes.has(lane.id);
-  return '<section class="lane' + (collapsed ? " collapsed" : "") + '" data-lane="' + esc(lane.id) + '">' +
+  return '<section class="lane' + (collapsed ? " collapsed" : "") + '" data-lane="' + esc(lane.id) +
+    '"' + (collapsed ? ' data-deferred="true"' : "") + '>' +
     '<button class="lane-head" data-lane-toggle="' + esc(lane.id) + '" aria-expanded="' + (collapsed ? "false" : "true") + '">' +
       '<span class="lane-ico t-' + tone + '">' + laneIcon(lane) + "</span>" +
       '<span class="lane-title">' + esc(lane.label) + "</span>" +
@@ -2613,12 +2817,19 @@ function slugId(s) {
 }
 
 // Buckets and the long Community list start collapsed so the focused queue stays the
-// headline. Seeded once; after that the user's own toggles win.
+// headline. New buckets can arrive in later partial snapshots; user toggles still win.
 let reviewDefaultsSeeded = false;
+const seededReviewBuckets = new Set();
 function seedReviewCollapse(att) {
+  for (const b of att.buckets || []) {
+    const id = slugId(b.label);
+    if (!seededReviewBuckets.has(id)) {
+      seededReviewBuckets.add(id);
+      collapsedLanes.add(id);
+    }
+  }
   if (reviewDefaultsSeeded) return;
   reviewDefaultsSeeded = true;
-  for (const b of att.buckets || []) collapsedLanes.add(slugId(b.label));
   collapsedLanes.add("community");
   collapsedLanes.add("attention-breakdown");
   collapsedLanes.add("later-in-queue");
@@ -2655,9 +2866,12 @@ function developerCountsHtml(list) {
 function collapsibleSect(opts) {
   const id = opts.id;
   const collapsed = collapsedLanes.has(id);
+  const deferred = collapsed && typeof opts.body === "function";
+  const body = deferred ? "" : (typeof opts.body === "function" ? opts.body() : opts.body || "");
   const count = (opts.count != null)
     ? '<span class="sect-count">' + esc(String(opts.count)) + "</span>" : "";
-  return '<section class="sect-group collapsible' + (collapsed ? " collapsed" : "") + '" data-sect="' + esc(id) + '">' +
+  return '<section class="sect-group collapsible' + (collapsed ? " collapsed" : "") + '" data-sect="' + esc(id) +
+    '"' + (deferred ? ' data-deferred="true"' : "") + '>' +
     '<button class="sect-head" data-collapse="' + esc(id) + '" aria-controls="' + esc(id) + '-body" aria-expanded="' + (collapsed ? "false" : "true") + '">' +
       (opts.icon ? '<span class="sect-icon t-' + (opts.iconTone || "muted") + '">' + opts.icon + "</span>" : "") +
       '<span class="sect-title">' + esc(opts.title) + "</span>" +
@@ -2667,12 +2881,12 @@ function collapsibleSect(opts) {
     "</button>" +
     '<div class="collapse-body" id="' + esc(id) + '-body"' + (collapsed ? " inert" : "") + '><div class="collapse-inner">' +
       (opts.subtitle ? '<p class="sect-sub">' + esc(opts.subtitle) + "</p>" : "") +
-      (opts.body || "") +
+      body +
     "</div></div>" +
   "</section>";
 }
 
-// A clean, always-expanded primary queue (For you / Needs attention / Your PRs
+// A clean, always-expanded primary queue (PR queue / For you / Your PRs
 // outside). Masonry cards with a title, count metric, and descriptive subtitle.
 function queuePanel(opts) {
   const items = opts.items || [];
@@ -2688,7 +2902,7 @@ function queuePanel(opts) {
       const position = it.queuePosition || index + 1;
       return '<li value="' + position + '"><span class="queue-position">' + position + ".</span>" + card + "</li>";
     }).join("");
-    body = opts.numbered ? '<ol class="focus-queue" role="list" aria-label="Needs attention, first-readiness order">' + cards + "</ol>"
+    body = opts.numbered ? '<ol class="focus-queue" role="list" aria-label="PR queue, urgent first, then first-readiness order">' + cards + "</ol>"
       : '<div class="grid">' + cards + "</div>";
   } else {
     body = '<div class="lane-empty">' + esc(opts.emptyText || "Nothing here right now.") + "</div>";
@@ -2713,24 +2927,15 @@ function reviewBoardHtml() {
   seedReviewCollapse(att);
   let html = "";
 
-  // 1. For you — personalized headline of your highest-leverage actions.
-  if (att.forMe && att.forMe.length) {
-    html += queuePanel({
-      id: "for-you", title: "For you", tone: "accent", icon: ICONS.sparkle,
-      subtitle: "Your highest-leverage actions across every repo, pulled to the top of the queue.",
-      items: att.forMe.slice(0, 6), cappedTotal: att.forMe.length,
-      cardActions: forYouCardActions,
-    });
-  }
-
-  // 2. Needs attention — the focused, team-managed review queue (the headline).
+  // 1. PR queue — the focused, team-managed review queue (the headline).
   html += queuePanel({
-    id: "needs-attention", title: "Needs attention", tone: "danger", icon: ICONS.alertSm,
-    subtitle: "First readiness, oldest first. Blocked PRs keep their priority when they return.",
+    id: "pr-queue", title: "PR queue", tone: "danger", icon: ICONS.alertSm,
+    subtitle: "Urgent PRs first; first readiness, oldest first within each group. Blocked PRs keep their readiness when they return.",
     items: att.focus || [], cappedTotal: att.focusTotal,
     numbered: true,
     cardActions: focusCardActions,
-    emptyText: "Nothing is waiting on a reviewer right now \u00b7 anything blocked sits in the breakdown below.",
+    emptyText: state.loading ? "Still checking watched repositories." :
+      "Nothing is waiting on a reviewer right now \u00b7 anything blocked sits in the breakdown below.",
   });
 
   const remainder = att.focusRemainder || [];
@@ -2738,23 +2943,33 @@ function reviewBoardHtml() {
     html += collapsibleSect({
       id: "later-in-queue", title: "Later in queue", icon: ICONS.clock,
       count: remainder.length,
-      subtitle: "Find a PR\u2019s position here. Prioritize the first 10 in Needs attention for review.",
-      body: '<ol class="queue-remainder" start="' + remainder[0].queuePosition + '" role="list" aria-label="Later in queue, first-readiness order">' +
+      subtitle: "Find a PR\u2019s position here. Prioritize the first 10 in PR queue for review.",
+      body: '<ol class="queue-remainder" start="' + remainder[0].queuePosition + '" role="list" aria-label="Later in queue, urgent first, then first-readiness order">' +
         remainder.map((item) => '<li value="' + item.queuePosition + '"><span class="queue-position">' + item.queuePosition +
-          '.</span><div class="queue-reference"><a href="' + safeHref(item.pr.url) + '" target="_blank" rel="noreferrer">' +
+          '.</span><div class="queue-reference">' + urgencyBadge(item) + ' <a href="' + safeHref(item.pr.url) + '" target="_blank" rel="noreferrer">' +
           esc(item.pr.title) + '</a><span class="repo">' + esc(item.pr.repository) + " #" + item.pr.number + "</span></div></li>").join("") +
         "</ol>",
     });
   }
 
-  // 3. Your PRs outside Needs attention — the viewer's own out-of-queue work,
-  //    sat directly under the focused queue so it's easy to see what got filtered.
+  // 2. For you — personalized highest-leverage actions beneath the shared priority.
+  if (att.forMe && att.forMe.length) {
+    html += queuePanel({
+      id: "for-you", title: "For you", tone: "accent", icon: ICONS.sparkle,
+      subtitle: "Your highest-leverage actions across every repo.",
+      items: att.forMe.slice(0, 6), cappedTotal: att.forMe.length,
+      cardActions: forYouCardActions,
+    });
+  }
+
+  // 3. Your PRs outside PR queue — the viewer's own out-of-queue work.
   html += queuePanel({
-    id: "outside-focus", title: "Your PRs outside Needs attention", tone: "info", icon: ICONS.pr,
+    id: "outside-focus", title: "Your PRs outside PR queue", tone: "info", icon: ICONS.pr,
     subtitle: "Open non-draft PRs you authored that do not currently qualify for the focused queue.",
     items: (att.focusExclusions || []).slice(0, 10), cappedTotal: (att.focusExclusions || []).length,
     cardActions: focusCardActions,
-    emptyText: "None right now \u00b7 every open PR you authored is already in the queue or still in draft.",
+    emptyText: state.loading ? "Still checking watched repositories." :
+      "None right now \u00b7 every open PR you authored is already in the queue or still in draft.",
   });
 
   // 4. Community — external-contributor PRs, collapsible reference group.
@@ -2768,7 +2983,7 @@ function reviewBoardHtml() {
       count: att.community.length,
       note: "external contributors \u00b7 " + repos.size + (repos.size === 1 ? " repo" : " repos"),
       subtitle: "Recently active external-contributor PRs, tracked apart from the core-team queue.",
-      body: '<div class="grid">' + att.community.map((it) => (it.pr ? prCard(it, signalActions(it)) : issueCard(it))).join("") + "</div>",
+      body: () => '<div class="grid">' + att.community.map((it) => (it.pr ? prCard(it, signalActions(it)) : issueCard(it))).join("") + "</div>",
     });
   }
 
@@ -2787,7 +3002,7 @@ function reviewBoardHtml() {
       count: total,
       note: buckets.length + " lane" + (buckets.length === 1 ? "" : "s"),
       subtitle: "Every signal lane behind the queue. Expand one to see the PRs it groups.",
-      body: buckets.map((b) => laneHtml({ id: slugId(b.label), label: b.label, tone: b.tone, items: b.items })).join(""),
+      body: () => buckets.map((b) => laneHtml({ id: slugId(b.label), label: b.label, tone: b.tone, items: b.items })).join(""),
     });
   }
 
@@ -2797,7 +3012,7 @@ function reviewBoardHtml() {
 /* ---- topbar ---- */
 
 function tabs() {
-  const mode = state ? state.mode : "review";
+  const mode = requestedMode || (state ? state.mode : "review");
   const defs = [["review", "Review"], ["issues", "Issues"], ["ship", "Ship"], ["health", "Health"]];
   return '<div class="tabs">' + defs.map(([id, label]) =>
     '<button class="tab ' + (mode === id ? "active" : "") + '" data-mode="' + id + '">' + label + "</button>"
@@ -2843,6 +3058,9 @@ function topbarHtml() {
   const right =
     (state ? accountChip() : "") +
     '<div class="tb-actions">' +
+    (view === "queue" ? '<select class="layout-select" id="layout-select" aria-label="Dashboard layout"' + (!prefs ? " disabled" : "") + '>' +
+      '<option value="grid"' + (prefs?.layout !== "rows" ? " selected" : "") + '>Grid</option>' +
+      '<option value="rows"' + (prefs?.layout === "rows" ? " selected" : "") + '>Rows</option></select>' : "") +
     '<button class="iconbtn live-tooltip ' + (refreshing ? "spin" : "") + '" id="refresh-btn" aria-label="' + refreshTooltip() +
       '" data-tooltip="' + refreshTooltip() + '">' + ICONS.refresh + "</button>" +
     '<button class="update-ready ' + (applyingUpdate ? "busy" : "") + '" id="apply-update-btn" type="button" ' +
@@ -2994,7 +3212,8 @@ function healthCard(item, index, total, options = {}) {
   const actionTarget = item.canOpenRepoSession ? "new-session" : "current-session";
   const fixLabel = item.canOpenRepoSession ? "Fix in repo" : "Work fix here";
   const handle = showHandle
-    ? '<button class="health-drag" type="button" draggable="true" data-health-drag="' +
+    ? '<button class="health-drag" type="button" draggable="' + (state?.loading ? "false" : "true") +
+      '"' + (state?.loading ? " disabled" : "") + ' data-health-drag="' +
       esc(groupId) + '" aria-label="Reorder ' + esc(orderName) +
       ". Position " + (index + 1) + " of " + total +
       '." aria-describedby="health-order-help" title="Drag to reorder. Arrow keys also move this group."></button>'
@@ -3036,7 +3255,8 @@ function healthGroup(group, index, total) {
       ? '<span class="health-group-match" title="Grouped using repository metadata reported by the provider.">Provider linked</span>'
       : "";
   return '<section class="health-unit health-source-group" data-health-group-id="' + esc(group.id) + '">' +
-    '<header class="health-group-head"><button class="health-drag" type="button" draggable="true" data-health-drag="' +
+    '<header class="health-group-head"><button class="health-drag" type="button" draggable="' +
+    (state?.loading ? "false" : "true") + '"' + (state?.loading ? " disabled" : "") + ' data-health-drag="' +
     esc(group.id) + '" aria-label="Reorder ' + esc(group.name) + ". Position " + (index + 1) + " of " + total +
     '." aria-describedby="health-order-help" title="Drag to reorder. Arrow keys also move this group."></button>' +
     '<span class="health-group-icon">' + ICONS.layers + '</span><div class="health-group-title">' + title +
@@ -3069,7 +3289,8 @@ function healthView() {
 
   return '<div class="subbar"><span class="who">' + ICONS.pulse + " Repository &amp; delivery health</span>" +
     '<span class="meta" id="health-order-help">' + groups.length + " repository group" + (groups.length === 1 ? "" : "s") +
-    " across " + items.length + " source" + (items.length === 1 ? "" : "s") + ". Drag groups to prioritize." + loadingNote +
+    " across " + items.length + " source" + (items.length === 1 ? "" : "s") +
+    (state.loading ? ". Reordering is available after loading." : ". Drag groups to prioritize.") + loadingNote +
     '</span><div class="stats"><span class="stat"><span class="dot bg-success"></span><b>' + (counts.healthy || 0) +
     '</b> Healthy</span><span class="stat"><span class="dot bg-warning"></span><b>' +
     ((counts.running || 0) + (counts.degraded || 0)) +
@@ -3097,13 +3318,16 @@ function queueView() {
     ? reviewBoardHtml()
     : (state.lanes.length
         ? state.lanes.map(laneHtml).join("")
-        : '<div class="state"><div class="ico">' + ICONS.check + "</div><h2>All clear</h2><p>No items in " + esc(state.mode) + " mode for your watched repositories.</p></div>");
+        : state.loading
+          ? '<div class="state" role="status"><h2>Checking watched repositories\u2026</h2><p>Results appear as sources finish.</p></div>'
+          : '<div class="state"><div class="ico">' + ICONS.check + "</div><h2>All clear</h2><p>No items in " + esc(state.mode) + " mode for your watched repositories.</p></div>");
   const draftsHidden = !state.showDrafts && state.counts && state.counts.drafts
     ? ' <span class="meta-draft">\u00b7 ' + state.counts.drafts + " draft" + (state.counts.drafts === 1 ? "" : "s") + " hidden</span>"
     : "";
   return '<div class="subbar">' +
       '<span class="who">' + who + "</span>" +
-      '<span class="meta">' + state.counts.prs + " open PRs across " + state.repos.length + " repos, updated " + timeAgo(state.fetchedAt) + draftsHidden + "</span>" +
+      '<span class="meta">' + state.counts.prs + " open PRs across " + state.repos.length + " repos, updated " + timeAgo(state.fetchedAt) + draftsHidden +
+        (state.loading ? " \u00b7 checking more repositories\u2026" : "") + "</span>" +
       statsHtml() +
     "</div>" +
     (state.errors && state.errors.length ? '<div class="errbar">' + esc(state.errors.join(" \u00b7 ")) + "</div>" : "") +
@@ -3120,7 +3344,7 @@ function statsHtml() {
       return b ? b.items.length : 0;
     };
     return '<div class="stats">' +
-      '<span class="stat"><span class="dot bg-danger"></span><b>' + att.focusTotal + "</b> needs attention</span>" +
+      '<span class="stat"><span class="dot bg-danger"></span><b>' + att.focusTotal + "</b> in PR queue</span>" +
       '<span class="stat"><span class="dot bg-success"></span><b>' + bucket("Ready to merge") + "</b> ready</span>" +
       '<span class="stat"><span class="dot bg-warning"></span><b>' + bucket("CI failing") + "</b> CI failing</span>" +
       '<span class="stat"><span class="dot bg-accent"></span><b>' + (att.community ? att.community.length : 0) + "</b> community</span>" +
@@ -3154,7 +3378,7 @@ function filtersView() {
       '<div class="policy">' +
         '<div class="policy-row">' + ICONS.merge + "<span>A PR reaches the <b>shared review queue</b> only once <b>checks are green</b> and <b>all feedback is resolved</b>. Unfinished work stays in the author\u2019s <b>Your PRs</b> lane.</span></div>" +
         '<div class="policy-row">' + ICONS.pr + "<span><b>Drafts, merge conflicts, and needs-author-action</b> PRs are routed out of the shared lists, so reviewers only see PRs that are genuinely ready.</span></div>" +
-        '<div class="policy-row">' + ICONS.xcircle + "<span><b>CI-failing</b> PRs are held out of Needs attention. A failure driven only by informational <b>aspire-1p checks</b> (proof of presence) is not counted as red.</span></div>" +
+        '<div class="policy-row">' + ICONS.xcircle + "<span><b>CI-failing</b> PRs are held out of PR queue. A failure driven only by informational <b>aspire-1p checks</b> (proof of presence) is not counted as red.</span></div>" +
         '<div class="policy-row">' + ICONS.usersSm + "<span>PRs you authored <b>as yourself or via Copilot</b> both count as yours, so delegated work still lands in your lanes and developer totals.</span></div>" +
       "</div>" +
     "</div>" +
@@ -3215,7 +3439,7 @@ function settingsView() {
   return '<div class="page">' +
     '<div class="page-head"><h2>Settings</h2><p>Tune the shared review queue, delivery health, the ship milestone, and when the canvas speaks up. Watched repositories are configured per account in the Accounts tab.</p></div>' +
     '<div class="section"><h3>Review queue</h3>' +
-      '<p class="hint">The shared queue is team-managed, not individually sorted. Needs attention shows the first <b>10</b> PRs in first-readiness order, oldest first. Later in queue starts collapsed and lets you look up the remaining positions; prioritize the first 10 for review.</p>' +
+      '<p class="hint">The shared <b>PR queue</b> is team-managed, not individually sorted. Eligible PRs labeled <b>review-urgent</b>, <b>urgent-review</b>, or <b>fixes-ci</b> come first (equal priority, case-insensitive); each group keeps first-readiness order, oldest first. Only the first <b>10</b> are shown as cards, even when more than 10 are urgent. Removing the label restores first-readiness order. Later in queue starts collapsed and lets you look up the remaining positions; prioritize the first 10 for review.</p>' +
       '<div class="policy">' +
         '<div class="policy-row">' + ICONS.eye + '<span>A PR only enters the shared queue once <b>checks are green</b> and <b>all review feedback is resolved</b>. Unfinished work stays in the author\u2019s <b>Your PRs</b> lane.</span></div>' +
         '<div class="policy-row">' + ICONS.pr + '<span>Draft PRs are hidden by default. They are prototypes and experiments, not review work.</span></div>' +
@@ -3384,47 +3608,75 @@ function authPicker() {
 
 /* ---- render ---- */
 
+function loadErrorBannerHtml(showError) {
+  const message = showError && loadError ? loadError : "";
+  return '<div class="errbar loaderr" id="load-errbar" role="alert"' + (message ? "" : " hidden") +
+    '><span id="load-errbar-message">' + esc(message) + '</span>' +
+    '<button class="errbar-x" id="load-errbar-dismiss" type="button" title="Dismiss" aria-label="Dismiss">' + ICONS.x + "</button></div>";
+}
+
+function updateLoadErrorBanner() {
+  document.getElementById("load-errbar-message").textContent = loadError || "";
+  document.getElementById("load-errbar").hidden = !loadError;
+}
+
+function wireLoadErrorBanner() {
+  document.getElementById("load-errbar-dismiss").addEventListener("click", function () {
+    loadError = null;
+    updateLoadErrorBanner();
+  });
+}
+
 function render(forward) {
   hideAgentActionTooltip();
-  app.removeAttribute("aria-busy");
   // Drop any split-button menu we portaled to <body> before rebuilding the subtree, so an
   // open menu never survives a re-render as a detached orphan carrying stale click handlers.
   document.querySelectorAll("body > .cb-menu").forEach((m) => m.remove());
-  if (loadError && !state) {
-    app.innerHTML = topbarShell() +
-      '<div class="state"><div class="ico">' + ICONS.alert + '</div><h2>Could not load</h2><p>' + esc(loadError) +
+  if (!state && !(view === "settings" && prefs)) {
+    const settings = view === "settings";
+    const errorMessage = settings ? settingsPrefsError : loadError;
+    const loading = settings
+      ? '<div class="state" role="status"><h2>Loading settings</h2></div>'
+      : '<div class="state" role="status"><h2>Loading ' +
+        esc(({ review: "Review", issues: "Issues", ship: "Ship", health: "Health" })[requestedMode || "review"]) +
+        '</h2><p>Checking watched repositories. You can switch tabs while this loads.</p></div>';
+    const error = '<div class="state"><div class="ico">' + ICONS.alert + '</div><h2>Could not load</h2><p>' + esc(errorMessage) +
       '</p><div class="state-cta"><button class="btn" id="retry-btn">Try again</button></div></div>';
-    const rt = document.getElementById("retry-btn"); if (rt) rt.addEventListener("click", load);
+    app.innerHTML = topbarHtml() + loadErrorBannerHtml(false) + (errorMessage ? error : loading);
+    wire();
+    wireLoadErrorBanner();
+    const rt = document.getElementById("retry-btn");
+    if (rt) rt.addEventListener("click", settings ? () => { loadSettingsPrefs(); render(); } : load);
+    updateRefreshControls();
     return;
   }
-  if (!state) return; // skeleton (initial HTML) stays until first load resolves
+  app.removeAttribute("aria-busy");
 
   let inner;
-  if (!state.authenticated && view === "queue" && state.mode !== "health") inner = authPicker();
-  else if (view === "settings") inner = settingsView();
+  if (view === "settings") inner = settingsView();
+  else if (view === "queue" && requestedMode && requestedMode !== state.mode) {
+    const label = { review: "Review", issues: "Issues", ship: "Ship", health: "Health" }[requestedMode];
+    inner = '<div class="state" role="status"><h2>Loading ' + esc(label) +
+      '</h2><p>Checking watched repositories. You can switch tabs or open Settings while this loads.</p></div>';
+  }
+  else if (!state.authenticated && view === "queue" && state.mode !== "health") inner = authPicker();
   else if (view === "filters") inner = filtersView();
   else if (view === "accounts") inner = accountsView();
   else if (view === "notifications") inner = notificationsView();
   else inner = queueView();
 
-  const dir = forward === false || (forward === undefined && (RANK[view] || 0) < prevRank) ? "back" : "";
+  const dir = forward === false ? "back" : forward === true ? "forward" : "";
   // A refresh/rescan that fails after the dashboard already loaded sets loadError
   // but keeps the last-good state. Surface it as a dismissible banner instead of
   // discarding the loaded UI (the full-screen "Could not load" state above only
   // applies to the very first load, when there is no state to preserve).
-  const banner = loadError
-    ? '<div class="errbar loaderr" role="alert">' + esc(loadError) +
-      '<button class="errbar-x" id="load-errbar-dismiss" type="button" title="Dismiss" aria-label="Dismiss">' + ICONS.x + "</button></div>"
-    : "";
+  const banner = loadErrorBannerHtml(true);
   const motionClass = healthOrderSaving ? " no-motion" : "";
   app.innerHTML = topbarHtml() + banner + '<div class="viewport"><div class="view ' + dir + motionClass + '">' + inner + "</div></div>";
-  if (banner) {
-    const bx = document.getElementById("load-errbar-dismiss");
-    if (bx) bx.addEventListener("click", function () { loadError = null; render(); });
-  }
+  wireLoadErrorBanner();
   wire();
   updateRefreshControls();
-  layoutGrids();
+  applyLayout();
 }
 
 /* ---- masonry: fill the left column first, top-to-bottom ----
@@ -3446,13 +3698,15 @@ function layoutGrids() {
   ensureGridObserver();
   if (__gridRO) __gridRO.disconnect();
   var grids = document.querySelectorAll(".grid");
+  // Read every width before rearranging cards to avoid a forced layout after each grid.
+  var widths = Array.from(grids, (grid) => grid.clientWidth);
   for (var i = 0; i < grids.length; i++) {
-    layoutGrid(grids[i]);
+    layoutGrid(grids[i], widths[i]);
     if (__gridRO) __gridRO.observe(grids[i]);
   }
 }
 
-function layoutGrid(grid) {
+function layoutGrid(grid, width) {
   var cards = grid.__cards;
   if (!cards) {
     cards = [];
@@ -3463,10 +3717,11 @@ function layoutGrid(grid) {
     if (!cards.length) return; // skeletons or non-card grids: leave alone
     grid.__cards = cards;
   }
-  var w = grid.clientWidth;
+  var w = width === undefined ? grid.clientWidth : width;
   if (!w) return; // not visible yet; the observer fires again when it is
   var COLW = 280, GAP = 12;
-  var cols = Math.max(1, Math.floor((w + GAP) / (COLW + GAP)));
+  // Row mode must also bypass masonry's DOM redistribution, not just its CSS columns.
+  var cols = prefs?.layout === "rows" ? 1 : Math.max(1, Math.floor((w + GAP) / (COLW + GAP)));
   if (cols > cards.length) cols = cards.length || 1;
   if (grid.__cols === cols) return; // responsive column count unchanged
   grid.__cols = cols;
@@ -3486,10 +3741,6 @@ function layoutGrid(grid) {
     for (var k = 0; k < cnt; k++) col.appendChild(cards[idx++]);
     grid.appendChild(col);
   }
-}
-
-function topbarShell() {
-  return '<div class="topbar"><span class="brand"><span class="mark">' + LOGO + '</span><span class="brand-text">Aspire Team App</span></span><span class="spacer"></span></div>';
 }
 
 /* ---- watched-repository editor ---- */
@@ -3670,6 +3921,7 @@ function isSettingsSaveShortcut(event) {
 
 function wire() {
   document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+  const layout = document.getElementById("layout-select"); if (layout) layout.addEventListener("change", () => setLayout(layout.value));
   const rb = document.getElementById("refresh-btn"); if (rb) rb.addEventListener("click", refresh);
   const applyUpdate = document.getElementById("apply-update-btn"); if (applyUpdate) applyUpdate.addEventListener("click", applyAvailableUpdate);
   const autoApply = document.getElementById("auto-apply-btn"); if (autoApply) autoApply.addEventListener("click", toggleAutoApply);
@@ -3734,7 +3986,11 @@ function wire() {
       const nowCollapsed = !sec.classList.contains("collapsed");
       sec.classList.toggle("collapsed", nowCollapsed);
       b.setAttribute("aria-expanded", nowCollapsed ? "false" : "true");
-      if (nowCollapsed) collapsedLanes.add(id); else collapsedLanes.delete(id);
+      if (nowCollapsed) collapsedLanes.add(id);
+      else {
+        collapsedLanes.delete(id);
+        if (sec.dataset?.deferred === "true") renderExpandedControl("data-lane-toggle", id);
+      }
     }));
 
   // Generic collapsible sections (primary queues + secondary reference groups).
@@ -3748,7 +4004,11 @@ function wire() {
       b.setAttribute("aria-expanded", nowCollapsed ? "false" : "true");
       const body = sec.querySelector(".collapse-body");
       if (body) body.inert = nowCollapsed;
-      if (nowCollapsed) collapsedLanes.add(id); else collapsedLanes.delete(id);
+      if (nowCollapsed) collapsedLanes.add(id);
+      else {
+        collapsedLanes.delete(id);
+        if (sec.dataset?.deferred === "true") renderExpandedControl("data-collapse", id);
+      }
     }));
 
   document.querySelectorAll(".dismiss").forEach((b) =>
@@ -3828,6 +4088,14 @@ function wire() {
   });
 }
 
+function renderExpandedControl(attribute, id) {
+  const scroller = document.scrollingElement;
+  const top = scroller?.scrollTop;
+  render();
+  if (scroller && typeof top === "number") scroller.scrollTop = top;
+  document.querySelector("[" + attribute + '="' + cssEsc(id) + '"]')?.focus?.({ preventScroll: true });
+}
+
 function wireAccounts() {
   // Active toggles interleave/withdraw an account's results across every tab.
   document.querySelectorAll("input[data-active]").forEach((inp) =>
@@ -3877,5 +4145,6 @@ try {
 } catch {}
 
 wireAgentActionTooltips();
+render();
 load();
 `;
