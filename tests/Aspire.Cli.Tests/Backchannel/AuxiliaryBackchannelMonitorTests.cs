@@ -29,7 +29,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             var executionContext = CreateExecutionContext(homeDirectory);
             var logger = new CapturingLogger<AuxiliaryBackchannelMonitor>();
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-            using var monitor = new AuxiliaryBackchannelMonitor(logger, executionContext, new FakeTimeProvider(), profiling);
+            using var monitor = new AuxiliaryBackchannelMonitor(logger, executionContext, new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             await monitor.StartAsync(TestContext.Current.CancellationToken);
             try
             {
@@ -61,7 +61,7 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         {
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
             using var monitor = new AuxiliaryBackchannelMonitor(
-                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling);
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling, FileLoggerProvider.CreateDisabled("unused.log"));
             await monitor.StartAsync(TestContext.Current.CancellationToken);
             await monitor.StopAsync(TestContext.Current.CancellationToken);
 
