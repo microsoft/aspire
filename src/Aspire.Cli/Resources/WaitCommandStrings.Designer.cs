@@ -196,15 +196,6 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to {0}: stopped without an exit code, outcome unknown, {1}.
-        /// </summary>
-        internal static string ResourceLineUnknown {
-            get {
-                return ResourceManager.GetString("ResourceLineUnknown", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to Resource &apos;{0}&apos; stopped in state &apos;{1}&apos; without reporting an exit code, so whether it succeeded is unknown..
         /// </summary>
         internal static string ResourceOutcomeUnknown {
@@ -295,74 +286,11 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to {0}: {1}.
+        ///   Looks up a localized string similar to Outcome.
         /// </summary>
-        internal static string ResourceLineReady {
+        internal static string HeaderOutcome {
             get {
-                return ResourceManager.GetString("ResourceLineReady", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to {0}: completed (exit code 0).
-        /// </summary>
-        internal static string ResourceLineCompleted {
-            get {
-                return ResourceManager.GetString("ResourceLineCompleted", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to {0}: failed, {1}.
-        /// </summary>
-        internal static string ResourceLineFailed {
-            get {
-                return ResourceManager.GetString("ResourceLineFailed", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to {0}: not found.
-        /// </summary>
-        internal static string ResourceLineNotFound {
-            get {
-                return ResourceManager.GetString("ResourceLineNotFound", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to {0}: not {1} before the timeout, {2}.
-        /// </summary>
-        internal static string ResourceLineTimedOut {
-            get {
-                return ResourceManager.GetString("ResourceLineTimedOut", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to {0}: not {1}, stopped waiting after another resource failed, {2}.
-        /// </summary>
-        internal static string ResourceLineCancelled {
-            get {
-                return ResourceManager.GetString("ResourceLineCancelled", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to {0}: skipped, waiting for an explicit start.
-        /// </summary>
-        internal static string ResourceLineSkipped {
-            get {
-                return ResourceManager.GetString("ResourceLineSkipped", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to {0} - {1}.
-        /// </summary>
-        internal static string ResourceLineWithEndpoints {
-            get {
-                return ResourceManager.GetString("ResourceLineWithEndpoints", resourceCulture);
+                return ResourceManager.GetString("HeaderOutcome", resourceCulture);
             }
         }
 

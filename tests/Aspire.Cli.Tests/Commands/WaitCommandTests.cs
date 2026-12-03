@@ -11,9 +11,11 @@ using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Cli.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using Spectre.Console;
 
 namespace Aspire.Cli.Tests.Commands;
 
@@ -517,8 +519,10 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
             json.ReplaceLineEndings());
     }
 
-    [Fact]
-    public async Task WaitCommand_MultipleResources_ReportsEachResourceWithEndpoints()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WaitCommand_MultipleResources_ReportsEachResourceWithEndpoints(bool interactiveOutput)
     {
         var requests = new ConcurrentQueue<string>();
         var backchannel = new TestAppHostAuxiliaryBackchannel
@@ -553,7 +557,11 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
         };
         var interactionService = new TestInteractionService();
 
-        var exitCode = await RunWaitAsync("wait api migrations api --timeout 5", backchannel, interactionService);
+        var exitCode = await RunWaitAsync(
+            "wait api migrations api --timeout 5",
+            backchannel,
+            interactionService,
+            hostEnvironment: interactiveOutput ? TestHelpers.CreateInteractiveHostEnvironment() : TestHelpers.CreateNonInteractiveHostEnvironment());
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.Equal(["api:healthy", "migrations:healthy"], requests.Order());
@@ -563,20 +571,12 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
                 string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.WaitingForResources, 2, "healthy")
             ],
             interactionService.ShownStatuses);
-        Assert.Equal(
-            [
-                (KnownEmojis.CheckMarkButton, string.Format(
-                    CultureInfo.CurrentCulture,
-                    WaitCommandStrings.ResourceLineWithEndpoints,
-                    string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineReady, "api", "healthy"),
-                    "https://localhost:5001, http://localhost:5000")),
-                (KnownEmojis.CheckMarkButton, string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineCompleted, "migrations"))
-            ],
-            interactionService.DisplayedMessages.Select(static m => (m.Emoji, m.Message)));
+        Assert.Empty(interactionService.DisplayedMessages);
         Assert.Equal(
             [string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.AllResourcesDone, 2, 0.0)],
             interactionService.DisplayedSuccess);
         Assert.Empty(interactionService.DisplayedErrors);
+        await Verify(RenderTable(interactionService), "txt").UseParameters(interactiveOutput);
     }
 
     [Fact]
@@ -610,16 +610,12 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.WaitResourceFailed, exitCode);
         Assert.Equal(
-            [
-                (KnownEmojis.StopSign, string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineCancelled, "api", "healthy", "Starting")),
-                (KnownEmojis.CrossMark, string.Format(
-                    CultureInfo.CurrentCulture,
-                    WaitCommandStrings.ResourceLineFailed,
-                    "worker",
-                    string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.StateWithExitCode, "Exited", 1)))
-            ],
-            // Failing commands also get the shared "See logs at ..." message after the resource lines.
-            interactionService.DisplayedMessages.Take(2).Select(static m => (m.Emoji, m.Message)));
+            """
+            Name   Outcome   State                 URLs
+            api    cancelled Starting              -
+            worker failure   Exited (exit code: 1) -
+            """,
+            RenderTable(interactionService));
         Assert.Equal(
             [string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourcesFailed, 1, 2)],
             interactionService.DisplayedErrors);
@@ -675,18 +671,7 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.WaitResourceFailed, exitCodeResult);
         Assert.True(apiCancelled.Task.IsCompleted);
-        Assert.Equal(
-            [
-                (KnownEmojis.StopSign, string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineCancelled, "api", "healthy", "Starting")),
-                (KnownEmojis.CrossMark, string.Format(
-                    CultureInfo.CurrentCulture,
-                    WaitCommandStrings.ResourceLineFailed,
-                    "worker",
-                    exitCode is int code
-                        ? string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.StateWithExitCode, stoppedState, code)
-                        : stoppedState))
-            ],
-            interactionService.DisplayedMessages.Take(2).Select(static m => (m.Emoji, m.Message)));
+        await Verify(RenderTable(interactionService), "txt").UseParameters(stoppedState, exitCode);
         Assert.Equal(
             [string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourcesFailed, 1, 2)],
             interactionService.DisplayedErrors);
@@ -738,11 +723,12 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.WaitTimeout, exitCode);
         Assert.Equal(
-            [
-                (KnownEmojis.CheckMarkButton, string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineReady, "api", "healthy")),
-                (KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineTimedOut, "cache", "healthy", "Running"))
-            ],
-            interactionService.DisplayedMessages.Take(2).Select(static m => (m.Emoji, m.Message)));
+            """
+            Name  Outcome State   URLs
+            api   success Running -
+            cache timeout Running -
+            """,
+            RenderTable(interactionService));
         Assert.Equal(
             [string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourcesTimedOut, 1, 2, "healthy", 5)],
             interactionService.DisplayedErrors);
@@ -918,11 +904,12 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.Equal(
-            [
-                string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineSkipped, "admin"),
-                WaitCommandStrings.NoResourcesToWaitFor
-            ],
-            interactionService.DisplayedMessages.Select(static m => m.Message));
+            """
+            Name  Outcome State      URLs
+            admin skipped NotStarted -
+            """,
+            RenderTable(interactionService));
+        Assert.Equal([WaitCommandStrings.NoResourcesToWaitFor], interactionService.DisplayedMessages.Select(static m => m.Message));
         Assert.Empty(interactionService.DisplayedSuccess);
     }
 
@@ -1047,7 +1034,41 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
             interactionService.DisplayedErrors);
     }
 
-    private async Task<int> RunWaitAsync(string commandLine, TestAppHostAuxiliaryBackchannel backchannel, TestInteractionService interactionService, FakeTimeProvider? timeProvider = null)
+    [Fact]
+    public async Task WaitCommand_MultipleResources_ShowsErrorWhenFailureHasNoState()
+    {
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ResourceSnapshots = [new ResourceSnapshot { Name = "api", State = "Running", HealthStatus = "Healthy" }],
+            WaitForResourceHandler = (resourceName, _, _, _) => Task.FromResult(resourceName == "api"
+                ? new WaitForResourceResponse { Success = true, State = "Running", HealthStatus = "Healthy" }
+                : new WaitForResourceResponse { Success = false, ResourceNotFound = true })
+        };
+        var interactionService = new TestInteractionService();
+
+        // The brackets check that the name is escaped rather than parsed as Spectre markup.
+        var exitCode = await RunWaitAsync("wait [missing] --timeout 5 zebra", backchannel, interactionService);
+
+        Assert.Equal(CliExitCodes.WaitResourceFailed, exitCode);
+        Assert.Equal(
+            """
+            Name      Outcome State                               URLs
+            [missing] failure Resource '[missing]' was not found. -
+            zebra     failure Resource 'zebra' was not found.     -
+            """,
+            RenderTable(interactionService));
+    }
+
+    // Trailing padding is trimmed so that expected tables can be written as plain text.
+    private static string RenderTable(TestInteractionService interactionService)
+    {
+        var table = Assert.Single(interactionService.DisplayedRenderables);
+        using var writer = new StringWriter();
+        CliServiceCollectionTestOptions.CreateAnsiConsole(writer, ansi: false).Write(table);
+        return string.Join('\n', writer.ToString().ReplaceLineEndings("\n").TrimEnd().Split('\n').Select(static line => line.TrimEnd()));
+    }
+
+    private async Task<int> RunWaitAsync(string commandLine, TestAppHostAuxiliaryBackchannel backchannel, TestInteractionService interactionService, FakeTimeProvider? timeProvider = null, ICliHostEnvironment? hostEnvironment = null)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var monitor = new TestAuxiliaryBackchannelMonitor();
@@ -1058,6 +1079,8 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
             options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
             options.InteractionServiceFactory = _ => interactionService;
             options.TimeProvider = timeProvider ?? new FakeTimeProvider();
+            // Tables have no borders when output is not interactive, which keeps the expected text short.
+            options.CliHostEnvironmentFactory = _ => hostEnvironment ?? TestHelpers.CreateNonInteractiveHostEnvironment();
         });
         using var provider = services.BuildServiceProvider();
 

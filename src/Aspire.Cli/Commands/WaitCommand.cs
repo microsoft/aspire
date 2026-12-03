@@ -8,9 +8,11 @@ using System.Text.Json.Serialization;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Utils;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Shared.Model.Serialization;
 using Microsoft.Extensions.Logging;
+using Spectre.Console;
 
 namespace Aspire.Cli.Commands;
 
@@ -62,6 +64,7 @@ internal sealed class WaitCommand : BaseCommand
     private readonly AppHostConnectionResolver _connectionResolver;
     private readonly ILogger<WaitCommand> _logger;
     private readonly ResourceWaitService _resourceWaitService;
+    private readonly ResourceColorMap _resourceColorMap;
     private readonly TimeProvider _timeProvider;
 
     // Bounds the snapshot read that only adds state and endpoint details to an already known outcome.
@@ -108,6 +111,7 @@ internal sealed class WaitCommand : BaseCommand
         AppHostConnectionResolver connectionResolver,
         ILogger<WaitCommand> logger,
         ResourceWaitService resourceWaitService,
+        ResourceColorMap resourceColorMap,
         CommonCommandServices services,
         TimeProvider timeProvider)
         : base("wait", WaitCommandStrings.Description, services)
@@ -115,6 +119,7 @@ internal sealed class WaitCommand : BaseCommand
         _connectionResolver = connectionResolver;
         _logger = logger;
         _resourceWaitService = resourceWaitService;
+        _resourceColorMap = resourceColorMap;
         _timeProvider = timeProvider;
 
         Arguments.Add(s_resourceArgument);
@@ -347,9 +352,9 @@ internal sealed class WaitCommand : BaseCommand
         // Reset cursor position after spinner
         InteractionService.DisplayPlainText("");
 
-        foreach (var report in reports)
+        if (reports.Length > 0)
         {
-            DisplayReport(report, statusLabel);
+            DisplayReportsTable(reports, finalSnapshots);
         }
 
         // --all can skip every resource it found, for example when all of them wait for an explicit start.
@@ -493,33 +498,68 @@ internal sealed class WaitCommand : BaseCommand
             Error: null);
     }
 
-    private void DisplayReport(WaitReport report, string statusLabel)
+    private void DisplayReportsTable(IReadOnlyList<WaitReport> reports, IReadOnlyList<ResourceSnapshot> snapshots)
     {
-        var state = FormatState(report.State, report.ExitCode) ?? WaitCommandStrings.UnknownState;
-        var (emoji, line) = report switch
-        {
-            { Skipped: true } => (KnownEmojis.Information, string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineSkipped, report.DisplayLabel)),
-            { Outcome: ResourceWaitOutcome.Success } => (KnownEmojis.CheckMarkButton, string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineReady, report.DisplayLabel, statusLabel)),
-            { Outcome: ResourceWaitOutcome.Completed } => (KnownEmojis.CheckMarkButton, string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineCompleted, report.DisplayLabel)),
-            { Outcome: ResourceWaitOutcome.Timeout } => (KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineTimedOut, report.DisplayLabel, statusLabel, state)),
-            { Outcome: ResourceWaitOutcome.Cancelled } => (KnownEmojis.StopSign, string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineCancelled, report.DisplayLabel, statusLabel, state)),
-            { Outcome: ResourceWaitOutcome.Unknown } => (KnownEmojis.CrossMark, string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineUnknown, report.DisplayLabel, state)),
-            { ResourceNotFound: true } => (KnownEmojis.CrossMark, string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineNotFound, report.DisplayLabel)),
-            _ => (KnownEmojis.CrossMark, string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineFailed, report.DisplayLabel, FormatState(report.State, report.ExitCode) ?? report.Error ?? WaitCommandStrings.UnknownState))
-        };
+        // Resolve colors from the whole app, as `aspire describe` does, so a resource keeps the same color in both.
+        _resourceColorMap.ResolveAll(snapshots.Select(s => ResourceSnapshotMapper.GetResourceName(s, snapshots)));
 
-        var endpoints = DescribeCommand.OrderUrls(report.Urls.Where(static u => !u.IsInternal))
-            .Select(static u => u.Url)
-            .ToArray();
-        if (endpoints.Length > 0)
+        var table = HostEnvironment.CreateTable();
+        table.AddBoldColumn(DescribeCommandStrings.HeaderName);
+        table.AddBoldColumn(WaitCommandStrings.HeaderOutcome);
+        table.AddBoldColumn(DescribeCommandStrings.HeaderState);
+        table.AddBoldColumn(DescribeCommandStrings.HeaderURLs);
+
+        foreach (var report in reports.OrderBy(static r => r.DisplayLabel))
         {
-            line = string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceLineWithEndpoints, line, string.Join(", ", endpoints));
+            // Some failures have no state, for example a name that was not found or that matches several
+            // replicas. Their error is the only explanation, so show it instead.
+            var state = string.IsNullOrEmpty(report.State)
+                ? (GetError(report) ?? "-").EscapeMarkup()
+                : DescribeCommand.GetStateMarkup(report.State, report.ExitCode);
+
+            var endpoints = string.Join(", ", DescribeCommand.OrderUrls(report.Urls.Where(static u => !u.IsInternal))
+                .Select(u => DescribeCommand.FormatEndpointUrl(InteractionService, u.Url, u.DisplayProperties?.DisplayName)));
+
+            table.AddRow(
+                $"[{_resourceColorMap.GetColor(report.DisplayLabel)}]{report.DisplayLabel.EscapeMarkup()}[/]",
+                GetOutcomeMarkup(report),
+                state,
+                endpoints.Length > 0 ? endpoints : "-");
         }
 
-        // Write every resource line to stdout, including failures, so the complete list stays together
-        // for scripts and agents. The summary error that follows goes to stderr.
-        InteractionService.DisplayMessage(emoji, line);
+        // The table goes to stdout with every resource in it, including failures, so the complete list stays
+        // together for scripts and agents. The summary error that follows goes to stderr.
+        InteractionService.DisplayRenderable(table);
     }
+
+    private static string GetOutcomeMarkup(WaitReport report)
+    {
+        var outcome = GetOutcome(report);
+        return outcome switch
+        {
+            "success" or "completed" => $"[green]{outcome}[/]",
+            "timeout" or "cancelled" => $"[yellow]{outcome}[/]",
+            "skipped" => $"[grey]{outcome}[/]",
+            _ => $"[red]{outcome}[/]"
+        };
+    }
+
+    // The table and the JSON output share these values, so what people read matches what scripts parse.
+    // They are part of the JSON contract and are not localized.
+    private static string GetOutcome(WaitReport report) => report switch
+    {
+        { Skipped: true } => "skipped",
+        { Outcome: ResourceWaitOutcome.Success } => "success",
+        { Outcome: ResourceWaitOutcome.Completed } => "completed",
+        { Outcome: ResourceWaitOutcome.Timeout } => "timeout",
+        { Outcome: ResourceWaitOutcome.Cancelled } => "cancelled",
+        { Outcome: ResourceWaitOutcome.Unknown } => "unknown",
+        _ => "failure"
+    };
+
+    private static string? GetError(WaitReport report) => report.ResourceNotFound
+        ? string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceNotFound, report.DisplayLabel)
+        : report.Error;
 
     private static WaitResourceJson ToJson(WaitReport report)
     {
@@ -527,16 +567,7 @@ internal sealed class WaitCommand : BaseCommand
         {
             Name = report.Name,
             DisplayName = report.DisplayName,
-            Outcome = report switch
-            {
-                { Skipped: true } => "skipped",
-                { Outcome: ResourceWaitOutcome.Success } => "success",
-                { Outcome: ResourceWaitOutcome.Completed } => "completed",
-                { Outcome: ResourceWaitOutcome.Timeout } => "timeout",
-                { Outcome: ResourceWaitOutcome.Cancelled } => "cancelled",
-                { Outcome: ResourceWaitOutcome.Unknown } => "unknown",
-                _ => "failure"
-            },
+            Outcome = GetOutcome(report),
             State = report.State,
             HealthStatus = report.Health,
             ExitCode = report.ExitCode,
@@ -549,11 +580,7 @@ internal sealed class WaitCommand : BaseCommand
                     IsInternal = u.IsInternal
                 })
                 .ToArray(),
-            Error = report switch
-            {
-                { ResourceNotFound: true } => string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceNotFound, report.DisplayLabel),
-                _ => report.Error
-            }
+            Error = GetError(report)
         };
     }
 

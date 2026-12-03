@@ -437,15 +437,20 @@ backchannel capability do not report explicit-start resources, so `--all` skips 
 `NotStarted` instead.
 
 Without `--format json`, a single resource name keeps the original one-line success or error message.
-Multiple names and `--all` print one line per resource with its final state and non-internal endpoint
-URLs, followed by a summary:
+Multiple names and `--all` print a table to stdout with each resource's outcome, final state and non-internal
+endpoint URLs, followed by a summary. A failed wait writes the summary to stderr. Like `aspire describe`, the
+table has no borders when stdout is not an interactive terminal:
 
 ```text
-✅ api: healthy - https://localhost:7001, http://localhost:5001
-✅ migrations: completed (exit code 0)
-ℹ️ admin: skipped, waiting for an explicit start
+Name       Outcome   State                   URLs
+admin      skipped   NotStarted              -
+api        success   Running                 https://localhost:7001, http://localhost:5001
+migrations completed Finished (exit code: 0) -
 ✅ Done waiting for 2 resources. (12.4s)
 ```
+
+The `Outcome` column uses the same values as `resources[].outcome` below. When a failure has no state, for
+example a name that was not found, the `State` column shows the error instead.
 
 `aspire wait --format json` emits one document after every wait ends:
 
