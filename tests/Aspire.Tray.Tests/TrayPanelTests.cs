@@ -918,6 +918,47 @@ public class TrayPanelTests
     }
 
     [Fact]
+    public void HeaderStatusUsesNeutralDotWhenNoAppHostsAreRunning()
+    {
+        Assert.Equal(TrayPanelPalette.Light.Neutral,
+            TrayPanel.GetHeaderStatus(TrayPanelSamples.Empty(), TrayPanelPalette.Light).Dot);
+        Assert.Equal(TrayPanelPalette.Light.Success,
+            TrayPanel.GetHeaderStatus(TrayPanelSamples.Typical(), TrayPanelPalette.Light).Dot);
+    }
+
+    [Fact]
+    public void HeaderStatusUsesWarningDotWhileAppHostIsStarting()
+    {
+        var state = new TrayViewState(DiscoveryState.Live,
+            [TrayPanelSamples.Offline("/src/A/A.cs", starting: true)], "Starting 1 AppHost...");
+        var pendingStart = TrayPanelSamples.Empty() with
+        {
+            Status = "Starting 1 AppHost...",
+            HasActiveAppHosts = true,
+            StartingAppHostCount = 1
+        };
+
+        Assert.Equal(TrayPanelPalette.Light.Warning, TrayPanel.GetHeaderStatus(state, TrayPanelPalette.Light).Dot);
+        Assert.Equal(("Starting 1 AppHost...", TrayPanelPalette.Light.Warning),
+            TrayPanel.GetHeaderStatus(pendingStart, TrayPanelPalette.Light));
+    }
+
+    [Fact]
+    public void HeaderStatusShowsHiddenStartsWhenAnErrorTakesPrecedence()
+    {
+        var state = TrayPanelSamples.Empty() with
+        {
+            Status = "Unable to save AppHost history.",
+            Notice = "Unable to save AppHost history.",
+            HasActiveAppHosts = true,
+            StartingAppHostCount = 2
+        };
+
+        Assert.Equal(("Starting 2 AppHosts...", TrayPanelPalette.Light.Warning),
+            TrayPanel.GetHeaderStatus(state, TrayPanelPalette.Light));
+    }
+
+    [Fact]
     public void RowDetailShowsStatusLocationAndPidOnlyForDuplicateNames()
     {
         var host = TrayPanelSamples.Running("/Users/dev/src/eShop/src/eShop.AppHost/eShop.AppHost.csproj", 48213, AppHostHealth.Warning);
