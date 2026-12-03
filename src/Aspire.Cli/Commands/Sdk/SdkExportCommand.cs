@@ -201,7 +201,8 @@ internal sealed class SdkExportCommand : BaseCommand
                 // AppHost with its own channel policy. Only registered non-stable channels
                 // are authoritative; local and stable builds retain ambient sources.
                 requestedChannel: requestedChannel,
-                cancellationToken: cancellationToken);
+                cancellationToken: cancellationToken,
+                preserveAmbientAspireMappings: true);
 
             if (!prepareResult.Success)
             {

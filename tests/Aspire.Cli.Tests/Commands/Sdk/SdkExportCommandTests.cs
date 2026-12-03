@@ -56,6 +56,7 @@ public class SdkExportCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.Equal(expectedChannel, project.RequestedChannel);
+        Assert.True(project.PreserveAmbientAspireMappings);
     }
 
     [Fact]
@@ -548,6 +549,8 @@ public class SdkExportCommandTests(ITestOutputHelper outputHelper)
 
         public string? RequestedChannel { get; private set; }
 
+        public bool PreserveAmbientAspireMappings { get; private set; }
+
         public string GetInstanceIdentifier() => AppDirectoryPath;
 
         public Task<AppHostServerPrepareResult> PrepareAsync(
@@ -556,10 +559,12 @@ public class SdkExportCommandTests(ITestOutputHelper outputHelper)
             string? requestedChannel = null,
             string? packageSourceOverride = null,
             string? packageSourceOverridePattern = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool preserveAmbientAspireMappings = false)
         {
             PrepareCallCount++;
             RequestedChannel = requestedChannel;
+            PreserveAmbientAspireMappings = preserveAmbientAspireMappings;
             Integrations = [.. integrations];
             return Task.FromResult(new AppHostServerPrepareResult(Success: true, Output: null));
         }
