@@ -114,6 +114,19 @@ And then the vault URI will be retrieved from the `ConnectionStrings` configurat
 }
 ```
 
+### Configure the secrets health check
+
+The secrets health check uses a probe secret named `AzureKeyVaultSecretsHealthCheck` by default. By default, a missing probe secret is reported as healthy, so the check does not verify that an application secret exists. Set `HealthCheckSecretName` to use a different probe secret:
+
+```csharp
+builder.AddAzureKeyVaultClient("keyvault", settings =>
+{
+    settings.HealthCheckSecretName = "health-probe";
+});
+```
+
+To create a missing probe secret, set `HealthCheckCreateSecretWhenNotFound` to `true`. This requires permission to set secrets, and the created secret's value is its name.
+
 ### Use configuration providers
 
 The Aspire Azure Key Vault library supports [Microsoft.Extensions.Configuration](https://learn.microsoft.com/dotnet/api/microsoft.extensions.configuration). It loads the `AzureSecurityKeyVaultSettings` and `SecretClientOptions` from configuration by using the `Aspire:Azure:Security:KeyVault` key. Example `appsettings.json` that configures some of the options:

@@ -857,19 +857,6 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         await DashboardCommandExecutor.ExecuteAsync(resource, command, GetResourceName);
     }
 
-    private static (string? Value, bool IsSensitive, bool IsUnresolved) GetParameterValue(ResourceViewModel resource)
-    {
-        var isUnresolved = !resource.IsRunningState();
-
-        if (resource.Properties.TryGetValue(KnownProperties.Parameter.Value, out var property))
-        {
-            // If unresolved, the value contains the exception message - don't show it
-            var value = isUnresolved ? null : (property.Value.HasStringValue ? property.Value.StringValue : null);
-            return (value, property.IsValueSensitive, isUnresolved);
-        }
-        return (null, false, isUnresolved);
-    }
-
     private async Task OnToggleCollapse(ResourceGridViewModel viewModel)
     {
         // View model data is recreated if data updates, so the collapsed state is kept in the display store.

@@ -95,6 +95,10 @@ builder.AddDotnetProject("myapp", "../MyApp/MyApp.csproj")
        .WithReference(keyVault);
 ```
 
+When you use `AddSecret`, its value must be available before the vault is provisioned. Don't use `GetSecret`
+on the same vault in that value expression. If you supply the source secret through a secret parameter,
+reuse the parameter in the expression instead of reading the secret back from the vault.
+
 ## Additional documentation
 
 https://aspire.dev/integrations/gallery/

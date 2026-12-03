@@ -13,6 +13,7 @@ These instructions will get you ready to contribute to this project. If you just
   - [View Dashboard](#view-dashboard)
 - [Testing](#testing)
   - [Running tests](#running-tests)
+  - [Playwright browser tests](#playwright-browser-tests)
   - [Quarantined and outerloop tests](#quarantined-and-outerloop-tests)
   - [Testing pull request changes](#testing-pull-request-changes)
 - [Coding Agents](#coding-agents)
@@ -93,6 +94,30 @@ To run tests, use the build script:
 ./build.sh --test  # Linux/macOS
 .\build.cmd --test # Windows
 ```
+
+### Playwright browser tests
+
+Local builds do not install Playwright browsers automatically, including on Windows.
+The Playwright NuGet package is still restored and the test projects are still
+compiled, but browser-based tests require the matching browser binaries to be
+installed before they can run on a clean machine.
+
+Opt in when building the relevant test project, for example:
+
+```powershell
+.\build.cmd -build -projects tests\Aspire.Dashboard.Playwright.Tests\Aspire.Dashboard.Playwright.Tests.csproj /p:InstallBrowsersForPlaywright=true
+```
+
+```bash
+./build.sh --build --projects tests/Aspire.Dashboard.Playwright.Tests/Aspire.Dashboard.Playwright.Tests.csproj /p:InstallBrowsersForPlaywright=true
+```
+
+Use the same property for the other Playwright-based test projects. Browsers are
+installed under `artifacts/bin/playwright-deps`; repeat the opt-in build after
+removing that directory or updating Playwright. Running tests with `--no-build`
+does not perform this setup. CI and Codespaces retain their existing browser
+provisioning behavior, and `InstallBrowsersForPlaywright=false` still explicitly
+disables it.
 
 ### Quarantined and outerloop tests
 

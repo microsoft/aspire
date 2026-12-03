@@ -174,7 +174,7 @@ internal sealed class DescribeCommand : BaseCommand
         // it runs its own cleanup. BaseCommand arms the launcher watchdog before ExecuteAsync, so every
         // await below - including connection resolution and the initial snapshot load - observes a token
         // that is cancelled when that host disappears.
-        var result = await _connectionResolver.ResolveConnectionAsync(
+        await using var result = await _connectionResolver.ResolveConnectionAsync(
             passedAppHostProjectFile,
             SharedCommandStrings.ScanningForRunningAppHosts,
             string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.SelectAppHost, DescribeCommandStrings.SelectAppHostAction),

@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 extern alias HostingDotnet;
+extern alias HostingCore;
 
 #pragma warning disable ASPIREEXTENSION001, ASPIREPROJECTS001
 
@@ -30,6 +31,9 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using PathNormalizer = HostingDotnet::Aspire.Hosting.Utils.PathNormalizer;
+using ProcessResult = HostingCore::Aspire.Hosting.Dcp.Process.ProcessResult;
+using ProcessSpec = HostingCore::Aspire.Hosting.Dcp.Process.ProcessSpec;
+using ProcessUtil = HostingCore::Aspire.Hosting.Dcp.Process.ProcessUtil;
 
 namespace Aspire.Hosting.Dotnet.Tests;
 
@@ -4385,11 +4389,9 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
-#pragma warning disable ASPIREPERSISTENCE001
         var project = builder.AddDotnetProject("persistent-project", projectPath, options => options.ExcludeLaunchProfile = true)
             .WithPersistentLifetime()
             .WithExplicitStart();
-#pragma warning restore ASPIREPERSISTENCE001
         var metadata = Assert.Single(project.Resource.Annotations.OfType<DotnetProjectMetadata>());
         var resolverCallCount = 0;
         metadata.RunPropertiesResolver = (_, _, _, _, _, _, _) =>

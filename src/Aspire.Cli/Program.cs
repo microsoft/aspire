@@ -642,8 +642,7 @@ public class Program
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAgentEnvironmentScanner, OpenCodeAgentEnvironmentScanner>());
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAgentEnvironmentScanner, ClaudeCodeAgentEnvironmentScanner>());
 
-        // Agent telemetry hook installation/configuration.
-        builder.Services.AddSingleton<Aspire.Cli.Agents.Hooks.ITelemetryHookInstaller, Aspire.Cli.Agents.Hooks.TelemetryHookInstaller>();
+        // Agent telemetry hook configuration.
         builder.Services.AddSingleton<Aspire.Cli.Agents.Hooks.ITelemetryHookConfigurator, Aspire.Cli.Agents.Hooks.TelemetryHookConfigurator>();
 
         // Template factories.
@@ -679,6 +678,7 @@ public class Program
         builder.Services.AddSingleton<IDcpConnectionChecker, DcpConnectionChecker>();
         builder.Services.AddSingleton<IEnvironmentCheck, DcpConnectionHealthCheck>();
         builder.Services.AddSingleton<IEnvironmentCheck, DeprecatedAgentConfigCheck>();
+        builder.Services.AddSingleton<IEnvironmentCheck, LegacyTelemetryHookCheck>();
         builder.Services.AddSingleton<IEnvironmentCheck, LegacySettingsFileCheck>();
         builder.Services.AddSingleton<IEnvironmentCheck, PendingMigrationsCheck>();
         builder.Services.AddSingleton<IEnvironmentCheck, AspireSkillsCheck>();
@@ -1248,8 +1248,9 @@ public class Program
             return CliExitCodes.FailedToStartCli;
         }
 
-        // Ensure dispose of app when Main exits.
-        using var appLifetime = app;
+        // Ensure dispose of app when Main exits. The host is disposed asynchronously so services such as the
+        // auxiliary backchannel monitor can close AppHost connections gracefully before the process exits.
+        await using var appLifetime = (IAsyncDisposable)app;
 
         // Immediately get telemetry so background tag calculation is available to command activities.
         var telemetry = app.Services.GetRequiredService<AspireCliTelemetry>();

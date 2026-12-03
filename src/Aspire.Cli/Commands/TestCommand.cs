@@ -128,7 +128,7 @@ internal sealed class TestCommand : BaseCommand
         }
         catch (ProjectLocatorException ex)
         {
-            result = HandleProjectLocatorException(ex, InteractionService, Telemetry);
+            result = HandleProjectLocatorException(ex);
         }
         catch (AppHostIncompatibleException ex)
         {
