@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.DashboardService.Proto.V1;
@@ -34,10 +35,17 @@ public sealed class MockDashboardClient : IDashboardClient, IResourceRepositoryW
         state: KnownResourceState.Running);
 
     private readonly IReadOnlyList<ResourceViewModel>? _resources;
+    private readonly Func<Channel<IReadOnlyList<ResourceViewModelChange>>>? _resourceChannelProvider;
 
     public MockDashboardClient(IReadOnlyList<ResourceViewModel>? resources = null)
     {
         _resources = resources;
+    }
+
+    public MockDashboardClient(IReadOnlyList<ResourceViewModel> resources,
+        Func<Channel<IReadOnlyList<ResourceViewModelChange>>> resourceChannelProvider) : this(resources)
+    {
+        _resourceChannelProvider = resourceChannelProvider;
     }
 
     public bool IsEnabled => true;
@@ -52,6 +60,7 @@ public sealed class MockDashboardClient : IDashboardClient, IResourceRepositoryW
     public Task ReconnectAsync() => Task.CompletedTask;
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     public Task<ResourceCommandResponseViewModel> ExecuteResourceCommandAsync(string resourceName, string resourceType, CommandViewModel command, ExecuteResourceCommandOptions options, CancellationToken cancellationToken) => throw new NotImplementedException();
+    public Task ClearInputFilesAsync(int interactionId, string inputName, CancellationToken cancellationToken) => throw new NotImplementedException();
     public Task<string> UploadFileAsync(Stream fileStream, string fileName, long expectedSize, int interactionId, string inputName, CancellationToken cancellationToken) => throw new NotImplementedException();
     public Task<Stream> AttachTerminalAsync(string terminalId, CancellationToken cancellationToken) => throw new NotImplementedException();
     public async IAsyncEnumerable<WatchTerminalsUpdate> SubscribeTerminalsAsync([EnumeratorCancellation] CancellationToken cancellationToken)
@@ -79,7 +88,7 @@ public sealed class MockDashboardClient : IDashboardClient, IResourceRepositoryW
     {
         return Task.FromResult(new ResourceViewModelSubscription(
             [.. (_resources ?? [TestResource1])],
-            Test()
+            _resourceChannelProvider is { } provider ? provider().Reader.ReadAllAsync(cancellationToken) : Test()
         ));
     }
 
