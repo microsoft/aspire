@@ -105,6 +105,9 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
     /// <inheritdoc />
     public bool SupportsResourceCommandFilesV1 => _capabilities.Contains(AuxiliaryBackchannelCapabilities.ResourceCommandFiles_V1);
 
+    /// <inheritdoc />
+    public bool SupportsStopResourceCleanupV1 => _capabilities.Contains(AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1);
+
     /// <summary>
     /// Gets the JSON-RPC proxy for communicating with the AppHost.
     /// </summary>
@@ -953,6 +956,53 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
             "CallMcpToolAsync",
             [request],
             cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> StopAppHostAndWaitForResourceCleanupAsync(CancellationToken cancellationToken = default)
+    {
+        if (!SupportsStopResourceCleanupV1)
+        {
+            throw new InvalidOperationException("The AppHost does not support waiting for resource cleanup.");
+        }
+
+        // A caller that cannot tell whether the AppHost received this request must not escalate to signaling it, because
+        // the AppHost may be running a resource cleanup shared with other waiters. A connection that is not usable is
+        // detected here, before anything is sent, so it is reported distinctly as a request the AppHost never received.
+        JsonRpc rpc;
+        try
+        {
+            rpc = EnsureConnected();
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
+        {
+            throw new AppHostRequestNotSentException("The resource cleanup request was not sent because the AppHost connection is not available.", ex);
+        }
+
+        _logger.LogDebug("Stopping AppHost and waiting for resource cleanup");
+
+        var responseTask = rpc.InvokeWithProfilingAsync<StopAppHostResponse>(
+            _profilingTelemetry,
+            "auxiliary",
+            "StopAsync",
+            [new StopAppHostRequest { WaitForResourceCleanup = true }],
+            cancellationToken);
+
+        // Canceling a StreamJsonRpc call only sends $/cancelRequest to the AppHost; the client keeps waiting for the
+        // AppHost to reply. Stop waiting as soon as the caller's token is canceled so an AppHost that never replies
+        // cannot hold the caller past its deadline. The abandoned call is observed below so its eventual failure is
+        // not reported as an unobserved task exception. That applies even when the call has already faulted by the
+        // time the cancellation is handled, because WaitAsync then surfaces the cancellation instead of the fault.
+        try
+        {
+            var response = await responseTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return response?.ResourcesCleanedUp is true;
+        }
+        catch (OperationCanceledException)
+        {
+            ObserveFaults(responseTask);
+            throw;
+        }
     }
 
     /// <summary>

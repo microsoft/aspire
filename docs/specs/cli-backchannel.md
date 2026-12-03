@@ -145,6 +145,7 @@ internal static class AuxiliaryBackchannelCapabilities
     public const string V3 = "aux.v3";  // 13.4+ with batched console log streaming
     public const string ResourceSnapshotVersions_V1 = "resource-snapshot-versions.v1";
     public const string ResourceCommandFiles_V1 = "resource-command-files.v1";
+    public const string StopResourceCleanup_V1 = "stop-resource-cleanup.v1";
 }
 ```
 
@@ -169,6 +170,12 @@ Older AppHosts omit `ResourceSnapshot.Version`, which deserializes as `0`. Witho
 ### Resource Command File Compatibility
 
 When both sides advertise `resource-command-files.v1`, file-type resource command arguments are transferred in `ExecuteResourceCommandRequest.Files`. A CLI connected to an older AppHost rejects file arguments with an upgrade diagnostic instead of forwarding a path as a scalar value that the command cannot read as an uploaded file.
+
+### Stop Resource Cleanup Compatibility
+
+When the AppHost advertises `stop-resource-cleanup.v1`, `StopAsync(StopAppHostRequest)` honors `WaitForResourceCleanup = true`: the AppHost asks DCP to clean up the application resources, waits until DCP reports the cleanup complete, responds with `StopAppHostResponse.ResourcesCleanedUp`, and then stops itself. The client bounds the wait with its cancellation token; the AppHost still stops when the wait is canceled. Concurrent requests share one cleanup: each receives its result, the cleanup is canceled once no client is waiting for it any more, and the AppHost stops once, after the cleanup completes. A client stops waiting when it cancels its request or disconnects, and also when the AppHost shuts down for another reason (for example a plain `aspire stop` from another client): the AppHost then stops serving every connection, so the cleanup is canceled, and each waiter that can still be reached receives `ResourcesCleanedUp = false`. `aspire stop --wait` uses this to return only after resources such as fixed-name containers are gone.
+
+Older AppHosts ignore `WaitForResourceCleanup` and stop without waiting. Without the capability, the CLI does not send the request, stops the AppHost normally, and reports that the teardown could not be confirmed.
 
 ### Compatibility Matrix
 
