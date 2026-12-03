@@ -1,10 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREAZURE001
 #pragma warning disable ASPIREAZURE003
-#pragma warning disable ASPIREPIPELINES001
-#pragma warning disable ASPIREPIPELINES002
 #pragma warning disable ASPIREPIPELINES003
 
 using System.Runtime.CompilerServices;
@@ -13,7 +10,6 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.Kubernetes;
 using Aspire.Hosting.Kubernetes;
 using Aspire.Hosting.Pipelines;
-using Aspire.Hosting.Publishing;
 using Aspire.Hosting.Tests;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,10 +21,63 @@ namespace Aspire.Hosting.Azure.Tests;
 public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
 {
     [Fact]
+    public async Task ExistingCluster_DoesNotCreateDefaultWorkloadPool()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        using var builder = AzureKubernetesTestBuilder.Create(output, workspace);
+        var aks = builder.AddAzureKubernetesEnvironment("aks")
+            .AsExisting(builder.AddParameter("cluster-name"), null);
+        var container = builder.AddContainer("myapi", "myimage");
+
+        await using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        Assert.Single(aks.Resource.NodePools);
+        Assert.Empty(app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<AksNodePoolResource>());
+        Assert.False(container.Resource.HasAnnotationOfType<KubernetesNodePoolAnnotation>());
+    }
+
+    [Fact]
+    public async Task ExistingCluster_PreservesExplicitAffinity()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        using var builder = AzureKubernetesTestBuilder.Create(output, workspace);
+        var aks = builder.AddAzureKubernetesEnvironment("aks")
+            .AsExisting(builder.AddParameter("cluster-name"), null);
+        var pool = aks.AddNodePool("custom");
+        var container = builder.AddContainer("myapi", "myimage").WithNodePool(pool);
+
+        await using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        Assert.Equal(2, aks.Resource.NodePools.Count);
+        Assert.True(container.Resource.TryGetLastAnnotation<KubernetesNodePoolAnnotation>(out var affinity));
+        Assert.Same(pool.Resource, affinity.NodePool);
+    }
+
+    [Fact]
+    public async Task ExistingCluster_PreservesWorkloadIdentity()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        using var builder = AzureKubernetesTestBuilder.Create(output, workspace);
+        var aks = builder.AddAzureKubernetesEnvironment("aks")
+            .AsExisting(builder.AddParameter("cluster-name"), null);
+        var identity = builder.AddAzureUserAssignedIdentity("identity");
+        builder.AddContainer("myapi", "myimage").WithAzureUserAssignedIdentity(identity);
+
+        await using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        Assert.Same(identity.Resource, Assert.Single(aks.Resource.WorkloadIdentities).Value);
+        var manifest = await AzureManifestUtils.GetManifestWithBicep(aks.Resource);
+        await Verify(manifest.BicepText, extension: "bicep");
+    }
+
+    [Fact]
     public async Task NoUserPool_CreatesDefaultWorkloadPool()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish);
+        using var workspace = TemporaryWorkspace.Create(output);
+        using var builder = AzureKubernetesTestBuilder.Create(output, workspace);
 
         var aks = builder.AddAzureKubernetesEnvironment("aks");
 
@@ -45,6 +94,7 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         Assert.Equal(2, aks.Resource.NodePools.Count);
         var workloadPool = aks.Resource.NodePools.First(p => p.Mode is AksNodePoolMode.User);
         Assert.Equal("workload", workloadPool.Name);
+        Assert.Null(workloadPool.OsSku);
 
         // Compute resource should have been auto-assigned to the workload pool
         Assert.True(container.Resource.TryGetLastAnnotation<KubernetesNodePoolAnnotation>(out var affinity));
@@ -54,8 +104,8 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
     [Fact]
     public async Task ExplicitUserPool_NoDefaultCreated()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish);
+        using var workspace = TemporaryWorkspace.Create(output);
+        using var builder = AzureKubernetesTestBuilder.Create(output, workspace);
 
         var aks = builder.AddAzureKubernetesEnvironment("aks");
         var gpuPool = aks.AddNodePool("gpu", "Standard_NC6s_v3", 0, 5);
@@ -77,8 +127,8 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
     [Fact]
     public async Task ExplicitAffinity_NotOverridden()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish);
+        using var workspace = TemporaryWorkspace.Create(output);
+        using var builder = AzureKubernetesTestBuilder.Create(output, workspace);
 
         var aks = builder.AddAzureKubernetesEnvironment("aks");
         var gpuPool = aks.AddNodePool("gpu", "Standard_NC6s_v3", 0, 5);
@@ -98,8 +148,8 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
     [Fact]
     public async Task ComputeResource_GetsDeploymentTargetFromKubernetesInfrastructure()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish);
+        using var workspace = TemporaryWorkspace.Create(output);
+        using var builder = AzureKubernetesTestBuilder.Create(output, workspace);
 
         var aks = builder.AddAzureKubernetesEnvironment("aks");
         var container = builder.AddContainer("myapi", "myimage");
@@ -125,8 +175,8 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
     [Fact]
     public async Task MultiEnv_ResourcesMatchCorrectEnvironment()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish);
+        using var workspace = TemporaryWorkspace.Create(output);
+        using var builder = AzureKubernetesTestBuilder.Create(output, workspace);
 
         var registry = builder.AddAzureContainerRegistry("registry");
         var enva = builder.AddAzureKubernetesEnvironment("enva")
@@ -169,14 +219,12 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
     public async Task KubernetesPipelineStepsFlowThroughAksEnvironment()
     {
         using var workspace = TemporaryWorkspace.Create(output);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish,
-            workspace.Path,
-            step: WellKnownPipelineSteps.Diagnostics);
-
         var reporter = new TestPipelineActivityReporter(output);
-        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
-        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
+        using var builder = AzureKubernetesTestBuilder.Create(
+            output,
+            workspace,
+            step: WellKnownPipelineSteps.Diagnostics,
+            activityReporter: reporter);
 
         builder.AddAzureKubernetesEnvironment("aks");
         builder.AddContainer("api", "myimage")
@@ -198,17 +246,42 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task CrossGroupRegistryRoleProvisioningPrecedesHelmDeployment()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        var reporter = new TestPipelineActivityReporter(output);
+        using var builder = AzureKubernetesTestBuilder.Create(
+            output, workspace, step: WellKnownPipelineSteps.Diagnostics, activityReporter: reporter);
+        var registry = builder.AddAzureContainerRegistry("registry").PublishAsExisting("existingacr", "registry-rg");
+        builder.AddAzureKubernetesEnvironment("aks").WithContainerRegistry(registry);
+        builder.AddContainer("api", "myimage").WithHttpEndpoint(targetPort: 8080);
+
+        await using var app = builder.Build();
+        await app.RunAsync();
+
+        var diagnostics = string.Join('\n', reporter.LoggedMessages
+            .Where(message => message.StepTitle == "diagnostics")
+            .Select(message => message.Message));
+        var lines = diagnostics.Split('\n').Select(line => line.Trim()).ToList();
+        Assert.Equal(
+            "Direct dependencies: create-provisioning-context, provision-aks-control-plane-identity, provision-aks-control-plane-identity-roles-aks-kubelet-identity, provision-aks-kubelet-identity, provision-aks-kubelet-identity-roles-registry",
+            GetDirectDependencies(lines, "provision-aks"));
+        Assert.Equal(
+            "Direct dependencies: create-provisioning-context, provision-aks-kubelet-identity, provision-registry",
+            GetDirectDependencies(lines, "provision-aks-kubelet-identity-roles-registry"));
+        await Verify(diagnostics, "txt");
+    }
+
+    [Fact]
     public async Task DestroyPipelineFetchesCredentialsBeforeClusterCleanupAndDeletesAzureLast()
     {
         using var workspace = TemporaryWorkspace.Create(output);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish,
-            workspace.Path,
-            step: WellKnownPipelineSteps.Diagnostics);
-
         var reporter = new TestPipelineActivityReporter(output);
-        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
-        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
+        using var builder = AzureKubernetesTestBuilder.Create(
+            output,
+            workspace,
+            step: WellKnownPipelineSteps.Diagnostics,
+            activityReporter: reporter);
 
         var aks = builder.AddAzureKubernetesEnvironment("aks");
         aks.AddHelmChart("podinfo", "oci://ghcr.io/stefanprodan/charts/podinfo", "6.7.1")
@@ -314,14 +387,13 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         async Task<TestPipelineActivityReporter> RunDestroyAsync()
         {
             var reporter = new TestPipelineActivityReporter(output);
-            using var builder = TestDistributedApplicationBuilder.Create(
-                DistributedApplicationOperation.Publish,
-                workspace.Path,
-                step: WellKnownPipelineSteps.Destroy);
-            builder.Services.AddSingleton<IDeploymentStateManager>(stateManager);
-            builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
-            builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
-            builder.Services.AddSingleton<IHelmRunner>(fakeHelm);
+            using var builder = AzureKubernetesTestBuilder.Create(
+                output,
+                workspace,
+                step: WellKnownPipelineSteps.Destroy,
+                deploymentStateManager: stateManager,
+                activityReporter: reporter,
+                helmRunner: fakeHelm);
             builder.Services.Configure<PipelineOptions>(o => o.SkipConfirmation = true);
 
             var aks = builder.AddAzureKubernetesEnvironment("aks");
@@ -373,14 +445,12 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
     public async Task DestroyPipelineUsesMatchingCredentialsForEachAksEnvironment()
     {
         using var workspace = TemporaryWorkspace.Create(output);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish,
-            workspace.Path,
-            step: WellKnownPipelineSteps.Diagnostics);
-
         var reporter = new TestPipelineActivityReporter(output);
-        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
-        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
+        using var builder = AzureKubernetesTestBuilder.Create(
+            output,
+            workspace,
+            step: WellKnownPipelineSteps.Diagnostics,
+            activityReporter: reporter);
 
         var east = builder.AddAzureKubernetesEnvironment("east");
         var west = builder.AddAzureKubernetesEnvironment("west");
@@ -416,8 +486,10 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
             GetDirectDependencies(diagnosticLines, "destroy-azure-azure-environment"));
     }
 
-    [Fact]
-    public async Task DestroyPipelineUsesPersistedAksOutputAndScopeWithoutProvisioning()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("app-resource-group")]
+    public async Task DestroyPipelineUsesPersistedClusterIdentityInsteadOfModuleScope(string? moduleResourceGroup)
     {
         using var workspace = TemporaryWorkspace.Create(output);
         var stateManager = new InMemoryDeploymentStateManager();
@@ -443,8 +515,8 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
             }.ToJsonString(),
             ["Scope"] = new JsonObject
             {
-                ["resourceGroup"] = "cluster-resource-group",
-                ["subscription"] = "00000000-5555-6666-7777-888888888888"
+                ["resourceGroup"] = moduleResourceGroup,
+                ["subscription"] = "00000000-1111-2222-3333-444444444444"
             }.ToJsonString()
         });
         stateManager.SetSection("Helm:aks", new JsonObject
@@ -453,13 +525,14 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
             ["Namespace"] = "default"
         });
         var azArguments = new List<string>();
+        var fakeHelm = new FakeHelmRunner();
 
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish,
-            workspace.Path,
-            step: WellKnownPipelineSteps.Destroy);
-        builder.Services.AddSingleton<IDeploymentStateManager>(stateManager);
-        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        using var builder = AzureKubernetesTestBuilder.Create(
+            output,
+            workspace,
+            step: WellKnownPipelineSteps.Destroy,
+            deploymentStateManager: stateManager,
+            helmRunner: fakeHelm);
         builder.Services.Configure<PipelineOptions>(o => o.SkipConfirmation = true);
         var aks = builder.AddAzureKubernetesEnvironment("aks");
         aks.Resource.AzCliPathResolverForTesting = () => "/fake/az";
@@ -495,6 +568,10 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
             ],
             azArguments);
         Assert.Empty(aks.Resource.Outputs);
+        Assert.NotNull(aks.Resource.KubernetesEnvironment.KubeConfigPath);
+        Assert.Equal(
+            ["version --short", $"uninstall aks --namespace default --ignore-not-found --kubeconfig \"{aks.Resource.KubernetesEnvironment.KubeConfigPath}\""],
+            fakeHelm.Arguments);
     }
 
     [Fact]
@@ -527,13 +604,14 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
             ["Namespace"] = "default"
         });
         var azArguments = new List<string>();
+        var fakeHelm = new FakeHelmRunner();
 
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish,
-            workspace.Path,
-            step: WellKnownPipelineSteps.Destroy);
-        builder.Services.AddSingleton<IDeploymentStateManager>(stateManager);
-        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        using var builder = AzureKubernetesTestBuilder.Create(
+            output,
+            workspace,
+            step: WellKnownPipelineSteps.Destroy,
+            deploymentStateManager: stateManager,
+            helmRunner: fakeHelm);
         builder.Services.Configure<PipelineOptions>(o => o.SkipConfirmation = true);
         var aks = builder.AddAzureKubernetesEnvironment("aks");
 
@@ -573,6 +651,10 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
             ],
             azArguments);
         Assert.Empty(aks.Resource.Outputs);
+        Assert.NotNull(aks.Resource.KubernetesEnvironment.KubeConfigPath);
+        Assert.Equal(
+            ["version --short", $"uninstall aks --namespace default --ignore-not-found --kubeconfig \"{aks.Resource.KubernetesEnvironment.KubeConfigPath}\""],
+            fakeHelm.Arguments);
     }
 
     [Fact]
@@ -591,13 +673,12 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         });
 
         var reporter = new TestPipelineActivityReporter(output);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish,
-            workspace.Path,
-            step: WellKnownPipelineSteps.Destroy);
-        builder.Services.AddSingleton<IDeploymentStateManager>(stateManager);
-        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
-        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
+        using var builder = AzureKubernetesTestBuilder.Create(
+            output,
+            workspace,
+            step: WellKnownPipelineSteps.Destroy,
+            deploymentStateManager: stateManager,
+            activityReporter: reporter);
         builder.Services.Configure<PipelineOptions>(o => o.SkipConfirmation = true);
         var aks = builder.AddAzureKubernetesEnvironment("aks");
         aks.Resource.AzCliPathResolverForTesting = () =>
@@ -639,13 +720,12 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         });
 
         var reporter = new TestPipelineActivityReporter(output);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish,
-            workspace.Path,
-            step: WellKnownPipelineSteps.Destroy);
-        builder.Services.AddSingleton<IDeploymentStateManager>(stateManager);
-        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
-        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
+        using var builder = AzureKubernetesTestBuilder.Create(
+            output,
+            workspace,
+            step: WellKnownPipelineSteps.Destroy,
+            deploymentStateManager: stateManager,
+            activityReporter: reporter);
         builder.Services.Configure<PipelineOptions>(o => o.SkipConfirmation = true);
 
         var aks = builder.AddAzureKubernetesEnvironment("aks");
@@ -676,13 +756,12 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         var reporter = new TestPipelineActivityReporter(output);
         var stateManager = new InMemoryDeploymentStateManager();
         stateManager.SetSection("Sentinel", new JsonObject { ["Value"] = "cleared-by-destroy" });
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish,
-            workspace.Path,
-            step: WellKnownPipelineSteps.Destroy);
-        builder.Services.AddSingleton<IDeploymentStateManager>(stateManager);
-        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
-        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
+        using var builder = AzureKubernetesTestBuilder.Create(
+            output,
+            workspace,
+            step: WellKnownPipelineSteps.Destroy,
+            deploymentStateManager: stateManager,
+            activityReporter: reporter);
         builder.Services.Configure<PipelineOptions>(o => o.SkipConfirmation = true);
 
         var aks = builder.AddAzureKubernetesEnvironment("aks");
@@ -715,13 +794,12 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         {
             ["Location"] = "westus2"
         });
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish,
-            workspace.Path,
-            step: "destroy-azure-azure-environment");
-        builder.Services.AddSingleton<IDeploymentStateManager>(stateManager);
-        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
-        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
+        using var builder = AzureKubernetesTestBuilder.Create(
+            output,
+            workspace,
+            step: "destroy-azure-azure-environment",
+            deploymentStateManager: stateManager,
+            activityReporter: reporter);
         builder.Services.Configure<PipelineOptions>(o => o.SkipConfirmation = true);
 
         var aks = builder.AddAzureKubernetesEnvironment("aks");
@@ -765,13 +843,12 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
             }.ToJsonString()
         });
 
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish,
-            workspace.Path,
-            step: "destroy-azure-azure-environment");
-        builder.Services.AddSingleton<IDeploymentStateManager>(stateManager);
-        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
-        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
+        using var builder = AzureKubernetesTestBuilder.Create(
+            output,
+            workspace,
+            step: "destroy-azure-azure-environment",
+            deploymentStateManager: stateManager,
+            activityReporter: reporter);
         builder.Services.Configure<PipelineOptions>(o => o.SkipConfirmation = true);
 
         var aks = builder.AddAzureKubernetesEnvironment("aks");
@@ -828,14 +905,13 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         var fakeHelm = new FakeHelmRunner { ThrowOnVersion = true };
         var azArguments = new List<string>();
 
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish,
-            workspace.Path,
-            step: "destroy-azure-azure-environment");
-        builder.Services.AddSingleton<IDeploymentStateManager>(stateManager);
-        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
-        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
-        builder.Services.AddSingleton<IHelmRunner>(fakeHelm);
+        using var builder = AzureKubernetesTestBuilder.Create(
+            output,
+            workspace,
+            step: "destroy-azure-azure-environment",
+            deploymentStateManager: stateManager,
+            activityReporter: reporter,
+            helmRunner: fakeHelm);
         builder.Services.Configure<PipelineOptions>(o => o.SkipConfirmation = true);
 
         var aks = builder.AddAzureKubernetesEnvironment("aks");
@@ -892,14 +968,13 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         var fakeHelm = new FakeHelmRunner { ThrowOnVersion = true };
         var azArguments = new List<string>();
 
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish,
-            workspace.Path,
-            step: "helm-uninstall-aks");
-        builder.Services.AddSingleton<IDeploymentStateManager>(stateManager);
-        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
-        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
-        builder.Services.AddSingleton<IHelmRunner>(fakeHelm);
+        using var builder = AzureKubernetesTestBuilder.Create(
+            output,
+            workspace,
+            step: "helm-uninstall-aks",
+            deploymentStateManager: stateManager,
+            activityReporter: reporter,
+            helmRunner: fakeHelm);
 
         var releaseParameter = builder.AddParameter("helm-release");
         var namespaceParameter = builder.AddParameter("helm-namespace");
@@ -965,14 +1040,13 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         var fakeHelm = new FakeHelmRunner { ThrowOnVersion = true };
         var azArguments = new List<string>();
 
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish,
-            workspace.Path,
-            step: "helm-uninstall-aks");
-        builder.Services.AddSingleton<IDeploymentStateManager>(stateManager);
-        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
-        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
-        builder.Services.AddSingleton<IHelmRunner>(fakeHelm);
+        using var builder = AzureKubernetesTestBuilder.Create(
+            output,
+            workspace,
+            step: "helm-uninstall-aks",
+            deploymentStateManager: stateManager,
+            activityReporter: reporter,
+            helmRunner: fakeHelm);
 
         var aks = builder.AddAzureKubernetesEnvironment("aks");
         // A direct cleanup never provisions the AKS resource, so resolving this output would wait
@@ -1035,13 +1109,12 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         var fakeHelm = new FakeHelmRunner();
         var azArguments = new List<string>();
 
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish,
-            workspace.Path,
-            step: "helm-uninstall-aks");
-        builder.Services.AddSingleton<IDeploymentStateManager>(stateManager);
-        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
-        builder.Services.AddSingleton<IHelmRunner>(fakeHelm);
+        using var builder = AzureKubernetesTestBuilder.Create(
+            output,
+            workspace,
+            step: "helm-uninstall-aks",
+            deploymentStateManager: stateManager,
+            helmRunner: fakeHelm);
         var aks = builder.AddAzureKubernetesEnvironment("aks");
         aks.Resource.KubernetesEnvironment.Annotations.Add(
             new HelmReleaseNameAnnotation(ReferenceExpression.Create($"main-release")));
@@ -1084,14 +1157,12 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         using var workspace = TemporaryWorkspace.Create(output);
         var reporter = new TestPipelineActivityReporter(output);
         var stateManager = new InMemoryDeploymentStateManager();
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish,
-            workspace.Path,
-            step: "helm-uninstall-same-name-as-ambient-release");
-        builder.Services.AddSingleton<IDeploymentStateManager>(stateManager);
-        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
-        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
-        builder.Services.AddSingleton<IHelmRunner, FakeHelmRunner>();
+        using var builder = AzureKubernetesTestBuilder.Create(
+            output,
+            workspace,
+            step: "helm-uninstall-same-name-as-ambient-release",
+            deploymentStateManager: stateManager,
+            activityReporter: reporter);
 
         var aks = builder.AddAzureKubernetesEnvironment("aks");
         aks.AddHelmChart("same-name-as-ambient-release", "oci://example.com/chart", "1.0.0")
@@ -1340,21 +1411,21 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         const string subscriptionId = "00000000-0000-0000-0000-000000000001";
         const string clusterName = "provisioned-aks";
 
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish);
-
+        using var workspace = TemporaryWorkspace.Create(output);
         var deploymentStateManager = new InMemoryDeploymentStateManager();
         deploymentStateManager.SetSection("Azure", new JsonObject
         {
             ["SubscriptionId"] = subscriptionId
         });
-        builder.Services.AddSingleton<IDeploymentStateManager>(deploymentStateManager);
+        using var builder = AzureKubernetesTestBuilder.Create(
+            output,
+            workspace,
+            deploymentStateManager: deploymentStateManager);
 
         var aks = builder.AddAzureKubernetesEnvironment("aks");
 
-        // The provisioned cluster name comes from a Bicep output, and no resource group is
-        // saved in deployment state, so the step must fall back to the az resource list query.
-        aks.Resource.Outputs["name"] = clusterName;
+        // The cluster ID is authoritative even when deployment state has no resource group.
+        aks.Resource.Outputs["id"] = $"/subscriptions/{subscriptionId}/resourceGroups/queried-rg/providers/Microsoft.ContainerService/managedClusters/{clusterName}";
 
         var invocations = new List<string>();
         aks.Resource.AzCliPathResolverForTesting = () => "/usr/bin/az";
@@ -1411,7 +1482,6 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         // guard the call site: reverting either call to an unscoped invocation fails here.
         Assert.Equal(
             [
-                $"resource list --resource-type Microsoft.ContainerService/managedClusters --name \"{clusterName}\" --query [].resourceGroup -o tsv --subscription \"{subscriptionId}\"",
                 $"aks get-credentials --resource-group \"queried-rg\" --name \"{clusterName}\" --file - --subscription \"{subscriptionId}\""
             ],
             invocations);
@@ -1438,9 +1508,7 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         const string clusterResourceGroup = "shared-platform-rg";
         const string clusterName = "shared-aks";
 
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish);
-
+        using var workspace = TemporaryWorkspace.Create(output);
         // The app deploys into its own subscription and resource group...
         var deploymentStateManager = new InMemoryDeploymentStateManager();
         deploymentStateManager.SetSection("Azure", new JsonObject
@@ -1448,13 +1516,16 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
             ["SubscriptionId"] = appSubscriptionId,
             ["ResourceGroup"] = "app-rg"
         });
-        builder.Services.AddSingleton<IDeploymentStateManager>(deploymentStateManager);
+        using var builder = AzureKubernetesTestBuilder.Create(
+            output,
+            workspace,
+            deploymentStateManager: deploymentStateManager);
 
         // ...but the cluster it targets already exists somewhere else entirely.
         var aks = builder.AddAzureKubernetesEnvironment("aks")
             .AsExistingInResourceGroup(clusterName, clusterResourceGroup, clusterSubscriptionId);
 
-        aks.Resource.Outputs["name"] = clusterName;
+        aks.Resource.Outputs["id"] = $"/subscriptions/{clusterSubscriptionId}/resourceGroups/{clusterResourceGroup}/providers/Microsoft.ContainerService/managedClusters/{clusterName}";
 
         var invocations = new List<string>();
         aks.Resource.AzCliPathResolverForTesting = () => "/usr/bin/az";
@@ -1642,31 +1713,49 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         Assert.Equal("The Azure resource scope value cannot be null or empty.", exception.Message);
     }
 
-    [Fact]
-    public async Task GetCredentialsStepPrefersExplicitScopeOverExistingResourceAnnotation()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task GetCredentialsStepUsesClusterReferenceScope(bool crossResourceGroup, bool crossSubscription)
     {
         const string scopeSubscriptionId = "00000000-0000-0000-0000-000000000003";
         const string scopeResourceGroup = "scope-assigned-rg";
+        const string clusterSubscriptionId = "00000000-0000-0000-0000-000000000002";
+        const string clusterResourceGroup = "annotation-rg";
         const string clusterName = "scoped-aks";
 
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish);
-
+        using var workspace = TemporaryWorkspace.Create(output);
         var deploymentStateManager = new InMemoryDeploymentStateManager();
         deploymentStateManager.SetSection("Azure", new JsonObject
         {
             ["SubscriptionId"] = "00000000-0000-0000-0000-000000000001",
             ["ResourceGroup"] = "app-rg"
         });
-        builder.Services.AddSingleton<IDeploymentStateManager>(deploymentStateManager);
+        using var builder = AzureKubernetesTestBuilder.Create(
+            output,
+            workspace,
+            deploymentStateManager: deploymentStateManager);
 
-        var aks = builder.AddAzureKubernetesEnvironment("aks")
-            .AsExistingInResourceGroup(clusterName, "annotation-rg", "00000000-0000-0000-0000-000000000002");
+        var aks = builder.AddAzureKubernetesEnvironment("aks");
+        if (crossSubscription)
+        {
+            aks.AsExistingInResourceGroup(clusterName, clusterResourceGroup, clusterSubscriptionId);
+        }
+        else
+        {
+            aks.AsExisting(
+                builder.AddParameter("cluster-name", () => clusterName),
+                crossResourceGroup ? builder.AddParameter("cluster-rg", () => clusterResourceGroup) : null);
+        }
 
-        // ConfigureInfrastructure can assign Scope directly, and the provisioner gives it precedence
-        // over the annotation, so the credential fetch has to follow the same precedence.
         aks.Resource.Scope = new AzureBicepResourceScope(scopeResourceGroup, scopeSubscriptionId);
-        aks.Resource.Outputs["name"] = clusterName;
+        var expectedResourceGroup = crossResourceGroup ? clusterResourceGroup : scopeResourceGroup;
+        var expectedSubscriptionId = crossSubscription ? clusterSubscriptionId : scopeSubscriptionId;
+        aks.Resource.Outputs["id"] = $"/subscriptions/{expectedSubscriptionId}/resourceGroups/{expectedResourceGroup}/providers/Microsoft.ContainerService/managedClusters/{clusterName}";
+
+        var manifest = await AzureManifestUtils.GetManifestWithBicep(aks.Resource);
+        await Verify(manifest.BicepText, "bicep").UseParameters(crossResourceGroup, crossSubscription);
 
         var invocations = new List<string>();
         aks.Resource.AzCliPathResolverForTesting = () => "/usr/bin/az";
@@ -1709,33 +1798,37 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         });
 
         Assert.Equal(
-            [$"aks get-credentials --resource-group \"{scopeResourceGroup}\" --name \"{clusterName}\" --file - --subscription \"{scopeSubscriptionId}\""],
+            [$"aks get-credentials --resource-group \"{expectedResourceGroup}\" --name \"{clusterName}\" --file - --subscription \"{expectedSubscriptionId}\""],
             invocations);
     }
 
-    [Fact]
-    public async Task GetCredentialsStepFallsBackToDeploymentStateForSubscriptionScopedResources()
+    [Theory]
+    [InlineData("/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/app-rg/providers/Microsoft.ContainerService/managedClusters/subscription-scoped-aks", true)]
+    [InlineData("", false)]
+    [InlineData("invalid", false)]
+    [InlineData("/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/app-rg/providers/Microsoft.Storage/storageAccounts/not-aks", false)]
+    public async Task GetCredentialsStepRequiresValidClusterId(string resourceId, bool valid)
     {
         const string subscriptionId = "00000000-0000-0000-0000-000000000001";
         const string clusterName = "subscription-scoped-aks";
 
-        using var builder = TestDistributedApplicationBuilder.Create(
-            DistributedApplicationOperation.Publish);
-
+        using var workspace = TemporaryWorkspace.Create(output);
         var deploymentStateManager = new InMemoryDeploymentStateManager();
         deploymentStateManager.SetSection("Azure", new JsonObject
         {
             ["SubscriptionId"] = subscriptionId,
             ["ResourceGroup"] = "app-rg"
         });
-        builder.Services.AddSingleton<IDeploymentStateManager>(deploymentStateManager);
+        using var builder = AzureKubernetesTestBuilder.Create(
+            output,
+            workspace,
+            deploymentStateManager: deploymentStateManager);
 
         var aks = builder.AddAzureKubernetesEnvironment("aks");
 
-        // A subscription-scoped Scope pins no resource group, and reading AzureBicepResourceScope.ResourceGroup
-        // in that state throws, so the step must fall back rather than fail.
+        // A subscription-scoped module pins no resource group; the cluster ID supplies it.
         aks.Resource.Scope = AzureBicepResourceScope.CreateForSubscription(subscriptionId);
-        aks.Resource.Outputs["name"] = clusterName;
+        aks.Resource.Outputs["id"] = resourceId;
 
         var invocations = new List<string>();
         aks.Resource.AzCliPathResolverForTesting = () => "/usr/bin/az";
@@ -1771,13 +1864,22 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         aks.Resource.ProvisioningTaskCompletionSource.TrySetResult();
 
         await using var reportingStep = await new NullPublishingActivityReporter().CreateStepAsync("test");
-        await getCredentialsStep.Action(new PipelineStepContext
+        var stepContext = new PipelineStepContext
         {
             PipelineContext = pipelineContext,
             ReportingStep = reportingStep
-        });
+        };
+        if (!valid)
+        {
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => getCredentialsStep.Action(stepContext));
+            Assert.Equal("The Azure deployment outputs for AKS environment 'aks' do not contain a valid cluster resource ID.", exception.Message);
+            Assert.Empty(invocations);
+            return;
+        }
 
-        // The scope subscription matches deployment state, so the saved resource group still applies.
+        await getCredentialsStep.Action(stepContext);
+
         Assert.Equal(
             [$"aks get-credentials --resource-group \"app-rg\" --name \"{clusterName}\" --file - --subscription \"{subscriptionId}\""],
             invocations);
@@ -1817,4 +1919,5 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
             .AddSingleton<IDeploymentStateManager>(deploymentStateManager)
             .BuildServiceProvider();
     }
+
 }
