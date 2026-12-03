@@ -6,6 +6,8 @@
 
 using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Publishing;
+using Aspire.Hosting.Tests.Utils;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Hosting.Tests.Publishing;
@@ -13,6 +15,111 @@ namespace Aspire.Hosting.Tests.Publishing;
 [Trait("Partition", "4")]
 public class ContainerRuntimeBaseTests
 {
+    public static TheoryData<string> BuildRuntimes => OperatingSystem.IsWindows()
+        ? new() { KnownContainerRuntimes.Docker, KnownContainerRuntimes.Podman, KnownContainerRuntimes.Wslc }
+        : new() { KnownContainerRuntimes.Docker, KnownContainerRuntimes.Podman };
+
+    [Theory]
+    [MemberData(nameof(BuildRuntimes))]
+    public async Task BuildImageAsync_PreservesRootContext(string runtimeName)
+    {
+        var runner = new TestProcessRunner();
+        var runtime = CreateRuntime(runtimeName, runner);
+        var rootPath = Path.GetPathRoot(Path.GetFullPath("context"))!;
+
+        await runtime.BuildImageAsync(rootPath, Path.Combine(rootPath, "Dockerfile"),
+            new ContainerImageBuildOptions { ImageName = "myapp" },
+            [], [], null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(rootPath, runner.ProcessSpecs[^1].ArgumentList![^1]);
+    }
+
+    [Theory]
+    [MemberData(nameof(BuildRuntimes))]
+    public async Task BuildImageAsync_PreservesArgumentBoundaries(string runtimeName)
+    {
+        var runner = new TestProcessRunner();
+        var runtime = CreateRuntime(runtimeName, runner);
+        var contextPath = Path.GetFullPath("context with spaces");
+        var dockerfile = Path.Combine(contextPath, "Dockerfile");
+        const string secretPath = """C:\secrets with spaces\team,a\config "quoted".json""";
+        const string stage = "stage with spaces";
+        var values = new Dictionary<string, string?>
+        {
+            ["CONFIG"] = """{"mode":"prod"}""",
+            ["MESSAGE"] = """say "hello world" """,
+            ["PATH"] = """C:\path with spaces\trailing\""",
+            ["QUOTED_PATH"] = """C:\path\"quoted"\file""",
+            ["EMPTY"] = "",
+            [$"ASPIRE_BUILD_ARG_{Guid.NewGuid():N}"] = null
+        };
+
+        await runtime.BuildImageAsync(contextPath, dockerfile,
+            new ContainerImageBuildOptions { ImageName = "myapp", Tag = "latest" },
+            values,
+            new()
+            {
+                ["file"] = new(secretPath, BuildImageSecretType.File),
+                ["token"] = new("secret-value", BuildImageSecretType.Environment),
+                ["inherited"] = new(null, BuildImageSecretType.Environment)
+            },
+            stage, TestContext.Current.CancellationToken);
+
+        var spec = runner.ProcessSpecs[^1];
+        var expected = new List<string>();
+        if (runtimeName == KnownContainerRuntimes.Docker)
+        {
+            expected.Add("buildx");
+        }
+        expected.AddRange(["build", "--file", dockerfile, "--tag", "myapp:latest"]);
+        foreach (var (key, value) in values)
+        {
+            if (runtimeName == KnownContainerRuntimes.Wslc && value is null)
+            {
+                continue;
+            }
+            expected.AddRange(["--build-arg", value is null ? key : $"{key}={value}"]);
+        }
+        expected.AddRange([
+            "--secret", runtimeName == KnownContainerRuntimes.Podman
+                ? $"id=file,type=file,src={secretPath}"
+                : "id=file,type=file,\"src=C:\\secrets with spaces\\team,a\\config \"\"quoted\"\".json\"",
+            "--secret", "id=token,type=env,env=TOKEN",
+            "--secret", runtimeName == KnownContainerRuntimes.Podman ? "id=inherited,type=env" : "id=inherited,type=env,env=INHERITED",
+            "--target", stage, contextPath]);
+        Assert.Null(spec.Arguments);
+        Assert.Equal(expected, spec.ArgumentList);
+        Assert.Equal("secret-value", spec.EnvironmentVariables["TOKEN"]);
+    }
+
+    [Theory]
+    [InlineData(@"C:\team,a\.npmrc", "\"src=C:\\team,a\\.npmrc\"")]
+    [InlineData("path\"quoted", "\"src=path\"\"quoted\"")]
+    [InlineData("path\r\nnext", "\"src=path\r\nnext\"")]
+    [InlineData(@"C:\plain\.npmrc", @"src=C:\plain\.npmrc")]
+    public void BuildSecrets_EncodesCsvFieldsOnlyWhenRequested(string path, string expectedSource)
+    {
+        var secrets = new Dictionary<string, BuildImageSecretValue>
+        {
+            ["npmrc"] = new(path, BuildImageSecretType.File)
+        };
+
+        Assert.Equal(
+            ["--secret", $"id=npmrc,type=file,{expectedSource}"],
+            ContainerRuntimeBase<DockerContainerRuntime>.BuildSecrets(secrets, useCsv: true));
+        Assert.Equal(
+            ["--secret", $"id=npmrc,type=file,src={path}"],
+            ContainerRuntimeBase<PodmanContainerRuntime>.BuildSecrets(secrets, useCsv: false));
+    }
+
+    private static IContainerRuntime CreateRuntime(string runtimeName, TestProcessRunner runner) => runtimeName switch
+    {
+        KnownContainerRuntimes.Docker => new DockerContainerRuntime(NullLogger<DockerContainerRuntime>.Instance, runner),
+        KnownContainerRuntimes.Podman => new PodmanContainerRuntime(NullLogger<PodmanContainerRuntime>.Instance, runner),
+        KnownContainerRuntimes.Wslc => new WslcContainerRuntime(NullLogger<WslcContainerRuntime>.Instance, runner),
+        _ => throw new ArgumentOutOfRangeException(nameof(runtimeName))
+    };
+
     [Fact]
     public async Task ExecuteContainerCommandAsync_IncludesCapturedOutputInFailureMessage()
     {
@@ -155,6 +262,39 @@ public class ContainerRuntimeBaseTests
         Assert.Equal("""{"error":true}""", manifestFailure.RawJson);
         Assert.False(manifestFailure.TryGetManifest("linux", "amd64", out _));
         Assert.Equal(ContainerImageInspectionStatus.Unsupported, ContainerImageManifestInspectionResult.Unsupported.Status);
+    }
+
+    [Fact]
+    public void ContainerImageConfigSnapshotsCallerLists()
+    {
+        var entrypoint = new List<string> { "dotnet" };
+        var command = new List<string> { "app.dll", "--urls" };
+        var config = new ContainerImageConfig(entrypoint, command, "/app");
+
+        entrypoint.Clear();
+        command[0] = "other.dll";
+        command.Clear();
+
+        Assert.Equal(["dotnet"], config.Entrypoint);
+        Assert.Equal(["app.dll", "--urls"], config.Command);
+        Assert.IsNotType<string[]>(config.Entrypoint);
+        Assert.IsNotType<string[]>(config.Command);
+    }
+
+    [Fact]
+    public void ContainerImageManifestInspectionResultSnapshotsCallerList()
+    {
+        var manifest = new ContainerImageManifest(
+            "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "linux",
+            "amd64");
+        var manifests = new List<ContainerImageManifest> { manifest };
+        var result = ContainerImageManifestInspectionResult.Success(manifests);
+
+        manifests.Clear();
+
+        Assert.True(result.TryGetManifest("linux", "amd64", out var inspectedManifest));
+        Assert.Same(manifest, inspectedManifest);
     }
 
     [Theory]
@@ -345,6 +485,99 @@ public class ContainerRuntimeBaseTests
         Assert.False(result.TryGetManifest("linux", "amd64", out _));
     }
 
+    [Fact]
+    public async Task LoginToRegistryAsync_SerializesOverlappingLoginsToDifferentRegistries()
+    {
+        var processRunner = new TestProcessRunner();
+        var firstResult = new TaskCompletionSource<ProcessResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondResult = new TaskCompletionSource<ProcessResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        processRunner.EnqueuePending(firstResult.Task);
+        processRunner.EnqueuePending(secondResult.Task);
+        var concurrency = TrackLoginConcurrency(processRunner);
+        var runtime = new TestContainerRuntime(processRunner);
+
+        var firstLogin = runtime.LoginToRegistryAsync("first.azurecr.io", "user", "first-password", CancellationToken.None);
+        var secondLogin = runtime.LoginToRegistryAsync("second.azurecr.io", "user", "second-password", CancellationToken.None);
+
+        // Both pipeline login steps have been invoked, but only the first login command may be updating credentials.
+        var first = Assert.Single(processRunner.ProcessSpecs);
+        Assert.Equal("first-password", first.StandardInputContent);
+        Assert.False(secondLogin.IsCompleted);
+
+        firstResult.SetResult(new ProcessResult(0));
+        await firstLogin.WaitAsync(TimeSpan.FromSeconds(30));
+
+        var second = await concurrency.SecondStarted.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal("second-password", second.StandardInputContent);
+        Assert.Equal(1, processRunner.Disposables[0].DisposeCallCount);
+
+        secondResult.SetResult(new ProcessResult(0));
+        await secondLogin.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(1, concurrency.MaxActive);
+    }
+
+    [Fact]
+    public async Task LoginToRegistryAsync_CanceledWhileWaitingDoesNotStartLogin()
+    {
+        var processRunner = new TestProcessRunner();
+        var firstResult = new TaskCompletionSource<ProcessResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        processRunner.EnqueuePending(firstResult.Task);
+        var runtime = new TestContainerRuntime(processRunner);
+        using var cts = new CancellationTokenSource();
+
+        var firstLogin = runtime.LoginToRegistryAsync("first.azurecr.io", "user", "first-password", CancellationToken.None);
+        var secondLogin = runtime.LoginToRegistryAsync("second.azurecr.io", "user", "second-password", cts.Token);
+
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => secondLogin).WaitAsync(TimeSpan.FromSeconds(30));
+
+        var first = Assert.Single(processRunner.ProcessSpecs);
+        Assert.Equal("first-password", first.StandardInputContent);
+        firstResult.SetResult(new ProcessResult(0));
+        await firstLogin.WaitAsync(TimeSpan.FromSeconds(30));
+
+        // A canceled waiter must not leave the login lock held.
+        await runtime.LoginToRegistryAsync("third.azurecr.io", "user", "third-password", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Collection(
+            processRunner.ProcessSpecs,
+            spec => Assert.Equal("first-password", spec.StandardInputContent),
+            spec => Assert.Equal("third-password", spec.StandardInputContent));
+    }
+
+    private static LoginConcurrency TrackLoginConcurrency(TestProcessRunner processRunner)
+    {
+        var concurrency = new LoginConcurrency();
+        processRunner.RunCallback = spec =>
+        {
+            // The runner records the process disposable before invoking the callback.
+            var disposable = processRunner.Disposables[^1];
+            disposable.OnDisposeAsync = () =>
+            {
+                Interlocked.Decrement(ref concurrency.Active);
+                return ValueTask.CompletedTask;
+            };
+
+            var active = Interlocked.Increment(ref concurrency.Active);
+            concurrency.MaxActive = Math.Max(concurrency.MaxActive, active);
+
+            if (processRunner.ProcessSpecs.Count == 2)
+            {
+                concurrency.SecondStarted.TrySetResult(spec);
+            }
+        };
+
+        return concurrency;
+    }
+
+    private sealed class LoginConcurrency
+    {
+        public int Active;
+
+        public int MaxActive { get; set; }
+
+        public TaskCompletionSource<ProcessSpec> SecondStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
     private sealed class TestContainerRuntime(IProcessRunner? processRunner = null, string? runtimeExecutable = null) : ContainerRuntimeBase<TestContainerRuntime>(NullLogger<TestContainerRuntime>.Instance, processRunner ?? new DefaultProcessRunner())
     {
         protected override string RuntimeExecutable => runtimeExecutable ?? (OperatingSystem.IsWindows() ? "cmd" : "sh");
@@ -414,6 +647,15 @@ public class ContainerRuntimeBaseTests
         private readonly Queue<ProcessResult> _results = new(results ?? []);
 
         public List<IReadOnlyList<string>?> ArgumentLists { get; } = [];
+
+        public Task<ProcessCaptureResult> RunAndCaptureTextAsync(
+            string executablePath,
+            IReadOnlyList<string> arguments,
+            string workingDirectory,
+            IReadOnlyDictionary<string, string>? environmentVariables = null,
+            ReadOnlyMemory<byte> standardInput = default,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException("This test runner supports only line execution.");
 
         public (Task<ProcessResult>, IAsyncDisposable) Run(ProcessSpec processSpec)
         {

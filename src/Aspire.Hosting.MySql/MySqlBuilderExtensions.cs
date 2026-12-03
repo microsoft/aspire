@@ -1,8 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREFILESYSTEM001 // Type is for evaluation purposes only
+#pragma warning disable ASPIRETERMINAL001
 
+using System.Globalization;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.MySql;
@@ -47,7 +48,8 @@ public static class MySqlBuilderExtensions
 
         builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(resource, async (@event, ct) =>
         {
-            connectionString = await resource.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+            connectionString = await resource.ConnectionStringExpression.GetValueAsync(
+                ValueProviderContext.ForHost(builder.ExecutionContext, resource), ct).ConfigureAwait(false);
 
             if (connectionString == null)
             {
@@ -92,6 +94,53 @@ public static class MySqlBuilderExtensions
     }
 
     /// <summary>
+    /// Adds a REPL command that opens an authenticated MySQL shell in the dashboard terminal dock.
+    /// </summary>
+    /// <param name="builder">The MySQL server resource builder.</param>
+    /// <returns>The resource builder for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is null.</exception>
+    /// <remarks>
+    /// This command is opt-in and available only in run mode. Dashboard users who can execute resource commands
+    /// can run commands with the resource's configured credentials. Enable it only for trusted dashboard users,
+    /// especially when sharing the dashboard through a tunnel or remote development environment.
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// builder.AddMySql("mysql").WithRepl();
+    /// </code>
+    /// </example>
+    [AspireExport]
+    public static IResourceBuilder<MySqlServerResource> WithRepl(this IResourceBuilder<MySqlServerResource> builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        return builder.WithReplCommand(ct => CreateReplOptionsAsync(builder.Resource, ct));
+    }
+
+    internal static async Task<TerminalLaunchOptions> CreateReplOptionsAsync(MySqlServerResource resource, CancellationToken cancellationToken)
+    {
+        var port = resource.PrimaryEndpoint.TargetPort ?? throw new DistributedApplicationException("The MySQL REPL port is not available.");
+        var password = await resource.PasswordParameter.GetValueAsync(cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrEmpty(password))
+        {
+            throw new DistributedApplicationException("The MySQL REPL password is not available.");
+        }
+
+        return new TerminalLaunchOptions
+        {
+            Title = $"mysql ({resource.Name})",
+            Executable = "mysql",
+            Arguments = ["--no-defaults", "--no-login-paths", "--user=root", "--host=127.0.0.1", $"--port={port.ToString(CultureInfo.InvariantCulture)}"],
+            EnvironmentVariables =
+            {
+                // The bundled MySQL 9.7 client still supports MYSQL_PWD. Forward it by name
+                // through the container runtime so the password never appears in argv or SQL history.
+                ["MYSQL_PWD"] = password
+            }
+        };
+    }
+
+    /// <summary>
     /// Adds a MySQL database to the application model.
     /// </summary>
     /// <param name="builder">The MySQL server resource builder.</param>
@@ -130,7 +179,8 @@ public static class MySqlBuilderExtensions
 
         builder.ApplicationBuilder.Eventing.Subscribe<ConnectionStringAvailableEvent>(mySqlDatabase, async (@event, ct) =>
         {
-            connectionString = await mySqlDatabase.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+            connectionString = await mySqlDatabase.ConnectionStringExpression.GetValueAsync(
+                ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, mySqlDatabase), ct).ConfigureAwait(false);
 
             if (connectionString is null)
             {
@@ -268,13 +318,11 @@ public static class MySqlBuilderExtensions
             foreach (var mySqlResource in @event.Model.Resources.OfType<MySqlServerResource>())
             {
                 phpMyAdminContainerBuilder.WithRelationship(mySqlResource, KnownRelationshipTypes.Manages);
-#pragma warning disable CS0618 // DisplayOrder is obsolete but must still be set to prioritize this URL.
                 builder.ApplicationBuilder.CreateResourceBuilder(mySqlResource).WithUrlForEndpoint(phpMyAdminContainer.PrimaryEndpoint, url =>
                 {
                     url.DisplayText = "Manage";
                     url.DisplayOrder = 1;
                 });
-#pragma warning restore CS0618
             }
 
             return Task.CompletedTask;
@@ -306,7 +354,7 @@ public static class MySqlBuilderExtensions
             else
             {
                 var fileSystemService = e.Services.GetRequiredService<IFileSystemService>();
-                var tempConfigFile = await WritePhpMyAdminConfiguration(fileSystemService, mySqlInstances, ct).ConfigureAwait(false);
+                var tempConfigFile = await WritePhpMyAdminConfiguration(fileSystemService, mySqlInstances, new ValueProviderContext { ExecutionContext = builder.ApplicationBuilder.ExecutionContext, Caller = e.Resource }, ct).ConfigureAwait(false);
 
                 try
                 {
@@ -429,7 +477,7 @@ public static class MySqlBuilderExtensions
         return builder.WithContainerFiles(initPath, importFullPath);
     }
 
-    private static async Task<string> WritePhpMyAdminConfiguration(IFileSystemService fileSystemService, IEnumerable<MySqlServerResource> mySqlInstances, CancellationToken cancellationToken)
+    private static async Task<string> WritePhpMyAdminConfiguration(IFileSystemService fileSystemService, IEnumerable<MySqlServerResource> mySqlInstances, ValueProviderContext context, CancellationToken cancellationToken)
     {
         // This temporary file is not used by the container, it will be copied and then deleted
         var filePath = fileSystemService.TempDirectory.CreateTempFile().Path;
@@ -443,7 +491,7 @@ public static class MySqlBuilderExtensions
         foreach (var mySqlInstance in mySqlInstances)
         {
             var endpoint = mySqlInstance.PrimaryEndpoint;
-            var pwd = await mySqlInstance.PasswordParameter.GetValueAsync(cancellationToken).ConfigureAwait(false);
+            var pwd = await mySqlInstance.PasswordParameter.GetValueAsync(context, cancellationToken).ConfigureAwait(false);
 
             writer.WriteLine("$i++;");
             // PhpMyAdmin assumes MySql is being accessed over a default Aspire container network and hardcodes the resource address

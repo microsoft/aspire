@@ -132,16 +132,12 @@ steps:
       }
       Write-Host "All installer URLs are accessible."
     displayName: '🟣Validate installer URLs from manifest'
-    # Only run when we'd actually submit (matches the Submit step condition).
-    # On non-production branches the manifest URLs point to artifacts that aren't
-    # published at their canonical ci.dot.net paths, so reachability checks fail
-    # meaninglessly; in dry-run we're not submitting anything so URL probing is
-    # equally moot.
+    # Only run when we'd actually submit (matches the Submit step condition);
+    # in dry-run we're not submitting anything so URL probing is moot.
     condition: |
       and(
         succeeded(),
-        eq('${{ parameters.dryRun }}', 'false'),
-        eq(variables['_IsProductionBranch'], 'true')
+        eq('${{ parameters.dryRun }}', 'false')
       )
 
   - powershell: |
@@ -182,18 +178,16 @@ steps:
     condition: |
       and(
         succeeded(),
-        eq('${{ parameters.dryRun }}', 'false'),
-        eq(variables['_IsProductionBranch'], 'true')
+        eq('${{ parameters.dryRun }}', 'false')
       )
 
-  # The latest standalone wingetcreate executable targets .NET 9 and is not
-  # self-contained. Install its runtime whenever the WinGet job is selected so
-  # dry-run and non-production builds also verify that the CLI can start.
+  # wingetcreate still targets .NET 9. Both the startup probe and submission
+  # opt into major roll-forward to run on .NET 10 without an older runtime.
   - task: UseDotNet@2
-    displayName: '🟣Install .NET 9 runtime for wingetcreate'
+    displayName: '🟣Install .NET 10 runtime for wingetcreate'
     inputs:
       packageType: 'runtime'
-      version: '9.0.x'
+      version: '10.0.x'
     condition: succeeded()
 
   - powershell: |
@@ -207,6 +201,8 @@ steps:
       }
       Write-Host "wingetcreate downloaded and verified successfully"
     displayName: '🟣Install wingetcreate'
+    env:
+      DOTNET_ROLL_FORWARD: Major
     # This is side-effect free; the Submit step below retains the production gate.
     condition: succeeded()
 
@@ -279,15 +275,11 @@ steps:
       Write-Host "Opened WinGet PR #$pullRequestNumber (ready for review): $pullRequestUrl"
       Write-Host "Successfully submitted WinGet manifest for $packageId $version"
     displayName: '🟣Submit to WinGet'
-    # Guard: only submit to WinGet from production branches.
-    # 1ES PT branch validation surfaces this as a non-blocking warning, which is too easy to miss;
-    # a hard condition stops accidental submissions from feature, fork or dogfood branches.
-    # _IsProductionBranch is defined in eng/pipelines/common-variables.yml.
     condition: |
       and(
         succeeded(),
-        eq('${{ parameters.dryRun }}', 'false'),
-        eq(variables['_IsProductionBranch'], 'true')
+        eq('${{ parameters.dryRun }}', 'false')
       )
     env:
+      DOTNET_ROLL_FORWARD: Major
       WINGET_CREATE_GITHUB_TOKEN: $(aspire-winget-bot-pat)

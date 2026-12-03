@@ -30,6 +30,11 @@ internal sealed class ResourceJson
     public string? ResourceType { get; set; }
 
     /// <summary>
+    /// The human-readable resource type label, independent of the technical resource type.
+    /// </summary>
+    public string? ResourceTypeDisplayName { get; set; }
+
+    /// <summary>
     /// The unique identifier of the resource.
     /// </summary>
     public string? Uid { get; set; }
@@ -83,6 +88,13 @@ internal sealed class ResourceJson
     /// The URL to the resource in the Aspire Dashboard.
     /// </summary>
     public string? DashboardUrl { get; set; }
+
+    /// <summary>
+    /// Whether the dashboard has received any telemetry from the resource. Only set when the AppHost configured
+    /// OTLP export for the resource and the dashboard telemetry API could be read. <see langword="false"/> means the
+    /// app has exported nothing so far, for example because it doesn't register an OpenTelemetry SDK.
+    /// </summary>
+    public bool? TelemetryReceived { get; set; }
 
     /// <summary>
     /// The relationships of the resource.
