@@ -41,7 +41,9 @@ public partial class ParameterOverview : ComponentBase
     private bool IsValueMasked { get; set; } = true;
     // A parameter with a value opens read-only until the user chooses to edit it. Without a value there is nothing
     // to read, so the editor is shown directly.
-    private bool IsReadMode => ParameterValue is not null && !IsEditing;
+    private string? ReadModeValue => !IsEditing && ParameterValue is { } value
+        ? ParameterValueHelpers.GetDisplayValue(Resource, value)
+        : null;
     private bool CanEdit => SetCommand is not null && ValueInputViewModel is not null;
     private bool IsSensitive { get; set; }
     private bool? IsSavedToUserSecrets { get; set; }

@@ -27,11 +27,11 @@
                 }
             </div>
 
-            @if (IsReadMode)
+            @if (ReadModeValue is { } displayValue)
             {
                 <div class="parameter-value-read">
                     <div class="parameter-value-display">
-                        <GridValue Value="@ParameterValue"
+                        <GridValue Value="@displayValue"
                                    ValueDescription="@Resource.DisplayName"
                                    EnableMasking="@IsSensitive"
                                    @bind-IsMasked="IsValueMasked"

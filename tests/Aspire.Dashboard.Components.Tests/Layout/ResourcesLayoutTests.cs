@@ -797,24 +797,30 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal(secret ? mask : parameterValue, value.TextContent.Trim());
         Assert.Equal(secret ? null : parameterValue, value.GetAttribute("data-tooltip"));
 
-        await cut.Find($"{cell} fluent-button[aria-label='Open in text visualizer']").ClickAsync(new());
-        var dialog = Assert.IsAssignableFrom<IDialogInstance>(dialogService.LastInstance);
-        var content = Assert.IsType<TextVisualizerDialogViewModel>(dialog.Options.Parameters["Content"]);
-        Assert.Equal(parameterValue, content.Text);
-        Assert.Equal(secret, content.ContainsSecret);
-        await dialog.CloseAsync();
+        await AssertVisualizerAsync();
 
         var maskButtons = cut.FindAll($"{cell} .grid-value-mask-button");
         if (secret)
         {
             await Assert.Single(maskButtons).ClickAsync(new());
             Assert.Equal(parameterValue, cut.Find($"{cell} .grid-value").TextContent.Trim());
+            await AssertVisualizerAsync();
             await cut.Find($"{cell} .grid-value-mask-button").ClickAsync(new());
             Assert.Equal(mask, cut.Find($"{cell} .grid-value").TextContent.Trim());
         }
         else
         {
             Assert.Empty(maskButtons);
+        }
+
+        async Task AssertVisualizerAsync()
+        {
+            await cut.Find($"{cell} fluent-button[aria-label='Open in text visualizer']").ClickAsync(new());
+            var dialog = Assert.IsAssignableFrom<IDialogInstance>(dialogService.LastInstance);
+            var content = Assert.IsType<TextVisualizerDialogViewModel>(dialog.Options.Parameters["Content"]);
+            Assert.Equal(parameterValue, content.Text);
+            Assert.Equal(secret, content.ContainsSecret);
+            await dialog.CloseAsync();
         }
     }
 

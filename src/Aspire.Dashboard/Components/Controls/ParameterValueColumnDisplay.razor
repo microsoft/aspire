@@ -9,6 +9,7 @@
                ValueDescription="@Loc[nameof(ControlsStrings.PropertyGridValueColumnHeader)]"
                EnableMasking="@parameter.IsSensitive"
                IsMasked="@parameter.IsSensitive"
+               ContainsSecret="@parameter.IsSensitive"
                StopClickPropagation="true" />
 }
 else if (parameter.IsUnresolved)
