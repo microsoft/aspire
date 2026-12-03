@@ -13,6 +13,7 @@ using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.DotNet;
+using Aspire.Cli.Exceptions;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Npm;
 using Aspire.Cli.Packaging;
@@ -1452,7 +1453,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 context.OutputCollector = prepareOutput;
                 // Signal the backchannel completion source so the caller doesn't wait forever
                 context.BackchannelCompletionSource?.TrySetException(
-                    new InvalidOperationException("The app host preparation failed."));
+                    new AppHostStartupException(AppHostStartupPhase.Build, exitCode: null, innerException: null));
                 return CliExitCodes.FailedToBuildArtifacts;
             }
 
@@ -1509,16 +1510,16 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 if (bootstrapResult != 0)
                 {
                     context.BackchannelCompletionSource?.TrySetException(
-                        new InvalidOperationException($"Failed to install {DisplayName} dependencies."));
+                        new AppHostStartupException(AppHostStartupPhase.DependencyInstall, exitCode: null, innerException: null));
                     return bootstrapResult;
                 }
             }
 
             if (!await RestoreIntegrationHostDependenciesAsync(integrations, cancellationToken))
             {
-                _interactionService.DisplayError("Failed to restore one or more integration host packages.");
+                // The restore failure details are logged; the pipeline command reports the failed phase.
                 context.BackchannelCompletionSource?.TrySetException(
-                    new InvalidOperationException("Failed to restore integration host dependencies."));
+                    new AppHostStartupException(AppHostStartupPhase.DependencyInstall, exitCode: null, innerException: null));
                 return CliExitCodes.FailedToBuildArtifacts;
             }
 
@@ -1570,11 +1571,12 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     // The publish pipeline waits on the AppHost backchannel independently from this
                     // setup path. If the helper server exits before the guest AppHost can launch,
                     // fault that waiter immediately instead of letting it burn the full connection timeout.
+                    // The pipeline command reports the failure and displays the context output, so
+                    // point that output at the server's diagnostics before faulting the waiter.
                     // serverSession is in an `await using` scope, so returning here disposes it.
+                    context.OutputCollector = serverSession.Output;
                     context.BackchannelCompletionSource?.TrySetException(
-                        new InvalidOperationException("The app host server exited unexpectedly."));
-                    _interactionService.DisplayLines(serverSession.Output!.GetLines());
-                    _interactionService.DisplayError("App host exited unexpectedly.");
+                        new AppHostStartupException(AppHostStartupPhase.ProcessExited, serverSession.TryGetServerExitCode(), innerException: null));
                     return CliExitCodes.FailedToDotnetRunAppHost;
                 }
                 catch (Exception ex)
@@ -1607,7 +1609,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 if (installResult != 0)
                 {
                     context.BackchannelCompletionSource?.TrySetException(
-                        new InvalidOperationException($"Failed to install {DisplayName} dependencies."));
+                        new AppHostStartupException(AppHostStartupPhase.DependencyInstall, exitCode: null, innerException: null));
 
                     serverStopCts.Cancel();
 
@@ -1640,18 +1642,27 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             {
                 _logger.LogError("{Language} apphost exited with code {ExitCode}", DisplayName, guestExitCode);
 
-                // Display the output (same pattern as DotNetCliRunner)
-                if (guestOutput is not null)
+                // Before the backchannel handshake, the pipeline command owns failure reporting: it
+                // displays the context output and the failed phase once. Point the context output at
+                // the guest's diagnostics before faulting the waiter, because its continuation can
+                // run synchronously. After the handshake the pipeline only sees the exit code, so the
+                // guest output is displayed here.
+                var reportedByPipeline = false;
+                if (context.BackchannelCompletionSource is { Task.IsCompleted: false } backchannelCompletionSource)
+                {
+                    if (guestOutput is not null)
+                    {
+                        context.OutputCollector = guestOutput;
+                    }
+
+                    reportedByPipeline = backchannelCompletionSource.TrySetException(
+                        new AppHostStartupException(AppHostStartupPhase.ProcessExited, guestExitCode, innerException: null));
+                }
+
+                if (!reportedByPipeline && guestOutput is not null)
                 {
                     _interactionService.DisplayLines(guestOutput.GetLines());
                 }
-
-                // Signal failure so callers don't hang waiting for the backchannel. The caller
-                // (e.g. PipelineCommandBase) wraps the message with the localized
-                // InteractionServiceStrings.UnexpectedErrorOccurred template before surfacing
-                // it to the user.
-                var error = new InvalidOperationException($"The {DisplayName} apphost failed.");
-                context.BackchannelCompletionSource?.TrySetException(error);
 
                 // Kill the AppHost server since the apphost failed
                 serverStopCts.Cancel();
@@ -1675,9 +1686,18 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         }
         catch (Exception ex)
         {
-            context.BackchannelCompletionSource?.TrySetException(ex);
             _logger.LogError(ex, "Failed to publish {Language} AppHost", DisplayName);
-            _interactionService.DisplayError($"Failed to publish {DisplayName} AppHost: {ex.Message}");
+
+            // When the pipeline command is still waiting for the backchannel, it reports this
+            // exception itself; displaying it here too would report the same failure twice. The
+            // setup path may already have faulted the waiter with this exception before rethrowing.
+            var reportedByPipeline = context.BackchannelCompletionSource is { } backchannelCompletionSource
+                && (backchannelCompletionSource.TrySetException(ex) || ReferenceEquals(backchannelCompletionSource.Task.Exception?.InnerException, ex));
+            if (!reportedByPipeline)
+            {
+                _interactionService.DisplayError($"Failed to publish {DisplayName} AppHost: {ex.Message}");
+            }
+
             return CliExitCodes.FailedToDotnetRunAppHost;
         }
     }
@@ -1792,7 +1812,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     { } nonZeroExitCode => $"The AppHost server process exited unexpectedly with exit code {nonZeroExitCode}",
                     null => "The AppHost server process exited unexpectedly"
                 };
-                var backchannelException = new FailedToConnectBackchannelConnection(message, ex);
+                var backchannelException = new FailedToConnectBackchannelConnection(message, ex, exitCode);
                 activity.SetError(backchannelException);
                 backchannelCompletionSource.TrySetException(backchannelException);
                 return;

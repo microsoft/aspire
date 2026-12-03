@@ -1,12 +1,19 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
+using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
+using Aspire.Cli.Exceptions;
 using Aspire.Cli.Interaction;
+using Aspire.Cli.Resources;
+using Aspire.Cli.Telemetry;
+using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Tests.TestServices;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Testing;
 using Aspire.Cli.Utils;
 
 namespace Aspire.Cli.Tests.Commands;
@@ -88,77 +95,84 @@ public class PublishCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task PublishCommandFailsWhenAppHostBuildFails()
+    public async Task PublishCommandReportsAppHostBuildFailureOnceWithBuildOutput()
     {
-        // Arrange
-        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        var result = await RunPublishWithStartupFailureAsync(runner =>
         {
-            options.ProjectLocatorFactory = (sp) => new TestProjectLocator();
-
-            options.DotNetCliRunnerFactory = (sp) =>
+            runner.BuildAsyncCallback = (projectFile, noRestore, options, cancellationToken) =>
             {
-                var runner = new TestDotNetCliRunner();
-                runner.BuildAsyncCallback = (projectFile, noRestore, options, cancellationToken) =>
-                {
-                    return 1; // Simulate a build failure
-                };
-                return runner;
+                options.StandardErrorCallback?.Invoke("Program.cs(1,1): error CS1002: ; expected");
+                return 1;
             };
         });
 
-        using var provider = services.BuildServiceProvider();
-        var command = provider.GetRequiredService<RootCommand>();
-
-        // Act
-        var result = command.Parse("publish --apphost valid.csproj");
-        var exitCode = await result.InvokeAsync().DefaultTimeout();
-
-        // Assert
-        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, exitCode); // Ensure the command fails
+        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, result.ExitCode);
+        Assert.Equal([InteractionServiceStrings.PipelineAppHostBuildFailed], result.Interaction.DisplayedErrors);
+        Assert.Equal([(OutputLineStream.StdErr, "Program.cs(1,1): error CS1002: ; expected")], result.Interaction.DisplayedLines);
+        AssertSingleStartupErrorEvent(result.TelemetryLogger, "The AppHost build failed.");
     }
 
     [Fact]
-    public async Task PublishCommandFailsWhenAppHostCrashesBeforeBackchannelEstablished()
+    public async Task PublishCommandReportsAppHostExitCodeWhenRunCompletesBeforeHandshake()
     {
-        // Arrange
-        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        var result = await RunPublishWithStartupFailureAsync(runner =>
         {
-            options.ProjectLocatorFactory = (sp) => new TestProjectLocator();
-
-            options.DotNetCliRunnerFactory = (sp) =>
+            runner.RunAsyncCallback = (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, cancellationToken) =>
             {
-                var runner = new TestDotNetCliRunner();
-
-                // Simulate a successful build
-                runner.BuildAsyncCallback = (projectFile, noRestore, options, cancellationToken) => 0;
-
-                // Simulate apphost starting but crashing before backchannel is established
-                runner.RunAsyncCallback = async (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, cancellationToken) =>
-                {
-                    // Simulate a delay to mimic apphost starting
-                    await Task.Delay(100, cancellationToken);
-
-                    // Simulate apphost crash by completing the backchannel with an exception
-                    backchannelCompletionSource?.SetException(new InvalidOperationException("AppHost process has exited unexpectedly. Use --debug to see more details."));
-
-                    return 1; // Non-zero exit code to indicate failure
-                };
-
-                return runner;
+                options.StandardErrorCallback?.Invoke("Unhandled exception. System.InvalidOperationException: Missing configuration.");
+                return Task.FromResult(42);
             };
         });
 
-        using var provider = services.BuildServiceProvider();
-        var command = provider.GetRequiredService<RootCommand>();
+        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, result.ExitCode);
+        Assert.Equal([string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.PipelineAppHostExitedWithExitCode, 42)], result.Interaction.DisplayedErrors);
+        Assert.Equal([(OutputLineStream.StdErr, "Unhandled exception. System.InvalidOperationException: Missing configuration.")], result.Interaction.DisplayedLines);
+        AssertSingleStartupErrorEvent(result.TelemetryLogger, "The AppHost process exited before the CLI connected to it.");
+    }
 
-        // Act
-        var result = command.Parse("publish --apphost valid.csproj");
-        var exitCode = await result.InvokeAsync().DefaultTimeout();
+    [Fact]
+    public async Task PublishCommandReportsAppHostExitCodeWhenConnectionLoopObservesExitBeforeRunCompletes()
+    {
+        // The backchannel connection loop and the run task race to observe an AppHost that exits
+        // before the handshake. Keep the run task pending so the connection loop deterministically wins.
+        var appHostExit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var result = await RunPublishWithStartupFailureAsync(runner =>
+        {
+            runner.RunAsyncCallback = (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, cancellationToken) =>
+            {
+                options.StandardErrorCallback?.Invoke("Unhandled exception. System.InvalidOperationException: Missing configuration.");
+                backchannelCompletionSource!.SetException(
+                    new FailedToConnectBackchannelConnection("The AppHost process exited unexpectedly with exit code 42", new InvalidOperationException(), exitCode: 42));
+                return appHostExit.Task;
+            };
+        });
+        appHostExit.SetResult(42);
 
-        // Assert
-        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, exitCode); // Ensure the command fails
+        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, result.ExitCode);
+        Assert.Equal([string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.PipelineAppHostExitedWithExitCode, 42)], result.Interaction.DisplayedErrors);
+        Assert.Equal([(OutputLineStream.StdErr, "Unhandled exception. System.InvalidOperationException: Missing configuration.")], result.Interaction.DisplayedLines);
+        AssertSingleStartupErrorEvent(result.TelemetryLogger, "The AppHost process exited before the CLI connected to it.");
+    }
+
+    [Fact]
+    public async Task PublishCommandReportsConnectionTimeoutWhileAppHostIsStillRunning()
+    {
+        var appHostExit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var result = await RunPublishWithStartupFailureAsync(runner =>
+        {
+            runner.RunAsyncCallback = (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, cancellationToken) =>
+            {
+                options.StandardOutputCallback?.Invoke("Waiting for a slow dependency...");
+                backchannelCompletionSource!.SetException(new TimeoutException("Timed out waiting for the AppHost to connect."));
+                return appHostExit.Task;
+            };
+        });
+        appHostExit.SetResult(0);
+
+        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, result.ExitCode);
+        Assert.Equal([InteractionServiceStrings.PipelineAppHostConnectionTimedOut], result.Interaction.DisplayedErrors);
+        Assert.Equal([(OutputLineStream.StdOut, "Waiting for a slow dependency...")], result.Interaction.DisplayedLines);
+        AssertSingleStartupErrorEvent(result.TelemetryLogger, "Timed out waiting for the AppHost to connect to the CLI.");
     }
 
     [Fact]
@@ -229,6 +243,50 @@ public class PublishCommandTests(ITestOutputHelper outputHelper)
         // Assert
         Assert.Equal(0, exitCode); // Ensure the command succeeds
     }
+
+    private async Task<PublishStartupFailureResult> RunPublishWithStartupFailureAsync(Action<TestDotNetCliRunner> configureRunner)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetry = new TelemetryFixture(logger: telemetryLogger);
+        var interaction = new TestInteractionService();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.InteractionServiceFactory = _ => interaction;
+            options.TelemetryFactory = _ => telemetry.Telemetry;
+            options.DotNetCliRunnerFactory = _ =>
+            {
+                var runner = new TestDotNetCliRunner
+                {
+                    BuildAsyncCallback = (projectFile, noRestore, options, cancellationToken) => 0
+                };
+                configureRunner(runner);
+                return runner;
+            };
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+
+        var exitCode = await command.Parse("publish --apphost valid.csproj").InvokeAsync().DefaultTimeout();
+
+        return new PublishStartupFailureResult(exitCode, interaction, telemetryLogger);
+    }
+
+    private static void AssertSingleStartupErrorEvent(FakeLogger<AspireCliTelemetry> telemetryLogger, string expectedExceptionMessage)
+    {
+        // The exception message is part of the error fingerprint, so each startup phase must report a
+        // stable message without per-run details such as the AppHost exit code.
+        var errorEvent = Assert.Single(telemetryLogger.Collector.GetSnapshot(), record => record.Id.Name == TelemetryConstants.Events.Error);
+        Assert.NotNull(errorEvent.StructuredState);
+        Assert.Equal(typeof(AppHostStartupException).FullName,
+            errorEvent.StructuredState.Single(t => t.Key == TelemetryConstants.Tags.ExceptionType).Value);
+        Assert.Equal(expectedExceptionMessage,
+            errorEvent.StructuredState.Single(t => t.Key == TelemetryConstants.Tags.ExceptionMessage).Value);
+    }
+
+    private sealed record PublishStartupFailureResult(int ExitCode, TestInteractionService Interaction, FakeLogger<AspireCliTelemetry> TelemetryLogger);
 }
 
 internal sealed class TestPublishCommandPrompter(IInteractionService interactionService) : PublishCommandPrompter(interactionService)

@@ -695,7 +695,7 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
                 {
                     options.StandardErrorCallback?.Invoke("Unhandled exception. Aspire.Hosting.DistributedApplicationException: Invalid operation specified. Valid operations are 'publish' or 'run'.");
                     backchannelCompletionSource!.SetException(
-                        new FailedToConnectBackchannelConnection("The AppHost process exited unexpectedly with exit code 1", new InvalidOperationException()));
+                        new FailedToConnectBackchannelConnection("The AppHost process exited unexpectedly with exit code 1", new InvalidOperationException(), exitCode: 1));
                     return appHostExit.Task;
                 }
             };
