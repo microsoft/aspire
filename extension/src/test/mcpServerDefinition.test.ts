@@ -1618,6 +1618,61 @@ suite('AspireMcpServerDefinitionProvider discovery integration tests', () => {
         assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp']]);
     });
 
+    const writeRootFile = async (segments: string[], contents: string) => {
+        const filePath = path.join(workspaceRoot, ...segments);
+        await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+        await fs.promises.writeFile(filePath, contents);
+    };
+
+    const writeLegacySettings = (appHostPath: string) => writeRootFile(['.aspire', 'settings.json'], JSON.stringify({
+        appHostPath: path.relative(path.join(workspaceRoot, '.aspire'), appHostPath).split(path.sep).join('/'),
+    }));
+
+    test('accepts comments, trailing commas, and a byte order mark in the root config', async () => {
+        const relativePath = path.relative(workspaceRoot, appHostPaths[100]).split(path.sep).join('/');
+        await writeRootFile(['aspire.config.json'], `\uFEFF{\n  // selected\n  "appHost": { "path": "${relativePath}", },\n}`);
+
+        await provider.refresh();
+
+        assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp', '--apphost', appHostPaths[100]]]);
+    });
+
+    test('stays unpinned rather than using legacy settings when the root config is malformed', async () => {
+        await writeRootFile(['aspire.config.json'], '{ "appHost": ');
+        await writeLegacySettings(appHostPaths[100]);
+
+        await provider.refresh();
+
+        assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp']]);
+    });
+
+    test('uses legacy settings when the root config names no AppHost', async () => {
+        await writeRootFile(['aspire.config.json'], '{ "channel": "stable" }');
+        await writeLegacySettings(appHostPaths[100]);
+
+        await provider.refresh();
+
+        assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp', '--apphost', appHostPaths[100]]]);
+    });
+
+    test('stays unpinned when the root config names an AppHost outside the workspace folder', async () => {
+        const externalDirectory = await fs.promises.realpath(await fs.promises.mkdtemp(path.join(os.tmpdir(), 'aspire-mcp-external-')));
+        try {
+            const externalAppHostPath = path.join(externalDirectory, 'AppHost.csproj');
+            await fs.promises.writeFile(externalAppHostPath, '<Project />');
+            await writeConfig(workspaceRoot, externalAppHostPath);
+            // Discovery reports a configured AppHost even when it lives outside the folder.
+            appHostPaths.push(externalAppHostPath);
+
+            await provider.refresh();
+
+            assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp']]);
+        }
+        finally {
+            await removeDirectorySafely(externalDirectory);
+        }
+    });
+
     test('publishes a single unpinned server for a workspace with hundreds of AppHosts', async () => {
         await provider.refresh();
 

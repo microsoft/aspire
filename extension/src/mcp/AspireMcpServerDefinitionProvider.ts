@@ -14,8 +14,8 @@ import type { CandidateAppHostDisplayInfo } from '../utils/appHostCandidateTypes
 import { findWorkspaceDefaultCandidate, isBuildableAppHostCandidate } from '../utils/appHostCandidateSelection';
 import { isCapturedAppHostPathWithinDirectory } from '../utils/appHostIdentity';
 import { findConfiguredAppHostPaths } from '../utils/appHostProjectFiles';
-import { aspireConfigFileName, getAppHostPathFromConfig, readJsonFile } from '../utils/cliTypes';
-import { FileSystemEntryDescriptorIndex, getFileSystemEntryDescriptor, isSameFileSystemEntry } from '../utils/paths/fileSystemIdentity';
+import { aspireConfigFileName, readJsonFile } from '../utils/cliTypes';
+import { FileSystemEntryDescriptor, FileSystemEntryDescriptorIndex, getFileSystemEntryDescriptorAsync, isSameFileSystemEntryDescriptor } from '../utils/paths/fileSystemIdentity';
 import { isSafeModelFacingIdentity } from '../utils/modelFacingIdentity';
 
 const mcpServerLabel = 'Aspire';
@@ -23,8 +23,12 @@ const mcpServerArgs = ['agent', 'mcp'];
 const appHostOption = '--apphost';
 const aspireCliExecutablePathSetting = 'aspire.aspireCliExecutablePath';
 const appHostCanonicalizationTimeoutMs = 5000;
+const appHostIdentityTimeoutMs = 5000;
+// Matches libuv's default thread pool size, so more requests would only queue behind these.
+const appHostIdentityConcurrency = 4;
 const maxMcpServerLabelLength = 512;
 const inFlightAppHostCanonicalizations = new Map<string, Promise<string>>();
+const inFlightAppHostIdentities = new Map<string, Promise<FileSystemEntryDescriptor>>();
 
 export interface AspireMcpServerDefinitionOptions {
     label?: string;
@@ -115,15 +119,21 @@ export interface AspireMcpServerDefinitionProviderDependencies {
 export async function canonicalizeMcpAppHostPath(
     appHostPath: string,
     timeoutMs = appHostCanonicalizationTimeoutMs): Promise<string> {
-    const canonicalization = getInFlightAppHostCanonicalization(appHostPath);
+    const canonicalization = getInFlightOperation(
+        inFlightAppHostCanonicalizations,
+        path.resolve(appHostPath),
+        () => fs.promises.realpath(appHostPath));
+
+    return await withTimeout(canonicalization, timeoutMs, `AppHost canonicalization did not complete within ${timeoutMs}ms.`);
+}
+
+async function withTimeout<T>(operation: Promise<T>, timeoutMs: number, message: string): Promise<T> {
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
         return await Promise.race([
-            canonicalization,
+            operation,
             new Promise<never>((_, reject) => {
-                timeout = setTimeout(
-                    () => reject(new Error(`AppHost canonicalization did not complete within ${timeoutMs}ms.`)),
-                    timeoutMs);
+                timeout = setTimeout(() => reject(new Error(message)), timeoutMs);
             }),
         ]);
     }
@@ -134,26 +144,61 @@ export async function canonicalizeMcpAppHostPath(
     }
 }
 
-function getInFlightAppHostCanonicalization(appHostPath: string): Promise<string> {
-    const key = path.resolve(appHostPath);
-    const existing = inFlightAppHostCanonicalizations.get(key);
+function getInFlightOperation<T>(operations: Map<string, Promise<T>>, key: string, start: () => Promise<T>): Promise<T> {
+    const existing = operations.get(key);
     if (existing !== undefined) {
         return existing;
     }
 
-    // Node cannot cancel a realpath call. Keep one operation per normalized lexical path even
+    // Node cannot cancel a file system call. Keep one operation per normalized lexical path even
     // after callers time out, otherwise every discovery refresh can add another blocked worker.
     // Settlement removes only this exact operation so a later refresh can retry.
-    const canonicalization = fs.promises.realpath(appHostPath);
-    inFlightAppHostCanonicalizations.set(key, canonicalization);
-    const clearCanonicalization = () => {
-        if (inFlightAppHostCanonicalizations.get(key) === canonicalization) {
-            inFlightAppHostCanonicalizations.delete(key);
+    const operation = start();
+    operations.set(key, operation);
+    const clearOperation = () => {
+        if (operations.get(key) === operation) {
+            operations.delete(key);
         }
     };
-    void canonicalization.then(clearCanonicalization, clearCanonicalization);
+    void operation.then(clearOperation, clearOperation);
 
-    return canonicalization;
+    return operation;
+}
+
+/**
+ * Captures the filesystem identity of many paths without blocking the extension host.
+ *
+ * One deadline covers the whole set, so a hung network filesystem delays a refresh by a fixed
+ * amount however many AppHosts there are.
+ *
+ * @throws When the identities cannot all be captured before the deadline.
+ */
+async function describeFileSystemEntries(filePaths: readonly string[]): Promise<FileSystemEntryDescriptor[]> {
+    const descriptors = new Array<FileSystemEntryDescriptor>(filePaths.length);
+    let nextIndex = 0;
+    let abandoned = false;
+    const describeRemaining = async () => {
+        while (!abandoned && nextIndex < filePaths.length) {
+            const index = nextIndex++;
+            const resolvedPath = path.resolve(filePaths[index]);
+            descriptors[index] = await getInFlightOperation(
+                inFlightAppHostIdentities,
+                resolvedPath,
+                () => getFileSystemEntryDescriptorAsync(resolvedPath));
+        }
+    };
+
+    try {
+        await withTimeout(
+            Promise.all(Array.from({ length: appHostIdentityConcurrency }, describeRemaining)),
+            appHostIdentityTimeoutMs,
+            `AppHost identity checks did not complete within ${appHostIdentityTimeoutMs}ms.`);
+    }
+    finally {
+        abandoned = true;
+    }
+
+    return descriptors;
 }
 
 interface ServerTarget {
@@ -497,16 +542,17 @@ export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefini
         if (refreshGeneration !== this._refreshGeneration) {
             return undefined;
         }
+        const unpinnedTarget: ServerTarget = {
+            cliPath: cliResult.cliPath,
+            appHostPath: undefined,
+            labelPath: undefined,
+            comparisonKey: path.normalize(canonicalWorkspaceRoot),
+        };
         if (defaultCandidate === undefined) {
             // Several AppHosts are buildable and none is clearly selected. Guessing would silently
             // pin the wrong one, and registering them all is unbounded, so leave the choice to the
             // client.
-            return {
-                cliPath: cliResult.cliPath,
-                appHostPath: undefined,
-                labelPath: undefined,
-                comparisonKey: path.normalize(canonicalWorkspaceRoot),
-            };
+            return unpinnedTarget;
         }
 
         const selectorPath = path.resolve(workspaceFolder.uri.fsPath, defaultCandidate.path);
@@ -524,8 +570,10 @@ export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefini
             return undefined;
         }
         if (!isCapturedAppHostPathWithinDirectory(appHostPath, canonicalWorkspaceRoot)) {
-            extensionLogOutputChannel.warn(`Skipping Aspire MCP server registration for '${selectorPath}': canonical AppHost is outside its workspace folder.`);
-            return undefined;
+            // A folder's configuration can name an AppHost outside the folder, which is never
+            // pinned. Other candidates still deserve a server, so let the client choose among them.
+            extensionLogOutputChannel.warn(`Not pinning the Aspire MCP server to '${selectorPath}': canonical AppHost is outside its workspace folder.`);
+            return buildableCandidates.length > 1 ? unpinnedTarget : undefined;
         }
 
         const labelPath = getContainedRelativePath(lexicalWorkspaceRoot, selectorPath)
@@ -566,42 +614,83 @@ async function findCandidateToPin(
         return buildableCandidates[0];
     }
 
-    const resolveCandidatePath = (candidate: CandidateAppHostDisplayInfo) =>
-        path.resolve(workspaceFolder.uri.fsPath, candidate.path);
+    const candidatePaths = buildableCandidates.map(candidate => path.resolve(workspaceFolder.uri.fsPath, candidate.path));
 
     // The config at the folder root states the folder's choice, so nested configs cannot override it.
-    const rootConfiguredPath = await readRootConfiguredAppHostPath(workspaceFolder);
-    if (rootConfiguredPath !== undefined) {
-        return buildableCandidates.find(candidate => isSameFileSystemEntry(resolveCandidatePath(candidate), rootConfiguredPath));
+    const rootChoice = await readRootAppHostChoice(workspaceFolder);
+    if (rootChoice !== undefined) {
+        if (rootChoice.appHostPath === undefined) {
+            return undefined;
+        }
+
+        const [configured, ...described] = await describeFileSystemEntries([rootChoice.appHostPath, ...candidatePaths]);
+        return buildableCandidates.find((_, index) => isSameFileSystemEntryDescriptor(described[index], configured));
     }
 
-    // Index the configured paths so a repository with hundreds of both does not compare every pair.
-    const configuredPaths = new FileSystemEntryDescriptorIndex();
-    for (const configuredPath of await findConfiguredAppHostPaths(workspaceFolder)) {
-        configuredPaths.add(getFileSystemEntryDescriptor(configuredPath));
+    const nestedConfiguredPaths = await findConfiguredAppHostPaths(workspaceFolder);
+    if (nestedConfiguredPaths.length > 1) {
+        const descriptors = await describeFileSystemEntries([...nestedConfiguredPaths, ...candidatePaths]);
+        // Index the configured paths so a repository with hundreds of both does not compare every pair.
+        const configuredEntries = new FileSystemEntryDescriptorIndex();
+        for (const descriptor of descriptors.slice(0, nestedConfiguredPaths.length)) {
+            configuredEntries.add(descriptor);
+        }
+        const configuredCandidates = descriptors.slice(nestedConfiguredPaths.length)
+            .filter(descriptor => configuredEntries.find(descriptor) !== undefined);
+        if (configuredCandidates.length > 1) {
+            return undefined;
+        }
     }
-    const configuredCandidates = buildableCandidates.filter(candidate =>
-        configuredPaths.find(getFileSystemEntryDescriptor(resolveCandidatePath(candidate))) !== undefined);
 
-    return configuredCandidates.length > 1 ? undefined : findWorkspaceDefaultCandidate(candidates);
+    return findWorkspaceDefaultCandidate(candidates);
 }
 
 /**
- * Reads the AppHost named by the workspace folder's own configuration file, if any.
+ * The AppHost choice stated by a workspace folder's own configuration. `appHostPath` is `undefined`
+ * when the configuration is broken, so the choice it was meant to state cannot be known.
  */
-async function readRootConfiguredAppHostPath(workspaceFolder: vscode.WorkspaceFolder): Promise<string | undefined> {
-    // `aspire.config.json` supersedes the legacy `.aspire/settings.json` beside it, so the legacy
-    // file is consulted only when the current one cannot be read. Relative AppHost paths are
-    // relative to the directory of the file that declares them.
-    for (const segments of [[aspireConfigFileName], ['.aspire', 'settings.json']]) {
+interface RootAppHostChoice {
+    appHostPath: string | undefined;
+}
+
+/**
+ * Reads the AppHost chosen by the workspace folder's own configuration, or `undefined` when it
+ * states no choice. Follows the CLI's lookup so a server is never pinned to an AppHost the CLI
+ * would not select:
+ * https://github.com/microsoft/aspire/blob/main/src/Aspire.Cli/Projects/ProjectLocator.cs
+ */
+async function readRootAppHostChoice(workspaceFolder: vscode.WorkspaceFolder): Promise<RootAppHostChoice | undefined> {
+    // `aspire.config.json` takes precedence. The legacy file beside it applies only when the current
+    // one is absent or names no AppHost; a broken file ends the lookup instead. Relative AppHost
+    // paths are relative to the directory of the file that declares them.
+    const sources = [
+        { segments: [aspireConfigFileName], getAppHostPath: (json: any) => json?.appHost?.path },
+        { segments: ['.aspire', 'settings.json'], getAppHostPath: (json: any) => json?.appHostPath },
+    ];
+    for (const { segments, getAppHostPath } of sources) {
         const configPath = path.join(workspaceFolder.uri.fsPath, ...segments);
+        let appHostPath: unknown;
         try {
-            const appHostPath = getAppHostPathFromConfig(await readJsonFile(vscode.Uri.file(configPath)));
-            return appHostPath ? path.resolve(path.dirname(configPath), appHostPath) : undefined;
+            appHostPath = getAppHostPath(await readJsonFile(vscode.Uri.file(configPath)));
         }
-        catch {
-            // Missing or malformed: this file states no choice.
+        catch (error) {
+            if (error instanceof vscode.FileSystemError && error.code === 'FileNotFound') {
+                continue;
+            }
+
+            extensionLogOutputChannel.warn(`Not pinning the Aspire MCP server: failed to read '${configPath}': ${error instanceof Error ? error.message : String(error)}`);
+            return { appHostPath: undefined };
         }
+
+        if (appHostPath === undefined || appHostPath === null) {
+            continue;
+        }
+
+        return {
+            appHostPath: typeof appHostPath === 'string' && appHostPath.length > 0
+                ? path.resolve(path.dirname(configPath), appHostPath)
+                : undefined,
+        };
     }
 
     return undefined;
