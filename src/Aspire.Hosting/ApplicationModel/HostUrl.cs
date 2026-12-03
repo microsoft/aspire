@@ -107,7 +107,11 @@ public record HostUrl(string Url) : IExpressionValue, IValueProvider, IManifestE
             // by falling back to a simple string replacement.
             retval = retval.Replace(KnownHostNames.Localhost, replacementHost, StringComparison.OrdinalIgnoreCase)
                          .Replace("127.0.0.1", replacementHost)
-                         .Replace("[::1]", replacementHost);
+                         .Replace("[::1]", replacementHost)
+                         .Replace("0.0.0.0", replacementHost)
+                         .Replace("[::]", replacementHost)
+                         .Replace("*:", replacementHost + ":", StringComparison.Ordinal)
+                         .Replace("+:", replacementHost + ":", StringComparison.Ordinal);
         }
 
         return new(retval);

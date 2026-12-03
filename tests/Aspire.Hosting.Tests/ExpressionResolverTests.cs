@@ -174,6 +174,10 @@ public class ExpressionResolverTests
     [InlineData(false, true, "http://*:18889/path", "http://*:18889/path")]
     [InlineData(false, true, "http://+:18889/path", "http://+:18889/path")]
     [InlineData(true, false, "http://example.com:18889/path/*", "http://example.com:18889/path/*")]
+    [InlineData(true, false, "Endpoint=0.0.0.0:18889", "Endpoint=host.docker.internal:18889")]
+    [InlineData(true, false, "Endpoint=[::]:18889", "Endpoint=host.docker.internal:18889")]
+    [InlineData(true, false, "Endpoint=*:18889", "Endpoint=host.docker.internal:18889")]
+    [InlineData(true, false, "Endpoint=+:18889", "Endpoint=host.docker.internal:18889")]
     public async Task HostUrlPropertyGetsResolved(bool targetIsContainer, bool withTunnel, string hostUrlVal, string expectedValue)
     {
         var builder = DistributedApplication.CreateBuilder();
