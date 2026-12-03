@@ -87,13 +87,19 @@ public class AdmireCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var recording = Path.Combine(workspace.WorkspaceRoot.FullName, "admire.cast");
         var presentation = new HeadlessPresentationAdapter(100, 32);
+        AsciinemaRecorder? recorder = null;
         var runTask = AdmireCommand.RunSplashAsync(Hex1bTerminal.CreateBuilder()
-            .WithPresentation(presentation).WithDimensions(100, 32).WithAsciinemaRecording(recording), "17.0.0", CancellationToken.None);
+            .WithPresentation(presentation).WithDimensions(100, 32).WithAsciinemaRecording(recording, r => recorder = r), "17.0.0", CancellationToken.None);
         if (resize)
         {
             presentation.TriggerResize(60, 24);
         }
         await runTask.DefaultTimeout(AdmireSplashState.TotalDurationMs + 10000);
+
+        // Disposing the terminal does not release the recording file deterministically, and Windows
+        // then fails to open it ("being used by another process"). Dispose the recorder to flush and close it.
+        Assert.NotNull(recorder);
+        await recorder.DisposeAsync();
 
         // Asciinema v2 writes a header followed by [seconds, "o", ANSI text].
         var output = new List<string>();
