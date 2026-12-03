@@ -79,7 +79,7 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         connected.SetResult();
         cut.WaitForAssertion(() =>
         {
-            Assert.True(cut.FindComponent<ResourcesLayout>().Instance.IsLoaded);
+            Assert.True(cut.FindComponent<ResourcesLayout>().Instance.ViewModel.IsLoaded);
             Assert.Contains(cut.FindAll("fluent-menu-item"), item => item.GetAttribute("data-tooltip") == "Home");
         });
 
@@ -145,7 +145,7 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources");
         var cut = Render<CascadingValue<ViewportInformation>>(builder =>
             builder.Add(p => p.Value, desktop).AddChildContent<ResourcesLayout>());
-        cut.WaitForAssertion(() => Assert.True(cut.FindComponent<ResourcesLayout>().Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.FindComponent<ResourcesLayout>().Instance.ViewModel.IsLoaded));
         ResourceSetupHelpers.ToggleResourceList(cut);
         var token = await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
@@ -178,7 +178,7 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         await AddLogAsync(SeverityNumber.Info);
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources?pane=tags");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         ResourceSetupHelpers.ToggleResourceList(cut);
         Assert.NotNull(notifyLogs);
         var before = cut.RenderCount;
@@ -302,7 +302,7 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         await SeedAsync("initial", names);
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources?pane=tags");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         ResourceSetupHelpers.ToggleResourceList(cut);
         WaitForInsightCount(2);
         // Child renders finish before the shared refresh's finally releases its coalescing gate.
@@ -452,7 +452,7 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/resources?pane=tags");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         Assert.Equal(0, Volatile.Read(ref calls));
         ResourceSetupHelpers.ToggleResourceList(cut);
 
@@ -491,8 +491,8 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
 
         navigation.NavigateTo("/traces/resource/api-TestId");
         cut.Render();
-        Assert.Equal("api-TestId", cut.Instance.SelectedResourceName);
-        Assert.Equal(ResourceTab.Traces, cut.Instance.CurrentTab);
+        Assert.Equal("api-TestId", cut.Instance.ViewModel.SelectedResourceName);
+        Assert.Equal(ResourceTab.Traces, cut.Instance.ViewModel.CurrentTab);
         Assert.Empty(cut.FindAll(".resource-row-insight"));
         Assert.Equal(1, Volatile.Read(ref calls));
     }
@@ -540,7 +540,7 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         });
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources?pane=tags");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         ResourceSetupHelpers.ToggleResourceList(cut);
         try
         {
@@ -613,7 +613,7 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         await SeedAsync("1");
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources?pane=tags");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         ResourceSetupHelpers.ToggleResourceList(cut);
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".resource-row-insight")));
         clock.UtcNow += TimeSpan.FromMinutes(6);

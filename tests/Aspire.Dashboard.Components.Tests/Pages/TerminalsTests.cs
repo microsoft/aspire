@@ -51,7 +51,7 @@ public class TerminalsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             Assert.Equal("http://localhost/terminals/resource/first?pane=tags#output", navigation.Uri);
-            Assert.Equal(ResourceTab.Terminal, cut.Instance.CurrentTab);
+            Assert.Equal(ResourceTab.Terminal, cut.Instance.ViewModel.CurrentTab);
             var viewer = cut.FindComponent<TerminalView>().Instance;
             Assert.Equal("first-instance", viewer.ResourceName);
             Assert.False(viewer.Chromeless);
@@ -68,7 +68,7 @@ public class TerminalsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             Assert.Equal("http://localhost/terminals/resource/second", navigation.Uri);
-            Assert.Equal(["second"], cut.Instance.SelectedResourceNames);
+            Assert.Equal(["second"], cut.Instance.ViewModel.SelectedResourceNames);
             var viewer = cut.FindComponent<TerminalView>().Instance;
             Assert.Equal("second", viewer.ResourceName);
             Assert.False(viewer.AutoFit);
@@ -117,7 +117,7 @@ public class TerminalsTests : DashboardTestContext
         {
             Assert.Equal("hidden-instance", cut.FindComponent<TerminalView>().Instance.ResourceName);
             Assert.Equal(navigation.ToAbsoluteUri(url).AbsoluteUri, navigation.Uri);
-            Assert.Equal(["visible"], cut.Instance.GetPaneRows().Select(r => r.Resource.Name));
+            Assert.Equal(["visible"], cut.Instance.ViewModel.GetPaneRows().Select(r => r.Resource.Name));
         });
     }
 
@@ -141,7 +141,7 @@ public class TerminalsTests : DashboardTestContext
         cut.WaitForAssertion(() => Assert.Equal(Resources.TerminalStrings.TerminalsSelectAResource,
             cut.Find(".resource-terminal-page [role='status']").TextContent.Trim()));
         Assert.Empty(cut.FindComponents<TerminalView>());
-        Assert.Empty(cut.Instance.SelectedResourceNames);
+        Assert.Empty(cut.Instance.ViewModel.SelectedResourceNames);
         Assert.Equal("http://localhost/terminals", navigation.Uri);
     }
 

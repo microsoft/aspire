@@ -338,7 +338,7 @@ public class TracesTests : DashboardTestContext
             builder.AddAttribute(1, nameof(Traces.ResourceName), "api");
             builder.CloseComponent();
         }));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         var page = cut.FindComponent<Traces>();
         var grid = page.FindComponent<AspireFluentDataGrid<TraceSummary>>();
 

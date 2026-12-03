@@ -26,7 +26,7 @@ public class ResourceOverviewTypeDisplayNameTests : DashboardTestContext
     {
         var cut = RenderOverview("postgres");
 
-        cut.WaitForAssertion(() => Assert.Equal(["postgres"], cut.Instance.SelectedResourceNames));
+        cut.WaitForAssertion(() => Assert.Equal(["postgres"], cut.Instance.ViewModel.SelectedResourceNames));
 
         var status = cut.Find("[aria-labelledby='overview-status-title']");
         var values = status.QuerySelectorAll(".overview-status-grid td.nameColumn").ToDictionary(cell => cell.TextContent.Trim(), cell => cell.NextElementSibling!);
@@ -43,7 +43,7 @@ public class ResourceOverviewTypeDisplayNameTests : DashboardTestContext
     {
         var cut = RenderOverview("api");
 
-        cut.WaitForAssertion(() => Assert.Equal(["api"], cut.Instance.SelectedResourceNames));
+        cut.WaitForAssertion(() => Assert.Equal(["api"], cut.Instance.ViewModel.SelectedResourceNames));
 
         var status = cut.Find("[aria-labelledby='overview-status-title']");
         var values = status.QuerySelectorAll(".overview-status-grid td.nameColumn").ToDictionary(cell => cell.TextContent.Trim(), cell => cell.NextElementSibling!);

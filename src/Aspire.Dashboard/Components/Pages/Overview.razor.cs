@@ -36,10 +36,10 @@ public sealed partial class Overview : ComponentBase, IDisposable
     [Inject]
     public required IStringLocalizer<Dashboard.Resources.Resources> Loc { get; init; }
 
-    private ResourceViewModel? Resource => ResourcesLayout?.SelectedResource;
+    private ResourceViewModel? Resource => ResourcesLayout?.ViewModel.SelectedResource;
 
-    private ResourcesLayout.TelemetryOnlyResource? TelemetrySource =>
-        Resource is null ? ResourcesLayout?.SelectedTelemetryOnlyResource : null;
+    private ResourcesLayoutViewModel.TelemetryOnlyResource? TelemetrySource =>
+        Resource is null ? ResourcesLayout?.ViewModel.SelectedTelemetryOnlyResource : null;
 
     private IReadOnlyList<IconToggleOption<bool>> PanelOptions =>
     [
@@ -67,7 +67,7 @@ public sealed partial class Overview : ComponentBase, IDisposable
         return InvokeAsync(StateHasChanged);
     }
 
-    private string GetResourceName(ResourceViewModel resource) => ResourcesLayout?.GetResourceName(resource) ?? resource.Name;
+    private string GetResourceName(ResourceViewModel resource) => ResourcesLayout?.ViewModel.GetResourceName(resource) ?? resource.Name;
 
     private bool IsCommandExecuting(ResourceViewModel resource, CommandViewModel command) =>
         DashboardCommandExecutor.IsExecuting(resource.Name, command.Name);

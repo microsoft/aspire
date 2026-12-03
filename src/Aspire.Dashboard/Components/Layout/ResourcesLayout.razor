@@ -7,16 +7,17 @@
 @using Humanizer
 @using Microsoft.AspNetCore.Components.Rendering
 @using Microsoft.AspNetCore.Components.Sections
+@using static Aspire.Dashboard.Components.Layout.ResourcesLayoutViewModel
 
 @{
-    var paneSections = GetPaneSections().ToList();
+    var paneSections = ViewModel.GetPaneSections().ToList();
     var paneItems = paneSections.SelectMany(section => section.Resources).DistinctBy(r => r.Name).ToList();
     var paneParameterCount = paneItems.Count(r => r.IsParameter);
     var paneResourceCount = paneItems.Count - paneParameterCount;
     var paneTelemetrySourceCount = paneSections.OfType<TelemetryPaneSection>().Sum(section => section.Rows.Count);
     var paneItemCount = paneResourceCount + paneParameterCount + paneTelemetrySourceCount;
-    var showNoTags = _isLoaded && IsResourcePaneGrouped && _grouping == ResourcePaneGrouping.Tags &&
-        TagStore.GetAllTags(_resourceByName.Values).Count == 0;
+    var showNoTags = ViewModel.IsLoaded && ViewModel.IsResourcePaneGrouped && ViewModel.Grouping == ResourcePaneGrouping.Tags &&
+        TagStore.GetAllTags(ViewModel.ResourceByName.Values).Count == 0;
     var isDesktop = ViewportInformation.IsDesktop;
     var showCollapsedPane = isDesktop && _isPaneCollapsed && !_isPaneFullCanvas;
 
@@ -32,7 +33,7 @@
                                  Name="resource-pane-search"
                                  AutoComplete="off"
                                  @ref="_resourcePaneSearch"
-                                 @bind-Value="_filter.TextFilter">
+                                 @bind-Value="ViewModel.Filter.TextFilter">
                     <StartTemplate>
                         <FluentIcon Value="@(new Icons.Regular.Size16.Search())" Color="Color.Primary" />
                     </StartTemplate>
@@ -44,15 +45,15 @@
                     <ResourcePaneFilter ButtonId="@FilterButtonId"
                                         Title="@filterTitle"
                                         Groups="@GetFilterGroups"
-                                        Resources="@GetFilterCountResources"
-                                        ShowHiddenResources="@_filter.ShowHiddenResources"
+                                        Resources="@ViewModel.GetFilterCountResources"
+                                        ShowHiddenResources="@ViewModel.Filter.ShowHiddenResources"
                                         ShowHiddenResourcesChanged="@SetShowHiddenResourcesFromFilterAsync"
-                                        GetHiddenResourceCount="@GetHiddenResourceCount"
+                                        GetHiddenResourceCount="@ViewModel.GetHiddenResourceCount"
                                         @* The popover stays open when a value changes. Handling the callback re-renders the pane. *@
                                         OnChanged="@(() => Task.CompletedTask)" />
                     <AspireMenuButton MenuButtonId="@GroupingButtonId"
                                       ButtonClass="resource-pane-button"
-                                      ButtonAppearance="@(_grouping == ResourcePaneGrouping.None ? ButtonAppearance.Default : ButtonAppearance.Primary)"
+                                      ButtonAppearance="@(ViewModel.Grouping == ResourcePaneGrouping.None ? ButtonAppearance.Default : ButtonAppearance.Primary)"
                                       Icon="@(new Icons.Regular.Size20.GroupList())"
                                       IconColor="Color.Custom"
                                       IconCustomColor="currentColor"
@@ -76,24 +77,24 @@
             </div>
 
             <nav class="resource-pane-list @(IsCompact ? "density-compact" : null)"
-                 data-reorder-enabled="@CanReorderResources.ToString().ToLowerInvariant()"
-                 data-group-reorder-enabled="@CanReorderGroups.ToString().ToLowerInvariant()"
+                 data-reorder-enabled="@ViewModel.CanReorderResources.ToString().ToLowerInvariant()"
+                 data-group-reorder-enabled="@ViewModel.CanReorderGroups.ToString().ToLowerInvariant()"
                  aria-label="@Loc[DashboardClient.IsEnabled ? nameof(Dashboard.Resources.Layout.ResourcePaneLandmark) : nameof(Dashboard.Resources.Layout.NavMenuTelemetrySourcesTab)]">
                 <span class="visually-hidden" role="status" aria-live="polite">@_orderStatus</span>
-                @if (!_isLoaded)
+                @if (!ViewModel.IsLoaded)
                 {
                     <div class="aspire-pane-message">
                         <FluentSpinner Size="SpinnerSize.Small" />
                     </div>
                 }
 
-                @if (_isLoaded)
+                @if (ViewModel.IsLoaded)
                 {
-                    var isAllSelected = _selectedResourceNames.Count == 0;
-                    var allResources = _resourceByName.Values.Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources)).ToList();
+                    var isAllSelected = ViewModel.SelectedResourceNames.Count == 0;
+                    var allResources = ViewModel.ResourceByName.Values.Where(r => !r.IsResourceHidden(ViewModel.Filter.ShowHiddenResources)).ToList();
                     var allResourceCount = allResources.Count(r => !r.IsParameter);
                     var allParameterCount = allResources.Count(r => r.IsParameter);
-                    var allTelemetrySourceCount = DashboardClient.IsEnabled ? paneTelemetrySourceCount : _telemetryOnlyResources.Count;
+                    var allTelemetrySourceCount = DashboardClient.IsEnabled ? paneTelemetrySourceCount : ViewModel.TelemetryOnlyResources.Count;
                     var allResourcesText = Loc[DashboardClient.IsEnabled ? nameof(Dashboard.Resources.Layout.ResourceHeaderAllResources) : nameof(Dashboard.Resources.Layout.TelemetryHeaderAllSources)].Value;
                     var allResourcesCountText = DashboardClient.IsEnabled
                         ? GetPaneCountText(allResourceCount, allParameterCount, allTelemetrySourceCount)
@@ -120,7 +121,7 @@
                     </div>
                 }
 
-                @if (_isLoaded && paneItemCount == 0 && !showNoTags)
+                @if (ViewModel.IsLoaded && paneItemCount == 0 && !showNoTags)
                 {
                     <div class="aspire-pane-message">
                         @(DashboardClient.IsEnabled
@@ -240,7 +241,7 @@
             <div class="resource-tab-body">
                 <CascadingValue Value="this" IsFixed="true">
                     <CascadingValue TValue="TraceDetailUrlProvider" Value="@TraceDetailUrls" IsFixed="true">
-                        <CascadingValue Name="@ResourcesLayoutNames.ShowHiddenResourcesCascadingValueName" Value="@ShowHiddenResources">
+                        <CascadingValue Name="@ResourcesLayoutNames.ShowHiddenResourcesCascadingValueName" Value="@ViewModel.Filter.ShowHiddenResources">
                             @Body
                         </CascadingValue>
                     </CascadingValue>
@@ -273,13 +274,13 @@
     private void RenderPaneGroup(RenderTreeBuilder __builder, string groupKey, string groupName, List<string> resourceNames,
         string countText, RenderFragment? icon, RenderFragment rows, bool isSection, string? actionTag)
     {
-        var isCollapsed = IsGroupCollapsed(groupKey);
-        var isUntagged = !isSection && _grouping == ResourcePaneGrouping.Tags && actionTag is null;
+        var isCollapsed = ViewModel.IsGroupCollapsed(groupKey);
+        var isUntagged = !isSection && ViewModel.Grouping == ResourcePaneGrouping.Tags && actionTag is null;
         <div class="resource-pane-group @(isSection ? null : "resource-tag-group") @(isUntagged ? "untagged" : null)"
              role="group"
              aria-label="@groupName"
              data-resource-group-key="@(isSection ? null : groupKey)"
-             data-resource-grouping="@(isSection ? null : _grouping.ToString())"
+             data-resource-grouping="@(isSection ? null : ViewModel.Grouping.ToString())"
              @key="@groupKey">
             @RenderGroupHeader(groupKey, groupName, resourceNames, countText, icon, isSection, isCollapsed, actionTag)
             @if (!isCollapsed)
@@ -292,8 +293,8 @@
     private RenderFragment RenderGroupHeader(string groupKey, string groupName, List<string> resourceNames, string countText,
         RenderFragment? icon, bool isSection, bool isCollapsed, string? actionTag) => __builder =>
     {
-        var isSelected = IsResourceGroupSelected(resourceNames);
-        var canReorder = !isSection && CanReorderGroups;
+        var isSelected = ViewModel.IsResourceGroupSelected(resourceNames);
+        var canReorder = !isSection && ViewModel.CanReorderGroups;
 
         <div class="resource-tag-header @(isSelected ? "selected" : null) @(isSection ? "resource-pane-section-header" : null)">
             <a class="resource-tag-link"
@@ -306,7 +307,7 @@
                @onclick="@(e => OnResourceGroupClick(e, resourceNames))"
                @onclick:preventDefault="true">
                 @icon
-                <span class="resource-tag-name"><FluentHighlighter HighlightedText="@_filter.TextFilter" Text="@groupName" /></span>
+                <span class="resource-tag-name"><FluentHighlighter HighlightedText="@ViewModel.Filter.TextFilter" Text="@groupName" /></span>
                 <span class="aspire-count-badge aspire-count-badge-compact resource-tag-count" aria-hidden="true">@resourceNames.Count</span>
             </a>
             @if (groupKey != TelemetrySectionKey)
@@ -336,11 +337,11 @@
 
     private RenderFragment RenderGroupIcon(ResourceGroup group) => __builder =>
     {
-        @if (_grouping == ResourcePaneGrouping.State)
+        @if (ViewModel.Grouping == ResourcePaneGrouping.State)
         {
             <span class="state-dot @group.Resources[0].GetStateClass()"></span>
         }
-        else if (_grouping == ResourcePaneGrouping.ResourceType)
+        else if (ViewModel.Grouping == ResourcePaneGrouping.ResourceType)
         {
             <FluentIcon Value="@ResourceIconHelpers.GetIconForResource(IconResolver, group.Resources[0], IconSize.Size16)" Width="16px" Color="Color.Primary" />
         }
@@ -381,7 +382,7 @@
         {
             var name = telemetryResource.Name;
             var displayName = telemetryResource.DisplayName;
-            var isSelected = IsSelected(name);
+            var isSelected = ViewModel.IsSelected(name);
             var unavailableReason = GetTelemetryRowUnavailableReason(telemetryResource.Resource);
             <div class="resource-row resource-row-kind-telemetry @(isSelected ? "selected" : null) @(unavailableReason is not null ? "resource-row-unavailable" : null)" @key="@($"otlp:{name}")">
                 <a class="resource-row-link"
@@ -401,7 +402,7 @@
                     </span>
                     <span class="resource-row-text">
                         <span class="resource-row-title">
-                            <span class="resource-row-name"><FluentHighlighter HighlightedText="@_filter.TextFilter" Text="@displayName" /></span>
+                            <span class="resource-row-name"><FluentHighlighter HighlightedText="@ViewModel.Filter.TextFilter" Text="@displayName" /></span>
                         </span>
                         @if (!IsCompact)
                         {
@@ -467,7 +468,7 @@
         // While home shows the resource list, its content is closed and no resource tab is current: each tab then
         // opens that view for the selection, which is all resources once the content is closed. CurrentTab is kept for
         // the session, so selecting resources in the list opens the tab that was last shown.
-        ResourceTab? activeTab = IsResourceListShownAsHome ? null : CurrentTab;
+        ResourceTab? activeTab = IsResourceListShownAsHome ? null : ViewModel.CurrentTab;
         var tabs = GetTabs().ToList();
         var currentTabItem = activeTab is { } active ? tabs.FirstOrDefault(t => t.Tab == active) : null;
     <ResourceTabNavigation Tabs="@GetTabNavigationItems(tabs, activeTab)"
@@ -488,7 +489,7 @@
         var view = _isPaneFullCanvas ? ResourcePaneRowView.Table : ResourcePaneRowView.Sidebar;
         var handlers = GetRowHandlers(resource);
         var primaryUrl = model.Urls.FirstOrDefault(url => url.Url is not null);
-        var insights = view == ResourcePaneRowView.Table && !resource.IsParameter && GetTelemetryResource(resource) is { } activityResource
+        var insights = view == ResourcePaneRowView.Table && !resource.IsParameter && ViewModel.GetTelemetryResource(resource) is { } activityResource
             ? RenderRowInsights(activityResource, model.Name)
             : null;
         @* The key doesn't depend on the view, so switching views keeps each row's component. The row replaces its own
@@ -498,7 +499,7 @@
                          Model="@model"
                          View="@view"
                          IsCompact="@IsCompact"
-                         FilterText="@_filter.TextFilter"
+                         FilterText="@ViewModel.Filter.TextFilter"
                          OnClick="@handlers.Click"
                          OnToggleCollapse="@handlers.ToggleCollapse"
                          Actions="@RenderRowActions(resource, model.Name, view, primaryUrl)"
@@ -516,7 +517,7 @@
     private RenderFragment RenderRowActions(ResourceViewModel resource, string name, ResourcePaneRowView view, DisplayedUrl? primaryUrl) => __builder =>
     {
         <ResourceActionBar Resource="@resource"
-                           ResourceByName="@_resourceByName"
+                           ResourceByName="@ViewModel.ResourceByName"
                            ResourceName="@name"
                            View="@(view == ResourcePaneRowView.Table ? ResourceActionBarView.TableRow : ResourceActionBarView.SidebarRow)"
                            PrimaryUrl="@primaryUrl" />

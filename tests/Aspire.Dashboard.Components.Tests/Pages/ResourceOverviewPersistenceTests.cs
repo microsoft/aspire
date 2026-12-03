@@ -82,7 +82,7 @@ public class ResourceOverviewPersistenceTests : DashboardTestContext
         // Metadata can change on an existing resource, without changing its selection or current state.
         await channel.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, CreateContainer(persistent ? "Session" : "Persistent", state))]);
         cut.WaitForAssertion(() => AssertStatus(expectedState, !persistent));
-        Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["cache"], cut.Instance.ViewModel.SelectedResourceNames);
     }
 
     private static ResourceViewModel CreateContainer(string? lifetime, KnownResourceState state) =>

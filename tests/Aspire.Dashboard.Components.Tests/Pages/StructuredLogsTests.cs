@@ -456,7 +456,7 @@ public partial class StructuredLogsTests : DashboardTestContext
             builder.AddAttribute(1, nameof(StructuredLogs.ResourceName), "api");
             builder.CloseComponent();
         }));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.ViewModel.IsLoaded));
         var page = cut.FindComponent<StructuredLogs>();
         var grid = page.FindComponent<AspireFluentDataGrid<LogSummary>>();
 
@@ -547,7 +547,7 @@ public partial class StructuredLogsTests : DashboardTestContext
         var page = cut.FindComponent<StructuredLogs>();
         cut.WaitForAssertion(() =>
         {
-            Assert.True(cut.Instance.IsMultiSelection);
+            Assert.True(cut.Instance.ViewModel.IsMultiSelection);
             Assert.Equal(["api", "worker"], page.Instance.ViewModel.ResourceKeys?.Select(key => key.Name).Order().ToArray() ?? []);
         });
 
@@ -597,7 +597,7 @@ public partial class StructuredLogsTests : DashboardTestContext
         cut.Render();
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
+            Assert.Equal(["cache"], cut.Instance.ViewModel.SelectedResourceNames);
             Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<ResourceKey>>(page.Instance.ViewModel.ResourceKeys));
         });
 
@@ -640,8 +640,8 @@ public partial class StructuredLogsTests : DashboardTestContext
         cut.Render();
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(ResourceTab.Metrics, cut.Instance.CurrentTab);
-            Assert.Equal(["worker"], cut.Instance.SelectedResourceNames);
+            Assert.Equal(ResourceTab.Metrics, cut.Instance.ViewModel.CurrentTab);
+            Assert.Equal(["worker"], cut.Instance.ViewModel.SelectedResourceNames);
         });
 
         // The departing page shows neither resource's new errors, so both stay unviewed. It also keeps the keys it was

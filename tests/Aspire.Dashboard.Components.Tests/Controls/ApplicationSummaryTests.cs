@@ -534,7 +534,7 @@ public class ApplicationSummaryTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(DashboardUrls.ResourceOverviewUrl("cache"));
         var layout = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        layout.WaitForAssertion(() => Assert.True(layout.Instance.IsLoaded));
+        layout.WaitForAssertion(() => Assert.True(layout.Instance.ViewModel.IsLoaded));
         var sidebarSearch = layout.FindComponent<FluentTextInput>();
         await sidebarSearch.InvokeAsync(() => sidebarSearch.Instance.ValueChanged.InvokeAsync(search));
         Assert.Equal(search == "api" ? ["api-1", "api-2"] : [],
@@ -563,7 +563,7 @@ public class ApplicationSummaryTests : DashboardTestContext
         layout.Render();
 
         layout.WaitForAssertion(() => Assert.Equal(scoped ? ["api-1", "api-2", "parameter", "worker"] : ["api-1", "api-2", "other", "parameter", "worker"],
-            layout.Instance.SelectedResourceNames.Order(StringComparer.Ordinal)));
+            layout.Instance.ViewModel.SelectedResourceNames.Order(StringComparer.Ordinal)));
     }
 
     [Fact]

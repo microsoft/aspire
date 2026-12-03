@@ -466,7 +466,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
     private bool IsMissingResourceSelected() => _missingResource is not null && PageViewModel.SelectedResource == _missingResource;
 
-    private bool IsTelemetryOnlySourceSelected => ResourcesLayout?.SelectedTelemetryOnlyResource is not null;
+    private bool IsTelemetryOnlySourceSelected => ResourcesLayout?.ViewModel.SelectedTelemetryOnlyResource is not null;
 
     private void SetStatus(ConsoleLogsViewModel viewModel, string statusName)
     {
@@ -1253,7 +1253,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     public string GetUrlFromSerializableViewModel(ConsoleLogsPageState serializable)
     {
         var url = DashboardUrls.ConsoleLogsUrl(serializable.SelectedResource);
-        return serializable.SelectedResource is null && ResourcesLayout is not null ? ResourcesLayout.AddSelectionToUrl(url) : url;
+        return serializable.SelectedResource is null && ResourcesLayout is not null ? ResourcesLayout.ViewModel.AddSelectionToUrl(url) : url;
     }
 
     public ConsoleLogsPageState ConvertViewModelToSerializable()

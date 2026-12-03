@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
@@ -364,12 +364,12 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
     /// resource's new errors would be marked as viewed although the page is moving away from it.
     /// </remarks>
     private IReadOnlyList<ResourceKey>? GetSelectionTelemetryKeys() =>
-        ResourcesLayout is { } layout ? layout.GetSelectionTelemetryKeys(layout.SelectedResourceNames) : null;
+        ResourcesLayout is { } layout ? layout.ViewModel.GetSelectionTelemetryKeys(layout.ViewModel.SelectedResourceNames) : null;
 
     /// <summary>
     /// Gets whether the resource list has moved to another tab, so this page is about to be replaced.
     /// </summary>
-    private bool IsLeavingPage => ResourcesLayout is { CurrentTab: not ResourceTab.StructuredLogs };
+    private bool IsLeavingPage => ResourcesLayout is { ViewModel.CurrentTab: not ResourceTab.StructuredLogs };
 
     private Task HandleSelectedResourceChangedAsync()
     {
@@ -605,11 +605,11 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
         // In the resources layout, the resource list owns the selection, so a resource remembered in the session
         // doesn't replace it.
         var url = DashboardUrls.StructuredLogsUrl(
-            resource: ResourcesLayout is { } layout ? layout.SelectedResourceName : serializable.SelectedResource,
+            resource: ResourcesLayout is { } layout ? layout.ViewModel.SelectedResourceName : serializable.SelectedResource,
             logLevel: serializable.LogLevelText,
             filters: filters);
 
-        return ResourcesLayout?.AddSelectionToUrl(url) ?? url;
+        return ResourcesLayout?.ViewModel.AddSelectionToUrl(url) ?? url;
     }
 
     public StructuredLogsPageState ConvertViewModelToSerializable()
