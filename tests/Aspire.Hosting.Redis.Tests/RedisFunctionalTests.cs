@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPERSISTENCE001 // Resource lifetime APIs are experimental.
-
 using System.Net.Http.Json;
 using System.Net;
 using Aspire.TestUtilities;
@@ -28,7 +26,7 @@ public class RedisFunctionalTests(ITestOutputHelper testOutputHelper)
        UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task VerifyWaitForOnRedisBlocksDependentResources()
     {
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
@@ -66,7 +64,7 @@ public class RedisFunctionalTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task VerifyRedisCommanderResource()
     {
         using var builder = TestDistributedApplicationBuilder.CreateWithTestContainerRegistry(testOutputHelper);
@@ -96,7 +94,114 @@ public class RedisFunctionalTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
+    public async Task VerifyRedisCommanderManagementLinkCoversEveryRedisResourceItManages()
+    {
+        using var builder = TestDistributedApplicationBuilder.CreateWithTestContainerRegistry(testOutputHelper);
+
+        IResourceBuilder<RedisCommanderResource>? commanderBuilder = null;
+        var redis1 = builder.AddRedis("redis1").WithRedisCommander(c => commanderBuilder = c);
+        var redis2 = builder.AddRedis("redis2");
+        Assert.NotNull(commanderBuilder);
+
+        using var app = builder.Build();
+
+        // Startup gets its own timeout budget, separate from the verification waits below, so slow container
+        // startup under CI contention can't eat into the time available for those waits.
+        using (var startCts = new CancellationTokenSource(TimeSpan.FromMinutes(3)))
+        {
+            await app.StartAsync(startCts.Token);
+        }
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+
+        var commanderEvent = await app.ResourceNotifications.WaitForResourceAsync(
+            commanderBuilder.Resource.Name,
+            e => e.Snapshot.State == KnownResourceStates.Running,
+            cts.Token);
+        var commanderEndpointUri = new Uri(commanderEvent.Snapshot.Urls.First(u => u.Name == "http").Url);
+
+        foreach (var redis in new[] { redis1, redis2 })
+        {
+            var redisEvent = await app.ResourceNotifications.WaitForResourceAsync(
+                redis.Resource.Name,
+                e => e.Snapshot.Urls.FirstOrDefault(u => u.DisplayProperties.DisplayName == "Manage (Commander)") is { IsInactive: false },
+                cts.Token);
+
+            var managementUrl = redisEvent.Snapshot.Urls.First(u => u.DisplayProperties.DisplayName == "Manage (Commander)");
+            Assert.Equal("http", managementUrl.Name);
+            Assert.Equal(commanderEndpointUri, new Uri(managementUrl.Url));
+        }
+
+        await app.StopAsync();
+    }
+
+    [Fact]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
+    public async Task VerifyRedisCommanderManagementLinkTracksCommanderLifecycleAndCommanderIsHidden()
+    {
+        using var builder = TestDistributedApplicationBuilder.CreateWithTestContainerRegistry(testOutputHelper);
+
+        IResourceBuilder<RedisCommanderResource>? commanderBuilder = null;
+        var redis = builder.AddRedis("redis").WithRedisCommander(c =>
+        {
+            c.WithExplicitStart();
+            commanderBuilder = c;
+        });
+        Assert.NotNull(commanderBuilder);
+
+        using var app = builder.Build();
+
+        // Startup gets its own timeout budget, separate from the verification waits below, so slow container
+        // startup under CI contention can't eat into the time available for those waits.
+        using (var startCts = new CancellationTokenSource(TimeSpan.FromMinutes(3)))
+        {
+            await app.StartAsync(startCts.Token);
+        }
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+
+        var redisEvent = await app.ResourceNotifications.WaitForResourceAsync(
+            redis.Resource.Name,
+            e => e.Snapshot.State == KnownResourceStates.Running,
+            cts.Token);
+
+        var managementUrl = redisEvent.Snapshot.Urls.FirstOrDefault(u => u.DisplayProperties.DisplayName == "Manage (Commander)");
+        Assert.NotNull(managementUrl);
+        Assert.True(managementUrl.IsInactive);
+
+        var startResult = await app.ResourceCommands.ExecuteCommandAsync(commanderBuilder.Resource, KnownResourceCommands.StartCommand);
+        Assert.True(startResult.Success, startResult.Message);
+
+        var commanderEvent = await app.ResourceNotifications.WaitForResourceAsync(
+            commanderBuilder.Resource.Name,
+            e => e.Snapshot.State == KnownResourceStates.Running,
+            cts.Token);
+        Assert.True(commanderEvent.Snapshot.IsHidden);
+
+        redisEvent = await app.ResourceNotifications.WaitForResourceAsync(
+            redis.Resource.Name,
+            e => e.Snapshot.Urls.FirstOrDefault(u => u.DisplayProperties.DisplayName == "Manage (Commander)") is { IsInactive: false },
+            cts.Token);
+
+        // The link must be a real, absolute, clickable URL, not the "/" placeholder some AppHost code paths use
+        // before the standard URL pipeline resolves it against the endpoint's allocated address.
+        managementUrl = redisEvent.Snapshot.Urls.First(u => u.DisplayProperties.DisplayName == "Manage (Commander)");
+        Assert.True(Uri.TryCreate(managementUrl.Url, UriKind.Absolute, out _), $"Expected an absolute URL but got '{managementUrl.Url}'.");
+
+        var stopResult = await app.ResourceCommands.ExecuteCommandAsync(commanderBuilder.Resource, KnownResourceCommands.StopCommand);
+        Assert.True(stopResult.Success, stopResult.Message);
+
+        await app.ResourceNotifications.WaitForResourceAsync(
+            redis.Resource.Name,
+            e => e.Snapshot.Urls.FirstOrDefault(u => u.DisplayProperties.DisplayName == "Manage (Commander)") is { IsInactive: true },
+            cts.Token);
+
+        await app.StopAsync();
+    }
+
+    [Fact]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task VerifyRedisResource()
     {
         using var builder = TestDistributedApplicationBuilder.CreateWithTestContainerRegistry(testOutputHelper);
@@ -133,7 +238,7 @@ public class RedisFunctionalTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task WithModuleLoadsNativeModule()
     {
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
@@ -168,7 +273,7 @@ public class RedisFunctionalTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task VerifyWithRedisInsightImportDatabases()
     {
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
@@ -230,7 +335,7 @@ public class RedisFunctionalTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task WithDataVolumeShouldPersistStateBetweenUsages()
     {
         // Use a volume to do a snapshot save
@@ -317,7 +422,7 @@ public class RedisFunctionalTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task WithDataBindMountShouldPersistStateBetweenUsages()
     {
         var bindMountPath = Directory.CreateTempSubdirectory().FullName;
@@ -404,7 +509,7 @@ public class RedisFunctionalTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task PersistenceIsDisabledByDefault()
     {
         // Checks that without enabling Redis Persistence the tests fail
@@ -478,7 +583,7 @@ public class RedisFunctionalTests(ITestOutputHelper testOutputHelper)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task RedisInsightWithDataShouldPersistStateBetweenUsages(bool useVolume)
     {
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
@@ -657,7 +762,7 @@ public class RedisFunctionalTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task WithRedisCommanderShouldWorkWithPassword()
     {
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
@@ -699,7 +804,7 @@ public class RedisFunctionalTests(ITestOutputHelper testOutputHelper)
         public string? Name { get; set; }
     }
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public Task Redis_WithPersistentLifetime_ReusesContainer()
     {
         return PersistentContainerTestHelpers.AssertResourceReusesContainerAsync(
@@ -710,7 +815,7 @@ public class RedisFunctionalTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public Task Redis_WithPersistentLifetimeAndRandomizedPorts_ReusesContainer()
     {
         return PersistentContainerTestHelpers.AssertResourceReusesContainerAsync(

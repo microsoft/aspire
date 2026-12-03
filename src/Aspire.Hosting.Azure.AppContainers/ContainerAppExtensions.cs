@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Diagnostics.CodeAnalysis;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Azure.Provisioning;
@@ -46,7 +45,7 @@ public static class ContainerAppExtensions
     /// var builder = DistributedApplication.CreateBuilder();
     /// var customDomain = builder.AddParameter("customDomain"); // Value provided at first deployment.
     /// var certificateName = builder.AddParameter("certificateName"); // Value provided at second and subsequent deployments.
-    /// builder.AddProject&lt;Projects.InventoryService&gt;("inventory")
+    /// builder.AddDotnetProject("inventory", "../InventoryService/InventoryService.csproj")
     ///        .PublishAsAzureContainerApp((module, app) =>
     ///        {
     ///          app.ConfigureCustomDomain(customDomain, certificateName);
@@ -56,7 +55,6 @@ public static class ContainerAppExtensions
     /// </remarks>
     /// <ats-remarks />
     [AspireExport]
-    [Experimental("ASPIREACADOMAINS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public static void ConfigureCustomDomain(this ContainerApp app, IResourceBuilder<ParameterResource> customDomain, IResourceBuilder<ParameterResource> certificateName)
     {
         ArgumentNullException.ThrowIfNull(app);
@@ -141,7 +139,7 @@ public static class ContainerAppExtensions
     /// 
     /// <example>
     /// <code>
-    /// builder.AddProject&lt;Projects.Api&gt;.PublishAsAzureContainerAppJob((infrastructure, job) =>
+    /// builder.AddDotnetProject("api", "../Api/Api.csproj").PublishAsAzureContainerAppJob((infrastructure, job) =>
     /// {
     ///     // Configure the container app job here
     ///     job.Configuration.TriggerType = ContainerAppJobTriggerType.Schedule;
@@ -151,7 +149,7 @@ public static class ContainerAppExtensions
     /// </example>
     /// <para>This overload allows custom configuration of the container app job via a callback.</para>
     /// </remarks>
-    [AspireExportIgnore(Reason = "Polyglot app hosts use the internal publishAsAzureContainerAppJob dispatcher export.")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal publishAsAzureContainerAppJob dispatcher export.")]
     public static IResourceBuilder<T> PublishAsAzureContainerAppJob<T>(this IResourceBuilder<T> resource, Action<AzureResourceInfrastructure, ContainerAppJob> configure)
         where T : IComputeResource
     {
@@ -183,12 +181,12 @@ public static class ContainerAppExtensions
     /// 
     /// <example>
     /// <code>
-    /// builder.AddProject&lt;Projects.ProcessorJob&gt;("processor-job")
+    /// builder.AddDotnetProject("processor-job", "../ProcessorJob/ProcessorJob.csproj")
     ///        .PublishAsAzureContainerAppJob(); // Manual trigger (default)
     /// </code>
     /// </example>
     /// </remarks>
-    [AspireExportIgnore(Reason = "Polyglot app hosts use the internal publishAsAzureContainerAppJob dispatcher export.")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal publishAsAzureContainerAppJob dispatcher export.")]
     public static IResourceBuilder<T> PublishAsAzureContainerAppJob<T>(this IResourceBuilder<T> resource)
         where T : IComputeResource
     {
@@ -231,13 +229,13 @@ public static class ContainerAppExtensions
     /// 
     /// <example>
     /// <code>
-    /// builder.AddProject&lt;Projects.ProcessorJob&gt;("job")
+    /// builder.AddDotnetProject("job", "../ProcessorJob/ProcessorJob.csproj")
     ///        .PublishAsScheduledAzureContainerAppJob("0 0 * * *"); // Run every day at midnight
     /// </code>
     /// </example>
     /// <para>This overload allows custom configuration of the scheduled container app job via a callback.</para>
     /// </remarks>
-    [AspireExportIgnore(Reason = "Polyglot app hosts use the internal publishAsScheduledAzureContainerAppJob dispatcher export.")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal publishAsScheduledAzureContainerAppJob dispatcher export.")]
     public static IResourceBuilder<T> PublishAsScheduledAzureContainerAppJob<T>(this IResourceBuilder<T> resource, string cronExpression, Action<AzureResourceInfrastructure, ContainerAppJob>? configure = null)
         where T : IComputeResource
     {

@@ -1,4 +1,4 @@
-import { AzureContainerRegistryRole, FoundryModels, FoundryRole, HostedAgentProtocol, type FoundryModel, createBuilder } from './.aspire/modules/aspire.mjs';
+import { AzureContainerRegistryRole, FoundryModels, FoundryRole, FoundryToolboxMcpGlobalApprovalMode, HostedAgentProtocol, type FoundryModel, createBuilder } from './.aspire/modules/aspire.mjs';
 
 const builder = await createBuilder();
 
@@ -17,9 +17,13 @@ const model: FoundryModel = FoundryModels.OpenAI.Gpt41Mini;
 const _chatFromModel = await foundry.addDeployment('chat-from-model', model);
 
 const localFoundry = await builder.addFoundry('local-foundry')
-    .runAsFoundryLocal();
+    .runAsFoundryLocal({ endpoint: 'http://windows-host:5273' });
 
-const _localChat = await localFoundry.addDeployment('local-chat', 'Phi-3.5-mini-instruct', { modelVersion: '1', format: 'Microsoft' });
+const _localChat = await localFoundry
+    .addDeployment('local-chat', 'Phi-3.5-mini-instruct', { modelVersion: '1', format: 'Microsoft' })
+    .withProperties(async (deployment) => {
+        await deployment.localModelId.set('Phi-3.5-mini-instruct-generic-gpu:1');
+    });
 
 const registry = await builder.addAzureContainerRegistry('registry');
 const keyVault = await builder.addAzureKeyVault('vault');
@@ -27,6 +31,8 @@ const appInsights = await builder.addAzureApplicationInsights('insights');
 const cosmos = await builder.addAzureCosmosDB('cosmos');
 const storage = await builder.addAzureStorage('storage');
 const search = await builder.addAzureSearch('search');
+const api = await builder.addContainer('api', 'nginx')
+    .withHttpEndpoint();
 
 const project = await foundry.addProject('project');
 await project.withContainerRegistry(registry);
@@ -62,7 +68,15 @@ const bingTool3 = await project.addBingGroundingTool('bing-tool-3');
 await bingTool3.withReference(bingParam);
 const sharepoint = await project.addSharePointTool('sharepoint-tool', ['https://contoso.sharepoint.com', 'MySite']);
 const fabric = await project.addFabricTool('fabric-tool', ['workspace-id']);
-const azFunc = await project.addAzureFunctionTool('az-func-tool', 'myFunction', 'Does something', '{}', 'https://queue.core.windows.net', 'input-q', 'https://queue.core.windows.net', 'output-q');
+const azFunc = await project.addAzureFunctionTool('az-func-tool', {
+    functionName: 'myFunction',
+    description: 'Does something',
+    parametersJson: '{}',
+    inputQueueEndpoint: 'https://queue.core.windows.net',
+    inputQueueName: 'input-q',
+    outputQueueEndpoint: 'https://queue.core.windows.net',
+    outputQueueName: 'output-q'
+});
 const funcTool = await project.addFunctionTool('func-tool', 'myFunc', '{}');
 
 // Prompt Agent
@@ -79,17 +93,46 @@ await _promptAgent.withTool(fabric);
 await _promptAgent.withTool(azFunc);
 await _promptAgent.withTool(funcTool);
 
+// Foundry Toolbox
+const toolbox = await project.addToolbox('field-tools', { version: '7' });
+await toolbox.withDescription('Tools for field technicians.');
+await toolbox.withWebSearchTool({
+    name: 'web-search',
+    description: 'Search the public web.'
+});
+await toolbox.withMcpTool('inventory', 'https://inventory.example.com/mcp', {
+    serverLabel: 'inventory-server',
+    serverDescription: 'Inventory MCP server.',
+    approvalPolicy: {
+        global: FoundryToolboxMcpGlobalApprovalMode.Always
+    }
+});
+await toolbox.withMcpTool('inventory-custom', 'https://inventory.example.com/mcp', {
+    approvalPolicy: {
+        always: {
+            toolNames: ['delete-item'],
+            readOnly: false
+        },
+        never: {
+            toolNames: ['get-item'],
+            readOnly: true
+        }
+    }
+});
+await toolbox.withAISearchTool('knowledge-base', search, 'docs');
+
+const existingInRun = await project.addToolbox('existing-in-run');
+await existingInRun.runAsExisting();
+const existingInPublish = await project.addToolbox('existing-in-publish');
+await existingInPublish.publishAsExisting();
+const alwaysExisting = await project.addToolbox('always-existing', { version: '3' });
+await alwaysExisting.asExisting();
+
 const builderProjectFoundry = await builder.addFoundry('builder-project-foundry');
 const builderProject = await builderProjectFoundry.addProject('builder-project');
 const _builderProjectModel = await builderProject.addModelDeployment('builder-project-model', 'Phi-4-mini', { modelVersion: '1', format: 'Microsoft' });
 const _projectModel = await project.addModelDeployment('project-model', FoundryModels.Microsoft.Phi4);
-const hostedAgent = await builder.addExecutable(
-    'hosted-agent',
-    'node',
-    '.',
-    [
-        '-e',
-        `
+const hostedAgentScript = `
 const http = require('node:http');
 const port = Number(process.env.DEFAULT_AD_PORT ?? '8088');
 const server = http.createServer((req, res) => {
@@ -112,10 +155,15 @@ const server = http.createServer((req, res) => {
   res.end();
 });
 server.listen(port, '127.0.0.1');
-`
-    ]);
+`;
+const hostedAgent = await builder.addExecutable(
+    'hosted-agent',
+    'node',
+    '.',
+    ['-e', hostedAgentScript]);
 
-await hostedAgent.asHostedAgent(project, HostedAgentProtocol.Invocations, '1.0.0', {
+await hostedAgent.withReference(toolbox);
+await hostedAgent.asHostedAgent(project, {
     description: 'Validation hosted agent',
     cpu: 1,
     memory: 2,
@@ -123,7 +171,16 @@ await hostedAgent.asHostedAgent(project, HostedAgentProtocol.Invocations, '1.0.0
     environmentVariables: { VALIDATION_MODE: 'true' }
 });
 
-const api = await builder.addContainer('api', 'nginx');
+const hostedAgentWithProtocol = await builder.addExecutable(
+    'hosted-agent-with-protocol',
+    'node',
+    '.',
+    ['-e', hostedAgentScript]);
+// Both hosted agents run as plain host processes (not containers), so they must not share the
+// default 8088 target port or the second process fails to bind with EADDRINUSE.
+await hostedAgentWithProtocol.withHttpEndpoint({ targetPort: 8089 });
+await hostedAgentWithProtocol.asHostedAgentWithProtocol(project, HostedAgentProtocol.Invocations, '1.0.0');
+
 await foundry.withContainerRegistryRoleAssignments(registry, [AzureContainerRegistryRole.AcrPull]);
 await api.withFoundryRoleAssignments(foundry, [FoundryRole.CognitiveServicesOpenAIUser]);
 

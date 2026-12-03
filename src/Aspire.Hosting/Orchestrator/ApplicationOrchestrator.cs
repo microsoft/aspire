@@ -9,6 +9,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dashboard;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Dcp;
+using Aspire.Hosting.Devcontainers.Codespaces;
 using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Lifecycle;
 using Microsoft.Extensions.Configuration;
@@ -35,6 +36,10 @@ internal sealed class ApplicationOrchestrator
     private readonly DistributedApplicationExecutionContext _executionContext;
     private readonly ParameterProcessor _parameterProcessor;
     private readonly CancellationTokenSource _shutdownCancellation = new();
+    private readonly object _resourceCleanupLock = new();
+    private Task<bool>? _resourceCleanupTask;
+    private CancellationTokenSource? _resourceCleanupCancellation;
+    private int _resourceCleanupWaiterCount;
     private IConfiguration? Configuration => _serviceProvider.GetService<IConfiguration>();
 
     public ApplicationOrchestrator(DistributedApplicationModel model,
@@ -73,7 +78,6 @@ internal sealed class ApplicationOrchestrator
         dcpExecutorEvents.Subscribe<OnConnectionStringAvailableContext>(OnConnectionStringAvailable);
         dcpExecutorEvents.Subscribe<OnResourceFailedToStartContext>(OnResourceFailedToStart);
 
-        _eventing.Subscribe<ResourceEndpointsAllocatedEvent>(OnResourceEndpointsAllocated);
         _eventing.Subscribe<ConnectionStringAvailableEvent>(PublishConnectionStringValue);
         // Implement WaitFor functionality using BeforeResourceStartedEvent.
         _eventing.Subscribe<BeforeResourceStartedEvent>(WaitForInBeforeResourceStartedEvent);
@@ -83,11 +87,32 @@ internal sealed class ApplicationOrchestrator
     {
         if (@event.Resource is IResourceWithConnectionString resourceWithConnectionString)
         {
-            var connectionString = await resourceWithConnectionString.GetConnectionStringAsync(token).ConfigureAwait(false);
+            var valueContext = ValueProviderContext.ForHost(_executionContext, resourceWithConnectionString);
+            var connectionString = await resourceWithConnectionString.GetConnectionStringAsync(valueContext, token).ConfigureAwait(false);
+            var connectionProperties = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+            foreach (var property in resourceWithConnectionString.GetConnectionProperties())
+            {
+                try
+                {
+                    connectionProperties[property.Key] = await property.Value.GetValueAsync(valueContext, token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to resolve connection property {ConnectionPropertyName} for resource {ResourceName}.", property.Key, resourceWithConnectionString.Name);
+                }
+            }
 
             await _notificationService.PublishUpdateAsync(resourceWithConnectionString, state => state with
             {
-                Properties = [.. state.Properties, new(CustomResourceKnownProperties.ConnectionString, connectionString) { IsSensitive = true }]
+                Properties = state.Properties.SetResourcePropertyRange(
+                [
+                    new(CustomResourceKnownProperties.ConnectionString, connectionString) { IsSensitive = true },
+                    new(CustomResourceKnownProperties.ConnectionProperties, connectionProperties) { IsSensitive = true }
+                ])
             })
             .ConfigureAwait(false);
         }
@@ -96,24 +121,69 @@ internal sealed class ApplicationOrchestrator
     private async Task WaitForInBeforeResourceStartedEvent(BeforeResourceStartedEvent @event, CancellationToken cancellationToken)
     {
         using var activity = ProfilingTelemetry.StartResourceBeforeStartWait(Configuration, @event.Resource);
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
-        var waitForDependenciesTask = _notificationService.WaitForDependenciesAsync(@event.Resource, cts.Token);
-        if (waitForDependenciesTask.IsCompletedSuccessfully)
+        // A resource without wait annotations can never be put into "Waiting", so there is nothing to do.
+        // WaitForDependenciesAsync makes the same check, but it has to be repeated here because the watcher
+        // below has to be subscribed before that call is made (see below).
+        if (!@event.Resource.HasAnnotationOfType<WaitAnnotation>())
         {
-            // Nothing to wait for. Return immediately.
             return;
         }
 
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
         // Wait for either dependencies to be ready or for someone to move the resource out of a waiting state.
         // This happens when resource start command is run, which forces the status to "Starting".
+        //
+        // A resource instance has to be observed in "Waiting" first, and then leave it, for a non-"Waiting" state
+        // to count as the release signal. WaitForResourceAsync only filters on the model resource name, so this
+        // predicate is fed events for every instance, and both halves of the condition matter:
+        //   - Without "was seen waiting", the very first replayed event of a resource that never entered
+        //     "Waiting" satisfies the predicate, and the resource starts with unmet dependencies.
+        //   - Without the per-id scoping, a sibling instance reporting a non-"Waiting" state releases a wait that
+        //     nobody asked to be released. The rebuild command relies on this: it moves non-waiting replicas to
+        //     "Building" while intentionally leaving waiting replicas alone, precisely so that waiting replicas
+        //     don't get unblocked and launch the old binary mid-build (see CommandsConfigurationExtensions).
+        //
+        // When the event identifies the instance being started, events from all other instances are ignored
+        // outright. Otherwise a force-start of one replica would release the wait of a sibling replica that the
+        // user never asked to start. ResourceInstanceId is null when the event covers the resource as a whole:
+        // either the resource has no instances, or a replicated resource is being started as a group and all of
+        // its replicas legitimately share this single wait.
+        //
+        // Important: call WaitForResourceAsync before WaitForDependenciesAsync, because the latter can complete synchronously
+        // if there are no dependencies to wait for, and the transition from Waiting to Starting will be lost.
+        var startingInstanceId = @event.ResourceInstanceId;
+        var waitingResourceIds = new HashSet<string>(StringComparers.ResourceName);
         var waitForNonWaitingStateTask = _notificationService.WaitForResourceAsync(
             @event.Resource.Name,
-            e => e.Snapshot.State?.Text != KnownResourceStates.Waiting,
+            e =>
+            {
+                if (startingInstanceId is not null && !StringComparers.ResourceName.Equals(e.ResourceId, startingInstanceId))
+                {
+                    return false;
+                }
+
+                if (e.Snapshot.State?.Text == KnownResourceStates.Waiting)
+                {
+                    _ = waitingResourceIds.Add(e.ResourceId);
+                    return false;
+                }
+
+                return waitingResourceIds.Contains(e.ResourceId);
+            },
             cts.Token);
 
         try
         {
+            var waitForDependenciesTask = _notificationService.WaitForDependenciesAsync(@event.Resource, cts.Token);
+            if (waitForDependenciesTask.IsCompletedSuccessfully)
+            {
+                // Nothing to wait for after all, e.g. every dependency is a resource without a lifetime.
+                // The finally block below cancels the watcher started above.
+                return;
+            }
+
             var completedTask = await Task.WhenAny(waitForDependenciesTask, waitForNonWaitingStateTask).ConfigureAwait(false);
             if (completedTask.IsFaulted)
             {
@@ -133,11 +203,26 @@ internal sealed class ApplicationOrchestrator
         }
     }
 
-    private Task OnEndpointsAllocated(OnEndpointsAllocatedContext context)
+    private Task OnEndpointsAllocated(OnEndpointsAllocatedContext context) =>
+        PublishEndpointsAllocatedAsync(context.Events, _eventing, EventDispatchBehavior.BlockingSequential, context.CancellationToken);
+
+    internal async Task PublishEndpointsAllocatedAsync(
+        IReadOnlyList<ResourceEndpointsAllocatedEvent> events,
+        IDistributedApplicationEventing eventing,
+        EventDispatchBehavior dispatchBehavior,
+        CancellationToken cancellationToken)
     {
-        // Endpoint allocation can now complete after resource creation, so there is no longer a single
-        // app-wide point where all endpoints are guaranteed to be allocated.
-        return Task.CompletedTask;
+        // Initial DCP allocations form a batch: finalize every resource before observers can
+        // resolve another resource's browser origins from an allocation notification.
+        foreach (var endpointEvent in events)
+        {
+            await PublishResourceEndpointUrls(endpointEvent.Resource, cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (var endpointEvent in events)
+        {
+            await eventing.PublishAsync(endpointEvent, dispatchBehavior, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private async Task PublishResourceEndpointUrls(IResource resource, CancellationToken cancellationToken)
@@ -184,32 +269,35 @@ internal sealed class ApplicationOrchestrator
 
                 break;
             case KnownResourceTypes.Container:
-            {
-                var (displayName, isHighlighted, sortOrder) = ResourcePropertySnapshotMetadata.Get(KnownResourceTypes.Container, KnownProperties.Container.Image);
-                var imageName = context.Resource.TryGetContainerImageName(out var resolvedImageName) ? resolvedImageName : "";
-
-                await PublishUpdateAsync(_notificationService, context.Resource, context.DcpResourceName, s => s with
                 {
-                    State = KnownResourceStates.Starting,
-                    Properties = s.Properties.SetResourceProperty(
-                        KnownProperties.Container.Image,
-                        imageName,
-                        displayName: displayName,
-                        isHighlighted: isHighlighted,
-                        sortOrder: sortOrder),
-                    HealthReports = GetInitialHealthReports(context.Resource)
-                })
-                .ConfigureAwait(false);
+                    var (displayName, isHighlighted, sortOrder) = ResourcePropertySnapshotMetadata.Get(KnownResourceTypes.Container, KnownProperties.Container.Image);
+                    var imageName = context.Resource.TryGetContainerImageName(out var resolvedImageName) ? resolvedImageName : "";
 
-                Debug.Assert(context.DcpResourceName is not null, "Container that is starting should always include the DCP name.");
-                await SetChildResourceAsync(context.Resource, state: KnownResourceStates.Starting, startTimeStamp: null, stopTimeStamp: null).ConfigureAwait(false);
-                break;
-            }
+                    await PublishUpdateAsync(_notificationService, context.Resource, context.DcpResourceName, s => s with
+                    {
+                        State = KnownResourceStates.Starting,
+                        Properties = s.Properties.SetResourceProperty(
+                            KnownProperties.Container.Image,
+                            imageName,
+                            displayName: displayName,
+                            isHighlighted: isHighlighted,
+                            sortOrder: sortOrder),
+                        HealthReports = GetInitialHealthReports(context.Resource)
+                    })
+                    .ConfigureAwait(false);
+
+                    Debug.Assert(context.DcpResourceName is not null, "Container that is starting should always include the DCP name.");
+                    await SetChildResourceAsync(context.Resource, state: KnownResourceStates.Starting, startTimeStamp: null, stopTimeStamp: null).ConfigureAwait(false);
+                    break;
+                }
             default:
                 break;
         }
 
-        var beforeResourceStartedEvent = new BeforeResourceStartedEvent(context.Resource, _serviceProvider);
+        var beforeResourceStartedEvent = new BeforeResourceStartedEvent(context.Resource, _serviceProvider)
+        {
+            ResourceInstanceId = context.DcpResourceName
+        };
         await _eventing.PublishAsync(beforeResourceStartedEvent, context.CancellationToken).ConfigureAwait(false);
 
         static Task PublishUpdateAsync(ResourceNotificationService notificationService, IResource resource, string? resourceId, Func<CustomResourceSnapshot, CustomResourceSnapshot> stateFactory)
@@ -233,6 +321,7 @@ internal sealed class ApplicationOrchestrator
     private async Task ProcessResourceUrlCallbacks(IResource resource, CancellationToken cancellationToken)
     {
         var urls = new List<ResourceUrlAnnotation>();
+        var resourceEndpoints = resource.Annotations.OfType<EndpointAnnotation>().ToArray();
         EndpointAnnotation? primaryLaunchProfileEndpoint = null;
 
         try
@@ -392,7 +481,10 @@ internal sealed class ApplicationOrchestrator
                     {
                         _logger.LogTrace("Invoking URL callback '{CallbackIndex}' for resource '{ResourceName}'.", index, resource.Name);
                     }
-                    await callback.Callback(urlsCallbackContext).ConfigureAwait(false);
+                    using (new ResourceUrlsCallbackScope(resource))
+                    {
+                        await callback.Callback(urlsCallbackContext).ConfigureAwait(false);
+                    }
                     if (_logger.IsEnabled(LogLevel.Trace))
                     {
                         _logger.LogTrace("{UrlCount} URLs after callback '{CallbackIndex}' for resource '{ResourceName}'.", urlsCallbackContext.Urls.Count, index, resource.Name);
@@ -479,6 +571,37 @@ internal sealed class ApplicationOrchestrator
                 }
             }
 
+            if (_executionContext.IsRunMode && _serviceProvider.GetService<CodespacesUrlRewriter>() is { } codespacesRewriter)
+            {
+                foreach (var url in urls)
+                {
+                    // Details-only endpoint links still participate in browser-origin collections.
+                    // Project them too, so those collections never retain Codespace-local addresses.
+                    if ((url.Endpoint is not null || !url.IsInternal) &&
+                        codespacesRewriter.TryRewriteResourceUrl(url.Url, out var rewrittenUrl))
+                    {
+                        url.Url = rewrittenUrl;
+                    }
+                }
+            }
+
+            var resourceComparer = new ResourceNameComparer();
+            var browserUrls = urls
+                .Where(url => url.Endpoint is { } endpoint && resourceComparer.Equals(endpoint.Resource, resource))
+                .Select(url => (Annotation: url, Uri: GetBrowserUrl(url)))
+                .Where(url => url.Uri is not null)
+                .OrderBy(url => url.Annotation.DisplayLocation == UrlDisplayLocation.DetailsOnly)
+                .ThenByDescending(url => url.Annotation.DisplayOrder ?? 0)
+                .ThenByDescending(url => url.Uri!.Scheme == Uri.UriSchemeHttps)
+                .ToArray();
+            foreach (var endpoint in resourceEndpoints)
+            {
+                endpoint.BrowserUrlsSnapshot.SetValue(browserUrls
+                    .Where(url => string.Equals(url.Annotation.Endpoint!.EndpointName, endpoint.Name, StringComparisons.EndpointAnnotationName))
+                    .Select(url => url.Annotation)
+                    .ToArray());
+            }
+
             // Add URLs
             var count = 0;
             foreach (var url in urls)
@@ -497,25 +620,35 @@ internal sealed class ApplicationOrchestrator
         }
         catch (Exception ex)
         {
+            foreach (var endpoint in resourceEndpoints)
+            {
+                endpoint.BrowserUrlsSnapshot.SetException(ex);
+            }
+
             var resourceLogger = _loggerService.GetLogger(resource);
             resourceLogger.LogError(ex, "An error occurred while processing URLs for resource '{ResourceName}': {Message}", resource.Name, ex.Message);
         }
-    }
 
-    private async Task OnResourceEndpointsAllocated(ResourceEndpointsAllocatedEvent @event, CancellationToken cancellationToken)
-    {
-        await PublishResourceEndpointUrls(@event.Resource, cancellationToken).ConfigureAwait(false);
+        Uri? GetBrowserUrl(ResourceUrlAnnotation url)
+        {
+            if (!Uri.TryCreate(url.Url, UriKind.Absolute, out var uri))
+            {
+                _loggerService.GetLogger(resource).LogWarning(
+                    "URL '{Url}' for resource '{ResourceName}' is not absolute and cannot provide a browser origin.", url.Url, resource.Name);
+                return null;
+            }
+
+            if (uri.Scheme is not ("http" or "https"))
+            {
+                return null;
+            }
+
+            return uri;
+        }
     }
 
     private async Task OnResourceChanged(OnResourceChangedContext context)
     {
-        // Get the previous state before updating to detect transitions to stopped states
-        string? previousState = null;
-        if (_notificationService.TryGetCurrentState(context.DcpResourceName, out var previousResourceEvent))
-        {
-            previousState = previousResourceEvent.Snapshot.State?.Text;
-        }
-
         await _notificationService.PublishUpdateAsync(context.Resource, context.DcpResourceName, context.UpdateSnapshot).ConfigureAwait(false);
 
         if (context.ResourceType == KnownResourceTypes.Container)
@@ -523,13 +656,12 @@ internal sealed class ApplicationOrchestrator
             await SetChildResourceAsync(context.Resource, context.Status.State, context.Status.StartupTimestamp, context.Status.FinishedTimestamp).ConfigureAwait(false);
         }
 
-        // Check if the resource has transitioned to a terminal/stopped state
-        var currentState = context.Status.State;
-        if (currentState is not null &&
-            KnownResourceStates.TerminalStates.Contains(currentState) &&
-            previousState != currentState &&
-            (previousState is null ||
-            !KnownResourceStates.TerminalStates.Contains(previousState)))
+        // Use the previous DCP state from the context, not the published snapshot. A stopped handler
+        // can restart the resource and change the snapshot to Waiting or Starting while DCP still
+        // reports the same terminal state, which would otherwise fire another stopped event.
+        if (context.Status.State is { } state &&
+            KnownResourceStates.TerminalStates.Contains(state) &&
+            !KnownResourceStates.TerminalStates.Contains(context.PreviousState))
         {
             // Get the current state from notification service after the update
             if (_notificationService.TryGetCurrentState(context.DcpResourceName, out var currentResourceEvent))
@@ -579,6 +711,103 @@ internal sealed class ApplicationOrchestrator
         _shutdownCancellation.Cancel();
 
         await _dcpExecutor.StopAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Stops the application resources and waits until the orchestrator confirms they were cleaned up.
+    /// </summary>
+    /// <param name="onCleanupCompleted">
+    /// Invoked exactly once, when the shared cleanup completes with any outcome. Only the callback passed by the call
+    /// that starts the cleanup is used; callbacks passed by concurrent or later calls are ignored.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Stops this caller from waiting. The cleanup itself is canceled only when every caller waiting for it has stopped waiting.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when the orchestrator confirmed that the application resources were cleaned up.
+    /// </returns>
+    /// <remarks>
+    /// Used when a caller such as <c>aspire stop --wait</c> needs the resources to be gone before the AppHost exits.
+    /// The regular shutdown path leaves the cleanup to DCP, which finishes it after the AppHost process has exited.
+    /// <para>
+    /// Concurrent callers share one cleanup. The executor only performs the first stop request it receives and reports
+    /// any later one as unconfirmed, so a second caller that reached the executor directly would get <see langword="false"/>
+    /// immediately and could stop the AppHost while the first caller is still waiting for its result.
+    /// </para>
+    /// </remarks>
+    public async Task<bool> StopAndWaitForResourceCleanupAsync(Action onCleanupCompleted, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(onCleanupCompleted);
+
+        Task<bool> cleanupTask;
+        lock (_resourceCleanupLock)
+        {
+            if (_resourceCleanupTask is null)
+            {
+                _resourceCleanupCancellation = new CancellationTokenSource();
+                var cleanupCancellationToken = _resourceCleanupCancellation.Token;
+
+                // Queue the cleanup instead of starting it inline so that its synchronous part (including the
+                // cancellation callbacks run by _shutdownCancellation.Cancel()) does not run under the lock.
+                _resourceCleanupTask = Task.Run(() => RunResourceCleanupAsync(onCleanupCompleted, cleanupCancellationToken), CancellationToken.None);
+            }
+
+            cleanupTask = _resourceCleanupTask;
+            _resourceCleanupWaiterCount++;
+        }
+
+        try
+        {
+            return await cleanupTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_resourceCleanupLock)
+            {
+                // The cleanup is bounded by its callers: once the last waiter stops waiting, nobody is left to
+                // receive its result, so stop it. One waiter giving up while others still wait must not cancel it.
+                // _resourceCleanupCancellation is null once the cleanup has completed and disposed it. CancelAsync
+                // runs the registered callbacks on the thread pool rather than under this lock.
+                if (--_resourceCleanupWaiterCount == 0 && _resourceCleanupCancellation is { } cleanupCancellation)
+                {
+                    _ = cleanupCancellation.CancelAsync();
+                }
+            }
+        }
+    }
+
+    private async Task<bool> RunResourceCleanupAsync(Action onCleanupCompleted, CancellationToken cancellationToken)
+    {
+        try
+        {
+            _shutdownCancellation.Cancel();
+
+            return await _dcpExecutor.StopAndWaitForResourceCleanupAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Every waiter stopped waiting, so the cleanup was abandoned before it could be confirmed. Callers that
+            // arrive later observe the same unconfirmed result instead of a canceled task.
+            return false;
+        }
+        finally
+        {
+            lock (_resourceCleanupLock)
+            {
+                // Disposed under the lock so that a waiter leaving concurrently never cancels a disposed source.
+                _resourceCleanupCancellation!.Dispose();
+                _resourceCleanupCancellation = null;
+            }
+
+            try
+            {
+                onCleanupCompleted();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error while handling the completion of the application resource cleanup.");
+            }
+        }
     }
 
     public async Task StartResourceAsync(string resourceName, CancellationToken cancellationToken)

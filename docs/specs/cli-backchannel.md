@@ -2,6 +2,54 @@
 
 This document describes the design philosophy and patterns for the CLI-to-AppHost RPC communication channel.
 
+## Local socket permissions
+
+Filesystem-backed sockets use `SocketPermissionHelper` from `src/Shared`. Before binding,
+the listener creates or validates its dedicated parent directory to be owner-only. On Linux
+and macOS, directories use `0700` (including the execute bit needed for traversal), and
+socket files use `0600` before the listener starts accepting connections. New directories
+are created with restrictive permissions rather than relying on the process umask.
+
+On Windows, socket directories use a protected DACL granting the current user full control,
+with inheritance for child directories and socket files. Unix mode APIs are not called.
+The remote AppHost uses a named pipe on Windows instead, with a current-user-only pipe ACL.
+Without an explicit socket path, the Unix remote AppHost uses
+`~/.aspire/cli/bch/remote-app-host.sock`.
+
+Aspire repairs permissions on its own default `.aspire/cli/bch`, `.aspire/trmnl`, and
+`.aspire/pty` directories and allocated DCP session directories. Explicit overrides,
+including `ASPIRE_BACKCHANNEL_PATH`, `REMOTE_APP_HOST_SOCKET_PATH`, and
+`AppHost:TerminalHostDirectory`, keep their exact paths and can use arbitrary directory names.
+A missing override directory is created with owner-only permissions. An existing override
+is validated without changing its permissions: Unix directories must have mode `0700`;
+Windows directories must be owned by the current user and have a protected DACL granting
+that user inheritable full control, with no other principals except optional SYSTEM access.
+Unsuitable permissions prevent startup with an error directing the caller to correct them
+or choose a new dedicated directory. Socket binding never repairs existing directories.
+
+The working directory, profile root, filesystem root, and shared temporary root are rejected.
+The configured user profile and temporary roots are trusted bases and may resolve through
+symbolic links to existing directories. Links below those bases are rejected, including
+links at `.aspire`, `cli`, or the socket directory itself. Paths outside either base are
+checked for links through all ancestors. These checks are point-in-time validation;
+configured paths must have trusted ancestors that other users cannot replace.
+Directory permissions do not isolate processes running as the same user or protect against
+privileged administrators.
+
+Process-backed AppHost terminals (both docked and interaction prompts) also configure
+Hex1b's Windows PTY helper socket directory before creating the deferred workload. Aspire
+secures `%USERPROFILE%\.aspire\pty` and supplies a unique explicit
+`WindowsPtyProxySocketPath` to each workload. An existing `HEX1B_PTY_SHIM_SOCKET_DIR`
+override is read without changing the process environment, normalized to an absolute path,
+and validated with the same override policy; unsafe directories or permission failures prevent
+terminal creation. Socket paths are checked against the native endpoint length limit
+before creating directories. Sockets live in an Aspire-owned `proxy` subdirectory
+so Hex1b's startup ACL enforcement does not rewrite the override directory's permissions.
+The shorter unique filenames keep paths within the previous allocation's length budget.
+Hex1b snapshots the explicit path before deferred startup,
+so later parent or child environment changes cannot redirect it. Hex1b owns socket cleanup.
+Linux and macOS use direct PTYs and need no socket path.
+
 ## Philosophy
 
 The auxiliary backchannel exists because the CLI and AppHost are **separately versioned components** that need to communicate reliably across version boundaries. Users may run:
@@ -95,6 +143,8 @@ internal static class AuxiliaryBackchannelCapabilities
     public const string V1 = "aux.v1";  // 13.1 baseline
     public const string V2 = "aux.v2";  // 13.2+ with request objects
     public const string V3 = "aux.v3";  // 13.4+ with batched console log streaming
+    public const string ResourceSnapshotVersions_V1 = "resource-snapshot-versions.v1";
+    public const string StopResourceCleanup_V1 = "stop-resource-cleanup.v1";
 }
 ```
 
@@ -109,6 +159,18 @@ internal static class AuxiliaryBackchannelCapabilities
 ### Console Log Request Compatibility
 
 `GetConsoleLogsRequest.ResourceName` was required when the v2 console log methods shipped. In v3 it is optional: a `null` resource name requests logs for all resources. V2 callers that need all-resource logs should continue to use the legacy `GetResourceLogsAsync` method rather than sending a null `ResourceName` to v2 console log methods.
+
+### Resource Snapshot Version Compatibility
+
+When both sides advertise `resource-snapshot-versions.v1`, `ResourceSnapshot.Version` is monotonic and can order the initial GET against watch updates. The CLI starts the watch before the GET and retains the newest snapshot when the calls overlap.
+
+Older AppHosts omit `ResourceSnapshot.Version`, which deserializes as `0`. Without the capability, the CLI treats snapshot ordering as unknown and preserves the legacy GET-first behavior. A version of `0` must not participate in stale-snapshot comparisons.
+
+### Stop Resource Cleanup Compatibility
+
+When the AppHost advertises `stop-resource-cleanup.v1`, `StopAsync(StopAppHostRequest)` honors `WaitForResourceCleanup = true`: the AppHost asks DCP to clean up the application resources, waits until DCP reports the cleanup complete, responds with `StopAppHostResponse.ResourcesCleanedUp`, and then stops itself. The client bounds the wait with its cancellation token; the AppHost still stops when the wait is canceled. Concurrent requests share one cleanup: each receives its result, the cleanup is canceled once no client is waiting for it any more, and the AppHost stops once, after the cleanup completes. A client stops waiting when it cancels its request or disconnects, and also when the AppHost shuts down for another reason (for example a plain `aspire stop` from another client): the AppHost then stops serving every connection, so the cleanup is canceled, and each waiter that can still be reached receives `ResourcesCleanedUp = false`. `aspire stop --wait` uses this to return only after resources such as fixed-name containers are gone.
+
+Older AppHosts ignore `WaitForResourceCleanup` and stop without waiting. Without the capability, the CLI does not send the request, stops the AppHost normally, and reports that the teardown could not be confirmed.
 
 ### Compatibility Matrix
 
@@ -171,7 +233,7 @@ public async Task<GetSomethingResponse> GetSomethingAsync(...)
 
 ## Adding New Properties
 
-This is the beauty of request objects - just add the property:
+Optional properties normally need no new capability - just add the property:
 
 ```csharp
 internal sealed class GetResourcesRequest
@@ -181,7 +243,10 @@ internal sealed class GetResourcesRequest
 }
 ```
 
-No version bump needed. No new capability needed. It just works.
+No version bump is needed when an omitted property is distinguishable from an intentional value.
+Semantic behavior must be capability-gated when absence deserializes to a valid default. For example,
+the CLI only uses `ResourceSnapshot.Version` for ordering when both sides advertise
+`resource-snapshot-versions.v1`; older AppHosts deserialize the missing version as `0`.
 
 ## Transport Details
 

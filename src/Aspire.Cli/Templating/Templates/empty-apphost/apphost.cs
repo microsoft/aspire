@@ -1,4 +1,4 @@
-#:sdk Aspire.AppHost.Sdk@{{aspireVersion}}
+{{appHostDirectives}}
 
 var builder = DistributedApplication.CreateBuilder(args);
 

@@ -39,7 +39,7 @@ public class ResourceDetailsTests : DashboardTestContext
             }.ToImmutableArray());
 
         // Act
-        var cut = RenderComponent<ResourceDetails>(builder =>
+        var cut = Render<ResourceDetails>(builder =>
         {
             builder.Add(p => p.ShowSpecOnlyToggle, true);
             builder.Add(p => p.Resource, resource1);
@@ -62,9 +62,11 @@ public class ResourceDetailsTests : DashboardTestContext
             });
 
         var actionsButton = cut.Find(".resource-details-actions");
+        Assert.Contains("toolbar-button", actionsButton.ClassList);
+        Assert.Contains("details-toolbar-button", actionsButton.ClassList);
         await actionsButton.ClickAsync(new MouseEventArgs());
 
-        var maskAllSwitch = cut.Find(".mask-all-switch");
+        var maskAllSwitch = cut.WaitForElement(".mask-all-switch");
 
         // HACK. Calling OnClick on the element isn't triggering the event correctly. Instead, call OnClick on the menu item model.
         var item = cut.FindComponents<AspireMenu>().SelectMany(m => m.Instance.Items).Single(s => s.Class == maskAllSwitch.Attributes["class"]!.Value);
@@ -93,7 +95,7 @@ public class ResourceDetailsTests : DashboardTestContext
                 new EnvironmentVariableViewModel("envvar3", "value!", fromSpec: true)
             }.ToImmutableArray());
 
-        cut.SetParametersAndRender(builder =>
+        cut.Render(builder =>
         {
             builder.Add(p => p.Resource, resource2);
         });
@@ -131,7 +133,7 @@ public class ResourceDetailsTests : DashboardTestContext
             }.ToImmutableArray());
 
         // Act
-        var cut = RenderComponent<ResourceDetails>(builder =>
+        var cut = Render<ResourceDetails>(builder =>
         {
             builder.Add(p => p.ShowSpecOnlyToggle, true);
             builder.Add(p => p.Resource, resource1);
@@ -156,7 +158,7 @@ public class ResourceDetailsTests : DashboardTestContext
         var actionsButton = cut.Find(".resource-details-actions");
         await actionsButton.ClickAsync(new MouseEventArgs());
 
-        var maskAllSwitch = cut.Find(".mask-all-switch");
+        var maskAllSwitch = cut.WaitForElement(".mask-all-switch");
 
         // HACK. Calling OnClick on the element isn't triggering the event correctly. Instead, call OnClick on the menu item model.
         var item = cut.FindComponents<AspireMenu>().SelectMany(m => m.Instance.Items).Single(s => s.Class == maskAllSwitch.Attributes["class"]!.Value);
@@ -185,7 +187,7 @@ public class ResourceDetailsTests : DashboardTestContext
                 new EnvironmentVariableViewModel("envvar3", "value!", fromSpec: true)
             }.ToImmutableArray());
 
-        cut.SetParametersAndRender(builder =>
+        cut.Render(builder =>
         {
             builder.Add(p => p.Resource, resource2);
         });
@@ -223,7 +225,7 @@ public class ResourceDetailsTests : DashboardTestContext
             }.ToImmutableArray());
 
         // Act
-        var cut = RenderComponent<ResourceDetails>(builder =>
+        var cut = Render<ResourceDetails>(builder =>
         {
             builder.Add(p => p.ShowSpecOnlyToggle, true);
             builder.Add(p => p.Resource, resource1);
@@ -269,7 +271,7 @@ public class ResourceDetailsTests : DashboardTestContext
                 new EnvironmentVariableViewModel("envvar3", "value!", fromSpec: true)
             }.ToImmutableArray());
 
-        cut.SetParametersAndRender(builder =>
+        cut.Render(builder =>
         {
             builder.Add(p => p.Resource, resource2);
         });
@@ -307,7 +309,7 @@ public class ResourceDetailsTests : DashboardTestContext
             }.ToImmutableArray());
 
         // Act
-        var cut = RenderComponent<ResourceDetails>(builder =>
+        var cut = Render<ResourceDetails>(builder =>
         {
             builder.Add(p => p.ShowSpecOnlyToggle, true);
             builder.Add(p => p.Resource, resource1);
@@ -353,7 +355,7 @@ public class ResourceDetailsTests : DashboardTestContext
                 new EnvironmentVariableViewModel("envvar3", "value!", fromSpec: true)
             }.ToImmutableArray());
 
-        cut.SetParametersAndRender(builder =>
+        cut.Render(builder =>
         {
             builder.Add(p => p.Resource, resource2);
         });
@@ -376,6 +378,38 @@ public class ResourceDetailsTests : DashboardTestContext
             });
     }
 
+    [Theory]
+    [InlineData("/resources/app1", "/resources/api")]
+    [InlineData("/legacy", "/?resource=api")]
+    [InlineData("/legacy?view=Graph", "/?resource=api")]
+    public async Task OnViewRelationshipAsync_NavigatesToResourceUrlOfCurrentExperience(string currentUrl, string expectedUrl)
+    {
+        ResourceSetupHelpers.SetupResourceDetails(this);
+
+        var resource = ModelTestHelpers.CreateResource(resourceName: "app1");
+        var related = ModelTestHelpers.CreateResource(resourceName: "api");
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(currentUrl);
+
+        var cut = Render<ResourceDetails>(builder =>
+        {
+            builder.Add(p => p.Resource, resource);
+            builder.Add(p => p.ResourceByName, new ConcurrentDictionary<string, ResourceViewModel>([
+                new KeyValuePair<string, ResourceViewModel>(resource.Name, resource),
+                new KeyValuePair<string, ResourceViewModel>(related.Name, related)]));
+        });
+
+        // The previous experience has no resource overview route, so its View action must keep the query-based URL.
+        await cut.InvokeAsync(() => cut.Instance.OnViewRelationshipAsync(new ResourceDetailRelationshipViewModel
+        {
+            Resource = related,
+            ResourceName = related.Name,
+            Types = ["Reference"]
+        }));
+
+        Assert.Equal(expectedUrl, "/" + navigation.ToBaseRelativePath(navigation.Uri));
+    }
+
     [Fact]
     public void Render_StateDescription_ShowsAsResourceDetailEntry()
     {
@@ -385,7 +419,7 @@ public class ResourceDetailsTests : DashboardTestContext
             resourceName: "app1",
             state: KnownResourceState.Waiting);
 
-        var cut = RenderComponent<ResourceDetails>(builder =>
+        var cut = Render<ResourceDetails>(builder =>
         {
             builder.Add(p => p.Resource, resource);
             builder.Add(p => p.ResourceByName, new ConcurrentDictionary<string, ResourceViewModel>([new KeyValuePair<string, ResourceViewModel>(resource.Name, resource)]));
@@ -405,7 +439,7 @@ public class ResourceDetailsTests : DashboardTestContext
             resourceName: "app1",
             state: KnownResourceState.NotStarted);
 
-        var cut = RenderComponent<ResourceDetails>(builder =>
+        var cut = Render<ResourceDetails>(builder =>
         {
             builder.Add(p => p.Resource, resource);
             builder.Add(p => p.ResourceByName, new ConcurrentDictionary<string, ResourceViewModel>([new KeyValuePair<string, ResourceViewModel>(resource.Name, resource)]));
@@ -439,7 +473,7 @@ public class ResourceDetailsTests : DashboardTestContext
                     isHighlighted: false)
             });
 
-        var cut = RenderComponent<ResourceDetails>(builder =>
+        var cut = Render<ResourceDetails>(builder =>
         {
             builder.Add(p => p.Resource, resource);
             builder.Add(p => p.ResourceByName, new ConcurrentDictionary<string, ResourceViewModel>([
@@ -459,8 +493,8 @@ public class ResourceDetailsTests : DashboardTestContext
     [Fact]
     public void Render_NullState_ShowsUnknownStateInResourceDetails()
     {
-        ResourceSetupHelpers.SetupResourceDetails(this);
         Services.AddSingleton<IDashboardClient>(new TestDashboardClient(isEnabled: true));
+        ResourceSetupHelpers.SetupResourceDetails(this);
 
         var properties = new Dictionary<string, ResourcePropertyViewModel>
         {
@@ -478,7 +512,7 @@ public class ResourceDetailsTests : DashboardTestContext
             resourceName: "app1",
             properties: properties);
 
-        var cut = RenderComponent<ResourceDetails>(builder =>
+        var cut = Render<ResourceDetails>(builder =>
         {
             builder.Add(p => p.Resource, resource);
             builder.Add(p => p.ResourceByName, new ConcurrentDictionary<string, ResourceViewModel>([new KeyValuePair<string, ResourceViewModel>(resource.Name, resource)]));
@@ -527,7 +561,7 @@ public class ResourceDetailsTests : DashboardTestContext
             stateStyle: "error",
             properties: properties);
 
-        var cut = RenderComponent<ResourceDetails>(builder =>
+        var cut = Render<ResourceDetails>(builder =>
         {
             builder.Add(p => p.Resource, resource);
             builder.Add(p => p.ResourceByName, new ConcurrentDictionary<string, ResourceViewModel>([new KeyValuePair<string, ResourceViewModel>(resource.Name, resource)]));
@@ -595,7 +629,7 @@ public class ResourceDetailsTests : DashboardTestContext
             resourceName: "redis",
             properties: properties);
 
-        var cut = RenderComponent<ResourceDetails>(builder =>
+        var cut = Render<ResourceDetails>(builder =>
         {
             builder.Add(p => p.Resource, resource);
             builder.Add(p => p.ResourceByName, new ConcurrentDictionary<string, ResourceViewModel>([new KeyValuePair<string, ResourceViewModel>(resource.Name, resource)]));
@@ -606,6 +640,40 @@ public class ResourceDetailsTests : DashboardTestContext
             name => Assert.Equal("Container ID", name),
             name => Assert.Equal("Container command", name),
             name => Assert.Equal("AAA provider diagnostic", name));
+    }
+
+    [Fact]
+    public void Render_AppHostTraits_ShowInDefaultResourceDetailsWithReadableNamesAndValues()
+    {
+        ResourceSetupHelpers.SetupResourceDetails(this);
+
+        static ResourcePropertyViewModel Trait(string name, params string[] values) => new(
+            KnownProperties.Resource.TraitPrefix + name,
+            Value.ForList(values.Select(Value.ForString).ToArray()),
+            isValueSensitive: false,
+            knownProperty: null,
+            sortOrder: int.MaxValue,
+            displayName: name,
+            isHighlighted: false);
+
+        var properties = new[]
+        {
+            Trait("Owner", "Finance", "Platform"),
+            Trait(KnownResourceTraits.Tag, "Backend", "API"),
+            new ResourcePropertyViewModel("provider.diagnostic", Value.ForString("hidden"), false, null, int.MaxValue, null, false)
+        }.ToDictionary(p => p.Name);
+
+        var resource = ModelTestHelpers.CreateResource(resourceName: "api", properties: properties);
+
+        var cut = Render<ResourceDetails>(builder =>
+        {
+            builder.Add(p => p.Resource, resource);
+            builder.Add(p => p.ResourceByName, new ConcurrentDictionary<string, ResourceViewModel>([new KeyValuePair<string, ResourceViewModel>(resource.Name, resource)]));
+        });
+
+        Assert.Collection(cut.Instance.FilteredResourceProperties.Select(p => (p.DisplayName, ((IPropertyGridItem)p).Value)),
+            p => Assert.Equal(("Dashboard tags", "Backend, API"), p),
+            p => Assert.Equal(("Owner", "Finance, Platform"), p));
     }
 
     private static int ProducerDefinedDisplaySortOrder(int producerSortOrder)
@@ -631,7 +699,7 @@ public class ResourceDetailsTests : DashboardTestContext
             }.ToImmutableArray());
 
         // Act
-        var cut = RenderComponent<ResourceDetails>(builder =>
+        var cut = Render<ResourceDetails>(builder =>
         {
             builder.Add(p => p.ShowSpecOnlyToggle, true);
             builder.Add(p => p.Resource, resource);
@@ -667,7 +735,7 @@ public class ResourceDetailsTests : DashboardTestContext
             }.ToImmutableArray());
 
         // Act
-        var cut = RenderComponent<ResourceDetails>(builder =>
+        var cut = Render<ResourceDetails>(builder =>
         {
             builder.Add(p => p.ShowSpecOnlyToggle, true);
             builder.Add(p => p.Resource, resource);
@@ -703,7 +771,7 @@ public class ResourceDetailsTests : DashboardTestContext
             }.ToImmutableArray());
 
         // Act
-        var cut = RenderComponent<ResourceDetails>(builder =>
+        var cut = Render<ResourceDetails>(builder =>
         {
             builder.Add(p => p.ShowSpecOnlyToggle, true);
             builder.Add(p => p.Resource, resource);
@@ -750,7 +818,7 @@ public class ResourceDetailsTests : DashboardTestContext
             commands: ImmutableArray.Create(setCommand));
 
         CommandViewModel? capturedCommand = null;
-        var cut = RenderComponent<ResourceDetails>(builder =>
+        var cut = Render<ResourceDetails>(builder =>
         {
             builder.Add(p => p.Resource, resource);
             builder.Add(p => p.ResourceByName, new ConcurrentDictionary<string, ResourceViewModel>([new KeyValuePair<string, ResourceViewModel>(resource.Name, resource)]));
@@ -796,7 +864,7 @@ public class ResourceDetailsTests : DashboardTestContext
             commands: ImmutableArray.Create(setCommand));
 
         CommandViewModel? capturedCommand = null;
-        var cut = RenderComponent<ResourceDetails>(builder =>
+        var cut = Render<ResourceDetails>(builder =>
         {
             builder.Add(p => p.Resource, resource);
             builder.Add(p => p.ResourceByName, new ConcurrentDictionary<string, ResourceViewModel>([new KeyValuePair<string, ResourceViewModel>(resource.Name, resource)]));
@@ -841,7 +909,7 @@ public class ResourceDetailsTests : DashboardTestContext
             properties: properties,
             commands: ImmutableArray.Create(setCommand));
 
-        var cut = RenderComponent<ResourceDetails>(builder =>
+        var cut = Render<ResourceDetails>(builder =>
         {
             builder.Add(p => p.Resource, resource);
             builder.Add(p => p.ResourceByName, new ConcurrentDictionary<string, ResourceViewModel>([new KeyValuePair<string, ResourceViewModel>(resource.Name, resource)]));
@@ -870,7 +938,7 @@ public class ResourceDetailsTests : DashboardTestContext
             stateStyle: "error",
             properties: properties);
 
-        var cut = RenderComponent<ResourceDetails>(builder =>
+        var cut = Render<ResourceDetails>(builder =>
         {
             builder.Add(p => p.Resource, resource);
             builder.Add(p => p.ResourceByName, new ConcurrentDictionary<string, ResourceViewModel>([new KeyValuePair<string, ResourceViewModel>(resource.Name, resource)]));
@@ -897,7 +965,7 @@ public class ResourceDetailsTests : DashboardTestContext
             state: KnownResourceState.Running,
             properties: properties);
 
-        var cut = RenderComponent<ResourceDetails>(builder =>
+        var cut = Render<ResourceDetails>(builder =>
         {
             builder.Add(p => p.Resource, resource);
             builder.Add(p => p.ResourceByName, new ConcurrentDictionary<string, ResourceViewModel>([new KeyValuePair<string, ResourceViewModel>(resource.Name, resource)]));

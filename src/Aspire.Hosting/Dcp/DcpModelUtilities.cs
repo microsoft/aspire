@@ -28,6 +28,65 @@ internal static class DcpModelUtilities
             modelResource.GetLifetimeType() != Lifetime.Persistent;
     }
 
+    internal static void ValidateEndpointPorts(IResource modelResource, EndpointAnnotation endpoint)
+    {
+        var modelResourceName = modelResource.Name ?? "(unknown)";
+
+        if (modelResource.IsContainer())
+        {
+            if (EndpointAnnotation.NormalizePort(endpoint.TargetPort) is null)
+            {
+                throw new InvalidOperationException($"The endpoint '{endpoint.Name}' for container resource '{modelResourceName}' must specify the {nameof(EndpointAnnotation.TargetPort)} value");
+            }
+        }
+        else if (!endpoint.IsProxied && endpoint.Port is int && endpoint.Port != endpoint.TargetPort)
+        {
+            throw new InvalidOperationException($"The endpoint '{endpoint.Name}' for resource '{modelResourceName}' is not using a proxy, and it has a value of {nameof(EndpointAnnotation.Port)} property that is different from the value of {nameof(EndpointAnnotation.TargetPort)} property. For proxy-less endpoints they must match.");
+        }
+    }
+
+    /// <summary>
+    /// Determines whether an endpoint definition has a fixed public port DCP should reserve or pre-exclude.
+    /// </summary>
+    /// <remarks>
+    /// Proxied endpoints with randomized ports deliberately do not report a fixed port so DCP can allocate
+    /// the public port instead of reserving the configured value. Port 0 also requests dynamic allocation.
+    /// Container endpoint definitions keep the public host port separate from the target container port, so
+    /// only an explicitly specified public port counts as fixed. Executable endpoint definitions use the same
+    /// port value for the process and public endpoint, so the effective public port can come from either value.
+    /// </remarks>
+    internal static bool TryGetEffectiveFixedPublicPort(IResource resource, EndpointAnnotation endpoint, bool randomizePorts, out int publicPort)
+    {
+        var effectivePublicPort = EndpointAnnotation.NormalizePort(resource.IsContainer() ? endpoint.SpecifiedPort : endpoint.Port);
+
+        if (randomizePorts && endpoint.IsProxied && effectivePublicPort is not null)
+        {
+            publicPort = default;
+            return false;
+        }
+
+        if (effectivePublicPort is int fixedPublicPort)
+        {
+            publicPort = fixedPublicPort;
+            return true;
+        }
+
+        publicPort = default;
+        return false;
+    }
+
+    internal static bool NeedsGeneratedPublicPort(IResource resource, EndpointAnnotation endpoint, bool randomizePorts)
+    {
+        if (TryGetEffectiveFixedPublicPort(resource, endpoint, randomizePorts, out _))
+        {
+            return false;
+        }
+
+        // DCP can allocate proxied service ports for any resource. Proxyless allocation is limited to
+        // resources DCP launches as workloads; integration-owned endpoints publish their own addresses.
+        return endpoint.IsProxied || resource is IComputeResource || resource.IsContainer();
+    }
+
     /// <summary>
     /// Examines the Aspire resource annotations and adds equivalent ServiceProducerAnnotations to the corresponding DCP resource.
     /// </summary>
@@ -43,40 +102,32 @@ internal static class DcpModelUtilities
         foreach (var sp in servicesProduced)
         {
             var ea = sp.EndpointAnnotation;
+            ValidateEndpointPorts(modelResource, ea);
 
-            if (modelResource.IsContainer())
+            if (!modelResource.IsContainer())
             {
-                if (ea.TargetPort is null)
+                if (!ea.IsProxied)
                 {
-                    throw new InvalidOperationException($"The endpoint '{ea.Name}' for container resource '{modelResourceName}' must specify the {nameof(EndpointAnnotation.TargetPort)} value");
+                    if (HasMultipleReplicas(appResource.DcpResource))
+                    {
+                        throw new InvalidOperationException($"Resource '{modelResourceName}' uses multiple replicas and a proxy-less endpoint '{ea.Name}'. These features do not work together.");
+                    }
                 }
-            }
-            else if (!ea.IsProxied)
-            {
-                if (HasMultipleReplicas(appResource.DcpResource))
+                else
                 {
-                    throw new InvalidOperationException($"Resource '{modelResourceName}' uses multiple replicas and a proxy-less endpoint '{ea.Name}'. These features do not work together.");
-                }
+                    Debug.Assert(ea.IsProxied);
 
-                if (ea.Port is int && ea.Port != ea.TargetPort)
-                {
-                    throw new InvalidOperationException($"The endpoint '{ea.Name}' for resource '{modelResourceName}' is not using a proxy, and it has a value of {nameof(EndpointAnnotation.Port)} property that is different from the value of {nameof(EndpointAnnotation.TargetPort)} property. For proxy-less endpoints they must match.");
-                }
-            }
-            else
-            {
-                Debug.Assert(ea.IsProxied);
+                    if (ea.TargetPort is int && ea.Port is int && ea.TargetPort == ea.Port)
+                    {
+                        throw new InvalidOperationException(
+                            $"The endpoint '{ea.Name}' for resource '{modelResourceName}' requested a proxy ({nameof(ea.IsProxied)} is true). Non-container resources cannot be proxied when both {nameof(ea.TargetPort)} and {nameof(ea.Port)} are specified with the same value.");
+                    }
 
-                if (ea.TargetPort is int && ea.Port is int && ea.TargetPort == ea.Port)
-                {
-                    throw new InvalidOperationException(
-                        $"The endpoint '{ea.Name}' for resource '{modelResourceName}' requested a proxy ({nameof(ea.IsProxied)} is true). Non-container resources cannot be proxied when both {nameof(ea.TargetPort)} and {nameof(ea.Port)} are specified with the same value.");
-                }
-
-                if (HasMultipleReplicas(appResource.DcpResource) && ea.TargetPort is int)
-                {
-                    throw new InvalidOperationException(
-                        $"Resource '{modelResourceName}' can have multiple replicas, and it uses endpoint '{ea.Name}' that has {nameof(ea.TargetPort)} property set. Each replica must have a unique port; setting {nameof(ea.TargetPort)} is not allowed.");
+                    if (HasMultipleReplicas(appResource.DcpResource) && ea.TargetPort is int)
+                    {
+                        throw new InvalidOperationException(
+                            $"Resource '{modelResourceName}' can have multiple replicas, and it uses endpoint '{ea.Name}' that has {nameof(ea.TargetPort)} property set. Each replica must have a unique port; setting {nameof(ea.TargetPort)} is not allowed.");
+                    }
                 }
             }
 
@@ -133,6 +184,11 @@ internal static class DcpModelUtilities
             .FirstOrDefault(swr => string.Equals(swr.DcpResource.Metadata.Name, observedService.Metadata.Name, StringComparison.Ordinal));
 
         if (serviceResource is null)
+        {
+            return;
+        }
+
+        if (!observedService.HasCompleteAddress)
         {
             return;
         }
