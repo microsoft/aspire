@@ -5,10 +5,13 @@
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Interaction;
+using Aspire.Cli.Telemetry;
+using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Testing;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 using System.Runtime.CompilerServices;
@@ -18,6 +21,58 @@ namespace Aspire.Cli.Tests.Commands;
 
 public class PublishCommandPromptingIntegrationTests(ITestOutputHelper outputHelper)
 {
+    [Fact]
+    public async Task PublishCommand_RequiredPromptWithoutValue_ReturnsMissingRequiredArgument()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var promptBackchannel = new TestPromptBackchannel();
+        promptBackchannel.AddPrompt("database-connection", "Database connection string", InputTypes.Text, "Enter the connection string:", isRequired: true);
+        using var stderr = new StringWriter();
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetry = new TelemetryFixture(logger: telemetryLogger, executionContext: workspace.CreateExecutionContext());
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.DotNetCliRunnerFactory = _ => CreateTestRunnerWithPromptBackchannel(promptBackchannel, waitForCompletion: false);
+            options.ErrorTextWriter = stderr;
+            options.DisableAnsi = true;
+            options.TelemetryFactory = _ => telemetry.Telemetry;
+        });
+
+        using var serviceProvider = services.BuildServiceProvider();
+        var command = serviceProvider.GetRequiredService<RootCommand>();
+
+        var exitCode = await command.Parse("publish").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.MissingRequiredArgument, exitCode);
+        Assert.Contains("Database connection string", stderr.ToString());
+        Assert.DoesNotContain(telemetryLogger.Collector.GetSnapshot(), record => record.Id.Name == TelemetryConstants.Events.Error);
+    }
+
+    [Fact]
+    public async Task PublishCommand_RequiredPromptWithDefaultValue_Succeeds()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var promptBackchannel = new TestPromptBackchannel();
+        promptBackchannel.AddPrompt("database-connection", "Database connection string", InputTypes.Text, "Enter the connection string:", isRequired: true, defaultValue: "configured-value");
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.DotNetCliRunnerFactory = _ => CreateTestRunnerWithPromptBackchannel(promptBackchannel);
+        });
+
+        using var serviceProvider = services.BuildServiceProvider();
+        var command = serviceProvider.GetRequiredService<RootCommand>();
+
+        var exitCode = await command.Parse("publish").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var answer = Assert.Single(Assert.Single(promptBackchannel.CompletedPrompts).Answers);
+        Assert.Equal("configured-value", answer.Value);
+    }
+
     [Fact]
     public async Task PublishCommand_TextInputPrompt_SendsCorrectKeyPresses()
     {
@@ -642,7 +697,10 @@ public class PublishCommandPromptingIntegrationTests(ITestOutputHelper outputHel
         Assert.Equal(expectedSpectreMarkup, promptCall.PromptText);
     }
 
-    private static TestDotNetCliRunner CreateTestRunnerWithPromptBackchannel(TestPromptBackchannel promptBackchannel)
+    private static TestDotNetCliRunner CreateTestRunnerWithPromptBackchannel(TestPromptBackchannel promptBackchannel) =>
+        CreateTestRunnerWithPromptBackchannel(promptBackchannel, waitForCompletion: true);
+
+    private static TestDotNetCliRunner CreateTestRunnerWithPromptBackchannel(TestPromptBackchannel promptBackchannel, bool waitForCompletion)
     {
         var runner = new TestDotNetCliRunner();
 
@@ -659,7 +717,10 @@ public class PublishCommandPromptingIntegrationTests(ITestOutputHelper outputHel
         runner.RunAsyncCallback = async (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, cancellationToken) =>
         {
             backchannelCompletionSource?.SetResult(promptBackchannel);
-            await promptBackchannel.WaitForCompletion().DefaultTimeout();
+            if (waitForCompletion)
+            {
+                await promptBackchannel.WaitForCompletion().DefaultTimeout();
+            }
             return 0;
         };
 

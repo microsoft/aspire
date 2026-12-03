@@ -227,7 +227,7 @@ internal class ConsoleInteractionService : IInteractionService
         var (wasProvided, value, defaultValue) = PromptBinding.Resolve(binding);
         if (wasProvided && value is not null)
         {
-            ValidateResolvedStringValue(value, required, validator, binding!.SymbolDisplayName);
+            ValidateResolvedStringValue(value, required, validator, binding!.SymbolDisplayName, promptText);
             return value;
         }
 
@@ -237,11 +237,11 @@ internal class ConsoleInteractionService : IInteractionService
             {
                 if (binding.NonInteractiveDefaultValue != null)
                 {
-                    ValidateResolvedStringValue(binding.NonInteractiveDefaultValue, required, validator, binding.SymbolDisplayName);
+                    ValidateResolvedStringValue(binding.NonInteractiveDefaultValue, required, validator, binding.SymbolDisplayName, promptText);
                     return binding.NonInteractiveDefaultValue;
                 }
 
-                ThrowNonInteractiveError(binding.SymbolDisplayName);
+                ThrowNonInteractiveError(binding.SymbolDisplayName, promptText);
             }
 
             throw new InvalidOperationException(InteractionServiceStrings.InteractiveInputNotSupported);
@@ -896,8 +896,16 @@ internal class ConsoleInteractionService : IInteractionService
     }
 
     [DoesNotReturn]
-    private void ThrowNonInteractiveError(string symbolDisplayName)
+    private void ThrowNonInteractiveError(string symbolDisplayName, string? promptText = null)
     {
+        if (string.IsNullOrEmpty(symbolDisplayName) && promptText is not null)
+        {
+            // AppHost-provided inputs have no CLI option name, so identify the prompt instead.
+            var inputName = StringUtils.RemoveMarkup(promptText).Trim();
+            DisplayError(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveRequiredInputNotProvided, inputName));
+            throw NonInteractiveException.ForRequiredInput(inputName);
+        }
+
         DisplayError(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveOptionRequired, symbolDisplayName));
         throw NonInteractiveException.ForRequiredInput(symbolDisplayName);
     }
@@ -910,11 +918,11 @@ internal class ConsoleInteractionService : IInteractionService
         throw exception;
     }
 
-    internal void ValidateResolvedStringValue(string value, bool required, Func<string, ValidationResult>? validator, string symbolDisplayName)
+    internal void ValidateResolvedStringValue(string value, bool required, Func<string, ValidationResult>? validator, string symbolDisplayName, string? promptText = null)
     {
         if (required && string.IsNullOrEmpty(value))
         {
-            ThrowNonInteractiveError(symbolDisplayName);
+            ThrowNonInteractiveError(symbolDisplayName, promptText);
         }
 
         if (validator is not null)
@@ -922,8 +930,11 @@ internal class ConsoleInteractionService : IInteractionService
             var result = validator(value);
             if (!result.Successful)
             {
-                DisplayError(result.Message ?? string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveInvalidValue, value, symbolDisplayName));
-                throw NonInteractiveException.ForRequiredInput(symbolDisplayName);
+                var inputName = string.IsNullOrEmpty(symbolDisplayName) && promptText is not null
+                    ? StringUtils.RemoveMarkup(promptText).Trim()
+                    : symbolDisplayName;
+                DisplayError(result.Message ?? string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveInvalidValue, value, inputName));
+                throw NonInteractiveException.ForRequiredInput(inputName);
             }
         }
     }
