@@ -81,6 +81,8 @@ output name string = '${account_outputs_name}/my-project'
 
 output endpoint string = my_project.properties.endpoints['AI Foundry API']
 
+output endpointOrigin string = join(take(split(my_project.properties.endpoints['AI Foundry API'], '/'), 3), '/')
+
 output principalId string = my_project.identity.principalId
 
 output APPLICATION_INSIGHTS_CONNECTION_STRING string = my_project_ai.properties.ConnectionString
