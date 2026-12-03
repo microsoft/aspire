@@ -231,6 +231,12 @@
   <data name="DashboardConnectionFailedHint" xml:space="preserve">
     <value>Verify the dashboard is running and the URL is correct.</value>
   </data>
+  <data name="DashboardRequestTimedOut" xml:space="preserve">
+    <value>Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</value>
+  </data>
+  <data name="DashboardRequestTimedOutHint" xml:space="preserve">
+    <value>Verify the dashboard is running and responsive.</value>
+  </data>
   <data name="DashboardUrlInvalid" xml:space="preserve">
     <value>Could not fetch telemetry data from the dashboard. The value '{0}' is not a valid URL.</value>
   </data>

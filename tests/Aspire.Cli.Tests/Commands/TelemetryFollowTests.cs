@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
@@ -100,6 +102,44 @@ public class TelemetryFollowTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
         Assert.Single(interactionService.DisplayedErrors);
         Assert.Empty(interactionService.DisplayedRawText);
+    }
+
+    [Theory]
+    [InlineData("logs", true)]
+    [InlineData("logs", false)]
+    [InlineData("spans", true)]
+    [InlineData("spans", false)]
+    public async Task TelemetryRequest_HttpClientTimeout_ReturnsDashboardFailureWithGuidance(string commandName, bool follow)
+    {
+        // HttpClient reports its own timeout as a TaskCanceledException that wraps a TimeoutException.
+        var (exitCode, interactionService) = await InvokeAsync(commandName, standalone: true, follow, (_, _) =>
+            Task.FromException<HttpResponseMessage>(new TaskCanceledException(
+                "The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing.",
+                new TimeoutException("The operation was canceled."))));
+
+        Assert.Equal(CliExitCodes.DashboardFailure, exitCode);
+        Assert.Equal(
+            [string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardRequestTimedOut, "http://localhost:18888")],
+            interactionService.DisplayedErrors);
+        Assert.Equal([TelemetryCommandStrings.DashboardRequestTimedOutHint], interactionService.DisplayedMessages.Where(m => m.Emoji.Equals(KnownEmojis.Information)).Select(m => m.Message));
+    }
+
+    [Theory]
+    [InlineData("logs")]
+    [InlineData("spans")]
+    public async Task Follow_UserCancellationWhileWaitingForHeaders_ReturnsCancelled(string commandName)
+    {
+        using var cts = new CancellationTokenSource();
+
+        var (exitCode, interactionService) = await InvokeAsync(commandName, standalone: true, follow: true, async (_, cancellationToken) =>
+        {
+            cts.Cancel();
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            throw new UnreachableException();
+        }, cts.Token);
+
+        Assert.Equal(CliExitCodes.Cancelled, exitCode);
+        Assert.Empty(interactionService.DisplayedErrors);
     }
 
     [Theory]
@@ -227,8 +267,23 @@ public class TelemetryFollowTests(ITestOutputHelper outputHelper)
         Assert.Equal(["first", "second"], lines);
     }
 
-    private async Task<(int ExitCode, TestInteractionService InteractionService)> InvokeAsync(
+    private Task<(int ExitCode, TestInteractionService InteractionService)> InvokeAsync(
         string commandName, bool standalone, bool follow, Exception exception, string data = "{}\n")
+    {
+        return InvokeAsync(commandName, standalone, follow, (_, _) =>
+        {
+            var content = new StreamContent(new FaultingReadStream(Encoding.UTF8.GetBytes(data), exception));
+            content.Headers.ContentType = new MediaTypeHeaderValue("application/x-ndjson");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+        });
+    }
+
+    private async Task<(int ExitCode, TestInteractionService InteractionService)> InvokeAsync(
+        string commandName,
+        bool standalone,
+        bool follow,
+        Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> telemetryResponseFactory,
+        CancellationToken cancellationToken = default)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var interactionService = new TestInteractionService();
@@ -249,19 +304,17 @@ public class TelemetryFollowTests(ITestOutputHelper outputHelper)
             }
         });
 
-        using var handler = new MockHttpMessageHandler(request =>
+        using var handler = new MockHttpMessageHandler((request, requestCancellationToken) =>
         {
             if (request.RequestUri!.AbsolutePath == "/api/telemetry/resources")
             {
-                return new HttpResponseMessage(HttpStatusCode.OK)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent("[]", Encoding.UTF8, "application/json")
-                };
+                });
             }
 
-            var content = new StreamContent(new FaultingReadStream(Encoding.UTF8.GetBytes(data), exception));
-            content.Headers.ContentType = new MediaTypeHeaderValue("application/x-ndjson");
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+            return telemetryResponseFactory(request, requestCancellationToken);
         });
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
@@ -274,7 +327,7 @@ public class TelemetryFollowTests(ITestOutputHelper outputHelper)
 
         var command = provider.GetRequiredService<RootCommand>();
         var parsed = command.Parse($"otel {commandName} --format Json{(follow ? " --follow" : "")}{(standalone ? " --dashboard-url http://localhost:18888" : "")}");
-        var exitCode = await parsed.InvokeAsync().DefaultTimeout();
+        var exitCode = await parsed.InvokeAsync(cancellationToken: cancellationToken).DefaultTimeout();
 
         return (exitCode, interactionService);
     }

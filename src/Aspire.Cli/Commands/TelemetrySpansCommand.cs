@@ -156,6 +156,12 @@ internal sealed class TelemetrySpansCommand : BaseCommand
             TelemetryCommandHelpers.DisplayTelemetryError(InteractionService, errorInfo);
             return CliExitCodes.DashboardFailure;
         }
+        catch (TaskCanceledException ex) when (TelemetryCommandHelpers.IsHttpClientTimeout(ex, cancellationToken))
+        {
+            _logger.LogError(ex, "Timed out fetching spans from Dashboard API");
+            TelemetryCommandHelpers.DisplayTelemetryError(InteractionService, TelemetryCommandHelpers.GetTimeoutError(baseUrl));
+            return CliExitCodes.DashboardFailure;
+        }
     }
 
     private async Task<int> GetSpansSnapshotAsync(HttpClient client, string url, OutputFormat format, IReadOnlyList<IOtlpResource> allResources, string dashboardUrl, CancellationToken cancellationToken)

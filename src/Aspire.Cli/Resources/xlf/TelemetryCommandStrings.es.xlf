@@ -77,6 +77,16 @@
         <target state="translated">Asegúrese de que AppHost se está ejecutando con el panel habilitado.</target>
         <note />
       </trans-unit>
+      <trans-unit id="DashboardRequestTimedOut">
+        <source>Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</source>
+        <target state="new">Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardRequestTimedOutHint">
+        <source>Verify the dashboard is running and responsive.</source>
+        <target state="new">Verify the dashboard is running and responsive.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="DashboardUrlAndAppHostExclusive">
         <source>The --dashboard-url and --apphost options cannot be used together. Specify one or the other.</source>
         <target state="translated">Las opciones --dashboard-url y --apphost no se pueden usar juntas. Especifique uno u otro.</target>
