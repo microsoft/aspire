@@ -26,6 +26,22 @@ suite('utils/strings tests', () => {
         assert.ok(xlf.includes(`<trans-unit id="aspire-vscode.strings.${name}">`));
     });
 
+    test('Deno process timeouts are present in localization catalogs', () => {
+        const extensionRoot = path.resolve(__dirname, '..', '..');
+        const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
+        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'xlf', 'aspire-vscode.xlf'), 'utf8');
+        const expectedStrings = {
+            denoAppHostProcessIdentificationTimedOut: 'Timed out while identifying Deno AppHost processes.',
+            denoAppHostCleanupTimedOut: 'Timed out while confirming Deno AppHost process cleanup.',
+        };
+
+        for (const [name, message] of Object.entries(expectedStrings)) {
+            assert.strictEqual((locStrings as Record<string, unknown>)[name], message);
+            assert.strictEqual(packageNls[`aspire-vscode.strings.${name}`], message);
+            assert.ok(xlf.includes(`<trans-unit id="aspire-vscode.strings.${name}">`));
+        }
+    });
+
 	test('formatText formats correctly ', () => {
         const input = 'This is a test :ice: :rocket: :bug: :microscope: :linked_paperclips: :chart_increasing: :chart_decreasing: :locked_with_key: :play_button: :check_mark: :cross_mark: :hammer_and_wrench:';
         const expectedOutput = 'This is a test 🧊 🚀 🐛 🔬 🔗 📈 📉 🔒 ▶️ ✅ ❌ 🛠️';
