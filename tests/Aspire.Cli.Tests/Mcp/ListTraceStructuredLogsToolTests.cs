@@ -19,6 +19,28 @@ namespace Aspire.Cli.Tests.Mcp;
 public class ListTraceStructuredLogsToolTests
 {
     [Fact]
+    public async Task ListTraceStructuredLogsTool_RejectsInvalidSeverityInSearch()
+    {
+        using var handler = new MockHttpMessageHandler(_ => throw new InvalidOperationException("The dashboard should not be called."));
+        var tool = new ListTraceStructuredLogsTool(
+            new StaticDashboardInfoProvider("https://example.com:5000", apiKey: "api-key"),
+            auxiliaryBackchannelMonitor: null,
+            new MockHttpClientFactory(handler),
+            NullLogger<ListTraceStructuredLogsTool>.Instance);
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["traceId"] = JsonSerializer.SerializeToElement("trace-id"),
+            ["search"] = JsonSerializer.SerializeToElement("severity:Warnng")
+        };
+
+        var exception = await Assert.ThrowsAsync<ModelContextProtocol.McpProtocolException>(
+            () => tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).AsTask()).DefaultTimeout();
+
+        Assert.Equal(ModelContextProtocol.McpErrorCode.InvalidParams, exception.ErrorCode);
+        Assert.Equal("Argument 'search' has an invalid severity value 'Warnng'. Valid values are: Trace, Debug, Information, Warning, Error, Critical.", exception.Message);
+    }
+
+    [Fact]
     public async Task ListTraceStructuredLogsTool_AuthenticatedRequestDoesNotLeakInLogsOrErrors()
     {
         var resourcesResponse = JsonSerializer.Serialize(

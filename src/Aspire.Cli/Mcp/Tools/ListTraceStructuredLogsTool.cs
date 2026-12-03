@@ -73,6 +73,8 @@ internal sealed class ListTraceStructuredLogsTool(IDashboardInfoProvider dashboa
             search = searchElement.GetString();
         }
 
+        McpToolHelpers.ValidateLogSearch(search);
+
         try
         {
             using var client = TelemetryCommandHelpers.CreateApiClient(httpClientFactory, apiToken);

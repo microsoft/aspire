@@ -349,6 +349,15 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The severity value &apos;{0}&apos; in --search is not valid. Valid values are: {1}..
+        /// </summary>
+        internal static string InvalidSearchSeverity {
+            get {
+                return ResourceManager.GetString("InvalidSearchSeverity", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The --severity value &apos;{0}&apos; is not valid. Valid values are: {1}..
         /// </summary>
         internal static string InvalidSeverity {

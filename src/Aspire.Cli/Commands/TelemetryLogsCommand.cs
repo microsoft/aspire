@@ -113,6 +113,15 @@ internal sealed class TelemetryLogsCommand : BaseCommand
             severity = minimumSeverity.ToString();
         }
 
+        // The dashboard also validates the severity qualifiers in the search, but its error details aren't displayed
+        // and older dashboards return no logs, or every log for a negated qualifier.
+        if (TelemetryLogSearch.TryGetInvalidSeverity(search, out var invalidSearchSeverity))
+        {
+            return CommandResult.Failure(
+                CliExitCodes.InvalidCommand,
+                string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.InvalidSearchSeverity, invalidSearchSeverity, string.Join(", ", TelemetryLogSeverity.Names)));
+        }
+
         var dashboardApi = await TelemetryCommandHelpers.GetDashboardApiAsync(
             _connectionResolver, _interactionService, _httpClientFactory, _logger, passedAppHostProjectFile, dashboardUrl, apiKey, requireDashboard: true, cancellationToken);
 

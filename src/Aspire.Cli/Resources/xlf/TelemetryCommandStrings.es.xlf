@@ -162,6 +162,11 @@
         <target state="translated">no es una dirección URL HTTP(S) absoluta</target>
         <note />
       </trans-unit>
+      <trans-unit id="InvalidSearchSeverity">
+        <source>The severity value '{0}' in --search is not valid. Valid values are: {1}.</source>
+        <target state="new">The severity value '{0}' in --search is not valid. Valid values are: {1}.</target>
+        <note>{0} is the value of a severity: qualifier inside --search. {1} is a comma-separated list of the accepted severity names.</note>
+      </trans-unit>
       <trans-unit id="InvalidSeverity">
         <source>The --severity value '{0}' is not valid. Valid values are: {1}.</source>
         <target state="new">The --severity value '{0}' is not valid. Valid values are: {1}.</target>

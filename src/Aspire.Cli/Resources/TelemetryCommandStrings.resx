@@ -167,6 +167,10 @@
     <value>The --severity value '{0}' is not valid. Valid values are: {1}.</value>
     <comment>{0} is the value passed to --severity. {1} is a comma-separated list of the accepted severity names.</comment>
   </data>
+  <data name="InvalidSearchSeverity" xml:space="preserve">
+    <value>The severity value '{0}' in --search is not valid. Valid values are: {1}.</value>
+    <comment>{0} is the value of a severity: qualifier inside --search. {1} is a comma-separated list of the accepted severity names.</comment>
+  </data>
   <data name="DashboardNotAvailable" xml:space="preserve">
     <value>Could not fetch telemetry data from the dashboard. The dashboard is not available.</value>
   </data>

@@ -977,6 +977,7 @@ public class ListStructuredLogsToolTests
     [Theory]
     [InlineData("""{"severity":"Fatal"}""", "Argument 'severity' must be one of: Trace, Debug, Information, Warning, Error, Critical.")]
     [InlineData("""{"limit":801}""", "Argument 'limit' must be an integer from 1 through 800.")]
+    [InlineData("""{"search":"-severity:Warnng"}""", "Argument 'search' has an invalid severity value 'Warnng'. Valid values are: Trace, Debug, Information, Warning, Error, Critical.")]
     public async Task ListStructuredLogsTool_RejectsInvalidArguments(string json, string expectedMessage)
     {
         using var arguments = JsonDocument.Parse(json);

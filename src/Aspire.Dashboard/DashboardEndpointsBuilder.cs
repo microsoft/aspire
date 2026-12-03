@@ -222,6 +222,11 @@ public static class DashboardEndpointsBuilder
                 return invalidSeverityResult;
             }
 
+            if (ValidateLogSearch(search) is { } invalidSearchResult)
+            {
+                return invalidSearchResult;
+            }
+
             if (follow == true)
             {
                 await StreamNdjsonAsync(httpContext, service.FollowLogsAsync(resource, traceId, minimumSeverity, search, cancellationToken), cancellationToken).ConfigureAwait(false);
@@ -330,6 +335,21 @@ public static class DashboardEndpointsBuilder
         minimumSeverity = level;
         errorResult = null;
         return true;
+    }
+
+    private static IResult? ValidateLogSearch(string? search)
+    {
+        if (TelemetryLogSearch.TryGetInvalidSeverity(search, out var invalidValue))
+        {
+            return Results.BadRequest(new ProblemDetails
+            {
+                Title = "Invalid search",
+                Detail = $"The severity value '{invalidValue}' in the search is not valid. Valid values are: {string.Join(", ", TelemetryLogSeverity.Names)}.",
+                Status = StatusCodes.Status400BadRequest
+            });
+        }
+
+        return null;
     }
 
     private static async Task StreamNdjsonAsync(HttpContext httpContext, IAsyncEnumerable<string> items, CancellationToken cancellationToken)
