@@ -29,6 +29,10 @@ public static class AzureContainerRegistryExtensions
     /// <ats-returns>The resource builder.</ats-returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="builder"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="name"/> is null or empty.</exception>
+    /// <remarks>
+    /// The registry is deployment infrastructure by default. Use <see cref="WithRunMode"/> to reference
+    /// an existing registry in local runs without Azure provisioning.
+    /// </remarks>
     [AspireExport]
     public static IResourceBuilder<AzureContainerRegistryResource> AddAzureContainerRegistry(this IDistributedApplicationBuilder builder, [ResourceName] string name)
     {
@@ -40,8 +44,7 @@ public static class AzureContainerRegistryExtensions
         var resource = new AzureContainerRegistryResource(name, ContainerRegistryInfrastructure.ConfigureContainerRegistry);
 
         IResourceBuilder<AzureContainerRegistryResource> resourceBuilder;
-
-        // Don't add the resource to the infrastructure if we're in run mode.
+        // The Azure resource is used as configuration for run-mode registry targeting, not provisioned locally.
         if (builder.ExecutionContext.IsRunMode)
         {
             resourceBuilder = builder.CreateResourceBuilder(resource);
@@ -59,21 +62,87 @@ public static class AzureContainerRegistryExtensions
     }
 
     /// <summary>
+    /// Adds a reference to an existing Azure Container Registry to the local application model.
+    /// </summary>
+    /// <param name="builder">The resource builder for the Azure Container Registry.</param>
+    /// <param name="endpoint">The login server hostname of the existing registry.</param>
+    /// <returns>The resource builder for chaining.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="builder"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="endpoint"/> is null, empty, or whitespace.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the registry is not marked as existing or was already configured with a different endpoint.</exception>
+    /// <remarks>
+    /// In run mode, this adds a dashboard-visible reference resource, not the Azure provisioning resource.
+    /// The endpoint must be the registry's actual login server because Bicep outputs are unavailable without deployment.
+    /// Call <c>RunAsExisting</c> or <c>AsExisting</c> before this method. This method has no effect in publish mode.
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// var registry = builder.AddAzureContainerRegistry("registry")
+    ///     .RunAsExisting("myregistry", "myresourcegroup")
+    ///     .WithRunMode("myregistry.azurecr.io");
+    /// </code>
+    /// </example>
+    [AspireExport]
+    public static IResourceBuilder<AzureContainerRegistryResource> WithRunMode(this IResourceBuilder<AzureContainerRegistryResource> builder, string endpoint)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(endpoint);
+
+        if (!builder.ApplicationBuilder.ExecutionContext.IsRunMode)
+        {
+            return builder;
+        }
+
+        if (!builder.Resource.TryGetLastAnnotation<ExistingAzureResourceAnnotation>(out _))
+        {
+            throw new InvalidOperationException(
+                $"The Azure Container Registry resource '{builder.Resource.Name}' must be marked as existing with RunAsExisting or AsExisting before it can be added to the run model.");
+        }
+
+        if (builder.Resource.TryGetLastAnnotation<AzureContainerRegistryRunModeAnnotation>(out var existingAnnotation))
+        {
+            if (!string.Equals(existingAnnotation.Endpoint, endpoint, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    $"The Azure Container Registry resource '{builder.Resource.Name}' was already configured with a different run-mode endpoint.");
+            }
+
+            return builder;
+        }
+
+        var runModeResource = new AzureContainerRegistryRunModeResource(builder.Resource.Name, endpoint);
+        builder.ApplicationBuilder.AddResource(runModeResource).WithIconName("Archive");
+        builder.WithAnnotation(new AzureContainerRegistryRunModeAnnotation(runModeResource, endpoint));
+
+        return builder;
+    }
+
+    /// <summary>
     /// Subscribes to BeforeStartEvent to add RegistryTargetAnnotation to all resources in the model.
     /// </summary>
     private static void SubscribeToAddRegistryTargetAnnotations(IDistributedApplicationBuilder builder, AzureContainerRegistryResource registry)
     {
         builder.OnBeforeStart((beforeStartEvent, cancellationToken) =>
         {
+            IContainerRegistry registryTarget = registry;
+            if (registry.TryGetLastAnnotation<AzureContainerRegistryRunModeAnnotation>(out var runModeAnnotation))
+            {
+                registryTarget = runModeAnnotation.Registry;
+            }
+
             foreach (var resource in beforeStartEvent.Model.Resources)
             {
                 // Add a RegistryTargetAnnotation to indicate this registry is available as a default target
-                resource.Annotations.Add(new RegistryTargetAnnotation(registry));
+                resource.Annotations.Add(new RegistryTargetAnnotation(registryTarget));
             }
 
             return Task.CompletedTask;
         });
     }
+
+    private sealed record AzureContainerRegistryRunModeAnnotation(
+        AzureContainerRegistryRunModeResource Registry,
+        string Endpoint) : IResourceAnnotation;
 
     /// <summary>
     /// Configures a resource that implements <see cref="IContainerRegistry"/> to use the specified Azure Container Registry.
@@ -122,20 +191,22 @@ public static class AzureContainerRegistryExtensions
     }
 
     /// <summary>
-    /// Adds a scheduled ACR purge task to remove old or unused container images from the registry.
+    /// Adds a scheduled ACR purge task to remove image tags and eligible untagged manifests.
     /// </summary>
     /// <param name="builder">The resource builder for the <see cref="AzureContainerRegistryResource"/>.</param>
     /// <param name="schedule">The cron schedule for the purge task timer trigger. Must be a five-part cron expression
     /// (<c>minute hour day-of-month month day-of-week</c>); seconds are not supported.</param>
     /// <param name="filter">An optional filter for the <c>acr purge --filter</c> parameter. Only repositories matching this
     /// filter will be purged. Defaults to <c>".*:.*"</c> (all repositories and tags) when <see langword="null"/>.</param>
-    /// <param name="ago">The age threshold for <c>acr purge --ago</c>. Images older than this duration will be considered
-    /// for removal. Uses Go-style duration format (e.g., <c>2d3h6m</c>). Defaults to <c>0d</c> when <see langword="null"/>.</param>
-    /// <param name="keep">The number of most recent images to keep per repository, regardless of age.
+    /// <param name="ago">The age threshold for <c>acr purge --ago</c>. Tags last modified before this duration are eligible
+    /// for removal unless protected by <paramref name="keep"/>. Defaults to zero when null.</param>
+    /// <param name="keep">The minimum number of newest matching tags to retain per repository, regardless of age.
     /// Must be greater than zero. Defaults to 3.</param>
     /// <param name="taskName">An optional name for the ACR task resource. If not provided, a name is auto-generated
     /// based on existing purge tasks to avoid conflicts. If a task with the specified name already exists,
     /// an <see cref="ArgumentException"/> is thrown.</param>
+    /// <ats-param name="ago">The age threshold based on last modified time, in milliseconds. Older matching tags are
+    /// eligible for removal unless protected by the keep limit. Defaults to zero.</ats-param>
     /// <returns>A reference to the <see cref="IResourceBuilder{AzureContainerRegistryResource}"/> for chaining.</returns>
     /// <ats-returns>The resource builder.</ats-returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="builder"/> is <see langword="null"/>.</exception>
@@ -143,8 +214,15 @@ public static class AzureContainerRegistryExtensions
     /// or when <paramref name="taskName"/> conflicts with an existing task.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="keep"/> is less than 1,
     /// or <paramref name="ago"/> is negative or less than 1 minute (when non-zero).</exception>
+    /// <remarks>
+    /// Tag removal alone does not reclaim storage. The task also deletes eligible
+    /// previously untagged manifests and can break digest-based pulls and rollbacks.
+    /// Tags younger than <paramref name="ago"/> are also retained, so more than <paramref name="keep"/> tags can remain.
+    /// Eligible untagged manifests are deleted regardless of age. Locked artifacts and dependencies of retained images are protected.
+    /// </remarks>
     /// <example>
-    /// This example configures a daily purge task that removes images older than 7 days, keeping the 5 most recent:
+    /// This example schedules a daily purge of tags older than 7 days, protecting the 5 newest matching tags per repository
+    /// and removing eligible untagged manifests:
     /// <code>
     /// var acr = builder.AddAzureContainerRegistry("myregistry")
     ///     .WithPurgeTask("0 1 * * *", ago: TimeSpan.FromDays(7), keep: 5);
@@ -161,6 +239,7 @@ public static class AzureContainerRegistryExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(schedule);
+
         schedule = schedule.Trim();
 
         try
@@ -305,10 +384,14 @@ public static class AzureContainerRegistryExtensions
 
     private static string CreatePurgeTaskContent(string? filter, string ago, int keep)
     {
+        // A minimum protects the newest tags without deleting younger tags outside that count.
+        // --max-tags would override age protection; --keep conflicts with manifest count limits.
+        // https://github.com/Azure/acr-cli/blob/v0.21/cmd/acr/purge.go
+        // https://github.com/Azure/acr-cli/blob/v0.21/cmd/repository/image_functions.go
         return $"""
             version: v1.1.0
             steps:
-            - cmd: acr purge --filter '{filter ?? ".*:.*"}' --ago {ago} --keep {keep}
+            - cmd: mcr.microsoft.com/acr/acr-cli:0.21 purge --filter '{filter ?? ".*:.*"}' --ago {ago} --min-tags {keep} --untagged --max-untagged-manifests 0
             """.ReplaceLineEndings("\n");
     }
 

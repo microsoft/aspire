@@ -10,13 +10,23 @@ public sealed class ConfigSourceTests(ITestOutputHelper output)
 {
     [Fact]
     [CaptureWorkspaceOnFailure]
+    public Task Add_UsesAllMaterializedIntegrationSources()
+        => ConfigSourceTestContext.RunAsync(output, "sha1", async context =>
+        {
+            await context.CreateProjectAsync();
+            await context.AssertSourceAppliedAsync("original");
+            await context.AddAndAssertIntegrationSourcesAsync();
+        });
+
+    [Fact]
+    [CaptureWorkspaceOnFailure]
     public Task Init_SolutionModeBindsAndRefreshesAppHostConfiguration()
         => ConfigSourceTestContext.RunAsync(output, "sha1", async context =>
         {
             await context.InitializeSolutionAsync();
             var original = await context.AssertSourceAppliedAsync("original");
             await context.UpdateSourceAsync();
-            await context.RefreshConfigurationAsync(expectChanges: true);
+            await context.RefreshConfigurationAsync();
             await context.AssertConfigurationUpdatedAsync(original);
         });
 
@@ -69,9 +79,13 @@ public sealed class ConfigSourceTests(ITestOutputHelper output)
 
     [Fact]
     [CaptureWorkspaceOnFailure]
-    public Task New_NonInteractiveRequiresExplicitConfigurationSourceConsent()
-        => ConfigSourceTestContext.RunAsync(output, "sha1", context =>
-            context.AssertNonInteractiveConsentRequiredAsync());
+    public Task New_NonInteractiveRequiresExplicitConfigurationSourceConsentUnlessDisabled()
+        => ConfigSourceTestContext.RunAsync(output, "sha1", async context =>
+        {
+            await context.AssertNonInteractiveConsentRequiredAsync();
+            await context.SetConfigSourceEnabledAsync(false);
+            await context.CreateProjectAndAssertSourceDisabledAsync();
+        });
 
     [Fact]
     [CaptureWorkspaceOnFailure]
@@ -80,6 +94,7 @@ public sealed class ConfigSourceTests(ITestOutputHelper output)
         {
             await context.CreateProjectWithGitAuthenticationAsync();
             await context.AssertSourceAppliedAsync("original");
+            await context.AssertGitOutputLoggedAsync();
         });
 
     [Fact]
@@ -125,18 +140,22 @@ public sealed class ConfigSourceTests(ITestOutputHelper output)
             var original = await context.AssertSourceAppliedAsync("original");
             Assert.Equal(objectIdLength, original["configSource"]!["appliedVersion"]!.GetValue<string>().Length);
             await context.UpdateSourceAsync();
-            await context.RefreshConfigurationAsync(expectChanges: true);
+            await context.SetConfigSourceEnabledAsync(false);
+            await context.AssertRefreshDisabledAsync();
+            await context.AssertConfigurationUnchangedAsync(original);
+            await context.SetConfigSourceEnabledAsync(true);
+            await context.RefreshConfigurationAsync();
             await context.AssertConfigurationUpdatedAsync(original);
         });
 
     [Fact]
     [CaptureWorkspaceOnFailure]
-    public Task Update_ConfigSourceReportsAlreadyUpToDate()
+    public Task Update_ConfigSourcePreservesUnchangedConfiguration()
         => ConfigSourceTestContext.RunAsync(output, "sha1", async context =>
         {
             await context.CreateProjectAsync();
             var original = await context.AssertSourceAppliedAsync("original");
-            await context.RefreshConfigurationAsync(expectChanges: false);
+            await context.RefreshConfigurationAsync();
             await context.AssertConfigurationUnchangedAsync(original);
         });
 
@@ -162,7 +181,7 @@ public sealed class ConfigSourceTests(ITestOutputHelper output)
             var original = await context.AssertSourceAppliedAsync("original");
             await context.UseAppHostDirectoryAsync();
             await context.UpdateSourceAsync();
-            await context.RefreshConfigurationAsync(expectChanges: true);
+            await context.RefreshConfigurationAsync();
             await context.AssertConfigurationUpdatedAsync(original);
             await context.AssertNoLocalConfigurationAsync();
         });

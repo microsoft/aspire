@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.IO.Compression;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Hex1b.Automation;
@@ -12,9 +13,11 @@ internal sealed class ConfigSourceTestContext
 {
     private const string NewCommand = "aspire new aspire-empty --language csharp --name SourceApp --output SourceApp " +
         "--suppress-agent-init --localhost-tld false";
+    private const string RefreshCommand = "aspire update --config-source --yes --non-interactive";
     private const string SshRepository = "ssh://git@config-source.example/config";
 
     private readonly string _root;
+    private readonly string _feedRoot;
     private readonly Hex1bTerminalAutomator _auto;
     private readonly SequenceCounter _counter;
     private readonly CancellationToken _cancellationToken;
@@ -25,6 +28,7 @@ internal sealed class ConfigSourceTestContext
         TemporaryWorkspace workspace, Hex1bTerminalAutomator auto, SequenceCounter counter, CancellationToken cancellationToken)
     {
         _root = workspace.WorkspaceRoot.FullName;
+        _feedRoot = CliE2ETestHelpers.ToContainerPath(Path.Combine(_root, "integration-feed"), workspace);
         _auto = auto;
         _counter = counter;
         _cancellationToken = cancellationToken;
@@ -77,6 +81,47 @@ internal sealed class ConfigSourceTestContext
         return configuration;
     }
 
+    public async Task AddAndAssertIntegrationSourcesAsync()
+    {
+        foreach (var (feed, id) in new[]
+        {
+            ("team", "Contoso.Hosting.Configured"),
+            ("team", "Excluded.Package"),
+            ("other", "Fabrikam.Hosting.Configured")
+        })
+        {
+            var directory = Directory.CreateDirectory(Path.Combine(_root, "integration-feed", feed));
+            using var archive = ZipFile.Open(Path.Combine(directory.FullName, $"{id}.1.0.0.nupkg"), ZipArchiveMode.Create);
+            await using (var writer = new StreamWriter(archive.CreateEntry($"{id}.nuspec").Open()))
+            {
+                await writer.WriteAsync($"""
+                    <?xml version="1.0"?>
+                    <package><metadata><id>{id}</id><version>1.0.0</version><authors>Aspire Tests</authors><description>Integration source fixture</description></metadata></package>
+                    """);
+            }
+            await using var content = new StreamWriter(archive.CreateEntry("content/readme.txt").Open());
+            await content.WriteAsync("Integration source fixture.");
+        }
+
+        await _auto.RunCommandAsync(
+            "aspire integration list --format json --non-interactive > \"$ASPIRE_E2E_WORKSPACE/integrations.json\"", _counter);
+        var integrations = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_root, "integrations.json"), _cancellationToken))!.AsArray();
+        Assert.Equal(
+            ["Contoso.Hosting.Configured", "Fabrikam.Hosting.Configured"],
+            integrations.Select(item => item!["package"]!.GetValue<string>()).Order());
+
+        foreach (var id in new[] { "Contoso.Hosting.Configured", "Fabrikam.Hosting.Configured" })
+        {
+            await _auto.RunCommandAsync($"aspire add {id} --version 1.0.0 --non-interactive", _counter,
+                timeout: TimeSpan.FromMinutes(3));
+        }
+
+        await _auto.RunCommandAsync("cat apphost.cs > \"$ASPIRE_E2E_WORKSPACE/actual-apphost.cs\"", _counter);
+        var appHost = await File.ReadAllTextAsync(Path.Combine(_root, "actual-apphost.cs"), _cancellationToken);
+        Assert.Contains("Contoso.Hosting.Configured@1.0.0", appHost);
+        Assert.Contains("Fabrikam.Hosting.Configured@1.0.0", appHost);
+    }
+
     public async Task InitializeSolutionAsync()
     {
         await _auto.RunCommandAsync("mkdir SourceApp && cd SourceApp && dotnet new sln --name SourceApp", _counter);
@@ -110,14 +155,11 @@ internal sealed class ConfigSourceTestContext
         await _auto.EnterAsync();
         if (!useOption)
         {
-            var consentPrompt = new CellPatternSearcher().Find("Use configuration from this source?");
+            var consentPrompt = new CellPatternSearcher().Find("Create app using configuration from this source? [Y/n]:");
             await _auto.WaitUntilAsync(snapshot => consentPrompt.Search(snapshot).Count > 0,
                 timeout: TimeSpan.FromMinutes(2), description: "waiting for configuration source consent");
-            if (!accept)
-            {
-                await _auto.DownAsync();
-            }
-            await _auto.EnterAsync();
+            // Confirmation consumes a single key; an extra Enter could reach the next prompt.
+            await _auto.TypeAsync(accept ? "y" : "n");
         }
         var templatePrompt = new CellPatternSearcher().Find("> Starter App");
         await _auto.WaitUntilAsync(snapshot => templatePrompt.Search(snapshot).Count > 0,
@@ -154,21 +196,40 @@ internal sealed class ConfigSourceTestContext
 
     public async Task AssertNonInteractiveConsentRequiredAsync()
     {
+        // Wrapped error text can contain ANSI style resets between words.
         await _auto.RunCommandAsync(
-            $"{NewCommand} --non-interactive > \"$ASPIRE_E2E_WORKSPACE/consent.log\" 2>&1; " +
+            $"env -u ASPIRE_ANSI_PASS_THRU NO_COLOR=1 {NewCommand} --non-interactive > \"$ASPIRE_E2E_WORKSPACE/consent.log\" 2>&1; " +
             $"result=$?; cat \"$ASPIRE_E2E_WORKSPACE/consent.log\"; test \"$result\" -eq {CliExitCodes.InvalidCommand}",
             _counter, timeout: TimeSpan.FromMinutes(3));
         var consentOutput = await File.ReadAllTextAsync(Path.Combine(_root, "consent.log"), _cancellationToken);
-        Assert.Contains("Specify --use-config-source to accept it or --use-config-source false",
+        Assert.Contains("Specify --use-config-source to use it, or --use-config-source false",
             Regex.Replace(consentOutput, @"\s+", " "));
         Assert.False(Directory.Exists(Path.Combine(_root, "SourceApp")));
+        await AssertSourceNotAcquiredAsync();
+    }
+
+    public Task SetConfigSourceEnabledAsync(bool enabled)
+        => _auto.RunCommandAsync($"aspire config set features.configSourceEnabled {(enabled ? "true" : "false")} --global", _counter);
+
+    public async Task CreateProjectAndAssertSourceDisabledAsync()
+    {
+        await AssertConfigSourceDisabledErrorAsync($"{NewCommand} --use-config-source --non-interactive");
+        Assert.False(Directory.Exists(Path.Combine(_root, "SourceApp")));
+
+        await _auto.RunCommandAsync($"{NewCommand} --non-interactive", _counter, timeout: TimeSpan.FromMinutes(3));
+        await ConfigureProjectAsync();
+        var configuration = await ReadConfigurationAsync();
+        Assert.Equal("""{"custom":"keep"}""", configuration["docs"]!.ToJsonString());
+        Assert.Null(configuration["configSource"]);
+        Assert.Null(configuration["skillSources"]);
+        Assert.Null(configuration["integrationSources"]);
         await AssertSourceNotAcquiredAsync();
     }
 
     public async Task CreateProjectWithGitAuthenticationAsync()
     {
         await ConfigureGitAuthenticationAsync();
-        await _auto.TypeAsync($"{NewCommand} --use-config-source");
+        await _auto.TypeAsync($"{NewCommand} --use-config-source --log-file \"$ASPIRE_E2E_WORKSPACE/git-auth-cli.log\"");
         await _auto.EnterAsync();
         var authenticationPrompt = new CellPatternSearcher().Find("Configuration source Git authentication code:");
         await _auto.WaitUntilAsync(snapshot => authenticationPrompt.Search(snapshot).Count > 0,
@@ -181,6 +242,16 @@ internal sealed class ConfigSourceTestContext
         await _auto.WaitForSuccessPromptAsync(_counter, timeout: TimeSpan.FromMinutes(3));
         Assert.Equal("accepted", await File.ReadAllTextAsync(Path.Combine(_root, "git-authenticated.txt"), _cancellationToken));
         await ConfigureProjectAsync();
+    }
+
+    public async Task AssertGitOutputLoggedAsync()
+    {
+        // Export the owner-only CLI log through the container before reading it on the host.
+        await _auto.RunCommandAsync(
+            "cat \"$ASPIRE_E2E_WORKSPACE/git-auth-cli.log\" > \"$ASPIRE_E2E_WORKSPACE/actual-git-auth-cli.log\"", _counter);
+        var log = await File.ReadAllTextAsync(Path.Combine(_root, "actual-git-auth-cli.log"), _cancellationToken);
+        Assert.Contains("[DBUG] [GitCommandRunner] Git stdout: ", log);
+        Assert.Contains("[DBUG] [GitCommandRunner] Git stderr: ", log);
     }
 
     public async Task<JsonObject> AssertSourceAppliedAsync(string version)
@@ -284,20 +355,29 @@ internal sealed class ConfigSourceTestContext
             await File.ReadAllTextAsync(Path.Combine(_root, "run.log"), _cancellationToken));
     }
 
-    public async Task RefreshConfigurationAsync(bool expectChanges)
+    public Task RefreshConfigurationAsync()
+        => _auto.RunCommandAsync(
+            $"set -o pipefail; {RefreshCommand} 2>&1 | tee \"$ASPIRE_E2E_WORKSPACE/update.log\"",
+            _counter, timeout: TimeSpan.FromMinutes(2));
+
+    public Task AssertRefreshDisabledAsync() => AssertConfigSourceDisabledErrorAsync(RefreshCommand);
+
+    private async Task AssertConfigSourceDisabledErrorAsync(string command)
     {
         await _auto.RunCommandAsync(
-            "set -o pipefail; aspire update --config-source --yes --non-interactive 2>&1 | tee \"$ASPIRE_E2E_WORKSPACE/update.log\"",
+            $"env -u ASPIRE_ANSI_PASS_THRU NO_COLOR=1 {command} > \"$ASPIRE_E2E_WORKSPACE/source-disabled.log\" 2>&1; " +
+            $"result=$?; cat \"$ASPIRE_E2E_WORKSPACE/source-disabled.log\"; test \"$result\" -eq {CliExitCodes.InvalidCommand}",
             _counter, timeout: TimeSpan.FromMinutes(2));
-        var message = expectChanges ? "configuration updated" : "configuration already up to date";
-        var updateOutput = await File.ReadAllTextAsync(Path.Combine(_root, "update.log"), _cancellationToken);
-        Assert.Contains(message, Regex.Replace(updateOutput, @"\s+", " "));
+        var output = await File.ReadAllTextAsync(Path.Combine(_root, "source-disabled.log"), _cancellationToken);
+        // Narrow terminals may wrap the message, e.g. "Configuration sources are disabled.\nSet features.configSourceEnabled to true".
+        Assert.Contains("Configuration sources are disabled. Set features.configSourceEnabled to true",
+            Regex.Replace(output, @"\s+", " "));
     }
 
     public async Task AssertRefreshWithoutBindingAsync()
     {
         await _auto.RunCommandAsync(
-            "aspire update --config-source --yes --non-interactive > \"$ASPIRE_E2E_WORKSPACE/missing-source.log\" 2>&1",
+            $"{RefreshCommand} > \"$ASPIRE_E2E_WORKSPACE/missing-source.log\" 2>&1",
             _counter, timeout: TimeSpan.FromMinutes(2));
         var output = await File.ReadAllTextAsync(Path.Combine(_root, "missing-source.log"), _cancellationToken);
         Assert.Contains("No configuration source to update.", Regex.Replace(output, @"\s+", " "));
@@ -306,13 +386,13 @@ internal sealed class ConfigSourceTestContext
 
     public async Task UpdateProjectWithSourceConsentAsync()
     {
-        await _auto.TypeAsync("aspire update --yes");
+        await _auto.TypeAsync("aspire update --yes --nuget-config-dir .");
         await _auto.EnterAsync();
-        var candidate = new CellPatternSearcher().Find("Configuration source:");
-        var consentPrompt = new CellPatternSearcher().Find("Use configuration from this source?");
+        var candidate = new CellPatternSearcher().Find("Git source:");
+        var consentPrompt = new CellPatternSearcher().Find("Update app to use configuration from this source? [Y/n]:");
         await _auto.WaitUntilAsync(snapshot => candidate.Search(snapshot).Count > 0 && consentPrompt.Search(snapshot).Count > 0,
             timeout: TimeSpan.FromMinutes(2), description: "waiting for brownfield configuration source consent");
-        await _auto.EnterAsync();
+        await _auto.TypeAsync("y");
         await _auto.WaitForSuccessPromptAsync(_counter, timeout: TimeSpan.FromMinutes(5));
     }
 
@@ -320,8 +400,13 @@ internal sealed class ConfigSourceTestContext
     {
         var actual = await AssertSourceAppliedAsync("original");
         original["skillSources"] = actual["skillSources"]!.DeepClone();
+        original["integrationSources"] = actual["integrationSources"]!.DeepClone();
         original["configSource"] = actual["configSource"]!.DeepClone();
-        Assert.Equal(original.ToJsonString(), actual.ToJsonString());
+        // Plain update also synchronizes SDK metadata with the AppHost's selected package version.
+        var appHost = await File.ReadAllTextAsync(Path.Combine(_root, "SourceApp", "apphost.cs"), _cancellationToken);
+        original["sdk"] ??= new JsonObject();
+        original["sdk"]!["version"] = CliE2ETestHelpers.GetAppHostVersion(appHost);
+        Assert.True(JsonNode.DeepEquals(original, actual), $"Unexpected configuration after source adoption: {actual}");
     }
 
     public async Task AssertConfigurationUpdatedAsync(JsonObject original)
@@ -398,6 +483,11 @@ internal sealed class ConfigSourceTestContext
                   "openCodeV2Catalog": "https://skills.example/{{version}}/"
                 }
               },
+              "integrationSources": {
+                "default": { "enabled": false },
+                "team": { "source": "{{_feedRoot}}/team", "patterns": ["Contoso.Hosting.*"] },
+                "other": { "source": "{{_feedRoot}}/other", "patterns": ["Fabrikam.Hosting.*"] }
+              },
               "docs": {
                 "llmsTxtUrl": "https://excluded.example/{{version}}/llms.txt"
               }
@@ -421,7 +511,7 @@ internal sealed class ConfigSourceTestContext
         _repository = SshRepository;
     }
 
-    private static void AssertSourceValues(JsonObject config, string version, string appliedVersion)
+    private void AssertSourceValues(JsonObject config, string version, string appliedVersion)
     {
         var expectedSources = JsonNode.Parse($$"""
             {
@@ -435,6 +525,14 @@ internal sealed class ConfigSourceTestContext
             }
             """);
         Assert.True(JsonNode.DeepEquals(expectedSources, config["skillSources"]));
+        var expectedIntegrationSources = JsonNode.Parse($$"""
+            {
+              "default": { "enabled": false },
+              "team": { "source": "{{_feedRoot}}/team", "patterns": ["Contoso.Hosting.*"] },
+              "other": { "source": "{{_feedRoot}}/other", "patterns": ["Fabrikam.Hosting.*"] }
+            }
+            """);
+        Assert.True(JsonNode.DeepEquals(expectedIntegrationSources, config["integrationSources"]));
         Assert.Equal(appliedVersion, config["configSource"]!["appliedVersion"]!.GetValue<string>());
     }
 
