@@ -58,7 +58,7 @@ internal sealed class TemplateManagementCommand : ParentCommand
         private void Validate()
         {
             TemplateSourceConfiguration.ValidateName(Name);
-            TemplateSourceConfiguration.Parse(Path, Repository, Ref, $"{AspireConfigFile.TemplateSourcesSectionName}.{Name}", requireComplete: true);
+            TemplateSourceConfiguration.Parse(Path, Repository, Ref, displayName: null, $"{AspireConfigFile.TemplateSourcesSectionName}.{Name}", requireComplete: true);
         }
     }
 
@@ -95,7 +95,7 @@ internal sealed class TemplateManagementCommand : ParentCommand
                 // Machine-readable listing is local-only unless explicitly opted in. Do not
                 // even select a candidate by default: that can validate settings or run detection.
                 var source = !json || parseResult.GetValue(ConfigSourceService.s_useSourceOption) is true
-                    ? await ConfigSources.ResolveAndAcquireConfigSourceAsync(parseResult, allowInteractiveInput: !json, cancellationToken)
+                    ? await ConfigSources.ResolveAndAcquireConfigSourceAsync(parseResult, ConfigSourceStrings.TemplateSourceListUseSourcePrompt, allowInteractiveInput: !json, cancellationToken)
                     : null;
                 sources = await _store.ListAsync(source, cancellationToken);
             }
@@ -127,7 +127,7 @@ internal sealed class TemplateManagementCommand : ParentCommand
             else
             {
                 var table = new Table()
-                    .AddBoldColumn(NewCommandStrings.TemplateSourceNameHeader)
+                    .AddBoldColumn(SharedCommandStrings.SourceName)
                     .AddBoldColumn(NewCommandStrings.TemplateSourceConfigurationHeader);
                 foreach (var (name, source) in orderedSources)
                 {
@@ -170,7 +170,7 @@ internal sealed class TemplateManagementCommand : ParentCommand
             try
             {
                 var options = AddSourceOptions.FromParseResult(parseResult);
-                InteractionService.DisplaySourceTrustWarning();
+                InteractionService.DisplaySourceTrustWarning(ExecutionContext);
                 var confirmed = await InteractionService.PromptConfirmAsync(
                     string.Format(CultureInfo.CurrentCulture, NewCommandStrings.TemplateSourceTrustPrompt,
                         options.Name.EscapeMarkup(), (options.Repository ?? options.Path!).EscapeMarkup()),

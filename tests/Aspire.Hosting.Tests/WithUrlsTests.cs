@@ -57,6 +57,48 @@ public class WithUrlsTests(ITestOutputHelper testOutputHelper) : WithUrlsTests<P
         Assert.Null(annotation.Endpoint);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ContainerDisplayUrlsUseLocalhostNetwork(bool useEditor, bool specifyEndpoint)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(TestOutputHelper);
+        var container = builder.AddContainer("container", "test-image")
+            .WithHttpEndpoint(targetPort: 8080);
+        var endpoint = container.GetEndpoint("http");
+        var annotation = endpoint.EndpointAnnotation;
+        annotation.AllocatedEndpoint = new(annotation, "localhost", 18080);
+        annotation.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(
+            KnownNetworkIdentifiers.DefaultAspireContainerNetwork,
+            new(annotation, "container", 8080, EndpointBindingMode.SingleAddress, networkId: KnownNetworkIdentifiers.DefaultAspireContainerNetwork));
+
+        var executionContext = new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run);
+        var expression = ReferenceExpression.Create($"{endpoint}/manage");
+        var urls = new List<ResourceUrlAnnotation>();
+        if (useEditor)
+        {
+            var editor = new ResourceUrlsEditor(executionContext, container.Resource, urls);
+            if (specifyEndpoint)
+            {
+                await editor.AddForEndpoint(endpoint, expression, "Manage");
+            }
+            else
+            {
+                await editor.Add(expression, "Manage");
+            }
+        }
+        else
+        {
+            container.WithUrl(expression, "Manage");
+            var callback = Assert.Single(container.Resource.Annotations.OfType<ResourceUrlsCallbackAnnotation>());
+            await callback.Callback(new ResourceUrlsCallbackContext(executionContext, container.Resource, urls));
+        }
+
+        var url = Assert.Single(urls);
+        Assert.Equal("http://localhost:18080/manage", url.Url);
+    }
+
     [Fact]
     public async Task CustomResourceUrlsTransitionThroughExpectedLifecycleStates()
     {
@@ -85,7 +127,7 @@ public class WithUrlsTests(ITestOutputHelper testOutputHelper) : WithUrlsTests<P
                 }
 
                 // Publish the ResourceEndpointsAllocatedEvent for the resource
-                await e.Eventing.PublishAsync(new ResourceEndpointsAllocatedEvent(custom, e.Services), EventDispatchBehavior.BlockingConcurrent, ct);
+                await e.Eventing.PublishResourceEndpointsAllocatedAsync(new ResourceEndpointsAllocatedEvent(custom, e.Services), EventDispatchBehavior.BlockingConcurrent, ct);
 
                 // Publish the BeforeResourceStartedEvent for the resource
                 await e.Eventing.PublishAsync(new BeforeResourceStartedEvent(custom, e.Services), EventDispatchBehavior.BlockingSequential, ct);
@@ -276,7 +318,7 @@ public abstract class WithUrlsTests<TResource>(ITestOutputHelper testOutputHelpe
     }
 
     [Fact]
-    public async Task WithUrlsCallsCallbackAfterBeforeResourceStartedEvent()
+    public async Task WithUrlsCallsCallbackBeforeResourceEndpointsAllocatedEvent()
     {
         using var builder = TestDistributedApplicationBuilder.Create(TestOutputHelper);
 
@@ -287,8 +329,7 @@ public abstract class WithUrlsTests<TResource>(ITestOutputHelper testOutputHelpe
             .WithUrls(c => called = true)
             .OnResourceEndpointsAllocated((_, _, _) =>
             {
-                // Should not be called at this point
-                Assert.False(called);
+                Assert.True(called);
                 return Task.CompletedTask;
             })
             .OnBeforeResourceStarted((_, _, _) =>
