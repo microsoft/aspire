@@ -609,17 +609,17 @@ internal sealed class WaitCommand : BaseCommand
             }
         }
 
-        // Included hidden resources still go through the explicit-start check below.
+        // Included hidden resources still go through the skip checks below.
         var candidates = includeHidden
             ? snapshots
             : snapshots.Where(static snapshot => !ResourceSnapshotMapper.IsHiddenResource(snapshot)).ToArray();
 
         var skippedNames = candidates
-            .Where(snapshot => IsWaitingForExplicitStart(snapshot, reportsExplicitStart))
+            .Where(snapshot => ShouldSkip(snapshot, reportsExplicitStart))
             .Select(static snapshot => snapshot.Name)
             .ToArray();
         var namesToWait = candidates
-            .Where(snapshot => !IsWaitingForExplicitStart(snapshot, reportsExplicitStart))
+            .Where(snapshot => !ShouldSkip(snapshot, reportsExplicitStart))
             .Select(static snapshot => snapshot.Name)
             .ToArray();
         return (namesToWait, skippedNames);
@@ -668,6 +668,15 @@ internal sealed class WaitCommand : BaseCommand
         return CliExitCodes.WaitTimeout;
     }
 
+    private static bool ShouldSkip(ResourceSnapshot snapshot, bool reportsExplicitStart)
+    {
+        // Active marks a resource without a lifetime, such as a certificate authority collection. It only holds
+        // data and never runs or stops, so waiting on it would always time out. An empty state is not enough to
+        // tell: a container or executable that DCP has not created yet has one too.
+        return string.Equals(snapshot.State, KnownResourceStates.Active, StringComparisons.ResourceState) ||
+            IsWaitingForExplicitStart(snapshot, reportsExplicitStart);
+    }
+
     private static bool IsWaitingForExplicitStart(ResourceSnapshot snapshot, bool reportsExplicitStart)
     {
         if (reportsExplicitStart)
@@ -680,6 +689,7 @@ internal sealed class WaitCommand : BaseCommand
             return snapshot.IsExplicitStart
                 && (string.IsNullOrEmpty(snapshot.State) ||
                     string.Equals(snapshot.State, KnownResourceStates.NotStarted, StringComparisons.ResourceState) ||
+                    string.Equals(snapshot.State, ResourceWaitService.TerminatedState, StringComparisons.ResourceState) ||
                     KnownResourceStates.TerminalStates.Contains(snapshot.State, StringComparers.ResourceState));
         }
 

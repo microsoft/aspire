@@ -434,7 +434,8 @@ child resources that follow such a parent's lifetime, such as a database on an e
 explicit-start resource that is already starting or running is waited on. Child resources that follow a
 parent's lifetime report the parent's exit code along with its state. AppHosts that predate the `resource-inventory.v1`
 backchannel capability do not report explicit-start resources, so `--all` skips resources whose state is
-`NotStarted` instead.
+`NotStarted` instead. `--all` also skips resources in the `Active` state, such as certificate authority
+collections: they have no lifetime and never run or stop.
 
 Without `--format json`, a single resource name keeps the original one-line success or error message.
 Multiple names and `--all` print a table to stdout with each resource's outcome, final state and non-internal

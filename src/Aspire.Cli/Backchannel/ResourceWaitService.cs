@@ -87,7 +87,7 @@ internal sealed class ResourceWaitService(
     ILogger<ResourceWaitService> logger)
 {
     // Matches Aspire.Hosting.Dcp.Model.ExecutableState.Terminated, which the CLI does not reference.
-    private const string TerminatedState = "Terminated";
+    internal const string TerminatedState = "Terminated";
 
     // Older AppHosts do not return the exit code with a failed wait. They publish the snapshot that stopped
     // the wait before answering, but it travels on the separate watch stream, which the AppHost can hold up

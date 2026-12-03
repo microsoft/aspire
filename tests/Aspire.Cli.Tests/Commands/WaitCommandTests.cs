@@ -866,7 +866,11 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
             [
                 new ResourceSnapshot { Name = "api", State = "Running", HealthStatus = "Healthy" },
                 new ResourceSnapshot { Name = "internal", State = "Running", IsHidden = true },
-                new ResourceSnapshot { Name = "hidden-tool", State = "NotStarted", IsHidden = true, IsExplicitStart = true }
+                new ResourceSnapshot { Name = "hidden-tool", State = "NotStarted", IsHidden = true, IsExplicitStart = true },
+                // Resources without a lifetime never run, so waiting on them would only time out.
+                new ResourceSnapshot { Name = "certs", State = "Active", IsHidden = true },
+                // DCP has not created this container yet, so its empty state must not be mistaken for a missing lifetime.
+                new ResourceSnapshot { Name = "pending-container", IsHidden = true }
             ],
             WaitForResourceHandler = (resourceName, _, _, _) =>
             {
@@ -879,11 +883,11 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await RunWaitAsync("wait --all --include-hidden --format json --timeout 5", backchannel, interactionService);
 
         Assert.Equal(CliExitCodes.Success, exitCode);
-        Assert.Equal(["api", "internal"], requests.Order(StringComparer.Ordinal));
+        Assert.Equal(["api", "internal", "pending-container"], requests.Order(StringComparer.Ordinal));
         var (json, _) = Assert.Single(interactionService.DisplayedRawText);
         using var document = JsonDocument.Parse(json);
         Assert.Equal(
-            [("api", "success"), ("hidden-tool", "skipped"), ("internal", "success")],
+            [("api", "success"), ("certs", "skipped"), ("hidden-tool", "skipped"), ("internal", "success"), ("pending-container", "success")],
             document.RootElement.GetProperty("resources").EnumerateArray()
                 .Select(static r => (r.GetProperty("name").GetString(), r.GetProperty("outcome").GetString()))
                 .OrderBy(static r => r.Item1, StringComparer.Ordinal));
@@ -964,7 +968,8 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
                 // A closed tracked browser stops without an exit code, and an earlier manual run can have failed.
                 // Both stay idle until started again.
                 new ResourceSnapshot { Name = "browser-logs", State = "Finished", IsExplicitStart = true },
-                new ResourceSnapshot { Name = "job", State = "Exited", ExitCode = 1, IsExplicitStart = true }
+                new ResourceSnapshot { Name = "job", State = "Exited", ExitCode = 1, IsExplicitStart = true },
+                new ResourceSnapshot { Name = "stopped", State = "Terminated", IsExplicitStart = true }
             ],
             WaitForResourceHandler = (resourceName, _, _, _) =>
             {
@@ -981,7 +986,7 @@ public class WaitCommandTests(ITestOutputHelper outputHelper)
         var (json, _) = Assert.Single(interactionService.DisplayedRawText);
         using var document = JsonDocument.Parse(json);
         Assert.Equal(
-            [("admin", "skipped"), ("browser-logs", "skipped"), ("db-connection", "success"), ("job", "skipped"), ("tool", "skipped"), ("worker", "success")],
+            [("admin", "skipped"), ("browser-logs", "skipped"), ("db-connection", "success"), ("job", "skipped"), ("stopped", "skipped"), ("tool", "skipped"), ("worker", "success")],
             document.RootElement.GetProperty("resources").EnumerateArray()
                 .Select(static r => (r.GetProperty("name").GetString(), r.GetProperty("outcome").GetString()))
                 .OrderBy(static r => r.Item1, StringComparer.Ordinal));
