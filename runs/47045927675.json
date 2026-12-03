@@ -1,0 +1,102 @@
+{
+  "run_id": 47045927675,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/47045927675",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-03T07:09:49Z",
+  "verdict": "flaky-test",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22825,
+    "title": "Restore startup support for explicitly empty parameters",
+    "author": "JamesNK",
+    "state": "closed",
+    "head_branch": "jamesnk/fix-empty-required-parameters",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22825",
+    "merged_at": "2026-12-03T05:53:42Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "bdb116f921e1cf0e81dd3cccc80fe4632acda039",
+    "failed_sha": "311137c280bd766b3be6325b1b246f253bc26f2d",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "b27178451227f91ee004719a034485d906c38c7d",
+        "message": "[automated] Fix Deno inspector shutdown timeouts on Windows (#22811) ## Description Fixes #22773 The Windows Deno inspector test exposed a timeout mismatch: shutdown allowed pending resource cleanup six seconds (10 seconds total minus the four-second AppHost/parent reserve), while Deno inspector cleanup can use a 15-second settle window. Increase the bounded shutdown budget to 20 seconds, preserving the four-second reserve, and cap process queries to the remaining cleanup window. The regression ",
+        "html_url": "https://github.com/microsoft/aspire/commit/b27178451227f91ee004719a034485d906c38c7d",
+        "pull_request": {
+          "number": 22811,
+          "title": "[automated] Fix Deno inspector shutdown timeouts on Windows",
+          "url": "https://github.com/microsoft/aspire/pull/22811",
+          "merged_at": "2026-12-03T05:42:23Z"
+        }
+      },
+      {
+        "sha": "8a20158117f6d6d2a723056c08164d22506a021b",
+        "message": "Use neutral tray header dot when idle (#22799) ## Description When no AppHosts are running, the tray header now shows a neutral gray status dot instead of a green success dot. Running AppHosts continue to show green. The tray tests cover both states. Dependencies: None. Fixes #22597 ### Validation - `dotnet test --project tests/Aspire.Tray.Tests/Aspire.Tray.Tests.csproj --no-launch-profile -p:NuGetAudit=false -- --filter-method \"*.HeaderStatusUsesNeutralDotWhenNoAppHostsAreRunning\" --filter-not-",
+        "html_url": "https://github.com/microsoft/aspire/commit/8a20158117f6d6d2a723056c08164d22506a021b",
+        "pull_request": {
+          "number": 22799,
+          "title": "Use neutral tray header dot when idle",
+          "url": "https://github.com/microsoft/aspire/pull/22799",
+          "merged_at": "2026-12-03T05:43:30Z"
+        }
+      },
+      {
+        "sha": "db24a1d39c3e7c52a696ab9b3530a28b5fd7748e",
+        "message": "Show parameter values and sources in the dashboard resource table (#22850) ## Description The expanded dashboard resource table showed parameter names but not their sources or values, so users had to open a parameter individually to inspect it. - Parameter rows now show the configuration key in **Source** and the parameter value in **URLs**. The expanded and legacy tables share the same value controls, including **Value not set** for unresolved parameters. - Single URL links take up only as much",
+        "html_url": "https://github.com/microsoft/aspire/commit/db24a1d39c3e7c52a696ab9b3530a28b5fd7748e",
+        "pull_request": {
+          "number": 22850,
+          "title": "Show parameter values and sources in the dashboard resource table",
+          "url": "https://github.com/microsoft/aspire/pull/22850",
+          "merged_at": "2026-12-03T05:48:00Z"
+        }
+      },
+      {
+        "sha": "311137c280bd766b3be6325b1b246f253bc26f2d",
+        "message": "Restore startup support for explicitly empty parameters (#22825) ## Description AppHosts that deliberately supplied an empty parameter value before Aspire 17 should not need a code change to start. This restores startup compatibility: an explicitly configured empty string is passed through unchanged, while an absent required value still prompts when interaction is available or fails when it is not. `TryGetCurrentValue` now distinguishes an explicitly empty value from an unset one. In C# it retur",
+        "html_url": "https://github.com/microsoft/aspire/commit/311137c280bd766b3be6325b1b246f253bc26f2d",
+        "pull_request": {
+          "number": 22825,
+          "title": "Restore startup support for explicitly empty parameters",
+          "url": "https://github.com/microsoft/aspire/pull/22825",
+          "merged_at": "2026-12-03T05:53:42Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Hosting.Native.Core.Tests, Hosting.Native.Core, Hosting.Native.... / Hosting.Native.Core (windows-latest)",
+      "id": 144048642231,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47045927675/job/144048642231",
+      "classification": "flaky-test",
+      "reason": "Single socket test failed in 3ms with an aborted accept I/O race on Windows; rest of the 585 tests passed.",
+      "failed_steps": [
+        "Run tests (Windows)"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Hosting.Native.Core.Tests.SocketConnectionListenerTests.CapacityRejectsExcessConnectionsWithoutStoppingTheListener",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.Native.Core.Tests, Hosting.Native.Core, Hosting.Native.... / Hosting.Native.Core (windows-latest)",
+      "error": "System.Net.Sockets.SocketException : The I/O operation has been aborted because of either a thread exit or an application request.",
+      "stack_trace": "   at System.Net.Sockets.Socket.AwaitableSocketAsyncEventArgs.CreateException(SocketError error, Boolean forAsyncThrow)\n   at System.Net.Sockets.Socket.AwaitableSocketAsyncEventArgs.AcceptAsync(Socket socket, CancellationToken cancellationToken)\n   at System.Net.Sockets.Socket.AcceptAsync(Socket acceptSocket, CancellationToken cancellationToken)\n   at Aspire.Hosting.Native.Transport.SocketConnectionListener.RunAsync(Socket listener, Int32 maximumConnections, Func`3 serve, CancellationToken cancellationToken) in /_/src/Aspire.Hosting.Native.Server/Transport/SocketConnectionListener.cs:line 24\n   at System.Threading.ExecutionContext.RunInternal(ExecutionContext executionContext, ContextCallback callback, Object state)\n   at System.Runtime.CompilerServices.AsyncTaskMethodBuilder`1.AsyncStateMachineBox`1.MoveNext(Thread threadPoolThread, Flags flags)\n   at System.Net.Sockets.SocketAsyncEventArgs.<>c.<.cctor>b__177_0(UInt32 errorCode, UInt32 numBytes, NativeOverlapped* nativeOverlapped)\n   at System.Threading.PortableThreadPool.IOCompletionPoller.Event.Invoke(NativeOverlapped* nativeOverlapped, UInt32 bytesTransferred)\n   at System.Threading.ThreadPoolWorkQueue.Dispatch()\n   at System.Threading.PortableThreadPool.WorkerThread.WorkerDoWork(PortableThreadPool threadPoolInstance)\n   at System.Threading.PortableThreadPool.WorkerThread.WorkerThreadStart()\n   at System.Threading.Thread.StartCallback(Thread* pThread)\n--- End of stack trace from previous location ---\n   at Aspire.Hosting.Native.Transport.SocketConnectionListener.RunAsync(Socket listener, Int32 maximumConnections, Func`3 serve, CancellationToken cancellationToken) in /_/src/Aspire.Hosting.Native.Server/Transport/SocketConnectionListener.cs:line 24\n   at Aspire.Hosting.Native.Transport.SocketConnectionListener.RunAsync(Socket listener, Int32 maximumConnections, Func`3 serve, CancellationToken cancellationToken) in /_/src/Aspire.Hosting.Native.Server/Transport/SocketConnectionListener.cs:line 52\n   at Aspire.Hostin",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Accept loop aborted with SocketException (thread exit or application request), a listener shutdown/timing race not tied to the merged changes.",
+      "job_id": 144048642231,
+      "execution_id": "bc3eee57-b26b-4b54-87f8-a86cdc0d3f9c",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "socket-listener-capacity-accept-aborted"
+  ]
+}
