@@ -456,8 +456,8 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
             }
             catch (KubernetesEnvironmentContext.ResourceProcessingException)
             {
-                KubernetesResource.ThrowIfErrors(environmentContext.Errors, "The Kubernetes publisher could not process the dashboard.");
-                throw;
+                // The failure is recorded in environmentContext.Errors; keep validating the
+                // application resources so every error is reported together below.
             }
         }
 
