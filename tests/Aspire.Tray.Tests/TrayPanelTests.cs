@@ -86,6 +86,28 @@ public class TrayPanelTests
             target => Assert.True(target.HitBounds.IsEmpty || panel.Viewport.Contains(target.HitBounds)));
     }
 
+    [Fact]
+    public void MaxHeightBelowMinimumRowHeightKeepsAppHostsAndFooterAccessible()
+    {
+        var state = TrayPanelSamples.Many();
+        var panel = new TrayPanel(state, TrayPanelPalette.Light) { MaxHeight = 116 };
+        var scene = panel.Scene;
+        var bounds = new PanelRect(0, 0, scene.Width, scene.Height);
+        var footer = scene.Targets.Where(target => target.Kind is PanelTargetKind.Documentation or PanelTargetKind.Settings or PanelTargetKind.Quit).ToList();
+
+        Assert.Equal(116, panel.MaxHeight);
+        Assert.Equal(116, scene.Height);
+        Assert.True(panel.Viewport.Height > 0);
+        Assert.Equal(3, footer.Count);
+        Assert.All(footer, target => Assert.True(bounds.Contains(target.HitBounds)));
+        foreach (var host in state.AppHosts)
+        {
+            panel.Focus(Target(panel, PanelTargetKind.Row, host).Key);
+
+            Assert.False(Target(panel, PanelTargetKind.Row, host).HitBounds.IsEmpty);
+        }
+    }
+
     [Theory]
     [MemberData(nameof(SampleNames))]
     public void SiblingTargetsDoNotOverlapAndButtonsSitInsideTheirRow(string name)
@@ -1097,6 +1119,33 @@ public class TrayPanelTests
         Assert.Contains(withNotice.Scene.Commands.OfType<TextCommand>(), text => text.Text.StartsWith("Unable to save", StringComparison.Ordinal));
         Assert.True(withNotice.Viewport.Y > without.Viewport.Y);
         Assert.Equal(TrayPanel.HeaderHeight, without.Viewport.Y);
+    }
+
+    [Theory]
+    [InlineData(160, true)]
+    [InlineData(138, false)]
+    [InlineData(116, false)]
+    [InlineData(100, false)]
+    public void ConstrainedHeightPrioritizesListOverNotice(double maxHeight, bool noticeVisible)
+    {
+        var state = TrayPanelSamples.Errors() with
+        {
+            Notice = "A sufficiently long notice that normally wraps to multiple lines."
+        };
+        var panel = new TrayPanel(state, TrayPanelPalette.Light) { MaxHeight = maxHeight };
+        var scene = panel.Scene;
+        var footerTop = scene.Height - TrayPanel.FooterHeight;
+        var notice = scene.Accessibility.SingleOrDefault(element => element.Key.Label == "notice");
+
+        Assert.Equal(maxHeight, scene.Height);
+        Assert.Equal(noticeVisible, notice is not null);
+        if (notice is not null)
+        {
+            Assert.True(notice.Bounds.Bottom <= footerTop);
+            var noticeText = scene.Commands.OfType<TextCommand>().Single(text => text.Text == state.Notice);
+            Assert.Equal(1, noticeText.MaxLines);
+            Assert.True(noticeText.Bounds.Bottom <= footerTop);
+        }
     }
 
     [Theory]

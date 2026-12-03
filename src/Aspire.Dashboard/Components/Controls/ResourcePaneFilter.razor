@@ -107,6 +107,22 @@
                             }
                         </section>
                     }
+
+                    @* Hidden resources aren't a value of any group, so this is its own option after the groups rather
+                       than a group's. It's disabled while there is nothing hidden to show. *@
+                    @{
+                        var hiddenResourceCount = GetHiddenResourceCount();
+                        var canShowHidden = ShowHiddenResources || hiddenResourceCount > 0;
+                    }
+                    <div class="resource-filter-option resource-filter-show-hidden">
+                        <FluentCheckbox Label="@ControlsStringsLoc[nameof(ControlsStrings.ShowHiddenResources)]"
+                                        Class="aspire-checkbox resource-filter-show-hidden-checkbox"
+                                        Disabled="@(!canShowHidden)"
+                                        aria-disabled="@(!canShowHidden ? "true" : null)"
+                                        @bind-Value:get="ShowHiddenResources"
+                                        @bind-Value:set="SetShowHiddenResourcesAsync" />
+                        <span class="resource-filter-count" aria-hidden="true">@hiddenResourceCount</span>
+                    </div>
                 </div>
 
                 @* Changes apply as they are made. OK only closes the popover, so there is always a way to dismiss it. *@

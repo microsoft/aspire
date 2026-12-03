@@ -70,6 +70,8 @@ internal sealed class TrayPanel
     // The banner estimates whether its text needs a second line from an average glyph width
     // for 12 px system UI text, rather than measuring, so both platforms lay it out the same.
     private const double AverageBodyCharacterWidth = 6.4;
+    // Keep a compact banner tall enough for its 18-DIP text bounds and 16-DIP icon.
+    private const double CompactNoticeMinimumHeight = 20;
 
     private TrayViewState _state;
     private TrayViewState? _pendingState;
@@ -117,13 +119,13 @@ internal sealed class TrayPanel
         }
     }
 
-    /// <summary>The tallest the panel may be, usually the work area height minus a margin.</summary>
+    /// <summary>The tallest the panel may be, usually the work area height minus a margin. The header and footer remain visible when less space is available than a full row requires.</summary>
     public double MaxHeight
     {
         get => _maxHeight;
         set
         {
-            value = Math.Max(HeaderHeight + FooterHeight + RowHeight, value);
+            value = Math.Max(HeaderHeight + FooterHeight, value);
             if (_maxHeight != value)
             {
                 _maxHeight = value;
@@ -905,7 +907,29 @@ internal sealed class TrayPanel
         var notice = string.IsNullOrWhiteSpace(state.Notice) ? null : state.Notice.Trim();
         var noticeSingleLine = notice is not null && notice.Length * AverageBodyCharacterWidth <= NoticeTextWidth;
         // The banner sits 8 px below the header bar and 8 px above the list.
-        var noticeHeight = notice is null ? 0 : (noticeSingleLine ? 34 : 50) + 16;
+        var noticeHeight = notice is null ? 0d : (noticeSingleLine ? 34d : 50d) + 16;
+        var availableNoticeHeight = _maxHeight - HeaderHeight - FooterHeight;
+        // Keep the notice from consuming the list viewport in a constrained panel.
+        var maximumNoticeHeight = availableNoticeHeight - Math.Min(RowHeight, availableNoticeHeight);
+        var compactNotice = false;
+        if (noticeHeight > maximumNoticeHeight)
+        {
+            if (!noticeSingleLine && maximumNoticeHeight >= 50)
+            {
+                noticeSingleLine = true;
+                noticeHeight = 50;
+            }
+            else if (maximumNoticeHeight >= CompactNoticeMinimumHeight)
+            {
+                noticeSingleLine = true;
+                compactNotice = true;
+                noticeHeight = maximumNoticeHeight;
+            }
+            else
+            {
+                noticeHeight = 0;
+            }
+        }
         var chrome = HeaderHeight + noticeHeight + FooterHeight;
         var height = Math.Min(_maxHeight, chrome + _contentHeight);
         _viewport = new(0, HeaderHeight + noticeHeight, Width, Math.Max(0, height - chrome));
@@ -932,11 +956,12 @@ internal sealed class TrayPanel
         {
             AddSettingsHeader(commands, targets, palette);
         }
-        if (notice is not null)
+        if (notice is not null && noticeHeight > 0)
         {
-            AddNotice(commands, notice, noticeSingleLine, noticeHeight - 16, palette);
+            AddNotice(commands, notice, noticeSingleLine,
+                compactNotice ? noticeHeight : noticeHeight - 16, palette, compactNotice);
         }
-        if (_scroll > 0 && notice is not null)
+        if (_scroll > 0 && noticeHeight > 0)
         {
             // Mark the edge only when content is scrolled under the banner; under the header
             // bar, its own separator already does.
@@ -1164,9 +1189,15 @@ internal sealed class TrayPanel
         AddLabel("header.status", status, statusBounds, chrome: true);
     }
 
-    private void AddNotice(List<PanelCommand> commands, string notice, bool singleLine, double height, TrayPanelPalette palette)
+    private void AddNotice(
+        List<PanelCommand> commands,
+        string notice,
+        bool singleLine,
+        double height,
+        TrayPanelPalette palette,
+        bool compact)
     {
-        var banner = new PanelRect(RowInset, HeaderHeight + 8, Width - 2 * RowInset, height);
+        var banner = new PanelRect(RowInset, compact ? HeaderHeight : HeaderHeight + 8, Width - 2 * RowInset, height);
         AddLabel("notice", notice, banner, chrome: true);
         commands.Add(new FillPathCommand(PanelPath.RoundedRect(banner, 6), palette.Banner));
         if (palette.IsHighContrast)
@@ -1174,8 +1205,11 @@ internal sealed class TrayPanel
             commands.Add(new StrokePathCommand(PanelPath.RoundedRect(banner.Inset(0.5, 0.5), 5.5), palette.Border, 1));
         }
         // The icon sits on the leading column and the text on the text column, like a row's.
-        TrayPanelGlyphs.AddIcon(commands, PanelIcon.Alert, new(LeadingCenter - 8, banner.Y + 9, 16, 16), palette.BannerText);
-        var text = new PanelRect(TextLeft, banner.Y + 8, NoticeTextWidth, height - 16);
+        var iconY = compact ? banner.CenterY - 8 : banner.Y + 9;
+        TrayPanelGlyphs.AddIcon(commands, PanelIcon.Alert, new(LeadingCenter - 8, iconY, 16, 16), palette.BannerText);
+        var text = compact
+            ? new PanelRect(TextLeft, banner.CenterY - 9, NoticeTextWidth, 18)
+            : new PanelRect(TextLeft, banner.Y + 8, NoticeTextWidth, height - 16);
         commands.Add(singleLine
             ? new TextCommand(text, notice, PanelFontRole.Body, palette.BannerText)
             : new TextCommand(text, notice, PanelFontRole.Body, palette.BannerText, MaxLines: 2));
