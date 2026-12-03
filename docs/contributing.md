@@ -13,6 +13,7 @@ These instructions will get you ready to contribute to this project. If you just
   - [View Dashboard](#view-dashboard)
 - [Testing](#testing)
   - [Running tests](#running-tests)
+  - [Playwright browser tests](#playwright-browser-tests)
   - [Quarantined and outerloop tests](#quarantined-and-outerloop-tests)
   - [Testing pull request changes](#testing-pull-request-changes)
 - [Coding Agents](#coding-agents)
@@ -68,6 +69,9 @@ dotnet restore playground/TestShop/TestShop.AppHost/TestShop.AppHost.csproj
 dotnet run --project playground/TestShop/TestShop.AppHost/TestShop.AppHost.csproj
 ```
 
+`dotnet run` delegates to `aspire run` for local orchestration. To publish deployment
+artifacts, use `aspire publish` instead of passing `--operation publish` to `dotnet run`.
+
 Or, if you are using Visual Studio:
 
 1. Open `Aspire.slnx`
@@ -91,6 +95,30 @@ To run tests, use the build script:
 .\build.cmd --test # Windows
 ```
 
+### Playwright browser tests
+
+Local builds do not install Playwright browsers automatically, including on Windows.
+The Playwright NuGet package is still restored and the test projects are still
+compiled, but browser-based tests require the matching browser binaries to be
+installed before they can run on a clean machine.
+
+Opt in when building the relevant test project, for example:
+
+```powershell
+.\build.cmd -build -projects tests\Aspire.Dashboard.Playwright.Tests\Aspire.Dashboard.Playwright.Tests.csproj /p:InstallBrowsersForPlaywright=true
+```
+
+```bash
+./build.sh --build --projects tests/Aspire.Dashboard.Playwright.Tests/Aspire.Dashboard.Playwright.Tests.csproj /p:InstallBrowsersForPlaywright=true
+```
+
+Use the same property for the other Playwright-based test projects. Browsers are
+installed under `artifacts/bin/playwright-deps`; repeat the opt-in build after
+removing that directory or updating Playwright. Running tests with `--no-build`
+does not perform this setup. CI and Codespaces retain their existing browser
+provisioning behavior, and `InstallBrowsersForPlaywright=false` still explicitly
+disables it.
+
 ### Quarantined and outerloop tests
 
 Flaky tests may be marked as quarantined to prevent them from blocking CI while being investigated and fixed. See [quarantined-tests.md](/docs/quarantined-tests.md) for more information on working with quarantined tests.
@@ -110,6 +138,38 @@ dotnet test --no-launch-profile -- \
 To test changes from a specific pull request locally, see [dogfooding-pull-requests.md](/docs/dogfooding-pull-requests.md) for instructions on installing Aspire CLI and NuGet packages built by that PR's CI run.
 
 To validate how the CLI resolves `Aspire.*` packages for **staging** and **stable** release-branch builds (including making an installed PR build behave like a staging build), see [cli-staging-validation.md](/docs/cli-staging-validation.md).
+
+The Go CLI E2E scenarios in `GoCodegenValidationTests` cover interactive initialization,
+non-interactive initialization in an empty directory and alongside an existing Go application,
+SDK refresh, and Go build/vet checks. `GoStarterTemplateTests.RestoreAndBuildGoStarterFromStablePackages`
+requires a stable-shaped local hive; normal prerelease PR archives skip that test.
+
+**Prerequisite:** use an already-built stable-shaped local-hive archive containing the CLI
+and matching packages at an unpublished stable version. Building one with
+`localhive --version 17.0.99 --archive` currently fails during packing with `NU5104`
+because stable component packages depend on prerelease .NET 11 packages. This also
+affects Linux; changing the RID does not avoid the package-version restriction.
+The test command below does not prepare that archive or validate a stable native bundle.
+
+Given such an archive, exercise both classes on Linux with Docker:
+
+```bash
+ASPIRE_E2E_ARCHIVE="/path/to/stable-shaped-localhive.tar.gz" \
+  dotnet test --project tests/Aspire.Cli.EndToEnd.Tests/Aspire.Cli.EndToEnd.Tests.csproj --no-launch-profile -- \
+    --filter-class "*.GoCodegenValidationTests" --filter-class "*.GoStarterTemplateTests" \
+    --filter-not-trait "quarantined=true" --filter-not-trait "outerloop=true"
+```
+
+Use an unpublished stable version for the local hive. The stable starter test runs the CLI
+with a stable identity, an isolated NuGet cache and the hive as its package source. It checks
+the exact Go and Redis package pins, regenerates the SDK and compiles/vets it. The separate
+`CreateAndRunGoStarterProject` scenario verifies startup using the archive's normal channel.
+
+### NuGet configuration in CLI unit tests
+
+Use `NuGetTestHelper.CreateClient()` or `CreateService()` for tests that compose real NuGet configuration, and `NuGetTestHelper.LoadSettings()` for native settings assertions. These helpers preserve directory-level configuration inheritance while replacing the runner's user-wide settings with a controlled baseline and excluding machine-wide settings by default. Supply `TestMachineWideSettings` explicitly when testing machine-wide policy.
+
+`TemporaryWorkspace.CreateForCli()` isolates Aspire settings, not NuGet settings. Do not change process-wide environment variables to isolate NuGet configuration in parallel tests.
 
 ## Coding Agents
 
@@ -217,6 +277,10 @@ cd playground/rust
 ```
 
 On Windows, use `..\..\run-aspire.cmd` instead. Use [`localhive`](#creating-a-local-aspire-build-with-localhive) when you need to validate the complete locally built product, including packages and the bundle payload.
+
+To debug the CLI in VS Code, install the Microsoft C# extension, open the repository root, and select **Debug Aspire CLI** in **Run and Debug**. Set a breakpoint and press <kbd>F5</kbd>. The launch configuration builds the CLI in Debug mode and runs the managed assembly in the integrated terminal so interactive prompts work.
+
+The configuration defaults to `--help`. Edit `args` in [`.vscode/launch.json`](../.vscode/launch.json) to pass a command and its options as separate array entries. For app-specific commands such as `run`, also set `cwd` to the directory containing your AppHost. Follow the [VS Code setup instructions](#using-vs-code) if the repository SDK is not available.
 
 ### Generating local NuGet packages
 

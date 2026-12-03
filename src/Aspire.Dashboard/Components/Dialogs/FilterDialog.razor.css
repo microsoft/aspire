@@ -16,8 +16,8 @@
     border-color: transparent;
     background-color: var(--aspire-menu-item-hover-background);
     color: var(--aspire-dropdown-option-foreground);
-    font-size: var(--fontSizeBase200);
-    font-weight: var(--fontWeightRegular);
+    font-size: var(--aspire-font-size-secondary);
+    font-weight: var(--aspire-font-weight-regular);
     line-height: var(--lineHeightBase200);
 }
 
@@ -50,6 +50,8 @@
 }
 
 .filter-input-container ::deep fluent-dropdown fluent-option {
+    /* The count badge replaces Fluent's second description row with a column. */
+    grid-template-areas: "indicator start content description";
     grid-template-columns: 0 0 minmax(0, 1fr) auto;
     column-gap: 2px;
     overflow: hidden;
@@ -76,5 +78,5 @@
 }
 
 .filter-button-container ::deep .fluent-stack-horizontal {
-    column-gap: 10px;
+    column-gap: var(--aspire-space-2);
 }

@@ -55,6 +55,46 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         Assert.Equal(expected, result);
     }
 
+    [Theory]
+    [InlineData("apphost.cs", "#:sdk Aspire.AppHost.Sdk@13.2.0\n\nvar builder = DistributedApplication.CreateBuilder(args);", true)]
+    [InlineData("apphost.cs", "#:sdk Aspire.AppHost.Sdk\n", true)]
+    [InlineData("apphost.cs", "#:sdk Aspire.AppHost.Sdk@13.2.0\n#:property SuppressAspireAppHostSdkObsoleteWarning=true\n", false)]
+    [InlineData("apphost.cs", "#:sdk Aspire.AppHost.Sdk@13.2.0\n#:property NoWarn=$(NoWarn);ASPIRE012\n", false)]
+    [InlineData("apphost.cs", "#:sdk Aspire.AppHost.Sdk@13.2.0\n#:property NoWarn=ASPIRE012;NU1605\n", false)]
+    [InlineData("apphost.cs", "#:sdk Aspire.AppHost.Sdk@13.2.0\n#:property NoWarn=NU1605, aspire012 ,CS1591\n", false)]
+    [InlineData("apphost.cs", "#:sdk Aspire.AppHost.Sdk@13.2.0\n#:property NoWarn=NU1605 ASPIRE012 CS1591\n", false)]
+    [InlineData("apphost.cs", "#:sdk Aspire.AppHost.Sdk@13.2.0\n#:property NoWarn=NU1605\tASPIRE012\n", false)]
+    [InlineData("apphost.cs", "#:sdk Aspire.AppHost.Sdk@13.2.0\n#:property NoWarn=ASPIRE0120\n", true)]
+    [InlineData("apphost.cs", "#:sdk Microsoft.NET.Sdk\n#:package Aspire.Hosting.AppHost@17.0.0\n", false)]
+    [InlineData("apphost.cs", "// #:sdk Aspire.AppHost.Sdk is mentioned only in a comment\nvar x = 1;\n#:sdk Aspire.AppHost.Sdk\n", false)]
+    [InlineData("AppHost.csproj", """<Project Sdk="Aspire.AppHost.Sdk/13.2.0"></Project>""", true)]
+    [InlineData("AppHost.csproj", """<Project Sdk="Microsoft.NET.Sdk"><Sdk Name="Aspire.AppHost.Sdk" Version="13.2.0" /></Project>""", true)]
+    [InlineData("AppHost.csproj", """<Project><Import Project="Sdk.props" Sdk="Aspire.AppHost.Sdk" /></Project>""", true)]
+    [InlineData("AppHost.csproj", """<Project Sdk="Aspire.AppHost.Sdk/13.2.0"><PropertyGroup><SuppressAspireAppHostSdkObsoleteWarning>true</SuppressAspireAppHostSdkObsoleteWarning></PropertyGroup></Project>""", false)]
+    [InlineData("AppHost.csproj", """<Project Sdk="Aspire.AppHost.Sdk/13.2.0"><PropertyGroup><NoWarn>$(NoWarn);aspire012</NoWarn></PropertyGroup></Project>""", false)]
+    [InlineData("AppHost.csproj", """<Project Sdk="Aspire.AppHost.Sdk/13.2.0"><PropertyGroup><NoWarn>ASPIRE012;NU1605</NoWarn></PropertyGroup></Project>""", false)]
+    [InlineData("AppHost.csproj", """<Project Sdk="Aspire.AppHost.Sdk/13.2.0"><PropertyGroup><NoWarn>NU1605 ASPIRE012 CS1591</NoWarn></PropertyGroup></Project>""", false)]
+    [InlineData("AppHost.csproj", "<Project Sdk=\"Aspire.AppHost.Sdk/13.2.0\"><PropertyGroup><NoWarn>\n\tNU1605\n\tASPIRE012\n</NoWarn></PropertyGroup></Project>", false)]
+    [InlineData("AppHost.csproj", """<Project Sdk="Aspire.AppHost.Sdk/13.2.0"><PropertyGroup><NoWarn>NU1605 ASPIRE0120</NoWarn></PropertyGroup></Project>""", true)]
+    [InlineData("AppHost.csproj", """<Project Sdk="Aspire.AppHost.Sdk/13.2.0"><PropertyGroup Condition="false"><SuppressAspireAppHostSdkObsoleteWarning>true</SuppressAspireAppHostSdkObsoleteWarning></PropertyGroup></Project>""", true)]
+    [InlineData("AppHost.csproj", """<Project Sdk="Aspire.AppHost.Sdk/13.2.0"><PropertyGroup><NoWarn Condition="'$(Configuration)' == 'Release'">$(NoWarn);ASPIRE012</NoWarn></PropertyGroup></Project>""", true)]
+    [InlineData("AppHost.csproj", """<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.0" /></ItemGroup></Project>""", false)]
+    public void UsesObsoleteAppHostSdk_DetectsUnsuppressedAppHostSdk(string fileName, string content, bool expected)
+    {
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, fileName));
+        File.WriteAllText(appHostFile.FullName, content);
+
+        Assert.Equal(expected, DotNetAppHostProject.UsesObsoleteAppHostSdk(appHostFile));
+    }
+
+    [Fact]
+    public void UsesObsoleteAppHostSdk_MissingFile_ReturnsFalse()
+    {
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "Missing.csproj"));
+
+        Assert.False(DotNetAppHostProject.UsesObsoleteAppHostSdk(appHostFile));
+    }
+
     [Fact]
     public async Task ValidateAppHostAsync_OrdinaryMarkerFreeProject_SkipsEvaluation()
     {
@@ -394,6 +434,40 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             WorkingDirectory = _workspace.WorkspaceRoot,
             EnvironmentVariables = new Dictionary<string, string>()
         }, CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+    }
+
+    [Fact]
+    public async Task RunAsync_SingleFileTestDestinationOverridesStaleLaunchProfile()
+    {
+        var appHostFile = CreateSingleFileAppHost();
+        await File.WriteAllTextAsync(Path.Combine(appHostFile.DirectoryName!, "apphost.run.json"), """
+            { "profiles": { "default": { "environmentVariables": { "ASPIRE_TEST_OUTPUT_PATH": "stale-run" } } } }
+            """);
+        var outputPath = _workspace.CreateDirectory("test results").FullName;
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncCallback = (_, _, _, _) => 0,
+            RunAsyncCallback = (_, watch, _, _, _, env, _, options, _) =>
+            {
+                Assert.False(watch);
+                Assert.True(options.DisableExtensionLaunch);
+                Assert.Equal(outputPath, env![KnownConfigNames.TestOutputPath]);
+                return Task.FromResult(0);
+            }
+        };
+        var project = CreateDotNetAppHostProject(runner);
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            NoBuild = true,
+            NoRestore = true,
+            IsTestRun = true,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            EnvironmentVariables = new Dictionary<string, string> { [KnownConfigNames.TestOutputPath] = outputPath }
+        }, TestContext.Current.CancellationToken);
 
         Assert.Equal(0, exitCode);
     }
@@ -1744,6 +1818,35 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     }
 
     [Fact]
+    public async Task RunAsync_DisableWatchOverridesDefaultWatchFeature()
+    {
+        var appHostFile = CreateProjectAppHost();
+        var appHostCommand = CreateBuiltAppHostCommand("AppHost");
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncCallback = (_, _, _, _) => 0,
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(runCommand: appHostCommand.FullName)),
+            RunAsyncCallback = (_, _, _, _, _, _, _, _, _) => throw new InvalidOperationException("Watch must not prevent direct launch."),
+            RunAppHostCommandAsyncCallback = (_, _, _, _, _, _, options, _) =>
+            {
+                Assert.True(options.DisableExtensionLaunch);
+                return Task.FromResult(77);
+            }
+        };
+        var project = CreateDotNetAppHostProject(runner,
+            configureServices: options => options.EnabledFeatures = [KnownFeatures.DefaultWatchEnabled]);
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            IsTestRun = true
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(77, exitCode);
+    }
+
+    [Fact]
     public async Task RunAsync_ProjectAppHostUsesSdkPathForExtensionHost()
     {
         var appHostCommand = CreateBuiltAppHostCommand("AppHost");
@@ -3081,6 +3184,91 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             """);
 
         Assert.True(DotNetAppHostProject.IsLikelyAppHost(projectFile));
+    }
+
+    [Theory]
+    [InlineData("Aspire.Hosting.AppHost", true)]
+    [InlineData("aspire.hosting.apphost", true)]
+    [InlineData("Aspire.Hosting.AppHost.Extra", false)]
+    public void IsLikelyAppHost_ExplicitPackageReference(string packageId, bool expected)
+    {
+        var projectFile = WriteIsLikelyAppHostProject("Orchestrator.csproj", $$"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <PackageReference Include="{{packageId}}" Version="17.0.0" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        Assert.Equal(expected, DotNetAppHostProject.IsLikelyAppHost(projectFile));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IsLikelyAppHost_PackageMetadataUpdateDoesNotPromoteProjects(bool sharedProps)
+    {
+        const string content = """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <PackageReference Update="Aspire.Hosting.AppHost" Version="17.0.0" />
+              </ItemGroup>
+            </Project>
+            """;
+        if (sharedProps)
+        {
+            WriteIsLikelyAppHostProject("Directory.Build.props", content);
+        }
+        var projectFile = WriteIsLikelyAppHostProject("Library.csproj", sharedProps ? "<Project Sdk=\"Microsoft.NET.Sdk\" />" : content);
+
+        Assert.False(DotNetAppHostProject.IsLikelyAppHost(projectFile));
+    }
+
+    [Theory]
+    [InlineData("// #:package Aspire.Hosting.AppHost@17.0.0", false)]
+    [InlineData("var example = \"#:package Aspire.Hosting.AppHost@17.0.0\";", false)]
+    [InlineData("/*\n#:package Aspire.Hosting.AppHost@17.0.0\n*/", false)]
+    [InlineData("var example = \"\"\"\n#:package Aspire.Hosting.AppHost@17.0.0\n\"\"\";", false)]
+    [InlineData("var example = @\"\n#:package Aspire.Hosting.AppHost@17.0.0\n\";", false)]
+    [InlineData("/* comment */\n#:package Aspire.Hosting.AppHost@17.0.0", true)]
+    [InlineData("#:package Aspire.Hosting.AppHost@17.0.0 unexpected", false)]
+    [InlineData("  #:package Aspire.Hosting.AppHost@17.0.0  \r\n", true)]
+    public void CanHandle_OnlyActiveCompletePackageDirectiveLines(string content, bool expected)
+    {
+        var appHost = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.cs"));
+        File.WriteAllText(appHost.FullName, content);
+        var project = CreateDotNetAppHostProject(new TestDotNetCliRunner());
+
+        Assert.Equal(expected, project.CanHandle(appHost));
+    }
+
+    [Theory]
+    [InlineData("#:sdk Aspire.AppHost.Sdk.Extra@17.0.0", false)]
+    [InlineData("#:sdk Aspire.AppHost.Sdk@17.0.0 unexpected", false)]
+    [InlineData("/*\n#:sdk Aspire.AppHost.Sdk@17.0.0\n*/", false)]
+    [InlineData("var example = \"\"\"\n#:sdk Aspire.AppHost.Sdk@17.0.0\n\"\"\";", false)]
+    [InlineData("/* comment */\n#:sdk Aspire.AppHost.Sdk@17.0.0", true)]
+    [InlineData("#:sdk Aspire.AppHost.Sdk", true)]
+    public void CanHandle_OnlyActiveCompleteSdkDirectiveLines(string content, bool expected)
+    {
+        var appHost = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.cs"));
+        File.WriteAllText(appHost.FullName, content);
+        var project = CreateDotNetAppHostProject(new TestDotNetCliRunner());
+
+        Assert.Equal(expected, project.CanHandle(appHost));
+    }
+
+    [Theory]
+    [InlineData("Aspire.Hosting.AppHost", true)]
+    [InlineData("aspire.hosting.apphost", true)]
+    [InlineData("Aspire.Hosting.AppHost.Extra", false)]
+    public void CanHandle_ExplicitPackageFileAppHost(string packageId, bool expected)
+    {
+        var appHost = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.cs"));
+        File.WriteAllText(appHost.FullName, $"#:package {packageId}@17.0.0");
+        var project = CreateDotNetAppHostProject(new TestDotNetCliRunner());
+
+        Assert.Equal(expected, project.CanHandle(appHost));
     }
 
     [Fact]

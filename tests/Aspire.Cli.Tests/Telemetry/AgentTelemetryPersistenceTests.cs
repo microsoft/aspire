@@ -27,6 +27,12 @@ namespace Aspire.Cli.Tests.Telemetry;
 
 public class AgentTelemetryPersistenceTests(ITestOutputHelper outputHelper)
 {
+    // Recovery must outlast the exporter's real three-minute lease and allow retries; shared test timeouts can expire too soon.
+    private const int LeaseRecoveryTimeoutMilliseconds = 5 * 60 * 1000;
+
+    // Allow an extra minute for provider disposal after the drain deadline.
+    private const int LeaseRecoveryProcessTimeoutMilliseconds = 6 * 60 * 1000;
+
     [Fact]
     public void SharedExporter_DisablesStandardMetricsAndPerformanceCounters()
     {
@@ -56,10 +62,13 @@ public class AgentTelemetryPersistenceTests(ITestOutputHelper outputHelper)
                     var data = envelope.RootElement.GetProperty("data");
                     var baseType = data.GetProperty("baseType").GetString()!;
                     var baseData = data.GetProperty("baseData");
-                    var name = baseType == "MetricData"
-                        ? baseData.GetProperty("metrics")[0].GetProperty("name").GetString()!
-                        : baseData.GetProperty("name").GetString()!;
-                    if (baseType == "RemoteDependencyData")
+                    var name = baseType switch
+                    {
+                        "MetricData" => baseData.GetProperty("metrics")[0].GetProperty("name").GetString()!,
+                        "MessageData" => baseData.GetProperty("message").GetString()!,
+                        _ => baseData.GetProperty("name").GetString()!
+                    };
+                    if (baseType is "RemoteDependencyData" or "MessageData")
                     {
                         var properties = baseData.GetProperty("properties");
                         Assert.Equal("1.0.0-test", properties.GetProperty(TelemetryConstants.Tags.CliVersion).GetString());
@@ -80,13 +89,15 @@ public class AgentTelemetryPersistenceTests(ITestOutputHelper outputHelper)
                 $"InstrumentationKey={Guid.NewGuid()};IngestionEndpoint=https://localhost/", storageDirectory,
                 builder =>
                 {
-                    builder.AddProcessor(new CliTagEnrichmentProcessor(fixture.TagsSource, fixture.Telemetry));
+                    builder.AddProcessor(new ActivityTagEnrichmentProcessor(fixture.Telemetry));
                     builder.ConfigureServices(services => services.Configure<AzureMonitorExporterOptions>(options =>
                     {
                         exporterOptions = options;
                         options.Transport = new HttpClientTransport(client);
                     }));
-                });
+                },
+                logging => logging.AddProcessor(new LogRecordTagEnrichmentProcessor(fixture.Telemetry)),
+                options => options.Transport = new HttpClientTransport(client));
 
             Assert.NotNull(exporterOptions);
             Assert.False(exporterOptions.EnableLiveMetrics);
@@ -108,11 +119,14 @@ public class AgentTelemetryPersistenceTests(ITestOutputHelper outputHelper)
                 Assert.Null(activity.GetTagItem(TelemetryConstants.Tags.CliVersion));
             }
 
-            Assert.True(await provider.ForceFlushAsync(10_000));
+            // Bypass the recorder so only the log processor can supply default metadata.
+            provider.EventLogger.LogInformation("reported-event");
+
+            Assert.True(await provider.ForceFlushAsync(TestConstants.DefaultTimeoutDuration).DefaultTimeout());
             Assert.Equal(
-                [("MetricData", "_OTELRESOURCE_"), ("RemoteDependencyData", "reported-operation")],
-                exportedItems.ToArray());
-        }, workspace.WorkspaceRoot.FullName);
+                [("MessageData", "reported-event"), ("MetricData", "_OTELRESOURCE_"), ("RemoteDependencyData", "reported-operation")],
+                exportedItems.OrderBy(item => item.BaseType, StringComparer.Ordinal).ToArray());
+        }, workspace.WorkspaceRoot.FullName, new RemoteInvokeOptions { TimeOut = TestConstants.LongTimeoutDuration });
     }
 
     [Theory]
@@ -130,6 +144,8 @@ public class AgentTelemetryPersistenceTests(ITestOutputHelper outputHelper)
             var shutdown = bool.Parse(shutdownValue);
             var persist = bool.Parse(persistValue);
             TelemetryManager.ConfigureExporterForProcess(isAgentTelemetryInvocation: false, isCIEnvironment: !persist);
+            // The drain started by provider.ForceFlush or provider.Shutdown below must be the only drain that can upload.
+            AzureMonitorExporterTestHooks.DisableEagerStorageDrain();
             var requestStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var releaseUpload = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var uploaded = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -258,7 +274,7 @@ public class AgentTelemetryPersistenceTests(ITestOutputHelper outputHelper)
             using var fixture = new TelemetryFixture(telemetryConfiguration: configuration, initialize: false);
             Resource? azureTraceResource = null;
             Resource? azureLogResource = null;
-            using var manager = new TelemetryManager(configuration, fixture.TagsSource, fixture.Telemetry, NullLogger<TelemetryManager>.Instance,
+            using var manager = new TelemetryManager(configuration, fixture.Telemetry, NullLogger<TelemetryManager>.Instance,
                 (resource, _) =>
                 {
                     var provider = AzureMonitorTelemetryProvider.Create(new ServiceCollection(), resource, AspireCliTelemetry.EventLogCategoryName,
@@ -370,7 +386,6 @@ public class AgentTelemetryPersistenceTests(ITestOutputHelper outputHelper)
     private static TelemetryManager CreateDisabledManager(TelemetryFixture fixture)
         => new(
             new TelemetryConfiguration { ReportedTelemetryEnabled = false },
-            fixture.TagsSource,
             fixture.Telemetry,
             NullLogger<TelemetryManager>.Instance);
 
@@ -403,7 +418,9 @@ public class AgentTelemetryPersistenceTests(ITestOutputHelper outputHelper)
         }, storage).Dispose();
 
         // A producer can exit while holding the exporter's three-minute blob lease. Exercise real
-        // expiry/recovery rather than editing private storage names or disabling exporter behavior.
+        // expiry/recovery rather than editing private storage names. Other tests here set the exporter's
+        // own *ForTesting drain switches (see AzureMonitorExporterTestHooks), but only to choose which
+        // drain uploads; this test needs the exporter's default drain and lease behavior.
         RemoteExecutor.Invoke(static async (directory, lockPath) =>
         {
             TelemetryManager.ConfigureExporterForProcess(isAgentTelemetryInvocation: true, isCIEnvironment: false);
@@ -430,10 +447,10 @@ public class AgentTelemetryPersistenceTests(ITestOutputHelper outputHelper)
             });
             using var client = new HttpClient(handler);
             using var provider = CreateRecoveryProvider(directory, client);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+            using var timeout = new CancellationTokenSource(LeaseRecoveryTimeoutMilliseconds);
             await AgentTelemetryUploader.DrainAsync(directory, lockPath, timeout.Token);
             Assert.True(delivered.Task.IsCompletedSuccessfully);
-        }, storage, lockPath, new RemoteInvokeOptions { TimeOut = 360_000 }).Dispose();
+        }, storage, lockPath, new RemoteInvokeOptions { TimeOut = LeaseRecoveryProcessTimeoutMilliseconds }).Dispose();
     }
 
     private static TracerProvider CreateRecoveryProvider(string storage, HttpClient client)
@@ -483,6 +500,8 @@ public class AgentTelemetryPersistenceTests(ITestOutputHelper outputHelper)
         {
             var persist = !bool.Parse(value);
             TelemetryManager.ConfigureExporterForProcess(isAgentTelemetryInvocation: false, isCIEnvironment: !persist);
+            // The drain started by provider.ForceFlush below must be the only drain that can upload.
+            AzureMonitorExporterTestHooks.DisableEagerStorageDrain();
             var requestStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var releaseUpload = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var uploaded = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -566,4 +585,108 @@ public class AgentTelemetryPersistenceTests(ITestOutputHelper outputHelper)
             }
         }, workspace.Path, isCIEnvironment.ToString());
     }
+
+    [Fact]
+    public void ForceFlush_WithEagerDrainDisabled_FlushDrainSnapshotsStorageAfterPersisting()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var storage = workspace.CreateDirectory("storage").FullName;
+
+        // An earlier local invocation persisted telemetry and exited before any drain uploaded it.
+        RemoteExecutor.Invoke(static async directory =>
+        {
+            TelemetryManager.ConfigureExporterForProcess(isAgentTelemetryInvocation: false, isCIEnvironment: false);
+            AzureMonitorExporterTestHooks.DisableEagerStorageDrain();
+            AzureMonitorExporterTestHooks.DisableFlushAndShutdownStorageDrain();
+            var agentUploads = 0;
+            using var handler = new MockHttpMessageHandler(async (request, cancellationToken) =>
+            {
+                var payload = await request.Content!.ReadAsStringAsync(cancellationToken);
+                if (payload.Contains(TelemetryConstants.Tags.AgentEventType, StringComparison.Ordinal))
+                {
+                    Interlocked.Increment(ref agentUploads);
+                }
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"itemsReceived":1,"itemsAccepted":1,"errors":[]}""")
+                };
+            });
+            using var client = new HttpClient(handler);
+            using (var provider = CreateRecoveryProvider(directory, client))
+            {
+                using var source = new ActivitySource("AgentRecoveryTest");
+                using (var activity = source.StartActivity(TelemetryConstants.Activities.AgentTelemetry))
+                {
+                    Assert.NotNull(activity);
+                    activity.SetTag(TelemetryConstants.Tags.AgentEventType, "stored_invocation");
+                }
+                Assert.True(await Task.Run(() => provider.ForceFlush(10_000)).DefaultTimeout());
+            }
+            Assert.True(AgentTelemetryUploader.HasPendingTelemetry(directory));
+            Assert.Equal(0, Volatile.Read(ref agentUploads));
+        }, storage).Dispose();
+
+        // Production never disables the eager startup drain. With a backlog it would occupy the only drain
+        // slot, so the drain started by ForceFlush could return without uploading and the new telemetry would
+        // wait for a later drain. This verifies only the exporter behavior the other tests rely on once the
+        // eager drain is disabled: the flush drain snapshots storage after ForceFlush persists, so its first
+        // batch carries both the backlog and the new events. It is not a guarantee about CLI upload timing.
+        RemoteExecutor.Invoke(static async directory =>
+        {
+            TelemetryManager.ConfigureExporterForProcess(isAgentTelemetryInvocation: false, isCIEnvironment: false);
+            AzureMonitorExporterTestHooks.DisableEagerStorageDrain();
+            var firstUpload = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseUpload = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var handler = new MockHttpMessageHandler(async (request, cancellationToken) =>
+            {
+                var payload = await request.Content!.ReadAsStringAsync(cancellationToken);
+                // The exporter also sends its resource metrics. Only gate agent telemetry batches.
+                if (payload.Contains(TelemetryConstants.Tags.AgentEventType, StringComparison.Ordinal))
+                {
+                    firstUpload.TrySetResult(payload);
+                    await releaseUpload.Task.WaitAsync(cancellationToken);
+                }
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"itemsReceived":4,"itemsAccepted":4,"errors":[]}""")
+                };
+            });
+            using var client = new HttpClient(handler);
+            using var provider = CreateRecoveryProvider(directory, client);
+            using var source = new ActivitySource("AgentRecoveryTest");
+            string[] eventTypes = ["skill_invocation", "tool_invocation", "reference_file_read"];
+            foreach (var eventType in eventTypes)
+            {
+                using var activity = source.StartActivity(TelemetryConstants.Activities.AgentTelemetry);
+                Assert.NotNull(activity);
+                activity.SetTag(TelemetryConstants.Tags.AgentEventType, eventType);
+            }
+
+            try
+            {
+                Assert.True(await Task.Run(() => provider.ForceFlush(10_000)).DefaultTimeout());
+                var payload = await firstUpload.Task.DefaultTimeout();
+                // The flush drain snapshots storage after persisting, so its first batch carries both the backlog and the new events.
+                Assert.Equal(eventTypes.Append("stored_invocation").Order(), ReadAgentEventTypes(payload).Order());
+            }
+            finally
+            {
+                releaseUpload.TrySetResult();
+                provider.Shutdown();
+            }
+        }, storage).Dispose();
+    }
+
+    private static IEnumerable<string> ReadAgentEventTypes(string payload)
+        => payload.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line =>
+            {
+                // {"data":{"baseType":"RemoteDependencyData","baseData":{"properties":{"aspire.cli.agent.event_type":"skill_invocation",...}}},...}
+                using var envelope = JsonDocument.Parse(line);
+                return envelope.RootElement.GetProperty("data").GetProperty("baseData").TryGetProperty("properties", out var properties)
+                    && properties.TryGetProperty(TelemetryConstants.Tags.AgentEventType, out var eventType)
+                    ? eventType.GetString()
+                    : null;
+            })
+            .OfType<string>();
 }
