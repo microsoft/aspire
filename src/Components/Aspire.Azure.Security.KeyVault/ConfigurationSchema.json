@@ -128,6 +128,15 @@
                       "description": "Gets or sets a boolean value that indicates whether the OpenTelemetry tracing is disabled or not.",
                       "default": false
                     },
+                    "HealthCheckCreateSecretWhenNotFound": {
+                      "type": "boolean",
+                      "description": "Gets or sets whether the health check creates the secret when it is not found. Enabling this requires permission to set secrets.",
+                      "default": false
+                    },
+                    "HealthCheckSecretName": {
+                      "type": "string",
+                      "description": "Gets or sets the name of the secret fetched by the Key Vault secrets health check. If not specified, the default secret name is AzureKeyVaultSecretsHealthCheck."
+                    },
                     "VaultUri": {
                       "type": "string",
                       "format": "uri",
