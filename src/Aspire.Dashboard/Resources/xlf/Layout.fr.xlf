@@ -2,6 +2,11 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
   <file datatype="xml" source-language="en" target-language="fr" original="../Layout.resx">
     <body>
+      <trans-unit id="BrowserStorageSaveFailed">
+        <source>Couldn't save the change. Check that browser storage is available and try again.</source>
+        <target state="translated">Impossible d’enregistrer la modification. Vérifiez que le stockage du navigateur est disponible et réessayez.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="DashboardRunMenuAccessibleLabel">
         <source>Select run: {0}</source>
         <target state="translated">Sélectionner exécuter : {0}</target>
@@ -334,38 +339,43 @@
       </trans-unit>
       <trans-unit id="ResourcePaneActivityFailedSingleTooltip">
         <source>{0} failed trace in the last {1} minutes</source>
-        <target state="new">{0} failed trace in the last {1} minutes</target>
+        <target state="translated">{0} trace en échec au cours des {1} dernières minutes</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneActivityFailedTooltip">
         <source>{0} failed traces in the last {1} minutes</source>
-        <target state="new">{0} failed traces in the last {1} minutes</target>
+        <target state="translated">{0} traces ayant échoué au cours des {1} dernières minutes</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneActivityIncomingSingleTooltip">
         <source>{0} incoming trace in the last {1} minutes</source>
-        <target state="new">{0} incoming trace in the last {1} minutes</target>
+        <target state="translated">{0} trace entrante au cours des {1} dernières minutes</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneActivityIncomingTooltip">
         <source>{0} incoming traces in the last {1} minutes</source>
-        <target state="new">{0} incoming traces in the last {1} minutes</target>
+        <target state="translated">{0} traces entrantes au cours des {1} dernières minutes</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneActivityP95Tooltip">
         <source>P95 latency: {0} in the last {1} minutes</source>
-        <target state="new">P95 latency: {0} in the last {1} minutes</target>
+        <target state="translated">Latence p95 : {0} au cours des {1} dernières minutes</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneActivitySampledP95Tooltip">
         <source>Sample p95 latency: {0} in the last {1} minutes</source>
-        <target state="new">Sample p95 latency: {0} in the last {1} minutes</target>
+        <target state="translated">Exemple de latence p95 : {0} au cours des {1} dernières minutes</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneChildOf">
         <source>Child of {0}</source>
         <target state="translated">Enfant de {0}</target>
         <note>{0} is the parent resource name. This is hierarchy, not a dependency.</note>
+      </trans-unit>
+      <trans-unit id="ResourcePaneChildResources">
+        <source>Child resources</source>
+        <target state="new">Child resources</target>
+        <note />
       </trans-unit>
       <trans-unit id="ResourcePaneClose">
         <source>Hide resource list</source>
@@ -413,8 +423,8 @@
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGrouping">
-        <source>Group resources</source>
-        <target state="translated">Regrouper les ressources</target>
+        <source>Group by</source>
+        <target state="needs-review-translation">Regrouper les ressources</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGroupingNone">
@@ -542,41 +552,6 @@
         <target state="translated">Actions pour {0}</target>
         <note />
       </trans-unit>
-      <trans-unit id="ResourcePaneSelectionAddHint">
-        <source>Add/remove</source>
-        <target state="translated">Ajouter/Supprimer</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionCommandChord">
-        <source>⌘ + click</source>
-        <target state="translated">⌘ + clic</target>
-        <note>Resource selection gesture, displayed in a keycap. The symbol refers to the macOS Command key.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionCommandDescription">
-        <source>To add or remove a resource, hold Command while clicking. To select a range, hold Shift while clicking.</source>
-        <target state="translated">Pour ajouter ou supprimer une ressource, maintenez la touche Commande enfoncée tout en cliquant. Pour sélectionner une plage, maintenez la touche Maj enfoncée tout en cliquant.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionControlChord">
-        <source>Ctrl + click</source>
-        <target state="translated">CTRL + clic</target>
-        <note>Resource selection gesture, displayed in a keycap.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionControlDescription">
-        <source>To add or remove a resource, hold Control while clicking. To select a range, hold Shift while clicking.</source>
-        <target state="translated">Pour ajouter ou supprimer une ressource, maintenez la touche Contrôle enfoncée tout en cliquant. Pour sélectionner une plage, maintenez la touche Maj enfoncée tout en cliquant.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionRangeChord">
-        <source>Shift + click</source>
-        <target state="translated">Maj + clic</target>
-        <note>Resource range selection gesture, displayed in a keycap.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionRangeHint">
-        <source>Select range</source>
-        <target state="translated">Sélectionner une plage</target>
-        <note />
-      </trans-unit>
       <trans-unit id="ResourcePaneTagGroupLabel">
         <source>{0}, {1}</source>
         <target state="translated">{0}, {1}</target>
@@ -587,14 +562,14 @@
         <target state="translated">Développer ou réduire : {0}</target>
         <note>{0} is the group name</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneTelemetryOnly">
+      <trans-unit id="ResourcePaneTelemetryOnlyGroup">
         <source>Telemetry sources</source>
         <target state="translated">Sources de télémétrie</target>
         <note />
       </trans-unit>
-      <trans-unit id="ResourcePaneTelemetryOnlyGroup">
-        <source>Telemetry sources</source>
-        <target state="translated">Sources de télémétrie</target>
+      <trans-unit id="ResourcePaneTelemetrySourceNoConsoleLogs">
+        <source>Telemetry sources do not produce console logs.</source>
+        <target state="new">Telemetry sources do not produce console logs.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneUntaggedGroup">

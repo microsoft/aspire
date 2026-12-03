@@ -4,7 +4,13 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
+using Kusto.Data.Exceptions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Aspire.Hosting.Azure.Kusto.Tests;
@@ -48,7 +54,7 @@ public class AzureKustoHealthCheckTests
         var acceptTask = AcceptAndRespondAsync(listener, cts.Token);
 
         var kcsb = AzureKustoBuilderExtensions.GetConnectionStringBuilder(kusto.Resource, $"http://localhost:{port}");
-        var healthCheck = new AzureKustoHealthCheck(kcsb, isClusterCheck: true);
+        var healthCheck = new AzureKustoHealthCheck(kcsb, checkCluster: true);
 
         var result = await healthCheck.CheckHealthAsync(new HealthCheckContext(), cts.Token);
 
@@ -57,6 +63,45 @@ public class AzureKustoHealthCheckTests
 
         // The fake endpoint answers with 400, so the check is unhealthy.
         Assert.Equal(HealthStatus.Unhealthy, result.Status);
+    }
+
+    [Fact]
+    public async Task EmulatorHealthCheck_IsUnhealthyWhenDefaultDatabaseIsNotReady()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var endpointBuilder = WebApplication.CreateSlimBuilder();
+        endpointBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var endpoint = endpointBuilder.Build();
+
+        // The emulator can answer .show version before it can query its default database.
+        endpoint.MapPost("/v1/rest/mgmt", () => Results.Text(
+            """
+            {"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"BuildVersion","DataType":"String","ColumnType":"string"}],"Rows":[["1.0"]]}]}
+            """, "application/json"));
+        endpoint.MapPost("/v1/rest/query", () => Results.Text(
+            """
+            {"error":{"code":"BadRequest_EntityNotFound","message":"Request is invalid and cannot be executed.",
+            "@type":"Kusto.Data.Exceptions.EntityNotFoundException",
+            "@message":"Entity ID 'NetDefaultDB' of kind 'Database' was not found.","@failureCode":400}}
+            """, "application/json", statusCode: 400));
+        await endpoint.StartAsync(cancellationToken);
+        var port = new Uri(Assert.Single(endpoint.Urls)).Port;
+
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var kusto = builder.AddAzureKustoCluster("kusto").RunAsEmulator(container =>
+        {
+            container.WithEndpoint("http", e => e.AllocatedEndpoint = new(e, "localhost", port));
+        });
+        using var app = builder.Build();
+        await builder.Eventing.PublishAsync(new ConnectionStringAvailableEvent(kusto.Resource, app.Services), cancellationToken);
+
+        var healthCheckKey = Assert.Single(kusto.Resource.Annotations.OfType<HealthCheckAnnotation>()).Key;
+        var healthChecks = app.Services.GetRequiredService<HealthCheckService>();
+        var report = await healthChecks.CheckHealthAsync(registration => registration.Name == healthCheckKey, cancellationToken);
+
+        var entry = Assert.Single(report.Entries).Value;
+        Assert.Equal(HealthStatus.Unhealthy, entry.Status);
+        Assert.IsType<EntityNotFoundException>(entry.Exception);
     }
 
     private static Socket? TryBindIPv6Loopback(int port)

@@ -438,7 +438,7 @@ internal sealed class PipelineActivityReporter : IPipelineActivityReporter, IAsy
                             }
                         }
 
-                        dtos = DashboardServiceData.CreateInputDtos(_fileUploadStore, interactionId, inputsInfo, dtos);
+                        dtos = DashboardServiceData.CreateInputDtos(_fileUploadStore, interactionId, inputsInfo, dtos, dependencyChange: false, _logger);
                         DashboardServiceData.ProcessInputs(
                             serviceProvider,
                             logger,
