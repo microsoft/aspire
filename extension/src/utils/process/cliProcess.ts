@@ -64,6 +64,10 @@ export function mergeCliSpawnEnvironment(env: Record<string, string | undefined>
         return;
     }
 
+    if (envVars.some(e => e.name === EnvironmentVariables.ASPIRE_CLI_PARENT_PID)) {
+        removeInheritedCliParentStartTimes(env);
+    }
+
     for (const e of envVars) {
         if (process.platform === 'win32') {
             const incomingKey = e.name.toLowerCase();
@@ -74,6 +78,27 @@ export function mergeCliSpawnEnvironment(env: Record<string, string | undefined>
         }
 
         env[e.name] = e.value;
+    }
+}
+
+/**
+ * Drops launcher start times inherited from the extension host's own environment before a new launcher
+ * identity is stamped. They describe another process: left in place, one would be paired with the new
+ * PID when no start time is sent, and an inherited `_STABLE` value would take precedence over a fresh
+ * `ASPIRE_CLI_PARENT_STARTED`. Either way the CLI would treat a healthy launcher as dead and exit.
+ */
+function removeInheritedCliParentStartTimes(env: Record<string, string | undefined>): void {
+    // Environment variable names are case-insensitive on Windows, but this plain object is not.
+    const normalize = (name: string) => process.platform === 'win32' ? name.toUpperCase() : name;
+    const startTimeNames = new Set<string>([
+        EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED,
+        EnvironmentVariables.ASPIRE_CLI_PARENT_STARTED_STABLE,
+    ]);
+
+    for (const key of Object.keys(env)) {
+        if (startTimeNames.has(normalize(key))) {
+            delete env[key];
+        }
     }
 }
 

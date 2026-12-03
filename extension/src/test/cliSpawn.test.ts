@@ -42,6 +42,51 @@ suite('spawnCliProcess tests', () => {
         }
     });
 
+    test('merging a launcher identity drops inherited start times', () => {
+        for (const platform of ['linux', 'win32', 'darwin'] as const) {
+            for (const startTimeMilliseconds of [undefined, 1_700_000_000_999]) {
+                const platformStub = sinon.stub(process, 'platform').value(platform);
+                try {
+                    // Windows treats differently cased names as the same variable; elsewhere they are distinct.
+                    const env: Record<string, string | undefined> = {
+                        ASPIRE_CLI_PARENT_PID: '7',
+                        ASPIRE_CLI_PARENT_STARTED: '1',
+                        ASPIRE_CLI_PARENT_STARTED_STABLE: '2',
+                        aspire_cli_parent_started_stable: '3',
+                        UNRELATED: 'kept',
+                    };
+                    const identity = buildCliParentWatchdogEnvironment(42, platform, startTimeMilliseconds);
+
+                    mergeCliSpawnEnvironment(env, identity);
+
+                    assert.deepStrictEqual(env, {
+                        ...(platform === 'win32' ? {} : { aspire_cli_parent_started_stable: '3' }),
+                        ...Object.fromEntries(identity.map(e => [e.name, e.value])),
+                        UNRELATED: 'kept',
+                    });
+                }
+                finally {
+                    platformStub.restore();
+                }
+            }
+        }
+    });
+
+    test('merging variables without a launcher identity keeps an inherited one', () => {
+        const env: Record<string, string | undefined> = {
+            ASPIRE_CLI_PARENT_PID: '7',
+            ASPIRE_CLI_PARENT_STARTED: '1',
+        };
+
+        mergeCliSpawnEnvironment(env, [{ name: 'UNRELATED', value: 'added' }]);
+
+        assert.deepStrictEqual(env, {
+            ASPIRE_CLI_PARENT_PID: '7',
+            ASPIRE_CLI_PARENT_STARTED: '1',
+            UNRELATED: 'added',
+        });
+    });
+
     test('cli parent watchdog environment reads the start time of this process from the OS', async function () {
         await warmCurrentProcessStartTime();
         const env = getCliParentWatchdogEnvironment();
