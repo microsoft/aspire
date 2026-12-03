@@ -88,7 +88,7 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
     [InlineData(390, 844)]
     [InlineData(768, 1024)]
     [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task ResourceDrawer_ScrollsOnlyListAndKeepsFiltersAndFooterAvailable(int width, int height)
+    public async Task ResourceDrawer_ScrollsOnlyListAndKeepsFiltersAvailable(int width, int height)
     {
         await RunTestAsync(async page =>
         {
@@ -99,16 +99,12 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
             var list = page.Locator(".resource-pane-list");
             await Assertions.Expect(list.Locator("[data-resource-name='tag-a']").First).ToBeVisibleAsync();
             var header = page.Locator(".resource-pane-head");
-            var footer = page.Locator(".resource-pane-foot").First;
             var headerBefore = await header.EvaluateAsync<double>("header => header.getBoundingClientRect().top - header.closest('.resource-pane').getBoundingClientRect().top");
-            var footerBefore = await footer.EvaluateAsync<double>("footer => footer.closest('.resource-pane').getBoundingClientRect().bottom - footer.getBoundingClientRect().bottom");
             Assert.True(await list.EvaluateAsync<bool>("list => list.scrollHeight > list.clientHeight"));
             await list.EvaluateAsync("list => list.scrollTop = list.scrollHeight");
             Assert.True(await list.EvaluateAsync<bool>("list => list.scrollTop > 0"));
             Assert.Equal(headerBefore, await header.EvaluateAsync<double>("header => header.getBoundingClientRect().top - header.closest('.resource-pane').getBoundingClientRect().top"));
-            Assert.Equal(footerBefore, await footer.EvaluateAsync<double>("footer => footer.closest('.resource-pane').getBoundingClientRect().bottom - footer.getBoundingClientRect().bottom"));
             await Assertions.Expect(header.GetByRole(AriaRole.Searchbox)).ToBeVisibleAsync();
-            await Assertions.Expect(footer).ToBeVisibleAsync();
             await Assertions.Expect(page.Locator(".resource-content")).Not.ToBeVisibleAsync();
             var overflowing = await page.Locator(".resource-pane").EvaluateAsync<bool>("pane => pane.scrollWidth > pane.clientWidth");
             Assert.False(overflowing);

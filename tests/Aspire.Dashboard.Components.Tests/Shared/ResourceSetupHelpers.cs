@@ -15,6 +15,7 @@ using Aspire.Dashboard.Tests;
 using Aspire.Dashboard.Tests.Shared;
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -26,13 +27,16 @@ namespace Aspire.Dashboard.Components.Tests.Shared;
 
 internal static class ResourceSetupHelpers
 {
-    public static Task ToggleHiddenResourcesAsync(IRenderedComponent<ResourcesLayout> component, bool show)
+    public static async Task ToggleHiddenResourcesAsync(IRenderedComponent<ResourcesLayout> component, bool show)
     {
-        var menu = component.FindComponents<AspireMenuButton>()
-            .Single(button => button.Instance.Title == Resources.Resources.ResourcesChangeViewOptions);
-        var text = show ? Resources.ControlsStrings.ShowHiddenResources : Resources.ControlsStrings.HideHiddenResources;
-        var item = Assert.Single(menu.Instance.ItemsProvider(), item => item.Text == text);
-        return component.InvokeAsync(item.OnClick!);
+        if (component.FindAll(".resource-filter").Count == 0)
+        {
+            await component.Find("#resourcePaneFilterButton").ClickAsync(new MouseEventArgs());
+        }
+
+        var checkbox = component.FindComponents<FluentCheckbox>()
+            .Single(box => box.Instance.Class?.Contains("resource-filter-show-hidden-checkbox", StringComparison.Ordinal) == true);
+        await component.InvokeAsync(() => checkbox.Instance.ValueChanged.InvokeAsync(show));
     }
 
     public static void ToggleResourceList<T>(IRenderedComponent<T> component) where T : class, IComponent
@@ -65,7 +69,6 @@ internal static class ResourceSetupHelpers
         var module = context.JSInterop.SetupModule(invocation => invocation.Arguments[0] is string path && path.Contains(nameof(ResourcesLayout), StringComparison.Ordinal));
         module.SetupVoid("registerPaneResizer", _ => true).SetVoidResult();
         module.SetupVoid("unregisterPaneResizer", _ => true).SetVoidResult();
-        module.Setup<bool>("usesCommandSelectionModifier", _ => true).SetResult(false);
         module.SetupVoid("registerResourceOrdering", _ => true).SetVoidResult();
         module.SetupVoid("unregisterResourceOrdering", _ => true).SetVoidResult();
         module.SetupVoid("registerResourceContextMenu", _ => true).SetVoidResult();
