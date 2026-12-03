@@ -436,7 +436,7 @@ public class TelemetryApiServiceTests
 
         var service = CreateService(repository);
 
-        var result = await service.GetLogsAsync(resourceNames: ["service1-inst1"], traceId: null, severity: null, limit: 2, cancellationToken: CancellationToken.None);
+        var result = await service.GetLogsAsync(resourceNames: ["service1-inst1"], traceId: null, minimumSeverity: null, limit: 2, cancellationToken: CancellationToken.None);
 
         Assert.NotNull(result);
         Assert.Equal(3, result.TotalCount);
