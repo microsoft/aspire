@@ -264,7 +264,7 @@ internal sealed class AddCommand : BaseCommand
             if (applyPolyglotFilter)
             {
                 bool MatchesIntegrationName((string FriendlyName, NuGetPackage Package, PackageChannel Channel) p)
-                    => p.FriendlyName == integrationName || p.Package.Id == integrationName;
+                    => IsExactIntegrationMatch(p, integrationName);
 
                 // If the user named a specific integration that exists but is not polyglot-compatible, give a
                 // precise, actionable error rather than silently dropping it and fuzzy-matching something else.
@@ -294,7 +294,7 @@ internal sealed class AddCommand : BaseCommand
             }
 
             var filteredPackagesWithShortName = packagesWithShortName
-                .Where(p => p.FriendlyName == integrationName || p.Package.Id == integrationName)
+                .Where(p => IsExactIntegrationMatch(p, integrationName))
                 .ToList();
             var packageMatchKind = filteredPackagesWithShortName.Count > 0
                 ? ProfilingTelemetry.Values.AddPackageMatchKindExact
@@ -307,10 +307,18 @@ internal sealed class AddCommand : BaseCommand
             // forces the caller to supply an exact package id or friendly name.
             if (filteredPackagesWithShortName.Count == 0 && integrationName is not null && !_hostEnvironment.SupportsInteractiveInput)
             {
+                // A missing match is only the user's input when every source was searched completely.
+                // Otherwise the integration may exist in a failed source or past the result limit, so
+                // the outcome stays a reported search failure.
+                if (searchLimitReached || failedSources.Count > 0)
+                {
+                    throw new EmptyChoicesException(string.Format(CultureInfo.CurrentCulture, AddCommandStrings.ExactPackageMatchSearchIncomplete, integrationName));
+                }
+
                 var message = version is not null
                     ? string.Format(CultureInfo.CurrentCulture, AddCommandStrings.SpecifiedVersionRequiresExactPackageMatch, integrationName)
                     : string.Format(CultureInfo.CurrentCulture, AddCommandStrings.NonInteractiveRequiresExactPackageMatch, integrationName);
-                throw new EmptyChoicesException(message);
+                return AddCommandFailure(CliExitCodes.FailedToAddPackage, message);
             }
 
             if (filteredPackagesWithShortName.Count == 0 && integrationName is not null)
@@ -509,6 +517,12 @@ internal sealed class AddCommand : BaseCommand
         {
             return CommandResult.Cancelled();
         }
+        catch (AddCommandInputException ex)
+        {
+            // The user asked for something the complete search results don't contain. That's a
+            // validation outcome, not a product failure, so it isn't recorded as an error.
+            return AddCommandFailure(CliExitCodes.FailedToAddPackage, ex.Message);
+        }
         catch (EmptyChoicesException ex)
         {
             addActivity.SetProcessExitCode(CliExitCodes.FailedToAddPackage);
@@ -667,7 +681,7 @@ internal sealed class AddCommand : BaseCommand
             Path.Combine(projectDirectory.FullName, "nuget.config"));
     }
 
-    private static async Task<IEnumerable<(string FriendlyName, NuGetPackage Package, PackageChannel Channel)>> GetAllPackageVersions(
+    private static async Task<PackageSearchResult<(string FriendlyName, NuGetPackage Package, PackageChannel Channel)>> GetAllPackageVersions(
         DirectoryInfo workingDirectory,
         IEnumerable<(string FriendlyName, NuGetPackage Package, PackageChannel Channel)> possiblePackages,
         string? source,
@@ -680,17 +694,21 @@ internal sealed class AddCommand : BaseCommand
             : PackageSourceOverrideMappings.CreateForSourceOnlyOperations(source);
 
         var versions = new List<(string FriendlyName, NuGetPackage Package, PackageChannel Channel)>();
+        var limitReached = false;
+        var failedSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var channel in channels)
         {
             foreach (var package in distinctPackageIds)
             {
-                var packages = sourceMappings is null
+                var result = sourceMappings is null
                     ? await channel.GetPackageVersionsAsync(package.Package.Id, workingDirectory, cancellationToken)
                     : await channel.GetPackageVersionsAsync(package.Package.Id, workingDirectory, sourceMappings, cancellationToken);
-                versions.AddRange(packages.Select(p => (FriendlyName: package.FriendlyName, Package: p, Channel: channel)));
+                versions.AddRange(result.Packages.Select(p => (FriendlyName: package.FriendlyName, Package: p, Channel: channel)));
+                limitReached |= result.LimitReached;
+                failedSources.UnionWith(result.FailedSources);
             }
         }
-        return versions;
+        return new(versions, limitReached, failedSources.ToArray());
     }
 
     private async Task<IntegrationSelection> GetPackageByInteractiveFlow(
@@ -743,13 +761,26 @@ internal sealed class AddCommand : BaseCommand
             var allVersions = await InteractionService.ShowStatusAsync(
                 string.Format(CultureInfo.CurrentCulture, AddCommandStrings.SearchingForSpecifiedPackageVersion, selectedPackage.Package.Id, preferredVersion),
                 async () => await GetAllPackageVersions(workingDirectory, packageVersions, source ?? selectedSource, cancellationToken));
-            var matchedPreferredVersionPackage = allVersions.FirstOrDefault(packageVersion => packageVersion.Package.Version == preferredVersion);
+            var matchedPreferredVersionPackage = allVersions.Packages.FirstOrDefault(packageVersion => packageVersion.Package.Version == preferredVersion);
             if (matchedPreferredVersionPackage.Package is not null)
             {
                 return new(matchedPreferredVersionPackage, selectedSource);
             }
 
-            throw new EmptyChoicesException(string.Format(CultureInfo.CurrentCulture, AddCommandStrings.SpecifiedVersionNotFoundForPackage, selectedPackage.Package.Id, preferredVersion));
+            // The version may exist in a source that failed or in results past the search limit, so only
+            // a complete search proves the requested version doesn't exist.
+            if (allVersions.LimitReached || allVersions.FailedSources.Count > 0)
+            {
+                if (allVersions.LimitReached)
+                {
+                    InteractionService.DisplayNuGetSearchLimitWarning();
+                }
+
+                InteractionService.DisplayNuGetSearchFailureWarnings(allVersions.FailedSources);
+                throw new EmptyChoicesException(string.Format(CultureInfo.CurrentCulture, AddCommandStrings.SpecifiedVersionSearchIncomplete, selectedPackage.Package.Id, preferredVersion));
+            }
+
+            throw new AddCommandInputException(string.Format(CultureInfo.CurrentCulture, AddCommandStrings.SpecifiedVersionNotFoundForPackage, selectedPackage.Package.Id, preferredVersion));
         }
 
         // When PR hives are present, prefer the package that exactly matches the installed
@@ -846,6 +877,17 @@ internal sealed class AddCommand : BaseCommand
     private readonly record struct IntegrationSelection(
         (string FriendlyName, NuGetPackage Package, PackageChannel Channel) Package,
         string? SourceOverride);
+
+    // Package IDs are case-insensitive, and friendly names are generated in lowercase, so a selector
+    // such as 'Redis' should match the 'redis' integration.
+    private static bool IsExactIntegrationMatch((string FriendlyName, NuGetPackage Package, PackageChannel Channel) package, string? integrationName)
+        => integrationName is not null &&
+            (string.Equals(package.FriendlyName, integrationName, StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(package.Package.Id, integrationName, StringComparisons.NuGetPackageId));
+
+    // Thrown when the user's input doesn't match complete search results. Unlike EmptyChoicesException,
+    // which also covers empty or failed searches, this is a validation outcome that isn't recorded as an error.
+    private sealed class AddCommandInputException(string message) : Exception(message);
 }
 
 internal interface IAddCommandPrompter
