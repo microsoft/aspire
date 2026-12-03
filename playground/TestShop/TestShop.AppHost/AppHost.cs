@@ -93,7 +93,7 @@ var storefrontCertificate = builder.AddParameter("storefront-certificate")
 // Optional parameters are not supported when publishing a manifest.
 if (builder.ExecutionContext.IsRunMode)
 {
-    storefrontCertificate.WithOptional();
+    storefrontCertificate.AsOptional();
 }
 
 var postgres = builder.AddPostgres("postgres")
