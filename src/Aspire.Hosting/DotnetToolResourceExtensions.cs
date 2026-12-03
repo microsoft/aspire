@@ -30,10 +30,24 @@ public static class DotnetToolResourceExtensions
     /// <param name="packageId">The package id of the tool.</param>
     /// <returns>The <see cref="IResourceBuilder{T}"/>.</returns>
     /// <ats-returns>The resource builder.</ats-returns>
-    [AspireExport]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addDotnetTool export.")]
     [Obsolete("Use AddDotnetCliTool from the Aspire.Hosting.Dotnet package instead.")]
     public static IResourceBuilder<DotnetToolResource> AddDotnetTool(this IDistributedApplicationBuilder builder, [ResourceName] string name, string packageId)
         => builder.AddDotnetTool(new DotnetToolResource(name, packageId));
+
+    /// <summary>
+    /// Adds a .NET tool resource to the application model.
+    /// </summary>
+    /// <param name="builder">The distributed application builder.</param>
+    /// <param name="name">The name of the resource.</param>
+    /// <param name="packageId">The package ID of the tool.</param>
+    /// <returns>The resource builder.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
+    [AspireExport("addDotnetTool")]
+    [Obsolete("Use addDotnetCliTool from the Aspire.Hosting.Dotnet package instead.")]
+    internal static IResourceBuilder<DotnetToolResource> AddDotnetToolForPolyglot(
+        this IDistributedApplicationBuilder builder, [ResourceName] string name, string packageId)
+        => builder.AddDotnetTool(name, packageId);
 
     /// <summary>
     /// Adds a .NET tool resource to the distributed application model and configures it for execution via the <c>dotnet

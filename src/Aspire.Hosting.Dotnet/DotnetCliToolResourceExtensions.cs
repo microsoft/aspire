@@ -33,6 +33,7 @@ public static class DotnetCliToolResourceExtensions
     /// </code>
     /// </example>
     [AspireExport]
+    [Experimental("ASPIREDOTNETCLITOOL001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public static IResourceBuilder<DotnetCliToolResource> AddDotnetCliTool(
         this IDistributedApplicationBuilder builder, [ResourceName] string name, string packageId)
         => builder.AddDotnetCliTool(new DotnetCliToolResource(name, packageId));
