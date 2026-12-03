@@ -389,6 +389,10 @@ pub enum EndpointProperty {
     HostAndPort,
     #[serde(rename = "TlsEnabled")]
     TlsEnabled,
+    #[serde(rename = "BrowserOrigins")]
+    BrowserOrigins,
+    #[serde(rename = "PrimaryBrowserOrigin")]
+    PrimaryBrowserOrigin,
 }
 
 impl std::fmt::Display for EndpointProperty {
@@ -402,6 +406,8 @@ impl std::fmt::Display for EndpointProperty {
             Self::TargetPort => write!(f, "TargetPort"),
             Self::HostAndPort => write!(f, "HostAndPort"),
             Self::TlsEnabled => write!(f, "TlsEnabled"),
+            Self::BrowserOrigins => write!(f, "BrowserOrigins"),
+            Self::PrimaryBrowserOrigin => write!(f, "PrimaryBrowserOrigin"),
         }
     }
 }
@@ -596,6 +602,40 @@ impl std::fmt::Display for UrlDisplayLocation {
         match self {
             Self::SummaryAndDetails => write!(f, "SummaryAndDetails"),
             Self::DetailsOnly => write!(f, "DetailsOnly"),
+        }
+    }
+}
+
+/// TestOutcome
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TestOutcome {
+    #[default]
+    #[serde(rename = "Failed")]
+    Failed,
+    #[serde(rename = "Passed")]
+    Passed,
+    #[serde(rename = "Skipped")]
+    Skipped,
+    #[serde(rename = "Inconclusive")]
+    Inconclusive,
+    #[serde(rename = "Error")]
+    Error,
+    #[serde(rename = "TimedOut")]
+    TimedOut,
+    #[serde(rename = "Cancelled")]
+    Cancelled,
+}
+
+impl std::fmt::Display for TestOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Failed => write!(f, "Failed"),
+            Self::Passed => write!(f, "Passed"),
+            Self::Skipped => write!(f, "Skipped"),
+            Self::Inconclusive => write!(f, "Inconclusive"),
+            Self::Error => write!(f, "Error"),
+            Self::TimedOut => write!(f, "TimedOut"),
+            Self::Cancelled => write!(f, "Cancelled"),
         }
     }
 }
@@ -1870,6 +1910,34 @@ impl TerminalOptions {
     }
 }
 
+/// TestResult
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TestResult {
+    #[serde(rename = "name", alias = "Name")]
+    pub name: String,
+    #[serde(rename = "outcome", alias = "Outcome")]
+    pub outcome: TestOutcome,
+    #[serde(rename = "duration", alias = "Duration", skip_serializing_if = "Option::is_none")]
+    pub duration: Option<f64>,
+    #[serde(rename = "message", alias = "Message", skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+impl TestResult {
+    pub fn to_map(&self) -> HashMap<String, Value> {
+        let mut map = HashMap::new();
+        map.insert("name".to_string(), serde_json::to_value(&self.name).unwrap_or(Value::Null));
+        map.insert("outcome".to_string(), serde_json::to_value(&self.outcome).unwrap_or(Value::Null));
+        if let Some(ref v) = self.duration {
+            map.insert("duration".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = self.message {
+            map.insert("message".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        map
+    }
+}
+
 /// TestConfigDto
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TestConfigDto {
@@ -3043,6 +3111,16 @@ impl CSharpAppResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Specifies the icon to use when displaying the resource in the dashboard.
     pub fn with_icon_name(&self, icon_name: &str, icon_variant: Option<IconVariant>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -3182,12 +3260,12 @@ impl CSharpAppResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence.
-    pub fn with_dashboard_position(&self, position: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("position".to_string(), serde_json::to_value(&position).unwrap_or(Value::Null));
-        let result = self.client.invoke_capability("Aspire.Hosting/withDashboardPosition", args)?;
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -3199,6 +3277,27 @@ impl CSharpAppResource {
         let callback_id = register_callback(configure);
         args.insert("configure".to_string(), Value::String(callback_id));
         let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -4649,6 +4748,16 @@ impl ContainerRegistryResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Specifies the icon to use when displaying the resource in the dashboard.
     pub fn with_icon_name(&self, icon_name: &str, icon_variant: Option<IconVariant>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -4716,12 +4825,12 @@ impl ContainerRegistryResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence.
-    pub fn with_dashboard_position(&self, position: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("position".to_string(), serde_json::to_value(&position).unwrap_or(Value::Null));
-        let result = self.client.invoke_capability("Aspire.Hosting/withDashboardPosition", args)?;
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -4733,6 +4842,27 @@ impl ContainerRegistryResource {
         let callback_id = register_callback(configure);
         args.insert("configure".to_string(), Value::String(callback_id));
         let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -6055,6 +6185,16 @@ impl ContainerResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Specifies the icon to use when displaying the resource in the dashboard.
     pub fn with_icon_name(&self, icon_name: &str, icon_variant: Option<IconVariant>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -6194,12 +6334,12 @@ impl ContainerResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence.
-    pub fn with_dashboard_position(&self, position: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("position".to_string(), serde_json::to_value(&position).unwrap_or(Value::Null));
-        let result = self.client.invoke_capability("Aspire.Hosting/withDashboardPosition", args)?;
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -6211,6 +6351,27 @@ impl ContainerResource {
         let callback_id = register_callback(configure);
         args.insert("configure".to_string(), Value::String(callback_id));
         let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -8019,6 +8180,16 @@ impl DotnetToolResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Specifies the icon to use when displaying the resource in the dashboard.
     pub fn with_icon_name(&self, icon_name: &str, icon_variant: Option<IconVariant>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -8175,12 +8346,12 @@ impl DotnetToolResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence.
-    pub fn with_dashboard_position(&self, position: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("position".to_string(), serde_json::to_value(&position).unwrap_or(Value::Null));
-        let result = self.client.invoke_capability("Aspire.Hosting/withDashboardPosition", args)?;
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -8192,6 +8363,27 @@ impl DotnetToolResource {
         let callback_id = register_callback(configure);
         args.insert("configure".to_string(), Value::String(callback_id));
         let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -8643,6 +8835,24 @@ impl EndpointReference {
         args.insert("context".to_string(), self.handle.to_json());
         let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/EndpointReference.endpointName", args)?;
         Ok(serde_json::from_value(result)?)
+    }
+
+    /// Gets a deferred comma-separated list of browser-facing origins associated with this endpoint.
+    pub fn browser_origins(&self) -> Result<EndpointReferenceExpression, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/EndpointReference.browserOrigins", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(EndpointReferenceExpression::new(handle, self.client.clone()))
+    }
+
+    /// Gets the deferred primary browser-facing origin associated with this endpoint.
+    pub fn primary_browser_origin(&self) -> Result<EndpointReferenceExpression, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/EndpointReference.primaryBrowserOrigin", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(EndpointReferenceExpression::new(handle, self.client.clone()))
     }
 
     /// Gets or sets a custom error message to be thrown when the endpoint annotation is not found.
@@ -9972,6 +10182,16 @@ impl ExecutableResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Specifies the icon to use when displaying the resource in the dashboard.
     pub fn with_icon_name(&self, icon_name: &str, icon_variant: Option<IconVariant>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -10128,12 +10348,12 @@ impl ExecutableResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence.
-    pub fn with_dashboard_position(&self, position: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("position".to_string(), serde_json::to_value(&position).unwrap_or(Value::Null));
-        let result = self.client.invoke_capability("Aspire.Hosting/withDashboardPosition", args)?;
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -10145,6 +10365,27 @@ impl ExecutableResource {
         let callback_id = register_callback(configure);
         args.insert("configure".to_string(), Value::String(callback_id));
         let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -10939,6 +11180,16 @@ impl ExternalServiceResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Specifies the icon to use when displaying the resource in the dashboard.
     pub fn with_icon_name(&self, icon_name: &str, icon_variant: Option<IconVariant>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -11006,12 +11257,12 @@ impl ExternalServiceResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence.
-    pub fn with_dashboard_position(&self, position: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("position".to_string(), serde_json::to_value(&position).unwrap_or(Value::Null));
-        let result = self.client.invoke_capability("Aspire.Hosting/withDashboardPosition", args)?;
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -11023,6 +11274,27 @@ impl ExternalServiceResource {
         let callback_id = register_callback(configure);
         args.insert("configure".to_string(), Value::String(callback_id));
         let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -12126,6 +12398,24 @@ impl IDistributedApplicationBuilder {
         Ok(IResourceWithConnectionString::new(handle, self.client.clone()))
     }
 
+    /// Adds an opt-in target that checks for stale generated pipeline output.
+    pub fn with_output_diffing(&self, target_step: Option<&str>, diff_step_name: Option<&str>, description: Option<&str>) -> Result<IDistributedApplicationBuilder, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        if let Some(ref v) = target_step {
+            args.insert("targetStep".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = diff_step_name {
+            args.insert("diffStepName".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        if let Some(ref v) = description {
+            args.insert("description".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting/withOutputDiffing", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IDistributedApplicationBuilder::new(handle, self.client.clone()))
+    }
+
     /// Adds a .NET project resource
     pub fn add_project(&self, name: &str, project_path: &str, launch_profile_or_options: Option<Value>) -> Result<ProjectResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -12152,24 +12442,6 @@ impl IDistributedApplicationBuilder {
         let result = self.client.invoke_capability("Aspire.Hosting/addCSharpApp", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(CSharpAppResource::new(handle, self.client.clone()))
-    }
-
-    /// Adds an opt-in target that checks for stale generated pipeline output.
-    pub fn with_output_diffing(&self, target_step: Option<&str>, diff_step_name: Option<&str>, description: Option<&str>) -> Result<IDistributedApplicationBuilder, Box<dyn std::error::Error>> {
-        let mut args: HashMap<String, Value> = HashMap::new();
-        args.insert("builder".to_string(), self.handle.to_json());
-        if let Some(ref v) = target_step {
-            args.insert("targetStep".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
-        }
-        if let Some(ref v) = diff_step_name {
-            args.insert("diffStepName".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
-        }
-        if let Some(ref v) = description {
-            args.insert("description".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
-        }
-        let result = self.client.invoke_capability("Aspire.Hosting/withOutputDiffing", args)?;
-        let handle: Handle = serde_json::from_value(result)?;
-        Ok(IDistributedApplicationBuilder::new(handle, self.client.clone()))
     }
 
     /// Gets the application configuration.
@@ -14307,22 +14579,19 @@ impl ParameterResource {
     }
 
     /// Marks the parameter resource as optional.
-    pub fn with_optional(&self) -> Result<ParameterResource, Box<dyn std::error::Error>> {
+    pub fn as_optional(&self) -> Result<ParameterResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        let result = self.client.invoke_capability("Aspire.Hosting/withOptional", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/asOptional", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(ParameterResource::new(handle, self.client.clone()))
     }
 
-    /// Sets whether the parameter resource requires a value.
-    pub fn with_required(&self, required: Option<bool>) -> Result<ParameterResource, Box<dyn std::error::Error>> {
+    /// Marks the parameter resource as required.
+    pub fn as_required(&self) -> Result<ParameterResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        if let Some(ref v) = required {
-            args.insert("required".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));
-        }
-        let result = self.client.invoke_capability("Aspire.Hosting/withRequired", args)?;
+        let result = self.client.invoke_capability("Aspire.Hosting/asRequired", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(ParameterResource::new(handle, self.client.clone()))
     }
@@ -14582,6 +14851,16 @@ impl ParameterResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Specifies the icon to use when displaying the resource in the dashboard.
     pub fn with_icon_name(&self, icon_name: &str, icon_variant: Option<IconVariant>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -14649,12 +14928,12 @@ impl ParameterResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence.
-    pub fn with_dashboard_position(&self, position: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("position".to_string(), serde_json::to_value(&position).unwrap_or(Value::Null));
-        let result = self.client.invoke_capability("Aspire.Hosting/withDashboardPosition", args)?;
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -14666,6 +14945,27 @@ impl ParameterResource {
         let callback_id = register_callback(configure);
         args.insert("configure".to_string(), Value::String(callback_id));
         let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -16301,6 +16601,16 @@ impl ProjectResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Specifies the icon to use when displaying the resource in the dashboard.
     pub fn with_icon_name(&self, icon_name: &str, icon_variant: Option<IconVariant>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -16440,12 +16750,12 @@ impl ProjectResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence.
-    pub fn with_dashboard_position(&self, position: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("position".to_string(), serde_json::to_value(&position).unwrap_or(Value::Null));
-        let result = self.client.invoke_capability("Aspire.Hosting/withDashboardPosition", args)?;
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -16457,6 +16767,27 @@ impl ProjectResource {
         let callback_id = register_callback(configure);
         args.insert("configure".to_string(), Value::String(callback_id));
         let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -17452,6 +17783,87 @@ impl ResourceStoppedEvent {
         let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ResourceStoppedEvent.services", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IServiceProvider::new(handle, self.client.clone()))
+    }
+}
+
+/// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceTestingContext
+pub struct ResourceTestingContext {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for ResourceTestingContext {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl ResourceTestingContext {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+
+    /// Gets the context for the containing testing invocation.
+    pub fn testing_context(&self) -> Result<TestingContext, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ResourceTestingContext.testingContext", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(TestingContext::new(handle, self.client.clone()))
+    }
+
+    /// Gets the logical resource name associated with every result published through this context.
+    pub fn resource_name(&self) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ResourceTestingContext.resourceName", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Gets the absolute host path to this resource's private output directory.
+    pub fn output_path(&self) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ResourceTestingContext.outputPath", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Gets the token used to cancel collection.
+    pub fn cancellation_token(&self) -> Result<CancellationToken, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/ResourceTestingContext.cancellationToken", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(CancellationToken::new(handle, self.client.clone()))
+    }
+
+    /// Waits until every replica of this resource has reached an authoritative terminal outcome.
+    pub fn wait_for_completion_async(&self, cancellation_token: Option<&CancellationToken>) -> Result<bool, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        if let Some(token) = cancellation_token {
+            let token_id = register_cancellation(token, self.client.clone());
+            args.insert("cancellationToken".to_string(), Value::String(token_id));
+        }
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/waitForCompletionAsync", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Publishes an observed test result for this resource.
+    pub fn publish_result(&self, result: TestResult) -> Result<(), Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("result".to_string(), serde_json::to_value(&result).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/publishResult", args)?;
+        Ok(())
     }
 }
 
@@ -18665,6 +19077,16 @@ impl TestDatabaseResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Specifies the icon to use when displaying the resource in the dashboard.
     pub fn with_icon_name(&self, icon_name: &str, icon_variant: Option<IconVariant>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -18804,12 +19226,12 @@ impl TestDatabaseResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence.
-    pub fn with_dashboard_position(&self, position: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("position".to_string(), serde_json::to_value(&position).unwrap_or(Value::Null));
-        let result = self.client.invoke_capability("Aspire.Hosting/withDashboardPosition", args)?;
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -18821,6 +19243,27 @@ impl TestDatabaseResource {
         let callback_id = register_callback(configure);
         args.insert("configure".to_string(), Value::String(callback_id));
         let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -20347,6 +20790,16 @@ impl TestRedisResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Specifies the icon to use when displaying the resource in the dashboard.
     pub fn with_icon_name(&self, icon_name: &str, icon_variant: Option<IconVariant>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -20486,12 +20939,12 @@ impl TestRedisResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence.
-    pub fn with_dashboard_position(&self, position: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("position".to_string(), serde_json::to_value(&position).unwrap_or(Value::Null));
-        let result = self.client.invoke_capability("Aspire.Hosting/withDashboardPosition", args)?;
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -20503,6 +20956,27 @@ impl TestRedisResource {
         let callback_id = register_callback(configure);
         args.insert("configure".to_string(), Value::String(callback_id));
         let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -22249,6 +22723,16 @@ impl TestVaultResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Overrides the human-readable resource type label.
+    pub fn with_resource_type_display_name(&self, resource_type_display_name: &str) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("resourceTypeDisplayName".to_string(), serde_json::to_value(&resource_type_display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withResourceTypeDisplayName", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Specifies the icon to use when displaying the resource in the dashboard.
     pub fn with_icon_name(&self, icon_name: &str, icon_variant: Option<IconVariant>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -22388,12 +22872,12 @@ impl TestVaultResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence.
-    pub fn with_dashboard_position(&self, position: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("position".to_string(), serde_json::to_value(&position).unwrap_or(Value::Null));
-        let result = self.client.invoke_capability("Aspire.Hosting/withDashboardPosition", args)?;
+        args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -22405,6 +22889,27 @@ impl TestVaultResource {
         let callback_id = register_callback(configure);
         args.insert("configure".to_string(), Value::String(callback_id));
         let result = self.client.invoke_capability("Aspire.Hosting/withTerminal", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Marks a resource for testing with an optional runtime result collector.
+    pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let callback_id = register_callback(callback);
+        args.insert("callback".to_string(), Value::String(callback_id));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTesting", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Configures the runtime result collector deadline for an existing test resource.
+    pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("timeout".to_string(), serde_json::to_value(&timeout).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/withTestingTimeout", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -22824,6 +23329,40 @@ impl TestVaultResource {
         let result = self.client.invoke_capability("Aspire.Hosting.CodeGeneration.Rust.Tests/withMergeRouteMiddleware", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
+    }
+}
+
+/// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.TestingContext
+pub struct TestingContext {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for TestingContext {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl TestingContext {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+
+    /// Gets the absolute host path to the unique output directory for this invocation.
+    pub fn output_path(&self) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/TestingContext.outputPath", args)?;
+        Ok(serde_json::from_value(result)?)
     }
 }
 

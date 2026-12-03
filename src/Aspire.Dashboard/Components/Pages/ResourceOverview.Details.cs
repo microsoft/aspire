@@ -15,18 +15,30 @@ public sealed partial class ResourceOverview
 {
     private const int DetailsPreviewCount = 10;
 
-    // The status card already displays these properties, and the header displays the resource name.
+    // The status card already displays these properties.
     private static readonly HashSet<string> s_statusCardPropertyNames = new(StringComparers.ResourcePropertyName)
     {
         KnownProperties.Resource.DisplayName,
         KnownProperties.Resource.State,
         KnownProperties.Resource.HealthState,
-        KnownProperties.Resource.Type,
+        KnownProperties.Resource.ResourceTypeDisplayName,
         KnownProperties.Resource.StartTime,
         KnownProperties.Resource.StopTime,
         KnownProperties.Resource.ExitCode,
         KnownProperties.Resource.Source,
     };
+
+    // The status card shows the friendly type label. The technical type is only redundant when no custom label
+    // replaces it, so keep it in the properties otherwise.
+    private static bool IsDisplayedOutsideProperties(ResourceViewModel resource, string propertyName)
+    {
+        if (string.Equals(propertyName, KnownProperties.Resource.Type, StringComparisons.ResourcePropertyName))
+        {
+            return resource.ResourceTypeDisplayName == resource.ResourceType;
+        }
+
+        return s_statusCardPropertyNames.Contains(propertyName);
+    }
 
     private readonly List<DisplayedResourcePropertyViewModel> _properties = new();
     private readonly MaskState _propertiesMask = new();
@@ -71,7 +83,7 @@ public sealed partial class ResourceOverview
 
         foreach (var property in resource.Properties.Values)
         {
-            if (s_statusCardPropertyNames.Contains(property.Name) || !HasValue(property.Value))
+            if (IsDisplayedOutsideProperties(resource, property.Name) || !HasValue(property.Value))
             {
                 continue;
             }
@@ -178,14 +190,20 @@ public sealed partial class ResourceOverview
 
     private void OnEnvironmentVariableMaskedChanged(ResourceViewModel resource, EnvironmentVariableViewModel variable) => _environmentMask.OnItemChanged(resource.Environment, variable);
 
-    private string? GetStateDescription(ResourceViewModel resource, string stateText)
-    {
-        var description = ResourceStateViewModel.GetResourceStateTooltip(resource, ColumnsLoc, ResourcesLayout?.ResourceByName.Values);
-        return string.IsNullOrWhiteSpace(description) || string.Equals(description, stateText, StringComparison.Ordinal) ? null : description;
-    }
+    private List<HealthCheckProperty> GetHealthReports(ResourceViewModel resource) =>
+        resource.HealthReports
+            .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(CreateHealthCheckProperty)
+            .ToList();
 
-    private static List<HealthReportViewModel> GetHealthReports(ResourceViewModel resource) =>
-        resource.HealthReports.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    private HealthCheckProperty CreateHealthCheckProperty(HealthReportViewModel report)
+    {
+        var status = HealthReportFormatter.GetStatusWithTime(report, Loc);
+        var tooltipStatus = HealthReportFormatter.GetStatusTooltip(report, Loc, TimeProvider) ?? status;
+        return report.DisplayedDescription is { } description
+            ? new HealthCheckProperty(report, $"{status} \u00B7 {description}", $"{tooltipStatus} \u00B7 {description}")
+            : new HealthCheckProperty(report, status, tooltipStatus);
+    }
 
     private static List<VolumeViewModel> GetVolumes(ResourceViewModel resource) =>
         resource.Volumes.OrderBy(v => v.Source, StringComparer.OrdinalIgnoreCase).ToList();
@@ -196,6 +214,12 @@ public sealed partial class ResourceOverview
         {
             await ToastService.ShowErrorToastAsync(string.Format(CultureInfo.CurrentCulture, ControlsStringsLoc[nameof(Dashboard.Resources.ControlsStrings.VolumeRevealFailed)], volume.Source));
         }
+    }
+
+    private sealed record HealthCheckProperty(HealthReportViewModel Report, string Value, string ValueTooltip) : IPropertyGridItem
+    {
+        public string Name => Report.Name;
+        public string ValueToVisualize => ValueTooltip;
     }
 
     /// <summary>
