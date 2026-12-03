@@ -25,6 +25,11 @@ When automatic CLI bundle setup fails, `ASPIRE009` includes the setup command's 
 
 ## Experimental API Warnings
 
+`ASPIRECONTAINERSHELLEXECUTION001` is no longer emitted: `ContainerResource.ShellExecution` is stable.
+Existing suppressions can be removed. Its behavior is unchanged: `null` and `false` pass arguments individually;
+`true` passes `-c` followed by space-joined arguments without quoting or escaping. The container entrypoint
+must already be a compatible shell (for example, `/bin/sh`); this property does not select one.
+
 `ASPIRECOMMAND001` is no longer produced. Required-command custom validation APIs are stable.
 Failed validation remains advisory: a warning is logged, but the resource is allowed to attempt to start.
 
@@ -35,6 +40,7 @@ for runtime requirements and run/publish behavior.
 | Diagnostic ID | Severity | Description | Location |
 | ------------- | -------- | ----------- | -------- |
 | `ASPIREAZUREPROVISIONING001` | Warning | The polyglot Azure Provisioning proxy packages are experimental and may change or be removed in future releases. | [src/Aspire.Hosting.Azure.Provisioning/ExperimentalAssemblyInfo.cs](../src/Aspire.Hosting.Azure.Provisioning/ExperimentalAssemblyInfo.cs) |
+| `ASPIRECERTIFICATES001` | Warning | Advanced certificate integration contracts remain experimental: certificate annotations and configuration callbacks, endpoint-update callbacks, developer-certificate services, execution configuration, custom trust bundle generation, and container certificate filesystem contexts. The `WithHttpsCertificate`, `WithHttpsDeveloperCertificate`, and `WithoutHttpsCertificate` selection methods are stable and do not require suppression. | [src/Aspire.Hosting/ResourceBuilderExtensions.cs](../src/Aspire.Hosting/ResourceBuilderExtensions.cs), [src/Aspire.Hosting/ApplicationModel](../src/Aspire.Hosting/ApplicationModel), [src/Aspire.Hosting/IDeveloperCertificateService.cs](../src/Aspire.Hosting/IDeveloperCertificateService.cs) |
 | `ASPIRECOMPUTE002` | Warning | Kubernetes persistent-volume resources, access modes, and Kubernetes/AKS persistent-volume extension methods remain experimental. Compute-environment host-address and endpoint-property mapping contracts are stable and no longer require this suppression. | [src/Aspire.Hosting.Kubernetes/KubernetesPersistentVolumeResource.cs](../src/Aspire.Hosting.Kubernetes/KubernetesPersistentVolumeResource.cs), [KubernetesPersistentVolumeExtensions](../src/Aspire.Hosting.Kubernetes/KubernetesPersistentVolumeExtensions.cs), [AzureKubernetesPersistentVolumeExtensions](../src/Aspire.Hosting.Azure.Kubernetes/AzureKubernetesPersistentVolumeExtensions.cs) |
 | `ASPIREEXPORT018` | Warning | The source-generated Aspire export provider contract is experimental and may change or be removed in future releases. | [src/Aspire.Hosting/Ats/AspireExportProviderAttribute.cs](../src/Aspire.Hosting/Ats/AspireExportProviderAttribute.cs) |
 | `ASPIREPIPELINES005` | Warning | Pipeline output diffing APIs are experimental and may change or be removed in future releases. Suppress this diagnostic to opt in. | [src/Aspire.Hosting/PipelineOutputDiffingExtensions.cs](../src/Aspire.Hosting/PipelineOutputDiffingExtensions.cs) |
