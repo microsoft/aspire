@@ -61,6 +61,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Couldn&apos;t save the change. Check that browser storage is available and try again..
+        /// </summary>
+        public static string BrowserStorageSaveFailed {
+            get {
+                return ResourceManager.GetString("BrowserStorageSaveFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Select run: {0}.
         /// </summary>
         public static string DashboardRunMenuAccessibleLabel {
@@ -718,6 +727,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Child resources.
+        /// </summary>
+        public static string ResourcePaneChildResources {
+            get {
+                return ResourceManager.GetString("ResourcePaneChildResources", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Hide resource list.
         /// </summary>
         public static string ResourcePaneClose {
@@ -790,7 +808,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Group resources.
+        ///   Looks up a localized string similar to Group by.
         /// </summary>
         public static string ResourcePaneGrouping {
             get {
@@ -1033,69 +1051,6 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Add/remove.
-        /// </summary>
-        public static string ResourcePaneSelectionAddHint {
-            get {
-                return ResourceManager.GetString("ResourcePaneSelectionAddHint", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to ⌘ + click.
-        /// </summary>
-        public static string ResourcePaneSelectionCommandChord {
-            get {
-                return ResourceManager.GetString("ResourcePaneSelectionCommandChord", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to To add or remove a resource, hold Command while clicking. To select a range, hold Shift while clicking..
-        /// </summary>
-        public static string ResourcePaneSelectionCommandDescription {
-            get {
-                return ResourceManager.GetString("ResourcePaneSelectionCommandDescription", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Ctrl + click.
-        /// </summary>
-        public static string ResourcePaneSelectionControlChord {
-            get {
-                return ResourceManager.GetString("ResourcePaneSelectionControlChord", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to To add or remove a resource, hold Control while clicking. To select a range, hold Shift while clicking..
-        /// </summary>
-        public static string ResourcePaneSelectionControlDescription {
-            get {
-                return ResourceManager.GetString("ResourcePaneSelectionControlDescription", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Shift + click.
-        /// </summary>
-        public static string ResourcePaneSelectionRangeChord {
-            get {
-                return ResourceManager.GetString("ResourcePaneSelectionRangeChord", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Select range.
-        /// </summary>
-        public static string ResourcePaneSelectionRangeHint {
-            get {
-                return ResourceManager.GetString("ResourcePaneSelectionRangeHint", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to {0}, {1}.
         /// </summary>
         public static string ResourcePaneTagGroupLabel {
@@ -1116,18 +1071,18 @@ namespace Aspire.Dashboard.Resources {
         /// <summary>
         ///   Looks up a localized string similar to Telemetry sources.
         /// </summary>
-        public static string ResourcePaneTelemetryOnly {
+        public static string ResourcePaneTelemetryOnlyGroup {
             get {
-                return ResourceManager.GetString("ResourcePaneTelemetryOnly", resourceCulture);
+                return ResourceManager.GetString("ResourcePaneTelemetryOnlyGroup", resourceCulture);
             }
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Telemetry sources.
+        ///   Looks up a localized string similar to Telemetry sources do not produce console logs..
         /// </summary>
-        public static string ResourcePaneTelemetryOnlyGroup {
+        public static string ResourcePaneTelemetrySourceNoConsoleLogs {
             get {
-                return ResourceManager.GetString("ResourcePaneTelemetryOnlyGroup", resourceCulture);
+                return ResourceManager.GetString("ResourcePaneTelemetrySourceNoConsoleLogs", resourceCulture);
             }
         }
         
@@ -1186,6 +1141,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Home.
+        /// </summary>
+        public static string ResourceTabHome {
+            get {
+                return ResourceManager.GetString("ResourceTabHome", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Overview.
         /// </summary>
         public static string ResourceTabOverview {
@@ -1200,15 +1164,6 @@ namespace Aspire.Dashboard.Resources {
         public static string ResourceTabsLandmark {
             get {
                 return ResourceManager.GetString("ResourceTabsLandmark", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Home.
-        /// </summary>
-        public static string ResourceTabHome {
-            get {
-                return ResourceManager.GetString("ResourceTabHome", resourceCulture);
             }
         }
         
