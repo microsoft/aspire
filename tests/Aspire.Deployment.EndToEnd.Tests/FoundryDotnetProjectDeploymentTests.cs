@@ -3,6 +3,7 @@
 
 #pragma warning disable OPENAI001
 #pragma warning disable AAIP001
+#pragma warning disable AAIP002 // Agent-scoped Responses clients are evaluation-only in Azure.AI.Extensions.OpenAI 3.0.0
 
 using System.ClientModel;
 using System.Net.Http.Headers;

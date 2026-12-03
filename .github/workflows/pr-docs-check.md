@@ -123,14 +123,14 @@ jobs:
             .github/workflows/pr-docs-check/validate_outcome.py
           sparse-checkout-cone-mode: false
       - name: Download agent output
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: agent
           path: /tmp/gh-aw/
       - name: Mint aspire-bot token (microsoft/aspire.dev)
         id: aspire-dev-token
         if: needs.safe_outputs.outputs.created_pr_url != ''
-        uses: actions/create-github-app-token@v3.2.0
+        uses: actions/create-github-app-token@v3.4.0
         with:
           client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
           private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
@@ -280,7 +280,7 @@ safe-outputs:
         - name: Mint aspire-bot token (microsoft/aspire.dev)
           id: aspire-dev-token
           if: needs.safe_outputs.outputs.created_pr_url != ''
-          uses: actions/create-github-app-token@v3.2.0
+          uses: actions/create-github-app-token@v3.4.0
           with:
             client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
             private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
@@ -325,7 +325,7 @@ safe-outputs:
             --write-side-effect-outcome "${RUNNER_TEMP}/pr-docs-check-side-effect-outcome.json"
         - name: Mint aspire-bot token (microsoft/aspire)
           id: aspire-token
-          uses: actions/create-github-app-token@v3.2.0
+          uses: actions/create-github-app-token@v3.4.0
           with:
             client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
             private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
@@ -571,7 +571,7 @@ pre-agent-steps:
   # token with the same two repos here.
   - name: Mint app token for target-branch resolver
     id: resolve-target-app-token
-    uses: actions/create-github-app-token@v3.2.0
+    uses: actions/create-github-app-token@v3.4.0
     with:
       client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
       private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}

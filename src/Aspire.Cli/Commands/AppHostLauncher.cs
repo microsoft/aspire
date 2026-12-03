@@ -182,7 +182,7 @@ internal sealed class AppHostLauncher(
         }
         catch (ProjectLocatorException ex)
         {
-            return BaseCommand.HandleProjectLocatorException(ex, interactionService, telemetry);
+            return BaseCommand.HandleProjectLocatorException(ex, telemetry, logger);
         }
 
         var effectiveAppHostFile = searchResult.SelectedProjectFile;

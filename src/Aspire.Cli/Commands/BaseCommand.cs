@@ -3,6 +3,7 @@
 
 using System.CommandLine;
 using System.CommandLine.Help;
+using System.Diagnostics;
 using System.Globalization;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Configuration;
@@ -62,6 +63,7 @@ internal abstract class BaseCommand : Command
     protected virtual TimeSpan GracefulShutdownBudget => TimeSpan.Zero;
 
     private readonly CliExecutionContext _executionContext;
+    private readonly ILogger<BaseCommand> _logger;
     private bool _isMachineReadableFormatRequested;
     private bool? _prefetchesTemplatePackageMetadataForInvocation;
 
@@ -85,6 +87,7 @@ internal abstract class BaseCommand : Command
     protected BaseCommand(string name, string description, CommonCommandServices services) : base(name, description)
     {
         _executionContext = services.ExecutionContext;
+        _logger = services.LoggerFactory.CreateLogger<BaseCommand>();
         InteractionService = services.InteractionService;
         Telemetry = services.Telemetry;
         ConfigSources = services.ConfigSources;
@@ -358,14 +361,35 @@ internal abstract class BaseCommand : Command
         }
     }
 
-    internal static CommandResult HandleProjectLocatorException(ProjectLocatorException ex, IInteractionService InteractionService, AspireCliTelemetry telemetry)
+    protected CommandResult HandleProjectLocatorException(ProjectLocatorException ex, Activity? activity = null)
+        => HandleProjectLocatorException(ex, Telemetry, _logger, activity);
+
+    internal static CommandResult HandleProjectLocatorException(ProjectLocatorException ex, AspireCliTelemetry telemetry, ILogger logger, Activity? activity = null)
     {
         ArgumentNullException.ThrowIfNull(ex);
-        ArgumentNullException.ThrowIfNull(InteractionService);
 
         var (exitCode, errorMessage) = ProjectLocatorErrorHelper.GetExitCodeAndMessage(ex);
 
-        telemetry.RecordError(errorMessage, ex);
+        var outcomeReason = ex.FailureReason switch
+        {
+            ProjectLocatorFailureReason.ProjectFileDoesntExist => "missing_path",
+            ProjectLocatorFailureReason.NoProjectFileFound or ProjectLocatorFailureReason.NoProjectFileFoundInDirectory => "no_candidates",
+            ProjectLocatorFailureReason.MultipleProjectFilesFound => "selection_required",
+            ProjectLocatorFailureReason.ProjectFileNotAppHostProject => "not_an_apphost",
+            ProjectLocatorFailureReason.UnsupportedProjects or ProjectLocatorFailureReason.UnsupportedProjectFile => "unsupported_prerequisites",
+            _ => null
+        };
+        if (outcomeReason is not null)
+        {
+            // Known discovery outcomes can stop the command without indicating a product error, so log them only locally.
+            logger.LogInformation("AppHost discovery outcome ({Reason}): {Message}", outcomeReason, errorMessage);
+        }
+        else
+        {
+            telemetry.SetActivityProperty(activity, TelemetryConstants.Tags.ErrorType, "project_not_found");
+            telemetry.RecordError(errorMessage, ex);
+        }
+
         return CommandResult.Failure(exitCode, errorMessage);
     }
 
