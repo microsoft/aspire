@@ -9,8 +9,6 @@ internal static class BrowserStorageKeys
 {
     public const string UnsecuredTelemetryMessageDismissedKey = "Aspire_Telemetry_UnsecuredMessageDismissed";
     public const string UnsecuredEndpointMessageDismissedKey = "Aspire_Security_UnsecuredEndpointMessageDismissed";
-    public const string DashboardFeedbackPromptDismissed = "Aspire_DashboardFeedback_PromptDismissed";
-    public const string DashboardFeedbackPromptDismissedForSession = "Aspire_DashboardFeedback_PromptDismissedForSession";
     public const string TimeFormat = "Aspire_TimeFormat";
     public const string NavMenuExpanded = "Aspire_NavMenu_Expanded";
 
@@ -19,8 +17,6 @@ internal static class BrowserStorageKeys
     public const string MetricsPageState = "Aspire_PageState_Metrics";
     public const string MetricsOrganize = "Aspire_Metrics_Organize";
     public const string ConsoleLogsPageState = "Aspire_PageState_ConsoleLogs";
-    public const string ParametersPageState = "Aspire_PageState_Parameters";
-    public const string GraphPageState = "Aspire_PageState_Graph";
     public const string TerminalsPageState = "Aspire_PageState_Terminals";
     public const string ResourcesPageState = "Resources_PageState";
     public const string ConsoleLogConsoleSettings = "Aspire_ConsoleLog_ConsoleSettings";
@@ -42,8 +38,10 @@ internal static class BrowserStorageKeys
     public const string LastSelectedResources = "Aspire_ResourcePane_LastSelectedResources";
 
     public const string CollapsedResourceNamesKeyPrefix = "Aspire_Resources_CollapsedResourceNames_";
+    public const string CollapsedResourceGroupsKeyPrefix = "Aspire_Resources_CollapsedResourceGroups_";
     public const string ResourceTagsKeyPrefix = "Aspire_Resources_Tags_";
-    public const string ResourceOrderKeyPrefix = "Aspire_Resources_Order_";
+    public const string ResourceOrderKeyPrefix = "Aspire_Resources_OrderMoves_";
+    public const string GroupOrderKeyPrefix = "Aspire_Resources_GroupOrderMoves_";
     public const string MetricPinsKeyPrefix = "Aspire_Metrics_Pins_";
     public const string SplitterOrientationKeyPrefix = "Aspire_SplitterOrientation_";
     public const string SplitterSizeKeyPrefix = "Aspire_SplitterSize_";
@@ -51,6 +49,11 @@ internal static class BrowserStorageKeys
     public static string CollapsedResourceNamesKey(string applicationName)
     {
         return $"{CollapsedResourceNamesKeyPrefix}{DashboardApplicationNameKey.Create(applicationName)}";
+    }
+
+    public static string CollapsedResourceGroupsKey(string applicationName)
+    {
+        return $"{CollapsedResourceGroupsKeyPrefix}{DashboardApplicationNameKey.Create(applicationName)}";
     }
 
     // Tags, order and pins describe the application, so each application has its own key. Different apps can be served
@@ -63,6 +66,11 @@ internal static class BrowserStorageKeys
     public static string ResourceOrderKey(string applicationName)
     {
         return $"{ResourceOrderKeyPrefix}{DashboardApplicationNameKey.Create(applicationName)}";
+    }
+
+    public static string GroupOrderKey(string applicationName)
+    {
+        return $"{GroupOrderKeyPrefix}{DashboardApplicationNameKey.Create(applicationName)}";
     }
 
     public static string MetricPinsKey(string applicationName)

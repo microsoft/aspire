@@ -241,7 +241,7 @@
       </trans-unit>
       <trans-unit id="InitCommand_RemoveSkillCopiesOptionDescription">
         <source>Delete copied Aspire skill folders without asking for confirmation, including all files inside them and any changes you made. Only applies when the Aspire skills plugin replaces them at the selected scope. Defaults to false</source>
-        <target state="new">Delete copied Aspire skill folders without asking for confirmation, including all files inside them and any changes you made. Only applies when the Aspire skills plugin replaces them at the selected scope. Defaults to false</target>
+        <target state="translated">Usuń bez proszenia o potwierdzenie skopiowane foldery umiejętności Aspire wraz ze wszystkimi zawartymi w nich plikami i wprowadzonymi przez Ciebie zmianami. Dotyczy to tylko sytuacji, gdy wtyczka umiejętności Aspire zastępuje te foldery w wybranym zakresie. Przywraca ustawienie domyślne na wartość false</target>
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_RemoveSkillCopyFailed">
@@ -251,12 +251,12 @@
       </trans-unit>
       <trans-unit id="InitCommand_RemovedSkillCopies">
         <source>Deleted {0} copied skill folders</source>
-        <target state="new">Deleted {0} copied skill folders</target>
+        <target state="translated">Usunięte skopiowane foldery umiejętności: {0}</target>
         <note>{0} is the number of deleted skill folders, always greater than one.</note>
       </trans-unit>
       <trans-unit id="InitCommand_RemovedSkillCopy">
         <source>Deleted 1 copied skill folder</source>
-        <target state="new">Deleted 1 copied skill folder</target>
+        <target state="translated">Usunięty 1 skopiowany folder umiejętności</target>
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_ScopeOptionDescription">
@@ -286,13 +286,18 @@
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesFound">
         <source>The Aspire skills plugin now provides these skills. Deleting the copied folders also deletes everything inside them, including any changes you made:</source>
-        <target state="new">The Aspire skills plugin now provides these skills. Deleting the copied folders also deletes everything inside them, including any changes you made:</target>
+        <target state="translated">Wtyczka umiejętności Aspire udostępnia teraz następujące umiejętności. Usunięcie skopiowanych folderów spowoduje też usunięcie całej ich zawartości, w tym wprowadzonych przez Ciebie zmian:</target>
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
-        <source>Copies are only removed when the Aspire skills plugin is configured and enabled at the selected scope for every selected agent.</source>
-        <target state="translated">Kopie są usuwane tylko w przypadku skonfigurowania i włączenia w wybranym zakresie wtyczki łańcucha narzędzi Aspire w zakresie dla każdego wybranego agenta.</target>
+        <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
+        <target state="needs-review-translation">Kopie są usuwane tylko w przypadku skonfigurowania i włączenia w wybranym zakresie wtyczki łańcucha narzędzi Aspire w zakresie dla każdego wybranego agenta.</target>
         <note />
+      </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesSettingsUnreadable">
+        <source>Copies were kept because agent settings could not be read: {0}</source>
+        <target state="new">Copies were kept because agent settings could not be read: {0}</target>
+        <note>{0} is the error message, which usually names the settings file.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopyBehindLink">
         <source>It is reached through a linked folder that may be shared. Remove it manually if it is no longer needed.</source>

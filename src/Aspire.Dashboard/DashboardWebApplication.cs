@@ -34,6 +34,7 @@ using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Cors.Infrastructure;
+using Microsoft.AspNetCore.Hosting.StaticWebAssets;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.HttpsPolicy;
 using Microsoft.AspNetCore.Server.Kestrel;
@@ -146,9 +147,8 @@ public sealed class DashboardWebApplication : IAsyncDisposable
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(Login))]
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(Metrics))]
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(NotFound))]
+    [DynamicDependency(RuntimeActivatedComponentMembers, typeof(Overview))]
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(ParametersRedirect))]
-    [DynamicDependency(RuntimeActivatedComponentMembers, typeof(ResourceOverview))]
-    [DynamicDependency(RuntimeActivatedComponentMembers, typeof(Components.Pages.Resources))]
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(StructuredLogs))]
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(Components.Pages.Terminals))]
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(TerminalWindow))]
@@ -169,11 +169,30 @@ public sealed class DashboardWebApplication : IAsyncDisposable
 
         var builder = options is not null ? WebApplication.CreateBuilder(options) : WebApplication.CreateBuilder();
 
-        // WebApplication.CreateBuilder already enables static web assets in the Development environment.
-        // The dashboard also needs them in other environments when running from source (e.g. to serve
-        // _content/ files from NuGet packages like FluentUI). The call is a no-op when published
-        // because the static web assets manifest doesn't exist.
-        if (!builder.Environment.IsDevelopment())
+        // WebApplication.CreateBuilder already enables static web assets in the Development environment
+        // using Environment.ApplicationName. The dashboard also needs its runtime static web assets
+        // manifest in non-Development environments and when hosted under a different ApplicationName
+        // (e.g. in tests or custom hosts). This is a no-op when published because the runtime manifest
+        // does not exist.
+        var dashboardAssemblyName = typeof(DashboardWebApplication).Assembly.GetName().Name;
+        var isDefaultDashboardDevHost = builder.Environment.IsDevelopment() &&
+            string.Equals(builder.Environment.ApplicationName, dashboardAssemblyName, StringComparison.Ordinal);
+        if (!isDefaultDashboardDevHost && string.IsNullOrEmpty(builder.Configuration[WebHostDefaults.StaticWebAssetsKey]))
+        {
+            var runtimeManifestPath = ResolveStaticAssetsManifestPath(builder.Environment.ContentRootPath, AppContext.BaseDirectory, "runtime");
+            if (runtimeManifestPath is not null)
+            {
+                var staticWebAssetsConfig = new ConfigurationBuilder()
+                    .AddInMemoryCollection([new KeyValuePair<string, string?>(WebHostDefaults.StaticWebAssetsKey, runtimeManifestPath)])
+                    .Build();
+                StaticWebAssetsLoader.UseStaticWebAssets(builder.Environment, staticWebAssetsConfig);
+            }
+            else if (!builder.Environment.IsDevelopment())
+            {
+                builder.WebHost.UseStaticWebAssets();
+            }
+        }
+        else if (!builder.Environment.IsDevelopment())
         {
             builder.WebHost.UseStaticWebAssets();
         }
@@ -206,7 +225,7 @@ public sealed class DashboardWebApplication : IAsyncDisposable
         builder.Logging.AddFilter("Microsoft.AspNetCore.Cors", LogLevel.Warning);
         builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
         builder.Logging.AddFilter("Microsoft.AspNetCore.Routing.EndpointMiddleware", LogLevel.Warning);
-        builder.Logging.AddFilter("Microsoft.AspNetCore.StaticFiles.StaticFileMiddleware", LogLevel.Warning);
+        builder.Logging.AddFilter("Microsoft.AspNetCore.StaticAssets", LogLevel.Warning);
 #endif
 
         // Allow for a user specified JSON config file on disk. Throw an error if the specified file doesn't exist.
@@ -314,6 +333,8 @@ public sealed class DashboardWebApplication : IAsyncDisposable
 #pragma warning restore ASPNETCORE9004
 #pragma warning restore FLUENTUI0001
         });
+        // Browser storage reads return protected dashboard customizations over the Blazor hub.
+        builder.Services.AddServerSideBlazor().AddHubOptions(options => options.MaximumReceiveMessageSize = 64 * 1024);
         builder.Services.AddCascadingAuthenticationState();
         builder.Services.AddResponseCompression(options =>
         {
@@ -387,12 +408,13 @@ public sealed class DashboardWebApplication : IAsyncDisposable
 
         // OTLP services.
         builder.Services.AddGrpc();
+        builder.Services.TryAddSingleton<ITemporaryStorage, TemporaryStorage>();
         builder.Services.AddSingleton<DashboardRunStore>();
         builder.Services.AddSingleton<IDashboardRunStore>(services => services.GetRequiredService<DashboardRunStore>());
-        // Tags, resource order and pinned metrics are kept in the browser's local storage, so each circuit loads its own.
+        // Tags, resource display preferences and pinned metrics are kept in the browser's local storage, so each circuit loads its own.
         builder.Services.AddSingleton<LocalStorageLocks>();
         builder.Services.AddScoped<ResourceTagStore>();
-        builder.Services.AddScoped<ResourceOrderStore>();
+        builder.Services.AddScoped<ResourceDisplayStore>();
         builder.Services.AddScoped<MetricPinStore>();
         // TryAdd for the same reason as IDashboardClient above: the factory decides which resource repository the
         // dashboard reads from, so a substituted client is only actually reachable if its factory survives too.
@@ -548,7 +570,7 @@ public sealed class DashboardWebApplication : IAsyncDisposable
 
         });
 
-        // Redirect browser directly to /structuredlogs address if the dashboard is running without a resource service.
+        // Redirect standalone app-model requests to the overview, or to structured logs for the legacy UI.
         // This is done to avoid immediately navigating in the Blazor app.
         // Only redirect frontend requests. OTLP-only endpoints don't serve the UI, so a redirect there points to a 404.
         _app.Use(async (context, next) =>
@@ -604,21 +626,6 @@ public sealed class DashboardWebApplication : IAsyncDisposable
             _app.UseHttpsRedirection();
         }
 
-        _app.UseStaticFiles(new StaticFileOptions()
-        {
-            OnPrepareResponse = context =>
-            {
-                // If Cache-Control isn't already set to something, set it to 'no-cache' so that the
-                // ETag and Last-Modified headers will be respected by the browser.
-                // This may be able to be removed if https://github.com/dotnet/aspnetcore/issues/44153
-                // is fixed to make this the default
-                if (context.Context.Response.Headers.CacheControl.Count == 0)
-                {
-                    context.Context.Response.Headers.CacheControl = "no-cache";
-                }
-            }
-        });
-
         _app.UseAuthorization();
 
         _app.UseMiddleware<BrowserSecurityHeadersMiddleware>();
@@ -643,10 +650,15 @@ public sealed class DashboardWebApplication : IAsyncDisposable
             await next(context).ConfigureAwait(false);
         });
 
-        _app.MapRazorComponents<App>().AddInteractiveServerRenderMode(options =>
-        {
-            options.DisableWebSocketCompression = dashboardOptions.Frontend.DisableWebSocketCompression;
-        });
+        var staticAssetsManifestPath = ResolveStaticAssetsManifestPath(_app.Environment.ContentRootPath, AppContext.BaseDirectory);
+        _app.MapStaticAssets(staticAssetsManifestPath);
+
+        _app.MapRazorComponents<App>()
+            .AddInteractiveServerRenderMode(options =>
+            {
+                options.DisableWebSocketCompression = dashboardOptions.Frontend.DisableWebSocketCompression;
+            })
+            .WithStaticAssets(staticAssetsManifestPath);
 
         // Terminal WebSocket proxy
         _app.MapTerminalWebSocket();
@@ -662,6 +674,24 @@ public sealed class DashboardWebApplication : IAsyncDisposable
         _app.MapTelemetryApi(dashboardOptions);
         _app.MapDashboardApi(dashboardOptions);
         _app.MapDashboardHealthChecks();
+    }
+
+    internal static string? ResolveStaticAssetsManifestPath(string contentRootPath, string baseDirectory, string manifestKind = "endpoints")
+    {
+        var manifestFileName = $"{typeof(DashboardWebApplication).Assembly.GetName().Name}.staticwebassets.{manifestKind}.json";
+        var baseDirectoryPath = Path.Combine(baseDirectory, manifestFileName);
+        if (File.Exists(baseDirectoryPath))
+        {
+            return baseDirectoryPath;
+        }
+
+        var contentRootManifestPath = Path.Combine(contentRootPath, manifestFileName);
+        if (File.Exists(contentRootManifestPath))
+        {
+            return contentRootManifestPath;
+        }
+
+        return null;
     }
 
     private void PrintSummary(ResolvedEndpointInfo? frontendEndpointInfo)
