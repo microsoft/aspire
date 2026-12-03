@@ -61,6 +61,8 @@ internal sealed class AdmireSplashState
 
     internal Task Completion => _completion.Task;
 
+    internal (int X, int Y)? LastMousePosition => Volatile.Read(ref _mousePosition) is { } position ? (position.X, position.Y) : null;
+
     internal void Complete() => _completion.TrySetResult();
 
     internal void MoveMouse(int x, int y)

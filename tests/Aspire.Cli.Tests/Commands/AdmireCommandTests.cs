@@ -181,13 +181,13 @@ public class AdmireCommandTests(ITestOutputHelper outputHelper)
         try
         {
             using var snapshot = await new Hex1bTerminalInputSequenceBuilder().MouseMoveTo(90, 27)
-                .WaitUntil(snapshot =>
-                {
-                    var cells = snapshot.GetScreenText().Split('\n')
-                        .SelectMany((line, y) => line.Select((character, x) => (Character: character, X: x, Y: y)))
-                        .Where(cell => cell.Character is >= '\u2800' and <= '\u28ff').ToArray();
-                    return cells.Length > 5 && cells.Average(cell => cell.X) > 70 && cells.Average(cell => cell.Y) > 20;
-                }, TimeSpan.FromSeconds(3), "Particles did not spray from the mouse position.")
+                // Assert on the state rather than rendered particle positions. Particles spawn from wherever the
+                // pointer is when they launch and then animate toward the logo on a wall clock, so on a slow
+                // machine the rendered spray can already have converged before the mouse event is processed.
+                // Particle placement relative to the pointer is covered deterministically by
+                // Admire_ParticlesSprayFromMouseAndSteerToMovingExit.
+                .WaitUntil(_ => state.LastMousePosition == (90, 27), TimeSpan.FromSeconds(10),
+                    "The widget did not forward the surface mouse position to the splash state.")
                 .Build().ApplyAsync(terminal, CancellationToken.None).DefaultTimeout();
         }
         finally
