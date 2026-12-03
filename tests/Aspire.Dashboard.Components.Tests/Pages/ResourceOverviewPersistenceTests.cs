@@ -38,30 +38,38 @@ public class ResourceOverviewPersistenceTests : DashboardTestContext
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources/cache");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
         {
-            builder.OpenComponent<ResourceOverview>(0);
-            builder.AddAttribute(1, nameof(ResourceOverview.ResourceName), "cache");
+            builder.OpenComponent<Overview>(0);
+            builder.AddAttribute(1, nameof(Overview.ResourceName), "cache");
             builder.CloseComponent();
         }));
 
         void AssertStatus(string stateText, bool hasPersistentLifetime)
         {
             var status = cut.Find("[aria-labelledby='overview-status-title']");
-            var values = status.QuerySelectorAll("dt").ToDictionary(
-                dt => dt.TextContent.Trim(), dt => dt.NextElementSibling!);
+            var values = status.QuerySelectorAll(".overview-status-grid td.nameColumn").ToDictionary(
+                cell => cell.TextContent.Trim(), cell => cell.NextElementSibling!);
             Assert.Equal(stateText, values["State"].TextContent.Trim());
+            Assert.Single(values["State"].QuerySelectorAll("svg.severity-icon"));
+            Assert.Equal(state == KnownResourceState.Running, values.TryGetValue("Health state", out var health));
+            if (health is not null)
+            {
+                Assert.Equal("Healthy", health.TextContent.Trim());
+                Assert.Single(health.QuerySelectorAll("svg.severity-icon"));
+            }
             Assert.Equal("Container", values["Type"].TextContent.Trim());
             Assert.Equal(hasPersistentLifetime, values.ContainsKey("Container lifetime"));
-            var row = cut.Find("[data-resource-name='cache']");
+            var row = cut.Find(".resource-row[data-resource-name='cache']");
             var expectedType = hasPersistentLifetime ? "Container (persistent)" : "Container";
-            Assert.Equal(expectedType, row.QuerySelector(".resource-row-type")!.TextContent);
+            Assert.Equal("cache", row.QuerySelector(".resource-row-name")!.TextContent);
             Assert.All(cut.FindAll(".resource-status-type"), type => Assert.Equal(expectedType, type.TextContent));
-            Assert.Equal($"{stateText}; {expectedType}", row.QuerySelector(".resource-row-link")!.GetAttribute("aria-description"));
+            Assert.Equal($"{stateText}; {expectedType}{(state == KnownResourceState.Running ? "; Health state: Healthy" : "")}",
+                row.QuerySelector(".resource-row-link")!.GetAttribute("aria-description"));
             Assert.Equal(hasPersistentLifetime ? 1 : 0, row.QuerySelectorAll(".resource-row-icon .persistent-container-badge").Length);
             Assert.Equal(hasPersistentLifetime ? 1 : 0, cut.FindAll(".resource-header-icon .persistent-container-badge").Count);
             Assert.Empty(cut.FindAll(".persistent-container-icon"));
             if (hasPersistentLifetime)
             {
-                var lifetimeValue = values["Container lifetime"];
+                var lifetimeValue = values["Container lifetime"].QuerySelector("[aria-description]")!;
                 Assert.Equal("Persistent", lifetimeValue.TextContent);
                 const string description = "Not automatically stopped when the AppHost stops. This lifetime does not guarantee durable data.";
                 Assert.Equal(description, lifetimeValue.GetAttribute("data-tooltip"));
