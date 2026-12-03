@@ -118,12 +118,12 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="FetchingSource" xml:space="preserve">
-    <value>Fetching {0} using Git...</value>
-    <comment>{0} is the localized content being fetched, such as "configuration source" or "templates".</comment>
+    <value>Fetching {0} from {1} using Git...</value>
+    <comment>{0} is the localized content being fetched, such as "configuration source" or "templates". {1} is the Git repository, optionally followed by its path and ref.</comment>
   </data>
   <data name="FetchingSourceWithAuthentication" xml:space="preserve">
-    <value>Fetching {0} using Git. Git may prompt you to authenticate.</value>
-    <comment>{0} is the localized content being fetched, such as "configuration source" or "templates".</comment>
+    <value>Fetching {0} from {1} using Git. Git may prompt you to authenticate.</value>
+    <comment>{0} is the localized content being fetched, such as "configuration source" or "templates". {1} is the Git repository, optionally followed by its path and ref.</comment>
   </data>
   <data name="GitFetchConfigurationSource" xml:space="preserve">
     <value>configuration source</value>
@@ -292,5 +292,37 @@
   <data name="NuGetSearchSourceFailedWarning" xml:space="preserve">
     <value>Failed to search NuGet source '{0}'. Some integrations may be missing. Check the source configuration and authentication. See the CLI logs for details.</value>
     <comment>{0} is the redacted NuGet source name or URL.</comment>
+  </data>
+  <data name="AgentInstructionsFileCreated" xml:space="preserve">
+    <value>Created {0} with the start flow of this AppHost for coding agents.</value>
+    <comment>{0} is the path of the AGENTS.md file.</comment>
+  </data>
+  <data name="AgentInstructionsFileAppended" xml:space="preserve">
+    <value>Added an Aspire section with the start flow of this AppHost to the existing {0}. The rest of the file was not changed.</value>
+    <comment>{0} is the path of the AGENTS.md file.</comment>
+  </data>
+  <data name="AgentInstructionsFileUpdated" xml:space="preserve">
+    <value>Updated the Aspire section of {0}.</value>
+    <comment>{0} is the path of the AGENTS.md file.</comment>
+  </data>
+  <data name="AgentInstructionsFileSkippedMalformedSection" xml:space="preserve">
+    <value>Left {0} unchanged because its Aspire section markers are incomplete. The section must start with one closed '&lt;!-- aspire:begin --&gt;' comment and end with '{1}'; fix or remove the section to let the Aspire CLI update it.</value>
+    <comment>{0} is the path of the AGENTS.md file. {1} is the end marker comment.</comment>
+  </data>
+  <data name="AgentInstructionsFileSkippedExternalLinkTarget" xml:space="preserve">
+    <value>Left {0} unchanged because it links to {1}, outside this directory, which other repositories can share. Add the Aspire section to that file yourself, or replace the link with a file in this directory.</value>
+    <comment>{0} is the path of the AGENTS.md file. {1} is the path of the file the link points to.</comment>
+  </data>
+  <data name="AgentInstructionsFileSkippedUnsupportedEncoding" xml:space="preserve">
+    <value>Left {0} unchanged because it isn't valid UTF-8 and has no UTF-16 or UTF-32 byte order mark, so rewriting it could lose text. Save it as UTF-8 to let the Aspire CLI update it.</value>
+    <comment>{0} is the path of the AGENTS.md file.</comment>
+  </data>
+  <data name="AgentInstructionsFileSkippedUnclosedCodeFence" xml:space="preserve">
+    <value>Left {0} unchanged because its Aspire section markers follow a code fence that is never closed, so they may be part of an example. Close the code fence to let the Aspire CLI update the file.</value>
+    <comment>{0} is the path of the AGENTS.md file.</comment>
+  </data>
+  <data name="AgentInstructionsFileWriteFailed" xml:space="preserve">
+    <value>Failed to write {0}: {1}</value>
+    <comment>{0} is the path of the AGENTS.md file. {1} is the error message.</comment>
   </data>
 </root>

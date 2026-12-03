@@ -1,11 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREDENO001 // AddDenoApp and its implementation use the experimental Deno resource
-
 #pragma warning disable ASPIRECERTIFICATES001
 #pragma warning disable ASPIREEXTENSION001
-#pragma warning disable ASPIRECOMMAND001
 
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
@@ -129,6 +126,17 @@ public static partial class JavaScriptHostingExtensions
     /// you can add one and configure the install and run scripts using the provided extension methods.
     ///
     /// If the application directory contains a <c>package.json</c> file, npm will be added as the default package manager.
+    ///
+    /// The resource receives the standard OpenTelemetry environment variables, such as <c>OTEL_EXPORTER_OTLP_ENDPOINT</c>
+    /// and <c>OTEL_SERVICE_NAME</c>. They only take effect when the app registers an OpenTelemetry SDK: without one, the
+    /// app sends no traces, metrics, or logs to the dashboard. A minimal setup installs the
+    /// <c>@opentelemetry/auto-instrumentations-node</c> package in the app and loads its <c>register</c> module when Node
+    /// starts, for example through <c>NODE_OPTIONS</c>:
+    /// <code lang="csharp">
+    /// builder.AddNodeApp("frontend", "../frontend", "app.js")
+    ///        .WithEnvironment("NODE_OPTIONS", "--require @opentelemetry/auto-instrumentations-node/register");
+    /// </code>
+    /// See <see href="https://opentelemetry.io/docs/zero-code/js/"/> for other registration options.
     /// </remarks>
     /// <example>
     /// Add a Node app to the application model using yarn and 'yarn run dev' for running during development:
@@ -459,6 +467,11 @@ public static partial class JavaScriptHostingExtensions
     ///
     /// If the application directory contains a <c>package.json</c> file, Bun will be added as the default package manager.
     /// When publishing to a container, the default base image is <c>oven/bun:1</c> for both the build and runtime stages.
+    ///
+    /// The resource receives the standard OpenTelemetry environment variables, such as <c>OTEL_EXPORTER_OTLP_ENDPOINT</c>
+    /// and <c>OTEL_SERVICE_NAME</c>. They only take effect when the app registers an OpenTelemetry SDK: without one, the
+    /// app sends no traces, metrics, or logs to the dashboard. See <see href="https://opentelemetry.io/docs/languages/js/"/>
+    /// for how to register the OpenTelemetry JavaScript SDK.
     /// </remarks>
     /// <example>
     /// Add a Bun app to the application model:
@@ -813,7 +826,6 @@ public static partial class JavaScriptHostingExtensions
     /// </code>
     /// </example>
     [AspireExport]
-    [Experimental("ASPIREDENO001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public static IResourceBuilder<DenoAppResource> AddDenoApp(this IDistributedApplicationBuilder builder, [ResourceName] string name, string appDirectory, string scriptPath)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -1162,6 +1174,17 @@ public static partial class JavaScriptHostingExtensions
     /// If a Dockerfile does not exist in the application's directory, one will be generated
     /// automatically when publishing. The method configures the resource with Node.js defaults and sets up npm
     /// integration.
+    ///
+    /// The resource receives the standard OpenTelemetry environment variables, such as <c>OTEL_EXPORTER_OTLP_ENDPOINT</c>
+    /// and <c>OTEL_SERVICE_NAME</c>. They only take effect when the app registers an OpenTelemetry SDK: without one, the
+    /// app sends no traces, metrics, or logs to the dashboard. A minimal setup installs the
+    /// <c>@opentelemetry/auto-instrumentations-node</c> package in the app and loads its <c>register</c> module when Node
+    /// starts, for example through <c>NODE_OPTIONS</c>:
+    /// <code lang="csharp">
+    /// builder.AddJavaScriptApp("frontend", "../frontend")
+    ///        .WithEnvironment("NODE_OPTIONS", "--require @opentelemetry/auto-instrumentations-node/register");
+    /// </code>
+    /// See <see href="https://opentelemetry.io/docs/zero-code/js/"/> for other registration options.
     /// </remarks>
     [AspireExport]
     public static IResourceBuilder<JavaScriptAppResource> AddJavaScriptApp(this IDistributedApplicationBuilder builder, [ResourceName] string name, string appDirectory, string runScriptName = DefaultJavaScriptRunScriptName)
@@ -1194,7 +1217,6 @@ public static partial class JavaScriptHostingExtensions
     /// To add an API reverse-proxy, use the overload that accepts an <c>apiPath</c> and <c>apiTarget</c>.
     /// </para>
     /// </remarks>
-    [Experimental("ASPIREJAVASCRIPT001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     [AspireExportIgnore(Reason = "Use the polyglot-compatible overload instead.")]
     public static IResourceBuilder<TResource> PublishAsStaticWebsite<TResource>(
         this IResourceBuilder<TResource> builder,
@@ -1233,7 +1255,6 @@ public static partial class JavaScriptHostingExtensions
     /// work correctly across all deployment targets (Docker Compose, Azure App Service, etc.).
     /// </para>
     /// </remarks>
-    [Experimental("ASPIREJAVASCRIPT001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     [AspireExportIgnore(Reason = "Use the polyglot-compatible overload instead.")]
     public static IResourceBuilder<TResource> PublishAsStaticWebsite<TResource>(
         this IResourceBuilder<TResource> builder,
@@ -1252,7 +1273,6 @@ public static partial class JavaScriptHostingExtensions
     /// <summary>
     /// Publishes the JavaScript application as a standalone static website using YARP.
     /// </summary>
-    [Experimental("ASPIREJAVASCRIPT001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     [AspireExport("publishAsStaticWebsite")]
     internal static IResourceBuilder<TResource> PublishAsStaticWebsitePolyglot<TResource>(
 #pragma warning restore ASPIREEXPORT009
@@ -1273,7 +1293,6 @@ public static partial class JavaScriptHostingExtensions
         return PublishAsStaticWebsiteCore(builder, apiPath, apiTarget, options);
     }
 
-    [Experimental("ASPIREJAVASCRIPT001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     private static IResourceBuilder<TResource> PublishAsStaticWebsiteCore<TResource>(
         IResourceBuilder<TResource> builder,
         string? apiPath,
@@ -1390,7 +1409,6 @@ public static partial class JavaScriptHostingExtensions
     /// the built output directory is copied into the runtime container, not the full application source.
     /// </para>
     /// </remarks>
-    [Experimental("ASPIREJAVASCRIPT001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     [AspireExport]
     public static IResourceBuilder<TResource> PublishAsNodeServer<TResource>(this IResourceBuilder<TResource> builder, string entryPoint, string outputPath = ".")
         where TResource : JavaScriptAppResource
@@ -1472,7 +1490,6 @@ public static partial class JavaScriptHostingExtensions
     /// use <see cref="PublishAsNodeServer{TResource}"/> instead for a smaller runtime image.
     /// </para>
     /// </remarks>
-    [Experimental("ASPIREJAVASCRIPT001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     [AspireExport]
     public static IResourceBuilder<TResource> PublishAsPackageScript<TResource>(this IResourceBuilder<TResource> builder, string scriptName = "start", string? runScriptArguments = null)
         where TResource : JavaScriptAppResource
@@ -1984,6 +2001,18 @@ public static partial class JavaScriptHostingExtensions
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
     /// <ats-returns>The resource builder.</ats-returns>
     /// <remarks>
+    /// <para>
+    /// The resource receives the standard OpenTelemetry environment variables, such as <c>OTEL_EXPORTER_OTLP_ENDPOINT</c>
+    /// and <c>OTEL_SERVICE_NAME</c>. They only take effect when the app registers an OpenTelemetry SDK: without one, the
+    /// app sends no traces, metrics, or logs to the dashboard. A minimal setup installs the
+    /// <c>@opentelemetry/auto-instrumentations-node</c> package in the app and loads its <c>register</c> module when Node
+    /// starts, for example through <c>NODE_OPTIONS</c>:
+    /// <code lang="csharp">
+    /// builder.AddViteApp("frontend", "./frontend")
+    ///        .WithEnvironment("NODE_OPTIONS", "--require @opentelemetry/auto-instrumentations-node/register");
+    /// </code>
+    /// See <see href="https://opentelemetry.io/docs/zero-code/js/"/> for other registration options.
+    /// </para>
     /// <example>
     /// The following example creates a Vite app using npm as the package manager.
     /// <code lang="csharp">
@@ -2187,18 +2216,27 @@ public static partial class JavaScriptHostingExtensions
     /// including Azure Container Apps and App Service. Resources excluded from publishing are not validated.
     /// Use <see cref="DisableBuildValidation"/> when the configuration cannot be statically inspected.
     /// </para>
+    /// <para>
+    /// The resource receives the standard OpenTelemetry environment variables, such as <c>OTEL_EXPORTER_OTLP_ENDPOINT</c>
+    /// and <c>OTEL_SERVICE_NAME</c>. They only take effect when the app registers an OpenTelemetry SDK: without one, the
+    /// app sends no traces, metrics, or logs to the dashboard. Next.js apps register it in their <c>instrumentation</c>
+    /// file; see <see href="https://nextjs.org/docs/app/guides/open-telemetry"/>. For OTLP/HTTP-only SDKs such as
+    /// <c>@vercel/otel</c>, select <see cref="OtlpProtocol.HttpProtobuf"/> so Aspire sets
+    /// <c>OTEL_EXPORTER_OTLP_ENDPOINT</c> to the dashboard's HTTP endpoint and <c>OTEL_EXPORTER_OTLP_PROTOCOL</c> to
+    /// <c>http/protobuf</c>.
+    /// </para>
     /// <example>
-    /// The following example creates a Next.js app.
+    /// The following example creates a Next.js app configured to use the dashboard's OTLP/HTTP endpoint.
     /// <code lang="csharp">
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
-    /// builder.AddNextJsApp("frontend", "./frontend");
+    /// builder.AddNextJsApp("frontend", "./frontend")
+    ///     .WithOtlpExporter(OtlpProtocol.HttpProtobuf);
     ///
     /// builder.Build().Run();
     /// </code>
     /// </example>
     /// </remarks>
-    [Experimental("ASPIREJAVASCRIPT001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     [AspireExport]
     public static IResourceBuilder<NextJsAppResource> AddNextJsApp(this IDistributedApplicationBuilder builder, [ResourceName] string name, string appDirectory, string runScriptName = "dev")
     {
@@ -2278,7 +2316,6 @@ public static partial class JavaScriptHostingExtensions
     /// to suppress those checks when the configuration is set dynamically or via an external
     /// mechanism that cannot be detected by static file inspection.
     /// </remarks>
-    [Experimental("ASPIREJAVASCRIPT001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     [AspireExport]
     public static IResourceBuilder<NextJsAppResource> DisableBuildValidation(this IResourceBuilder<NextJsAppResource> builder)
     {
@@ -2455,7 +2492,6 @@ public static partial class JavaScriptHostingExtensions
     /// </code>
     /// </example>
     [AspireExport]
-    [Experimental("ASPIREDENO001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public static IResourceBuilder<TResource> WithDeno<TResource>(this IResourceBuilder<TResource> resource, bool install = false, string[]? installArgs = null) where TResource : JavaScriptAppResource
     {
         ArgumentNullException.ThrowIfNull(resource);

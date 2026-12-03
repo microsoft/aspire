@@ -2002,8 +2002,10 @@ public class AspireRegistrations {
         AspireClient.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceEndpointsAllocatedEvent", (h, c) -> new ResourceEndpointsAllocatedEvent(h, c));
         AspireClient.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceReadyEvent", (h, c) -> new ResourceReadyEvent(h, c));
         AspireClient.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceStoppedEvent", (h, c) -> new ResourceStoppedEvent(h, c));
+        AspireClient.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceTestingContext", (h, c) -> new ResourceTestingContext(h, c));
         AspireClient.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsCallbackContext", (h, c) -> new ResourceUrlsCallbackContext(h, c));
         AspireClient.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsEditor", (h, c) -> new ResourceUrlsEditor(h, c));
+        AspireClient.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.TestingContext", (h, c) -> new TestingContext(h, c));
         AspireClient.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.Docker.DockerfileBuilder", (h, c) -> new DockerfileBuilder(h, c));
         AspireClient.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.Docker.DockerfileStage", (h, c) -> new DockerfileStage(h, c));
         AspireClient.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerRegistryResource", (h, c) -> new ContainerRegistryResource(h, c));
@@ -3522,12 +3524,12 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence. */
-    public CSharpAppResource withDashboardPosition(double position) {
+    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    public CSharpAppResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("position", AspireClient.serializeValue(position));
-        getClient().invokeCapability("Aspire.Hosting/withDashboardPosition", reqArgs);
+        reqArgs.put("order", AspireClient.serializeValue(order));
+        getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
     }
 
@@ -3550,6 +3552,37 @@ public class CSharpAppResource extends ProjectResource {
             reqArgs.put("configure", configureId);
         }
         getClient().invokeCapability("Aspire.Hosting/withTerminal", reqArgs);
+        return this;
+    }
+
+    public CSharpAppResource withTesting() {
+        return withTesting(null);
+    }
+
+    /** Marks a resource for testing with an optional runtime result collector. */
+    public CSharpAppResource withTesting(AspireAction1<ResourceTestingContext> callback) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        var callbackId = callback == null ? null : getClient().registerCallback(args -> {
+            var arg = (ResourceTestingContext) args[0];
+            callback.invoke(arg);
+            var __aspireCallbackArguments = new HashMap<String, Object>();
+            __aspireCallbackArguments.put("p0", arg);
+            return __aspireCallbackArguments;
+        });
+        if (callbackId != null) {
+            reqArgs.put("callback", callbackId);
+        }
+        getClient().invokeCapability("Aspire.Hosting/withTesting", reqArgs);
+        return this;
+    }
+
+    /** Configures the runtime result collector deadline for an existing test resource. */
+    public CSharpAppResource withTestingTimeout(double timeout) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("timeout", AspireClient.serializeValue(timeout));
+        getClient().invokeCapability("Aspire.Hosting/withTestingTimeout", reqArgs);
         return this;
     }
 
@@ -5977,12 +6010,12 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence. */
-    public ContainerRegistryResource withDashboardPosition(double position) {
+    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    public ContainerRegistryResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("position", AspireClient.serializeValue(position));
-        getClient().invokeCapability("Aspire.Hosting/withDashboardPosition", reqArgs);
+        reqArgs.put("order", AspireClient.serializeValue(order));
+        getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
     }
 
@@ -6005,6 +6038,37 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
             reqArgs.put("configure", configureId);
         }
         getClient().invokeCapability("Aspire.Hosting/withTerminal", reqArgs);
+        return this;
+    }
+
+    public ContainerRegistryResource withTesting() {
+        return withTesting(null);
+    }
+
+    /** Marks a resource for testing with an optional runtime result collector. */
+    public ContainerRegistryResource withTesting(AspireAction1<ResourceTestingContext> callback) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        var callbackId = callback == null ? null : getClient().registerCallback(args -> {
+            var arg = (ResourceTestingContext) args[0];
+            callback.invoke(arg);
+            var __aspireCallbackArguments = new HashMap<String, Object>();
+            __aspireCallbackArguments.put("p0", arg);
+            return __aspireCallbackArguments;
+        });
+        if (callbackId != null) {
+            reqArgs.put("callback", callbackId);
+        }
+        getClient().invokeCapability("Aspire.Hosting/withTesting", reqArgs);
+        return this;
+    }
+
+    /** Configures the runtime result collector deadline for an existing test resource. */
+    public ContainerRegistryResource withTestingTimeout(double timeout) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("timeout", AspireClient.serializeValue(timeout));
+        getClient().invokeCapability("Aspire.Hosting/withTestingTimeout", reqArgs);
         return this;
     }
 
@@ -7988,12 +8052,12 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence. */
-    public ContainerResource withDashboardPosition(double position) {
+    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    public ContainerResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("position", AspireClient.serializeValue(position));
-        getClient().invokeCapability("Aspire.Hosting/withDashboardPosition", reqArgs);
+        reqArgs.put("order", AspireClient.serializeValue(order));
+        getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
     }
 
@@ -8016,6 +8080,37 @@ public class ContainerResource extends ResourceBuilderBase {
             reqArgs.put("configure", configureId);
         }
         getClient().invokeCapability("Aspire.Hosting/withTerminal", reqArgs);
+        return this;
+    }
+
+    public ContainerResource withTesting() {
+        return withTesting(null);
+    }
+
+    /** Marks a resource for testing with an optional runtime result collector. */
+    public ContainerResource withTesting(AspireAction1<ResourceTestingContext> callback) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        var callbackId = callback == null ? null : getClient().registerCallback(args -> {
+            var arg = (ResourceTestingContext) args[0];
+            callback.invoke(arg);
+            var __aspireCallbackArguments = new HashMap<String, Object>();
+            __aspireCallbackArguments.put("p0", arg);
+            return __aspireCallbackArguments;
+        });
+        if (callbackId != null) {
+            reqArgs.put("callback", callbackId);
+        }
+        getClient().invokeCapability("Aspire.Hosting/withTesting", reqArgs);
+        return this;
+    }
+
+    /** Configures the runtime result collector deadline for an existing test resource. */
+    public ContainerResource withTestingTimeout(double timeout) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("timeout", AspireClient.serializeValue(timeout));
+        getClient().invokeCapability("Aspire.Hosting/withTestingTimeout", reqArgs);
         return this;
     }
 
@@ -10828,12 +10923,12 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence. */
-    public DotnetToolResource withDashboardPosition(double position) {
+    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    public DotnetToolResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("position", AspireClient.serializeValue(position));
-        getClient().invokeCapability("Aspire.Hosting/withDashboardPosition", reqArgs);
+        reqArgs.put("order", AspireClient.serializeValue(order));
+        getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
     }
 
@@ -10856,6 +10951,37 @@ public class DotnetToolResource extends ExecutableResource {
             reqArgs.put("configure", configureId);
         }
         getClient().invokeCapability("Aspire.Hosting/withTerminal", reqArgs);
+        return this;
+    }
+
+    public DotnetToolResource withTesting() {
+        return withTesting(null);
+    }
+
+    /** Marks a resource for testing with an optional runtime result collector. */
+    public DotnetToolResource withTesting(AspireAction1<ResourceTestingContext> callback) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        var callbackId = callback == null ? null : getClient().registerCallback(args -> {
+            var arg = (ResourceTestingContext) args[0];
+            callback.invoke(arg);
+            var __aspireCallbackArguments = new HashMap<String, Object>();
+            __aspireCallbackArguments.put("p0", arg);
+            return __aspireCallbackArguments;
+        });
+        if (callbackId != null) {
+            reqArgs.put("callback", callbackId);
+        }
+        getClient().invokeCapability("Aspire.Hosting/withTesting", reqArgs);
+        return this;
+    }
+
+    /** Configures the runtime result collector deadline for an existing test resource. */
+    public DotnetToolResource withTestingTimeout(double timeout) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("timeout", AspireClient.serializeValue(timeout));
+        getClient().invokeCapability("Aspire.Hosting/withTestingTimeout", reqArgs);
         return this;
     }
 
@@ -13369,12 +13495,12 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence. */
-    public ExecutableResource withDashboardPosition(double position) {
+    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    public ExecutableResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("position", AspireClient.serializeValue(position));
-        getClient().invokeCapability("Aspire.Hosting/withDashboardPosition", reqArgs);
+        reqArgs.put("order", AspireClient.serializeValue(order));
+        getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
     }
 
@@ -13397,6 +13523,37 @@ public class ExecutableResource extends ResourceBuilderBase {
             reqArgs.put("configure", configureId);
         }
         getClient().invokeCapability("Aspire.Hosting/withTerminal", reqArgs);
+        return this;
+    }
+
+    public ExecutableResource withTesting() {
+        return withTesting(null);
+    }
+
+    /** Marks a resource for testing with an optional runtime result collector. */
+    public ExecutableResource withTesting(AspireAction1<ResourceTestingContext> callback) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        var callbackId = callback == null ? null : getClient().registerCallback(args -> {
+            var arg = (ResourceTestingContext) args[0];
+            callback.invoke(arg);
+            var __aspireCallbackArguments = new HashMap<String, Object>();
+            __aspireCallbackArguments.put("p0", arg);
+            return __aspireCallbackArguments;
+        });
+        if (callbackId != null) {
+            reqArgs.put("callback", callbackId);
+        }
+        getClient().invokeCapability("Aspire.Hosting/withTesting", reqArgs);
+        return this;
+    }
+
+    /** Configures the runtime result collector deadline for an existing test resource. */
+    public ExecutableResource withTestingTimeout(double timeout) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("timeout", AspireClient.serializeValue(timeout));
+        getClient().invokeCapability("Aspire.Hosting/withTestingTimeout", reqArgs);
         return this;
     }
 
@@ -14555,12 +14712,12 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence. */
-    public ExternalServiceResource withDashboardPosition(double position) {
+    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    public ExternalServiceResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("position", AspireClient.serializeValue(position));
-        getClient().invokeCapability("Aspire.Hosting/withDashboardPosition", reqArgs);
+        reqArgs.put("order", AspireClient.serializeValue(order));
+        getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
     }
 
@@ -14583,6 +14740,37 @@ public class ExternalServiceResource extends ResourceBuilderBase {
             reqArgs.put("configure", configureId);
         }
         getClient().invokeCapability("Aspire.Hosting/withTerminal", reqArgs);
+        return this;
+    }
+
+    public ExternalServiceResource withTesting() {
+        return withTesting(null);
+    }
+
+    /** Marks a resource for testing with an optional runtime result collector. */
+    public ExternalServiceResource withTesting(AspireAction1<ResourceTestingContext> callback) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        var callbackId = callback == null ? null : getClient().registerCallback(args -> {
+            var arg = (ResourceTestingContext) args[0];
+            callback.invoke(arg);
+            var __aspireCallbackArguments = new HashMap<String, Object>();
+            __aspireCallbackArguments.put("p0", arg);
+            return __aspireCallbackArguments;
+        });
+        if (callbackId != null) {
+            reqArgs.put("callback", callbackId);
+        }
+        getClient().invokeCapability("Aspire.Hosting/withTesting", reqArgs);
+        return this;
+    }
+
+    /** Configures the runtime result collector deadline for an existing test resource. */
+    public ExternalServiceResource withTestingTimeout(double timeout) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("timeout", AspireClient.serializeValue(timeout));
+        getClient().invokeCapability("Aspire.Hosting/withTestingTimeout", reqArgs);
         return this;
     }
 
@@ -16327,6 +16515,35 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         return (IResourceWithConnectionString) result;
     }
 
+    /** Adds an opt-in target that checks for stale generated pipeline output. */
+    public IDistributedApplicationBuilder withOutputDiffing(WithOutputDiffingOptions optionsBag) {
+        var targetStep = optionsBag == null ? null : optionsBag.getTargetStep();
+        var diffStepName = optionsBag == null ? null : optionsBag.getDiffStepName();
+        var description = optionsBag == null ? null : optionsBag.getDescription();
+        return withOutputDiffingImpl(targetStep, diffStepName, description);
+    }
+
+    public IDistributedApplicationBuilder withOutputDiffing() {
+        return withOutputDiffing(null);
+    }
+
+    /** Adds an opt-in target that checks for stale generated pipeline output. */
+    private IDistributedApplicationBuilder withOutputDiffingImpl(String targetStep, String diffStepName, String description) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        if (targetStep != null) {
+            reqArgs.put("targetStep", AspireClient.serializeValue(targetStep));
+        }
+        if (diffStepName != null) {
+            reqArgs.put("diffStepName", AspireClient.serializeValue(diffStepName));
+        }
+        if (description != null) {
+            reqArgs.put("description", AspireClient.serializeValue(description));
+        }
+        var result = getClient().invokeCapability("Aspire.Hosting/withOutputDiffing", reqArgs);
+        return (IDistributedApplicationBuilder) result;
+    }
+
     public ProjectResource addProject(String name, String projectPath, String launchProfileOrOptions) {
         return addProject(name, projectPath, AspireUnion.of(launchProfileOrOptions));
     }
@@ -16367,35 +16584,6 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         }
         var result = getClient().invokeCapability("Aspire.Hosting/addCSharpApp", reqArgs);
         return (CSharpAppResource) result;
-    }
-
-    /** Adds an opt-in target that checks for stale generated pipeline output. */
-    public IDistributedApplicationBuilder withOutputDiffing(WithOutputDiffingOptions optionsBag) {
-        var targetStep = optionsBag == null ? null : optionsBag.getTargetStep();
-        var diffStepName = optionsBag == null ? null : optionsBag.getDiffStepName();
-        var description = optionsBag == null ? null : optionsBag.getDescription();
-        return withOutputDiffingImpl(targetStep, diffStepName, description);
-    }
-
-    public IDistributedApplicationBuilder withOutputDiffing() {
-        return withOutputDiffing(null);
-    }
-
-    /** Adds an opt-in target that checks for stale generated pipeline output. */
-    private IDistributedApplicationBuilder withOutputDiffingImpl(String targetStep, String diffStepName, String description) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        if (targetStep != null) {
-            reqArgs.put("targetStep", AspireClient.serializeValue(targetStep));
-        }
-        if (diffStepName != null) {
-            reqArgs.put("diffStepName", AspireClient.serializeValue(diffStepName));
-        }
-        if (description != null) {
-            reqArgs.put("description", AspireClient.serializeValue(description));
-        }
-        var result = getClient().invokeCapability("Aspire.Hosting/withOutputDiffing", reqArgs);
-        return (IDistributedApplicationBuilder) result;
     }
 
     /** Gets the application configuration. */
@@ -19070,25 +19258,18 @@ public class ParameterResource extends ResourceBuilderBase {
     }
 
     /** Marks the parameter resource as optional. */
-    public ParameterResource withOptional() {
+    public ParameterResource asOptional() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        getClient().invokeCapability("Aspire.Hosting/withOptional", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/asOptional", reqArgs);
         return this;
     }
 
-    public ParameterResource withRequired() {
-        return withRequired(null);
-    }
-
-    /** Sets whether the parameter resource requires a value. */
-    public ParameterResource withRequired(Boolean required) {
+    /** Marks the parameter resource as required. */
+    public ParameterResource asRequired() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        if (required != null) {
-            reqArgs.put("required", AspireClient.serializeValue(required));
-        }
-        getClient().invokeCapability("Aspire.Hosting/withRequired", reqArgs);
+        getClient().invokeCapability("Aspire.Hosting/asRequired", reqArgs);
         return this;
     }
 
@@ -19494,12 +19675,12 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence. */
-    public ParameterResource withDashboardPosition(double position) {
+    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    public ParameterResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("position", AspireClient.serializeValue(position));
-        getClient().invokeCapability("Aspire.Hosting/withDashboardPosition", reqArgs);
+        reqArgs.put("order", AspireClient.serializeValue(order));
+        getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
     }
 
@@ -19522,6 +19703,37 @@ public class ParameterResource extends ResourceBuilderBase {
             reqArgs.put("configure", configureId);
         }
         getClient().invokeCapability("Aspire.Hosting/withTerminal", reqArgs);
+        return this;
+    }
+
+    public ParameterResource withTesting() {
+        return withTesting(null);
+    }
+
+    /** Marks a resource for testing with an optional runtime result collector. */
+    public ParameterResource withTesting(AspireAction1<ResourceTestingContext> callback) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        var callbackId = callback == null ? null : getClient().registerCallback(args -> {
+            var arg = (ResourceTestingContext) args[0];
+            callback.invoke(arg);
+            var __aspireCallbackArguments = new HashMap<String, Object>();
+            __aspireCallbackArguments.put("p0", arg);
+            return __aspireCallbackArguments;
+        });
+        if (callbackId != null) {
+            reqArgs.put("callback", callbackId);
+        }
+        getClient().invokeCapability("Aspire.Hosting/withTesting", reqArgs);
+        return this;
+    }
+
+    /** Configures the runtime result collector deadline for an existing test resource. */
+    public ParameterResource withTestingTimeout(double timeout) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("timeout", AspireClient.serializeValue(timeout));
+        getClient().invokeCapability("Aspire.Hosting/withTestingTimeout", reqArgs);
         return this;
     }
 
@@ -21940,12 +22152,12 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence. */
-    public ProjectResource withDashboardPosition(double position) {
+    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    public ProjectResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("position", AspireClient.serializeValue(position));
-        getClient().invokeCapability("Aspire.Hosting/withDashboardPosition", reqArgs);
+        reqArgs.put("order", AspireClient.serializeValue(order));
+        getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
     }
 
@@ -21968,6 +22180,37 @@ public class ProjectResource extends ResourceBuilderBase {
             reqArgs.put("configure", configureId);
         }
         getClient().invokeCapability("Aspire.Hosting/withTerminal", reqArgs);
+        return this;
+    }
+
+    public ProjectResource withTesting() {
+        return withTesting(null);
+    }
+
+    /** Marks a resource for testing with an optional runtime result collector. */
+    public ProjectResource withTesting(AspireAction1<ResourceTestingContext> callback) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        var callbackId = callback == null ? null : getClient().registerCallback(args -> {
+            var arg = (ResourceTestingContext) args[0];
+            callback.invoke(arg);
+            var __aspireCallbackArguments = new HashMap<String, Object>();
+            __aspireCallbackArguments.put("p0", arg);
+            return __aspireCallbackArguments;
+        });
+        if (callbackId != null) {
+            reqArgs.put("callback", callbackId);
+        }
+        getClient().invokeCapability("Aspire.Hosting/withTesting", reqArgs);
+        return this;
+    }
+
+    /** Configures the runtime result collector deadline for an existing test resource. */
+    public ProjectResource withTestingTimeout(double timeout) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("timeout", AspireClient.serializeValue(timeout));
+        getClient().invokeCapability("Aspire.Hosting/withTestingTimeout", reqArgs);
         return this;
     }
 
@@ -23594,6 +23837,78 @@ public class ResourceStoppedEvent extends HandleWrapperBase {
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/ResourceStoppedEvent.services", reqArgs);
         return (IServiceProvider) result;
+    }
+
+}
+
+// ===== aspire/ResourceTestingContext.java =====
+// ResourceTestingContext.java - GENERATED CODE - DO NOT EDIT
+
+package aspire;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/** Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceTestingContext. */
+@SuppressWarnings({"all", "unchecked", "serial"})
+public class ResourceTestingContext extends HandleWrapperBase {
+    ResourceTestingContext(Handle handle, AspireClient client) {
+        super(handle, client);
+    }
+
+    /** Gets the context for the containing testing invocation. */
+    public TestingContext testingContext() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
+        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/ResourceTestingContext.testingContext", reqArgs);
+        return (TestingContext) result;
+    }
+
+    /** Gets the logical resource name associated with every result published through this context. */
+    public String resourceName() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
+        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/ResourceTestingContext.resourceName", reqArgs);
+        return (String) result;
+    }
+
+    /** Gets the absolute host path to this resource's private output directory. */
+    public String outputPath() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
+        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/ResourceTestingContext.outputPath", reqArgs);
+        return (String) result;
+    }
+
+    /** Gets the token used to cancel collection. */
+    public CancellationToken cancellationToken() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
+        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/ResourceTestingContext.cancellationToken", reqArgs);
+        return (CancellationToken) result;
+    }
+
+    public boolean waitForCompletionAsync() {
+        return waitForCompletionAsync(null);
+    }
+
+    /** Waits until every replica of this resource has reached an authoritative terminal outcome. */
+    public boolean waitForCompletionAsync(CancellationToken cancellationToken) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
+        if (cancellationToken != null) {
+            reqArgs.put("cancellationToken", cancellationToken);
+        }
+        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/waitForCompletionAsync", reqArgs);
+        return (Boolean) result;
+    }
+
+    /** Publishes an observed test result for this resource. */
+    public void publishResult(TestResult result) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("result", AspireClient.serializeValue(result));
+        getClient().invokeCapability("Aspire.Hosting.ApplicationModel/publishResult", reqArgs);
     }
 
 }
@@ -25555,12 +25870,12 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence. */
-    public TestDatabaseResource withDashboardPosition(double position) {
+    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    public TestDatabaseResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("position", AspireClient.serializeValue(position));
-        getClient().invokeCapability("Aspire.Hosting/withDashboardPosition", reqArgs);
+        reqArgs.put("order", AspireClient.serializeValue(order));
+        getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
     }
 
@@ -25583,6 +25898,37 @@ public class TestDatabaseResource extends ContainerResource {
             reqArgs.put("configure", configureId);
         }
         getClient().invokeCapability("Aspire.Hosting/withTerminal", reqArgs);
+        return this;
+    }
+
+    public TestDatabaseResource withTesting() {
+        return withTesting(null);
+    }
+
+    /** Marks a resource for testing with an optional runtime result collector. */
+    public TestDatabaseResource withTesting(AspireAction1<ResourceTestingContext> callback) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        var callbackId = callback == null ? null : getClient().registerCallback(args -> {
+            var arg = (ResourceTestingContext) args[0];
+            callback.invoke(arg);
+            var __aspireCallbackArguments = new HashMap<String, Object>();
+            __aspireCallbackArguments.put("p0", arg);
+            return __aspireCallbackArguments;
+        });
+        if (callbackId != null) {
+            reqArgs.put("callback", callbackId);
+        }
+        getClient().invokeCapability("Aspire.Hosting/withTesting", reqArgs);
+        return this;
+    }
+
+    /** Configures the runtime result collector deadline for an existing test resource. */
+    public TestDatabaseResource withTestingTimeout(double timeout) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("timeout", AspireClient.serializeValue(timeout));
+        getClient().invokeCapability("Aspire.Hosting/withTestingTimeout", reqArgs);
         return this;
     }
 
@@ -26341,6 +26687,38 @@ public class TestNestedDto implements JsonSerializable {
         map.put("tags", AspireClient.serializeValue(tags));
         map.put("counts", AspireClient.serializeValue(counts));
         return map;
+    }
+}
+
+// ===== aspire/TestOutcome.java =====
+// TestOutcome.java - GENERATED CODE - DO NOT EDIT
+
+package aspire;
+
+/** TestOutcome enum. */
+@SuppressWarnings({"all", "unchecked", "serial"})
+public enum TestOutcome implements WireValueEnum {
+    FAILED("Failed"),
+    PASSED("Passed"),
+    SKIPPED("Skipped"),
+    INCONCLUSIVE("Inconclusive"),
+    ERROR("Error"),
+    TIMED_OUT("TimedOut"),
+    CANCELLED("Cancelled");
+
+    private final String value;
+
+    TestOutcome(String value) {
+        this.value = value;
+    }
+
+    public String getValue() { return value; }
+
+    public static TestOutcome fromValue(String value) {
+        for (TestOutcome e : values()) {
+            if (e.value.equals(value)) return e;
+        }
+        throw new IllegalArgumentException("Unknown value: " + value);
     }
 }
 
@@ -27901,12 +28279,12 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence. */
-    public TestRedisResource withDashboardPosition(double position) {
+    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    public TestRedisResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("position", AspireClient.serializeValue(position));
-        getClient().invokeCapability("Aspire.Hosting/withDashboardPosition", reqArgs);
+        reqArgs.put("order", AspireClient.serializeValue(order));
+        getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
     }
 
@@ -27929,6 +28307,37 @@ public class TestRedisResource extends ContainerResource {
             reqArgs.put("configure", configureId);
         }
         getClient().invokeCapability("Aspire.Hosting/withTerminal", reqArgs);
+        return this;
+    }
+
+    public TestRedisResource withTesting() {
+        return withTesting(null);
+    }
+
+    /** Marks a resource for testing with an optional runtime result collector. */
+    public TestRedisResource withTesting(AspireAction1<ResourceTestingContext> callback) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        var callbackId = callback == null ? null : getClient().registerCallback(args -> {
+            var arg = (ResourceTestingContext) args[0];
+            callback.invoke(arg);
+            var __aspireCallbackArguments = new HashMap<String, Object>();
+            __aspireCallbackArguments.put("p0", arg);
+            return __aspireCallbackArguments;
+        });
+        if (callbackId != null) {
+            reqArgs.put("callback", callbackId);
+        }
+        getClient().invokeCapability("Aspire.Hosting/withTesting", reqArgs);
+        return this;
+    }
+
+    /** Configures the runtime result collector deadline for an existing test resource. */
+    public TestRedisResource withTestingTimeout(double timeout) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("timeout", AspireClient.serializeValue(timeout));
+        getClient().invokeCapability("Aspire.Hosting/withTestingTimeout", reqArgs);
         return this;
     }
 
@@ -28813,6 +29222,55 @@ public enum TestResourceStatus implements WireValueEnum {
             if (e.value.equals(value)) return e;
         }
         throw new IllegalArgumentException("Unknown value: " + value);
+    }
+}
+
+// ===== aspire/TestResult.java =====
+// TestResult.java - GENERATED CODE - DO NOT EDIT
+
+package aspire;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/** TestResult DTO. */
+@SuppressWarnings({"all", "unchecked", "serial"})
+public class TestResult implements JsonSerializable {
+    private String name;
+    private TestOutcome outcome;
+    private Number duration;
+    private String message;
+
+    public String getName() { return name; }
+    public void setName(String value) { this.name = value; }
+    public TestOutcome getOutcome() { return outcome; }
+    public void setOutcome(TestOutcome value) { this.outcome = value; }
+    public Number getDuration() { return duration; }
+    public void setDuration(Number value) { this.duration = value; }
+    public String getMessage() { return message; }
+    public void setMessage(String value) { this.message = value; }
+
+    @SuppressWarnings("unchecked")
+    public static TestResult fromMap(Map<String, Object> map) {
+        var value = new TestResult();
+        var nameValue = map.get("name");
+        value.setName((String) nameValue);
+        var outcomeValue = map.get("outcome");
+        value.setOutcome(TestOutcome.fromValue((String) outcomeValue));
+        var durationValue = map.get("duration");
+        value.setDuration(durationValue == null ? null : ((Number) durationValue).doubleValue());
+        var messageValue = map.get("message");
+        value.setMessage(messageValue == null ? null : (String) messageValue);
+        return value;
+    }
+
+    public Map<String, Object> toMap() {
+        Map<String, Object> map = new HashMap<>();
+        map.put("name", AspireClient.serializeValue(name));
+        map.put("outcome", AspireClient.serializeValue(outcome));
+        map.put("duration", AspireClient.serializeValue(duration));
+        map.put("message", AspireClient.serializeValue(message));
+        return map;
     }
 }
 
@@ -30431,12 +30889,12 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the default resource position in the dashboard. Saved dashboard ordering takes precedence. */
-    public TestVaultResource withDashboardPosition(double position) {
+    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    public TestVaultResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("position", AspireClient.serializeValue(position));
-        getClient().invokeCapability("Aspire.Hosting/withDashboardPosition", reqArgs);
+        reqArgs.put("order", AspireClient.serializeValue(order));
+        getClient().invokeCapability("Aspire.Hosting/withDisplayOrder", reqArgs);
         return this;
     }
 
@@ -30459,6 +30917,37 @@ public class TestVaultResource extends ContainerResource {
             reqArgs.put("configure", configureId);
         }
         getClient().invokeCapability("Aspire.Hosting/withTerminal", reqArgs);
+        return this;
+    }
+
+    public TestVaultResource withTesting() {
+        return withTesting(null);
+    }
+
+    /** Marks a resource for testing with an optional runtime result collector. */
+    public TestVaultResource withTesting(AspireAction1<ResourceTestingContext> callback) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        var callbackId = callback == null ? null : getClient().registerCallback(args -> {
+            var arg = (ResourceTestingContext) args[0];
+            callback.invoke(arg);
+            var __aspireCallbackArguments = new HashMap<String, Object>();
+            __aspireCallbackArguments.put("p0", arg);
+            return __aspireCallbackArguments;
+        });
+        if (callbackId != null) {
+            reqArgs.put("callback", callbackId);
+        }
+        getClient().invokeCapability("Aspire.Hosting/withTesting", reqArgs);
+        return this;
+    }
+
+    /** Configures the runtime result collector deadline for an existing test resource. */
+    public TestVaultResource withTestingTimeout(double timeout) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("timeout", AspireClient.serializeValue(timeout));
+        getClient().invokeCapability("Aspire.Hosting/withTestingTimeout", reqArgs);
         return this;
     }
 
@@ -31016,6 +31505,31 @@ public class TestVaultResource extends ContainerResource {
         reqArgs.put("middleware", AspireClient.serializeValue(middleware));
         getClient().invokeCapability("Aspire.Hosting.CodeGeneration.Java.Tests/withMergeRouteMiddleware", reqArgs);
         return this;
+    }
+
+}
+
+// ===== aspire/TestingContext.java =====
+// TestingContext.java - GENERATED CODE - DO NOT EDIT
+
+package aspire;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/** Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.TestingContext. */
+@SuppressWarnings({"all", "unchecked", "serial"})
+public class TestingContext extends HandleWrapperBase {
+    TestingContext(Handle handle, AspireClient client) {
+        super(handle, client);
+    }
+
+    /** Gets the absolute host path to the unique output directory for this invocation. */
+    public String outputPath() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
+        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/TestingContext.outputPath", reqArgs);
+        return (String) result;
     }
 
 }
@@ -32144,6 +32658,7 @@ public final class WithVolumeOptions {
 .aspire/modules/aspire/ResourceNotificationService.java
 .aspire/modules/aspire/ResourceReadyEvent.java
 .aspire/modules/aspire/ResourceStoppedEvent.java
+.aspire/modules/aspire/ResourceTestingContext.java
 .aspire/modules/aspire/ResourceUrlAnnotation.java
 .aspire/modules/aspire/ResourceUrlsCallbackContext.java
 .aspire/modules/aspire/ResourceUrlsEditor.java
@@ -32159,12 +32674,15 @@ public final class WithVolumeOptions {
 .aspire/modules/aspire/TestEnvironmentContext.java
 .aspire/modules/aspire/TestMutableCollectionContext.java
 .aspire/modules/aspire/TestNestedDto.java
+.aspire/modules/aspire/TestOutcome.java
 .aspire/modules/aspire/TestPersistenceMode.java
 .aspire/modules/aspire/TestRedisResource.java
 .aspire/modules/aspire/TestResourceContext.java
 .aspire/modules/aspire/TestResourceStatus.java
+.aspire/modules/aspire/TestResult.java
 .aspire/modules/aspire/TestReturnValueContext.java
 .aspire/modules/aspire/TestVaultResource.java
+.aspire/modules/aspire/TestingContext.java
 .aspire/modules/aspire/UpdateCommandStateContext.java
 .aspire/modules/aspire/UpdateCommandStateResourceSnapshot.java
 .aspire/modules/aspire/UrlDisplayLocation.java

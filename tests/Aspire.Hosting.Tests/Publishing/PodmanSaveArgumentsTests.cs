@@ -4,6 +4,8 @@
 #pragma warning disable ASPIRECONTAINERRUNTIME001
 #pragma warning disable ASPIREPIPELINES003
 
+using System.Text.RegularExpressions;
+using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Publishing;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
@@ -12,7 +14,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Hosting.Tests.Publishing;
 
-public class PodmanSaveArgumentsTests
+public class PodmanSaveArgumentsTests(ITestOutputHelper output)
 {
     [Fact]
     public void BuildSaveArguments_OciFormat_UsesOciArchive()
@@ -131,6 +133,23 @@ public class PodmanSaveArgumentsTests
     }
 
     [Fact]
+    public void BuildSaveArguments_FileOutputPath_SavesToThatFile()
+    {
+        var archivePath = Path.Combine("Images", "worker.tar");
+        var options = new ContainerImageBuildOptions
+        {
+            ImageName = "worker",
+            Tag = "latest",
+            OutputPath = archivePath,
+            ImageFormat = ContainerImageFormat.Oci
+        };
+
+        var arguments = PodmanContainerRuntime.BuildSaveArguments("worker:latest", options);
+
+        Assert.Equal($"save --format \"oci-archive\" --output \"{archivePath}\" \"worker:latest\"", arguments);
+    }
+
+    [Fact]
     public void BuildSaveArguments_TagIsPreservedInArchiveName()
     {
         // Dropping the tag would place the archive at a path nothing else resolves to.
@@ -191,8 +210,55 @@ public class PodmanSaveArgumentsTests
         Assert.Equal("build", buildSpec.ArgumentList?[0]);
     }
 
+    [Theory]
+    [InlineData("myapp")]
+    // A dotted single-component name is still unqualified, so Podman saves it as localhost/worker.api.
+    [InlineData("worker.api")]
+    public async Task BuildImageAsync_WithOutputPath_BuildsUnderPrivateTagAndWritesRequestedTag(string imageName)
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        var outputPath = workspace.WorkspaceRoot.FullName;
+        var processRunner = CreateSaveProcessRunner();
+        var runtime = CreateRuntime(processRunner);
+        var options = new ContainerImageBuildOptions
+        {
+            ImageName = imageName,
+            Tag = "latest",
+            OutputPath = outputPath,
+            ImageFormat = ContainerImageFormat.Docker
+        };
+
+        await BuildImageAsync(runtime, options);
+
+        // `podman build` stores the image locally, so the requested <name>:latest must never be tagged there.
+        // The build and save use a private tag, which is removed afterwards.
+        var archivePath = ResourceExtensions.GetContainerImageArchivePath(outputPath, $"{imageName}:latest");
+        string? privateImage = null;
+        Assert.Collection(
+            processRunner.ProcessSpecs,
+            build =>
+            {
+                Assert.Equal("build", build.ArgumentList![0]);
+                privateImage = GetBuildTag(build);
+                Assert.Matches($"^{Regex.Escape(imageName)}:aspire-archive-[0-9a-f]{{32}}$", privateImage);
+            },
+            save =>
+            {
+                // The private image is saved to a staging file beside the archive, never to the archive path.
+                var match = Regex.Match(Assert.IsType<string>(save.Arguments), "^save --format \"docker-archive\" --output \"(?<path>[^\"]+)\" \"(?<image>[^\"]+)\"$");
+                Assert.True(match.Success, save.Arguments);
+                Assert.Equal(privateImage, match.Groups["image"].Value);
+                Assert.Equal(Path.GetDirectoryName(archivePath), Path.GetDirectoryName(match.Groups["path"].Value));
+                Assert.Matches($"^\\.{Regex.Escape(Path.GetFileName(archivePath))}\\.[0-9a-f]{{32}}\\.save\\.tmp$", Path.GetFileName(match.Groups["path"].Value));
+            },
+            remove => Assert.Equal($"rmi \"{privateImage}\"", remove.Arguments));
+
+        Assert.Equal([$"localhost/{imageName}:latest"], TestContainerImageArchive.ReadDockerImageReferences(archivePath));
+        Assert.Equal([Path.GetFileName(archivePath)], Directory.EnumerateFiles(outputPath).Select(Path.GetFileName));
+    }
+
     [Fact]
-    public async Task BuildImageAsync_WithOutputPath_BuildsThenSaves()
+    public async Task BuildImageAsync_WithOutputPathAndLocalImageStore_SavesCallerTag()
     {
         var processRunner = new TestProcessRunner();
         processRunner.EnqueueResult();
@@ -201,25 +267,24 @@ public class PodmanSaveArgumentsTests
         var options = new ContainerImageBuildOptions
         {
             ImageName = "myapp",
-            Tag = "latest",
+            Tag = "aspire-layered-0123456789abcdef",
             OutputPath = "out",
-            ImageFormat = ContainerImageFormat.Oci
+            ImageFormat = ContainerImageFormat.Oci,
+            RequiresLocalImageStore = true
         };
 
         await BuildImageAsync(runtime, options);
 
+        // Callers that require the local image store already build under their own private tag and
+        // rewrite the archive themselves, so the runtime saves exactly the tag it was given.
         Assert.Collection(
             processRunner.ProcessSpecs,
-            buildSpec =>
-            {
-                Assert.Null(buildSpec.Arguments);
-                Assert.Equal("build", buildSpec.ArgumentList?[0]);
-            },
-            saveSpec => Assert.Equal(PodmanContainerRuntime.BuildSaveArguments("myapp:latest", options), saveSpec.Arguments));
+            build => Assert.Equal("myapp:aspire-layered-0123456789abcdef", GetBuildTag(build)),
+            save => Assert.Equal(PodmanContainerRuntime.BuildSaveArguments("myapp:aspire-layered-0123456789abcdef", options), save.Arguments));
     }
 
     [Fact]
-    public async Task BuildImageAsync_WhenBuildFails_DoesNotSave()
+    public async Task BuildImageAsync_WhenBuildFails_RemovesPrivateImageWithoutSaving()
     {
         var processRunner = new TestProcessRunner();
         processRunner.EnqueueResult(exitCode: 17, output: ["build failed"]);
@@ -236,12 +301,16 @@ public class PodmanSaveArgumentsTests
 
         Assert.Equal(17, exception.ExitCode);
         Assert.Contains("build failed", exception.Message);
-        Assert.Single(processRunner.ProcessSpecs);
+        Assert.Collection(
+            processRunner.ProcessSpecs,
+            buildSpec => Assert.Equal("build", buildSpec.ArgumentList![0]),
+            removeSpec => Assert.StartsWith("rmi \"myapp:aspire-archive-", Assert.IsType<string>(removeSpec.Arguments), StringComparison.Ordinal));
     }
 
     [Fact]
     public async Task BuildImageAsync_WhenSaveFails_ThrowsProcessFailedException()
     {
+        using var workspace = TemporaryWorkspace.Create(output);
         var processRunner = new TestProcessRunner();
         processRunner.EnqueueResult();
         processRunner.EnqueueResult(exitCode: 23, output: ["save failed"]);
@@ -250,7 +319,7 @@ public class PodmanSaveArgumentsTests
         {
             ImageName = "myapp",
             Tag = "latest",
-            OutputPath = "out",
+            OutputPath = workspace.WorkspaceRoot.FullName,
             ImageFormat = ContainerImageFormat.Oci
         };
 
@@ -260,12 +329,34 @@ public class PodmanSaveArgumentsTests
         Assert.Contains("save failed", exception.Message);
         Assert.Collection(
             processRunner.ProcessSpecs,
-            buildSpec =>
+            buildSpec => Assert.Equal("build", buildSpec.ArgumentList![0]),
+            saveSpec => Assert.StartsWith("save ", Assert.IsType<string>(saveSpec.Arguments), StringComparison.Ordinal),
+            removeSpec => Assert.StartsWith("rmi ", Assert.IsType<string>(removeSpec.Arguments), StringComparison.Ordinal));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(workspace.WorkspaceRoot.FullName));
+    }
+
+    private static string GetBuildTag(ProcessSpec buildSpec)
+    {
+        var arguments = buildSpec.ArgumentList!.ToList();
+        return arguments[arguments.IndexOf("--tag") + 1];
+    }
+
+    private static TestProcessRunner CreateSaveProcessRunner()
+    {
+        // Podman qualifies a familiar name such as "myapp" as "localhost/myapp" in the archives it saves.
+        // The save command looks like:
+        //   save --format "docker-archive" --output "<path>" "myapp:aspire-archive-<guid>"
+        return new TestProcessRunner
+        {
+            RunCallback = spec =>
             {
-                Assert.Null(buildSpec.Arguments);
-                Assert.Equal("build", buildSpec.ArgumentList?[0]);
-            },
-            saveSpec => Assert.StartsWith("save ", Assert.IsType<string>(saveSpec.Arguments), StringComparison.Ordinal));
+                if (spec.Arguments is { } arguments && arguments.StartsWith("save ", StringComparison.Ordinal))
+                {
+                    var match = Regex.Match(arguments, "--output \"(?<path>[^\"]+)\" \"(?<image>[^\"]+)\"$");
+                    TestContainerImageArchive.WriteDockerArchive(match.Groups["path"].Value, $"localhost/{match.Groups["image"].Value}", "layer");
+                }
+            }
+        };
     }
 
     private static PodmanContainerRuntime CreateRuntime(TestProcessRunner processRunner)

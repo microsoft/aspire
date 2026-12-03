@@ -106,23 +106,23 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Fetching {0} using Git....
+        ///   Looks up a localized string similar to Fetching {0} from {1} using Git....
         /// </summary>
         internal static string FetchingSource {
             get {
                 return ResourceManager.GetString("FetchingSource", resourceCulture);
             }
         }
-
+        
         /// <summary>
-        ///   Looks up a localized string similar to Fetching {0} using Git. Git may prompt you to authenticate..
+        ///   Looks up a localized string similar to Fetching {0} from {1} using Git. Git may prompt you to authenticate..
         /// </summary>
         internal static string FetchingSourceWithAuthentication {
             get {
                 return ResourceManager.GetString("FetchingSourceWithAuthentication", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Output format for detached AppHost results.
         /// </summary>
@@ -140,7 +140,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("GitFetchConfigurationSource", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to templates.
         /// </summary>
@@ -149,7 +149,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("GitFetchTemplates", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Language.
         /// </summary>
@@ -329,7 +329,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("NuGetSearchSourceFailedWarning", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The environment to use for the operation. The default is &apos;Production&apos;..
         /// </summary>
@@ -437,7 +437,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SourceFeed", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Git path.
         /// </summary>
@@ -446,7 +446,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SourceGitPath", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Git source.
         /// </summary>
@@ -455,7 +455,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SourceGitRepository", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Marketplace.
         /// </summary>
@@ -464,7 +464,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SourceMarketplace", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Name.
         /// </summary>
@@ -473,7 +473,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SourceName", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to OpenCode V1 catalog.
         /// </summary>
@@ -482,7 +482,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SourceOpenCodeV1Catalog", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to OpenCode V2 catalog.
         /// </summary>
@@ -491,7 +491,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SourceOpenCodeV2Catalog", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Path.
         /// </summary>
@@ -500,7 +500,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SourcePath", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Package patterns.
         /// </summary>
@@ -509,7 +509,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SourcePatterns", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Plugins.
         /// </summary>
@@ -518,7 +518,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SourcePlugins", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Git ref.
         /// </summary>
@@ -527,7 +527,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SourceRef", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Only use sources you trust. Content from these sources can run code on your machine..
         /// </summary>
@@ -552,6 +552,78 @@ namespace Aspire.Cli.Resources {
         internal static string UsingAppHost {
             get {
                 return ResourceManager.GetString("UsingAppHost", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Created {0} with the start flow of this AppHost for coding agents..
+        /// </summary>
+        internal static string AgentInstructionsFileCreated {
+            get {
+                return ResourceManager.GetString("AgentInstructionsFileCreated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Added an Aspire section with the start flow of this AppHost to the existing {0}. The rest of the file was not changed..
+        /// </summary>
+        internal static string AgentInstructionsFileAppended {
+            get {
+                return ResourceManager.GetString("AgentInstructionsFileAppended", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Updated the Aspire section of {0}..
+        /// </summary>
+        internal static string AgentInstructionsFileUpdated {
+            get {
+                return ResourceManager.GetString("AgentInstructionsFileUpdated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Left {0} unchanged because its Aspire section markers are incomplete. The section must start with one closed &apos;&lt;!-- aspire:begin --&gt;&apos; comment and end with &apos;{1}&apos;; fix or remove the section to let the Aspire CLI update it..
+        /// </summary>
+        internal static string AgentInstructionsFileSkippedMalformedSection {
+            get {
+                return ResourceManager.GetString("AgentInstructionsFileSkippedMalformedSection", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Left {0} unchanged because it links to {1}, outside this directory, which other repositories can share. Add the Aspire section to that file yourself, or replace the link with a file in this directory..
+        /// </summary>
+        internal static string AgentInstructionsFileSkippedExternalLinkTarget {
+            get {
+                return ResourceManager.GetString("AgentInstructionsFileSkippedExternalLinkTarget", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Left {0} unchanged because it isn&apos;t valid UTF-8 and has no UTF-16 or UTF-32 byte order mark, so rewriting it could lose text. Save it as UTF-8 to let the Aspire CLI update it..
+        /// </summary>
+        internal static string AgentInstructionsFileSkippedUnsupportedEncoding {
+            get {
+                return ResourceManager.GetString("AgentInstructionsFileSkippedUnsupportedEncoding", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Left {0} unchanged because its Aspire section markers follow a code fence that is never closed, so they may be part of an example. Close the code fence to let the Aspire CLI update the file..
+        /// </summary>
+        internal static string AgentInstructionsFileSkippedUnclosedCodeFence {
+            get {
+                return ResourceManager.GetString("AgentInstructionsFileSkippedUnclosedCodeFence", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Failed to write {0}: {1}.
+        /// </summary>
+        internal static string AgentInstructionsFileWriteFailed {
+            get {
+                return ResourceManager.GetString("AgentInstructionsFileWriteFailed", resourceCulture);
             }
         }
     }

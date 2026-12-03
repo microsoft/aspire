@@ -13,6 +13,22 @@
       "description": "Feature flags for enabling/disabling experimental or optional features. Key is feature name, value is enabled (true) or disabled (false).",
       "type": "object",
       "properties": {
+        "configSourceEnabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          ],
+          "description": "Enable Git-backed configuration source discovery, template inheritance, update checks, and refresh",
+          "default": true
+        },
         "defaultWatchEnabled": {
           "anyOf": [
             {
@@ -91,6 +107,22 @@
             }
           ],
           "description": "Enable or disable experimental Rust language support for polyglot Aspire applications",
+          "default": false
+        },
+        "gitWorktreeIsolationEnabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          ],
+          "description": "Run AppHosts discovered in linked Git worktrees in isolated mode unless --isolated is explicitly specified",
           "default": false
         },
         "nugetSignatureVerificationEnabled": {
@@ -236,6 +268,28 @@
       "additionalProperties": {
         "type": "string"
       }
+    },
+    "portAllocation": {
+      "description": "Port allocation configuration.",
+      "type": "object",
+      "properties": {
+        "persistInIsolatedMode": {
+          "description": "Persist generated port allocations when the AppHost runs in isolated mode.",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
     },
     "sdkVersion": {
       "description": "The Aspire SDK version used for this polyglot AppHost project. Determines the version of Aspire.Hosting packages to use.",

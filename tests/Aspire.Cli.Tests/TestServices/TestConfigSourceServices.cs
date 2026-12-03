@@ -31,10 +31,10 @@ internal static class TestConfigSourceServices
         TimeProvider? clock = null, IEnvironment? environment = null, TestConfigSourceDetector? detector = null,
         IInteractionService? interaction = null, bool interactive = false)
     {
-        return new ConfigSourceService(context, environment ?? new TestEnvironment(), detector ?? new TestConfigSourceDetector(),
+        return new ConfigSourceService(context, environment ?? new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), detector ?? new TestConfigSourceDetector(),
             git ?? new TestConfigSourceRepository(), clock ?? TimeProvider.System, interaction ?? new TestInteractionService(),
             interactive ? TestHelpers.CreateInteractiveHostEnvironment() : TestHelpers.CreateNonInteractiveHostEnvironment(),
-            NullLogger<ConfigSourceService>.Instance);
+            new TestFeatures(), NullLogger<ConfigSourceService>.Instance);
     }
 
     public static async Task<(string Commit, string Version, JsonObject Configuration)> AcquireAsync(
@@ -84,6 +84,8 @@ internal sealed class TestConfigSourceDetector : IInternalMicrosoftDetector
 
 internal sealed class TestConfigSourceRepository : IGitClient
 {
+    public IGitClient WithStandardErrorHandler(Action<string> standardErrorHandler) => this;
+
     private readonly ConcurrentDictionary<string, RepositoryState> _repositories = new();
     private int _calls;
     private int _checkCalls;
