@@ -22,6 +22,11 @@
         <target state="translated">{0} (ostatnio uruchomione o {1})</target>
         <note>{0} is the health status like "Unhealthy", {1} is the local time when the health check ran</note>
       </trans-unit>
+      <trans-unit id="HomeActivityBucketErrorTraceHint">
+        <source>View traces with error spans that started in this interval.</source>
+        <target state="translated">Wyświetl ślady z zakresami błędów, które rozpoczęły się w tym interwale.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="HomeActivityBucketTooltip">
         <source>{0} · {1} requests, {2} failed</source>
         <target state="translated">{0} · żądania: {1}, nie powiodły się: {2}</target>
@@ -29,12 +34,12 @@
       </trans-unit>
       <trans-unit id="HomeActivityBucketTraceCaveat">
         <source>Some traces may not include a request counted in this bar.</source>
-        <target state="new">Some traces may not include a request counted in this bar.</target>
+        <target state="translated">Niektóre ślady mogą nie zawierać żądania uwzględnionego na tym pasku.</target>
         <note />
       </trans-unit>
       <trans-unit id="HomeActivityBucketTraceHint">
         <source>View traces with spans that started in this interval.</source>
-        <target state="new">View traces with spans that started in this interval.</target>
+        <target state="translated">Wyświetl ślady z zakresami, które rozpoczęły się w tym interwale.</target>
         <note />
       </trans-unit>
       <trans-unit id="HomeActivityChartLabel">
@@ -264,7 +269,7 @@
       </trans-unit>
       <trans-unit id="HomeSingleRequestCount">
         <source>{0} request</source>
-        <target state="new">{0} request</target>
+        <target state="translated">{0} żądanie</target>
         <note>{0} is the request count, which is one.</note>
       </trans-unit>
       <trans-unit id="HomeSlowestEndpoints">
@@ -659,7 +664,7 @@
       </trans-unit>
       <trans-unit id="ResourceOverviewOpenConsole">
         <source>Expand console logs</source>
-        <target state="needs-review-translation">Otwórz konsolę</target>
+        <target state="translated">Rozwiń dzienniki konsoli</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceOverviewPageTitle">
@@ -789,7 +794,7 @@
       </trans-unit>
       <trans-unit id="ResourceTagsLimitReached">
         <source>Can't add this tag. The limit is {0} tag assignments per application. Remove an existing tag assignment first.</source>
-        <target state="new">Can't add this tag. The limit is {0} tag assignments per application. Remove an existing tag assignment first.</target>
+        <target state="translated">Nie można dodać tego tagu. Limit wynosi {0} przypisań tagów na aplikację. Najpierw usuń istniejące przypisanie tagu.</target>
         <note>{0} is the maximum number of user-added resource tag assignments.</note>
       </trans-unit>
       <trans-unit id="ResourceTagsRemove">

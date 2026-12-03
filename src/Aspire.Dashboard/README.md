@@ -16,8 +16,9 @@ The popup includes search; filter and grouping buttons are available only in the
 
 ## Grouping resources
 
-Use **Group resources**, beside **Filters** in the resources pane, to group
-the list by **Tags**, **Resource type**, or **State**. **None** restores the default nested resource list.
+Use **View options**, beside **Filters** in the resources pane, to group
+the list by **Tags**, **Resource type**, or **State** under **Group by**. **None** restores the default nested resource list,
+and the menu's **Child resources** section then expands or collapses every nested resource at once.
 Click a group name to select its items together, or click its chevron to expand or collapse it.
 This also works for sections like **Parameters** when grouping is set to **None**.
 Ctrl-click (Cmd-click on macOS) a selected group to remove its items from the selection. Removing the last
@@ -60,6 +61,11 @@ logs or metrics rather than spans of its own.
 When all resources are selected, **Select all** has a filled accent background instead of
 highlighting every row. Selecting individual resources restores their row highlights and clears
 the button highlight; the all-resources scope and filters are unchanged.
+
+In the modern dashboard's **All resources** view, Console Logs, Metrics, Structured Logs, and Traces exclude hidden resources unless
+**View options > Show hidden resources** is enabled. The **Overview > Graph** view also follows this setting.
+Direct Console Logs links to individual resources work regardless of this setting.
+A trace that includes a visible resource still shows all its spans, including spans from hidden resources.
 
 ## Closing detail pages
 

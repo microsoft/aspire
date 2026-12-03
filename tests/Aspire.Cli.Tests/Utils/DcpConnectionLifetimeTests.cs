@@ -13,6 +13,7 @@ using Aspire.TestUtilities;
 using Microsoft.AspNetCore.Certificates.Generation;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.DotNet.RemoteExecutor;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Cli.Tests.Utils;
@@ -42,7 +43,9 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task Session_WhenDisposed_StopsDcpBeforeParentExits()
     {
-        await TestLifetimeAsync(abruptParentExit: false, delayHandoff: false, useSymlink: false, preventGracefulStop: false, includeControllers: true);
+        // Doctor never starts controllers. Their independent shutdown must not determine
+        // whether this test passes after the Doctor API server has already stopped.
+        await TestLifetimeAsync(abruptParentExit: false, delayHandoff: false, useSymlink: false, preventGracefulStop: false, includeControllers: false);
     }
 
     [Fact]
@@ -54,14 +57,15 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task Session_WhenBundleDirectoryIsSymlinked_RecognizesControllers()
     {
-        await TestLifetimeAsync(abruptParentExit: false, delayHandoff: false, useSymlink: true, preventGracefulStop: false, includeControllers: true);
+        await TestLifetimeAsync(abruptParentExit: true, delayHandoff: false, useSymlink: true, preventGracefulStop: false, includeControllers: true);
     }
 
     [Fact]
     public async Task TestConnectionAsync_WhenProbeCompletes_StopsDcpBeforeCallerExits()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var factory = new ProcessExecutionFactory(new HostEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance);
+        using var storage = new PrivateTemporaryStorage(Path.Combine(workspace.Path, ".aspire"), new ConfigurationBuilder().Build());
+        var factory = new ProcessExecutionFactory(new HostEnvironment(), storage, NullLogger<ProcessExecutionFactory>.Instance);
         ProcessTestIdentity? identity = null;
         string? sessionDirectory = null;
         var recordingFactory = new TestProcessExecutionFactory
@@ -78,11 +82,11 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
             }
         };
         var checker = new DcpConnectionChecker(
-            CertificateManager.Create(NullLogger.Instance, new HostEnvironment(), new Aspire.Shared.TemporaryStorage(), nssDbOverride: null),
+            CertificateManager.Create(NullLogger.Instance, new HostEnvironment(), storage, nssDbOverride: null),
             recordingFactory,
             DcpConnectionTestProcess.CreateExecutionContext(workspace.Path),
             new HostEnvironment(),
-            new Aspire.Shared.TemporaryStorage(),
+            storage,
             NullLogger<DcpConnectionChecker>.Instance);
 
         try
@@ -94,6 +98,8 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
             Assert.NotNull(identity);
             Assert.False(ProcessStartTimeHelper.IsProcessRunning(identity.Value.ProcessId, identity.Value.StartTime));
             Assert.NotNull(sessionDirectory);
+            Assert.Equal(Path.TrimEndingDirectorySeparator(storage.GetTempPath()), Path.GetDirectoryName(sessionDirectory));
+            Assert.StartsWith("dcp-", Path.GetFileName(sessionDirectory), StringComparison.Ordinal);
             Assert.False(Directory.Exists(sessionDirectory));
         }
         finally
@@ -104,7 +110,7 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
             }
             if (sessionDirectory is not null && Directory.Exists(sessionDirectory))
             {
-                Assert.StartsWith("aspire-dcp-doctor-", new DirectoryInfo(sessionDirectory).Name, StringComparison.Ordinal);
+                Assert.StartsWith("dcp-", new DirectoryInfo(sessionDirectory).Name, StringComparison.Ordinal);
                 Directory.Delete(sessionDirectory, recursive: true);
             }
         }
@@ -182,7 +188,7 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
                 Assert.Equal(apiServer, readyApiServer);
             }
             sessionDirectory = await File.ReadAllTextAsync(sessionDirectoryFile, TestContext.Current.CancellationToken);
-            Assert.StartsWith("aspire-dcp-doctor-", new DirectoryInfo(sessionDirectory).Name, StringComparison.Ordinal);
+            Assert.StartsWith("dcp-", new DirectoryInfo(sessionDirectory).Name, StringComparison.Ordinal);
             if (delayHandoff)
             {
                 // Exceed the checker's 20-second probe deadline without advancing the lifetime test
@@ -208,17 +214,22 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
             }
             else
             {
-                using var control = new NamedPipeClientStream(".", $"{readiness.Name}-control", PipeDirection.InOut, PipeOptions.Asynchronous);
-                await control.ConnectAsync(TestContext.Current.CancellationToken).DefaultTimeout();
-                using var reader = new StreamReader(control, leaveOpen: true);
-                using var writer = new StreamWriter(control, leaveOpen: true) { AutoFlush = true };
-                await writer.WriteLineAsync("continue");
-                Assert.Equal("completed", await reader.ReadLineAsync(TestContext.Current.CancellationToken).AsTask().DefaultTimeout());
-                Assert.False(helper.Process.HasExited);
-                await Task.WhenAll(processes.Select(process => process.WaitForExitAsync(TestContext.Current.CancellationToken))).WaitAsync(
-                    TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-                Assert.False(Directory.Exists(sessionDirectory));
-                await writer.WriteLineAsync("exit");
+                using (var control = new NamedPipeClientStream(".", $"{readiness.Name}-control", PipeDirection.InOut, PipeOptions.Asynchronous))
+                {
+                    await control.ConnectAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+                    using var reader = new StreamReader(control, leaveOpen: true);
+                    using (var writer = new StreamWriter(control, leaveOpen: true))
+                    {
+                        await writer.WriteLineAsync("continue");
+                    }
+
+                    Assert.Equal("completed", await reader.ReadLineAsync(TestContext.Current.CancellationToken).AsTask().DefaultTimeout());
+                    await Task.WhenAll(processes.Select(process => process.WaitForExitAsync(TestContext.Current.CancellationToken))).WaitAsync(
+                        TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+                    Assert.False(Directory.Exists(sessionDirectory));
+                    Assert.False(helper.Process.HasExited);
+                }
+
                 await helper.Process.WaitForExitAsync(TestContext.Current.CancellationToken).DefaultTimeout();
                 Assert.Equal(RemoteExecutor.SuccessExitCode, helper.Process.ExitCode);
             }
@@ -258,7 +269,7 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
 
             if (sessionDirectory is not null)
             {
-                Assert.StartsWith("aspire-dcp-doctor-", new DirectoryInfo(sessionDirectory).Name, StringComparison.Ordinal);
+                Assert.StartsWith("dcp-", new DirectoryInfo(sessionDirectory).Name, StringComparison.Ordinal);
                 if (Directory.Exists(sessionDirectory))
                 {
                     Directory.Delete(sessionDirectory, recursive: true);

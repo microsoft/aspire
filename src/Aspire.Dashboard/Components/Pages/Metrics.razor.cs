@@ -20,6 +20,8 @@ namespace Aspire.Dashboard.Components.Pages;
 
 public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageWithSessionAndUrlState<Metrics.MetricsViewModel, Metrics.MetricsPageState>
 {
+    internal const int InstrumentPaneMaxWidth = 500;
+
     private SelectViewModel<ResourceTypeDetails> _selectResource = null!;
     private List<SelectViewModel<TimeSpan>> _durations = null!;
     private static readonly TimeSpan s_defaultDuration = TimeSpan.FromMinutes(5);
@@ -134,7 +136,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
 
         _jsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", $"/{Assets["Components/Pages/Metrics.razor.js"]}");
         _selfRef ??= DotNetObjectReference.Create(this);
-        if (await _jsModule.InvokeAsync<bool>("registerMetricsSplitter", _metricsSplitterElement, _selfRef))
+        if (await _jsModule.InvokeAsync<bool>("registerMetricsSplitter", _metricsSplitterElement, _selfRef, InstrumentPaneMaxWidth))
         {
             // Selecting another resource can replace the splitter element while the Metrics component remains alive.
             _registeredMetricsSplitterElementId = _metricsSplitterElement.Id;
@@ -357,7 +359,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
         if (!sameScope && ResourcesLayout is { } layout && (state.Pinned || state.MeterName is not null))
         {
             var keys = resourceNames.Count == 0
-                ? layout.GetPaneTelemetryKeys()
+                ? layout.GetPaneTelemetryKeys(includeHiddenResources: layout.ShowHiddenResources)
                 : layout.GetSelectionTelemetryKeys(resourceNames) ?? [];
             if (PageViewModel.SelectedInstrument is { } instrument)
             {
@@ -617,12 +619,13 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
         _resources = TelemetryRepository.GetResources();
         if (ResourcesLayout is { } layout)
         {
-            var paneKeys = layout.GetPaneTelemetryKeys();
+            // The aggregate list uses the layout's visibility setting; explicit resource links still resolve.
+            var paneKeys = layout.GetPaneTelemetryKeys(includeHiddenResources: true);
             _resources = _resources.Where(resource => paneKeys.Contains(resource.ResourceKey)).ToList();
         }
         _resourceViewModels = ResourcesSelectHelpers.CreateResources(_resources);
 
-        if (_resourceViewModels.Count != 1)
+        if (ResourcesLayout is not null || _resourceViewModels.Count != 1)
         {
             _resourceViewModels.Insert(0, _selectResource);
         }

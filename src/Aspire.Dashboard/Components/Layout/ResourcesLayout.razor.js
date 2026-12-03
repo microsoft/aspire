@@ -9,12 +9,6 @@
 const registrations = new WeakMap();
 const activityRegistrations = new WeakMap();
 
-export function usesCommandSelectionModifier() {
-    // MacIntel also covers iPadOS's desktop browsing mode.
-    const platform = navigator.userAgentData?.platform || navigator.platform;
-    return /^(mac|iphone|ipad|ipod|ios)/i.test(platform);
-}
-
 export function registerPaneActivityVisibility(layoutElement, dotNetRef) {
     unregisterPaneActivityVisibility(layoutElement);
     let frame = 0;
@@ -47,7 +41,6 @@ export function registerPaneActivityVisibility(layoutElement, dotNetRef) {
         });
     };
     const resume = () => {
-        layoutElement.toggleAttribute('data-document-hidden', document.visibilityState !== 'visible');
         if (document.visibilityState !== 'visible') {
             // Hidden tabs can suspend animation frames, so cancellation cannot wait
             // for the next measurement frame.
@@ -441,7 +434,6 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
         width = startWidth;
         handle.setPointerCapture(e.pointerId);
         handle.classList.add('resizing');
-        document.body.style.cursor = 'col-resize';
         document.body.style.userSelect = 'none';
         e.preventDefault();
     };
@@ -462,7 +454,6 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
             handle.releasePointerCapture(e.pointerId);
         }
         handle.classList.remove('resizing');
-        document.body.style.cursor = '';
         document.body.style.userSelect = '';
         if (width !== startWidth) {
             commit();
@@ -538,7 +529,7 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
             handle.removeEventListener('keydown', onKeyDown);
             handle.removeEventListener('dblclick', onDoubleClick);
             if (pointerId !== null) {
-                document.body.style.cursor = '';
+                handle.classList.remove('resizing');
                 document.body.style.userSelect = '';
             }
         }

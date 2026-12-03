@@ -727,6 +727,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Child resources.
+        /// </summary>
+        public static string ResourcePaneChildResources {
+            get {
+                return ResourceManager.GetString("ResourcePaneChildResources", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Hide resource list.
         /// </summary>
         public static string ResourcePaneClose {
@@ -799,7 +808,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Group resources.
+        ///   Looks up a localized string similar to Group by.
         /// </summary>
         public static string ResourcePaneGrouping {
             get {
@@ -1038,69 +1047,6 @@ namespace Aspire.Dashboard.Resources {
         public static string ResourcePaneResourceActions {
             get {
                 return ResourceManager.GetString("ResourcePaneResourceActions", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Add/remove.
-        /// </summary>
-        public static string ResourcePaneSelectionAddHint {
-            get {
-                return ResourceManager.GetString("ResourcePaneSelectionAddHint", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to ⌘ + click.
-        /// </summary>
-        public static string ResourcePaneSelectionCommandChord {
-            get {
-                return ResourceManager.GetString("ResourcePaneSelectionCommandChord", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to To add or remove a resource, hold Command while clicking. To select a range, hold Shift while clicking..
-        /// </summary>
-        public static string ResourcePaneSelectionCommandDescription {
-            get {
-                return ResourceManager.GetString("ResourcePaneSelectionCommandDescription", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Ctrl + click.
-        /// </summary>
-        public static string ResourcePaneSelectionControlChord {
-            get {
-                return ResourceManager.GetString("ResourcePaneSelectionControlChord", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to To add or remove a resource, hold Control while clicking. To select a range, hold Shift while clicking..
-        /// </summary>
-        public static string ResourcePaneSelectionControlDescription {
-            get {
-                return ResourceManager.GetString("ResourcePaneSelectionControlDescription", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Shift + click.
-        /// </summary>
-        public static string ResourcePaneSelectionRangeChord {
-            get {
-                return ResourceManager.GetString("ResourcePaneSelectionRangeChord", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Select range.
-        /// </summary>
-        public static string ResourcePaneSelectionRangeHint {
-            get {
-                return ResourceManager.GetString("ResourcePaneSelectionRangeHint", resourceCulture);
             }
         }
         
