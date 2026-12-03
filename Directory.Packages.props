@@ -147,6 +147,7 @@
     <PackageVersion Include="NCrontab.Signed" Version="3.4.0" />
     <PackageVersion Include="OpenAI" Version="2.14.0" />
     <PackageVersion Include="Oracle.ManagedDataAccess.OpenTelemetry" Version="23.26.300" />
+    <PackageVersion Include="Oracle.ManagedDataAccess.Core" Version="23.26.300" />
     <PackageVersion Include="Polly.Core" Version="8.7.0" />
     <PackageVersion Include="Polly.Extensions" Version="8.7.0" />
     <PackageVersion Include="Qdrant.Client" Version="1.19.0" />

@@ -145,6 +145,7 @@ public class AddOracleTests
         var oracleDatabaseConnectionStringResource = (IResourceWithConnectionString)oracleDatabaseResource;
         var dbConnectionString = await oracleDatabaseConnectionStringResource.GetConnectionStringAsync();
 
+        Assert.Equal("db", oracleDatabaseResource.DatabaseName);
         Assert.Equal("{orcl.connectionString}/db", oracleDatabaseConnectionStringResource.ConnectionStringExpression.ValueExpression);
         Assert.Equal(oracleConnectionString + "/db", dbConnectionString);
     }
@@ -296,6 +297,19 @@ public class AddOracleTests
 
         Assert.Equal("{oracle1.connectionString}/customers1", db1.Resource.ConnectionStringExpression.ValueExpression);
         Assert.Equal("{oracle1.connectionString}/customers2", db2.Resource.ConnectionStringExpression.ValueExpression);
+    }
+
+    [Fact]
+    public void AddDatabaseDefaultsToResourceName()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+
+        var db = builder.AddOracle("oracle")
+            .AddDatabase("appdb");
+
+        Assert.Equal("appdb", db.Resource.Name);
+        Assert.Equal("appdb", db.Resource.DatabaseName);
+        Assert.Equal("{oracle.connectionString}/appdb", db.Resource.ConnectionStringExpression.ValueExpression);
     }
 
     [Fact]

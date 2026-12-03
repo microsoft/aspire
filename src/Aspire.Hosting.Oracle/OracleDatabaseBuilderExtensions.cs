@@ -3,7 +3,10 @@
 
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Oracle.ManagedDataAccess.Client;
 
 namespace Aspire.Hosting;
 
@@ -53,6 +56,36 @@ public static class OracleDatabaseBuilderExtensions
             }
         });
 
+        builder.Eventing.Subscribe<ResourceReadyEvent>(oracleDatabaseServer, async (@event, ct) =>
+        {
+            if (connectionString is null)
+            {
+                throw new DistributedApplicationException($"ResourceReadyEvent was published for the '{oracleDatabaseServer.Name}' resource but the connection string was null.");
+            }
+
+            var connectionStringBuilder = new OracleConnectionStringBuilder(connectionString)
+            {
+                UserID = "SYS",
+                DBAPrivilege = "SYSDBA"
+            };
+
+            using var connection = new OracleConnection(connectionStringBuilder.ConnectionString);
+            await connection.OpenAsync(ct).ConfigureAwait(false);
+
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "ALTER SESSION SET CONTAINER = CDB$ROOT";
+                await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            var logger = @event.Services.GetRequiredService<ResourceLoggerService>().GetLogger(oracleDatabaseServer);
+
+            foreach (var databaseName in oracleDatabaseServer.Databases.Values.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                await CreateDatabaseAsync(connection, databaseName, logger, ct).ConfigureAwait(false);
+            }
+        });
+
         var healthCheckKey = $"{name}_check";
         builder.Services.AddHealthChecks()
             .AddOracle(sp => connectionString ?? throw new InvalidOperationException("Connection string is unavailable"), name: healthCheckKey);
@@ -86,7 +119,6 @@ public static class OracleDatabaseBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
 
-        // Use the resource name as the database name if it's not provided
         databaseName ??= name;
 
         builder.Resource.AddDatabase(name, databaseName);
@@ -94,6 +126,41 @@ public static class OracleDatabaseBuilderExtensions
         return builder.ApplicationBuilder.AddResource(oracleDatabase)
             .WithIconName("Database");
     }
+
+    private static async Task CreateDatabaseAsync(OracleConnection connection, string databaseName, ILogger logger, CancellationToken cancellationToken)
+    {
+        var quotedDatabaseName = QuoteIdentifier(databaseName);
+
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT COUNT(*) FROM V$PDBS WHERE NAME = :name";
+            command.Parameters.Add("name", OracleDbType.Varchar2, databaseName, System.Data.ParameterDirection.Input);
+
+            if (Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture) != 0)
+            {
+                logger.LogDebug("Oracle pluggable database '{DatabaseName}' already exists", databaseName);
+                return;
+            }
+        }
+
+        logger.LogDebug("Creating Oracle pluggable database '{DatabaseName}'", databaseName);
+
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = $"CREATE PLUGGABLE DATABASE {quotedDatabaseName} CREATE_FILE_DEST = '/opt/oracle/oradata'";
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = $"ALTER PLUGGABLE DATABASE {quotedDatabaseName} OPEN";
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        logger.LogDebug("Oracle pluggable database '{DatabaseName}' created successfully", databaseName);
+    }
+
+    private static string QuoteIdentifier(string identifier) => $"\"{identifier.Replace("\"", "\"\"")}\"";
 
     /// <summary>
     /// Adds a named volume for the data folder to a Oracle Database server container resource.

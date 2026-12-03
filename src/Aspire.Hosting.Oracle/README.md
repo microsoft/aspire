@@ -35,6 +35,8 @@ const myService = await builder.addNodeApp("myService", "../my-service", "server
                        .withReference(db);
 ```
 
+When the Oracle server is ready, `AddDatabase` creates the named pluggable database if it does not already exist. Pass `databaseName` when the resource name and database name should differ.
+
 ## Connection Properties
 
 When you reference an Oracle database resource using `WithReference`, the following connection properties are made available to the consuming project:
