@@ -2,8 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREEXTENSION001
-#pragma warning disable ASPIREDOCKERFILEBUILDER001
-#pragma warning disable ASPIREPIPELINES001
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.ApplicationModel.Docker;
@@ -51,7 +49,7 @@ public static class GoHostingExtensions
     /// Use <see cref="WithModTidy{T}"/>, <see cref="WithModVendor{T}"/>, or <see cref="WithModDownload{T}"/>
     /// to manage module dependencies before startup, and <see cref="WithVetTool{T}"/> to run static analysis.
     /// Use <see cref="WithAppArgs{T}"/> to pass runtime program arguments, and
-    /// <see cref="WithDelveServer{T}"/> to enable remote debugging via a headless Delve server.
+    /// <see cref="WithDelveServer{T}(IResourceBuilder{T}, DelveServerOptions)"/> to enable remote debugging via a headless Delve server.
     /// </para>
     /// </remarks>
     /// <example>
@@ -88,71 +86,71 @@ public static class GoHostingExtensions
         var resource = new GoAppResource(name, appDirectory);
 
         var rb = builder.AddResource(resource)
+            .WithIconName("Code")
             .WithArgs(ctx =>
             {
                 var programArgs = ctx.Resource.TryGetLastAnnotation<GoAppArgsAnnotation>(out var argsAnnotation)
                     ? argsAnnotation.Args
                     : [];
 
-                var hasDelve = ctx.Resource.TryGetLastAnnotation<GoDelveServerAnnotation>(out var delveAnnotation);
+                if (!ctx.Resource.TryGetLastAnnotation<GoDelveServerAnnotation>(out var delveAnnotation))
+                {
+                    // Normal run mode. The `go run [build flags] <pkg>` prefix is contributed as entrypoint
+                    // arguments by WithVSCodeDebugging(), so only the program's own arguments belong here.
+                    foreach (var arg in programArgs)
+                    {
+                        ctx.Args.Add(arg);
+                    }
+
+                    return;
+                }
+
+                // Delve debug mode — global flags MUST precede the subcommand per the Delve CLI:
+                //   dlv --headless=true --listen=127.0.0.1:PORT --api-version=2 debug [--continue] [--build-flags=...] <pkg> [-- args]
+                // See: https://www.jetbrains.com/help/go/attach-to-running-go-processes-with-debugger.html
+                // WithDelveServer removes the debug launch annotation, so this whole command line is a plain
+                // process invocation and stays in the regular argument callback.
                 var pkg = ctx.Resource.TryGetLastAnnotation<GoPackagePathAnnotation>(out var pkgAnnotation)
                     ? pkgAnnotation.PackagePath
                     : ".";
 
-                if (hasDelve)
+                ctx.Args.Add("--headless=true");
+                ctx.Args.Add($"--listen=127.0.0.1:{delveAnnotation.Port}");
+                ctx.Args.Add("--api-version=2");
+                if (delveAnnotation.AcceptMultiClient)
                 {
-                    // Delve debug mode — global flags MUST precede the subcommand per the Delve CLI:
-                    //   dlv --headless=true --listen=127.0.0.1:PORT --api-version=2 debug [--build-flags=...] <pkg> [-- args]
-                    // See: https://www.jetbrains.com/help/go/attach-to-running-go-processes-with-debugger.html
-                    ctx.Args.Add("--headless=true");
-                    ctx.Args.Add($"--listen=127.0.0.1:{delveAnnotation!.Port}");
-                    ctx.Args.Add("--api-version=2");
-                    ctx.Args.Add("debug");
-
-                    var buildFlags = BuildFlagsString(ctx.Resource);
-                    if (buildFlags.Length > 0)
+                    ctx.Args.Add("--accept-multiclient");
+                }
+                if (delveAnnotation.OnlySameUser.HasValue)
+                {
+                    ctx.Args.Add($"--only-same-user={delveAnnotation.OnlySameUser.Value.ToString().ToLowerInvariant()}");
+                }
+                if (delveAnnotation.Log)
+                {
+                    ctx.Args.Add("--log");
+                    if (!string.IsNullOrEmpty(delveAnnotation.LogOutput))
                     {
-                        ctx.Args.Add($"--build-flags={buildFlags}");
-                    }
-
-                    ctx.Args.Add(pkg);
-
-                    if (programArgs.Length > 0)
-                    {
-                        ctx.Args.Add("--");
-                        foreach (var arg in programArgs)
-                        {
-                            ctx.Args.Add(arg);
-                        }
+                        ctx.Args.Add($"--log-output={delveAnnotation.LogOutput}");
                     }
                 }
-                else
+
+                ctx.Args.Add("debug");
+                if (delveAnnotation.ContinueOnStart)
                 {
-                    // Normal run mode: go run [-race] [-tags=...] [-ldflags=...] [-gcflags=...] <pkg> [args]
-                    ctx.Args.Add("run");
+                    ctx.Args.Add("--continue");
+                }
 
-                    if (ctx.Resource.TryGetLastAnnotation<GoRaceDetectorAnnotation>(out _))
-                    {
-                        ctx.Args.Add("-race");
-                    }
+                var delveBuildFlags = BuildFlagsString(ctx.Resource);
+                if (delveBuildFlags.Length > 0)
+                {
+                    ctx.Args.Add($"--build-flags={delveBuildFlags}");
+                }
 
-                    if (ctx.Resource.TryGetLastAnnotation<GoBuildTagsAnnotation>(out var tagsAnnotation))
-                    {
-                        ctx.Args.Add($"-tags={string.Join(",", tagsAnnotation.Tags)}");
-                    }
+                ctx.Args.Add(pkg);
 
-                    if (ctx.Resource.TryGetLastAnnotation<GoLdFlagsAnnotation>(out var ldFlagsAnnotation))
-                    {
-                        ctx.Args.Add($"-ldflags={ldFlagsAnnotation.Flags}");
-                    }
-
-                    if (ctx.Resource.TryGetLastAnnotation<GoGcFlagsAnnotation>(out var gcFlagsAnnotation))
-                    {
-                        ctx.Args.Add($"-gcflags={gcFlagsAnnotation.Flags}");
-                    }
-
-                    ctx.Args.Add(pkg);
-
+                if (programArgs.Length > 0)
+                {
+                    ctx.Args.Add("--");
                     foreach (var arg in programArgs)
                     {
                         ctx.Args.Add(arg);
@@ -161,6 +159,10 @@ public static class GoHostingExtensions
             })
             .WithRequiredCommand("go", "https://go.dev/dl/")
             .WithOtlpExporter()
+            // Go has no standard host flag. Bind locally in run mode to avoid exposing the app on
+            // network interfaces; published containers must listen on all interfaces.
+            .WithEnvironment("HOST", builder.ExecutionContext.IsPublishMode ? "0.0.0.0" : "localhost")
+            .ConfigureGoCertificateTrust()
             .WithVSCodeDebugging()
             .PublishAsDockerFile(containerBuilder =>
             {
@@ -310,6 +312,16 @@ public static class GoHostingExtensions
             rb.WithAnnotation(new GoRaceDetectorAnnotation(), ResourceAnnotationMutationBehavior.Replace);
         }
 
+        if (builder.ExecutionContext.IsPublishMode &&
+            builder.TryCreateResourceBuilder<ContainerResource>(resource.Name, out var containerBuilder))
+        {
+            containerBuilder.AddPublishValidation(
+                $"validate-go-dockerfile-package-path-{resource.Name}",
+                $"Warns when Go app '{resource.Name}' publishes an existing Dockerfile that ignores its package path.",
+                [WellKnownPipelineSteps.Build, WellKnownPipelineSteps.Publish],
+                context => WarnIfExistingDockerfileIgnoresPackagePath(resource, containerBuilder.Resource, context.Logger));
+        }
+
         // Ensure source resources (that provide container files) build before this Go image.
         rb.WithPipelineConfiguration(context =>
         {
@@ -375,7 +387,9 @@ public static class GoHostingExtensions
 
             var tidy = builder.ApplicationBuilder
                 .AddResource(tidyResource)
+                .ConfigureGoCertificateTrust()
                 .WithArgs("mod", "tidy", "-e")
+                .WithParentRelationship(builder.Resource)
                 .ExcludeFromManifest();
 
             // Store the builder reference so WithModVendor/WithModDownload can chain after tidy.
@@ -424,6 +438,7 @@ public static class GoHostingExtensions
 
             var vendor = builder.ApplicationBuilder
                 .AddResource(vendorResource)
+                .ConfigureGoCertificateTrust()
                 .WithArgs("mod", "vendor")
                 .ExcludeFromManifest();
 
@@ -470,6 +485,7 @@ public static class GoHostingExtensions
 
             var download = builder.ApplicationBuilder
                 .AddResource(downloadResource)
+                .ConfigureGoCertificateTrust()
                 .WithArgs("mod", "download")
                 .ExcludeFromManifest();
 
@@ -518,6 +534,7 @@ public static class GoHostingExtensions
 
             var vet = builder.ApplicationBuilder
                 .AddResource(vetResource)
+                .ConfigureGoCertificateTrust()
                 .WithArgs("vet", "./...")
                 .ExcludeFromManifest();
 
@@ -597,16 +614,13 @@ public static class GoHostingExtensions
     }
 
     /// <summary>
-    /// Starts a headless Delve debug server so that any DAP-compatible client can attach remotely.
-    /// The application is launched as
-    /// <c>dlv --headless=true --listen=127.0.0.1:&lt;port&gt; --api-version=2 debug .</c>
-    /// instead of <c>go run .</c>. Delve must be available on the PATH.
+    /// Starts a headless Delve debug server so that a DAP-compatible client can attach remotely.
+    /// The application is launched with <c>dlv debug</c> instead of <c>go run</c>.
+    /// Delve must be available on the PATH.
     /// </summary>
     /// <typeparam name="T">The type of the Go application resource.</typeparam>
     /// <param name="builder">The resource builder for the Go application.</param>
-    /// <param name="port">The TCP port Delve listens on. Defaults to <c>2345</c>.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/> for chaining.</returns>
-    /// <ats-returns>The resource builder.</ats-returns>
     /// <remarks>
     /// <para>
     /// Delve is the only Go debugger; both GoLand and VS Code use it under the hood, just in
@@ -634,14 +648,73 @@ public static class GoHostingExtensions
     /// <example>
     /// <code lang="csharp">
     /// builder.AddGoApp("api", "../go-api")
-    ///        .WithDelveServer(port: 2345);
+    ///        .WithDelveServer();
+    /// </code>
+    /// </example>
+    [AspireExportIgnore(Reason = "This C# convenience overload uses default options. Polyglot AppHosts use the DelveServerOptions overload.")]
+    public static IResourceBuilder<T> WithDelveServer<T>(this IResourceBuilder<T> builder)
+        where T : GoAppResource
+        => builder.WithDelveServer(new DelveServerOptions());
+
+    /// <summary>
+    /// Starts a headless Delve debug server on the specified port.
+    /// </summary>
+    /// <typeparam name="T">The type of the Go application resource.</typeparam>
+    /// <param name="builder">The resource builder for the Go application.</param>
+    /// <param name="port">The TCP port Delve listens on. Defaults to <c>2345</c>.</param>
+    /// <returns>A reference to the <see cref="IResourceBuilder{T}"/> for chaining.</returns>
+    /// <remarks>
+    /// This overload is retained for binary compatibility. Use <see cref="WithDelveServer{T}(IResourceBuilder{T})"/>
+    /// for the default port or <see cref="WithDelveServer{T}(IResourceBuilder{T}, DelveServerOptions)"/>
+    /// to configure the port and other Delve server options.
+    /// </remarks>
+    /// <example>
+    /// <code lang="csharp">
+    /// builder.AddGoApp("api", "../go-api")
+    ///        .WithDelveServer(new DelveServerOptions { Port = 3456 });
+    /// </code>
+    /// </example>
+    [Obsolete("Use WithDelveServer() or WithDelveServer(DelveServerOptions) instead.")]
+    [AspireExportIgnore(Reason = "This obsolete compatibility overload is C#-only. Polyglot AppHosts use the DelveServerOptions overload.")]
+    public static IResourceBuilder<T> WithDelveServer<T>(this IResourceBuilder<T> builder, int port = 2345)
+        where T : GoAppResource
+        => builder.WithDelveServer(new DelveServerOptions { Port = port });
+
+    /// <summary>
+    /// Starts a configurable headless Delve debug server so that DAP-compatible clients can attach remotely.
+    /// The application is launched with <c>dlv debug</c> instead of <c>go run</c>.
+    /// Delve must be available on the PATH.
+    /// </summary>
+    /// <typeparam name="T">The type of the Go application resource.</typeparam>
+    /// <param name="builder">The resource builder for the Go application.</param>
+    /// <param name="options">The options that configure the Delve server. When <see langword="null"/>, the default options are used.</param>
+    /// <returns>A reference to the <see cref="IResourceBuilder{T}"/> for chaining.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
+    /// <remarks>
+    /// The server listens on <c>127.0.0.1</c> and accepts a single debugger client by default.
+    /// Set <see cref="DelveServerOptions.AcceptMultiClient"/> to <see langword="true"/> only when
+    /// multiple clients or reconnections are required.
+    /// </remarks>
+    /// <example>
+    /// <code lang="csharp">
+    /// builder.AddGoApp("api", "../go-api")
+    ///        .WithDelveServer(new DelveServerOptions
+    ///        {
+    ///            Port = 2345,
+    ///            ContinueOnStart = true,
+    ///            Log = true,
+    ///            LogOutput = "rpc,dap,debugger"
+    ///        });
     /// </code>
     /// </example>
     [AspireExport]
-    public static IResourceBuilder<T> WithDelveServer<T>(this IResourceBuilder<T> builder, int port = 2345)
+    public static IResourceBuilder<T> WithDelveServer<T>(
+        this IResourceBuilder<T> builder,
+        DelveServerOptions? options = null)
         where T : GoAppResource
     {
         ArgumentNullException.ThrowIfNull(builder);
+        options ??= new DelveServerOptions();
 
         // WithDelveServer changes the resource into a headless Delve process that IDEs attach to
         // manually. Leaving the VS Code launch annotation in place would make DCP hand execution to
@@ -658,7 +731,15 @@ public static class GoHostingExtensions
             .WithAnnotation(
                 new ExecutableAnnotation { Command = "dlv", WorkingDirectory = builder.Resource.WorkingDirectory },
                 ResourceAnnotationMutationBehavior.Replace)
-            .WithAnnotation(new GoDelveServerAnnotation(port), ResourceAnnotationMutationBehavior.Replace)
+            .WithAnnotation(
+                new GoDelveServerAnnotation(
+                    options.Port,
+                    options.AcceptMultiClient,
+                    options.OnlySameUser,
+                    options.ContinueOnStart,
+                    options.Log,
+                    options.LogOutput),
+                ResourceAnnotationMutationBehavior.Replace)
             .WithRequiredCommand("dlv", "https://github.com/go-delve/delve");
     }
 
@@ -670,7 +751,23 @@ public static class GoHostingExtensions
 
         var resource = builder.Resource;
 
-        return builder.WithDebugSupport(
+        if (builder.ApplicationBuilder.ExecutionContext.IsRunMode)
+        {
+            // CLI-started resources must also support attaching later. Append after model configuration
+            // so GOFLAGS set by a later WithEnvironment call participates in the merge.
+            builder.ApplicationBuilder.OnBeforeStart((_, _) =>
+            {
+                if (!resource.HasAnnotationOfType<GoDelveServerAnnotation>() &&
+                    !resource.HasAnnotationOfType<GoLdFlagsAnnotation>())
+                {
+                    builder.WithEnvironment(GoRunDebugging.ConfigureEnvironmentAsync);
+                }
+
+                return Task.CompletedTask;
+            });
+        }
+
+        builder.WithDebugSupport(
             mode =>
             {
                 // Resolve annotations when DCP creates the launch configuration so later
@@ -689,37 +786,91 @@ public static class GoHostingExtensions
                     BuildFlags = buildFlags.Length > 0 ? buildFlags : null
                 };
             },
-            "go",
-            static ctx =>
+            "go");
+
+        if (resource.TryGetLastAnnotation<SupportsDebuggingAnnotation>(out var debugSupport))
+        {
+            // Keep non-debug runs as DCP-managed go run processes so the PID identifies the launcher,
+            // matching CLI starts. Delve's noDebug launch does not emit a DAP process event:
+            // https://github.com/go-delve/delve/blob/v1.25.2/service/dap/server.go
+            debugSupport.RequiresDebugMode = true;
+        }
+
+        return builder
+            .WithLaunchToolArgs(static ctx =>
             {
                 // The executable resource normally starts as:
                 //   go run [-race] [-tags=...] [-ldflags=...] [-gcflags=...] <pkg> [app args]
-                // In IDE mode VS Code's Go debugger owns the tool/build/package portion via
-                // program/buildFlags, so only the user program arguments should remain.
-                if (ctx.Args is not [string runCommand, ..] || runCommand != "run")
+                // Everything up to and including <pkg> is the tool invocation: in IDE mode VS Code's Go debugger
+                // performs it via program/buildFlags, so it is not passed to the launched program.
+                if (ctx.Resource.HasAnnotationOfType<GoDelveServerAnnotation>())
                 {
+                    // WithDelveServer replaces the whole command line with a headless `dlv debug ...` invocation and
+                    // removes the debug launch annotation, so there is no `go run` prefix to contribute.
                     return;
                 }
 
-                ctx.Args.RemoveAt(0);
+                ctx.Args.Add("run");
 
-                while (ctx.Args is [string arg, ..] && IsGoRunBuildFlag(arg))
+                if (ctx.Resource.TryGetLastAnnotation<GoRaceDetectorAnnotation>(out _))
                 {
-                    ctx.Args.RemoveAt(0);
+                    ctx.Args.Add("-race");
                 }
 
-                if (ctx.Args.Count > 0)
+                if (ctx.Resource.TryGetLastAnnotation<GoBuildTagsAnnotation>(out var tagsAnnotation))
                 {
-                    ctx.Args.RemoveAt(0);
+                    ctx.Args.Add($"-tags={string.Join(",", tagsAnnotation.Tags)}");
                 }
-            });
+
+                if (ctx.Resource.TryGetLastAnnotation<GoLdFlagsAnnotation>(out var ldFlagsAnnotation))
+                {
+                    ctx.Args.Add($"-ldflags={ldFlagsAnnotation.Flags}");
+                }
+                if (ctx.Resource.TryGetLastAnnotation<GoGcFlagsAnnotation>(out var gcFlagsAnnotation))
+                {
+                    ctx.Args.Add($"-gcflags={gcFlagsAnnotation.Flags}");
+                }
+
+                ctx.Args.Add(ctx.Resource.TryGetLastAnnotation<GoPackagePathAnnotation>(out var pkgAnnotation)
+                    ? pkgAnnotation.PackagePath
+                    : ".");
+            },
+            ownedByLaunchConfigurationType: "go");
     }
 
-    private static bool IsGoRunBuildFlag(string arg) =>
-        arg == "-race" ||
-        arg.StartsWith("-tags=", StringComparison.Ordinal) ||
-        arg.StartsWith("-ldflags=", StringComparison.Ordinal) ||
-        arg.StartsWith("-gcflags=", StringComparison.Ordinal);
+    /// <summary>
+    /// Warns when publish uses an existing Dockerfile but the app was given a non-default package path.
+    /// </summary>
+    private static void WarnIfExistingDockerfileIgnoresPackagePath(GoAppResource resource, ContainerResource containerResource, ILogger logger)
+    {
+        if (containerResource.Entrypoint is not null ||
+            !containerResource.TryGetLastAnnotation<DockerfileBuildAnnotation>(out var dockerfileBuildAnnotation) ||
+            dockerfileBuildAnnotation.DockerfileFactory is not null ||
+            !resource.TryGetLastAnnotation<GoPackagePathAnnotation>(out var packagePath))
+        {
+            return;
+        }
+
+        // GoPackagePathAnnotation is added for any package path other than the literal ".", so spellings
+        // such as "./" and "./." that still resolve to the app directory must be excluded here.
+        if (Path.GetRelativePath(resource.WorkingDirectory, Path.GetFullPath(packagePath.PackagePath, resource.WorkingDirectory)) == ".")
+        {
+            return;
+        }
+
+        // Existing Dockerfiles are user-authored, so Aspire cannot know which package they build or which
+        // binary they run, and unlike the Python entrypoint there is no later API that re-points it. This is
+        // a warning rather than an error because a Dockerfile that already builds and runs the requested
+        // package is valid, and failing would break such apps that published fine before this check existed.
+        // An explicit container entrypoint is honored and skips the warning.
+        logger.LogWarning(
+            "Go app resource '{ResourceName}' is configured to run package '{PackagePath}', but publish is using the existing Dockerfile '{DockerfilePath}'. " +
+            "Aspire does not change an existing Dockerfile, so the published image runs whatever that Dockerfile builds and starts. " +
+            "Make sure it builds and runs that package, remove or rename the Dockerfile so Aspire can generate one, or call PublishAsDockerFile(...) and set the container entrypoint explicitly.",
+            resource.Name,
+            packagePath.PackagePath,
+            dockerfileBuildAnnotation.DockerfilePath);
+    }
 
     /// <summary>
     /// Builds the <c>go build</c> command for the generated Dockerfile, propagating any
@@ -773,6 +924,29 @@ public static class GoHostingExtensions
         }
 
         return parts;
+    }
+
+    private static IResourceBuilder<T> ConfigureGoCertificateTrust<T>(this IResourceBuilder<T> builder)
+        where T : IResourceWithEnvironment, IResourceWithArgs
+    {
+        // Go 1.27 uses SSL_CERT_FILE and SSL_CERT_DIR as replacements for the platform verifier
+        // on macOS and Windows. Include system roots in the generated bundle on those platforms.
+        // Linux still loads its default bundle alongside SSL_CERT_DIR, so Append remains appropriate.
+        // See https://go.dev/doc/go1.27 and https://github.com/microsoft/aspire/issues/21198.
+        var usesSystemRoots = OperatingSystem.IsMacOS() || OperatingSystem.IsWindows();
+        return builder
+            .WithCertificateTrustScope(usesSystemRoots ? CertificateTrustScope.System : CertificateTrustScope.Append)
+            .WithCertificateTrustConfiguration(ctx =>
+            {
+                if (ctx.Scope == CertificateTrustScope.Append && usesSystemRoots)
+                {
+                    var resourceLogger = ctx.ExecutionContext.Services.GetRequiredService<ResourceLoggerService>();
+                    resourceLogger.GetLogger(ctx.Resource).LogWarning(
+                        "Certificate trust scope is set to 'Append', but since Go 1.27, Go on macOS and Windows trusts only the configured certificates instead of adding them to the system roots, so public certificate authorities will not be trusted. Use 'System' to trust both.");
+                }
+
+                return Task.CompletedTask;
+            });
     }
 
     /// <summary>

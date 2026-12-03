@@ -97,7 +97,7 @@ internal sealed class TelemetryLogsCommand : BaseCommand
             return CommandResult.Failure(CliExitCodes.InvalidCommand, TelemetryCommandStrings.LimitMustBePositive);
         }
 
-        var dashboardApi = await TelemetryCommandHelpers.GetDashboardApiAsync(
+        await using var dashboardApi = await TelemetryCommandHelpers.GetDashboardApiAsync(
             _connectionResolver, _interactionService, _httpClientFactory, _logger, passedAppHostProjectFile, dashboardUrl, apiKey, requireDashboard: true, cancellationToken);
 
         if (!dashboardApi.Success)
@@ -156,7 +156,7 @@ internal sealed class TelemetryLogsCommand : BaseCommand
         }
         catch (HttpRequestException ex)
         {
-            _logger.LogError(ex, "Failed to fetch logs from Dashboard API");
+            _logger.LogError("Failed to fetch logs from Dashboard API");
             var errorInfo = await TelemetryCommandHelpers.FormatTelemetryErrorAsync(ex, baseUrl, dashboardOnly, _httpClientFactory, _logger, cancellationToken);
             TelemetryCommandHelpers.DisplayTelemetryError(_interactionService, errorInfo);
             return CliExitCodes.DashboardFailure;
@@ -193,7 +193,7 @@ internal sealed class TelemetryLogsCommand : BaseCommand
         using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var reader = new StreamReader(stream);
 
-        await foreach (var line in reader.ReadLinesAsync(cancellationToken))
+        await foreach (var line in reader.ReadLinesWithDisconnectHandlingAsync(_interactionService, cancellationToken))
         {
             if (format == OutputFormat.Json)
             {

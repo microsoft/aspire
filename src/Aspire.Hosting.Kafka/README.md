@@ -10,6 +10,7 @@ From your AppHost directory, add the `Aspire.Hosting.Kafka` integration with the
 
 ```bash
 aspire add Aspire.Hosting.Kafka
+aspire add Aspire.Hosting.Dotnet
 ```
 
 ## Usage example
@@ -21,7 +22,7 @@ In the AppHost, add a Kafka resource and reference it from another resource with
 ```csharp
 var kafka = builder.AddKafka("messaging");
 
-var myService = builder.AddProject<Projects.MyService>()
+var myService = builder.AddDotnetProject("myservice", "../MyService/MyService.csproj")
                        .WithReference(kafka);
 ```
 
@@ -34,19 +35,19 @@ const myService = await builder.addNodeApp("myService", "../my-service", "server
                        .withReference(kafka);
 ```
 
-To have a schema registry associated with the Kafka resource, use the following code:
+To add a schema registry for the Kafka resource, use the following code. Each Kafka resource can have one schema registry, named `{kafkaName}-schema-registry` unless `name` is specified:
 
 **C#**
 
 ```csharp
 var kafka = builder.AddKafka("messaging");
 
-var schemaRegistry =
-    kafka.WithKafkaSchemaRegistry(registry => registry.WithHostPort(7000), "schema-registry");
+var schemaRegistry = kafka.WithKafkaSchemaRegistry(registry => registry.WithHostPort(7000));
 
 var myService = builder.AddProject<Projects.MyService>()
                        .WithReference(kafka)
-                       .WithReference(schemaRegistry);
+                       .WithReference(schemaRegistry)
+                       .WaitFor(schemaRegistry);
 ```
 
 **TypeScript**
@@ -58,12 +59,12 @@ const schemaRegistry = await kafka.withKafkaSchemaRegistry({
     configureContainer: async (registry) => {
         await registry.withHostPort({ port: 7000 });
     },
-    containerName: "schema-registry",
 });
 
 const myService = await builder.addNodeApp("myService", "../my-service", "server.js")
                        .withReference(kafka)
-                       .withReference(schemaRegistry);
+                       .withReference(schemaRegistry)
+                       .waitFor(schemaRegistry);
 ```
 
 ## Connection Properties

@@ -29,7 +29,7 @@ const _schemaRegistry = await kafka2.withKafkaSchemaRegistry({
     configureContainer: async (registry) => {
         await registry.withHostPort({ port: 7000 });
     },
-    containerName: "my-schema-registry",
+    name: "my-schema-registry",
 });
 
 // ---- Property access on KafkaServerResource ----

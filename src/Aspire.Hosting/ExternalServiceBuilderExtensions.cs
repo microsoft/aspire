@@ -23,7 +23,7 @@ public static class ExternalServiceBuilderExtensions
     /// <param name="name">The name of the resource.</param>
     /// <param name="url">The URL of the external service.</param>
     /// <returns>An <see cref="IResourceBuilder{ExternalServiceResource}"/> instance.</returns>
-    [AspireExportIgnore(Reason = "Polyglot app hosts use the internal addExternalService dispatcher export.")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addExternalService dispatcher export.")]
     public static IResourceBuilder<ExternalServiceResource> AddExternalService(this IDistributedApplicationBuilder builder, [ResourceName] string name, string url)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -67,7 +67,7 @@ public static class ExternalServiceBuilderExtensions
     /// <param name="name">The name of the resource.</param>
     /// <param name="uri">The URI of the external service.</param>
     /// <returns>An <see cref="IResourceBuilder{ExternalServiceResource}"/> instance.</returns>
-    [AspireExportIgnore(Reason = "Polyglot app hosts use the internal addExternalService dispatcher export.")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addExternalService dispatcher export.")]
     public static IResourceBuilder<ExternalServiceResource> AddExternalService(this IDistributedApplicationBuilder builder, [ResourceName] string name, Uri uri)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -84,7 +84,7 @@ public static class ExternalServiceBuilderExtensions
     /// <param name="name">The name of the resource.</param>
     /// <param name="urlParameter">The parameter containing the URL of the external service.</param>
     /// <returns>An <see cref="IResourceBuilder{ExternalServiceResource}"/> instance.</returns>
-    [AspireExportIgnore(Reason = "Polyglot app hosts use the internal addExternalService dispatcher export.")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addExternalService dispatcher export.")]
     public static IResourceBuilder<ExternalServiceResource> AddExternalService(this IDistributedApplicationBuilder builder, [ResourceName] string name, IResourceBuilder<ParameterResource> urlParameter)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -136,7 +136,11 @@ public static class ExternalServiceBuilderExtensions
                     {
                         url = resource.UrlParameter is null
                                 ? null
-                                : await resource.UrlParameter.GetValueAsync(ct).ConfigureAwait(false);
+                                : await resource.UrlParameter.GetValueAsync(new ValueProviderContext
+                                {
+                                    ExecutionContext = e.Services.GetRequiredService<DistributedApplicationExecutionContext>(),
+                                    Caller = resource
+                                }, ct).ConfigureAwait(false);
                     }
                     catch (Exception ex)
                     {
@@ -216,7 +220,7 @@ public static class ExternalServiceBuilderExtensions
     /// the HTTP request.
     /// </para>
     /// </remarks>
-    [AspireExportIgnore(Reason = "Polyglot app hosts use the internal withHttpHealthCheck export wrapper.")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withHttpHealthCheck export wrapper.")]
     public static IResourceBuilder<ExternalServiceResource> WithHttpHealthCheck(this IResourceBuilder<ExternalServiceResource> builder, string? path = null, int? statusCode = null)
     {
         if (path is not null && !Uri.IsWellFormedUriString(path, UriKind.Relative))
@@ -309,7 +313,7 @@ public static class ExternalServiceBuilderExtensions
 /// </summary>
 internal static class HttpHealthCheckHelpers
 {
-    private static readonly TimeSpan s_defaultHttpTimeout = TimeSpan.FromSeconds(10);
+    internal static TimeSpan DefaultHttpTimeout { get; } = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// Gets a friendly error message for the given exception.
@@ -335,7 +339,7 @@ internal static class HttpHealthCheckHelpers
     /// <summary>
     /// Strips userinfo (credentials) from a URI to avoid leaking secrets in health check descriptions.
     /// </summary>
-    private static string SanitizeUri(Uri uri)
+    internal static string SanitizeUri(Uri uri)
     {
         return string.IsNullOrEmpty(uri.UserInfo)
             ? uri.ToString()
@@ -346,7 +350,7 @@ internal static class HttpHealthCheckHelpers
     {
         try
         {
-            using var timeoutSource = new CancellationTokenSource(s_defaultHttpTimeout);
+            using var timeoutSource = new CancellationTokenSource(DefaultHttpTimeout);
             using var linkedSource = CancellationTokenSource.CreateLinkedTokenSource(timeoutSource.Token, cancellationToken);
             using var response = await httpClientFactory().GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, linkedSource.Token).ConfigureAwait(false);
 
@@ -495,7 +499,9 @@ internal sealed class EndpointUriHealthCheck : IHealthCheck
 
         try
         {
-            return await HttpHealthCheckHelpers.CheckUriAsync(uri, _expectedStatusCode, _httpClientFactory, context, cancellationToken).ConfigureAwait(false);
+            // Endpoint health checks target the resource's own health endpoint, so they understand the Aspire
+            // health check JSON format and can surface each individual check reported by the service.
+            return await Health.AspireHttpHealthCheck.CheckUriAsync(uri, _expectedStatusCode, _httpClientFactory, context, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

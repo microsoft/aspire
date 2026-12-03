@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREAZURE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-#pragma warning disable ASPIREPERSISTENCE001 // Resource lifetime APIs are experimental.
 
 using System.Text;
 using System.Text.Json;
@@ -127,6 +126,7 @@ public static class AzureEventHubsExtensions
 
         var resource = new AzureEventHubsResource(name, configureInfrastructure);
         return builder.AddResource(resource)
+            .WithIconName("MailMultiple")
             .WithDefaultRoleAssignments(EventHubsBuiltInRole.GetBuiltInRoleName,
                 EventHubsBuiltInRole.AzureEventHubsDataOwner);
     }
@@ -168,7 +168,8 @@ public static class AzureEventHubsExtensions
         var hub = new AzureEventHubResource(name, hubName, builder.Resource);
         builder.Resource.Hubs.Add(hub);
 
-        return builder.ApplicationBuilder.AddResource(hub);
+        return builder.ApplicationBuilder.AddResource(hub)
+            .WithIconName("Mail");
     }
 
     /// <summary>
@@ -212,7 +213,8 @@ public static class AzureEventHubsExtensions
         var consumerGroup = new AzureEventHubConsumerGroupResource(name, groupName, builder.Resource);
         builder.Resource.ConsumerGroups.Add(consumerGroup);
 
-        return builder.ApplicationBuilder.AddResource(consumerGroup);
+        return builder.ApplicationBuilder.AddResource(consumerGroup)
+            .WithIconName("Mail");
     }
 
     /// <summary>
@@ -239,7 +241,7 @@ public static class AzureEventHubsExtensions
     ///    .RunAsEmulator()
     ///    .AddEventHub("hub");
     ///
-    /// builder.AddProject&lt;Projects.InventoryService&gt;()
+    /// builder.AddDotnetProject("inventoryservice", "../InventoryService/InventoryService.csproj")
     ///        .WithReference(eventHub);
     ///
     /// builder.Build().Run();
@@ -505,7 +507,7 @@ public static class AzureEventHubsExtensions
     ///
     /// var eventHubs = builder.AddAzureEventHubs("eventHubs");
     ///
-    /// var api = builder.AddProject&lt;Projects.Api&gt;("api")
+    /// var api = builder.AddDotnetProject("api", "../Api/Api.csproj")
     ///   .WithRoleAssignments(eventHubs, EventHubsBuiltInRole.AzureEventHubsDataSender)
     ///   .WithReference(eventHubs);
     /// </code>

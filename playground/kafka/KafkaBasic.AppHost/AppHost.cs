@@ -6,39 +6,31 @@ var builder = DistributedApplication.CreateBuilder(args);
 var kafka = builder.AddKafka("kafka")
     .WithKafkaUI(kafkaUi => kafkaUi.WithHostPort(8080));
 
-var schemaRegistry =
-    kafka.WithKafkaSchemaRegistry(registry => registry.WithHostPort(7000), "schema-registry");
+var schemaRegistry = kafka.WithKafkaSchemaRegistry(registry => registry.WithHostPort(7000));
 
-builder.AddProject<Projects.Producer>("producer")
-    .WithReference(schemaRegistry)
+builder.AddDotnetProject("producer", "../Producer/Producer.csproj")
     .WithReference(kafka).WaitFor(kafka)
+    .WithReference(schemaRegistry).WaitFor(schemaRegistry)
     .WithArgs(kafka.Resource.Name);
 
-builder.AddProject<Projects.Consumer>("consumer")
+builder.AddDotnetProject("consumer", "../Consumer/Consumer.csproj")
     .WithReference(kafka).WaitFor(kafka)
+    .WithReference(schemaRegistry).WaitFor(schemaRegistry)
     .WithArgs(kafka.Resource.Name);
 
-var kafka2 = builder.AddKafka("kafka2").WithKafkaUI();
-var schemaRegistry2 =
-    kafka2.WithKafkaSchemaRegistry(registry => registry.WithHostPort(7001), "schema-registry-2");
+// Each Kafka resource gets its own registry, and Kafka UI shows it under that cluster.
+builder.AddKafka("kafka2")
+    .WithKafkaUI()
+    .WithKafkaSchemaRegistry();
 
-builder.AddProject<Projects.Producer>("producer-2")
-    .WithReference(schemaRegistry2)
-    .WithReference(kafka2).WaitFor(kafka2)
-    .WithArgs(kafka2.Resource.Name);
-
-builder.AddProject<Projects.Consumer>("consumer-2")
-    .WithReference(kafka2).WaitFor(kafka2)
-    .WithArgs(kafka2.Resource.Name);
-
+#if !SKIP_DASHBOARD_REFERENCE
 // This project is only added in playground projects to support development/debugging
 // of the dashboard. It is not required in end developer code. Comment out this code
 // or build with `/p:SkipDashboardReference=true`, to test end developer
 // dashboard launch experience, Refer to Directory.Build.props for the path to
 // the dashboard binary (defaults to the Aspire.Dashboard bin output in the
 // artifacts dir).
-#if !SKIP_DASHBOARD_REFERENCE
-builder.AddProject<Projects.Aspire_Dashboard>(KnownResourceNames.AspireDashboard);
+builder.AddDotnetProject(KnownResourceNames.AspireDashboard, "../../../src/Aspire.Dashboard/Aspire.Dashboard.csproj");
 #endif
 
 builder.Build().Run();

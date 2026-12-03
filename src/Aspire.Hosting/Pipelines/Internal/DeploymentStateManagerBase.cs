@@ -1,9 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES002 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-
-using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
@@ -48,53 +45,97 @@ internal abstract class DeploymentStateManagerBase<T>(ILogger<T> logger) : IDepl
     protected abstract string? GetStatePath();
 
     /// <summary>
+    /// Gets a value indicating whether state loaded from storage is reused by later operations. When <see langword="false"/>,
+    /// state is read from storage each time a section is acquired, saved or deleted, so changes made to storage by other
+    /// code are kept.
+    /// </summary>
+    protected virtual bool CacheState => true;
+
+    /// <summary>
     /// Saves the state to the appropriate storage location.
     /// </summary>
     /// <param name="state">The state to save.</param>
+    /// <param name="sectionName">The section being saved, or <see langword="null"/> when saving the complete state.</param>
+    /// <param name="originalSectionData">The section data captured when it was acquired.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    protected abstract Task SaveStateToStorageAsync(JsonObject state, CancellationToken cancellationToken);
+    protected abstract Task SaveStateToStorageAsync(
+        JsonObject state,
+        string? sectionName,
+        JsonObject? originalSectionData,
+        CancellationToken cancellationToken);
 
     /// <summary>
-    /// Loads the deployment state from storage, using caching to avoid repeated loads.
+    /// Gets the stored value for a deployment state section.
     /// </summary>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The loaded state as a JsonObject.</returns>
-    protected async Task<JsonObject> LoadStateAsync(CancellationToken cancellationToken = default)
+    protected virtual JsonNode? GetSectionState(JsonObject? state, string sectionName, bool includeLegacyState) =>
+        TryGetNestedPropertyValue(state, sectionName);
+
+    /// <summary>
+    /// Loads the deployment state from storage, reusing previously loaded state when <see cref="CacheState"/> is <see langword="true"/>.
+    /// Must be called while holding <c>_stateLock</c>.
+    /// </summary>
+    private async Task<JsonObject> LoadStateUnderLockAsync(CancellationToken cancellationToken)
     {
-        await _stateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        if (CacheState && _isStateLoaded && _state is not null)
         {
-            if (_isStateLoaded && _state is not null)
-            {
-                return _state;
-            }
-
-            var jsonDocumentOptions = new JsonDocumentOptions
-            {
-                CommentHandling = JsonCommentHandling.Skip,
-                AllowTrailingCommas = true,
-            };
-
-            var statePath = GetStatePath();
-
-            if (statePath is not null && File.Exists(statePath))
-            {
-                var fileContent = await File.ReadAllTextAsync(statePath, cancellationToken).ConfigureAwait(false);
-                var flattenedState = JsonNode.Parse(fileContent, documentOptions: jsonDocumentOptions)!.AsObject();
-                _state = JsonFlattener.UnflattenJsonObject(flattenedState);
-            }
-            else
-            {
-                _state = [];
-            }
-
-            _isStateLoaded = true;
             return _state;
         }
-        finally
+
+        _state = await LoadStateFromStorageAsync(cancellationToken).ConfigureAwait(false);
+        _isStateLoaded = true;
+        return _state;
+    }
+
+    /// <summary>
+    /// Loads deployment state from the backing storage.
+    /// </summary>
+    protected virtual Task<JsonObject> LoadStateFromStorageAsync(CancellationToken cancellationToken = default) =>
+        LoadStateFileAsync(GetStatePath(), cancellationToken);
+
+    /// <summary>
+    /// Loads and expands a flattened deployment state file.
+    /// </summary>
+    protected static async Task<JsonObject> LoadStateFileAsync(string? statePath, CancellationToken cancellationToken)
+    {
+        var fileContent = statePath is not null && File.Exists(statePath)
+            ? await File.ReadAllTextAsync(statePath, cancellationToken).ConfigureAwait(false)
+            : null;
+        return ParseStateFile(fileContent);
+    }
+
+    /// <summary>
+    /// Loads and expands a flattened deployment state file synchronously.
+    /// </summary>
+    protected static JsonObject LoadStateFile(string? statePath)
+    {
+        var fileContent = statePath is not null && File.Exists(statePath)
+            ? File.ReadAllText(statePath)
+            : null;
+        return ParseStateFile(fileContent);
+    }
+
+    /// <summary>
+    /// Parses and expands flattened deployment state file content. Returns an empty object when <paramref name="fileContent"/> is <see langword="null"/>.
+    /// </summary>
+    protected static JsonObject ParseStateFile(string? fileContent)
+    {
+        if (fileContent is null)
         {
-            _stateLock.Release();
+            return [];
         }
+
+        var jsonDocumentOptions = new JsonDocumentOptions
+        {
+            CommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true,
+        };
+
+        if (JsonNode.Parse(fileContent, documentOptions: jsonDocumentOptions) is not JsonObject flattenedState)
+        {
+            throw new InvalidDataException("Deployment state must contain a JSON object.");
+        }
+
+        return JsonFlattener.UnflattenJsonObject(flattenedState);
     }
 
     /// <inheritdoc/>
@@ -103,7 +144,7 @@ internal abstract class DeploymentStateManagerBase<T>(ILogger<T> logger) : IDepl
         await _stateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await SaveStateToStorageAsync(state, cancellationToken).ConfigureAwait(false);
+            await SaveStateToStorageAsync(state, sectionName: null, originalSectionData: null, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -125,20 +166,27 @@ internal abstract class DeploymentStateManagerBase<T>(ILogger<T> logger) : IDepl
     }
 
     /// <inheritdoc/>
-    public async Task<DeploymentStateSection> AcquireSectionAsync(string sectionName, CancellationToken cancellationToken = default)
-    {
-        await LoadStateAsync(cancellationToken).ConfigureAwait(false);
+    public Task<DeploymentStateSection> AcquireSectionAsync(string sectionName, CancellationToken cancellationToken = default) =>
+        AcquireSectionAsync(sectionName, includeLegacyState: true, cancellationToken);
 
+    /// <inheritdoc/>
+    public Task<DeploymentStateSection> AcquireCurrentSectionAsync(string sectionName, CancellationToken cancellationToken = default) =>
+        AcquireSectionAsync(sectionName, includeLegacyState: false, cancellationToken);
+
+    private async Task<DeploymentStateSection> AcquireSectionAsync(string sectionName, bool includeLegacyState, CancellationToken cancellationToken)
+    {
         var metadata = GetSectionMetadata(sectionName);
 
         // Protect access to _state with _stateLock to prevent concurrent modification during enumeration
         await _stateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            var state = await LoadStateUnderLockAsync(cancellationToken).ConfigureAwait(false);
+
             JsonObject? data = null;
             string? value = null;
 
-            var sectionData = TryGetNestedPropertyValue(_state, sectionName);
+            var sectionData = GetSectionState(state, sectionName, includeLegacyState);
             if (sectionData is JsonObject o)
             {
                 data = o.DeepClone().AsObject();
@@ -153,6 +201,7 @@ internal abstract class DeploymentStateManagerBase<T>(ILogger<T> logger) : IDepl
             if (value != null)
             {
                 section.SetValue(value);
+                section.OriginalData = section.Data.DeepClone().AsObject();
             }
 
             return section;
@@ -169,7 +218,7 @@ internal abstract class DeploymentStateManagerBase<T>(ILogger<T> logger) : IDepl
     /// <param name="node">The starting JSON object.</param>
     /// <param name="path">The colon-separated path to navigate.</param>
     /// <returns>The JSON node at the specified path, or null if not found.</returns>
-    private static JsonNode? TryGetNestedPropertyValue(JsonObject? node, string path)
+    protected static JsonNode? TryGetNestedPropertyValue(JsonObject? node, string path)
     {
         if (node is null)
         {
@@ -194,16 +243,17 @@ internal abstract class DeploymentStateManagerBase<T>(ILogger<T> logger) : IDepl
     /// <inheritdoc/>
     public async Task SaveSectionAsync(DeploymentStateSection section, CancellationToken cancellationToken = default)
     {
-        await EnsureStateAndSectionAsync(section, cancellationToken).ConfigureAwait(false);
-        Debug.Assert(_state is not null);
-
         // Serialize state modification and file write to prevent concurrent enumeration
         await _stateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            var state = await LoadStateUnderLockAsync(cancellationToken).ConfigureAwait(false);
+            UpdateSectionVersion(section);
+
             // Store a deep clone to ensure immutability
-            SetNestedPropertyValue(_state, section.SectionName, section.Data.DeepClone().AsObject());
-            await SaveStateToStorageAsync(_state, cancellationToken).ConfigureAwait(false);
+            SetNestedPropertyValue(state, section.SectionName, section.Data.DeepClone().AsObject());
+            await SaveStateToStorageAsync(state, section.SectionName, section.OriginalData, cancellationToken).ConfigureAwait(false);
+            section.OriginalData = section.Data.DeepClone().AsObject();
         }
         finally
         {
@@ -214,16 +264,17 @@ internal abstract class DeploymentStateManagerBase<T>(ILogger<T> logger) : IDepl
     /// <inheritdoc/>
     public async Task DeleteSectionAsync(DeploymentStateSection section, CancellationToken cancellationToken = default)
     {
-        await EnsureStateAndSectionAsync(section, cancellationToken).ConfigureAwait(false);
-        Debug.Assert(_state is not null);
-
         // Serialize state modification and file write to prevent concurrent enumeration
         await _stateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            var state = await LoadStateUnderLockAsync(cancellationToken).ConfigureAwait(false);
+            UpdateSectionVersion(section);
+
             // Remove the section from the state by passing null
-            SetNestedPropertyValue(_state, section.SectionName, null);
-            await SaveStateToStorageAsync(_state, cancellationToken).ConfigureAwait(false);
+            SetNestedPropertyValue(state, section.SectionName, null);
+            await SaveStateToStorageAsync(state, section.SectionName, section.OriginalData, cancellationToken).ConfigureAwait(false);
+            section.OriginalData = [];
         }
         finally
         {
@@ -231,15 +282,8 @@ internal abstract class DeploymentStateManagerBase<T>(ILogger<T> logger) : IDepl
         }
     }
 
-    private async Task EnsureStateAndSectionAsync(DeploymentStateSection section, CancellationToken cancellationToken)
+    private void UpdateSectionVersion(DeploymentStateSection section)
     {
-        await LoadStateAsync(cancellationToken).ConfigureAwait(false);
-
-        if (_state is null)
-        {
-            throw new InvalidOperationException("State has not been loaded.");
-        }
-
         // Atomically check version and update using lock + Dictionary
         lock (_sectionsLock)
         {
@@ -269,7 +313,7 @@ internal abstract class DeploymentStateManagerBase<T>(ILogger<T> logger) : IDepl
     /// <param name="root">The root JSON object.</param>
     /// <param name="path">The colon-separated path to set.</param>
     /// <param name="value">The value to set at the specified path, or null to remove the property.</param>
-    private static void SetNestedPropertyValue(JsonObject root, string path, JsonObject? value)
+    protected static void SetNestedPropertyValue(JsonObject root, string path, JsonObject? value)
     {
         var segments = path.Split(':');
 
@@ -301,17 +345,13 @@ internal abstract class DeploymentStateManagerBase<T>(ILogger<T> logger) : IDepl
     }
 
     /// <inheritdoc/>
-    public async Task ClearAllStateAsync(CancellationToken cancellationToken = default)
+    public virtual async Task ClearAllStateAsync(CancellationToken cancellationToken = default)
     {
-        if (StateFilePath is string stateFilePath && File.Exists(stateFilePath))
-        {
-            File.Delete(stateFilePath);
-            logger.LogInformation("Deployment state cleared: {Path}", stateFilePath);
-        }
-
         await _stateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            await ClearStateStorageAsync(cancellationToken).ConfigureAwait(false);
+
             lock (_sectionsLock)
             {
                 _sections.Clear();
@@ -323,5 +363,19 @@ internal abstract class DeploymentStateManagerBase<T>(ILogger<T> logger) : IDepl
         {
             _stateLock.Release();
         }
+    }
+
+    /// <summary>
+    /// Clears deployment state from the backing storage.
+    /// </summary>
+    protected virtual Task ClearStateStorageAsync(CancellationToken cancellationToken)
+    {
+        if (StateFilePath is string stateFilePath && File.Exists(stateFilePath))
+        {
+            File.Delete(stateFilePath);
+            logger.LogInformation("Deployment state cleared: {Path}", stateFilePath);
+        }
+
+        return Task.CompletedTask;
     }
 }

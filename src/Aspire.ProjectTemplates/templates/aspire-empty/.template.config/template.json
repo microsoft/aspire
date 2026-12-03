@@ -21,16 +21,13 @@
     "language": "C#",
     "type": "solution",
     "editorTreatAs": "solution",
-    "aspire-!!REPLACE_WITH_LATEST_MAJOR_MINOR_VERSION!!-tfms": "net8.0;net9.0;net10.0"
+    "aspire-!!REPLACE_WITH_LATEST_MAJOR_MINOR_VERSION!!-tfms": "net10.0;net11.0"
   },
   "precedence": "9000",
   "identity": "Aspire.Empty.CSharp.!!REPLACE_WITH_LATEST_MAJOR_MINOR_VERSION!!",
   "thirdPartyNotices": "https://aka.ms/aspire/third-party-notices",
   "groupIdentity": "Aspire.Empty",
   "guids": [
-    "F98A6C4E-E01C-44BB-BCC9-4C23F1CD09CD",
-    "8CD1957F-C0E5-454E-8BDC-88F84DD58303",
-    "1C1883BC-2DC4-4D49-82A6-9909F00D385D",
     "98048C9C-BF28-46BA-A98E-63767EE5E3A8"
   ],
   "sources": [
@@ -41,7 +38,6 @@
         {
           "condition": "(hostIdentifier != \"dotnetcli\" && hostIdentifier != \"dotnetcli-preview\")",
           "exclude": [
-            "*.sln",
             "*.slnx"
           ]
         }
@@ -55,20 +51,20 @@
       "datatype": "choice",
       "choices": [
         {
-          "choice": "net8.0",
-          "description": "Target net8.0"
-        },
-        {
-          "choice": "net9.0",
-          "description": "Target net9.0"
-        },
-        {
           "choice": "net10.0",
           "description": "Target net10.0"
+        },
+        {
+          "choice": "net11.0",
+          "description": "Target net11.0"
         }
       ],
-      "replaces": "net8.0",
+      "replaces": "net10.0",
       "defaultValue": "net10.0"
+    },
+    "HostIdentifier": {
+      "type": "parameter",
+      "datatype": "string"
     },
     "AspireVersion": {
       "type": "parameter",
@@ -82,7 +78,8 @@
           "description": "Chooses Aspire !!REPLACE_WITH_LATEST_MAJOR_MINOR_VERSION!!"
         }
       ],
-      "defaultValue": "!!REPLACE_WITH_LATEST_MAJOR_MINOR_VERSION!!"
+      "defaultValue": "!!REPLACE_WITH_LATEST_MAJOR_MINOR_VERSION!!",
+      "isEnabled": "(HostIdentifier != \"aspirecli\")"
     },
     "hostIdentifier": {
       "type": "bind",
@@ -236,10 +233,17 @@
       "defaultValue": "false",
       "description": "Whether to turn off HTTPS."
     },
+    "XmlEncodedProjectName": {
+      "type": "derived",
+      "datatype": "string",
+      "replaces": "XmlEncodedProjectName",
+      "valueSource": "name",
+      "valueTransform": "xmlEncode"
+    },
     "LocalhostTld": {
       "type": "parameter",
       "datatype": "bool",
-      "isEnabled": "Framework == net10.0",
+      "isEnabled": "(Framework == net10.0 || Framework == net11.0)",
       "defaultValue": "false",
       "displayName": "Use the .dev.localhost TLD in the application URL",
       "description": "Whether to combine the project name with the .dev.localhost TLD in the application URL for local development, e.g. https://myapp.dev.localhost:12345. Supported on .NET 10 and later."
@@ -285,7 +289,7 @@
   },
   "primaryOutputs": [
     {
-      "path": "AspireApplication.1.sln",
+      "path": "AspireApplication.1.slnx",
       "condition": "(hostIdentifier == \"dotnetcli\" || hostIdentifier == \"dotnetcli-preview\")"
     },
     {

@@ -6,6 +6,8 @@ using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 
+#pragma warning disable CS0618 // Verify compatibility of the deprecated tool entry points.
+
 namespace Aspire.Hosting.DotnetTool.Tests;
 
 #pragma warning disable ASPIREDOTNETTOOL // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
@@ -379,14 +381,51 @@ public class AddDotnetToolTests
     }
 
     [Fact]
+    public async Task CustomLaunchToolArgsReplaceBuiltInInvocationInArgumentsAndManifest()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+#pragma warning disable ASPIREEXTENSION001 // WithLaunchToolArgs is experimental.
+        var tool = builder.AddDotnetTool("ef-tool", "dotnet-ef")
+            .WithArgs("app-arg")
+            .WithLaunchToolArgs(static context =>
+            {
+                context.Args.Add("custom");
+                context.Args.Add("exec");
+                context.Args.Add("--");
+            });
+#pragma warning restore ASPIREEXTENSION001
+
+        using var app = builder.Build();
+
+        var args = await ArgumentEvaluator.GetArgumentListAsync(tool.Resource).DefaultTimeout();
+        Assert.Equal(new[] { "custom", "exec", "--", "app-arg" }, args);
+
+        var manifest = await ManifestUtils.GetManifest(tool.Resource).DefaultTimeout();
+        var expectedManifest =
+        """
+        {
+          "type": "executable.v0",
+          "workingDirectory": ".",
+          "command": "dotnet",
+          "args": [
+            "custom",
+            "exec",
+            "--",
+            "app-arg"
+          ]
+        }
+        """;
+
+        Assert.Equal(expectedManifest, manifest.ToString());
+    }
+
+    [Fact]
     public void AddDotnetTool_IncludesRequiredCommandAnnotation()
     {
         var builder = DistributedApplication.CreateBuilder();
         var tool = builder.AddDotnetTool("mytool", "dotnet-ef");
 
-#pragma warning disable ASPIRECOMMAND001
         var annotation = Assert.Single(tool.Resource.Annotations.OfType<RequiredCommandAnnotation>());
-#pragma warning restore ASPIRECOMMAND001
         Assert.Equal("dotnet", annotation.Command);
         Assert.NotNull(annotation.ValidationCallback);
     }

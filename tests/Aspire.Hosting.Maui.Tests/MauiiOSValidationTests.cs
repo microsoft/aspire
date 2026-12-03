@@ -3,6 +3,7 @@
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Eventing;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.Tests;
@@ -12,15 +13,15 @@ namespace Aspire.Hosting.Tests;
 /// When a GUID is passed to AddiOSDevice, or a non-GUID to AddiOSSimulator, 
 /// BeforeResourceStartedEvent should throw with guidance to use the correct method.
 /// </summary>
-public class MauiiOSValidationTests
+public class MauiiOSValidationTests(ITestOutputHelper outputHelper)
 {
     [Fact]
     public async Task AddiOSDevice_WithGuidDeviceId_ThrowsOnBeforeStart()
     {
         // A GUID looks like a simulator UDID, not a physical device UDID
         var simulatorLikeId = "E25BBE37-69BA-4720-B6FD-D54C97791E79";
-        using var dir = new TestTempDirectory();
-        var tempFile = Path.Combine(dir.Path, "TempMauiProject.csproj");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
         File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent("net10.0-ios"));
 
         var appBuilder = DistributedApplication.CreateBuilder();
@@ -32,7 +33,8 @@ public class MauiiOSValidationTests
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(async () =>
         {
             await app.Services.GetRequiredService<IDistributedApplicationEventing>()
-                .PublishAsync(new BeforeResourceStartedEvent(device.Resource, app.Services), CancellationToken.None);
+                .PublishAsync(new BeforeResourceStartedEvent(device.Resource, app.Services), CancellationToken.None)
+                .DefaultTimeout();
         });
 
         Assert.Contains("appears to be an iOS Simulator UDID", exception.Message);
@@ -44,8 +46,8 @@ public class MauiiOSValidationTests
     {
         // A non-GUID looks like a physical device UDID, not a simulator UDID
         var deviceLikeId = "00008030-001234567890123A";
-        using var dir = new TestTempDirectory();
-        var tempFile = Path.Combine(dir.Path, "TempMauiProject.csproj");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
         File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent("net10.0-ios"));
 
         var appBuilder = DistributedApplication.CreateBuilder();
@@ -57,7 +59,8 @@ public class MauiiOSValidationTests
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(async () =>
         {
             await app.Services.GetRequiredService<IDistributedApplicationEventing>()
-                .PublishAsync(new BeforeResourceStartedEvent(simulator.Resource, app.Services), CancellationToken.None);
+                .PublishAsync(new BeforeResourceStartedEvent(simulator.Resource, app.Services), CancellationToken.None)
+                .DefaultTimeout();
         });
 
         Assert.Contains("does not appear to be an iOS Simulator UDID", exception.Message);
@@ -69,8 +72,8 @@ public class MauiiOSValidationTests
     {
         // A typical physical device UDID (non-GUID format)
         var validDeviceId = "00008030-001234567890123A";
-        using var dir = new TestTempDirectory();
-        var tempFile = Path.Combine(dir.Path, "TempMauiProject.csproj");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
         File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent("net10.0-ios"));
 
         var appBuilder = DistributedApplication.CreateBuilder();
@@ -81,7 +84,8 @@ public class MauiiOSValidationTests
 
         // Should not throw — this is a valid device UDID format
         await app.Services.GetRequiredService<IDistributedApplicationEventing>()
-            .PublishAsync(new BeforeResourceStartedEvent(device.Resource, app.Services), CancellationToken.None);
+            .PublishAsync(new BeforeResourceStartedEvent(device.Resource, app.Services), CancellationToken.None)
+            .DefaultTimeout();
     }
 
     [Fact]
@@ -89,8 +93,8 @@ public class MauiiOSValidationTests
     {
         // A standard GUID format which is expected for simulator UDIDs
         var validSimulatorId = "E25BBE37-69BA-4720-B6FD-D54C97791E79";
-        using var dir = new TestTempDirectory();
-        var tempFile = Path.Combine(dir.Path, "TempMauiProject.csproj");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
         File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent("net10.0-ios"));
 
         var appBuilder = DistributedApplication.CreateBuilder();
@@ -101,14 +105,15 @@ public class MauiiOSValidationTests
 
         // Should not throw — this is a valid simulator UDID format
         await app.Services.GetRequiredService<IDistributedApplicationEventing>()
-            .PublishAsync(new BeforeResourceStartedEvent(simulator.Resource, app.Services), CancellationToken.None);
+            .PublishAsync(new BeforeResourceStartedEvent(simulator.Resource, app.Services), CancellationToken.None)
+            .DefaultTimeout();
     }
 
     [Fact]
     public async Task AddiOSDevice_WithNoDeviceId_DoesNotThrowOnBeforeStart()
     {
-        using var dir = new TestTempDirectory();
-        var tempFile = Path.Combine(dir.Path, "TempMauiProject.csproj");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
         File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent("net10.0-ios"));
 
         var appBuilder = DistributedApplication.CreateBuilder();
@@ -119,14 +124,15 @@ public class MauiiOSValidationTests
 
         // No device ID validation when no ID is provided
         await app.Services.GetRequiredService<IDistributedApplicationEventing>()
-            .PublishAsync(new BeforeResourceStartedEvent(device.Resource, app.Services), CancellationToken.None);
+            .PublishAsync(new BeforeResourceStartedEvent(device.Resource, app.Services), CancellationToken.None)
+            .DefaultTimeout();
     }
 
     [Fact]
     public async Task AddiOSSimulator_WithNoSimulatorId_DoesNotThrowOnBeforeStart()
     {
-        using var dir = new TestTempDirectory();
-        var tempFile = Path.Combine(dir.Path, "TempMauiProject.csproj");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
         File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent("net10.0-ios"));
 
         var appBuilder = DistributedApplication.CreateBuilder();
@@ -137,6 +143,7 @@ public class MauiiOSValidationTests
 
         // No simulator ID validation when no ID is provided
         await app.Services.GetRequiredService<IDistributedApplicationEventing>()
-            .PublishAsync(new BeforeResourceStartedEvent(simulator.Resource, app.Services), CancellationToken.None);
+            .PublishAsync(new BeforeResourceStartedEvent(simulator.Resource, app.Services), CancellationToken.None)
+            .DefaultTimeout();
     }
 }
