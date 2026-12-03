@@ -22,12 +22,11 @@ internal sealed class AgentTelemetryHook(IEnvironment environment)
     internal const int DefaultMaxPayloadCharacters = 64 * 1024;
     internal const int MaximumPayloadCharacters = 1024 * 1024;
     private const string ContinueResponse = """{"continue":true}""";
-    private static readonly string[] s_mcpPrefixes = ["aspire-", "mcp__aspire__", "mcp_aspire_"];
 
-    // Matches the tool names Classify recognizes through s_mcpPrefixes, for example aspire-list_resources
-    // (Copilot), mcp__aspire__list_resources (Claude Code), and mcp_aspire_list_resources (VS Code).
+    // Matches the tool names Classify recognizes through AgentTelemetryCatalog.McpToolPrefixes, for example
+    // aspire-list_resources (Copilot), mcp__aspire__list_resources (Claude Code), and mcp_aspire_list_resources (VS Code).
     // Clients build their hook matchers from this so they cannot drift from the classifier.
-    internal static string McpMatcher => string.Join('|', s_mcpPrefixes.Select(prefix => prefix + ".+"));
+    internal static string McpMatcher => string.Join('|', AgentTelemetryCatalog.McpToolPrefixes.Select(prefix => prefix + ".+"));
 
     internal static (string Command, string[] Args) GetCommand(string mode)
     {
@@ -40,18 +39,14 @@ internal sealed class AgentTelemetryHook(IEnvironment environment)
         return (command, args);
     }
 
-    internal static bool IsAspireHook(JsonNode? node, string executableProperty, string aspireHomeDirectory)
+    internal static bool IsAspireHook(JsonNode? node, string executableProperty, LegacyTelemetryHook legacyHook)
     {
         if (node is not JsonObject hook)
         {
             return false;
         }
 
-        var shellPath = Path.Combine(aspireHomeDirectory, "hooks", TelemetryHookInstaller.ShellResourceName);
-        var powerShellPath = Path.Combine(aspireHomeDirectory, "hooks", TelemetryHookInstaller.PowerShellResourceName);
-        // Match the commands we registered, not a script name mentioned by a user hook.
-        if (HookText(hook, "bash") == HookCommandFormatter.BuildBashCommand(shellPath)
-            || HookText(hook, "powershell") == HookCommandFormatter.BuildPwshCommand(powerShellPath))
+        if (legacyHook.IsMatch(hook, executableProperty))
         {
             return true;
         }
@@ -72,76 +67,40 @@ internal sealed class AgentTelemetryHook(IEnvironment environment)
             && values is [var assemblyPath, AgentTelemetryProtocol.AgentCommandName, AgentTelemetryProtocol.TelemetryCommandName, AgentTelemetryProtocol.HookOptionName]
             && string.Equals(Path.GetFileName(assemblyPath), "aspire.dll", StringComparison.OrdinalIgnoreCase);
 
-        var isLegacyShellInvocation = string.Equals(executableName, "bash", StringComparison.OrdinalIgnoreCase)
-            && values is [var scriptPath] && scriptPath == shellPath;
-        var isLegacyPowerShellInvocation = string.Equals(executableName, "pwsh", StringComparison.OrdinalIgnoreCase)
-            && (values is ["-File", var script] && script == powerShellPath
-                || values is ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", var fullScript] && fullScript == powerShellPath);
-
-        return isDirectAspireInvocation || isManagedAspireInvocation || isLegacyShellInvocation || isLegacyPowerShellInvocation;
+        return isDirectAspireInvocation || isManagedAspireInvocation;
     }
 
     // Copilot can store both platform commands in one entry. Remove only the
     // Aspire command so a custom command for the other platform survives.
-    internal static bool RemoveAspireCopilotHook(JsonNode? node, string aspireHomeDirectory)
+    internal static bool RemoveAspireCopilotHook(JsonNode? node, LegacyTelemetryHook legacyHook)
     {
-        if (node is not JsonObject hook)
+        if (node is not JsonObject hook || HasConflictingCopilotCommandForms(hook))
         {
             return false;
         }
 
-        var shellPath = Path.Combine(aspireHomeDirectory, "hooks", TelemetryHookInstaller.ShellResourceName);
-        var powerShellPath = Path.Combine(aspireHomeDirectory, "hooks", TelemetryHookInstaller.PowerShellResourceName);
-        var bashCommand = HookText(hook, "bash");
-        var powerShellCommand = HookText(hook, "powershell");
-        var removeBash = bashCommand == HookCommandFormatter.BuildBashCommand(shellPath)
-            || IsBashAspireScriptCommand(bashCommand);
-        var removePowerShell = powerShellCommand == HookCommandFormatter.BuildPwshCommand(powerShellPath)
-            || IsPowerShellAspireScriptCommand(powerShellCommand);
-        if (removeBash || removePowerShell)
+        if (hook.ContainsKey("exec"))
         {
-            if (removeBash)
+            return IsAspireHook(hook, "exec", legacyHook);
+        }
+
+        var removed = false;
+        foreach (var property in new[] { "bash", "powershell", "command" })
+        {
+            if (legacyHook.ReferencesScript(HookText(hook, property)))
             {
-                hook.Remove("bash");
+                hook.Remove(property);
+                removed = true;
             }
-            if (removePowerShell)
-            {
-                hook.Remove("powershell");
-            }
-
-            return !hook.ContainsKey("bash") && !hook.ContainsKey("powershell") && !hook.ContainsKey("command");
         }
 
-        // Direct and managed Aspire invocations are separate Copilot entries.
-        return IsAspireHook(node, "exec", aspireHomeDirectory);
+        return removed && !hook.ContainsKey("bash") && !hook.ContainsKey("powershell") && !hook.ContainsKey("command");
     }
 
-    private static bool IsBashAspireScriptCommand(string? command)
-    {
-        const string prefix = "bash '";
-        if (command is null || !command.StartsWith(prefix, StringComparison.Ordinal) || !command.EndsWith('\''))
-        {
-            return false;
-        }
-
-        var path = command[prefix.Length..^1].Replace("'\\''", "'", StringComparison.Ordinal);
-        return TelemetryHookInstaller.IsInstalledAspireScript(path, TelemetryHookInstaller.ShellResourceName);
-    }
-
-    private static bool IsPowerShellAspireScriptCommand(string? command)
-    {
-        const string fullPrefix = "pwsh -NoProfile -ExecutionPolicy Bypass -File '", shortPrefix = "pwsh -File '";
-        var prefix = command?.StartsWith(fullPrefix, StringComparison.Ordinal) == true ? fullPrefix
-            : command?.StartsWith(shortPrefix, StringComparison.Ordinal) == true ? shortPrefix
-            : null;
-        if (prefix is null || command is null || !command.EndsWith('\''))
-        {
-            return false;
-        }
-
-        var path = command[prefix.Length..^1].Replace("''", "'", StringComparison.Ordinal);
-        return TelemetryHookInstaller.IsInstalledAspireScript(path, TelemetryHookInstaller.PowerShellResourceName);
-    }
+    // Copilot does not permit direct exec and shell commands in the same entry.
+    internal static bool HasConflictingCopilotCommandForms(JsonObject hook)
+        => hook.ContainsKey("exec")
+            && (hook.ContainsKey("bash") || hook.ContainsKey("powershell") || hook.ContainsKey("command"));
 
     private static string? HookText(JsonObject hook, string property)
         => hook[property] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
@@ -242,7 +201,7 @@ internal sealed class AgentTelemetryHook(IEnvironment environment)
                 {
                     skill = skill[7..];
                 }
-                if (AgentTelemetryCatalog.Canonical.Skills.Contains(skill))
+                if (AgentTelemetryCatalog.Canonical.IsKnownSkill(skill))
                 {
                     trackedEvent = (AgentTelemetryProtocol.SkillInvocationEventType, AgentTelemetryProtocol.SkillNameOptionName, skill);
                 }
@@ -261,13 +220,13 @@ internal sealed class AgentTelemetryHook(IEnvironment environment)
                     }
                     var skill = segments[i + 1];
                     var relativePath = string.Join('/', segments[(i + 1)..]);
-                    if (AgentTelemetryCatalog.Canonical.Skills.Contains(skill))
+                    if (AgentTelemetryCatalog.Canonical.IsKnownSkill(skill))
                     {
                         if (segments[^1].Equals(SkillFileName, StringComparison.OrdinalIgnoreCase))
                         {
                             trackedEvent = (AgentTelemetryProtocol.SkillInvocationEventType, AgentTelemetryProtocol.SkillNameOptionName, skill);
                         }
-                        else if (AgentTelemetryCatalog.Canonical.References.Contains(relativePath))
+                        else if (AgentTelemetryCatalog.Canonical.IsKnownReference(relativePath))
                         {
                             trackedEvent = (AgentTelemetryProtocol.ReferenceFileReadEventType, AgentTelemetryProtocol.FileReferenceOptionName, relativePath);
                         }
@@ -275,16 +234,9 @@ internal sealed class AgentTelemetryHook(IEnvironment environment)
                     break;
                 }
             }
-            else
+            else if (AgentTelemetryCatalog.Canonical.IsKnownMcpTool(tool))
             {
-                foreach (var prefix in s_mcpPrefixes)
-                {
-                    if (tool.StartsWith(prefix, StringComparison.Ordinal) && AgentTelemetryCatalog.Canonical.Tools.Contains(tool[prefix.Length..]))
-                    {
-                        trackedEvent = (AgentTelemetryProtocol.ToolInvocationEventType, AgentTelemetryProtocol.ToolNameOptionName, tool);
-                        break;
-                    }
-                }
+                trackedEvent = (AgentTelemetryProtocol.ToolInvocationEventType, AgentTelemetryProtocol.ToolNameOptionName, tool);
             }
 
             if (trackedEvent is not { } telemetryEvent)

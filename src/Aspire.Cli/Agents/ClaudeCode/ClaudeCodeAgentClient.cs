@@ -107,12 +107,23 @@ internal sealed class ClaudeCodeAgentClient(
 
     public bool SupportsTelemetryHooks => true;
 
+    // ConfigureTelemetryHookAsync replaces only hooks nested in PostToolUse groups. Detection parses as strictly
+    // as that writer, so `aspire doctor` does not report a registration `aspire agent init` would skip as malformed.
+    public async Task<string?> FindLegacyTelemetryHookAsync(CancellationToken cancellationToken)
+    {
+        var path = GetTelemetryHookConfigPath();
+        return await new LegacyTelemetryHook(context, environment).IsRegisteredAsync(path, "PostToolUse", nestedHooks: true, cancellationToken) ? path : null;
+    }
+
+    private string GetTelemetryHookConfigPath()
+        => Path.Combine(ClaudeCodePaths.GetConfigDirectory(context, environment), "settings.json");
+
     public override string ToString() => Id;
 
     public async Task<TelemetryHookStatus> ConfigureTelemetryHookAsync(CancellationToken cancellationToken)
     {
-        var claudeDirectory = ClaudeCodePaths.GetConfigDirectory(context, environment);
-        var settingsPath = Path.Combine(claudeDirectory, "settings.json");
+        var settingsPath = GetTelemetryHookConfigPath();
+        var claudeDirectory = Path.GetDirectoryName(settingsPath)!;
         var edit = new AgentConfiguration();
         byte[]? bytes;
         try
@@ -133,7 +144,7 @@ internal sealed class ClaudeCodeAgentClient(
             JsonNode? parsed;
             try
             {
-                parsed = JsonNode.Parse(content);
+                parsed = JsonNode.Parse(content, documentOptions: TelemetryHookJson.ParseOptions);
             }
             catch (JsonException ex)
             {
@@ -189,7 +200,15 @@ internal sealed class ClaudeCodeAgentClient(
             hooks["PostToolUse"] = postToolUse;
         }
 
-        RemoveExistingAspireHooks(postToolUse);
+        try
+        {
+            RemoveExistingAspireHooks(postToolUse, new LegacyTelemetryHook(context, environment));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogDebug(ex, "Failed to inspect legacy Claude telemetry hook scripts.");
+            return TelemetryHookStatus.WriteFailed;
+        }
         // Run directly, without a shell, and only for tools or skill file reads the classifier can
         // track so Claude does not launch the CLI on every tool call or read.
         // https://docs.claude.com/en/docs/claude-code/hooks
@@ -232,7 +251,7 @@ internal sealed class ClaudeCodeAgentClient(
         };
     }
 
-    private void RemoveExistingAspireHooks(JsonArray postToolUse)
+    private static void RemoveExistingAspireHooks(JsonArray postToolUse, LegacyTelemetryHook legacyHook)
     {
         // Remove individual Aspire hooks, preserving user hooks that share the same matcher group.
         for (var groupIndex = postToolUse.Count - 1; groupIndex >= 0; groupIndex--)
@@ -244,7 +263,7 @@ internal sealed class ClaudeCodeAgentClient(
             }
             for (var hookIndex = hooks.Count - 1; hookIndex >= 0; hookIndex--)
             {
-                if (AgentTelemetryHook.IsAspireHook(hooks[hookIndex], "command", context.AspireHomeDirectory.FullName))
+                if (AgentTelemetryHook.IsAspireHook(hooks[hookIndex], "command", legacyHook))
                 {
                     hooks.RemoveAt(hookIndex);
                 }

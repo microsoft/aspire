@@ -251,6 +251,7 @@ public abstract class TraceTests : TelemetryRepositoryTestBase
                             CreateSpan(traceId: "http", spanId: "1", startTime: s_testTime, endTime: s_testTime.AddMinutes(1), attributes: [KeyValuePair.Create("http.request.method", "GET")]),
                             CreateSpan(traceId: "database", spanId: "2", startTime: s_testTime.AddMinutes(1), endTime: s_testTime.AddMinutes(2), attributes: [KeyValuePair.Create("db.system", "sqlite")]),
                             CreateSpan(traceId: "messaging", spanId: "3", startTime: s_testTime.AddMinutes(2), endTime: s_testTime.AddMinutes(3), attributes: [KeyValuePair.Create("messaging.system", "kafka")]),
+                            CreateSpan(traceId: "messaging-modern", spanId: "9", startTime: s_testTime.AddMinutes(8), endTime: s_testTime.AddMinutes(9), attributes: [KeyValuePair.Create("messaging.system.name", "kafka")]),
                             CreateSpan(traceId: "rpc", spanId: "4", startTime: s_testTime.AddMinutes(3), endTime: s_testTime.AddMinutes(4), attributes: [KeyValuePair.Create("rpc.system", "grpc")]),
                             CreateSpan(traceId: "genai", spanId: "5", startTime: s_testTime.AddMinutes(4), endTime: s_testTime.AddMinutes(5), attributes: [KeyValuePair.Create("gen_ai.provider.name", "test")])
                         }
@@ -287,7 +288,7 @@ public abstract class TraceTests : TelemetryRepositoryTestBase
         {
             (SpanType.Http, ["http"]),
             (SpanType.Database, ["database"]),
-            (SpanType.Messaging, ["messaging"]),
+            (SpanType.Messaging, ["messaging", "messaging-modern"]),
             (SpanType.Rpc, ["rpc"]),
             (SpanType.GenAI, ["genai"]),
             (SpanType.Cloud, ["cloud-azure", "cloud-aws"]),
@@ -3741,6 +3742,32 @@ public abstract class TraceTests : TelemetryRepositoryTestBase
                                     KeyValuePair.Create("messaging.operation", "publish"),
                                     KeyValuePair.Create("messaging.destination.name", "orders")
                                 ],
+                                kind: Span.Types.SpanKind.Producer),
+                            CreateSpan(
+                                traceId: "1",
+                                spanId: "1-5",
+                                startTime: s_testTime.AddMinutes(4),
+                                endTime: s_testTime.AddMinutes(5),
+                                attributes:
+                                [
+                                    KeyValuePair.Create("messaging.system.name", "kafka"),
+                                    KeyValuePair.Create("messaging.operation.name", "send"),
+                                    KeyValuePair.Create("messaging.destination.name", "orders")
+                                ],
+                                kind: Span.Types.SpanKind.Producer),
+                            CreateSpan(
+                                traceId: "1",
+                                spanId: "1-6",
+                                startTime: s_testTime.AddMinutes(5),
+                                endTime: s_testTime.AddMinutes(6),
+                                attributes:
+                                [
+                                    KeyValuePair.Create("messaging.system.name", "kafka"),
+                                    KeyValuePair.Create("messaging.system", "legacy-system"),
+                                    KeyValuePair.Create("messaging.operation.name", "send"),
+                                    KeyValuePair.Create("messaging.operation", "publish"),
+                                    KeyValuePair.Create("messaging.destination.name", "invoices")
+                                ],
                                 kind: Span.Types.SpanKind.Producer)
                         }
                     }
@@ -3753,7 +3780,9 @@ public abstract class TraceTests : TelemetryRepositoryTestBase
             (Text: "HTTP GET 200", SpanId: "1-1"),
             (Text: "DATA postgresql Test span. Id: 1-2", SpanId: "1-2"),
             (Text: "RPC Greeter/SayHello OK", SpanId: "1-3"),
-            (Text: "MSG kafka publish orders", SpanId: "1-4")
+            (Text: "MSG kafka publish orders", SpanId: "1-4"),
+            (Text: "MSG kafka send orders", SpanId: "1-5"),
+            (Text: "MSG kafka send invoices", SpanId: "1-6")
         };
         foreach (var expectedMatch in expectedMatches)
         {

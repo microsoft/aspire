@@ -128,7 +128,7 @@
                           "description": "Gets the client retry options."
                         }
                       },
-                      "description": "Provides the client configuration options for connecting to Azure Queue Storage"
+                      "description": "Client options for 'Azure.Storage.Queues.QueueClient'."
                     },
                     "ConnectionString": {
                       "type": "string",

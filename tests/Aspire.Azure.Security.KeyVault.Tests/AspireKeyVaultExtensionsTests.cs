@@ -103,7 +103,7 @@ public class AspireKeyVaultExtensionsTests
         Assert.Equal(HealthStatus.Healthy, report.Status);
         var request = Assert.Single(transport.Requests);
         Assert.Equal(RequestMethod.Get, request.Method);
-        Assert.Equal($"/secrets/{expectedName}/", request.Uri.ToUri().AbsolutePath);
+        Assert.Equal($"/secrets/{expectedName}", request.Uri.ToUri().AbsolutePath);
     }
 
     [Fact]
@@ -162,12 +162,12 @@ public class AspireKeyVaultExtensionsTests
             request =>
             {
                 Assert.Equal(RequestMethod.Get, request.Method);
-                Assert.Equal("/secrets/named-probe/", request.Uri.ToUri().AbsolutePath);
+                Assert.Equal("/secrets/named-probe", request.Uri.ToUri().AbsolutePath);
             },
             request =>
             {
                 Assert.Equal(RequestMethod.Get, request.Method);
-                Assert.Equal("/secrets/named-probe/", request.Uri.ToUri().AbsolutePath);
+                Assert.Equal("/secrets/named-probe", request.Uri.ToUri().AbsolutePath);
             },
             request =>
             {

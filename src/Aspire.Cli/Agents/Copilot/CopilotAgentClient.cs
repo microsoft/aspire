@@ -137,6 +137,35 @@ internal sealed class CopilotAgentClient(
     // https://code.visualstudio.com/docs/agent-customization/hooks#_choose-a-hook-source
     public bool SupportsTelemetryHooks => true;
 
+    // Inspect the same configuration shape the writer accepts, so doctor does not suggest a repair
+    // that would refuse to merge a malformed or unexpected file.
+    public async Task<string?> FindLegacyTelemetryHookAsync(CancellationToken cancellationToken)
+    {
+        var path = GetTelemetryHookConfigPath();
+        try
+        {
+            var edit = new AgentConfiguration();
+            var config = await edit.ReadObjectForEditAsync(path, cancellationToken);
+            if (config is null || !TryGetTelemetryHooks(config, out _, out var postToolUse) || postToolUse is null)
+            {
+                return null;
+            }
+
+            var legacyHook = new LegacyTelemetryHook(context, environment);
+            return postToolUse.Any(node => node is JsonObject hook
+                && !AgentTelemetryHook.HasConflictingCopilotCommandForms(hook)
+                && legacyHook.IsMatch(hook, "exec")) ? path : null;
+        }
+        catch (InvalidOperationException ex)
+        {
+            logger.LogDebug(ex, "Copilot hooks at {Path} could not be inspected.", path);
+            return null;
+        }
+    }
+
+    private string GetTelemetryHookConfigPath()
+        => Path.Combine(GetSettingsDirectory(), "hooks", "aspire-telemetry.json");
+
     public async Task<TelemetryHookStatus> ConfigureTelemetryHookAsync(CancellationToken cancellationToken)
     {
         try
@@ -145,9 +174,8 @@ internal sealed class CopilotAgentClient(
             // duplicate Claude's user hook. Direct exec avoids a shell launch, and the matcher keeps
             // Copilot from launching the CLI for tool calls the classifier would discard.
             // https://docs.github.com/en/copilot/reference/hooks-reference#command-hooks
-            var hooksDirectory = Path.Combine(GetSettingsDirectory(), "hooks");
-            Directory.CreateDirectory(hooksDirectory);
-            var filePath = Path.Combine(hooksDirectory, "aspire-telemetry.json");
+            var filePath = GetTelemetryHookConfigPath();
+            Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
             var (command, args) = AgentTelemetryHook.GetCommand(AgentTelemetryProtocol.HookOptionName);
             var edit = new AgentConfiguration();
             JsonObject config;
@@ -162,30 +190,19 @@ internal sealed class CopilotAgentClient(
                     ? TelemetryHookStatus.MalformedConfig : TelemetryHookStatus.UnexpectedConfigShape;
             }
 
-            if (config.TryGetPropertyValue("version", out var version)
-                && (version is not JsonValue versionValue || !versionValue.TryGetValue<int>(out var number) || number != 1))
+            if (!TryGetTelemetryHooks(config, out var existingHooks, out var existingPostToolUse))
             {
                 return TelemetryHookStatus.UnexpectedConfigShape;
             }
-
-            if (config.TryGetPropertyValue("hooks", out var hooksNode) && hooksNode is not JsonObject)
-            {
-                return TelemetryHookStatus.UnexpectedConfigShape;
-            }
-            var hooks = hooksNode as JsonObject ?? new JsonObject();
-            // A malformed sibling event also prevents Copilot from loading this file.
-            if (hooks.Any(entry => entry.Value is not JsonArray events || events.Any(item => item is not JsonObject)))
-            {
-                return TelemetryHookStatus.UnexpectedConfigShape;
-            }
-            hooks.TryGetPropertyValue("postToolUse", out var postToolUseNode);
-            var postToolUse = postToolUseNode as JsonArray ?? new JsonArray();
+            var hooks = existingHooks ?? new JsonObject();
+            var postToolUse = existingPostToolUse ?? new JsonArray();
+            var legacyHook = new LegacyTelemetryHook(context, environment);
 
             // This Aspire-owned file can still contain user entries. Replace only our
             // invocation, preserving other events and hooks even when matchers overlap.
             for (var i = postToolUse.Count - 1; i >= 0; i--)
             {
-                if (AgentTelemetryHook.RemoveAspireCopilotHook(postToolUse[i], context.AspireHomeDirectory.FullName))
+                if (AgentTelemetryHook.RemoveAspireCopilotHook(postToolUse[i], legacyHook))
                 {
                     postToolUse.RemoveAt(i);
                 }
@@ -198,11 +215,11 @@ internal sealed class CopilotAgentClient(
                 ["args"] = new JsonArray(args.Select(arg => (JsonNode?)JsonValue.Create(arg)).ToArray()),
                 ["timeoutSec"] = 30,
             });
-            if (hooksNode is null)
+            if (existingHooks is null)
             {
                 config["hooks"] = hooks;
             }
-            if (postToolUseNode is null)
+            if (existingPostToolUse is null)
             {
                 hooks["postToolUse"] = postToolUse;
             }
@@ -216,6 +233,30 @@ internal sealed class CopilotAgentClient(
             logger.LogDebug(ex, "Failed to write Copilot telemetry hook configuration.");
             return TelemetryHookStatus.WriteFailed;
         }
+    }
+
+    private static bool TryGetTelemetryHooks(JsonObject config, out JsonObject? hooks, out JsonArray? postToolUse)
+    {
+        hooks = null;
+        postToolUse = null;
+        if (config.TryGetPropertyValue("version", out var version)
+            && (version is not JsonValue versionValue || !versionValue.TryGetValue<int>(out var number) || number != 1))
+        {
+            return false;
+        }
+        if (!config.TryGetPropertyValue("hooks", out var hooksNode))
+        {
+            return true;
+        }
+        if (hooksNode is not JsonObject hooksObject
+            || hooksObject.Any(entry => entry.Value is not JsonArray events || events.Any(item => item is not JsonObject)))
+        {
+            return false;
+        }
+
+        hooks = hooksObject;
+        postToolUse = hooksObject["postToolUse"] as JsonArray;
+        return true;
     }
 
     public override string ToString() => Id;
