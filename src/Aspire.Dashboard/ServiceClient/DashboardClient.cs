@@ -713,6 +713,7 @@ internal sealed class DashboardClient : IDashboardClient
                     var resolvedNames = _resourceByName.Values
                         .Select(r => ResourceViewModel.GetResourceName(r, _resourceByName));
                     ColorGenerator.Instance.ResolveAll(resolvedNames);
+                    ColorGenerator.TagInstance.ResolveAll(_resourceByName.Values.SelectMany(r => r.AppHostTags));
 
                     // Capture subscribers atomically with the model transition. A subscriber added after this
                     // point receives the updated model in its initial snapshot and must not also receive this change.
@@ -1175,6 +1176,18 @@ internal sealed class DashboardClient : IDashboardClient
                 Message = errorMessage
             };
         }
+    }
+
+    public async Task ClearInputFilesAsync(int interactionId, string inputName, CancellationToken cancellationToken)
+    {
+        EnsureInitialized();
+
+        using var combinedTokens = CancellationTokenSource.CreateLinkedTokenSource(_clientCancellationToken, cancellationToken);
+        using var call = _client!.ClearInputFilesAsync(
+            new ClearInputFilesRequest { InteractionId = interactionId, InputName = inputName },
+            headers: _headers,
+            cancellationToken: combinedTokens.Token);
+        await call.ResponseAsync.ConfigureAwait(false);
     }
 
     public async Task<string> UploadFileAsync(Stream fileStream, string fileName, long expectedSize, int interactionId, string inputName, CancellationToken cancellationToken)

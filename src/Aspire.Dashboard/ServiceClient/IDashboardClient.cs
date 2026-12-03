@@ -80,6 +80,8 @@ public interface IDashboardClient : IResourceRepository, IAsyncDisposable
 
     Task<ResourceCommandResponseViewModel> ExecuteResourceCommandAsync(string resourceName, string resourceType, CommandViewModel command, ExecuteResourceCommandOptions options, CancellationToken cancellationToken);
 
+    Task ClearInputFilesAsync(int interactionId, string inputName, CancellationToken cancellationToken);
+
     Task<string> UploadFileAsync(Stream fileStream, string fileName, long expectedSize, int interactionId, string inputName, CancellationToken cancellationToken);
 
     /// <summary>

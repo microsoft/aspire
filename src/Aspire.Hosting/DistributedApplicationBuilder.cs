@@ -21,6 +21,7 @@ using Aspire.Hosting.Devcontainers.Codespaces;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Health;
+using Aspire.Hosting.Internal;
 using Aspire.Hosting.Lifecycle;
 using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Utils;
@@ -393,7 +394,11 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
 
         // Core things
         // Create and register the directory service (first, so it can be used by other services)
-        _directoryService = new FileSystemService(_innerBuilder.Configuration);
+        // The builder allocates temporary storage before the service provider exists, so it creates the
+        // shared instance here and registers the same instance for later consumers.
+        var temporaryStorage = new TemporaryStorage();
+        _innerBuilder.Services.AddSingleton<ITemporaryStorage>(temporaryStorage);
+        _directoryService = new FileSystemService(_innerBuilder.Configuration, temporaryStorage);
         _innerBuilder.Services.AddSingleton<IFileSystemService>(sp =>
         {
             _directoryService.SetLogger(sp.GetRequiredService<ILogger<FileSystemService>>());
@@ -479,6 +484,7 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
         // Aspire CLI support
         _innerBuilder.Services.AddHostedService<CliOrphanDetector>();
         _innerBuilder.Services.AddSingleton<BackchannelService>();
+        _innerBuilder.Services.AddSingleton<TestRunCoordinator>();
         _innerBuilder.Services.AddHostedService<BackchannelService>(sp => sp.GetRequiredService<BackchannelService>());
         _innerBuilder.Services.AddSingleton<ProfilingTelemetry>();
         _innerBuilder.Services.AddSingleton<AppHostStartupState>();
@@ -589,9 +595,7 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
             _innerBuilder.Services.TryAddEventingSubscriber<DevcontainerPortForwardingEventingSubscriber>();
 
             // Required command validation for resources
-#pragma warning disable ASPIRECOMMAND001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
             _innerBuilder.Services.TryAddSingleton<IRequiredCommandValidator, RequiredCommandValidator>();
-#pragma warning restore ASPIRECOMMAND001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
             _innerBuilder.Services.TryAddEventingSubscriber<RequiredCommandValidationEventingSubscriber>();
             _innerBuilder.Services.TryAddEventingSubscriber<DotnetBuildCommandEventingSubscriber>();
 
@@ -632,6 +636,12 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
             _innerBuilder.Services.AddSingleton<IDcpExecutor>(sp => sp.GetRequiredService<DcpExecutor>());
             _innerBuilder.Services.AddSingleton<DcpExecutorEvents>();
             _innerBuilder.Services.AddSingleton<DcpHost>();
+            if (MsBuildNodeHandshakeSalt.IsPerRunIsolationEnabled)
+            {
+                _innerBuilder.Services.AddSingleton(static sp =>
+                    sp.GetRequiredService<DcpHost>().MsBuildNodeReuseIsolation
+                    ?? throw new InvalidOperationException("MSBuild node reuse isolation is not enabled on this platform."));
+            }
             _innerBuilder.Services.AddSingleton<IDcpDependencyCheckService, DcpDependencyCheck>();
             _innerBuilder.Services.AddSingleton<DcpNameGenerator>();
 

@@ -37,7 +37,7 @@ public class ResourceOverviewLaunchGroupTests : DashboardTestContext
         var values = GetStatusValues(cut);
 
         Assert.Equal(
-            ["State", "Health state", "Type", "Start time", "Stop time", "Launch groups", "Inherited from", "Explicit start"],
+            ["Display name", "State", "Health state", "Type", "Start time", "Stop time", "Launch groups", "Inherited from", "Explicit start"],
             values.Keys);
         Assert.Equal(s_expectedProperties, values.TakeLast(3).Select(pair => (pair.Key, pair.Value)));
         Assert.Equal("Running", values["State"]);
@@ -63,14 +63,14 @@ public class ResourceOverviewLaunchGroupTests : DashboardTestContext
             var status = GetStatusValues(cut);
             Assert.Equal(expectedStateDetails, status["State details"]);
             Assert.Equal(
-                ["State", "State details", "Type", "Start time", "Stop time", "Launch groups"],
+                ["Display name", "State", "State details", "Type", "Start time", "Stop time", "Launch groups"],
                 status.Keys);
             Assert.Equal([("Launch groups", "Shared")], GetPropertyValues(cut));
             Assert.Equal(
                 [("Web", "worker"), ("Shared", "api, cache")],
                 GetGroupValues(cut.Find("[aria-labelledby='overview-status-title']")));
             var stateDetails = cut.Find("[aria-labelledby='overview-status-title']")
-                .QuerySelectorAll("dt").Single(term => term.TextContent.Trim() == "State details").NextElementSibling!;
+                .QuerySelectorAll(".overview-status-grid td.nameColumn").Single(cell => cell.TextContent.Trim() == "State details").NextElementSibling!;
             var tooltipTarget = Assert.Single(stateDetails.QuerySelectorAll("[tabindex]"));
             Assert.Equal("Web", tooltipTarget.TextContent.Trim());
         });
@@ -111,7 +111,7 @@ public class ResourceOverviewLaunchGroupTests : DashboardTestContext
                 if (state == KnownResourceState.Running)
                 {
                     Assert.Equal(
-                        ["State", "Health state", "Type", "Start time", "Stop time", "Launch groups", "Inherited from", "Explicit start"],
+                        ["Display name", "State", "Health state", "Type", "Start time", "Stop time", "Launch groups", "Inherited from", "Explicit start"],
                         status.Keys);
                 }
                 else
@@ -214,10 +214,7 @@ public class ResourceOverviewLaunchGroupTests : DashboardTestContext
                 GetGroupValues(cut.Find("[aria-labelledby='overview-properties-title']")));
         });
 
-        cut.Find($"fluent-button[aria-label='{Resources.Resources.ResourcesChangeViewOptions}']").Click();
-        var menu = cut.FindComponents<AspireMenu>().Single(m =>
-            m.Instance.Items.Any(item => item.Text == Resources.ControlsStrings.ShowHiddenResources));
-        await cut.InvokeAsync(menu.Instance.Items.Single(item => item.Text == Resources.ControlsStrings.ShowHiddenResources).OnClick!);
+        await cut.InvokeAsync(() => cut.Instance.ShowHiddenResourcesChanged.InvokeAsync(true));
 
         cut.WaitForAssertion(() =>
         {
@@ -237,7 +234,7 @@ public class ResourceOverviewLaunchGroupTests : DashboardTestContext
 
         cut.WaitForAssertion(() => Assert.Equal(["api"], cut.Instance.SelectedResourceNames));
 
-        Assert.Equal(["State", "Health state", "Type", "Start time", "Stop time"], GetStatusValues(cut).Keys);
+        Assert.Equal(["Display name", "State", "Health state", "Type", "Start time", "Stop time"], GetStatusValues(cut).Keys);
         Assert.Empty(GetPropertyValues(cut));
     }
 
@@ -298,9 +295,9 @@ public class ResourceOverviewLaunchGroupTests : DashboardTestContext
     private static Dictionary<string, string> GetStatusValues(IRenderedComponent<ResourcesLayout> cut)
     {
         var status = cut.Find("[aria-labelledby='overview-status-title']");
-        return status.QuerySelectorAll("dt").ToDictionary(
-            term => term.TextContent.Trim(),
-            term => term.NextElementSibling!.TextContent.Trim());
+        return status.QuerySelectorAll(".overview-status-grid td.nameColumn").ToDictionary(
+            cell => cell.TextContent.Trim(),
+            cell => cell.NextElementSibling!.TextContent.Trim());
     }
 
     private static (string Name, string Value)[] GetPropertyValues(IRenderedComponent<ResourcesLayout> cut)

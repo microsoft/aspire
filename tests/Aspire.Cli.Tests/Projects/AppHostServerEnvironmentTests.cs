@@ -117,7 +117,7 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
         var executable = layout.GetManagedPath()!;
         await File.WriteAllTextAsync(executable, string.Empty);
         var environment = new TestEnvironment();
-        var realProcesses = new ProcessExecutionFactory(environment, NullLogger<ProcessExecutionFactory>.Instance);
+        var realProcesses = new ProcessExecutionFactory(environment, new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance);
         var processes = new TestProcessExecutionFactory
         {
             CreateExecutionFromStartInfoCallback = (startInfo, options) =>
@@ -153,10 +153,10 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
                 NullLogger<DotNetBasedAppHostServerProject>.Instance),
             "prebuilt" => new PrebuiltAppHostServer(
                 workspace.Path, "test.sock", layout,
-                new BundleNuGetService(NullLogger<BundleNuGetService>.Instance, new FakeNuGetClient(), new TestConfigurationService()),
+                new BundleNuGetService(NullLogger<BundleNuGetService>.Instance, new FakeNuGetClient(), new TestConfigurationService(), new Aspire.Shared.TemporaryStorage()),
                 runner, new TestDotNetSdkInstaller(), packaging, TestExecutionContextFactory.CreateTestContext(),
                 processes, environment, NullLogger.Instance),
-            "native" => new NativeAppHostServerProject(workspace.Path, executable, processes, NullLogger.Instance),
+            "native" => new NativeAppHostServerProject(workspace.Path, executable, processes, new Aspire.Shared.TemporaryStorage(), NullLogger.Instance),
             _ => throw new UnreachableException()
         };
         await using var session = new AppHostServerSession(

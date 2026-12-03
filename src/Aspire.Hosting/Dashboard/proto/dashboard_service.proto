@@ -528,6 +528,14 @@ message UploadFileResponse {
     string file_id = 1;
 }
 
+message ClearInputFilesRequest {
+    int32 interaction_id = 1;
+    string input_name = 2;
+}
+
+message ClearInputFilesResponse {
+}
+
 ////////////////////////////////////////////
 
 // A message sent by the dashboard to the AppHost for a terminal session.
@@ -613,6 +621,7 @@ service DashboardService {
     rpc WatchResourceConsoleLogs(WatchResourceConsoleLogsRequest) returns (stream WatchResourceConsoleLogsUpdate);
     rpc ExecuteResourceCommand(ResourceCommandRequest) returns (ResourceCommandResponse);
     rpc WatchInteractions(stream WatchInteractionsRequestUpdate) returns (stream WatchInteractionsResponseUpdate);
+    rpc ClearInputFiles(ClearInputFilesRequest) returns (ClearInputFilesResponse);
     rpc UploadFile(stream UploadFileChunk) returns (UploadFileResponse);
     rpc AttachTerminal(stream TerminalClientFrame) returns (stream TerminalServerFrame);
     rpc WatchTerminals(WatchTerminalsRequest) returns (stream WatchTerminalsUpdate);

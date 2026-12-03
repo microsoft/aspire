@@ -2,9 +2,9 @@ using Aspire.Hosting.Yarp.Transforms;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-#pragma warning disable ASPIREPERSISTENCE001 // Resource lifetime APIs are experimental.
 #pragma warning disable ASPIRETERMINAL001 // Terminal APIs are experimental.
 #pragma warning disable ASPIRELAUNCHGROUPS001 // Opt in to experimental launch-group APIs.
+#pragma warning disable ASPIRERESOURCETRAITS001 // Resource tag APIs are experimental.
 
 var builder = DistributedApplication.CreateBuilder(args);
 
