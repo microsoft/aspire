@@ -71,6 +71,35 @@ internal sealed class TelemetryHookInstaller : ITelemetryHookInstaller
         return reader.ReadToEnd();
     }
 
+    internal static bool IsInstalledAspireScript(string path, string resourceName)
+    {
+        try
+        {
+            if (!File.Exists(path))
+            {
+                return false;
+            }
+
+            var installed = File.ReadAllText(path, s_utf8NoBom);
+            var embedded = ReadEmbeddedText(resourceName);
+            if (resourceName == ShellResourceName)
+            {
+                installed = NormalizeToLf(installed);
+                embedded = NormalizeToLf(embedded);
+            }
+
+            return string.Equals(installed, embedded, StringComparison.Ordinal);
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     private async Task WriteFileIfChangedAsync(string path, string content, CancellationToken cancellationToken)
     {
         // Skip the write when the content already matches so a running hook isn't disturbed and the

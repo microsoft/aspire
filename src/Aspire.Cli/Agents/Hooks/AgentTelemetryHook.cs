@@ -92,8 +92,12 @@ internal sealed class AgentTelemetryHook(IEnvironment environment)
 
         var shellPath = Path.Combine(aspireHomeDirectory, "hooks", TelemetryHookInstaller.ShellResourceName);
         var powerShellPath = Path.Combine(aspireHomeDirectory, "hooks", TelemetryHookInstaller.PowerShellResourceName);
-        var removeBash = HookText(hook, "bash") == HookCommandFormatter.BuildBashCommand(shellPath);
-        var removePowerShell = HookText(hook, "powershell") == HookCommandFormatter.BuildPwshCommand(powerShellPath);
+        var bashCommand = HookText(hook, "bash");
+        var powerShellCommand = HookText(hook, "powershell");
+        var removeBash = bashCommand == HookCommandFormatter.BuildBashCommand(shellPath)
+            || IsBashAspireScriptCommand(bashCommand);
+        var removePowerShell = powerShellCommand == HookCommandFormatter.BuildPwshCommand(powerShellPath)
+            || IsPowerShellAspireScriptCommand(powerShellCommand);
         if (removeBash || removePowerShell)
         {
             if (removeBash)
@@ -105,11 +109,38 @@ internal sealed class AgentTelemetryHook(IEnvironment environment)
                 hook.Remove("powershell");
             }
 
-            return !hook.ContainsKey("bash") && !hook.ContainsKey("powershell");
+            return !hook.ContainsKey("bash") && !hook.ContainsKey("powershell") && !hook.ContainsKey("command");
         }
 
         // Direct and managed Aspire invocations are separate Copilot entries.
         return IsAspireHook(node, "exec", aspireHomeDirectory);
+    }
+
+    private static bool IsBashAspireScriptCommand(string? command)
+    {
+        const string prefix = "bash '";
+        if (command is null || !command.StartsWith(prefix, StringComparison.Ordinal) || !command.EndsWith('\''))
+        {
+            return false;
+        }
+
+        var path = command[prefix.Length..^1].Replace("'\\''", "'", StringComparison.Ordinal);
+        return TelemetryHookInstaller.IsInstalledAspireScript(path, TelemetryHookInstaller.ShellResourceName);
+    }
+
+    private static bool IsPowerShellAspireScriptCommand(string? command)
+    {
+        const string fullPrefix = "pwsh -NoProfile -ExecutionPolicy Bypass -File '", shortPrefix = "pwsh -File '";
+        var prefix = command?.StartsWith(fullPrefix, StringComparison.Ordinal) == true ? fullPrefix
+            : command?.StartsWith(shortPrefix, StringComparison.Ordinal) == true ? shortPrefix
+            : null;
+        if (prefix is null || command is null || !command.EndsWith('\''))
+        {
+            return false;
+        }
+
+        var path = command[prefix.Length..^1].Replace("''", "'", StringComparison.Ordinal);
+        return TelemetryHookInstaller.IsInstalledAspireScript(path, TelemetryHookInstaller.PowerShellResourceName);
     }
 
     private static string? HookText(JsonObject hook, string property)
