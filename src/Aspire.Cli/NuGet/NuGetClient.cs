@@ -83,6 +83,13 @@ internal interface INuGetClient
         string workingDirectory,
         CancellationToken cancellationToken);
 
+    Task<PackageSearchResult<NuGetPackage>> GetExactPackageVersionsAsync(
+        string packageId,
+        bool prerelease,
+        string? nugetConfigPath,
+        string workingDirectory,
+        CancellationToken cancellationToken);
+
     NuGetSettingsInfo GetSettings(string workingDirectory, byte[] sourceIdentityKey);
 
     string GetGlobalPackagesFolder(string workingDirectory);
@@ -516,6 +523,86 @@ internal sealed class NuGetClient(
             // instead consider every eligible feed, including versions absent from search indexes.
             return versions.Distinct<NuGetVersion>(VersionComparer.VersionRelease)
                 .OrderByDescending(version => version, VersionComparer.VersionRelease).ToArray();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            output.WriteLine($"Error: {ex.Message}");
+            throw new NuGetOperationException(output.Text);
+        }
+    }
+
+    /// <summary>
+    /// Enumerates every version of an exact package ID on each enabled, mapping-eligible source,
+    /// honoring an explicit NuGet config file and recording the source of each version.
+    /// </summary>
+    public async Task<PackageSearchResult<NuGetPackage>> GetExactPackageVersionsAsync(
+        string packageId,
+        bool prerelease,
+        string? nugetConfigPath,
+        string workingDirectory,
+        CancellationToken cancellationToken)
+    {
+        var output = new NuGetOperationOutput(logger);
+        try
+        {
+            var settings = LoadSearchSettings(nugetConfigPath, workingDirectory);
+            var sources = LoadPackageSources(settings, explicitSources: []);
+            var mapping = PackageSourceMapping.GetPackageSourceMapping(settings);
+            if (mapping.IsEnabled)
+            {
+                var allowedKeys = mapping.GetConfiguredPackageSources(packageId);
+                // Filter before contacting feeds: mappings govern which servers may receive this package ID.
+                sources = sources.Where(source => allowedKeys.Contains(source.Name, StringComparer.OrdinalIgnoreCase)).ToList();
+            }
+
+            var sensitiveSources = GetSensitiveSourceValues(sources);
+            output = new NuGetOperationOutput(logger, sensitiveSources);
+            using var operation = BeginOperation(sensitiveSources);
+            using var cache = new SourceCacheContext { NoCache = true };
+            var packages = new List<NuGetPackage>();
+            var failedSources = new List<string>();
+            foreach (var source in sources)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    var repository = SourceRepositoryFactory(source);
+                    var resource = await repository.GetResourceAsync<FindPackageByIdResource>(cancellationToken).ConfigureAwait(false);
+                    if (resource is null)
+                    {
+                        failedSources.Add(PackageSourceRedactor.RedactForDisplay(source.Name));
+                        continue;
+                    }
+
+                    // Unlike a search, this is not capped or deduplicated by package ID across sources, so a
+                    // version that exists only on a lower-priority feed is still found.
+                    var versions = await resource.GetAllVersionsAsync(packageId, cache, output, cancellationToken).ConfigureAwait(false);
+                    packages.AddRange(versions
+                        .Where(version => prerelease || !version.IsPrerelease)
+                        .Select(version => new NuGetPackage
+                        {
+                            Id = packageId,
+                            Version = version.ToNormalizedString(),
+                            Source = source.Source
+                        }));
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // Keep the other sources' versions. The exception message can contain feed URLs with
+                    // credentials, so only the redacted source name and exception type are logged.
+                    output.WriteLine($"Warning: Failed to look up {PackageSourceRedactor.RedactForDisplay(source.Name)}: {ex.GetType().Name}");
+                    failedSources.Add(PackageSourceRedactor.RedactForDisplay(source.Name));
+                }
+            }
+
+            // If every eligible source failed (offline, bad credentials), an empty result would be indistinguishable
+            // from "version not found", so fail the lookup instead of reporting a confirmed miss.
+            if (sources.Count > 0 && failedSources.Count == sources.Count)
+            {
+                throw new InvalidOperationException("Every NuGet source failed the package version lookup.");
+            }
+
+            return new(packages, LimitReached: false, failedSources);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

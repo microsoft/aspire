@@ -289,126 +289,81 @@ public class BundleNuGetPackageCacheTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task GetPackageVersionsAsync_ExpandsVersionsOfExactIdMatch()
+    public async Task GetPackageVersionsAsync_UsesExactIdLookup()
     {
-        string? observedQuery = null;
-        var observedTake = -1;
+        string? observedId = null;
+        bool? observedPrerelease = null;
+        string? observedConfig = null;
 
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, configure =>
         {
-            configure.NuGetClientFactory = _ =>
+            configure.NuGetClientFactory = _ => new FakeNuGetClient
             {
-                return new FakeNuGetClient
+                GetExactPackageVersionsCallback = (id, prerelease, configPath, _, _) =>
                 {
-                    SearchCallback = (query, _, take, _, _, _, _) =>
-                    {
-                        observedQuery = query;
-                        observedTake = take;
-
-                        // An ordinary search also returns packages whose IDs only start with the query.
-                        return Task.FromResult<IReadOnlyList<NuGetSearchResult>>(
-                        [
-                            new("Aspire.Hosting.Redis", "13.3.0", "nuget.org", ["13.3.0", "13.2.0"]),
-                            new("Aspire.Hosting.Redis.Extras", "14.0.0", "nuget.org", ["14.0.0"])
-                        ]);
-                    }
-                };
-            };
-        });
-
-        using var provider = services.BuildServiceProvider();
-
-        var nuGetPackageCache = CreateCache(provider);
-        var packages = await nuGetPackageCache.GetPackageVersionsAsync(
-            workspace.WorkspaceRoot,
-            "Aspire.Hosting.Redis",
-            prerelease: false,
-            nugetConfigFile: null,
-            useCache: true,
-            CancellationToken.None);
-
-        Assert.Equal("Aspire.Hosting.Redis", observedQuery);
-        Assert.Equal(1000, observedTake);
-        Assert.Collection(
-            packages,
-            package =>
-            {
-                Assert.Equal("Aspire.Hosting.Redis", package.Id);
-                Assert.Equal("13.3.0", package.Version);
-                Assert.Equal("nuget.org", package.Source);
-            },
-            package =>
-            {
-                Assert.Equal("Aspire.Hosting.Redis", package.Id);
-                Assert.Equal("13.2.0", package.Version);
-                Assert.Equal("nuget.org", package.Source);
-            });
-    }
-
-    [Fact]
-    public async Task GetPackageVersionsAsync_MatchesPackageIdCaseSensitively()
-    {
-        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, configure =>
-        {
-            configure.NuGetClientFactory = _ =>
-            {
-                return new FakeNuGetClient
-                {
-                    SearchCallback = (_, _, _, _, _, _, _) => Task.FromResult<IReadOnlyList<NuGetSearchResult>>(
+                    observedId = id;
+                    observedPrerelease = prerelease;
+                    observedConfig = configPath;
+                    return Task.FromResult(new PackageSearchResult<Aspire.Shared.NuGetPackageCli>(
                     [
-                        new("aspire.hosting.redis", "13.3.0", "nuget.org", ["13.3.0"])
-                    ])
-                };
+                        new() { Id = id, Version = "13.3.0", Source = "nuget.org" },
+                        new() { Id = id, Version = "13.2.0", Source = "nuget.org" }
+                    ], LimitReached: false, FailedSources: []));
+                }
             };
         });
 
         using var provider = services.BuildServiceProvider();
 
-        var nuGetPackageCache = CreateCache(provider);
-        var packages = await nuGetPackageCache.GetPackageVersionsAsync(
+        var packages = await CreateCache(provider).GetPackageVersionsAsync(
             workspace.WorkspaceRoot,
             "Aspire.Hosting.Redis",
-            prerelease: false,
+            prerelease: true,
             nugetConfigFile: null,
             useCache: true,
             CancellationToken.None);
 
-        Assert.Empty(packages);
+        Assert.Equal("Aspire.Hosting.Redis", observedId);
+        Assert.True(observedPrerelease);
+        Assert.Null(observedConfig);
+        Assert.Equal(["13.3.0", "13.2.0"], packages.Select(package => package.Version));
+        Assert.All(packages, package => Assert.Equal("nuget.org", package.Source));
     }
 
     [Fact]
-    public async Task GetPackageVersionsAsync_IncludesDeprecatedPackage()
+    public async Task GetPackageVersionsAsync_CombinesVersionsFromEveryEligibleFeed()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var feedA = workspace.CreateDirectory("feedA");
+        var feedB = workspace.CreateDirectory("feedB");
+        NuGetTestHelper.CreatePackage(feedA, "Example.Package", "2.0.0", new Dictionary<string, string>());
+        NuGetTestHelper.CreatePackage(feedB, "Example.Package", "1.0.0", new Dictionary<string, string>());
+        var configPath = Path.Combine(workspace.WorkspaceRoot.FullName, "nuget.config");
+        await File.WriteAllTextAsync(configPath, """
+            <configuration>
+              <packageSources><clear /><add key="a" value="feedA" /><add key="b" value="feedB" /></packageSources>
+              <packageSourceMapping><clear /></packageSourceMapping>
+            </configuration>
+            """, TestContext.Current.CancellationToken);
+
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, configure =>
         {
-            configure.NuGetClientFactory = _ =>
-            {
-                return new FakeNuGetClient
-                {
-                    SearchCallback = (_, _, _, _, _, _, _) =>
-                        Task.FromResult<IReadOnlyList<NuGetSearchResult>>(
-                        [
-                            new("Aspire.Hosting.Dapr", "13.4.0", "nuget.org", ["13.4.0"])
-                        ])
-                };
-            };
+            configure.NuGetClientFactory = _ => NuGetTestHelper.CreateClient();
         });
 
         using var provider = services.BuildServiceProvider();
 
-        var nuGetPackageCache = CreateCache(provider);
-        var package = Assert.Single(await nuGetPackageCache.GetPackageVersionsAsync(
+        var packages = (await CreateCache(provider).GetPackageVersionsAsync(
             workspace.WorkspaceRoot,
-            "Aspire.Hosting.Dapr",
+            "Example.Package",
             prerelease: false,
-            nugetConfigFile: null,
+            nugetConfigFile: new FileInfo(configPath),
             useCache: true,
-            CancellationToken.None));
+            CancellationToken.None)).ToArray();
 
-        Assert.Equal("Aspire.Hosting.Dapr", package.Id);
+        Assert.Equal(["1.0.0", "2.0.0"], packages.Select(package => package.Version).Order());
+        Assert.Equal(2, packages.Select(package => package.Source).Distinct().Count());
     }
 
     [Fact]
@@ -422,7 +377,7 @@ public class BundleNuGetPackageCacheTests(ITestOutputHelper outputHelper)
             {
                 return new FakeNuGetClient
                 {
-                    SearchCallback = (_, _, _, _, _, _, _) => throw expectedException
+                    GetExactPackageVersionsCallback = (_, _, _, _, _) => throw expectedException
                 };
             };
         });
@@ -457,8 +412,8 @@ public class BundleNuGetPackageCacheTests(ITestOutputHelper outputHelper)
             {
                 return new FakeNuGetClient
                 {
-                    SearchCallback = (_, _, _, _, _, _, cancellationToken) =>
-                        Task.FromCanceled<IReadOnlyList<NuGetSearchResult>>(cancellationToken)
+                    GetExactPackageVersionsCallback = (_, _, _, _, cancellationToken) =>
+                        Task.FromCanceled<PackageSearchResult<Aspire.Shared.NuGetPackageCli>>(cancellationToken)
                 };
             };
         });
