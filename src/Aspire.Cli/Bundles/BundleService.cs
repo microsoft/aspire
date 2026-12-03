@@ -69,6 +69,8 @@ internal sealed class BundleService(
     /// </summary>
     internal string? ProcessPathOverride { get; init; }
 
+    internal Func<string, bool> ExtractedLayoutValidator { get; init; } = IsVersionedLayoutValid;
+
     /// <summary>
     /// Well-known layout subdirectory that is exposed as a reparse point pointing
     /// at the active versioned bundle directory. Components (<c>managed/</c> and
@@ -392,7 +394,7 @@ internal sealed class BundleService(
 
         // Pre-flip verification: validate the freshly-unpacked bundle before it
         // can become the active version.
-        if (!IsVersionedLayoutValid(tempDir))
+        if (!VerifyExtractedLayout(tempDir, isTemporary: true, cancellationToken))
         {
             var badPath = $"{activeVersionDir}{BadSuffixPrefix}{Environment.TickCount64}";
             logger.LogError("Extracted bundle at {Path} failed verification; renaming to {BadPath}.", tempDir, badPath);
@@ -429,7 +431,7 @@ internal sealed class BundleService(
         }
 
         // Re-validate after rename.
-        if (!IsVersionedLayoutValid(activeVersionDir))
+        if (!VerifyExtractedLayout(activeVersionDir, isTemporary: false, cancellationToken))
         {
             var badPath = $"{activeVersionDir}{BadSuffixPrefix}{Environment.TickCount64}";
             logger.LogError("Post-rename validation failed for {Path}; renaming to {BadPath}.", activeVersionDir, badPath);
@@ -442,6 +444,28 @@ internal sealed class BundleService(
                 logger.LogWarning(ex, "Unable to preserve failed bundle at {BadPath}.", badPath);
             }
             throw new BundleExtractionException(BundleExtractionPhase.Verify);
+        }
+    }
+
+    private bool VerifyExtractedLayout(string path, bool isTemporary, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return ExtractedLayoutValidator(path);
+        }
+        catch (Exception ex)
+        {
+            if (isTemporary)
+            {
+                FileDeleteHelper.TryDeleteDirectory(path);
+            }
+
+            if (IsCancellation(ex, cancellationToken))
+            {
+                throw;
+            }
+
+            throw new BundleExtractionException(BundleExtractionPhase.Verify, ex);
         }
     }
 

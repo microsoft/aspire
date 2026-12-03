@@ -405,6 +405,36 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
         Assert.False(Directory.Exists(Path.Combine(layoutRoot, BundleDiscovery.BundleDirectoryName)));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExtractAsync_VerificationThrows_ClassifiesFailureAndLeavesNoTemporaryDirectory(bool beforePromotion)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var layoutRoot = workspace.Path;
+        var failure = new UnauthorizedAccessException("Could not read required file metadata.");
+        var service = new BundleService(
+            new TestBundlePayloadProvider(CreateFakeBundlePayload()),
+            new TestLayoutDiscovery(layoutRoot),
+            new TestEnvironment(),
+            NullLogger<BundleService>.Instance)
+        {
+            ExtractedLayoutValidator = path =>
+            {
+                var isTemporary = Path.GetFileName(path).Contains(BundleService.TempSuffixPrefix, StringComparison.Ordinal);
+                return isTemporary == beforePromotion ? throw failure : BundleService.IsVersionedLayoutValid(path);
+            }
+        };
+
+        var ex = await Assert.ThrowsAsync<BundleExtractionException>(() => service.ExtractAsync(layoutRoot, force: true));
+
+        Assert.Equal(BundleExtractionPhase.Verify, ex.Phase);
+        Assert.Equal(BundleExtractionFailureReason.AccessDenied, ex.Reason);
+        Assert.Same(failure, ex.InnerException);
+        Assert.Empty(Directory.GetDirectories(Path.Combine(layoutRoot, BundleService.VersionsDirectoryName), $"*{BundleService.TempSuffixPrefix}*"));
+        Assert.False(Directory.Exists(Path.Combine(layoutRoot, BundleDiscovery.BundleDirectoryName)));
+    }
+
     [Fact]
     public async Task ExtractAsync_CorruptPayload_FailsDuringUnpackAndRemovesTempDirectory()
     {
