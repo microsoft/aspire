@@ -214,7 +214,7 @@
       </trans-unit>
       <trans-unit id="WaitingForResourceTeardown">
         <source>Waiting for the non-persistent resources of {0} to be torn down...</source>
-        <target state="new">Waiting for the non-persistent resources of {0} to be torn down...</target>
+        <target state="translated">Čeká se na vyřazení dočasných prostředků {0}...</target>
         <note />
       </trans-unit>
     </body>

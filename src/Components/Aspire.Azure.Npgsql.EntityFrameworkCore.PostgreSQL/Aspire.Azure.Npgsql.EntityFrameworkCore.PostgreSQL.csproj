@@ -3,6 +3,8 @@
   <PropertyGroup>
     <TargetFrameworks>$(AllTargetFrameworks)</TargetFrameworks>
     <UsesNpgsqlEntityFrameworkCore>true</UsesNpgsqlEntityFrameworkCore>
+    <!-- These packages did not ship stable 17.0.0; retain validation against their latest stable release. -->
+    <PackageValidationBaselineVersion Condition="'$(PackageValidationBaselineVersion)' == '17.0.0'">13.6.5</PackageValidationBaselineVersion>
     <IsPackable>true</IsPackable>
     <PackageTags>$(ComponentEfCorePackageTags) postgresql postgres npgsql sql cloud</PackageTags>
     <Description>An Azure Database for PostgreSQL® provider for Entity Framework Core that integrates with Aspire, including connection pooling, health checks, logging, and telemetry.</Description>
