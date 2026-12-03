@@ -1,14 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Diagnostics.CodeAnalysis;
-
 namespace Aspire.Hosting.Pipelines;
 
 /// <summary>
 /// Represents the options for executing a pipeline.
 /// </summary>
-[Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
 public class PipelineOptions
 {
     /// <summary>
@@ -32,4 +29,9 @@ public class PipelineOptions
     /// Gets or sets the minimum log level for pipeline execution.
     /// </summary>
     public string? LogLevel { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether to skip confirmation prompts for destructive operations.
+    /// </summary>
+    public bool SkipConfirmation { get; set; }
 }

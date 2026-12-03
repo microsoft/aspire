@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Aspire.Dashboard.Model;
@@ -17,6 +18,7 @@ public sealed record CustomResourceSnapshot
 {
     private readonly ImmutableArray<HealthReportSnapshot> _healthReports = [];
     private readonly ResourceStateSnapshot? _state;
+    private readonly string? _resourceTypeDisplayName;
 
     /// <summary>
     /// Monotonically increasing version number for the snapshot.
@@ -27,6 +29,29 @@ public sealed record CustomResourceSnapshot
     /// The type of the resource.
     /// </summary>
     public required string ResourceType { get; init; }
+
+    /// <summary>
+    /// Gets the human-readable resource type label, falling back to <see cref="ResourceType"/> when not set.
+    /// </summary>
+    /// <remarks>
+    /// This label is presentation metadata and must not be used to identify resource capabilities.
+    /// To change it, override <see cref="Resource.ResourceTypeDisplayName"/> or call
+    /// <see cref="ResourceBuilderExtensions.WithResourceTypeDisplayName{T}"/>.
+    /// </remarks>
+    public string ResourceTypeDisplayName
+    {
+        get => _resourceTypeDisplayName ?? ResourceType;
+        // Only ResourceNotificationService sets this, from the annotation or the resource's virtual
+        // override. Keeping the setter internal means snapshot producers cannot add a third,
+        // competing way to set the label.
+        internal init
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(value);
+            _resourceTypeDisplayName = value;
+        }
+    }
+
+    internal bool HasResourceTypeDisplayName() => _resourceTypeDisplayName is not null;
 
     /// <summary>
     /// The properties that should show up in the dashboard for this resource.
@@ -159,6 +184,152 @@ public sealed record CustomResourceSnapshot
             : healthReports.MinBy(r => r.Status)?.Status
                 ?? Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Unhealthy;
     }
+
+    /// <summary>
+    /// Determines whether this snapshot describes the same resource state as <paramref name="other"/>,
+    /// ignoring <see cref="Version"/>.
+    /// </summary>
+    /// <remarks>
+    /// The generated record equality is not usable for this. Every snapshot rebuilds its collections
+    /// from scratch (see <c>ResourceSnapshotBuilder</c>), and <see cref="ImmutableArray{T}"/> equality
+    /// compares the underlying array <em>reference</em>, so two snapshots describing an identical
+    /// resource practically never compare equal.
+    /// </remarks>
+    internal bool ContentEquals(CustomResourceSnapshot other)
+    {
+        if (ReferenceEquals(this, other))
+        {
+            return true;
+        }
+
+        // Version counts publications rather than describing the resource. HealthStatus is derived
+        // from State and HealthReports, so neither property needs an independent comparison.
+        if (ResourceType != other.ResourceType ||
+            _resourceTypeDisplayName != other._resourceTypeDisplayName ||
+            CreationTimeStamp != other.CreationTimeStamp ||
+            StartTimeStamp != other.StartTimeStamp ||
+            StopTimeStamp != other.StopTimeStamp ||
+            State != other.State ||
+            ExitCode != other.ExitCode ||
+            ResourceReadyEvent != other.ResourceReadyEvent ||
+            IsHidden != other.IsHidden ||
+            SupportsDetailedTelemetry != other.SupportsDetailedTelemetry ||
+            IconName != other.IconName ||
+            IconVariant != other.IconVariant)
+        {
+            return false;
+        }
+
+        return PropertiesContentEqual(Properties, other.Properties) &&
+            EnvironmentVariables.SequenceEqual(other.EnvironmentVariables) &&
+            Urls.SequenceEqual(other.Urls) &&
+            Volumes.SequenceEqual(other.Volumes) &&
+            Commands.SequenceEqual(other.Commands) &&
+            Relationships.SequenceEqual(other.Relationships) &&
+            HealthReports.SequenceEqual(other.HealthReports);
+    }
+
+    private static bool PropertiesContentEqual(ImmutableArray<ResourcePropertySnapshot> x, ImmutableArray<ResourcePropertySnapshot> y)
+    {
+        if (x.Length != y.Length)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < x.Length; i++)
+        {
+            if (!ResourcePropertyContentEquals(x[i], y[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool ResourcePropertyContentEquals(ResourcePropertySnapshot x, ResourcePropertySnapshot y)
+    {
+        return ReferenceEquals(x, y) ||
+            (x.Name == y.Name &&
+             x.DisplayName == y.DisplayName &&
+             x.IsSensitive == y.IsSensitive &&
+             x.IsHighlighted == y.IsHighlighted &&
+             x.SortOrder == y.SortOrder &&
+             PropertyValueContentEquals(x.Value, y.Value));
+    }
+
+    /// <summary>
+    /// Compares two weakly typed property values by content.
+    /// </summary>
+    /// <remarks>
+    /// Property values are frequently collections that are rebuilt for every snapshot - container
+    /// ports as an <see cref="ImmutableArray{T}"/>, container and executable arguments as a
+    /// <see cref="List{T}"/>. None of those compare by value, so they have to be compared element-wise.
+    /// </remarks>
+    private static bool PropertyValueContentEquals(object? x, object? y)
+    {
+        if (ReferenceEquals(x, y))
+        {
+            return true;
+        }
+
+        if (x is null || y is null)
+        {
+            return false;
+        }
+
+        // Arrays and ImmutableArray<T> implement IStructuralEquatable, which compares element-wise and
+        // copes with an uninitialized ImmutableArray.
+        if (x is IStructuralEquatable structuralX && y is IStructuralEquatable)
+        {
+            return structuralX.Equals(y, StructuralComparisons.StructuralEqualityComparer);
+        }
+
+        // Other collections, such as the List<string> used for effective arguments, still compare by
+        // reference. A string is excluded because it is an IEnumerable that already compares by value.
+        if (x is IEnumerable sequenceX and not string && y is IEnumerable sequenceY and not string)
+        {
+            return SequenceContentEquals(sequenceX, sequenceY);
+        }
+
+        return x.Equals(y);
+    }
+
+    private static bool SequenceContentEquals(IEnumerable x, IEnumerable y)
+    {
+        var enumeratorX = x.GetEnumerator();
+        var enumeratorY = y.GetEnumerator();
+
+        try
+        {
+            while (true)
+            {
+                var hasX = enumeratorX.MoveNext();
+                var hasY = enumeratorY.MoveNext();
+
+                if (hasX != hasY)
+                {
+                    return false;
+                }
+
+                if (!hasX)
+                {
+                    return true;
+                }
+
+                // Recurse so nested collections are compared by content too.
+                if (!PropertyValueContentEquals(enumeratorX.Current, enumeratorY.Current))
+                {
+                    return false;
+                }
+            }
+        }
+        finally
+        {
+            (enumeratorX as IDisposable)?.Dispose();
+            (enumeratorY as IDisposable)?.Dispose();
+        }
+    }
 }
 
 /// <summary>
@@ -256,12 +427,36 @@ public sealed record RelationshipSnapshot(string ResourceName, string Type);
 public sealed record ResourcePropertySnapshot(string Name, object? Value)
 {
     /// <summary>
+    /// The display name visible in UI.
+    /// </summary>
+    /// <remarks>
+    /// If not specified, clients may use the <see cref="Name"/> as the display name.
+    /// </remarks>
+    public string? DisplayName { get; init; }
+
+    /// <summary>
     /// Whether this property is considered sensitive or not.
     /// </summary>
     /// <remarks>
     /// Sensitive properties are masked when displayed in UI and require an explicit user action to reveal.
     /// </remarks>
     public bool IsSensitive { get; init; }
+
+    /// <summary>
+    /// A flag indicating whether the property is highlighted in the UI.
+    /// </summary>
+    /// <remarks>
+    /// Highlighted properties are shown by default even if the client does not otherwise recognize the property name.
+    /// </remarks>
+    public bool IsHighlighted { get; init; }
+
+    /// <summary>
+    /// Gets the optional sort order used when displaying the property in UI.
+    /// </summary>
+    /// <remarks>
+    /// Properties with lower values are displayed before properties with higher values.
+    /// </remarks>
+    public int? SortOrder { get; init; }
 
     internal void Deconstruct(out string name, out object? value, out bool isSensitive)
     {
@@ -282,7 +477,7 @@ public sealed record ResourcePropertySnapshot(string Name, object? Value)
 /// Could be used as a tooltip. May be localized.
 /// </param>
 /// <param name="Parameter">
-/// Optional parameter that configures the command in some way.
+/// Obsolete optional parameter that configures the command in some way.
 /// Clients must return any value provided by the server when invoking the command.
 /// </param>
 /// <param name="ConfirmationMessage">
@@ -293,7 +488,18 @@ public sealed record ResourcePropertySnapshot(string Name, object? Value)
 /// <param name="IconVariant">The icon variant.</param>
 /// <param name="IsHighlighted">A flag indicating whether the command is highlighted in the UI.</param>
 [DebuggerDisplay(null, Name = "{Name}")]
-public sealed record ResourceCommandSnapshot(string Name, ResourceCommandState State, string DisplayName, string? DisplayDescription, object? Parameter, string? ConfirmationMessage, string? IconName, IconVariant? IconVariant, bool IsHighlighted);
+public sealed record ResourceCommandSnapshot(string Name, ResourceCommandState State, string DisplayName, string? DisplayDescription, [property: Obsolete("Use Arguments to describe invocation arguments.")] object? Parameter, string? ConfirmationMessage, string? IconName, IconVariant? IconVariant, bool IsHighlighted)
+{
+    /// <summary>
+    /// Gets the invocation arguments accepted by the command.
+    /// </summary>
+    public IReadOnlyList<InteractionInput> Arguments { get; init; } = [];
+
+    /// <summary>
+    /// Gets where the command is visible to users and clients.
+    /// </summary>
+    public ResourceCommandVisibility Visibility { get; init; } = ResourceCommandVisibility.UI | ResourceCommandVisibility.Api;
+}
 
 /// <summary>
 /// A report produced by a health check about a resource.
@@ -331,6 +537,28 @@ public enum ResourceCommandState
 }
 
 /// <summary>
+/// Describes where a resource command is visible.
+/// </summary>
+[Flags]
+public enum ResourceCommandVisibility
+{
+    /// <summary>
+    /// The command is not visible to any clients.
+    /// </summary>
+    None = 0,
+
+    /// <summary>
+    /// The command is displayed in UI clients.
+    /// </summary>
+    UI = 1 << 0,
+
+    /// <summary>
+    /// The command is exposed through resource command API discovery.
+    /// </summary>
+    Api = 1 << 1
+}
+
+/// <summary>
 /// The set of well known resource states.
 /// </summary>
 public static class KnownResourceStateStyles
@@ -354,83 +582,6 @@ public static class KnownResourceStateStyles
     /// The warning state. Useful for showing warnings.
     /// </summary>
     public static readonly string Warn = "warning";
-}
-
-/// <summary>
-/// The set of well known resource states.
-/// </summary>
-public static class KnownResourceStates
-{
-    /// <summary>
-    /// The hidden state. Useful for hiding the resource.
-    /// </summary>
-    [Obsolete("Use CustomResourceSnapshot.IsHidden instead.")]
-    public static readonly string Hidden = nameof(Hidden);
-
-    /// <summary>
-    /// The starting state. Useful for showing the resource is starting.
-    /// </summary>
-    public static readonly string Starting = nameof(Starting);
-
-    /// <summary>
-    /// The running state. Useful for showing the resource is running.
-    /// </summary>
-    public static readonly string Running = nameof(Running);
-
-    /// <summary>
-    /// The failed to start state. Useful for showing the resource has failed to start successfully.
-    /// </summary>
-    public static readonly string FailedToStart = nameof(FailedToStart);
-
-    /// <summary>
-    /// The runtime unhealthy state. Indicates that a resource could not be started because the runtime is not in a healthy state.
-    /// </summary>
-    public static readonly string RuntimeUnhealthy = nameof(RuntimeUnhealthy);
-
-    /// <summary>
-    /// The stopping state. Useful for showing the resource is stopping.
-    /// </summary>
-    public static readonly string Stopping = nameof(Stopping);
-
-    /// <summary>
-    /// The exited state. Useful for showing the resource has exited.
-    /// </summary>
-    public static readonly string Exited = nameof(Exited);
-
-    /// <summary>
-    /// The finished state. Useful for showing the resource has finished.
-    /// </summary>
-    public static readonly string Finished = nameof(Finished);
-
-    /// <summary>
-    /// The waiting state. Useful for showing the resource is waiting for a dependency.
-    /// </summary>
-    public static readonly string Waiting = nameof(Waiting);
-
-    /// <summary>
-    /// The not started state. Useful for showing the resource was created without being started.
-    /// </summary>
-    public static readonly string NotStarted = nameof(NotStarted);
-
-    /// <summary>
-    /// The building state. Useful for showing the resource is being rebuilt.
-    /// </summary>
-    public static readonly string Building = nameof(Building);
-
-    /// <summary>
-    /// The not active state. Useful for resources without a lifetime.
-    /// </summary>
-    public static readonly string Active = nameof(Active);
-
-    /// <summary>
-    /// List of terminal states.
-    /// </summary>
-    public static readonly IReadOnlyList<string> TerminalStates = [Finished, FailedToStart, Exited];
-
-    /// <summary>
-    /// List of states in which a resource can be rebuilt.
-    /// </summary>
-    public static readonly IReadOnlyList<string> BuildableStates = [Running, Waiting, Finished, FailedToStart, Exited];
 }
 
 internal static class ResourceSnapshotBuilder

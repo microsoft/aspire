@@ -18,6 +18,9 @@ public class AzureAppConfigurationResource(string name, Action<AzureResourceInfr
     : AzureProvisioningResource(name, configureInfrastructure),
     IResourceWithConnectionString, IResourceWithEndpoints, IAzurePrivateEndpointTarget
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Azure App Configuration";
+
     private EndpointReference EmulatorEndpoint => new(this, "emulator");
 
     /// <summary>
@@ -79,5 +82,5 @@ public class AzureAppConfigurationResource(string name, Action<AzureResourceInfr
 
     IEnumerable<string> IAzurePrivateEndpointTarget.GetPrivateLinkGroupIds() => ["configurationStores"];
 
-    string IAzurePrivateEndpointTarget.GetPrivateDnsZoneName() => "privatelink.azconfig.io";
+    IEnumerable<string> IAzurePrivateEndpointTarget.GetPrivateDnsZoneNames() => ["privatelink.azconfig.io"];
 }

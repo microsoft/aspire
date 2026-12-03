@@ -61,33 +61,6 @@ namespace Aspire.Hosting.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Restart resource.
-        /// </summary>
-        internal static string RestartDescription {
-            get {
-                return ResourceManager.GetString("RestartDescription", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Restart resource. Source code is not recompiled..
-        /// </summary>
-        internal static string RestartProjectDescription {
-            get {
-                return ResourceManager.GetString("RestartProjectDescription", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Restart.
-        /// </summary>
-        internal static string RestartName {
-            get {
-                return ResourceManager.GetString("RestartName", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to Delete parameter value.
         /// </summary>
         internal static string DeleteParameterDescription {
@@ -115,6 +88,15 @@ namespace Aspire.Hosting.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Rebuilder resource for &apos;{0}&apos; not found..
+        /// </summary>
+        internal static string RebuilderResourceNotFound {
+            get {
+                return ResourceManager.GetString("RebuilderResourceNotFound", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Rebuild.
         /// </summary>
         internal static string RebuildName {
@@ -124,11 +106,83 @@ namespace Aspire.Hosting.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Rebuilder resource for &apos;{0}&apos; not found..
+        ///   Looks up a localized string similar to Successfully deleted parameter &apos;{0}&apos;..
         /// </summary>
-        internal static string RebuilderResourceNotFound {
+        internal static string ResourceDeletedParameter {
             get {
-                return ResourceManager.GetString("RebuilderResourceNotFound", resourceCulture);
+                return ResourceManager.GetString("ResourceDeletedParameter", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Successfully rebuilt &apos;{0}&apos;..
+        /// </summary>
+        internal static string ResourceRebuilt {
+            get {
+                return ResourceManager.GetString("ResourceRebuilt", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Successfully restarted &apos;{0}&apos;..
+        /// </summary>
+        internal static string ResourceRestarted {
+            get {
+                return ResourceManager.GetString("ResourceRestarted", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Successfully set parameter &apos;{0}&apos;..
+        /// </summary>
+        internal static string ResourceSetParameter {
+            get {
+                return ResourceManager.GetString("ResourceSetParameter", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Successfully started &apos;{0}&apos;..
+        /// </summary>
+        internal static string ResourceStarted {
+            get {
+                return ResourceManager.GetString("ResourceStarted", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Successfully stopped &apos;{0}&apos;..
+        /// </summary>
+        internal static string ResourceStopped {
+            get {
+                return ResourceManager.GetString("ResourceStopped", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Restart resource.
+        /// </summary>
+        internal static string RestartDescription {
+            get {
+                return ResourceManager.GetString("RestartDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Restart.
+        /// </summary>
+        internal static string RestartName {
+            get {
+                return ResourceManager.GetString("RestartName", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Restart resource. Source code is not recompiled..
+        /// </summary>
+        internal static string RestartProjectDescription {
+            get {
+                return ResourceManager.GetString("RestartProjectDescription", resourceCulture);
             }
         }
 

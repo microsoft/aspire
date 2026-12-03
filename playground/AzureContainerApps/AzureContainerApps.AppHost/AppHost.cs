@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREACADOMAINS001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-
 using Aspire.Hosting.Azure;
 using Azure.Provisioning.Storage;
 
@@ -18,19 +16,19 @@ var param = builder.AddParameter("secretparam", "fakeSecret", secret: true);
 
 // Testing volumes
 var redis = builder.AddRedis("cache")
-    .WithLifetime(ContainerLifetime.Persistent)
+    .WithPersistentLifetime()
     .WithDataVolume();
 
 // Testing secret outputs
 var cosmosDb = builder.AddAzureCosmosDB("account")
                       .WithAccessKeyAuthentication()
-                      .RunAsEmulator(c => c.WithLifetime(ContainerLifetime.Persistent));
+                      .RunAsEmulator(c => c.WithPersistentLifetime());
 
 cosmosDb.AddCosmosDatabase("db");
 
 // Testing a connection string
 var storage = builder.AddAzureStorage("storage")
-                     .RunAsEmulator(c => c.WithLifetime(ContainerLifetime.Persistent));
+                     .RunAsEmulator(c => c.WithPersistentLifetime());
 var blobs = storage.AddBlobs("blobs");
 
 // Testing docker files
@@ -38,7 +36,7 @@ var blobs = storage.AddBlobs("blobs");
 builder.AddDockerfile("pythonapp", "AppWithDocker");
 
 // Testing projects
-builder.AddProject<Projects.AzureContainerApps_ApiService>("api")
+builder.AddDotnetProject("api", "../AzureContainerApps.ApiService/AzureContainerApps.ApiService.csproj")
        .WithExternalHttpEndpoints()
        .WithReference(blobs)
        .WithRoleAssignments(storage, StorageBuiltInRole.StorageBlobDataContributor)
@@ -67,7 +65,7 @@ builder.AddProject<Projects.AzureContainerApps_ApiService>("api")
 // dashboard launch experience, Refer to Directory.Build.props for the path to
 // the dashboard binary (defaults to the Aspire.Dashboard bin output in the
 // artifacts dir).
-builder.AddProject<Projects.Aspire_Dashboard>(KnownResourceNames.AspireDashboard);
+builder.AddDotnetProject(KnownResourceNames.AspireDashboard, "../../../src/Aspire.Dashboard/Aspire.Dashboard.csproj");
 #endif
 
 builder.Build().Run();

@@ -1,5 +1,3 @@
-#pragma warning disable ASPIREUSERSECRETS001
-
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
@@ -19,7 +17,7 @@ internal static class UserSecretsExports
     /// </summary>
     /// <param name="serviceProvider">The service provider handle.</param>
     /// <returns>A user secrets manager handle.</returns>
-    [AspireExport(Description = "Gets the user secrets manager from the service provider")]
+    [AspireExport]
     public static IUserSecretsManager GetUserSecretsManager(this IServiceProvider serviceProvider)
     {
         ArgumentNullException.ThrowIfNull(serviceProvider);
@@ -34,7 +32,7 @@ internal static class UserSecretsExports
     /// <param name="json">The JSON object payload to persist.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A task that completes when the state is saved.</returns>
-    [AspireExport(Description = "Saves state to user secrets from a JSON string")]
+    [AspireExport]
     public static Task SaveStateJson(this IUserSecretsManager userSecretsManager, string json, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(userSecretsManager);
@@ -53,7 +51,7 @@ internal static class UserSecretsExports
     /// <param name="resourceBuilder">A resource builder from the target application.</param>
     /// <param name="name">The secret name.</param>
     /// <param name="value">The value to persist when the secret is missing.</param>
-    [AspireExport(Description = "Gets a secret value if it exists, or sets it to the provided value if it does not")]
+    [AspireExport]
     public static void GetOrSetSecret<T>(this IUserSecretsManager userSecretsManager, IResourceBuilder<T> resourceBuilder, string name, string value)
         where T : IResource
     {

@@ -1,4 +1,4 @@
-﻿// aspire.ts - Capability-based Aspire SDK
+﻿// aspire.mts - Capability-based Aspire SDK
 // This SDK uses the ATS (Aspire Type System) capability API.
 // Capabilities are endpoints like 'Aspire.Hosting/createBuilder'.
 //
@@ -13,44 +13,88 @@ import {
     CapabilityError,
     registerCallback,
     wrapIfHandle,
-    registerHandleWrapper
-} from './transport.js';
-import type { AspireClientRpc } from './transport.js';
+    registerHandleWrapper,
+    isPromiseLike
+} from './transport.mjs';
+import type { AspireClientRpc } from './transport.mjs';
 
-import type { HandleReference } from './base.js';
+import type { HandleReference } from './base.mjs';
 
 import {
     ResourceBuilderBase,
     ReferenceExpression,
     refExpr,
     AspireDict,
-    AspireList
-} from './base.js';
+    AspireList,
+    createFluentPromiseClass as $aspireCreateFluentPromiseClass,
+    InteractionInputCollectionPromiseImpl
+} from './base.mjs';
+
+export {
+    InputType,
+    InteractionInputCollection
+} from './base.mjs';
+
+export type {
+    InteractionInput,
+    InteractionInputOption,
+    InteractionInputCollectionPromise
+} from './base.mjs';
+
+import type {
+    Awaitable,
+    FluentPromiseTransitions as $aspireFluentPromiseTransitions,
+    InteractionInput,
+    InteractionInputCollection,
+    InteractionInputCollectionPromise,
+    InputType
+} from './base.mjs';
 
 // ============================================================================
 // Handle Type Aliases (Internal - not exported to users)
 // ============================================================================
 
+/** Handle to ITestMarkerResource */
+type ITestMarkerResourceHandle = Handle<'Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestMarkerResource'>;
+
+/** A mutable-property-only resource used to verify that property setters do not require Promise wrappers. */
+type ITestMutablePromiseCollisionResourceHandle = Handle<'Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestMutablePromiseCollisionResource'>;
+
+/** Handle to ITestMutablePromiseCollisionResourcePromise */
+type ITestMutablePromiseCollisionResourcePromiseHandle = Handle<'Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestMutablePromiseCollisionResourcePromise'>;
+
+/** Handle to ITestPromiseCollisionResource */
+type ITestPromiseCollisionResourceHandle = Handle<'Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestPromiseCollisionResource'>;
+
+/** Handle to ITestPromiseCollisionResourcePromise */
+type ITestPromiseCollisionResourcePromiseHandle = Handle<'Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestPromiseCollisionResourcePromise'>;
+
 /** Handle to ITestVaultResource */
 type ITestVaultResourceHandle = Handle<'Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestVaultResource'>;
 
-/** Handle to TestCallbackContext */
+/** Test callback context for WithCustomCallback. Also used to verify [AspireExport(ExposeProperties = true)] scanning. */
 type TestCallbackContextHandle = Handle<'Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCallbackContext'>;
 
-/** Handle to TestCollectionContext */
+/** Test context with collection properties to verify consistent code generation. Verifies both List and Dictionary properties generate proper getter patterns. */
 type TestCollectionContextHandle = Handle<'Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCollectionContext'>;
 
 /** Handle to TestDatabaseResource */
 type TestDatabaseResourceHandle = Handle<'Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestDatabaseResource'>;
 
-/** Handle to TestEnvironmentContext */
+/** Test environment context used in callbacks. Verifies property-like object pattern (ctx.name.get(), ctx.name.set()). */
 type TestEnvironmentContextHandle = Handle<'Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestEnvironmentContext'>;
+
+/** Handle to TestMutableCollectionContext */
+type TestMutableCollectionContextHandle = Handle<'Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestMutableCollectionContext'>;
 
 /** Handle to TestRedisResource */
 type TestRedisResourceHandle = Handle<'Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestRedisResource'>;
 
-/** Handle to TestResourceContext */
+/** Test context type with exposed instance methods. Verifies [AspireExport(ExposeMethods=true)] generates async methods. */
 type TestResourceContextHandle = Handle<'Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestResourceContext'>;
+
+/** Handle to TestReturnValueContext */
+type TestReturnValueContextHandle = Handle<'Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestReturnValueContext'>;
 
 /** Handle to TestVaultResource */
 type TestVaultResourceHandle = Handle<'Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestVaultResource'>;
@@ -74,18 +118,22 @@ type IDistributedApplicationBuilderHandle = Handle<'Aspire.Hosting/Aspire.Hostin
 // Enum Types
 // ============================================================================
 
-/** Enum type for TestPersistenceMode */
+/** Test persistence mode enum. */
 export enum TestPersistenceMode {
     None = "None",
     Volume = "Volume",
     Bind = "Bind",
 }
 
-/** Enum type for TestResourceStatus */
+/** Test enum for type generation verification. */
 export enum TestResourceStatus {
+    /** The resource is pending. */
     Pending = "Pending",
+    /** The resource is running. */
     Running = "Running",
+    /** The resource is stopped. */
     Stopped = "Stopped",
+    /** The resource failed. */
     Failed = "Failed",
 }
 
@@ -93,26 +141,51 @@ export enum TestResourceStatus {
 // DTO Interfaces
 // ============================================================================
 
-/** DTO interface for TestConfigDto */
+/** Test DTO to verify [AspireDto] generates TypeScript interfaces. */
 export interface TestConfigDto {
+    /** The name of the test config. */
     name?: string;
+    /** The port used by the test config. */
     port?: number;
+    /** A value indicating whether the test config is enabled. */
     enabled?: boolean;
-    optionalField?: string;
+    /** An optional test config field. */
+    optionalField?: string | null;
 }
 
-/** DTO interface for TestDeeplyNestedDto */
+/** Test DTO with deeply nested generic types. */
 export interface TestDeeplyNestedDto {
-    nestedData?: AspireDict<string, AspireList<TestConfigDto>>;
-    metadataArray?: AspireDict<string, string>[];
+    /** Deeply nested generic: Dictionary containing List of DTOs. */
+    nestedData?: Record<string, TestConfigDto[]>;
+    /** Array of dictionaries. */
+    metadataArray?: Record<string, string>[];
 }
 
-/** DTO interface for TestNestedDto */
+/** Test DTO with complex nested types. */
 export interface TestNestedDto {
     id?: string;
     config?: TestConfigDto;
-    tags?: AspireList<string>;
-    counts?: AspireDict<string, number>;
+    tags?: string[];
+    counts?: Record<string, number>;
+}
+
+// ============================================================================
+// Exported Values
+// ============================================================================
+
+export namespace TestConfigs {
+    /** The default test configuration. */
+    export const Default = { name: "default", port: 6379, enabled: true, optionalField: "cache" } as TestConfigDto;
+
+    export namespace Profiles {
+        export const Development = { name: "development", port: 5001, enabled: false, optionalField: null } as TestConfigDto;
+
+    }
+
+    export const Secure = { name: "secure", port: 6380, enabled: true, optionalField: null } as TestConfigDto;
+
+    export const UnicodeGreeting = "你好こんにちは";
+
 }
 
 // ============================================================================
@@ -124,7 +197,7 @@ export interface AddTestChildDatabaseOptions {
 }
 
 export interface AddTestRedisOptions {
-    port?: number;
+    port?: number | null;
 }
 
 export interface GetStatusAsyncOptions {
@@ -142,12 +215,12 @@ export interface WithDataVolumeOptions {
 
 export interface WithMergeLoggingOptions {
     enableConsole?: boolean;
-    maxFiles?: number;
+    maxFiles?: number | null;
 }
 
 export interface WithMergeLoggingPathOptions {
     enableConsole?: boolean;
-    maxFiles?: number;
+    maxFiles?: number | null;
 }
 
 export interface WithOptionalCallbackOptions {
@@ -167,16 +240,20 @@ export interface WithPersistenceOptions {
 // TestCallbackContext
 // ============================================================================
 
+/** Test callback context for WithCustomCallback. Also used to verify [AspireExport(ExposeProperties = true)] scanning. */
 export interface TestCallbackContext {
     toJSON(): MarshalledHandle;
+    /** Gets the Name property */
     name: {
-        get: () => Promise<string>;
-        set: (value: string) => Promise<void>;
+        get: () => Promise<string | null>;
+        set: (value: string | null) => Promise<void>;
     };
+    /** Gets the Value property */
     value: {
         get: () => Promise<number>;
         set: (value: number) => Promise<void>;
     };
+    /** CancellationToken is supported by ATS. */
     cancellationToken: {
         get: () => Promise<CancellationToken>;
         set: (value: AbortSignal | CancellationToken) => Promise<void>;
@@ -187,24 +264,21 @@ export interface TestCallbackContext {
 // TestCallbackContextImpl
 // ============================================================================
 
-/**
- * Type class for TestCallbackContext.
- */
+/** Test callback context for WithCustomCallback. Also used to verify [AspireExport(ExposeProperties = true)] scanning. */
 class TestCallbackContextImpl implements TestCallbackContext {
     constructor(private _handle: TestCallbackContextHandle, private _client: AspireClientRpc) {}
 
     /** Serialize for JSON-RPC transport */
     toJSON(): MarshalledHandle { return this._handle.toJSON(); }
 
-    /** Gets the Name property */
     name = {
-        get: async (): Promise<string> => {
-            return await this._client.invokeCapability<string>(
+        get: async (): Promise<string | null> => {
+            return await this._client.invokeCapability<string | null>(
                 'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestCallbackContext.name',
                 { context: this._handle }
             );
         },
-        set: async (value: string): Promise<void> => {
+        set: async (value: string | null): Promise<void> => {
             await this._client.invokeCapability<void>(
                 'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestCallbackContext.setName',
                 { context: this._handle, value }
@@ -212,7 +286,6 @@ class TestCallbackContextImpl implements TestCallbackContext {
         }
     };
 
-    /** Gets the Value property */
     value = {
         get: async (): Promise<number> => {
             return await this._client.invokeCapability<number>(
@@ -228,7 +301,6 @@ class TestCallbackContextImpl implements TestCallbackContext {
         }
     };
 
-    /** Gets the CancellationToken property */
     cancellationToken = {
         get: async (): Promise<CancellationToken> => {
             const result = await this._client.invokeCapability<string | null>(
@@ -251,28 +323,35 @@ class TestCallbackContextImpl implements TestCallbackContext {
 // TestCollectionContext
 // ============================================================================
 
+/** Test context with collection properties to verify consistent code generation. Verifies both List and Dictionary properties generate proper getter patterns. */
 export interface TestCollectionContext {
     toJSON(): MarshalledHandle;
-    readonly items: AspireList<string>;
-    readonly metadata: AspireDict<string, string>;
+    /** List property - should generate AspireList getter like Dictionary properties. */
+    items(): Promise<AspireList<string>>;
+    /** Dictionary property - already works with AspireDict getter. */
+    metadata(): Promise<AspireDict<string, string>>;
+}
+
+export interface TestCollectionContextPromise extends PromiseLike<TestCollectionContext> {
+    /** List property - should generate AspireList getter like Dictionary properties. */
+    items(): Promise<AspireList<string>>;
+    /** Dictionary property - already works with AspireDict getter. */
+    metadata(): Promise<AspireDict<string, string>>;
 }
 
 // ============================================================================
 // TestCollectionContextImpl
 // ============================================================================
 
-/**
- * Type class for TestCollectionContext.
- */
+/** Test context with collection properties to verify consistent code generation. Verifies both List and Dictionary properties generate proper getter patterns. */
 class TestCollectionContextImpl implements TestCollectionContext {
     constructor(private _handle: TestCollectionContextHandle, private _client: AspireClientRpc) {}
 
     /** Serialize for JSON-RPC transport */
     toJSON(): MarshalledHandle { return this._handle.toJSON(); }
 
-    /** Gets the Items property */
     private _items?: AspireList<string>;
-    get items(): AspireList<string> {
+    async items(): Promise<AspireList<string>> {
         if (!this._items) {
             this._items = new AspireList<string>(
                 this._handle,
@@ -284,9 +363,8 @@ class TestCollectionContextImpl implements TestCollectionContext {
         return this._items;
     }
 
-    /** Gets the Metadata property */
     private _metadata?: AspireDict<string, string>;
-    get metadata(): AspireDict<string, string> {
+    async metadata(): Promise<AspireDict<string, string>> {
         if (!this._metadata) {
             this._metadata = new AspireDict<string, string>(
                 this._handle,
@@ -300,20 +378,30 @@ class TestCollectionContextImpl implements TestCollectionContext {
 
 }
 
+/** @internal */
+const TestCollectionContextPromiseImpl = $aspireCreateFluentPromiseClass<TestCollectionContext, TestCollectionContextPromise>((): $aspireFluentPromiseTransitions => ({
+    ["items"]: null,
+    ["metadata"]: null,
+}));
+
 // ============================================================================
 // TestEnvironmentContext
 // ============================================================================
 
+/** Test environment context used in callbacks. Verifies property-like object pattern (ctx.name.get(), ctx.name.set()). */
 export interface TestEnvironmentContext {
     toJSON(): MarshalledHandle;
+    /** Gets the Name property */
     name: {
         get: () => Promise<string>;
         set: (value: string) => Promise<void>;
     };
+    /** Gets the Description property */
     description: {
-        get: () => Promise<string>;
-        set: (value: string) => Promise<void>;
+        get: () => Promise<string | null>;
+        set: (value: string | null) => Promise<void>;
     };
+    /** Gets the Priority property */
     priority: {
         get: () => Promise<number>;
         set: (value: number) => Promise<void>;
@@ -324,16 +412,13 @@ export interface TestEnvironmentContext {
 // TestEnvironmentContextImpl
 // ============================================================================
 
-/**
- * Type class for TestEnvironmentContext.
- */
+/** Test environment context used in callbacks. Verifies property-like object pattern (ctx.name.get(), ctx.name.set()). */
 class TestEnvironmentContextImpl implements TestEnvironmentContext {
     constructor(private _handle: TestEnvironmentContextHandle, private _client: AspireClientRpc) {}
 
     /** Serialize for JSON-RPC transport */
     toJSON(): MarshalledHandle { return this._handle.toJSON(); }
 
-    /** Gets the Name property */
     name = {
         get: async (): Promise<string> => {
             return await this._client.invokeCapability<string>(
@@ -349,15 +434,14 @@ class TestEnvironmentContextImpl implements TestEnvironmentContext {
         }
     };
 
-    /** Gets the Description property */
     description = {
-        get: async (): Promise<string> => {
-            return await this._client.invokeCapability<string>(
+        get: async (): Promise<string | null> => {
+            return await this._client.invokeCapability<string | null>(
                 'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestEnvironmentContext.description',
                 { context: this._handle }
             );
         },
-        set: async (value: string): Promise<void> => {
+        set: async (value: string | null): Promise<void> => {
             await this._client.invokeCapability<void>(
                 'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestEnvironmentContext.setDescription',
                 { context: this._handle, value }
@@ -365,7 +449,6 @@ class TestEnvironmentContextImpl implements TestEnvironmentContext {
         }
     };
 
-    /** Gets the Priority property */
     priority = {
         get: async (): Promise<number> => {
             return await this._client.invokeCapability<number>(
@@ -384,27 +467,87 @@ class TestEnvironmentContextImpl implements TestEnvironmentContext {
 }
 
 // ============================================================================
+// TestMutableCollectionContext
+// ============================================================================
+
+export interface TestMutableCollectionContext {
+    toJSON(): MarshalledHandle;
+    /** Gets the Tags property */
+    readonly tags: AspireList<string>;
+    /** Gets the Counts property */
+    readonly counts: AspireDict<string, number>;
+}
+
+// ============================================================================
+// TestMutableCollectionContextImpl
+// ============================================================================
+
+/** Type class for TestMutableCollectionContext. */
+class TestMutableCollectionContextImpl implements TestMutableCollectionContext {
+    constructor(private _handle: TestMutableCollectionContextHandle, private _client: AspireClientRpc) {}
+
+    /** Serialize for JSON-RPC transport */
+    toJSON(): MarshalledHandle { return this._handle.toJSON(); }
+
+    private _tags?: AspireList<string>;
+    get tags(): AspireList<string> {
+        if (!this._tags) {
+            this._tags = new AspireList<string>(
+                this._handle,
+                this._client,
+                'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestMutableCollectionContext.tags',
+                'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestMutableCollectionContext.tags'
+            );
+        }
+        return this._tags;
+    }
+
+    private _counts?: AspireDict<string, number>;
+    get counts(): AspireDict<string, number> {
+        if (!this._counts) {
+            this._counts = new AspireDict<string, number>(
+                this._handle,
+                this._client,
+                'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestMutableCollectionContext.counts',
+                'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestMutableCollectionContext.counts'
+            );
+        }
+        return this._counts;
+    }
+
+}
+
+// ============================================================================
 // TestResourceContext
 // ============================================================================
 
+/** Test context type with exposed instance methods. Verifies [AspireExport(ExposeMethods=true)] generates async methods. */
 export interface TestResourceContext {
     toJSON(): MarshalledHandle;
+    /** Gets the Name property */
     name: {
         get: () => Promise<string>;
         set: (value: string) => Promise<void>;
     };
+    /** Gets the Value property */
     value: {
         get: () => Promise<number>;
         set: (value: number) => Promise<void>;
     };
+    /** Instance method that should be exposed as async method. */
     getValueAsync(): Promise<string>;
+    /** Instance method with parameter. */
     setValueAsync(value: string): TestResourceContextPromise;
+    /** Instance method with return type. */
     validateAsync(): Promise<boolean>;
 }
 
 export interface TestResourceContextPromise extends PromiseLike<TestResourceContext> {
+    /** Instance method that should be exposed as async method. */
     getValueAsync(): Promise<string>;
+    /** Instance method with parameter. */
     setValueAsync(value: string): TestResourceContextPromise;
+    /** Instance method with return type. */
     validateAsync(): Promise<boolean>;
 }
 
@@ -412,16 +555,13 @@ export interface TestResourceContextPromise extends PromiseLike<TestResourceCont
 // TestResourceContextImpl
 // ============================================================================
 
-/**
- * Type class for TestResourceContext.
- */
+/** Test context type with exposed instance methods. Verifies [AspireExport(ExposeMethods=true)] generates async methods. */
 class TestResourceContextImpl implements TestResourceContext {
     constructor(private _handle: TestResourceContextHandle, private _client: AspireClientRpc) {}
 
     /** Serialize for JSON-RPC transport */
     toJSON(): MarshalledHandle { return this._handle.toJSON(); }
 
-    /** Gets the Name property */
     name = {
         get: async (): Promise<string> => {
             return await this._client.invokeCapability<string>(
@@ -437,7 +577,6 @@ class TestResourceContextImpl implements TestResourceContext {
         }
     };
 
-    /** Gets the Value property */
     value = {
         get: async (): Promise<number> => {
             return await this._client.invokeCapability<number>(
@@ -453,7 +592,7 @@ class TestResourceContextImpl implements TestResourceContext {
         }
     };
 
-    /** Invokes the GetValueAsync method */
+    /** Instance method that should be exposed as async method. */
     async getValueAsync(): Promise<string> {
         const rpcArgs: Record<string, unknown> = { context: this._handle };
         return await this._client.invokeCapability<string>(
@@ -462,7 +601,6 @@ class TestResourceContextImpl implements TestResourceContext {
         );
     }
 
-    /** Invokes the SetValueAsync method */
     /** @internal */
     async _setValueAsyncInternal(value: string): Promise<TestResourceContext> {
         const rpcArgs: Record<string, unknown> = { context: this._handle, value };
@@ -473,11 +611,12 @@ class TestResourceContextImpl implements TestResourceContext {
         return this;
     }
 
+    /** Instance method with parameter. */
     setValueAsync(value: string): TestResourceContextPromise {
-        return new TestResourceContextPromiseImpl(this._setValueAsyncInternal(value));
+        return new TestResourceContextPromiseImpl(this._setValueAsyncInternal(value), this._client);
     }
 
-    /** Invokes the ValidateAsync method */
+    /** Instance method with return type. */
     async validateAsync(): Promise<boolean> {
         const rpcArgs: Record<string, unknown> = { context: this._handle };
         return await this._client.invokeCapability<boolean>(
@@ -488,35 +627,208 @@ class TestResourceContextImpl implements TestResourceContext {
 
 }
 
-/**
- * Thenable wrapper for TestResourceContext that enables fluent chaining.
- */
-class TestResourceContextPromiseImpl implements TestResourceContextPromise {
-    constructor(private _promise: Promise<TestResourceContext>) {}
+/** @internal */
+const TestResourceContextPromiseImpl = $aspireCreateFluentPromiseClass<TestResourceContext, TestResourceContextPromise>((): $aspireFluentPromiseTransitions => ({
+    ["getValueAsync"]: null,
+    ["setValueAsync"]: () => TestResourceContextPromiseImpl,
+    ["validateAsync"]: null,
+}));
 
-    then<TResult1 = TestResourceContext, TResult2 = never>(
-        onfulfilled?: ((value: TestResourceContext) => TResult1 | PromiseLike<TResult1>) | null,
-        onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
-    ): PromiseLike<TResult1 | TResult2> {
-        return this._promise.then(onfulfilled, onrejected);
+// ============================================================================
+// TestReturnValueContext
+// ============================================================================
+
+export interface TestReturnValueContext {
+    toJSON(): MarshalledHandle;
+    /** Invokes the GetNullableString method */
+    getNullableString(): Promise<string | null>;
+    /** Invokes the GetNullableStringTaskAsync method */
+    getNullableStringTaskAsync(): Promise<string | null>;
+    /** Invokes the GetNullableStringValueTaskAsync method */
+    getNullableStringValueTaskAsync(): Promise<string | null>;
+    /** Invokes the GetString method */
+    getString(): Promise<string>;
+    /** Invokes the GetStringTaskAsync method */
+    getStringTaskAsync(): Promise<string>;
+    /** Invokes the GetStringValueTaskAsync method */
+    getStringValueTaskAsync(): Promise<string>;
+    /** Invokes the GetNullableInt method */
+    getNullableInt(): Promise<number | null>;
+    /** Invokes the GetNullableIntTaskAsync method */
+    getNullableIntTaskAsync(): Promise<number | null>;
+    /** Invokes the GetNullableIntValueTaskAsync method */
+    getNullableIntValueTaskAsync(): Promise<number | null>;
+    /** Invokes the GetInt method */
+    getInt(): Promise<number>;
+    /** Invokes the GetIntTaskAsync method */
+    getIntTaskAsync(): Promise<number>;
+    /** Invokes the GetIntValueTaskAsync method */
+    getIntValueTaskAsync(): Promise<number>;
+}
+
+export interface TestReturnValueContextPromise extends PromiseLike<TestReturnValueContext> {
+    /** Invokes the GetNullableString method */
+    getNullableString(): Promise<string | null>;
+    /** Invokes the GetNullableStringTaskAsync method */
+    getNullableStringTaskAsync(): Promise<string | null>;
+    /** Invokes the GetNullableStringValueTaskAsync method */
+    getNullableStringValueTaskAsync(): Promise<string | null>;
+    /** Invokes the GetString method */
+    getString(): Promise<string>;
+    /** Invokes the GetStringTaskAsync method */
+    getStringTaskAsync(): Promise<string>;
+    /** Invokes the GetStringValueTaskAsync method */
+    getStringValueTaskAsync(): Promise<string>;
+    /** Invokes the GetNullableInt method */
+    getNullableInt(): Promise<number | null>;
+    /** Invokes the GetNullableIntTaskAsync method */
+    getNullableIntTaskAsync(): Promise<number | null>;
+    /** Invokes the GetNullableIntValueTaskAsync method */
+    getNullableIntValueTaskAsync(): Promise<number | null>;
+    /** Invokes the GetInt method */
+    getInt(): Promise<number>;
+    /** Invokes the GetIntTaskAsync method */
+    getIntTaskAsync(): Promise<number>;
+    /** Invokes the GetIntValueTaskAsync method */
+    getIntValueTaskAsync(): Promise<number>;
+}
+
+// ============================================================================
+// TestReturnValueContextImpl
+// ============================================================================
+
+/** Type class for TestReturnValueContext. */
+class TestReturnValueContextImpl implements TestReturnValueContext {
+    constructor(private _handle: TestReturnValueContextHandle, private _client: AspireClientRpc) {}
+
+    /** Serialize for JSON-RPC transport */
+    toJSON(): MarshalledHandle { return this._handle.toJSON(); }
+
+    /** Invokes the GetNullableString method */
+    async getNullableString(): Promise<string | null> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<string | null>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableString',
+            rpcArgs
+        );
     }
 
-    /** Invokes the GetValueAsync method */
-    getValueAsync(): Promise<string> {
-        return this._promise.then(obj => obj.getValueAsync());
+    /** Invokes the GetNullableStringTaskAsync method */
+    async getNullableStringTaskAsync(): Promise<string | null> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<string | null>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableStringTaskAsync',
+            rpcArgs
+        );
     }
 
-    /** Invokes the SetValueAsync method */
-    setValueAsync(value: string): TestResourceContextPromise {
-        return new TestResourceContextPromiseImpl(this._promise.then(obj => obj.setValueAsync(value)));
+    /** Invokes the GetNullableStringValueTaskAsync method */
+    async getNullableStringValueTaskAsync(): Promise<string | null> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<string | null>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableStringValueTaskAsync',
+            rpcArgs
+        );
     }
 
-    /** Invokes the ValidateAsync method */
-    validateAsync(): Promise<boolean> {
-        return this._promise.then(obj => obj.validateAsync());
+    /** Invokes the GetString method */
+    async getString(): Promise<string> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getString',
+            rpcArgs
+        );
+    }
+
+    /** Invokes the GetStringTaskAsync method */
+    async getStringTaskAsync(): Promise<string> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getStringTaskAsync',
+            rpcArgs
+        );
+    }
+
+    /** Invokes the GetStringValueTaskAsync method */
+    async getStringValueTaskAsync(): Promise<string> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getStringValueTaskAsync',
+            rpcArgs
+        );
+    }
+
+    /** Invokes the GetNullableInt method */
+    async getNullableInt(): Promise<number | null> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<number | null>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableInt',
+            rpcArgs
+        );
+    }
+
+    /** Invokes the GetNullableIntTaskAsync method */
+    async getNullableIntTaskAsync(): Promise<number | null> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<number | null>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableIntTaskAsync',
+            rpcArgs
+        );
+    }
+
+    /** Invokes the GetNullableIntValueTaskAsync method */
+    async getNullableIntValueTaskAsync(): Promise<number | null> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<number | null>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableIntValueTaskAsync',
+            rpcArgs
+        );
+    }
+
+    /** Invokes the GetInt method */
+    async getInt(): Promise<number> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<number>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getInt',
+            rpcArgs
+        );
+    }
+
+    /** Invokes the GetIntTaskAsync method */
+    async getIntTaskAsync(): Promise<number> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<number>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getIntTaskAsync',
+            rpcArgs
+        );
+    }
+
+    /** Invokes the GetIntValueTaskAsync method */
+    async getIntValueTaskAsync(): Promise<number> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<number>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getIntValueTaskAsync',
+            rpcArgs
+        );
     }
 
 }
+
+/** @internal */
+const TestReturnValueContextPromiseImpl = $aspireCreateFluentPromiseClass<TestReturnValueContext, TestReturnValueContextPromise>((): $aspireFluentPromiseTransitions => ({
+    ["getNullableString"]: null,
+    ["getNullableStringTaskAsync"]: null,
+    ["getNullableStringValueTaskAsync"]: null,
+    ["getString"]: null,
+    ["getStringTaskAsync"]: null,
+    ["getStringValueTaskAsync"]: null,
+    ["getNullableInt"]: null,
+    ["getNullableIntTaskAsync"]: null,
+    ["getNullableIntValueTaskAsync"]: null,
+    ["getInt"]: null,
+    ["getIntTaskAsync"]: null,
+    ["getIntValueTaskAsync"]: null,
+}));
 
 // ============================================================================
 // DistributedApplicationBuilder
@@ -524,12 +836,38 @@ class TestResourceContextPromiseImpl implements TestResourceContextPromise {
 
 export interface DistributedApplicationBuilder {
     toJSON(): MarshalledHandle;
+    /**
+     * Adds a test Redis resource from ATS documentation.
+     * @param name The ATS resource name.
+     * @param options Additional options.
+     * @returns The ATS test Redis resource builder.
+     */
     addTestRedis(name: string, options?: AddTestRedisOptions): TestRedisResourcePromise;
+    /** Adds a resource exposed only through a bare marker interface. */
+    addTestMarker(name: string): TestMarkerResourcePromise;
+    /**
+     * Adds a test vault resource
+     * @param name The resource name.
+     * @returns The interface vault resource builder.
+     */
     addTestVault(name: string): TestVaultResourcePromise;
 }
 
 export interface DistributedApplicationBuilderPromise extends PromiseLike<DistributedApplicationBuilder> {
+    /**
+     * Adds a test Redis resource from ATS documentation.
+     * @param name The ATS resource name.
+     * @param options Additional options.
+     * @returns The ATS test Redis resource builder.
+     */
     addTestRedis(name: string, options?: AddTestRedisOptions): TestRedisResourcePromise;
+    /** Adds a resource exposed only through a bare marker interface. */
+    addTestMarker(name: string): TestMarkerResourcePromise;
+    /**
+     * Adds a test vault resource
+     * @param name The resource name.
+     * @returns The interface vault resource builder.
+     */
     addTestVault(name: string): TestVaultResourcePromise;
 }
 
@@ -537,18 +875,15 @@ export interface DistributedApplicationBuilderPromise extends PromiseLike<Distri
 // DistributedApplicationBuilderImpl
 // ============================================================================
 
-/**
- * Type class for DistributedApplicationBuilder.
- */
+/** Type class for DistributedApplicationBuilder. */
 class DistributedApplicationBuilderImpl implements DistributedApplicationBuilder {
     constructor(private _handle: IDistributedApplicationBuilderHandle, private _client: AspireClientRpc) {}
 
     /** Serialize for JSON-RPC transport */
     toJSON(): MarshalledHandle { return this._handle.toJSON(); }
 
-    /** Adds a test Redis resource */
     /** @internal */
-    async _addTestRedisInternal(name: string, port?: number): Promise<TestRedisResource> {
+    async _addTestRedisInternal(name: string, port?: number | null): Promise<TestRedisResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, name };
         if (port !== undefined) rpcArgs.port = port;
         const result = await this._client.invokeCapability<TestRedisResourceHandle>(
@@ -558,12 +893,32 @@ class DistributedApplicationBuilderImpl implements DistributedApplicationBuilder
         return new TestRedisResourceImpl(result, this._client);
     }
 
+    /**
+     * Adds a test Redis resource from ATS documentation.
+     * @param name The ATS resource name.
+     * @param options Additional options.
+     * @returns The ATS test Redis resource builder.
+     */
     addTestRedis(name: string, options?: AddTestRedisOptions): TestRedisResourcePromise {
         const port = options?.port;
-        return new TestRedisResourcePromiseImpl(this._addTestRedisInternal(name, port));
+        return new TestRedisResourcePromiseImpl(this._addTestRedisInternal(name, port), this._client);
     }
 
-    /** Adds a test vault resource */
+    /** @internal */
+    async _addTestMarkerInternal(name: string): Promise<TestMarkerResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, name };
+        const result = await this._client.invokeCapability<ITestMarkerResourceHandle>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests/addTestMarker',
+            rpcArgs
+        );
+        return new TestMarkerResourceImpl(result, this._client);
+    }
+
+    /** Adds a resource exposed only through a bare marker interface. */
+    addTestMarker(name: string): TestMarkerResourcePromise {
+        return new TestMarkerResourcePromiseImpl(this._addTestMarkerInternal(name), this._client);
+    }
+
     /** @internal */
     async _addTestVaultInternal(name: string): Promise<TestVaultResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, name };
@@ -574,36 +929,23 @@ class DistributedApplicationBuilderImpl implements DistributedApplicationBuilder
         return new TestVaultResourceImpl(result, this._client);
     }
 
+    /**
+     * Adds a test vault resource
+     * @param name The resource name.
+     * @returns The interface vault resource builder.
+     */
     addTestVault(name: string): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._addTestVaultInternal(name));
+        return new TestVaultResourcePromiseImpl(this._addTestVaultInternal(name), this._client);
     }
 
 }
 
-/**
- * Thenable wrapper for DistributedApplicationBuilder that enables fluent chaining.
- */
-class DistributedApplicationBuilderPromiseImpl implements DistributedApplicationBuilderPromise {
-    constructor(private _promise: Promise<DistributedApplicationBuilder>) {}
-
-    then<TResult1 = DistributedApplicationBuilder, TResult2 = never>(
-        onfulfilled?: ((value: DistributedApplicationBuilder) => TResult1 | PromiseLike<TResult1>) | null,
-        onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
-    ): PromiseLike<TResult1 | TResult2> {
-        return this._promise.then(onfulfilled, onrejected);
-    }
-
-    /** Adds a test Redis resource */
-    addTestRedis(name: string, options?: AddTestRedisOptions): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.addTestRedis(name, options)));
-    }
-
-    /** Adds a test vault resource */
-    addTestVault(name: string): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.addTestVault(name)));
-    }
-
-}
+/** @internal */
+const DistributedApplicationBuilderPromiseImpl = $aspireCreateFluentPromiseClass<DistributedApplicationBuilder, DistributedApplicationBuilderPromise>((): $aspireFluentPromiseTransitions => ({
+    ["addTestRedis"]: () => TestRedisResourcePromiseImpl,
+    ["addTestMarker"]: () => TestMarkerResourcePromiseImpl,
+    ["addTestVault"]: () => TestVaultResourcePromiseImpl,
+}));
 
 // ============================================================================
 // TestDatabaseResource
@@ -611,58 +953,138 @@ class DistributedApplicationBuilderPromiseImpl implements DistributedApplication
 
 export interface TestDatabaseResource {
     toJSON(): MarshalledHandle;
+    /**
+     * Adds an optional string parameter
+     * @param options Additional options.
+     */
     withOptionalString(options?: WithOptionalStringOptions): TestDatabaseResourcePromise;
+    /** Configures the resource with a DTO */
     withConfig(config: TestConfigDto): TestDatabaseResourcePromise;
+    /** Configures environment with callback (test version) */
     testWithEnvironmentCallback(callback: (arg: TestEnvironmentContext) => Promise<void>): TestDatabaseResourcePromise;
+    /** Sets the created timestamp */
     withCreatedAt(createdAt: string): TestDatabaseResourcePromise;
+    /** Sets the modified timestamp */
     withModifiedAt(modifiedAt: string): TestDatabaseResourcePromise;
+    /** Sets the correlation ID */
     withCorrelationId(correlationId: string): TestDatabaseResourcePromise;
+    /**
+     * Configures with optional callback
+     * @param options Additional options.
+     */
     withOptionalCallback(options?: WithOptionalCallbackOptions): TestDatabaseResourcePromise;
+    /** Sets the resource status */
     withStatus(status: TestResourceStatus): TestDatabaseResourcePromise;
+    /** Configures with nested DTO */
     withNestedConfig(config: TestNestedDto): TestDatabaseResourcePromise;
+    /** Adds validation callback */
     withValidator(validator: (arg: TestResourceContext) => Promise<boolean>): TestDatabaseResourcePromise;
-    testWaitFor(dependency: Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestRedisResource | TestVaultResource): TestDatabaseResourcePromise;
-    withDependency(dependency: ResourceWithConnectionString | TestRedisResource): TestDatabaseResourcePromise;
-    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource): TestDatabaseResourcePromise;
+    /** Waits for another resource (test version) */
+    testWaitFor(dependency: Awaitable<Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestDatabaseResourcePromise;
+    /** Adds a dependency on another resource */
+    withDependency(dependency: Awaitable<ResourceWithConnectionString | TestRedisResource>): TestDatabaseResourcePromise;
+    /** Adds a dependency from a string or another resource */
+    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource | Awaitable<ResourceWithConnectionString | TestRedisResource>): TestDatabaseResourcePromise;
+    /** Sets the endpoints */
     withEndpoints(endpoints: string[]): TestDatabaseResourcePromise;
+    /** Sets environment variables */
     withEnvironmentVariables(variables: Record<string, string>): TestDatabaseResourcePromise;
+    /** Performs a cancellable operation */
     withCancellableOperation(operation: (arg: CancellationToken) => Promise<void>): TestDatabaseResourcePromise;
+    /**
+     * Adds a data volume
+     * @param options Additional options.
+     */
     withDataVolume(options?: WithDataVolumeOptions): TestDatabaseResourcePromise;
+    /** Adds a label to the resource */
     withMergeLabel(label: string): TestDatabaseResourcePromise;
+    /** Adds a categorized label to the resource */
     withMergeLabelCategorized(label: string, category: string): TestDatabaseResourcePromise;
+    /** Configures a named endpoint */
     withMergeEndpoint(endpointName: string, port: number): TestDatabaseResourcePromise;
+    /** Configures a named endpoint with scheme */
     withMergeEndpointScheme(endpointName: string, port: number, scheme: string): TestDatabaseResourcePromise;
+    /**
+     * Configures resource logging
+     * @param options Additional options.
+     */
     withMergeLogging(logLevel: string, options?: WithMergeLoggingOptions): TestDatabaseResourcePromise;
+    /**
+     * Configures resource logging with file path
+     * @param options Additional options.
+     */
     withMergeLoggingPath(logLevel: string, logPath: string, options?: WithMergeLoggingPathOptions): TestDatabaseResourcePromise;
+    /** Configures a route */
     withMergeRoute(path: string, method: string, handler: string, priority: number): TestDatabaseResourcePromise;
+    /** Configures a route with middleware */
     withMergeRouteMiddleware(path: string, method: string, handler: string, priority: number, middleware: string): TestDatabaseResourcePromise;
 }
 
 export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseResource> {
+    /**
+     * Adds an optional string parameter
+     * @param options Additional options.
+     */
     withOptionalString(options?: WithOptionalStringOptions): TestDatabaseResourcePromise;
+    /** Configures the resource with a DTO */
     withConfig(config: TestConfigDto): TestDatabaseResourcePromise;
+    /** Configures environment with callback (test version) */
     testWithEnvironmentCallback(callback: (arg: TestEnvironmentContext) => Promise<void>): TestDatabaseResourcePromise;
+    /** Sets the created timestamp */
     withCreatedAt(createdAt: string): TestDatabaseResourcePromise;
+    /** Sets the modified timestamp */
     withModifiedAt(modifiedAt: string): TestDatabaseResourcePromise;
+    /** Sets the correlation ID */
     withCorrelationId(correlationId: string): TestDatabaseResourcePromise;
+    /**
+     * Configures with optional callback
+     * @param options Additional options.
+     */
     withOptionalCallback(options?: WithOptionalCallbackOptions): TestDatabaseResourcePromise;
+    /** Sets the resource status */
     withStatus(status: TestResourceStatus): TestDatabaseResourcePromise;
+    /** Configures with nested DTO */
     withNestedConfig(config: TestNestedDto): TestDatabaseResourcePromise;
+    /** Adds validation callback */
     withValidator(validator: (arg: TestResourceContext) => Promise<boolean>): TestDatabaseResourcePromise;
-    testWaitFor(dependency: Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestRedisResource | TestVaultResource): TestDatabaseResourcePromise;
-    withDependency(dependency: ResourceWithConnectionString | TestRedisResource): TestDatabaseResourcePromise;
-    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource): TestDatabaseResourcePromise;
+    /** Waits for another resource (test version) */
+    testWaitFor(dependency: Awaitable<Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestDatabaseResourcePromise;
+    /** Adds a dependency on another resource */
+    withDependency(dependency: Awaitable<ResourceWithConnectionString | TestRedisResource>): TestDatabaseResourcePromise;
+    /** Adds a dependency from a string or another resource */
+    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource | Awaitable<ResourceWithConnectionString | TestRedisResource>): TestDatabaseResourcePromise;
+    /** Sets the endpoints */
     withEndpoints(endpoints: string[]): TestDatabaseResourcePromise;
+    /** Sets environment variables */
     withEnvironmentVariables(variables: Record<string, string>): TestDatabaseResourcePromise;
+    /** Performs a cancellable operation */
     withCancellableOperation(operation: (arg: CancellationToken) => Promise<void>): TestDatabaseResourcePromise;
+    /**
+     * Adds a data volume
+     * @param options Additional options.
+     */
     withDataVolume(options?: WithDataVolumeOptions): TestDatabaseResourcePromise;
+    /** Adds a label to the resource */
     withMergeLabel(label: string): TestDatabaseResourcePromise;
+    /** Adds a categorized label to the resource */
     withMergeLabelCategorized(label: string, category: string): TestDatabaseResourcePromise;
+    /** Configures a named endpoint */
     withMergeEndpoint(endpointName: string, port: number): TestDatabaseResourcePromise;
+    /** Configures a named endpoint with scheme */
     withMergeEndpointScheme(endpointName: string, port: number, scheme: string): TestDatabaseResourcePromise;
+    /**
+     * Configures resource logging
+     * @param options Additional options.
+     */
     withMergeLogging(logLevel: string, options?: WithMergeLoggingOptions): TestDatabaseResourcePromise;
+    /**
+     * Configures resource logging with file path
+     * @param options Additional options.
+     */
     withMergeLoggingPath(logLevel: string, logPath: string, options?: WithMergeLoggingPathOptions): TestDatabaseResourcePromise;
+    /** Configures a route */
     withMergeRoute(path: string, method: string, handler: string, priority: number): TestDatabaseResourcePromise;
+    /** Configures a route with middleware */
     withMergeRouteMiddleware(path: string, method: string, handler: string, priority: number, middleware: string): TestDatabaseResourcePromise;
 }
 
@@ -687,11 +1109,14 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
         return new TestDatabaseResourceImpl(result, this._client);
     }
 
-    /** Adds an optional string parameter */
+    /**
+     * Adds an optional string parameter
+     * @param options Additional options.
+     */
     withOptionalString(options?: WithOptionalStringOptions): TestDatabaseResourcePromise {
         const value = options?.value;
         const enabled = options?.enabled;
-        return new TestDatabaseResourcePromiseImpl(this._withOptionalStringInternal(value, enabled));
+        return new TestDatabaseResourcePromiseImpl(this._withOptionalStringInternal(value, enabled), this._client);
     }
 
     /** @internal */
@@ -706,7 +1131,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
 
     /** Configures the resource with a DTO */
     withConfig(config: TestConfigDto): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withConfigInternal(config));
+        return new TestDatabaseResourcePromiseImpl(this._withConfigInternal(config), this._client);
     }
 
     /** @internal */
@@ -726,7 +1151,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
 
     /** Configures environment with callback (test version) */
     testWithEnvironmentCallback(callback: (arg: TestEnvironmentContext) => Promise<void>): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._testWithEnvironmentCallbackInternal(callback));
+        return new TestDatabaseResourcePromiseImpl(this._testWithEnvironmentCallbackInternal(callback), this._client);
     }
 
     /** @internal */
@@ -741,7 +1166,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
 
     /** Sets the created timestamp */
     withCreatedAt(createdAt: string): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withCreatedAtInternal(createdAt));
+        return new TestDatabaseResourcePromiseImpl(this._withCreatedAtInternal(createdAt), this._client);
     }
 
     /** @internal */
@@ -756,7 +1181,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
 
     /** Sets the modified timestamp */
     withModifiedAt(modifiedAt: string): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withModifiedAtInternal(modifiedAt));
+        return new TestDatabaseResourcePromiseImpl(this._withModifiedAtInternal(modifiedAt), this._client);
     }
 
     /** @internal */
@@ -771,7 +1196,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
 
     /** Sets the correlation ID */
     withCorrelationId(correlationId: string): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withCorrelationIdInternal(correlationId));
+        return new TestDatabaseResourcePromiseImpl(this._withCorrelationIdInternal(correlationId), this._client);
     }
 
     /** @internal */
@@ -790,10 +1215,13 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
         return new TestDatabaseResourceImpl(result, this._client);
     }
 
-    /** Configures with optional callback */
+    /**
+     * Configures with optional callback
+     * @param options Additional options.
+     */
     withOptionalCallback(options?: WithOptionalCallbackOptions): TestDatabaseResourcePromise {
         const callback = options?.callback;
-        return new TestDatabaseResourcePromiseImpl(this._withOptionalCallbackInternal(callback));
+        return new TestDatabaseResourcePromiseImpl(this._withOptionalCallbackInternal(callback), this._client);
     }
 
     /** @internal */
@@ -808,7 +1236,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
 
     /** Sets the resource status */
     withStatus(status: TestResourceStatus): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withStatusInternal(status));
+        return new TestDatabaseResourcePromiseImpl(this._withStatusInternal(status), this._client);
     }
 
     /** @internal */
@@ -823,7 +1251,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
 
     /** Configures with nested DTO */
     withNestedConfig(config: TestNestedDto): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withNestedConfigInternal(config));
+        return new TestDatabaseResourcePromiseImpl(this._withNestedConfigInternal(config), this._client);
     }
 
     /** @internal */
@@ -843,11 +1271,12 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
 
     /** Adds validation callback */
     withValidator(validator: (arg: TestResourceContext) => Promise<boolean>): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withValidatorInternal(validator));
+        return new TestDatabaseResourcePromiseImpl(this._withValidatorInternal(validator), this._client);
     }
 
     /** @internal */
-    private async _testWaitForInternal(dependency: Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestRedisResource | TestVaultResource): Promise<TestDatabaseResource> {
+    private async _testWaitForInternal(dependency: Awaitable<Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): Promise<TestDatabaseResource> {
+        dependency = isPromiseLike(dependency) ? await dependency : dependency;
         const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
         const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/testWaitFor',
@@ -857,12 +1286,13 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
     }
 
     /** Waits for another resource (test version) */
-    testWaitFor(dependency: Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestRedisResource | TestVaultResource): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._testWaitForInternal(dependency));
+    testWaitFor(dependency: Awaitable<Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestDatabaseResourcePromise {
+        return new TestDatabaseResourcePromiseImpl(this._testWaitForInternal(dependency), this._client);
     }
 
     /** @internal */
-    private async _withDependencyInternal(dependency: ResourceWithConnectionString | TestRedisResource): Promise<TestDatabaseResource> {
+    private async _withDependencyInternal(dependency: Awaitable<ResourceWithConnectionString | TestRedisResource>): Promise<TestDatabaseResource> {
+        dependency = isPromiseLike(dependency) ? await dependency : dependency;
         const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
         const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withDependency',
@@ -872,12 +1302,13 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
     }
 
     /** Adds a dependency on another resource */
-    withDependency(dependency: ResourceWithConnectionString | TestRedisResource): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withDependencyInternal(dependency));
+    withDependency(dependency: Awaitable<ResourceWithConnectionString | TestRedisResource>): TestDatabaseResourcePromise {
+        return new TestDatabaseResourcePromiseImpl(this._withDependencyInternal(dependency), this._client);
     }
 
     /** @internal */
-    private async _withUnionDependencyInternal(dependency: string | ResourceWithConnectionString | TestRedisResource): Promise<TestDatabaseResource> {
+    private async _withUnionDependencyInternal(dependency: string | ResourceWithConnectionString | TestRedisResource | Awaitable<ResourceWithConnectionString | TestRedisResource>): Promise<TestDatabaseResource> {
+        dependency = isPromiseLike(dependency) ? await dependency : dependency;
         const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
         const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withUnionDependency',
@@ -887,8 +1318,8 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
     }
 
     /** Adds a dependency from a string or another resource */
-    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withUnionDependencyInternal(dependency));
+    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource | Awaitable<ResourceWithConnectionString | TestRedisResource>): TestDatabaseResourcePromise {
+        return new TestDatabaseResourcePromiseImpl(this._withUnionDependencyInternal(dependency), this._client);
     }
 
     /** @internal */
@@ -903,7 +1334,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
 
     /** Sets the endpoints */
     withEndpoints(endpoints: string[]): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withEndpointsInternal(endpoints));
+        return new TestDatabaseResourcePromiseImpl(this._withEndpointsInternal(endpoints), this._client);
     }
 
     /** @internal */
@@ -918,7 +1349,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
 
     /** Sets environment variables */
     withEnvironmentVariables(variables: Record<string, string>): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withEnvironmentVariablesInternal(variables));
+        return new TestDatabaseResourcePromiseImpl(this._withEnvironmentVariablesInternal(variables), this._client);
     }
 
     /** @internal */
@@ -937,7 +1368,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
 
     /** Performs a cancellable operation */
     withCancellableOperation(operation: (arg: CancellationToken) => Promise<void>): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withCancellableOperationInternal(operation));
+        return new TestDatabaseResourcePromiseImpl(this._withCancellableOperationInternal(operation), this._client);
     }
 
     /** @internal */
@@ -951,10 +1382,13 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
         return new TestDatabaseResourceImpl(result, this._client);
     }
 
-    /** Adds a data volume */
+    /**
+     * Adds a data volume
+     * @param options Additional options.
+     */
     withDataVolume(options?: WithDataVolumeOptions): TestDatabaseResourcePromise {
         const name = options?.name;
-        return new TestDatabaseResourcePromiseImpl(this._withDataVolumeInternal(name));
+        return new TestDatabaseResourcePromiseImpl(this._withDataVolumeInternal(name), this._client);
     }
 
     /** @internal */
@@ -969,7 +1403,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
 
     /** Adds a label to the resource */
     withMergeLabel(label: string): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withMergeLabelInternal(label));
+        return new TestDatabaseResourcePromiseImpl(this._withMergeLabelInternal(label), this._client);
     }
 
     /** @internal */
@@ -984,7 +1418,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
 
     /** Adds a categorized label to the resource */
     withMergeLabelCategorized(label: string, category: string): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withMergeLabelCategorizedInternal(label, category));
+        return new TestDatabaseResourcePromiseImpl(this._withMergeLabelCategorizedInternal(label, category), this._client);
     }
 
     /** @internal */
@@ -999,7 +1433,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
 
     /** Configures a named endpoint */
     withMergeEndpoint(endpointName: string, port: number): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withMergeEndpointInternal(endpointName, port));
+        return new TestDatabaseResourcePromiseImpl(this._withMergeEndpointInternal(endpointName, port), this._client);
     }
 
     /** @internal */
@@ -1014,11 +1448,11 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
 
     /** Configures a named endpoint with scheme */
     withMergeEndpointScheme(endpointName: string, port: number, scheme: string): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withMergeEndpointSchemeInternal(endpointName, port, scheme));
+        return new TestDatabaseResourcePromiseImpl(this._withMergeEndpointSchemeInternal(endpointName, port, scheme), this._client);
     }
 
     /** @internal */
-    private async _withMergeLoggingInternal(logLevel: string, enableConsole?: boolean, maxFiles?: number): Promise<TestDatabaseResource> {
+    private async _withMergeLoggingInternal(logLevel: string, enableConsole?: boolean, maxFiles?: number | null): Promise<TestDatabaseResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, logLevel };
         if (enableConsole !== undefined) rpcArgs.enableConsole = enableConsole;
         if (maxFiles !== undefined) rpcArgs.maxFiles = maxFiles;
@@ -1029,15 +1463,18 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
         return new TestDatabaseResourceImpl(result, this._client);
     }
 
-    /** Configures resource logging */
+    /**
+     * Configures resource logging
+     * @param options Additional options.
+     */
     withMergeLogging(logLevel: string, options?: WithMergeLoggingOptions): TestDatabaseResourcePromise {
         const enableConsole = options?.enableConsole;
         const maxFiles = options?.maxFiles;
-        return new TestDatabaseResourcePromiseImpl(this._withMergeLoggingInternal(logLevel, enableConsole, maxFiles));
+        return new TestDatabaseResourcePromiseImpl(this._withMergeLoggingInternal(logLevel, enableConsole, maxFiles), this._client);
     }
 
     /** @internal */
-    private async _withMergeLoggingPathInternal(logLevel: string, logPath: string, enableConsole?: boolean, maxFiles?: number): Promise<TestDatabaseResource> {
+    private async _withMergeLoggingPathInternal(logLevel: string, logPath: string, enableConsole?: boolean, maxFiles?: number | null): Promise<TestDatabaseResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, logLevel, logPath };
         if (enableConsole !== undefined) rpcArgs.enableConsole = enableConsole;
         if (maxFiles !== undefined) rpcArgs.maxFiles = maxFiles;
@@ -1048,11 +1485,14 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
         return new TestDatabaseResourceImpl(result, this._client);
     }
 
-    /** Configures resource logging with file path */
+    /**
+     * Configures resource logging with file path
+     * @param options Additional options.
+     */
     withMergeLoggingPath(logLevel: string, logPath: string, options?: WithMergeLoggingPathOptions): TestDatabaseResourcePromise {
         const enableConsole = options?.enableConsole;
         const maxFiles = options?.maxFiles;
-        return new TestDatabaseResourcePromiseImpl(this._withMergeLoggingPathInternal(logLevel, logPath, enableConsole, maxFiles));
+        return new TestDatabaseResourcePromiseImpl(this._withMergeLoggingPathInternal(logLevel, logPath, enableConsole, maxFiles), this._client);
     }
 
     /** @internal */
@@ -1067,7 +1507,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
 
     /** Configures a route */
     withMergeRoute(path: string, method: string, handler: string, priority: number): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withMergeRouteInternal(path, method, handler, priority));
+        return new TestDatabaseResourcePromiseImpl(this._withMergeRouteInternal(path, method, handler, priority), this._client);
     }
 
     /** @internal */
@@ -1082,152 +1522,39 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
 
     /** Configures a route with middleware */
     withMergeRouteMiddleware(path: string, method: string, handler: string, priority: number, middleware: string): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withMergeRouteMiddlewareInternal(path, method, handler, priority, middleware));
+        return new TestDatabaseResourcePromiseImpl(this._withMergeRouteMiddlewareInternal(path, method, handler, priority, middleware), this._client);
     }
 
 }
 
-/**
- * Thenable wrapper for TestDatabaseResource that enables fluent chaining.
- * @example
- * await builder.addSomething().withX().withY();
- */
-class TestDatabaseResourcePromiseImpl implements TestDatabaseResourcePromise {
-    constructor(private _promise: Promise<TestDatabaseResource>) {}
-
-    then<TResult1 = TestDatabaseResource, TResult2 = never>(
-        onfulfilled?: ((value: TestDatabaseResource) => TResult1 | PromiseLike<TResult1>) | null,
-        onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
-    ): PromiseLike<TResult1 | TResult2> {
-        return this._promise.then(onfulfilled, onrejected);
-    }
-
-    /** Adds an optional string parameter */
-    withOptionalString(options?: WithOptionalStringOptions): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withOptionalString(options)));
-    }
-
-    /** Configures the resource with a DTO */
-    withConfig(config: TestConfigDto): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withConfig(config)));
-    }
-
-    /** Configures environment with callback (test version) */
-    testWithEnvironmentCallback(callback: (arg: TestEnvironmentContext) => Promise<void>): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.testWithEnvironmentCallback(callback)));
-    }
-
-    /** Sets the created timestamp */
-    withCreatedAt(createdAt: string): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withCreatedAt(createdAt)));
-    }
-
-    /** Sets the modified timestamp */
-    withModifiedAt(modifiedAt: string): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withModifiedAt(modifiedAt)));
-    }
-
-    /** Sets the correlation ID */
-    withCorrelationId(correlationId: string): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withCorrelationId(correlationId)));
-    }
-
-    /** Configures with optional callback */
-    withOptionalCallback(options?: WithOptionalCallbackOptions): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withOptionalCallback(options)));
-    }
-
-    /** Sets the resource status */
-    withStatus(status: TestResourceStatus): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withStatus(status)));
-    }
-
-    /** Configures with nested DTO */
-    withNestedConfig(config: TestNestedDto): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withNestedConfig(config)));
-    }
-
-    /** Adds validation callback */
-    withValidator(validator: (arg: TestResourceContext) => Promise<boolean>): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withValidator(validator)));
-    }
-
-    /** Waits for another resource (test version) */
-    testWaitFor(dependency: Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestRedisResource | TestVaultResource): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.testWaitFor(dependency)));
-    }
-
-    /** Adds a dependency on another resource */
-    withDependency(dependency: ResourceWithConnectionString | TestRedisResource): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withDependency(dependency)));
-    }
-
-    /** Adds a dependency from a string or another resource */
-    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withUnionDependency(dependency)));
-    }
-
-    /** Sets the endpoints */
-    withEndpoints(endpoints: string[]): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withEndpoints(endpoints)));
-    }
-
-    /** Sets environment variables */
-    withEnvironmentVariables(variables: Record<string, string>): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withEnvironmentVariables(variables)));
-    }
-
-    /** Performs a cancellable operation */
-    withCancellableOperation(operation: (arg: CancellationToken) => Promise<void>): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withCancellableOperation(operation)));
-    }
-
-    /** Adds a data volume */
-    withDataVolume(options?: WithDataVolumeOptions): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withDataVolume(options)));
-    }
-
-    /** Adds a label to the resource */
-    withMergeLabel(label: string): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withMergeLabel(label)));
-    }
-
-    /** Adds a categorized label to the resource */
-    withMergeLabelCategorized(label: string, category: string): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withMergeLabelCategorized(label, category)));
-    }
-
-    /** Configures a named endpoint */
-    withMergeEndpoint(endpointName: string, port: number): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withMergeEndpoint(endpointName, port)));
-    }
-
-    /** Configures a named endpoint with scheme */
-    withMergeEndpointScheme(endpointName: string, port: number, scheme: string): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withMergeEndpointScheme(endpointName, port, scheme)));
-    }
-
-    /** Configures resource logging */
-    withMergeLogging(logLevel: string, options?: WithMergeLoggingOptions): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withMergeLogging(logLevel, options)));
-    }
-
-    /** Configures resource logging with file path */
-    withMergeLoggingPath(logLevel: string, logPath: string, options?: WithMergeLoggingPathOptions): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withMergeLoggingPath(logLevel, logPath, options)));
-    }
-
-    /** Configures a route */
-    withMergeRoute(path: string, method: string, handler: string, priority: number): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withMergeRoute(path, method, handler, priority)));
-    }
-
-    /** Configures a route with middleware */
-    withMergeRouteMiddleware(path: string, method: string, handler: string, priority: number, middleware: string): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.withMergeRouteMiddleware(path, method, handler, priority, middleware)));
-    }
-
-}
+/** @internal */
+const TestDatabaseResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestDatabaseResource, TestDatabaseResourcePromise>((): $aspireFluentPromiseTransitions => ({
+    ["withOptionalString"]: () => TestDatabaseResourcePromiseImpl,
+    ["withConfig"]: () => TestDatabaseResourcePromiseImpl,
+    ["testWithEnvironmentCallback"]: () => TestDatabaseResourcePromiseImpl,
+    ["withCreatedAt"]: () => TestDatabaseResourcePromiseImpl,
+    ["withModifiedAt"]: () => TestDatabaseResourcePromiseImpl,
+    ["withCorrelationId"]: () => TestDatabaseResourcePromiseImpl,
+    ["withOptionalCallback"]: () => TestDatabaseResourcePromiseImpl,
+    ["withStatus"]: () => TestDatabaseResourcePromiseImpl,
+    ["withNestedConfig"]: () => TestDatabaseResourcePromiseImpl,
+    ["withValidator"]: () => TestDatabaseResourcePromiseImpl,
+    ["testWaitFor"]: () => TestDatabaseResourcePromiseImpl,
+    ["withDependency"]: () => TestDatabaseResourcePromiseImpl,
+    ["withUnionDependency"]: () => TestDatabaseResourcePromiseImpl,
+    ["withEndpoints"]: () => TestDatabaseResourcePromiseImpl,
+    ["withEnvironmentVariables"]: () => TestDatabaseResourcePromiseImpl,
+    ["withCancellableOperation"]: () => TestDatabaseResourcePromiseImpl,
+    ["withDataVolume"]: () => TestDatabaseResourcePromiseImpl,
+    ["withMergeLabel"]: () => TestDatabaseResourcePromiseImpl,
+    ["withMergeLabelCategorized"]: () => TestDatabaseResourcePromiseImpl,
+    ["withMergeEndpoint"]: () => TestDatabaseResourcePromiseImpl,
+    ["withMergeEndpointScheme"]: () => TestDatabaseResourcePromiseImpl,
+    ["withMergeLogging"]: () => TestDatabaseResourcePromiseImpl,
+    ["withMergeLoggingPath"]: () => TestDatabaseResourcePromiseImpl,
+    ["withMergeRoute"]: () => TestDatabaseResourcePromiseImpl,
+    ["withMergeRouteMiddleware"]: () => TestDatabaseResourcePromiseImpl,
+}));
 
 // ============================================================================
 // TestRedisResource
@@ -1235,80 +1562,252 @@ class TestDatabaseResourcePromiseImpl implements TestDatabaseResourcePromise {
 
 export interface TestRedisResource {
     toJSON(): MarshalledHandle;
+    /**
+     * Configures a Redis resource with parameter-only resources whose generated names collide.
+     * @param resource The resource whose unused Promise wrapper would collide.
+     * @param resourcePromise The resource whose generated name matches that Promise wrapper.
+     * @returns The Redis resource builder.
+     */
+    withPromiseCollisionResources(resource: Awaitable<TestPromiseCollisionResource>, resourcePromise: Awaitable<TestPromiseCollisionResourcePromise>): TestRedisResourcePromise;
+    /**
+     * Configures a Redis resource with mutable-property and parameter-only resources whose generated names collide.
+     * @param resource The mutable-property-only resource whose unused Promise wrapper would collide.
+     * @param resourcePromise The parameter-only resource whose generated name matches that Promise wrapper.
+     * @returns The Redis resource builder.
+     */
+    withMutablePromiseCollisionResources(resource: Awaitable<TestMutablePromiseCollisionResource>, resourcePromise: Awaitable<TestMutablePromiseCollisionResourcePromise>): TestRedisResourcePromise;
+    /**
+     * Adds a child database to a test Redis resource
+     *
+     * This method tests the factory method codegen pattern where a method on builder type A
+     * returns builder type B (e.g., SqlServerServerResource.AddDatabase returning SqlServerDatabaseResource).
+     * @param options Additional options.
+     */
     addTestChildDatabase(name: string, options?: AddTestChildDatabaseOptions): TestDatabaseResourcePromise;
+    /**
+     * Configures the Redis resource with persistence
+     * @param options Additional options.
+     */
     withPersistence(options?: WithPersistenceOptions): TestRedisResourcePromise;
+    /**
+     * Adds an optional string parameter
+     * @param options Additional options.
+     */
     withOptionalString(options?: WithOptionalStringOptions): TestRedisResourcePromise;
+    /** Configures the resource with a DTO */
     withConfig(config: TestConfigDto): TestRedisResourcePromise;
+    /** Gets the tags for the resource */
     getTags(): Promise<AspireList<string>>;
+    /** Gets the metadata for the resource */
     getMetadata(): Promise<AspireDict<string, string>>;
+    /** Sets the connection string using a reference expression */
     withConnectionString(connectionString: ReferenceExpression): TestRedisResourcePromise;
+    /** Configures environment with callback (test version) */
     testWithEnvironmentCallback(callback: (arg: TestEnvironmentContext) => Promise<void>): TestRedisResourcePromise;
+    /** Sets the created timestamp */
     withCreatedAt(createdAt: string): TestRedisResourcePromise;
+    /** Sets the modified timestamp */
     withModifiedAt(modifiedAt: string): TestRedisResourcePromise;
+    /** Sets the correlation ID */
     withCorrelationId(correlationId: string): TestRedisResourcePromise;
+    /**
+     * Configures with optional callback
+     * @param options Additional options.
+     */
     withOptionalCallback(options?: WithOptionalCallbackOptions): TestRedisResourcePromise;
+    /** Sets the resource status */
     withStatus(status: TestResourceStatus): TestRedisResourcePromise;
+    /** Configures with nested DTO */
     withNestedConfig(config: TestNestedDto): TestRedisResourcePromise;
+    /** Adds validation callback */
     withValidator(validator: (arg: TestResourceContext) => Promise<boolean>): TestRedisResourcePromise;
-    testWaitFor(dependency: Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestRedisResource | TestVaultResource): TestRedisResourcePromise;
+    /** Waits for another resource (test version) */
+    testWaitFor(dependency: Awaitable<Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestRedisResourcePromise;
+    /** Gets the endpoints */
     getEndpoints(): Promise<string[]>;
+    /** Sets connection string using direct interface target */
     withConnectionStringDirect(connectionString: string): TestRedisResourcePromise;
+    /** Redis-specific configuration */
     withRedisSpecific(option: string): TestRedisResourcePromise;
-    withDependency(dependency: ResourceWithConnectionString | TestRedisResource): TestRedisResourcePromise;
-    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource): TestRedisResourcePromise;
+    /** Adds a dependency on another resource */
+    withDependency(dependency: Awaitable<ResourceWithConnectionString | TestRedisResource>): TestRedisResourcePromise;
+    /** Adds a dependency from a string or another resource */
+    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource | Awaitable<ResourceWithConnectionString | TestRedisResource>): TestRedisResourcePromise;
+    /** Sets the endpoints */
     withEndpoints(endpoints: string[]): TestRedisResourcePromise;
+    /** Sets environment variables */
     withEnvironmentVariables(variables: Record<string, string>): TestRedisResourcePromise;
+    /**
+     * Gets the status of the resource asynchronously
+     * @param options Additional options.
+     */
     getStatusAsync(options?: GetStatusAsyncOptions): Promise<string>;
+    /** Performs a cancellable operation */
     withCancellableOperation(operation: (arg: CancellationToken) => Promise<void>): TestRedisResourcePromise;
+    /**
+     * Waits for the resource to be ready
+     * @param options Additional options.
+     */
     waitForReadyAsync(timeout: number, options?: WaitForReadyAsyncOptions): Promise<boolean>;
+    /** Tests multi-param callback destructuring */
     withMultiParamHandleCallback(callback: (arg1: TestCallbackContext, arg2: TestEnvironmentContext) => Promise<void>): TestRedisResourcePromise;
+    /**
+     * Adds a data volume with persistence
+     * @param options Additional options.
+     */
     withDataVolume(options?: WithDataVolumeOptions): TestRedisResourcePromise;
+    /**
+     * Configures a Redis resource with the concrete vault resource as a parameter.
+     * @param resource The parameter-only concrete vault resource.
+     * @returns The Redis resource builder.
+     */
+    withConcreteVaultResource(resource: Awaitable<TestVaultResource>): TestRedisResourcePromise;
+    /** Adds a label to the resource */
     withMergeLabel(label: string): TestRedisResourcePromise;
+    /** Adds a categorized label to the resource */
     withMergeLabelCategorized(label: string, category: string): TestRedisResourcePromise;
+    /** Configures a named endpoint */
     withMergeEndpoint(endpointName: string, port: number): TestRedisResourcePromise;
+    /** Configures a named endpoint with scheme */
     withMergeEndpointScheme(endpointName: string, port: number, scheme: string): TestRedisResourcePromise;
+    /**
+     * Configures resource logging
+     * @param options Additional options.
+     */
     withMergeLogging(logLevel: string, options?: WithMergeLoggingOptions): TestRedisResourcePromise;
+    /**
+     * Configures resource logging with file path
+     * @param options Additional options.
+     */
     withMergeLoggingPath(logLevel: string, logPath: string, options?: WithMergeLoggingPathOptions): TestRedisResourcePromise;
+    /** Configures a route */
     withMergeRoute(path: string, method: string, handler: string, priority: number): TestRedisResourcePromise;
+    /** Configures a route with middleware */
     withMergeRouteMiddleware(path: string, method: string, handler: string, priority: number, middleware: string): TestRedisResourcePromise;
 }
 
 export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource> {
+    /**
+     * Configures a Redis resource with parameter-only resources whose generated names collide.
+     * @param resource The resource whose unused Promise wrapper would collide.
+     * @param resourcePromise The resource whose generated name matches that Promise wrapper.
+     * @returns The Redis resource builder.
+     */
+    withPromiseCollisionResources(resource: Awaitable<TestPromiseCollisionResource>, resourcePromise: Awaitable<TestPromiseCollisionResourcePromise>): TestRedisResourcePromise;
+    /**
+     * Configures a Redis resource with mutable-property and parameter-only resources whose generated names collide.
+     * @param resource The mutable-property-only resource whose unused Promise wrapper would collide.
+     * @param resourcePromise The parameter-only resource whose generated name matches that Promise wrapper.
+     * @returns The Redis resource builder.
+     */
+    withMutablePromiseCollisionResources(resource: Awaitable<TestMutablePromiseCollisionResource>, resourcePromise: Awaitable<TestMutablePromiseCollisionResourcePromise>): TestRedisResourcePromise;
+    /**
+     * Adds a child database to a test Redis resource
+     *
+     * This method tests the factory method codegen pattern where a method on builder type A
+     * returns builder type B (e.g., SqlServerServerResource.AddDatabase returning SqlServerDatabaseResource).
+     * @param options Additional options.
+     */
     addTestChildDatabase(name: string, options?: AddTestChildDatabaseOptions): TestDatabaseResourcePromise;
+    /**
+     * Configures the Redis resource with persistence
+     * @param options Additional options.
+     */
     withPersistence(options?: WithPersistenceOptions): TestRedisResourcePromise;
+    /**
+     * Adds an optional string parameter
+     * @param options Additional options.
+     */
     withOptionalString(options?: WithOptionalStringOptions): TestRedisResourcePromise;
+    /** Configures the resource with a DTO */
     withConfig(config: TestConfigDto): TestRedisResourcePromise;
+    /** Gets the tags for the resource */
     getTags(): Promise<AspireList<string>>;
+    /** Gets the metadata for the resource */
     getMetadata(): Promise<AspireDict<string, string>>;
+    /** Sets the connection string using a reference expression */
     withConnectionString(connectionString: ReferenceExpression): TestRedisResourcePromise;
+    /** Configures environment with callback (test version) */
     testWithEnvironmentCallback(callback: (arg: TestEnvironmentContext) => Promise<void>): TestRedisResourcePromise;
+    /** Sets the created timestamp */
     withCreatedAt(createdAt: string): TestRedisResourcePromise;
+    /** Sets the modified timestamp */
     withModifiedAt(modifiedAt: string): TestRedisResourcePromise;
+    /** Sets the correlation ID */
     withCorrelationId(correlationId: string): TestRedisResourcePromise;
+    /**
+     * Configures with optional callback
+     * @param options Additional options.
+     */
     withOptionalCallback(options?: WithOptionalCallbackOptions): TestRedisResourcePromise;
+    /** Sets the resource status */
     withStatus(status: TestResourceStatus): TestRedisResourcePromise;
+    /** Configures with nested DTO */
     withNestedConfig(config: TestNestedDto): TestRedisResourcePromise;
+    /** Adds validation callback */
     withValidator(validator: (arg: TestResourceContext) => Promise<boolean>): TestRedisResourcePromise;
-    testWaitFor(dependency: Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestRedisResource | TestVaultResource): TestRedisResourcePromise;
+    /** Waits for another resource (test version) */
+    testWaitFor(dependency: Awaitable<Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestRedisResourcePromise;
+    /** Gets the endpoints */
     getEndpoints(): Promise<string[]>;
+    /** Sets connection string using direct interface target */
     withConnectionStringDirect(connectionString: string): TestRedisResourcePromise;
+    /** Redis-specific configuration */
     withRedisSpecific(option: string): TestRedisResourcePromise;
-    withDependency(dependency: ResourceWithConnectionString | TestRedisResource): TestRedisResourcePromise;
-    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource): TestRedisResourcePromise;
+    /** Adds a dependency on another resource */
+    withDependency(dependency: Awaitable<ResourceWithConnectionString | TestRedisResource>): TestRedisResourcePromise;
+    /** Adds a dependency from a string or another resource */
+    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource | Awaitable<ResourceWithConnectionString | TestRedisResource>): TestRedisResourcePromise;
+    /** Sets the endpoints */
     withEndpoints(endpoints: string[]): TestRedisResourcePromise;
+    /** Sets environment variables */
     withEnvironmentVariables(variables: Record<string, string>): TestRedisResourcePromise;
+    /**
+     * Gets the status of the resource asynchronously
+     * @param options Additional options.
+     */
     getStatusAsync(options?: GetStatusAsyncOptions): Promise<string>;
+    /** Performs a cancellable operation */
     withCancellableOperation(operation: (arg: CancellationToken) => Promise<void>): TestRedisResourcePromise;
+    /**
+     * Waits for the resource to be ready
+     * @param options Additional options.
+     */
     waitForReadyAsync(timeout: number, options?: WaitForReadyAsyncOptions): Promise<boolean>;
+    /** Tests multi-param callback destructuring */
     withMultiParamHandleCallback(callback: (arg1: TestCallbackContext, arg2: TestEnvironmentContext) => Promise<void>): TestRedisResourcePromise;
+    /**
+     * Adds a data volume with persistence
+     * @param options Additional options.
+     */
     withDataVolume(options?: WithDataVolumeOptions): TestRedisResourcePromise;
+    /**
+     * Configures a Redis resource with the concrete vault resource as a parameter.
+     * @param resource The parameter-only concrete vault resource.
+     * @returns The Redis resource builder.
+     */
+    withConcreteVaultResource(resource: Awaitable<TestVaultResource>): TestRedisResourcePromise;
+    /** Adds a label to the resource */
     withMergeLabel(label: string): TestRedisResourcePromise;
+    /** Adds a categorized label to the resource */
     withMergeLabelCategorized(label: string, category: string): TestRedisResourcePromise;
+    /** Configures a named endpoint */
     withMergeEndpoint(endpointName: string, port: number): TestRedisResourcePromise;
+    /** Configures a named endpoint with scheme */
     withMergeEndpointScheme(endpointName: string, port: number, scheme: string): TestRedisResourcePromise;
+    /**
+     * Configures resource logging
+     * @param options Additional options.
+     */
     withMergeLogging(logLevel: string, options?: WithMergeLoggingOptions): TestRedisResourcePromise;
+    /**
+     * Configures resource logging with file path
+     * @param options Additional options.
+     */
     withMergeLoggingPath(logLevel: string, logPath: string, options?: WithMergeLoggingPathOptions): TestRedisResourcePromise;
+    /** Configures a route */
     withMergeRoute(path: string, method: string, handler: string, priority: number): TestRedisResourcePromise;
+    /** Configures a route with middleware */
     withMergeRouteMiddleware(path: string, method: string, handler: string, priority: number, middleware: string): TestRedisResourcePromise;
 }
 
@@ -1322,6 +1821,50 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
     }
 
     /** @internal */
+    private async _withPromiseCollisionResourcesInternal(resource: Awaitable<TestPromiseCollisionResource>, resourcePromise: Awaitable<TestPromiseCollisionResourcePromise>): Promise<TestRedisResource> {
+        resource = isPromiseLike(resource) ? await resource : resource;
+        resourcePromise = isPromiseLike(resourcePromise) ? await resourcePromise : resourcePromise;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, resource, resourcePromise };
+        const result = await this._client.invokeCapability<TestRedisResourceHandle>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withPromiseCollisionResources',
+            rpcArgs
+        );
+        return new TestRedisResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures a Redis resource with parameter-only resources whose generated names collide.
+     * @param resource The resource whose unused Promise wrapper would collide.
+     * @param resourcePromise The resource whose generated name matches that Promise wrapper.
+     * @returns The Redis resource builder.
+     */
+    withPromiseCollisionResources(resource: Awaitable<TestPromiseCollisionResource>, resourcePromise: Awaitable<TestPromiseCollisionResourcePromise>): TestRedisResourcePromise {
+        return new TestRedisResourcePromiseImpl(this._withPromiseCollisionResourcesInternal(resource, resourcePromise), this._client);
+    }
+
+    /** @internal */
+    private async _withMutablePromiseCollisionResourcesInternal(resource: Awaitable<TestMutablePromiseCollisionResource>, resourcePromise: Awaitable<TestMutablePromiseCollisionResourcePromise>): Promise<TestRedisResource> {
+        resource = isPromiseLike(resource) ? await resource : resource;
+        resourcePromise = isPromiseLike(resourcePromise) ? await resourcePromise : resourcePromise;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, resource, resourcePromise };
+        const result = await this._client.invokeCapability<TestRedisResourceHandle>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withMutablePromiseCollisionResources',
+            rpcArgs
+        );
+        return new TestRedisResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures a Redis resource with mutable-property and parameter-only resources whose generated names collide.
+     * @param resource The mutable-property-only resource whose unused Promise wrapper would collide.
+     * @param resourcePromise The parameter-only resource whose generated name matches that Promise wrapper.
+     * @returns The Redis resource builder.
+     */
+    withMutablePromiseCollisionResources(resource: Awaitable<TestMutablePromiseCollisionResource>, resourcePromise: Awaitable<TestMutablePromiseCollisionResourcePromise>): TestRedisResourcePromise {
+        return new TestRedisResourcePromiseImpl(this._withMutablePromiseCollisionResourcesInternal(resource, resourcePromise), this._client);
+    }
+
+    /** @internal */
     private async _addTestChildDatabaseInternal(name: string, databaseName?: string): Promise<TestDatabaseResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, name };
         if (databaseName !== undefined) rpcArgs.databaseName = databaseName;
@@ -1332,10 +1875,16 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
         return new TestDatabaseResourceImpl(result, this._client);
     }
 
-    /** Adds a child database to a test Redis resource */
+    /**
+     * Adds a child database to a test Redis resource
+     *
+     * This method tests the factory method codegen pattern where a method on builder type A
+     * returns builder type B (e.g., SqlServerServerResource.AddDatabase returning SqlServerDatabaseResource).
+     * @param options Additional options.
+     */
     addTestChildDatabase(name: string, options?: AddTestChildDatabaseOptions): TestDatabaseResourcePromise {
         const databaseName = options?.databaseName;
-        return new TestDatabaseResourcePromiseImpl(this._addTestChildDatabaseInternal(name, databaseName));
+        return new TestDatabaseResourcePromiseImpl(this._addTestChildDatabaseInternal(name, databaseName), this._client);
     }
 
     /** @internal */
@@ -1349,10 +1898,13 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
         return new TestRedisResourceImpl(result, this._client);
     }
 
-    /** Configures the Redis resource with persistence */
+    /**
+     * Configures the Redis resource with persistence
+     * @param options Additional options.
+     */
     withPersistence(options?: WithPersistenceOptions): TestRedisResourcePromise {
         const mode = options?.mode;
-        return new TestRedisResourcePromiseImpl(this._withPersistenceInternal(mode));
+        return new TestRedisResourcePromiseImpl(this._withPersistenceInternal(mode), this._client);
     }
 
     /** @internal */
@@ -1367,11 +1919,14 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
         return new TestRedisResourceImpl(result, this._client);
     }
 
-    /** Adds an optional string parameter */
+    /**
+     * Adds an optional string parameter
+     * @param options Additional options.
+     */
     withOptionalString(options?: WithOptionalStringOptions): TestRedisResourcePromise {
         const value = options?.value;
         const enabled = options?.enabled;
-        return new TestRedisResourcePromiseImpl(this._withOptionalStringInternal(value, enabled));
+        return new TestRedisResourcePromiseImpl(this._withOptionalStringInternal(value, enabled), this._client);
     }
 
     /** @internal */
@@ -1386,7 +1941,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Configures the resource with a DTO */
     withConfig(config: TestConfigDto): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withConfigInternal(config));
+        return new TestRedisResourcePromiseImpl(this._withConfigInternal(config), this._client);
     }
 
     /** Gets the tags for the resource */
@@ -1419,7 +1974,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Sets the connection string using a reference expression */
     withConnectionString(connectionString: ReferenceExpression): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withConnectionStringInternal(connectionString));
+        return new TestRedisResourcePromiseImpl(this._withConnectionStringInternal(connectionString), this._client);
     }
 
     /** @internal */
@@ -1439,7 +1994,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Configures environment with callback (test version) */
     testWithEnvironmentCallback(callback: (arg: TestEnvironmentContext) => Promise<void>): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._testWithEnvironmentCallbackInternal(callback));
+        return new TestRedisResourcePromiseImpl(this._testWithEnvironmentCallbackInternal(callback), this._client);
     }
 
     /** @internal */
@@ -1454,7 +2009,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Sets the created timestamp */
     withCreatedAt(createdAt: string): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withCreatedAtInternal(createdAt));
+        return new TestRedisResourcePromiseImpl(this._withCreatedAtInternal(createdAt), this._client);
     }
 
     /** @internal */
@@ -1469,7 +2024,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Sets the modified timestamp */
     withModifiedAt(modifiedAt: string): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withModifiedAtInternal(modifiedAt));
+        return new TestRedisResourcePromiseImpl(this._withModifiedAtInternal(modifiedAt), this._client);
     }
 
     /** @internal */
@@ -1484,7 +2039,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Sets the correlation ID */
     withCorrelationId(correlationId: string): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withCorrelationIdInternal(correlationId));
+        return new TestRedisResourcePromiseImpl(this._withCorrelationIdInternal(correlationId), this._client);
     }
 
     /** @internal */
@@ -1503,10 +2058,13 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
         return new TestRedisResourceImpl(result, this._client);
     }
 
-    /** Configures with optional callback */
+    /**
+     * Configures with optional callback
+     * @param options Additional options.
+     */
     withOptionalCallback(options?: WithOptionalCallbackOptions): TestRedisResourcePromise {
         const callback = options?.callback;
-        return new TestRedisResourcePromiseImpl(this._withOptionalCallbackInternal(callback));
+        return new TestRedisResourcePromiseImpl(this._withOptionalCallbackInternal(callback), this._client);
     }
 
     /** @internal */
@@ -1521,7 +2079,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Sets the resource status */
     withStatus(status: TestResourceStatus): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withStatusInternal(status));
+        return new TestRedisResourcePromiseImpl(this._withStatusInternal(status), this._client);
     }
 
     /** @internal */
@@ -1536,7 +2094,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Configures with nested DTO */
     withNestedConfig(config: TestNestedDto): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withNestedConfigInternal(config));
+        return new TestRedisResourcePromiseImpl(this._withNestedConfigInternal(config), this._client);
     }
 
     /** @internal */
@@ -1556,11 +2114,12 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Adds validation callback */
     withValidator(validator: (arg: TestResourceContext) => Promise<boolean>): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withValidatorInternal(validator));
+        return new TestRedisResourcePromiseImpl(this._withValidatorInternal(validator), this._client);
     }
 
     /** @internal */
-    private async _testWaitForInternal(dependency: Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestRedisResource | TestVaultResource): Promise<TestRedisResource> {
+    private async _testWaitForInternal(dependency: Awaitable<Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): Promise<TestRedisResource> {
+        dependency = isPromiseLike(dependency) ? await dependency : dependency;
         const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
         const result = await this._client.invokeCapability<TestRedisResourceHandle>(
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/testWaitFor',
@@ -1570,8 +2129,8 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
     }
 
     /** Waits for another resource (test version) */
-    testWaitFor(dependency: Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestRedisResource | TestVaultResource): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._testWaitForInternal(dependency));
+    testWaitFor(dependency: Awaitable<Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestRedisResourcePromise {
+        return new TestRedisResourcePromiseImpl(this._testWaitForInternal(dependency), this._client);
     }
 
     /** Gets the endpoints */
@@ -1595,7 +2154,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Sets connection string using direct interface target */
     withConnectionStringDirect(connectionString: string): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withConnectionStringDirectInternal(connectionString));
+        return new TestRedisResourcePromiseImpl(this._withConnectionStringDirectInternal(connectionString), this._client);
     }
 
     /** @internal */
@@ -1610,11 +2169,12 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Redis-specific configuration */
     withRedisSpecific(option: string): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withRedisSpecificInternal(option));
+        return new TestRedisResourcePromiseImpl(this._withRedisSpecificInternal(option), this._client);
     }
 
     /** @internal */
-    private async _withDependencyInternal(dependency: ResourceWithConnectionString | TestRedisResource): Promise<TestRedisResource> {
+    private async _withDependencyInternal(dependency: Awaitable<ResourceWithConnectionString | TestRedisResource>): Promise<TestRedisResource> {
+        dependency = isPromiseLike(dependency) ? await dependency : dependency;
         const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
         const result = await this._client.invokeCapability<TestRedisResourceHandle>(
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withDependency',
@@ -1624,12 +2184,13 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
     }
 
     /** Adds a dependency on another resource */
-    withDependency(dependency: ResourceWithConnectionString | TestRedisResource): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withDependencyInternal(dependency));
+    withDependency(dependency: Awaitable<ResourceWithConnectionString | TestRedisResource>): TestRedisResourcePromise {
+        return new TestRedisResourcePromiseImpl(this._withDependencyInternal(dependency), this._client);
     }
 
     /** @internal */
-    private async _withUnionDependencyInternal(dependency: string | ResourceWithConnectionString | TestRedisResource): Promise<TestRedisResource> {
+    private async _withUnionDependencyInternal(dependency: string | ResourceWithConnectionString | TestRedisResource | Awaitable<ResourceWithConnectionString | TestRedisResource>): Promise<TestRedisResource> {
+        dependency = isPromiseLike(dependency) ? await dependency : dependency;
         const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
         const result = await this._client.invokeCapability<TestRedisResourceHandle>(
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withUnionDependency',
@@ -1639,8 +2200,8 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
     }
 
     /** Adds a dependency from a string or another resource */
-    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withUnionDependencyInternal(dependency));
+    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource | Awaitable<ResourceWithConnectionString | TestRedisResource>): TestRedisResourcePromise {
+        return new TestRedisResourcePromiseImpl(this._withUnionDependencyInternal(dependency), this._client);
     }
 
     /** @internal */
@@ -1655,7 +2216,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Sets the endpoints */
     withEndpoints(endpoints: string[]): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withEndpointsInternal(endpoints));
+        return new TestRedisResourcePromiseImpl(this._withEndpointsInternal(endpoints), this._client);
     }
 
     /** @internal */
@@ -1670,10 +2231,13 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Sets environment variables */
     withEnvironmentVariables(variables: Record<string, string>): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withEnvironmentVariablesInternal(variables));
+        return new TestRedisResourcePromiseImpl(this._withEnvironmentVariablesInternal(variables), this._client);
     }
 
-    /** Gets the status of the resource asynchronously */
+    /**
+     * Gets the status of the resource asynchronously
+     * @param options Additional options.
+     */
     async getStatusAsync(options?: GetStatusAsyncOptions): Promise<string> {
         const cancellationToken = options?.cancellationToken;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
@@ -1700,10 +2264,13 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Performs a cancellable operation */
     withCancellableOperation(operation: (arg: CancellationToken) => Promise<void>): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withCancellableOperationInternal(operation));
+        return new TestRedisResourcePromiseImpl(this._withCancellableOperationInternal(operation), this._client);
     }
 
-    /** Waits for the resource to be ready */
+    /**
+     * Waits for the resource to be ready
+     * @param options Additional options.
+     */
     async waitForReadyAsync(timeout: number, options?: WaitForReadyAsyncOptions): Promise<boolean> {
         const cancellationToken = options?.cancellationToken;
         const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
@@ -1733,7 +2300,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Tests multi-param callback destructuring */
     withMultiParamHandleCallback(callback: (arg1: TestCallbackContext, arg2: TestEnvironmentContext) => Promise<void>): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withMultiParamHandleCallbackInternal(callback));
+        return new TestRedisResourcePromiseImpl(this._withMultiParamHandleCallbackInternal(callback), this._client);
     }
 
     /** @internal */
@@ -1748,11 +2315,34 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
         return new TestRedisResourceImpl(result, this._client);
     }
 
-    /** Adds a data volume with persistence */
+    /**
+     * Adds a data volume with persistence
+     * @param options Additional options.
+     */
     withDataVolume(options?: WithDataVolumeOptions): TestRedisResourcePromise {
         const name = options?.name;
         const isReadOnly = options?.isReadOnly;
-        return new TestRedisResourcePromiseImpl(this._withDataVolumeInternal(name, isReadOnly));
+        return new TestRedisResourcePromiseImpl(this._withDataVolumeInternal(name, isReadOnly), this._client);
+    }
+
+    /** @internal */
+    private async _withConcreteVaultResourceInternal(resource: Awaitable<TestVaultResource>): Promise<TestRedisResource> {
+        resource = isPromiseLike(resource) ? await resource : resource;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, resource };
+        const result = await this._client.invokeCapability<TestRedisResourceHandle>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withConcreteVaultResource',
+            rpcArgs
+        );
+        return new TestRedisResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures a Redis resource with the concrete vault resource as a parameter.
+     * @param resource The parameter-only concrete vault resource.
+     * @returns The Redis resource builder.
+     */
+    withConcreteVaultResource(resource: Awaitable<TestVaultResource>): TestRedisResourcePromise {
+        return new TestRedisResourcePromiseImpl(this._withConcreteVaultResourceInternal(resource), this._client);
     }
 
     /** @internal */
@@ -1767,7 +2357,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Adds a label to the resource */
     withMergeLabel(label: string): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withMergeLabelInternal(label));
+        return new TestRedisResourcePromiseImpl(this._withMergeLabelInternal(label), this._client);
     }
 
     /** @internal */
@@ -1782,7 +2372,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Adds a categorized label to the resource */
     withMergeLabelCategorized(label: string, category: string): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withMergeLabelCategorizedInternal(label, category));
+        return new TestRedisResourcePromiseImpl(this._withMergeLabelCategorizedInternal(label, category), this._client);
     }
 
     /** @internal */
@@ -1797,7 +2387,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Configures a named endpoint */
     withMergeEndpoint(endpointName: string, port: number): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withMergeEndpointInternal(endpointName, port));
+        return new TestRedisResourcePromiseImpl(this._withMergeEndpointInternal(endpointName, port), this._client);
     }
 
     /** @internal */
@@ -1812,11 +2402,11 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Configures a named endpoint with scheme */
     withMergeEndpointScheme(endpointName: string, port: number, scheme: string): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withMergeEndpointSchemeInternal(endpointName, port, scheme));
+        return new TestRedisResourcePromiseImpl(this._withMergeEndpointSchemeInternal(endpointName, port, scheme), this._client);
     }
 
     /** @internal */
-    private async _withMergeLoggingInternal(logLevel: string, enableConsole?: boolean, maxFiles?: number): Promise<TestRedisResource> {
+    private async _withMergeLoggingInternal(logLevel: string, enableConsole?: boolean, maxFiles?: number | null): Promise<TestRedisResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, logLevel };
         if (enableConsole !== undefined) rpcArgs.enableConsole = enableConsole;
         if (maxFiles !== undefined) rpcArgs.maxFiles = maxFiles;
@@ -1827,15 +2417,18 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
         return new TestRedisResourceImpl(result, this._client);
     }
 
-    /** Configures resource logging */
+    /**
+     * Configures resource logging
+     * @param options Additional options.
+     */
     withMergeLogging(logLevel: string, options?: WithMergeLoggingOptions): TestRedisResourcePromise {
         const enableConsole = options?.enableConsole;
         const maxFiles = options?.maxFiles;
-        return new TestRedisResourcePromiseImpl(this._withMergeLoggingInternal(logLevel, enableConsole, maxFiles));
+        return new TestRedisResourcePromiseImpl(this._withMergeLoggingInternal(logLevel, enableConsole, maxFiles), this._client);
     }
 
     /** @internal */
-    private async _withMergeLoggingPathInternal(logLevel: string, logPath: string, enableConsole?: boolean, maxFiles?: number): Promise<TestRedisResource> {
+    private async _withMergeLoggingPathInternal(logLevel: string, logPath: string, enableConsole?: boolean, maxFiles?: number | null): Promise<TestRedisResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, logLevel, logPath };
         if (enableConsole !== undefined) rpcArgs.enableConsole = enableConsole;
         if (maxFiles !== undefined) rpcArgs.maxFiles = maxFiles;
@@ -1846,11 +2439,14 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
         return new TestRedisResourceImpl(result, this._client);
     }
 
-    /** Configures resource logging with file path */
+    /**
+     * Configures resource logging with file path
+     * @param options Additional options.
+     */
     withMergeLoggingPath(logLevel: string, logPath: string, options?: WithMergeLoggingPathOptions): TestRedisResourcePromise {
         const enableConsole = options?.enableConsole;
         const maxFiles = options?.maxFiles;
-        return new TestRedisResourcePromiseImpl(this._withMergeLoggingPathInternal(logLevel, logPath, enableConsole, maxFiles));
+        return new TestRedisResourcePromiseImpl(this._withMergeLoggingPathInternal(logLevel, logPath, enableConsole, maxFiles), this._client);
     }
 
     /** @internal */
@@ -1865,7 +2461,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Configures a route */
     withMergeRoute(path: string, method: string, handler: string, priority: number): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withMergeRouteInternal(path, method, handler, priority));
+        return new TestRedisResourcePromiseImpl(this._withMergeRouteInternal(path, method, handler, priority), this._client);
     }
 
     /** @internal */
@@ -1880,207 +2476,53 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /** Configures a route with middleware */
     withMergeRouteMiddleware(path: string, method: string, handler: string, priority: number, middleware: string): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withMergeRouteMiddlewareInternal(path, method, handler, priority, middleware));
+        return new TestRedisResourcePromiseImpl(this._withMergeRouteMiddlewareInternal(path, method, handler, priority, middleware), this._client);
     }
 
 }
 
-/**
- * Thenable wrapper for TestRedisResource that enables fluent chaining.
- * @example
- * await builder.addSomething().withX().withY();
- */
-class TestRedisResourcePromiseImpl implements TestRedisResourcePromise {
-    constructor(private _promise: Promise<TestRedisResource>) {}
-
-    then<TResult1 = TestRedisResource, TResult2 = never>(
-        onfulfilled?: ((value: TestRedisResource) => TResult1 | PromiseLike<TResult1>) | null,
-        onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
-    ): PromiseLike<TResult1 | TResult2> {
-        return this._promise.then(onfulfilled, onrejected);
-    }
-
-    /** Adds a child database to a test Redis resource */
-    addTestChildDatabase(name: string, options?: AddTestChildDatabaseOptions): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.addTestChildDatabase(name, options)));
-    }
-
-    /** Configures the Redis resource with persistence */
-    withPersistence(options?: WithPersistenceOptions): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withPersistence(options)));
-    }
-
-    /** Adds an optional string parameter */
-    withOptionalString(options?: WithOptionalStringOptions): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withOptionalString(options)));
-    }
-
-    /** Configures the resource with a DTO */
-    withConfig(config: TestConfigDto): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withConfig(config)));
-    }
-
-    /** Gets the tags for the resource */
-    getTags(): Promise<AspireList<string>> {
-        return this._promise.then(obj => obj.getTags());
-    }
-
-    /** Gets the metadata for the resource */
-    getMetadata(): Promise<AspireDict<string, string>> {
-        return this._promise.then(obj => obj.getMetadata());
-    }
-
-    /** Sets the connection string using a reference expression */
-    withConnectionString(connectionString: ReferenceExpression): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withConnectionString(connectionString)));
-    }
-
-    /** Configures environment with callback (test version) */
-    testWithEnvironmentCallback(callback: (arg: TestEnvironmentContext) => Promise<void>): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.testWithEnvironmentCallback(callback)));
-    }
-
-    /** Sets the created timestamp */
-    withCreatedAt(createdAt: string): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withCreatedAt(createdAt)));
-    }
-
-    /** Sets the modified timestamp */
-    withModifiedAt(modifiedAt: string): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withModifiedAt(modifiedAt)));
-    }
-
-    /** Sets the correlation ID */
-    withCorrelationId(correlationId: string): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withCorrelationId(correlationId)));
-    }
-
-    /** Configures with optional callback */
-    withOptionalCallback(options?: WithOptionalCallbackOptions): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withOptionalCallback(options)));
-    }
-
-    /** Sets the resource status */
-    withStatus(status: TestResourceStatus): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withStatus(status)));
-    }
-
-    /** Configures with nested DTO */
-    withNestedConfig(config: TestNestedDto): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withNestedConfig(config)));
-    }
-
-    /** Adds validation callback */
-    withValidator(validator: (arg: TestResourceContext) => Promise<boolean>): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withValidator(validator)));
-    }
-
-    /** Waits for another resource (test version) */
-    testWaitFor(dependency: Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestRedisResource | TestVaultResource): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.testWaitFor(dependency)));
-    }
-
-    /** Gets the endpoints */
-    getEndpoints(): Promise<string[]> {
-        return this._promise.then(obj => obj.getEndpoints());
-    }
-
-    /** Sets connection string using direct interface target */
-    withConnectionStringDirect(connectionString: string): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withConnectionStringDirect(connectionString)));
-    }
-
-    /** Redis-specific configuration */
-    withRedisSpecific(option: string): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withRedisSpecific(option)));
-    }
-
-    /** Adds a dependency on another resource */
-    withDependency(dependency: ResourceWithConnectionString | TestRedisResource): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withDependency(dependency)));
-    }
-
-    /** Adds a dependency from a string or another resource */
-    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withUnionDependency(dependency)));
-    }
-
-    /** Sets the endpoints */
-    withEndpoints(endpoints: string[]): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withEndpoints(endpoints)));
-    }
-
-    /** Sets environment variables */
-    withEnvironmentVariables(variables: Record<string, string>): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withEnvironmentVariables(variables)));
-    }
-
-    /** Gets the status of the resource asynchronously */
-    getStatusAsync(options?: GetStatusAsyncOptions): Promise<string> {
-        return this._promise.then(obj => obj.getStatusAsync(options));
-    }
-
-    /** Performs a cancellable operation */
-    withCancellableOperation(operation: (arg: CancellationToken) => Promise<void>): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withCancellableOperation(operation)));
-    }
-
-    /** Waits for the resource to be ready */
-    waitForReadyAsync(timeout: number, options?: WaitForReadyAsyncOptions): Promise<boolean> {
-        return this._promise.then(obj => obj.waitForReadyAsync(timeout, options));
-    }
-
-    /** Tests multi-param callback destructuring */
-    withMultiParamHandleCallback(callback: (arg1: TestCallbackContext, arg2: TestEnvironmentContext) => Promise<void>): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withMultiParamHandleCallback(callback)));
-    }
-
-    /** Adds a data volume with persistence */
-    withDataVolume(options?: WithDataVolumeOptions): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withDataVolume(options)));
-    }
-
-    /** Adds a label to the resource */
-    withMergeLabel(label: string): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withMergeLabel(label)));
-    }
-
-    /** Adds a categorized label to the resource */
-    withMergeLabelCategorized(label: string, category: string): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withMergeLabelCategorized(label, category)));
-    }
-
-    /** Configures a named endpoint */
-    withMergeEndpoint(endpointName: string, port: number): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withMergeEndpoint(endpointName, port)));
-    }
-
-    /** Configures a named endpoint with scheme */
-    withMergeEndpointScheme(endpointName: string, port: number, scheme: string): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withMergeEndpointScheme(endpointName, port, scheme)));
-    }
-
-    /** Configures resource logging */
-    withMergeLogging(logLevel: string, options?: WithMergeLoggingOptions): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withMergeLogging(logLevel, options)));
-    }
-
-    /** Configures resource logging with file path */
-    withMergeLoggingPath(logLevel: string, logPath: string, options?: WithMergeLoggingPathOptions): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withMergeLoggingPath(logLevel, logPath, options)));
-    }
-
-    /** Configures a route */
-    withMergeRoute(path: string, method: string, handler: string, priority: number): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withMergeRoute(path, method, handler, priority)));
-    }
-
-    /** Configures a route with middleware */
-    withMergeRouteMiddleware(path: string, method: string, handler: string, priority: number, middleware: string): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._promise.then(obj => obj.withMergeRouteMiddleware(path, method, handler, priority, middleware)));
-    }
-
-}
+/** @internal */
+const TestRedisResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestRedisResource, TestRedisResourcePromise>((): $aspireFluentPromiseTransitions => ({
+    ["withPromiseCollisionResources"]: () => TestRedisResourcePromiseImpl,
+    ["withMutablePromiseCollisionResources"]: () => TestRedisResourcePromiseImpl,
+    ["addTestChildDatabase"]: () => TestDatabaseResourcePromiseImpl,
+    ["withPersistence"]: () => TestRedisResourcePromiseImpl,
+    ["withOptionalString"]: () => TestRedisResourcePromiseImpl,
+    ["withConfig"]: () => TestRedisResourcePromiseImpl,
+    ["getTags"]: null,
+    ["getMetadata"]: null,
+    ["withConnectionString"]: () => TestRedisResourcePromiseImpl,
+    ["testWithEnvironmentCallback"]: () => TestRedisResourcePromiseImpl,
+    ["withCreatedAt"]: () => TestRedisResourcePromiseImpl,
+    ["withModifiedAt"]: () => TestRedisResourcePromiseImpl,
+    ["withCorrelationId"]: () => TestRedisResourcePromiseImpl,
+    ["withOptionalCallback"]: () => TestRedisResourcePromiseImpl,
+    ["withStatus"]: () => TestRedisResourcePromiseImpl,
+    ["withNestedConfig"]: () => TestRedisResourcePromiseImpl,
+    ["withValidator"]: () => TestRedisResourcePromiseImpl,
+    ["testWaitFor"]: () => TestRedisResourcePromiseImpl,
+    ["getEndpoints"]: null,
+    ["withConnectionStringDirect"]: () => TestRedisResourcePromiseImpl,
+    ["withRedisSpecific"]: () => TestRedisResourcePromiseImpl,
+    ["withDependency"]: () => TestRedisResourcePromiseImpl,
+    ["withUnionDependency"]: () => TestRedisResourcePromiseImpl,
+    ["withEndpoints"]: () => TestRedisResourcePromiseImpl,
+    ["withEnvironmentVariables"]: () => TestRedisResourcePromiseImpl,
+    ["getStatusAsync"]: null,
+    ["withCancellableOperation"]: () => TestRedisResourcePromiseImpl,
+    ["waitForReadyAsync"]: null,
+    ["withMultiParamHandleCallback"]: () => TestRedisResourcePromiseImpl,
+    ["withDataVolume"]: () => TestRedisResourcePromiseImpl,
+    ["withConcreteVaultResource"]: () => TestRedisResourcePromiseImpl,
+    ["withMergeLabel"]: () => TestRedisResourcePromiseImpl,
+    ["withMergeLabelCategorized"]: () => TestRedisResourcePromiseImpl,
+    ["withMergeEndpoint"]: () => TestRedisResourcePromiseImpl,
+    ["withMergeEndpointScheme"]: () => TestRedisResourcePromiseImpl,
+    ["withMergeLogging"]: () => TestRedisResourcePromiseImpl,
+    ["withMergeLoggingPath"]: () => TestRedisResourcePromiseImpl,
+    ["withMergeRoute"]: () => TestRedisResourcePromiseImpl,
+    ["withMergeRouteMiddleware"]: () => TestRedisResourcePromiseImpl,
+}));
 
 // ============================================================================
 // TestVaultResource
@@ -2088,58 +2530,132 @@ class TestRedisResourcePromiseImpl implements TestRedisResourcePromise {
 
 export interface TestVaultResource {
     toJSON(): MarshalledHandle;
+    /**
+     * Adds an optional string parameter
+     * @param options Additional options.
+     */
     withOptionalString(options?: WithOptionalStringOptions): TestVaultResourcePromise;
+    /** Configures the resource with a DTO */
     withConfig(config: TestConfigDto): TestVaultResourcePromise;
+    /** Configures environment with callback (test version) */
     testWithEnvironmentCallback(callback: (arg: TestEnvironmentContext) => Promise<void>): TestVaultResourcePromise;
+    /** Sets the created timestamp */
     withCreatedAt(createdAt: string): TestVaultResourcePromise;
+    /** Sets the modified timestamp */
     withModifiedAt(modifiedAt: string): TestVaultResourcePromise;
+    /** Sets the correlation ID */
     withCorrelationId(correlationId: string): TestVaultResourcePromise;
+    /**
+     * Configures with optional callback
+     * @param options Additional options.
+     */
     withOptionalCallback(options?: WithOptionalCallbackOptions): TestVaultResourcePromise;
+    /** Sets the resource status */
     withStatus(status: TestResourceStatus): TestVaultResourcePromise;
+    /** Configures with nested DTO */
     withNestedConfig(config: TestNestedDto): TestVaultResourcePromise;
+    /** Adds validation callback */
     withValidator(validator: (arg: TestResourceContext) => Promise<boolean>): TestVaultResourcePromise;
-    testWaitFor(dependency: Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestRedisResource | TestVaultResource): TestVaultResourcePromise;
-    withDependency(dependency: ResourceWithConnectionString | TestRedisResource): TestVaultResourcePromise;
-    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource): TestVaultResourcePromise;
+    /** Waits for another resource (test version) */
+    testWaitFor(dependency: Awaitable<Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestVaultResourcePromise;
+    /** Adds a dependency on another resource */
+    withDependency(dependency: Awaitable<ResourceWithConnectionString | TestRedisResource>): TestVaultResourcePromise;
+    /** Adds a dependency from a string or another resource */
+    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource | Awaitable<ResourceWithConnectionString | TestRedisResource>): TestVaultResourcePromise;
+    /** Sets the endpoints */
     withEndpoints(endpoints: string[]): TestVaultResourcePromise;
+    /** Sets environment variables */
     withEnvironmentVariables(variables: Record<string, string>): TestVaultResourcePromise;
+    /** Performs a cancellable operation */
     withCancellableOperation(operation: (arg: CancellationToken) => Promise<void>): TestVaultResourcePromise;
+    /** Configures vault using direct interface target */
     withVaultDirect(option: string): TestVaultResourcePromise;
+    /** Adds a label to the resource */
     withMergeLabel(label: string): TestVaultResourcePromise;
+    /** Adds a categorized label to the resource */
     withMergeLabelCategorized(label: string, category: string): TestVaultResourcePromise;
+    /** Configures a named endpoint */
     withMergeEndpoint(endpointName: string, port: number): TestVaultResourcePromise;
+    /** Configures a named endpoint with scheme */
     withMergeEndpointScheme(endpointName: string, port: number, scheme: string): TestVaultResourcePromise;
+    /**
+     * Configures resource logging
+     * @param options Additional options.
+     */
     withMergeLogging(logLevel: string, options?: WithMergeLoggingOptions): TestVaultResourcePromise;
+    /**
+     * Configures resource logging with file path
+     * @param options Additional options.
+     */
     withMergeLoggingPath(logLevel: string, logPath: string, options?: WithMergeLoggingPathOptions): TestVaultResourcePromise;
+    /** Configures a route */
     withMergeRoute(path: string, method: string, handler: string, priority: number): TestVaultResourcePromise;
+    /** Configures a route with middleware */
     withMergeRouteMiddleware(path: string, method: string, handler: string, priority: number, middleware: string): TestVaultResourcePromise;
 }
 
 export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource> {
+    /**
+     * Adds an optional string parameter
+     * @param options Additional options.
+     */
     withOptionalString(options?: WithOptionalStringOptions): TestVaultResourcePromise;
+    /** Configures the resource with a DTO */
     withConfig(config: TestConfigDto): TestVaultResourcePromise;
+    /** Configures environment with callback (test version) */
     testWithEnvironmentCallback(callback: (arg: TestEnvironmentContext) => Promise<void>): TestVaultResourcePromise;
+    /** Sets the created timestamp */
     withCreatedAt(createdAt: string): TestVaultResourcePromise;
+    /** Sets the modified timestamp */
     withModifiedAt(modifiedAt: string): TestVaultResourcePromise;
+    /** Sets the correlation ID */
     withCorrelationId(correlationId: string): TestVaultResourcePromise;
+    /**
+     * Configures with optional callback
+     * @param options Additional options.
+     */
     withOptionalCallback(options?: WithOptionalCallbackOptions): TestVaultResourcePromise;
+    /** Sets the resource status */
     withStatus(status: TestResourceStatus): TestVaultResourcePromise;
+    /** Configures with nested DTO */
     withNestedConfig(config: TestNestedDto): TestVaultResourcePromise;
+    /** Adds validation callback */
     withValidator(validator: (arg: TestResourceContext) => Promise<boolean>): TestVaultResourcePromise;
-    testWaitFor(dependency: Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestRedisResource | TestVaultResource): TestVaultResourcePromise;
-    withDependency(dependency: ResourceWithConnectionString | TestRedisResource): TestVaultResourcePromise;
-    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource): TestVaultResourcePromise;
+    /** Waits for another resource (test version) */
+    testWaitFor(dependency: Awaitable<Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestVaultResourcePromise;
+    /** Adds a dependency on another resource */
+    withDependency(dependency: Awaitable<ResourceWithConnectionString | TestRedisResource>): TestVaultResourcePromise;
+    /** Adds a dependency from a string or another resource */
+    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource | Awaitable<ResourceWithConnectionString | TestRedisResource>): TestVaultResourcePromise;
+    /** Sets the endpoints */
     withEndpoints(endpoints: string[]): TestVaultResourcePromise;
+    /** Sets environment variables */
     withEnvironmentVariables(variables: Record<string, string>): TestVaultResourcePromise;
+    /** Performs a cancellable operation */
     withCancellableOperation(operation: (arg: CancellationToken) => Promise<void>): TestVaultResourcePromise;
+    /** Configures vault using direct interface target */
     withVaultDirect(option: string): TestVaultResourcePromise;
+    /** Adds a label to the resource */
     withMergeLabel(label: string): TestVaultResourcePromise;
+    /** Adds a categorized label to the resource */
     withMergeLabelCategorized(label: string, category: string): TestVaultResourcePromise;
+    /** Configures a named endpoint */
     withMergeEndpoint(endpointName: string, port: number): TestVaultResourcePromise;
+    /** Configures a named endpoint with scheme */
     withMergeEndpointScheme(endpointName: string, port: number, scheme: string): TestVaultResourcePromise;
+    /**
+     * Configures resource logging
+     * @param options Additional options.
+     */
     withMergeLogging(logLevel: string, options?: WithMergeLoggingOptions): TestVaultResourcePromise;
+    /**
+     * Configures resource logging with file path
+     * @param options Additional options.
+     */
     withMergeLoggingPath(logLevel: string, logPath: string, options?: WithMergeLoggingPathOptions): TestVaultResourcePromise;
+    /** Configures a route */
     withMergeRoute(path: string, method: string, handler: string, priority: number): TestVaultResourcePromise;
+    /** Configures a route with middleware */
     withMergeRouteMiddleware(path: string, method: string, handler: string, priority: number, middleware: string): TestVaultResourcePromise;
 }
 
@@ -2164,11 +2680,14 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
         return new TestVaultResourceImpl(result, this._client);
     }
 
-    /** Adds an optional string parameter */
+    /**
+     * Adds an optional string parameter
+     * @param options Additional options.
+     */
     withOptionalString(options?: WithOptionalStringOptions): TestVaultResourcePromise {
         const value = options?.value;
         const enabled = options?.enabled;
-        return new TestVaultResourcePromiseImpl(this._withOptionalStringInternal(value, enabled));
+        return new TestVaultResourcePromiseImpl(this._withOptionalStringInternal(value, enabled), this._client);
     }
 
     /** @internal */
@@ -2183,7 +2702,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
 
     /** Configures the resource with a DTO */
     withConfig(config: TestConfigDto): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withConfigInternal(config));
+        return new TestVaultResourcePromiseImpl(this._withConfigInternal(config), this._client);
     }
 
     /** @internal */
@@ -2203,7 +2722,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
 
     /** Configures environment with callback (test version) */
     testWithEnvironmentCallback(callback: (arg: TestEnvironmentContext) => Promise<void>): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._testWithEnvironmentCallbackInternal(callback));
+        return new TestVaultResourcePromiseImpl(this._testWithEnvironmentCallbackInternal(callback), this._client);
     }
 
     /** @internal */
@@ -2218,7 +2737,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
 
     /** Sets the created timestamp */
     withCreatedAt(createdAt: string): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withCreatedAtInternal(createdAt));
+        return new TestVaultResourcePromiseImpl(this._withCreatedAtInternal(createdAt), this._client);
     }
 
     /** @internal */
@@ -2233,7 +2752,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
 
     /** Sets the modified timestamp */
     withModifiedAt(modifiedAt: string): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withModifiedAtInternal(modifiedAt));
+        return new TestVaultResourcePromiseImpl(this._withModifiedAtInternal(modifiedAt), this._client);
     }
 
     /** @internal */
@@ -2248,7 +2767,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
 
     /** Sets the correlation ID */
     withCorrelationId(correlationId: string): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withCorrelationIdInternal(correlationId));
+        return new TestVaultResourcePromiseImpl(this._withCorrelationIdInternal(correlationId), this._client);
     }
 
     /** @internal */
@@ -2267,10 +2786,13 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
         return new TestVaultResourceImpl(result, this._client);
     }
 
-    /** Configures with optional callback */
+    /**
+     * Configures with optional callback
+     * @param options Additional options.
+     */
     withOptionalCallback(options?: WithOptionalCallbackOptions): TestVaultResourcePromise {
         const callback = options?.callback;
-        return new TestVaultResourcePromiseImpl(this._withOptionalCallbackInternal(callback));
+        return new TestVaultResourcePromiseImpl(this._withOptionalCallbackInternal(callback), this._client);
     }
 
     /** @internal */
@@ -2285,7 +2807,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
 
     /** Sets the resource status */
     withStatus(status: TestResourceStatus): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withStatusInternal(status));
+        return new TestVaultResourcePromiseImpl(this._withStatusInternal(status), this._client);
     }
 
     /** @internal */
@@ -2300,7 +2822,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
 
     /** Configures with nested DTO */
     withNestedConfig(config: TestNestedDto): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withNestedConfigInternal(config));
+        return new TestVaultResourcePromiseImpl(this._withNestedConfigInternal(config), this._client);
     }
 
     /** @internal */
@@ -2320,11 +2842,12 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
 
     /** Adds validation callback */
     withValidator(validator: (arg: TestResourceContext) => Promise<boolean>): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withValidatorInternal(validator));
+        return new TestVaultResourcePromiseImpl(this._withValidatorInternal(validator), this._client);
     }
 
     /** @internal */
-    private async _testWaitForInternal(dependency: Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestRedisResource | TestVaultResource): Promise<TestVaultResource> {
+    private async _testWaitForInternal(dependency: Awaitable<Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): Promise<TestVaultResource> {
+        dependency = isPromiseLike(dependency) ? await dependency : dependency;
         const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
         const result = await this._client.invokeCapability<TestVaultResourceHandle>(
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/testWaitFor',
@@ -2334,12 +2857,13 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
     }
 
     /** Waits for another resource (test version) */
-    testWaitFor(dependency: Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestRedisResource | TestVaultResource): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._testWaitForInternal(dependency));
+    testWaitFor(dependency: Awaitable<Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestVaultResourcePromise {
+        return new TestVaultResourcePromiseImpl(this._testWaitForInternal(dependency), this._client);
     }
 
     /** @internal */
-    private async _withDependencyInternal(dependency: ResourceWithConnectionString | TestRedisResource): Promise<TestVaultResource> {
+    private async _withDependencyInternal(dependency: Awaitable<ResourceWithConnectionString | TestRedisResource>): Promise<TestVaultResource> {
+        dependency = isPromiseLike(dependency) ? await dependency : dependency;
         const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
         const result = await this._client.invokeCapability<TestVaultResourceHandle>(
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withDependency',
@@ -2349,12 +2873,13 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
     }
 
     /** Adds a dependency on another resource */
-    withDependency(dependency: ResourceWithConnectionString | TestRedisResource): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withDependencyInternal(dependency));
+    withDependency(dependency: Awaitable<ResourceWithConnectionString | TestRedisResource>): TestVaultResourcePromise {
+        return new TestVaultResourcePromiseImpl(this._withDependencyInternal(dependency), this._client);
     }
 
     /** @internal */
-    private async _withUnionDependencyInternal(dependency: string | ResourceWithConnectionString | TestRedisResource): Promise<TestVaultResource> {
+    private async _withUnionDependencyInternal(dependency: string | ResourceWithConnectionString | TestRedisResource | Awaitable<ResourceWithConnectionString | TestRedisResource>): Promise<TestVaultResource> {
+        dependency = isPromiseLike(dependency) ? await dependency : dependency;
         const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
         const result = await this._client.invokeCapability<TestVaultResourceHandle>(
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withUnionDependency',
@@ -2364,8 +2889,8 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
     }
 
     /** Adds a dependency from a string or another resource */
-    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withUnionDependencyInternal(dependency));
+    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource | Awaitable<ResourceWithConnectionString | TestRedisResource>): TestVaultResourcePromise {
+        return new TestVaultResourcePromiseImpl(this._withUnionDependencyInternal(dependency), this._client);
     }
 
     /** @internal */
@@ -2380,7 +2905,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
 
     /** Sets the endpoints */
     withEndpoints(endpoints: string[]): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withEndpointsInternal(endpoints));
+        return new TestVaultResourcePromiseImpl(this._withEndpointsInternal(endpoints), this._client);
     }
 
     /** @internal */
@@ -2395,7 +2920,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
 
     /** Sets environment variables */
     withEnvironmentVariables(variables: Record<string, string>): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withEnvironmentVariablesInternal(variables));
+        return new TestVaultResourcePromiseImpl(this._withEnvironmentVariablesInternal(variables), this._client);
     }
 
     /** @internal */
@@ -2414,7 +2939,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
 
     /** Performs a cancellable operation */
     withCancellableOperation(operation: (arg: CancellationToken) => Promise<void>): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withCancellableOperationInternal(operation));
+        return new TestVaultResourcePromiseImpl(this._withCancellableOperationInternal(operation), this._client);
     }
 
     /** @internal */
@@ -2429,7 +2954,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
 
     /** Configures vault using direct interface target */
     withVaultDirect(option: string): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withVaultDirectInternal(option));
+        return new TestVaultResourcePromiseImpl(this._withVaultDirectInternal(option), this._client);
     }
 
     /** @internal */
@@ -2444,7 +2969,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
 
     /** Adds a label to the resource */
     withMergeLabel(label: string): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withMergeLabelInternal(label));
+        return new TestVaultResourcePromiseImpl(this._withMergeLabelInternal(label), this._client);
     }
 
     /** @internal */
@@ -2459,7 +2984,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
 
     /** Adds a categorized label to the resource */
     withMergeLabelCategorized(label: string, category: string): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withMergeLabelCategorizedInternal(label, category));
+        return new TestVaultResourcePromiseImpl(this._withMergeLabelCategorizedInternal(label, category), this._client);
     }
 
     /** @internal */
@@ -2474,7 +2999,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
 
     /** Configures a named endpoint */
     withMergeEndpoint(endpointName: string, port: number): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withMergeEndpointInternal(endpointName, port));
+        return new TestVaultResourcePromiseImpl(this._withMergeEndpointInternal(endpointName, port), this._client);
     }
 
     /** @internal */
@@ -2489,11 +3014,11 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
 
     /** Configures a named endpoint with scheme */
     withMergeEndpointScheme(endpointName: string, port: number, scheme: string): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withMergeEndpointSchemeInternal(endpointName, port, scheme));
+        return new TestVaultResourcePromiseImpl(this._withMergeEndpointSchemeInternal(endpointName, port, scheme), this._client);
     }
 
     /** @internal */
-    private async _withMergeLoggingInternal(logLevel: string, enableConsole?: boolean, maxFiles?: number): Promise<TestVaultResource> {
+    private async _withMergeLoggingInternal(logLevel: string, enableConsole?: boolean, maxFiles?: number | null): Promise<TestVaultResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, logLevel };
         if (enableConsole !== undefined) rpcArgs.enableConsole = enableConsole;
         if (maxFiles !== undefined) rpcArgs.maxFiles = maxFiles;
@@ -2504,15 +3029,18 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
         return new TestVaultResourceImpl(result, this._client);
     }
 
-    /** Configures resource logging */
+    /**
+     * Configures resource logging
+     * @param options Additional options.
+     */
     withMergeLogging(logLevel: string, options?: WithMergeLoggingOptions): TestVaultResourcePromise {
         const enableConsole = options?.enableConsole;
         const maxFiles = options?.maxFiles;
-        return new TestVaultResourcePromiseImpl(this._withMergeLoggingInternal(logLevel, enableConsole, maxFiles));
+        return new TestVaultResourcePromiseImpl(this._withMergeLoggingInternal(logLevel, enableConsole, maxFiles), this._client);
     }
 
     /** @internal */
-    private async _withMergeLoggingPathInternal(logLevel: string, logPath: string, enableConsole?: boolean, maxFiles?: number): Promise<TestVaultResource> {
+    private async _withMergeLoggingPathInternal(logLevel: string, logPath: string, enableConsole?: boolean, maxFiles?: number | null): Promise<TestVaultResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, logLevel, logPath };
         if (enableConsole !== undefined) rpcArgs.enableConsole = enableConsole;
         if (maxFiles !== undefined) rpcArgs.maxFiles = maxFiles;
@@ -2523,11 +3051,14 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
         return new TestVaultResourceImpl(result, this._client);
     }
 
-    /** Configures resource logging with file path */
+    /**
+     * Configures resource logging with file path
+     * @param options Additional options.
+     */
     withMergeLoggingPath(logLevel: string, logPath: string, options?: WithMergeLoggingPathOptions): TestVaultResourcePromise {
         const enableConsole = options?.enableConsole;
         const maxFiles = options?.maxFiles;
-        return new TestVaultResourcePromiseImpl(this._withMergeLoggingPathInternal(logLevel, logPath, enableConsole, maxFiles));
+        return new TestVaultResourcePromiseImpl(this._withMergeLoggingPathInternal(logLevel, logPath, enableConsole, maxFiles), this._client);
     }
 
     /** @internal */
@@ -2542,7 +3073,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
 
     /** Configures a route */
     withMergeRoute(path: string, method: string, handler: string, priority: number): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withMergeRouteInternal(path, method, handler, priority));
+        return new TestVaultResourcePromiseImpl(this._withMergeRouteInternal(path, method, handler, priority), this._client);
     }
 
     /** @internal */
@@ -2557,152 +3088,39 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
 
     /** Configures a route with middleware */
     withMergeRouteMiddleware(path: string, method: string, handler: string, priority: number, middleware: string): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withMergeRouteMiddlewareInternal(path, method, handler, priority, middleware));
+        return new TestVaultResourcePromiseImpl(this._withMergeRouteMiddlewareInternal(path, method, handler, priority, middleware), this._client);
     }
 
 }
 
-/**
- * Thenable wrapper for TestVaultResource that enables fluent chaining.
- * @example
- * await builder.addSomething().withX().withY();
- */
-class TestVaultResourcePromiseImpl implements TestVaultResourcePromise {
-    constructor(private _promise: Promise<TestVaultResource>) {}
-
-    then<TResult1 = TestVaultResource, TResult2 = never>(
-        onfulfilled?: ((value: TestVaultResource) => TResult1 | PromiseLike<TResult1>) | null,
-        onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
-    ): PromiseLike<TResult1 | TResult2> {
-        return this._promise.then(onfulfilled, onrejected);
-    }
-
-    /** Adds an optional string parameter */
-    withOptionalString(options?: WithOptionalStringOptions): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withOptionalString(options)));
-    }
-
-    /** Configures the resource with a DTO */
-    withConfig(config: TestConfigDto): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withConfig(config)));
-    }
-
-    /** Configures environment with callback (test version) */
-    testWithEnvironmentCallback(callback: (arg: TestEnvironmentContext) => Promise<void>): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.testWithEnvironmentCallback(callback)));
-    }
-
-    /** Sets the created timestamp */
-    withCreatedAt(createdAt: string): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withCreatedAt(createdAt)));
-    }
-
-    /** Sets the modified timestamp */
-    withModifiedAt(modifiedAt: string): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withModifiedAt(modifiedAt)));
-    }
-
-    /** Sets the correlation ID */
-    withCorrelationId(correlationId: string): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withCorrelationId(correlationId)));
-    }
-
-    /** Configures with optional callback */
-    withOptionalCallback(options?: WithOptionalCallbackOptions): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withOptionalCallback(options)));
-    }
-
-    /** Sets the resource status */
-    withStatus(status: TestResourceStatus): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withStatus(status)));
-    }
-
-    /** Configures with nested DTO */
-    withNestedConfig(config: TestNestedDto): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withNestedConfig(config)));
-    }
-
-    /** Adds validation callback */
-    withValidator(validator: (arg: TestResourceContext) => Promise<boolean>): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withValidator(validator)));
-    }
-
-    /** Waits for another resource (test version) */
-    testWaitFor(dependency: Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestRedisResource | TestVaultResource): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.testWaitFor(dependency)));
-    }
-
-    /** Adds a dependency on another resource */
-    withDependency(dependency: ResourceWithConnectionString | TestRedisResource): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withDependency(dependency)));
-    }
-
-    /** Adds a dependency from a string or another resource */
-    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withUnionDependency(dependency)));
-    }
-
-    /** Sets the endpoints */
-    withEndpoints(endpoints: string[]): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withEndpoints(endpoints)));
-    }
-
-    /** Sets environment variables */
-    withEnvironmentVariables(variables: Record<string, string>): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withEnvironmentVariables(variables)));
-    }
-
-    /** Performs a cancellable operation */
-    withCancellableOperation(operation: (arg: CancellationToken) => Promise<void>): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withCancellableOperation(operation)));
-    }
-
-    /** Configures vault using direct interface target */
-    withVaultDirect(option: string): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withVaultDirect(option)));
-    }
-
-    /** Adds a label to the resource */
-    withMergeLabel(label: string): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withMergeLabel(label)));
-    }
-
-    /** Adds a categorized label to the resource */
-    withMergeLabelCategorized(label: string, category: string): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withMergeLabelCategorized(label, category)));
-    }
-
-    /** Configures a named endpoint */
-    withMergeEndpoint(endpointName: string, port: number): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withMergeEndpoint(endpointName, port)));
-    }
-
-    /** Configures a named endpoint with scheme */
-    withMergeEndpointScheme(endpointName: string, port: number, scheme: string): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withMergeEndpointScheme(endpointName, port, scheme)));
-    }
-
-    /** Configures resource logging */
-    withMergeLogging(logLevel: string, options?: WithMergeLoggingOptions): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withMergeLogging(logLevel, options)));
-    }
-
-    /** Configures resource logging with file path */
-    withMergeLoggingPath(logLevel: string, logPath: string, options?: WithMergeLoggingPathOptions): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withMergeLoggingPath(logLevel, logPath, options)));
-    }
-
-    /** Configures a route */
-    withMergeRoute(path: string, method: string, handler: string, priority: number): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withMergeRoute(path, method, handler, priority)));
-    }
-
-    /** Configures a route with middleware */
-    withMergeRouteMiddleware(path: string, method: string, handler: string, priority: number, middleware: string): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._promise.then(obj => obj.withMergeRouteMiddleware(path, method, handler, priority, middleware)));
-    }
-
-}
+/** @internal */
+const TestVaultResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestVaultResource, TestVaultResourcePromise>((): $aspireFluentPromiseTransitions => ({
+    ["withOptionalString"]: () => TestVaultResourcePromiseImpl,
+    ["withConfig"]: () => TestVaultResourcePromiseImpl,
+    ["testWithEnvironmentCallback"]: () => TestVaultResourcePromiseImpl,
+    ["withCreatedAt"]: () => TestVaultResourcePromiseImpl,
+    ["withModifiedAt"]: () => TestVaultResourcePromiseImpl,
+    ["withCorrelationId"]: () => TestVaultResourcePromiseImpl,
+    ["withOptionalCallback"]: () => TestVaultResourcePromiseImpl,
+    ["withStatus"]: () => TestVaultResourcePromiseImpl,
+    ["withNestedConfig"]: () => TestVaultResourcePromiseImpl,
+    ["withValidator"]: () => TestVaultResourcePromiseImpl,
+    ["testWaitFor"]: () => TestVaultResourcePromiseImpl,
+    ["withDependency"]: () => TestVaultResourcePromiseImpl,
+    ["withUnionDependency"]: () => TestVaultResourcePromiseImpl,
+    ["withEndpoints"]: () => TestVaultResourcePromiseImpl,
+    ["withEnvironmentVariables"]: () => TestVaultResourcePromiseImpl,
+    ["withCancellableOperation"]: () => TestVaultResourcePromiseImpl,
+    ["withVaultDirect"]: () => TestVaultResourcePromiseImpl,
+    ["withMergeLabel"]: () => TestVaultResourcePromiseImpl,
+    ["withMergeLabelCategorized"]: () => TestVaultResourcePromiseImpl,
+    ["withMergeEndpoint"]: () => TestVaultResourcePromiseImpl,
+    ["withMergeEndpointScheme"]: () => TestVaultResourcePromiseImpl,
+    ["withMergeLogging"]: () => TestVaultResourcePromiseImpl,
+    ["withMergeLoggingPath"]: () => TestVaultResourcePromiseImpl,
+    ["withMergeRoute"]: () => TestVaultResourcePromiseImpl,
+    ["withMergeRouteMiddleware"]: () => TestVaultResourcePromiseImpl,
+}));
 
 // ============================================================================
 // Resource
@@ -2710,52 +3128,120 @@ class TestVaultResourcePromiseImpl implements TestVaultResourcePromise {
 
 export interface Resource {
     toJSON(): MarshalledHandle;
+    /**
+     * Adds an optional string parameter
+     * @param options Additional options.
+     */
     withOptionalString(options?: WithOptionalStringOptions): ResourcePromise;
+    /** Configures the resource with a DTO */
     withConfig(config: TestConfigDto): ResourcePromise;
+    /** Sets the created timestamp */
     withCreatedAt(createdAt: string): ResourcePromise;
+    /** Sets the modified timestamp */
     withModifiedAt(modifiedAt: string): ResourcePromise;
+    /** Sets the correlation ID */
     withCorrelationId(correlationId: string): ResourcePromise;
+    /**
+     * Configures with optional callback
+     * @param options Additional options.
+     */
     withOptionalCallback(options?: WithOptionalCallbackOptions): ResourcePromise;
+    /** Sets the resource status */
     withStatus(status: TestResourceStatus): ResourcePromise;
+    /** Configures with nested DTO */
     withNestedConfig(config: TestNestedDto): ResourcePromise;
+    /** Adds validation callback */
     withValidator(validator: (arg: TestResourceContext) => Promise<boolean>): ResourcePromise;
-    testWaitFor(dependency: Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestRedisResource | TestVaultResource): ResourcePromise;
-    withDependency(dependency: ResourceWithConnectionString | TestRedisResource): ResourcePromise;
-    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource): ResourcePromise;
+    /** Waits for another resource (test version) */
+    testWaitFor(dependency: Awaitable<Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ResourcePromise;
+    /** Adds a dependency on another resource */
+    withDependency(dependency: Awaitable<ResourceWithConnectionString | TestRedisResource>): ResourcePromise;
+    /** Adds a dependency from a string or another resource */
+    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource | Awaitable<ResourceWithConnectionString | TestRedisResource>): ResourcePromise;
+    /** Sets the endpoints */
     withEndpoints(endpoints: string[]): ResourcePromise;
+    /** Performs a cancellable operation */
     withCancellableOperation(operation: (arg: CancellationToken) => Promise<void>): ResourcePromise;
+    /** Adds a label to the resource */
     withMergeLabel(label: string): ResourcePromise;
+    /** Adds a categorized label to the resource */
     withMergeLabelCategorized(label: string, category: string): ResourcePromise;
+    /** Configures a named endpoint */
     withMergeEndpoint(endpointName: string, port: number): ResourcePromise;
+    /** Configures a named endpoint with scheme */
     withMergeEndpointScheme(endpointName: string, port: number, scheme: string): ResourcePromise;
+    /**
+     * Configures resource logging
+     * @param options Additional options.
+     */
     withMergeLogging(logLevel: string, options?: WithMergeLoggingOptions): ResourcePromise;
+    /**
+     * Configures resource logging with file path
+     * @param options Additional options.
+     */
     withMergeLoggingPath(logLevel: string, logPath: string, options?: WithMergeLoggingPathOptions): ResourcePromise;
+    /** Configures a route */
     withMergeRoute(path: string, method: string, handler: string, priority: number): ResourcePromise;
+    /** Configures a route with middleware */
     withMergeRouteMiddleware(path: string, method: string, handler: string, priority: number, middleware: string): ResourcePromise;
 }
 
 export interface ResourcePromise extends PromiseLike<Resource> {
+    /**
+     * Adds an optional string parameter
+     * @param options Additional options.
+     */
     withOptionalString(options?: WithOptionalStringOptions): ResourcePromise;
+    /** Configures the resource with a DTO */
     withConfig(config: TestConfigDto): ResourcePromise;
+    /** Sets the created timestamp */
     withCreatedAt(createdAt: string): ResourcePromise;
+    /** Sets the modified timestamp */
     withModifiedAt(modifiedAt: string): ResourcePromise;
+    /** Sets the correlation ID */
     withCorrelationId(correlationId: string): ResourcePromise;
+    /**
+     * Configures with optional callback
+     * @param options Additional options.
+     */
     withOptionalCallback(options?: WithOptionalCallbackOptions): ResourcePromise;
+    /** Sets the resource status */
     withStatus(status: TestResourceStatus): ResourcePromise;
+    /** Configures with nested DTO */
     withNestedConfig(config: TestNestedDto): ResourcePromise;
+    /** Adds validation callback */
     withValidator(validator: (arg: TestResourceContext) => Promise<boolean>): ResourcePromise;
-    testWaitFor(dependency: Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestRedisResource | TestVaultResource): ResourcePromise;
-    withDependency(dependency: ResourceWithConnectionString | TestRedisResource): ResourcePromise;
-    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource): ResourcePromise;
+    /** Waits for another resource (test version) */
+    testWaitFor(dependency: Awaitable<Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ResourcePromise;
+    /** Adds a dependency on another resource */
+    withDependency(dependency: Awaitable<ResourceWithConnectionString | TestRedisResource>): ResourcePromise;
+    /** Adds a dependency from a string or another resource */
+    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource | Awaitable<ResourceWithConnectionString | TestRedisResource>): ResourcePromise;
+    /** Sets the endpoints */
     withEndpoints(endpoints: string[]): ResourcePromise;
+    /** Performs a cancellable operation */
     withCancellableOperation(operation: (arg: CancellationToken) => Promise<void>): ResourcePromise;
+    /** Adds a label to the resource */
     withMergeLabel(label: string): ResourcePromise;
+    /** Adds a categorized label to the resource */
     withMergeLabelCategorized(label: string, category: string): ResourcePromise;
+    /** Configures a named endpoint */
     withMergeEndpoint(endpointName: string, port: number): ResourcePromise;
+    /** Configures a named endpoint with scheme */
     withMergeEndpointScheme(endpointName: string, port: number, scheme: string): ResourcePromise;
+    /**
+     * Configures resource logging
+     * @param options Additional options.
+     */
     withMergeLogging(logLevel: string, options?: WithMergeLoggingOptions): ResourcePromise;
+    /**
+     * Configures resource logging with file path
+     * @param options Additional options.
+     */
     withMergeLoggingPath(logLevel: string, logPath: string, options?: WithMergeLoggingPathOptions): ResourcePromise;
+    /** Configures a route */
     withMergeRoute(path: string, method: string, handler: string, priority: number): ResourcePromise;
+    /** Configures a route with middleware */
     withMergeRouteMiddleware(path: string, method: string, handler: string, priority: number, middleware: string): ResourcePromise;
 }
 
@@ -2780,11 +3266,14 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
         return new ResourceImpl(result, this._client);
     }
 
-    /** Adds an optional string parameter */
+    /**
+     * Adds an optional string parameter
+     * @param options Additional options.
+     */
     withOptionalString(options?: WithOptionalStringOptions): ResourcePromise {
         const value = options?.value;
         const enabled = options?.enabled;
-        return new ResourcePromiseImpl(this._withOptionalStringInternal(value, enabled));
+        return new ResourcePromiseImpl(this._withOptionalStringInternal(value, enabled), this._client);
     }
 
     /** @internal */
@@ -2799,7 +3288,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
 
     /** Configures the resource with a DTO */
     withConfig(config: TestConfigDto): ResourcePromise {
-        return new ResourcePromiseImpl(this._withConfigInternal(config));
+        return new ResourcePromiseImpl(this._withConfigInternal(config), this._client);
     }
 
     /** @internal */
@@ -2814,7 +3303,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
 
     /** Sets the created timestamp */
     withCreatedAt(createdAt: string): ResourcePromise {
-        return new ResourcePromiseImpl(this._withCreatedAtInternal(createdAt));
+        return new ResourcePromiseImpl(this._withCreatedAtInternal(createdAt), this._client);
     }
 
     /** @internal */
@@ -2829,7 +3318,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
 
     /** Sets the modified timestamp */
     withModifiedAt(modifiedAt: string): ResourcePromise {
-        return new ResourcePromiseImpl(this._withModifiedAtInternal(modifiedAt));
+        return new ResourcePromiseImpl(this._withModifiedAtInternal(modifiedAt), this._client);
     }
 
     /** @internal */
@@ -2844,7 +3333,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
 
     /** Sets the correlation ID */
     withCorrelationId(correlationId: string): ResourcePromise {
-        return new ResourcePromiseImpl(this._withCorrelationIdInternal(correlationId));
+        return new ResourcePromiseImpl(this._withCorrelationIdInternal(correlationId), this._client);
     }
 
     /** @internal */
@@ -2863,10 +3352,13 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
         return new ResourceImpl(result, this._client);
     }
 
-    /** Configures with optional callback */
+    /**
+     * Configures with optional callback
+     * @param options Additional options.
+     */
     withOptionalCallback(options?: WithOptionalCallbackOptions): ResourcePromise {
         const callback = options?.callback;
-        return new ResourcePromiseImpl(this._withOptionalCallbackInternal(callback));
+        return new ResourcePromiseImpl(this._withOptionalCallbackInternal(callback), this._client);
     }
 
     /** @internal */
@@ -2881,7 +3373,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
 
     /** Sets the resource status */
     withStatus(status: TestResourceStatus): ResourcePromise {
-        return new ResourcePromiseImpl(this._withStatusInternal(status));
+        return new ResourcePromiseImpl(this._withStatusInternal(status), this._client);
     }
 
     /** @internal */
@@ -2896,7 +3388,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
 
     /** Configures with nested DTO */
     withNestedConfig(config: TestNestedDto): ResourcePromise {
-        return new ResourcePromiseImpl(this._withNestedConfigInternal(config));
+        return new ResourcePromiseImpl(this._withNestedConfigInternal(config), this._client);
     }
 
     /** @internal */
@@ -2916,11 +3408,12 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
 
     /** Adds validation callback */
     withValidator(validator: (arg: TestResourceContext) => Promise<boolean>): ResourcePromise {
-        return new ResourcePromiseImpl(this._withValidatorInternal(validator));
+        return new ResourcePromiseImpl(this._withValidatorInternal(validator), this._client);
     }
 
     /** @internal */
-    private async _testWaitForInternal(dependency: Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestRedisResource | TestVaultResource): Promise<Resource> {
+    private async _testWaitForInternal(dependency: Awaitable<Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): Promise<Resource> {
+        dependency = isPromiseLike(dependency) ? await dependency : dependency;
         const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
         const result = await this._client.invokeCapability<IResourceHandle>(
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/testWaitFor',
@@ -2930,12 +3423,13 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
     }
 
     /** Waits for another resource (test version) */
-    testWaitFor(dependency: Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestRedisResource | TestVaultResource): ResourcePromise {
-        return new ResourcePromiseImpl(this._testWaitForInternal(dependency));
+    testWaitFor(dependency: Awaitable<Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ResourcePromise {
+        return new ResourcePromiseImpl(this._testWaitForInternal(dependency), this._client);
     }
 
     /** @internal */
-    private async _withDependencyInternal(dependency: ResourceWithConnectionString | TestRedisResource): Promise<Resource> {
+    private async _withDependencyInternal(dependency: Awaitable<ResourceWithConnectionString | TestRedisResource>): Promise<Resource> {
+        dependency = isPromiseLike(dependency) ? await dependency : dependency;
         const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
         const result = await this._client.invokeCapability<IResourceHandle>(
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withDependency',
@@ -2945,12 +3439,13 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
     }
 
     /** Adds a dependency on another resource */
-    withDependency(dependency: ResourceWithConnectionString | TestRedisResource): ResourcePromise {
-        return new ResourcePromiseImpl(this._withDependencyInternal(dependency));
+    withDependency(dependency: Awaitable<ResourceWithConnectionString | TestRedisResource>): ResourcePromise {
+        return new ResourcePromiseImpl(this._withDependencyInternal(dependency), this._client);
     }
 
     /** @internal */
-    private async _withUnionDependencyInternal(dependency: string | ResourceWithConnectionString | TestRedisResource): Promise<Resource> {
+    private async _withUnionDependencyInternal(dependency: string | ResourceWithConnectionString | TestRedisResource | Awaitable<ResourceWithConnectionString | TestRedisResource>): Promise<Resource> {
+        dependency = isPromiseLike(dependency) ? await dependency : dependency;
         const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
         const result = await this._client.invokeCapability<IResourceHandle>(
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withUnionDependency',
@@ -2960,8 +3455,8 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
     }
 
     /** Adds a dependency from a string or another resource */
-    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource): ResourcePromise {
-        return new ResourcePromiseImpl(this._withUnionDependencyInternal(dependency));
+    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource | Awaitable<ResourceWithConnectionString | TestRedisResource>): ResourcePromise {
+        return new ResourcePromiseImpl(this._withUnionDependencyInternal(dependency), this._client);
     }
 
     /** @internal */
@@ -2976,7 +3471,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
 
     /** Sets the endpoints */
     withEndpoints(endpoints: string[]): ResourcePromise {
-        return new ResourcePromiseImpl(this._withEndpointsInternal(endpoints));
+        return new ResourcePromiseImpl(this._withEndpointsInternal(endpoints), this._client);
     }
 
     /** @internal */
@@ -2995,7 +3490,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
 
     /** Performs a cancellable operation */
     withCancellableOperation(operation: (arg: CancellationToken) => Promise<void>): ResourcePromise {
-        return new ResourcePromiseImpl(this._withCancellableOperationInternal(operation));
+        return new ResourcePromiseImpl(this._withCancellableOperationInternal(operation), this._client);
     }
 
     /** @internal */
@@ -3010,7 +3505,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
 
     /** Adds a label to the resource */
     withMergeLabel(label: string): ResourcePromise {
-        return new ResourcePromiseImpl(this._withMergeLabelInternal(label));
+        return new ResourcePromiseImpl(this._withMergeLabelInternal(label), this._client);
     }
 
     /** @internal */
@@ -3025,7 +3520,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
 
     /** Adds a categorized label to the resource */
     withMergeLabelCategorized(label: string, category: string): ResourcePromise {
-        return new ResourcePromiseImpl(this._withMergeLabelCategorizedInternal(label, category));
+        return new ResourcePromiseImpl(this._withMergeLabelCategorizedInternal(label, category), this._client);
     }
 
     /** @internal */
@@ -3040,7 +3535,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
 
     /** Configures a named endpoint */
     withMergeEndpoint(endpointName: string, port: number): ResourcePromise {
-        return new ResourcePromiseImpl(this._withMergeEndpointInternal(endpointName, port));
+        return new ResourcePromiseImpl(this._withMergeEndpointInternal(endpointName, port), this._client);
     }
 
     /** @internal */
@@ -3055,11 +3550,11 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
 
     /** Configures a named endpoint with scheme */
     withMergeEndpointScheme(endpointName: string, port: number, scheme: string): ResourcePromise {
-        return new ResourcePromiseImpl(this._withMergeEndpointSchemeInternal(endpointName, port, scheme));
+        return new ResourcePromiseImpl(this._withMergeEndpointSchemeInternal(endpointName, port, scheme), this._client);
     }
 
     /** @internal */
-    private async _withMergeLoggingInternal(logLevel: string, enableConsole?: boolean, maxFiles?: number): Promise<Resource> {
+    private async _withMergeLoggingInternal(logLevel: string, enableConsole?: boolean, maxFiles?: number | null): Promise<Resource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, logLevel };
         if (enableConsole !== undefined) rpcArgs.enableConsole = enableConsole;
         if (maxFiles !== undefined) rpcArgs.maxFiles = maxFiles;
@@ -3070,15 +3565,18 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
         return new ResourceImpl(result, this._client);
     }
 
-    /** Configures resource logging */
+    /**
+     * Configures resource logging
+     * @param options Additional options.
+     */
     withMergeLogging(logLevel: string, options?: WithMergeLoggingOptions): ResourcePromise {
         const enableConsole = options?.enableConsole;
         const maxFiles = options?.maxFiles;
-        return new ResourcePromiseImpl(this._withMergeLoggingInternal(logLevel, enableConsole, maxFiles));
+        return new ResourcePromiseImpl(this._withMergeLoggingInternal(logLevel, enableConsole, maxFiles), this._client);
     }
 
     /** @internal */
-    private async _withMergeLoggingPathInternal(logLevel: string, logPath: string, enableConsole?: boolean, maxFiles?: number): Promise<Resource> {
+    private async _withMergeLoggingPathInternal(logLevel: string, logPath: string, enableConsole?: boolean, maxFiles?: number | null): Promise<Resource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, logLevel, logPath };
         if (enableConsole !== undefined) rpcArgs.enableConsole = enableConsole;
         if (maxFiles !== undefined) rpcArgs.maxFiles = maxFiles;
@@ -3089,11 +3587,14 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
         return new ResourceImpl(result, this._client);
     }
 
-    /** Configures resource logging with file path */
+    /**
+     * Configures resource logging with file path
+     * @param options Additional options.
+     */
     withMergeLoggingPath(logLevel: string, logPath: string, options?: WithMergeLoggingPathOptions): ResourcePromise {
         const enableConsole = options?.enableConsole;
         const maxFiles = options?.maxFiles;
-        return new ResourcePromiseImpl(this._withMergeLoggingPathInternal(logLevel, logPath, enableConsole, maxFiles));
+        return new ResourcePromiseImpl(this._withMergeLoggingPathInternal(logLevel, logPath, enableConsole, maxFiles), this._client);
     }
 
     /** @internal */
@@ -3108,7 +3609,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
 
     /** Configures a route */
     withMergeRoute(path: string, method: string, handler: string, priority: number): ResourcePromise {
-        return new ResourcePromiseImpl(this._withMergeRouteInternal(path, method, handler, priority));
+        return new ResourcePromiseImpl(this._withMergeRouteInternal(path, method, handler, priority), this._client);
     }
 
     /** @internal */
@@ -3123,137 +3624,36 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
 
     /** Configures a route with middleware */
     withMergeRouteMiddleware(path: string, method: string, handler: string, priority: number, middleware: string): ResourcePromise {
-        return new ResourcePromiseImpl(this._withMergeRouteMiddlewareInternal(path, method, handler, priority, middleware));
+        return new ResourcePromiseImpl(this._withMergeRouteMiddlewareInternal(path, method, handler, priority, middleware), this._client);
     }
 
 }
 
-/**
- * Thenable wrapper for Resource that enables fluent chaining.
- * @example
- * await builder.addSomething().withX().withY();
- */
-class ResourcePromiseImpl implements ResourcePromise {
-    constructor(private _promise: Promise<Resource>) {}
-
-    then<TResult1 = Resource, TResult2 = never>(
-        onfulfilled?: ((value: Resource) => TResult1 | PromiseLike<TResult1>) | null,
-        onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
-    ): PromiseLike<TResult1 | TResult2> {
-        return this._promise.then(onfulfilled, onrejected);
-    }
-
-    /** Adds an optional string parameter */
-    withOptionalString(options?: WithOptionalStringOptions): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withOptionalString(options)));
-    }
-
-    /** Configures the resource with a DTO */
-    withConfig(config: TestConfigDto): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withConfig(config)));
-    }
-
-    /** Sets the created timestamp */
-    withCreatedAt(createdAt: string): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withCreatedAt(createdAt)));
-    }
-
-    /** Sets the modified timestamp */
-    withModifiedAt(modifiedAt: string): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withModifiedAt(modifiedAt)));
-    }
-
-    /** Sets the correlation ID */
-    withCorrelationId(correlationId: string): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withCorrelationId(correlationId)));
-    }
-
-    /** Configures with optional callback */
-    withOptionalCallback(options?: WithOptionalCallbackOptions): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withOptionalCallback(options)));
-    }
-
-    /** Sets the resource status */
-    withStatus(status: TestResourceStatus): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withStatus(status)));
-    }
-
-    /** Configures with nested DTO */
-    withNestedConfig(config: TestNestedDto): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withNestedConfig(config)));
-    }
-
-    /** Adds validation callback */
-    withValidator(validator: (arg: TestResourceContext) => Promise<boolean>): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withValidator(validator)));
-    }
-
-    /** Waits for another resource (test version) */
-    testWaitFor(dependency: Resource | ResourceWithConnectionString | ResourceWithEnvironment | TestDatabaseResource | TestRedisResource | TestVaultResource): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.testWaitFor(dependency)));
-    }
-
-    /** Adds a dependency on another resource */
-    withDependency(dependency: ResourceWithConnectionString | TestRedisResource): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withDependency(dependency)));
-    }
-
-    /** Adds a dependency from a string or another resource */
-    withUnionDependency(dependency: string | ResourceWithConnectionString | TestRedisResource): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withUnionDependency(dependency)));
-    }
-
-    /** Sets the endpoints */
-    withEndpoints(endpoints: string[]): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withEndpoints(endpoints)));
-    }
-
-    /** Performs a cancellable operation */
-    withCancellableOperation(operation: (arg: CancellationToken) => Promise<void>): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withCancellableOperation(operation)));
-    }
-
-    /** Adds a label to the resource */
-    withMergeLabel(label: string): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withMergeLabel(label)));
-    }
-
-    /** Adds a categorized label to the resource */
-    withMergeLabelCategorized(label: string, category: string): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withMergeLabelCategorized(label, category)));
-    }
-
-    /** Configures a named endpoint */
-    withMergeEndpoint(endpointName: string, port: number): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withMergeEndpoint(endpointName, port)));
-    }
-
-    /** Configures a named endpoint with scheme */
-    withMergeEndpointScheme(endpointName: string, port: number, scheme: string): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withMergeEndpointScheme(endpointName, port, scheme)));
-    }
-
-    /** Configures resource logging */
-    withMergeLogging(logLevel: string, options?: WithMergeLoggingOptions): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withMergeLogging(logLevel, options)));
-    }
-
-    /** Configures resource logging with file path */
-    withMergeLoggingPath(logLevel: string, logPath: string, options?: WithMergeLoggingPathOptions): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withMergeLoggingPath(logLevel, logPath, options)));
-    }
-
-    /** Configures a route */
-    withMergeRoute(path: string, method: string, handler: string, priority: number): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withMergeRoute(path, method, handler, priority)));
-    }
-
-    /** Configures a route with middleware */
-    withMergeRouteMiddleware(path: string, method: string, handler: string, priority: number, middleware: string): ResourcePromise {
-        return new ResourcePromiseImpl(this._promise.then(obj => obj.withMergeRouteMiddleware(path, method, handler, priority, middleware)));
-    }
-
-}
+/** @internal */
+const ResourcePromiseImpl = $aspireCreateFluentPromiseClass<Resource, ResourcePromise>((): $aspireFluentPromiseTransitions => ({
+    ["withOptionalString"]: () => ResourcePromiseImpl,
+    ["withConfig"]: () => ResourcePromiseImpl,
+    ["withCreatedAt"]: () => ResourcePromiseImpl,
+    ["withModifiedAt"]: () => ResourcePromiseImpl,
+    ["withCorrelationId"]: () => ResourcePromiseImpl,
+    ["withOptionalCallback"]: () => ResourcePromiseImpl,
+    ["withStatus"]: () => ResourcePromiseImpl,
+    ["withNestedConfig"]: () => ResourcePromiseImpl,
+    ["withValidator"]: () => ResourcePromiseImpl,
+    ["testWaitFor"]: () => ResourcePromiseImpl,
+    ["withDependency"]: () => ResourcePromiseImpl,
+    ["withUnionDependency"]: () => ResourcePromiseImpl,
+    ["withEndpoints"]: () => ResourcePromiseImpl,
+    ["withCancellableOperation"]: () => ResourcePromiseImpl,
+    ["withMergeLabel"]: () => ResourcePromiseImpl,
+    ["withMergeLabelCategorized"]: () => ResourcePromiseImpl,
+    ["withMergeEndpoint"]: () => ResourcePromiseImpl,
+    ["withMergeEndpointScheme"]: () => ResourcePromiseImpl,
+    ["withMergeLogging"]: () => ResourcePromiseImpl,
+    ["withMergeLoggingPath"]: () => ResourcePromiseImpl,
+    ["withMergeRoute"]: () => ResourcePromiseImpl,
+    ["withMergeRouteMiddleware"]: () => ResourcePromiseImpl,
+}));
 
 // ============================================================================
 // ResourceWithConnectionString
@@ -3261,12 +3661,16 @@ class ResourcePromiseImpl implements ResourcePromise {
 
 export interface ResourceWithConnectionString {
     toJSON(): MarshalledHandle;
+    /** Sets the connection string using a reference expression */
     withConnectionString(connectionString: ReferenceExpression): ResourceWithConnectionStringPromise;
+    /** Sets connection string using direct interface target */
     withConnectionStringDirect(connectionString: string): ResourceWithConnectionStringPromise;
 }
 
 export interface ResourceWithConnectionStringPromise extends PromiseLike<ResourceWithConnectionString> {
+    /** Sets the connection string using a reference expression */
     withConnectionString(connectionString: ReferenceExpression): ResourceWithConnectionStringPromise;
+    /** Sets connection string using direct interface target */
     withConnectionStringDirect(connectionString: string): ResourceWithConnectionStringPromise;
 }
 
@@ -3291,7 +3695,7 @@ class ResourceWithConnectionStringImpl extends ResourceBuilderBase<IResourceWith
 
     /** Sets the connection string using a reference expression */
     withConnectionString(connectionString: ReferenceExpression): ResourceWithConnectionStringPromise {
-        return new ResourceWithConnectionStringPromiseImpl(this._withConnectionStringInternal(connectionString));
+        return new ResourceWithConnectionStringPromiseImpl(this._withConnectionStringInternal(connectionString), this._client);
     }
 
     /** @internal */
@@ -3306,37 +3710,16 @@ class ResourceWithConnectionStringImpl extends ResourceBuilderBase<IResourceWith
 
     /** Sets connection string using direct interface target */
     withConnectionStringDirect(connectionString: string): ResourceWithConnectionStringPromise {
-        return new ResourceWithConnectionStringPromiseImpl(this._withConnectionStringDirectInternal(connectionString));
+        return new ResourceWithConnectionStringPromiseImpl(this._withConnectionStringDirectInternal(connectionString), this._client);
     }
 
 }
 
-/**
- * Thenable wrapper for ResourceWithConnectionString that enables fluent chaining.
- * @example
- * await builder.addSomething().withX().withY();
- */
-class ResourceWithConnectionStringPromiseImpl implements ResourceWithConnectionStringPromise {
-    constructor(private _promise: Promise<ResourceWithConnectionString>) {}
-
-    then<TResult1 = ResourceWithConnectionString, TResult2 = never>(
-        onfulfilled?: ((value: ResourceWithConnectionString) => TResult1 | PromiseLike<TResult1>) | null,
-        onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
-    ): PromiseLike<TResult1 | TResult2> {
-        return this._promise.then(onfulfilled, onrejected);
-    }
-
-    /** Sets the connection string using a reference expression */
-    withConnectionString(connectionString: ReferenceExpression): ResourceWithConnectionStringPromise {
-        return new ResourceWithConnectionStringPromiseImpl(this._promise.then(obj => obj.withConnectionString(connectionString)));
-    }
-
-    /** Sets connection string using direct interface target */
-    withConnectionStringDirect(connectionString: string): ResourceWithConnectionStringPromise {
-        return new ResourceWithConnectionStringPromiseImpl(this._promise.then(obj => obj.withConnectionStringDirect(connectionString)));
-    }
-
-}
+/** @internal */
+const ResourceWithConnectionStringPromiseImpl = $aspireCreateFluentPromiseClass<ResourceWithConnectionString, ResourceWithConnectionStringPromise>((): $aspireFluentPromiseTransitions => ({
+    ["withConnectionString"]: () => ResourceWithConnectionStringPromiseImpl,
+    ["withConnectionStringDirect"]: () => ResourceWithConnectionStringPromiseImpl,
+}));
 
 // ============================================================================
 // ResourceWithEnvironment
@@ -3344,12 +3727,16 @@ class ResourceWithConnectionStringPromiseImpl implements ResourceWithConnectionS
 
 export interface ResourceWithEnvironment {
     toJSON(): MarshalledHandle;
+    /** Configures environment with callback (test version) */
     testWithEnvironmentCallback(callback: (arg: TestEnvironmentContext) => Promise<void>): ResourceWithEnvironmentPromise;
+    /** Sets environment variables */
     withEnvironmentVariables(variables: Record<string, string>): ResourceWithEnvironmentPromise;
 }
 
 export interface ResourceWithEnvironmentPromise extends PromiseLike<ResourceWithEnvironment> {
+    /** Configures environment with callback (test version) */
     testWithEnvironmentCallback(callback: (arg: TestEnvironmentContext) => Promise<void>): ResourceWithEnvironmentPromise;
+    /** Sets environment variables */
     withEnvironmentVariables(variables: Record<string, string>): ResourceWithEnvironmentPromise;
 }
 
@@ -3379,7 +3766,7 @@ class ResourceWithEnvironmentImpl extends ResourceBuilderBase<IResourceWithEnvir
 
     /** Configures environment with callback (test version) */
     testWithEnvironmentCallback(callback: (arg: TestEnvironmentContext) => Promise<void>): ResourceWithEnvironmentPromise {
-        return new ResourceWithEnvironmentPromiseImpl(this._testWithEnvironmentCallbackInternal(callback));
+        return new ResourceWithEnvironmentPromiseImpl(this._testWithEnvironmentCallbackInternal(callback), this._client);
     }
 
     /** @internal */
@@ -3394,36 +3781,151 @@ class ResourceWithEnvironmentImpl extends ResourceBuilderBase<IResourceWithEnvir
 
     /** Sets environment variables */
     withEnvironmentVariables(variables: Record<string, string>): ResourceWithEnvironmentPromise {
-        return new ResourceWithEnvironmentPromiseImpl(this._withEnvironmentVariablesInternal(variables));
+        return new ResourceWithEnvironmentPromiseImpl(this._withEnvironmentVariablesInternal(variables), this._client);
     }
 
 }
 
-/**
- * Thenable wrapper for ResourceWithEnvironment that enables fluent chaining.
- * @example
- * await builder.addSomething().withX().withY();
- */
-class ResourceWithEnvironmentPromiseImpl implements ResourceWithEnvironmentPromise {
-    constructor(private _promise: Promise<ResourceWithEnvironment>) {}
+/** @internal */
+const ResourceWithEnvironmentPromiseImpl = $aspireCreateFluentPromiseClass<ResourceWithEnvironment, ResourceWithEnvironmentPromise>((): $aspireFluentPromiseTransitions => ({
+    ["testWithEnvironmentCallback"]: () => ResourceWithEnvironmentPromiseImpl,
+    ["withEnvironmentVariables"]: () => ResourceWithEnvironmentPromiseImpl,
+}));
 
-    then<TResult1 = ResourceWithEnvironment, TResult2 = never>(
-        onfulfilled?: ((value: ResourceWithEnvironment) => TResult1 | PromiseLike<TResult1>) | null,
-        onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
-    ): PromiseLike<TResult1 | TResult2> {
-        return this._promise.then(onfulfilled, onrejected);
+// ============================================================================
+// TestMarkerResource
+// ============================================================================
+
+export interface TestMarkerResource {
+    toJSON(): MarshalledHandle;
+}
+
+export interface TestMarkerResourcePromise extends PromiseLike<TestMarkerResource> {
+}
+
+// ============================================================================
+// TestMarkerResourceImpl
+// ============================================================================
+
+class TestMarkerResourceImpl extends ResourceBuilderBase<ITestMarkerResourceHandle> implements TestMarkerResource {
+    constructor(handle: ITestMarkerResourceHandle, client: AspireClientRpc) {
+        super(handle, client);
     }
 
-    /** Configures environment with callback (test version) */
-    testWithEnvironmentCallback(callback: (arg: TestEnvironmentContext) => Promise<void>): ResourceWithEnvironmentPromise {
-        return new ResourceWithEnvironmentPromiseImpl(this._promise.then(obj => obj.testWithEnvironmentCallback(callback)));
+}
+
+/** @internal */
+const TestMarkerResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestMarkerResource, TestMarkerResourcePromise>((): $aspireFluentPromiseTransitions => ({
+}));
+
+// ============================================================================
+// TestMutablePromiseCollisionResource
+// ============================================================================
+
+/** A mutable-property-only resource used to verify that property setters do not require Promise wrappers. */
+export interface TestMutablePromiseCollisionResource {
+    toJSON(): MarshalledHandle;
+    /** Gets or sets the test value. */
+    value: {
+        get: () => Promise<string>;
+        set: (value: string) => Promise<void>;
+    };
+}
+
+// ============================================================================
+// TestMutablePromiseCollisionResourceImpl
+// ============================================================================
+
+/** A mutable-property-only resource used to verify that property setters do not require Promise wrappers. */
+class TestMutablePromiseCollisionResourceImpl extends ResourceBuilderBase<ITestMutablePromiseCollisionResourceHandle> implements TestMutablePromiseCollisionResource {
+    constructor(handle: ITestMutablePromiseCollisionResourceHandle, client: AspireClientRpc) {
+        super(handle, client);
     }
 
-    /** Sets environment variables */
-    withEnvironmentVariables(variables: Record<string, string>): ResourceWithEnvironmentPromise {
-        return new ResourceWithEnvironmentPromiseImpl(this._promise.then(obj => obj.withEnvironmentVariables(variables)));
+    value = {
+        get: async (): Promise<string> => {
+            return await this._client.invokeCapability<string>(
+                'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/ITestMutablePromiseCollisionResource.value',
+                { context: this._handle }
+            );
+        },
+        set: async (value: string): Promise<void> => {
+            await this._client.invokeCapability<void>(
+                'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/ITestMutablePromiseCollisionResource.setValue',
+                { context: this._handle, value }
+            );
+        }
+    };
+
+}
+
+// ============================================================================
+// TestMutablePromiseCollisionResourcePromise
+// ============================================================================
+
+export interface TestMutablePromiseCollisionResourcePromise {
+    toJSON(): MarshalledHandle;
+}
+
+// ============================================================================
+// TestMutablePromiseCollisionResourcePromiseImpl
+// ============================================================================
+
+class TestMutablePromiseCollisionResourcePromiseImpl extends ResourceBuilderBase<ITestMutablePromiseCollisionResourcePromiseHandle> implements TestMutablePromiseCollisionResourcePromise {
+    constructor(handle: ITestMutablePromiseCollisionResourcePromiseHandle, client: AspireClientRpc) {
+        super(handle, client);
     }
 
+}
+
+// ============================================================================
+// TestPromiseCollisionResource
+// ============================================================================
+
+export interface TestPromiseCollisionResource {
+    toJSON(): MarshalledHandle;
+}
+
+// ============================================================================
+// TestPromiseCollisionResourceImpl
+// ============================================================================
+
+class TestPromiseCollisionResourceImpl extends ResourceBuilderBase<ITestPromiseCollisionResourceHandle> implements TestPromiseCollisionResource {
+    constructor(handle: ITestPromiseCollisionResourceHandle, client: AspireClientRpc) {
+        super(handle, client);
+    }
+
+}
+
+// ============================================================================
+// TestPromiseCollisionResourcePromise
+// ============================================================================
+
+export interface TestPromiseCollisionResourcePromise {
+    toJSON(): MarshalledHandle;
+}
+
+// ============================================================================
+// TestPromiseCollisionResourcePromiseImpl
+// ============================================================================
+
+class TestPromiseCollisionResourcePromiseImpl extends ResourceBuilderBase<ITestPromiseCollisionResourcePromiseHandle> implements TestPromiseCollisionResourcePromise {
+    constructor(handle: ITestPromiseCollisionResourcePromiseHandle, client: AspireClientRpc) {
+        super(handle, client);
+    }
+
+}
+
+// ============================================================================
+// Entry Point Functions
+// ============================================================================
+
+export async function getStaticNullableStringAsync(client: AspireClientRpc): Promise<string | null> {
+    const rpcArgs: Record<string, unknown> = {  };
+    return await client.invokeCapability<string | null>(
+        'Aspire.Hosting.CodeGeneration.TypeScript.Tests/getStaticNullableStringAsync',
+        rpcArgs
+    );
 }
 
 // ============================================================================
@@ -3464,13 +3966,18 @@ export async function connect(): Promise<AspireClientRpc> {
  *
  * @example
  * const builder = await createBuilder();
- * builder.addRedis("cache");
- * builder.addContainer("api", "mcr.microsoft.com/dotnet/samples:aspnetapp");
+ * await builder.addRedis("cache");
+ * await builder.addContainer("api", "mcr.microsoft.com/dotnet/samples:aspnetapp");
  * const app = await builder.build();
  * await app.run();
  */
 export async function createBuilder(options?: CreateBuilderOptions): Promise<DistributedApplicationBuilder> {
     const client = await connect();
+
+    // Apply client-side options before any tracking begins
+    if (options?.throwOnPendingRejections === false) {
+        client.throwOnPendingRejections = false;
+    }
 
     // Default args, projectDirectory, and appHostFilePath if not provided
     // ASPIRE_APPHOST_FILEPATH is set by the CLI for consistent socket hash computation
@@ -3481,17 +3988,20 @@ export async function createBuilder(options?: CreateBuilderOptions): Promise<Dis
         appHostFilePath: options?.appHostFilePath ?? process.env.ASPIRE_APPHOST_FILEPATH
     };
 
+    // Strip client-only options before sending to the host
+    delete effectiveOptions.throwOnPendingRejections;
+
     const handle = await client.invokeCapability<IDistributedApplicationBuilderHandle>(
-        'Aspire.Hosting/createBuilderWithOptions',
-        { options: effectiveOptions }
+        'Aspire.Hosting/createBuilder',
+        { argsOrOptions: effectiveOptions }
     );
     return new DistributedApplicationBuilderImpl(handle, client);
 }
 
 // Re-export commonly used types
-export { Handle, AppHostUsageError, CancellationToken, CapabilityError, registerCallback } from './transport.js';
-export { refExpr, ReferenceExpression } from './base.js';
-export type { HandleReference } from './base.js';
+export { Handle, AppHostUsageError, CancellationToken, CapabilityError, registerCallback } from './transport.mjs';
+export { refExpr, ReferenceExpression } from './base.mjs';
+export type { HandleReference, Awaitable } from './base.mjs';
 
 // ============================================================================
 // Global Error Handling
@@ -3525,10 +4035,18 @@ process.on('unhandledRejection', (reason: unknown) => {
 process.on('uncaughtException', (error: Error) => {
     if (error instanceof AppHostUsageError) {
         console.error(`\n❌ AppHost Error: ${error.message}`);
+    } else if (error instanceof CapabilityError) {
+        console.error(`\n❌ Capability Error: ${error.message}`);
+        console.error(`   Code: ${error.code}`);
+        if (error.capability) {
+            console.error(`   Capability: ${error.capability}`);
+        }
     } else {
         console.error(`\n❌ Uncaught Exception: ${error.message}`);
     }
-    if (!(error instanceof AppHostUsageError) && error.stack) {
+    // Suppress stack traces for structured errors (AppHostUsageError, CapabilityError)
+    // to keep polyglot output clean. Use --verbose for full diagnostics.
+    if (!(error instanceof AppHostUsageError) && !(error instanceof CapabilityError) && error.stack) {
         console.error(error.stack);
     }
     process.exit(1);
@@ -3542,7 +4060,9 @@ process.on('uncaughtException', (error: Error) => {
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCallbackContext', (handle, client) => new TestCallbackContextImpl(handle as TestCallbackContextHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCollectionContext', (handle, client) => new TestCollectionContextImpl(handle as TestCollectionContextHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestEnvironmentContext', (handle, client) => new TestEnvironmentContextImpl(handle as TestEnvironmentContextHandle, client));
+registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestMutableCollectionContext', (handle, client) => new TestMutableCollectionContextImpl(handle as TestMutableCollectionContextHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestResourceContext', (handle, client) => new TestResourceContextImpl(handle as TestResourceContextHandle, client));
+registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestReturnValueContext', (handle, client) => new TestReturnValueContextImpl(handle as TestReturnValueContextHandle, client));
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.IDistributedApplicationBuilder', (handle, client) => new DistributedApplicationBuilderImpl(handle as IDistributedApplicationBuilderHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestDatabaseResource', (handle, client) => new TestDatabaseResourceImpl(handle as TestDatabaseResourceHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestRedisResource', (handle, client) => new TestRedisResourceImpl(handle as TestRedisResourceHandle, client));
@@ -3550,4 +4070,10 @@ registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hos
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.IResource', (handle, client) => new ResourceImpl(handle as IResourceHandle, client));
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.IResourceWithConnectionString', (handle, client) => new ResourceWithConnectionStringImpl(handle as IResourceWithConnectionStringHandle, client));
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.IResourceWithEnvironment', (handle, client) => new ResourceWithEnvironmentImpl(handle as IResourceWithEnvironmentHandle, client));
+registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestMarkerResource', (handle, client) => new TestMarkerResourceImpl(handle as ITestMarkerResourceHandle, client));
+registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestMutablePromiseCollisionResource', (handle, client) => new TestMutablePromiseCollisionResourceImpl(handle as ITestMutablePromiseCollisionResourceHandle, client));
+registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestMutablePromiseCollisionResourcePromise', (handle, client) => new TestMutablePromiseCollisionResourcePromiseImpl(handle as ITestMutablePromiseCollisionResourcePromiseHandle, client));
+registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestPromiseCollisionResource', (handle, client) => new TestPromiseCollisionResourceImpl(handle as ITestPromiseCollisionResourceHandle, client));
+registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestPromiseCollisionResourcePromise', (handle, client) => new TestPromiseCollisionResourcePromiseImpl(handle as ITestPromiseCollisionResourcePromiseHandle, client));
+registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestVaultResource', (handle, client) => new TestVaultResourceImpl(handle as TestVaultResourceHandle, client));
 

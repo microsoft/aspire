@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Cli.EndToEnd.Tests.Helpers;
-using Aspire.Cli.Tests.Utils;
 using Aspire.TestUtilities;
 using Hex1b.Automation;
 using Xunit;
@@ -20,43 +19,35 @@ public sealed class KubernetesPublishTests(ITestOutputHelper output)
     private const string ProjectName = "AspireKubernetesPublishTest";
     private const string ClusterNamePrefix = "aspire-e2e";
 
-    private static string KindVersion => Environment.GetEnvironmentVariable("KIND_VERSION") ?? "v0.31.0";
-    private static string HelmVersion => Environment.GetEnvironmentVariable("HELM_VERSION") ?? "v3.17.3";
+    private static string KindVersion => KubernetesE2EVersions.KindVersion;
+    private static string HelmVersion => KubernetesE2EVersions.HelmVersion;
 
     private static string GenerateUniqueClusterName() =>
         $"{ClusterNamePrefix}-{Guid.NewGuid():N}"[..32]; // KinD cluster names max 32 chars
 
     [Fact]
-    [QuarantinedTest("https://github.com/microsoft/aspire/issues/15511")]
+    [QuarantinedTest("https://github.com/microsoft/aspire/issues/15870")]
     public async Task CreateAndPublishToKubernetes()
     {
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
         using var workspace = TemporaryWorkspace.Create(output);
 
-        var prNumber = CliE2ETestHelpers.GetRequiredPrNumber();
-        var commitSha = CliE2ETestHelpers.GetRequiredCommitSha();
-        var isCI = CliE2ETestHelpers.IsRunningInCI;
         var clusterName = GenerateUniqueClusterName();
 
         output.WriteLine($"Using KinD version: {KindVersion}");
         output.WriteLine($"Using Helm version: {HelmVersion}");
         output.WriteLine($"Using cluster name: {clusterName}");
 
-        using var terminal = CliE2ETestHelpers.CreateTestTerminal();
-
-        var pendingRun = terminal.RunAsync(TestContext.Current.CancellationToken);
-
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, mountDockerSocket: true, workspace: workspace);
         var counter = new SequenceCounter();
         var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
 
-        // Prepare environment
-        await auto.PrepareEnvironmentAsync(workspace, counter);
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
 
-        if (isCI)
-        {
-            await auto.InstallAspireCliFromPullRequestAsync(prNumber, counter);
-            await auto.SourceAspireCliEnvironmentAsync(counter);
-            await auto.VerifyAspireCliVersionAsync(commitSha, counter);
-        }
+        await auto.VerifyPullRequestCliVersionAsync(counter);
 
         try
         {
@@ -109,6 +100,11 @@ public sealed class KubernetesPublishTests(ITestOutputHelper output)
             await auto.EnterAsync();
             await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(3));
 
+            // KinD runs on the host Docker daemon, so use its internal API endpoint from the test container.
+            await auto.TypeAsync($"docker network connect \"kind\" \"$(hostname)\" 2>/dev/null || true && kind export kubeconfig --name={clusterName} --internal >/dev/null");
+            await auto.EnterAsync();
+            await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(30));
+
             // Verify cluster is ready
             await auto.TypeAsync($"kubectl cluster-info --context kind-{clusterName}");
             await auto.EnterAsync();
@@ -132,12 +128,9 @@ public sealed class KubernetesPublishTests(ITestOutputHelper output)
 
             // Step 3: Add Aspire.Hosting.Kubernetes package using aspire add
             // Pass the package name directly as an argument to avoid interactive selection
-            // The version selection prompt always appears for 'aspire add'
             await auto.TypeAsync("aspire add Aspire.Hosting.Kubernetes");
             await auto.EnterAsync();
-            await auto.WaitUntilTextAsync("(based on NuGet.config)", timeout: TimeSpan.FromSeconds(60));
-            await auto.EnterAsync(); // select first version
-            await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(180));
+            await auto.WaitForAspireAddCompletionAsync(counter, TimeSpan.FromSeconds(180));
 
             // Step 4: Modify AppHost's main file to add Kubernetes environment
             // Note: Aspire templates use AppHost.cs as the main entry point, not Program.cs
@@ -292,18 +285,13 @@ builder.Build().Run();
             // Phase 6: Cleanup
             // =====================================================================
 
-            // Uninstall the Helm release
-            await auto.TypeAsync("helm uninstall aspire-app");
-            await auto.EnterAsync();
-            await auto.WaitForSuccessPromptAsync(counter);
+            // Destroy the deployment using aspire destroy (runs helm uninstall)
+            await auto.AspireDestroyAsync(counter);
 
             // Delete the KinD cluster
             await auto.TypeAsync($"kind delete cluster --name={clusterName}");
             await auto.EnterAsync();
             await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(60));
-
-            await auto.TypeAsync("exit");
-            await auto.EnterAsync();
         }
         finally
         {
@@ -326,7 +314,111 @@ builder.Build().Run();
                 output.WriteLine($"Cleanup: Failed to delete KinD cluster '{clusterName}': {ex.Message}");
             }
         }
+    }
 
-        await pendingRun;
+    [Fact]
+    [CaptureWorkspaceOnFailure]
+    public async Task RenderEmbeddedEnvironmentExpressionsWithHelm()
+    {
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
+        using var workspace = TemporaryWorkspace.Create(output);
+
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, workspace: workspace);
+        var counter = new SequenceCounter();
+        var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
+
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
+        await auto.VerifyPullRequestCliVersionAsync(counter);
+        await auto.InstallKindAndHelmAsync(counter);
+
+        await auto.AspireNewAsync(ProjectName, counter, useRedisCache: false);
+        await auto.RunCommandAsync($"cd {ProjectName}", counter);
+
+        await auto.TypeAsync("aspire add Aspire.Hosting.Kubernetes");
+        await auto.EnterAsync();
+        await auto.WaitForAspireAddCompletionAsync(counter, TimeSpan.FromSeconds(180));
+
+        var appHostFilePath = Path.Combine(
+            workspace.WorkspaceRoot.FullName,
+            ProjectName,
+            $"{ProjectName}.AppHost",
+            "AppHost.cs");
+
+        File.WriteAllText(
+            appHostFilePath,
+            """
+            #pragma warning disable ASPIRECOMPUTE003
+            using Aspire.Hosting;
+            using Aspire.Hosting.Kubernetes;
+
+            var builder = DistributedApplication.CreateBuilder(args);
+
+            var host = builder.AddParameter("host", "publish-host");
+            var token = builder.AddParameter("token", "publish-token", secret: true);
+            var mode = builder.AddParameter("mode", "enabled", publishValueAsDefault: true);
+            var enableTls = builder.AddParameter("enable-tls", "False", publishValueAsDefault: true);
+            var user = builder.AddParameter("user", "publish-user", publishValueAsDefault: true);
+            var password = builder.AddParameter("password", "publish-password", secret: true);
+
+            builder.AddContainer("myapp", "nginx")
+                .WithEnvironment("SOME_URL", $"http://{host}/test")
+                .WithEnvironment("SECRET_URL", $"http://{host}/test?token={token}")
+                .WithEnvironment(context =>
+                {
+                    var options = ReferenceExpression.CreateConditional(
+                        mode.Resource,
+                        "enabled",
+                        ReferenceExpression.Create($"user={user};password={password}"),
+                        ReferenceExpression.Create($"disabled"));
+
+                    context.EnvironmentVariables["OPTIONS"] = options;
+                    context.EnvironmentVariables["EMBEDDED_OPTIONS"] = ReferenceExpression.Create($"prefix-{options}-suffix");
+                    context.EnvironmentVariables["TLS_SUFFIX"] = ReferenceExpression.CreateConditional(
+                        enableTls.Resource,
+                        bool.TrueString,
+                        ReferenceExpression.Create($",ssl=true"),
+                        ReferenceExpression.Create($",ssl=false"));
+                });
+
+            builder.AddKubernetesEnvironment("env");
+
+            builder.Build().Run();
+            """);
+
+        await auto.RunCommandAsync("unset ASPIRE_PLAYGROUND", counter);
+        await auto.RunCommandAsync(
+            "aspire publish -o helm-output --non-interactive",
+            counter,
+            TimeSpan.FromMinutes(5));
+        await auto.RunCommandAsync(
+            "printf 'parameters:\\n  myapp:\\n    enable_tls: True\\n' > deploy-values.yaml",
+            counter);
+        await auto.RunCommandAsync(
+            "helm template aspire-app helm-output " +
+            "--values deploy-values.yaml " +
+            "--set-string config.myapp.host=rendered-host " +
+            "--set-string secrets.myapp.token=rendered-token " +
+            "--set-string parameters.myapp.mode=enabled " +
+            "--set-string config.myapp.user=rendered-user " +
+            "--set-string 'secrets.myapp.password=rendered: password' > rendered.yaml",
+            counter);
+        await auto.RunCommandAsync(
+            "grep -F 'SOME_URL: \"http://rendered-host/test\"' rendered.yaml",
+            counter);
+        await auto.RunCommandAsync(
+            "grep -F 'TLS_SUFFIX: \",ssl=true\"' rendered.yaml",
+            counter);
+        await auto.RunCommandAsync(
+            "grep -F 'SECRET_URL: \"http://rendered-host/test?token=rendered-token\"' rendered.yaml",
+            counter);
+        await auto.RunCommandAsync(
+            "grep -F 'OPTIONS: \"user=rendered-user;password=rendered: password\"' rendered.yaml",
+            counter);
+        await auto.RunCommandAsync(
+            "grep -F 'EMBEDDED_OPTIONS: \"prefix-user=rendered-user;password=rendered: password-suffix\"' rendered.yaml",
+            counter);
     }
 }

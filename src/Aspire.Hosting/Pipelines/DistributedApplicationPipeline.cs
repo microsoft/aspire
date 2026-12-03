@@ -2,9 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRECOMPUTE003
-#pragma warning disable ASPIREINTERACTION001
-#pragma warning disable ASPIREPIPELINES001
-#pragma warning disable ASPIREPIPELINES002
+#pragma warning disable ASPIRECONTAINERRUNTIME001
 #pragma warning disable ASPIREPIPELINES003
 
 using System.Diagnostics;
@@ -12,6 +10,7 @@ using System.Globalization;
 using System.Runtime.ExceptionServices;
 using System.Text;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Pipelines.Internal;
 using Aspire.Hosting.Publishing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -23,6 +22,8 @@ namespace Aspire.Hosting.Pipelines;
 [DebuggerDisplay("{ToString(),nq}")]
 internal sealed class DistributedApplicationPipeline : IDistributedApplicationPipeline
 {
+    internal const string ValidateBuildOnlyContainerReferencesStepName = "validate-build-only-container-references";
+
     private readonly List<PipelineStep> _steps = [];
     private readonly List<Func<PipelineConfigurationContext, Task>> _configurationCallbacks = [];
 
@@ -72,45 +73,42 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
                 context.Logger.LogInformation("Initializing deployment for environment '{EnvironmentName}'", hostEnvironment.EnvironmentName);
                 var deploymentStateManager = context.Services.GetRequiredService<IDeploymentStateManager>();
 
-                if (deploymentStateManager.StateFilePath is string stateFilePath && File.Exists(stateFilePath))
+                if (deploymentStateManager.StateFilePath is string stateFilePath &&
+                    File.Exists(stateFilePath) &&
+                    !options.Value.ClearCache)
                 {
-                    // Check if --clear-cache flag is set and prompt user before deleting deployment state
-                    if (!options.Value.ClearCache)
+                    context.Logger.LogInformation("Deployment state will be loaded from: {StateFilePath}", stateFilePath);
+                }
+                else if (options.Value.ClearCache &&
+                    deploymentStateManager.StateFilePath is string existingStateFilePath &&
+                    (File.Exists(existingStateFilePath) ||
+                     File.Exists(FileDeploymentStateManager.GetMigrationStatePath(existingStateFilePath))))
+                {
+                    var interactionService = context.Services.GetRequiredService<IInteractionService>();
+                    if (interactionService.IsAvailable)
                     {
-                        // Add a task to show the deployment state file path if available
-                        context.Logger.LogInformation("Deployment state will be loaded from: {StateFilePath}", stateFilePath);
-                    }
-                    else
-                    {
-                        var interactionService = context.Services.GetRequiredService<IInteractionService>();
-                        if (interactionService.IsAvailable)
+                        var result = await interactionService.PromptNotificationAsync(
+                            "Clear Deployment State",
+                            $"The deployment state for the '{hostEnvironment.EnvironmentName}' environment will be cleared. Do you want to continue?",
+                            new NotificationInteractionOptions
                         {
-                            var result = await interactionService.PromptNotificationAsync(
-                                "Clear Deployment State",
-                                $"The deployment state for the '{hostEnvironment.EnvironmentName}' environment will be deleted. Do you want to continue?",
-                                new NotificationInteractionOptions
-                                {
-                                    Intent = MessageIntent.Confirmation,
-                                    ShowSecondaryButton = true,
-                                    ShowDismiss = false,
-                                    PrimaryButtonText = "Yes",
-                                    SecondaryButtonText = "No"
-                                },
-                                context.CancellationToken).ConfigureAwait(false);
+                            Intent = MessageIntent.Confirmation,
+                            ShowSecondaryButton = true,
+                            ShowDismiss = false,
+                            PrimaryButtonText = "Yes",
+                            SecondaryButtonText = "No"
+                        },
+                        context.CancellationToken).ConfigureAwait(false);
 
-                            if (result.Canceled || !result.Data)
-                            {
-                                // User declined or canceled - exit the deployment
-                                context.Logger.LogInformation("User declined to clear deployment state. Canceling pipeline execution.");
-
-                                throw new OperationCanceledException("Pipeline execution canceled by user.");
-                            }
-
-                            // User confirmed - delete the deployment state file
-                            context.Logger.LogInformation("Deleting deployment state file at {Path} due to --clear-cache flag", stateFilePath);
-                            File.Delete(stateFilePath);
+                        if (result.Canceled || !result.Data)
+                        {
+                            context.Logger.LogInformation("User declined to clear deployment state. Canceling pipeline execution.");
+                            throw new OperationCanceledException("Pipeline execution canceled by user.");
                         }
                     }
+
+                    context.Logger.LogInformation("Clearing deployment state due to --clear-cache flag.");
+                    await deploymentStateManager.ClearAllStateAsync(context.CancellationToken).ConfigureAwait(false);
                 }
 
                 var computeResources = context.Model.Resources
@@ -150,6 +148,22 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
             Name = WellKnownPipelineSteps.BuildPrereq,
             Description = "Prerequisite step that runs before any build operations.",
             Action = context => Task.CompletedTask
+        });
+
+        // Container runtime health check step. Checks if the Docker/Podman daemon is running.
+        // Build steps that need a container runtime depend on this step via DependsOnSteps.
+        // In interactive mode, prompts the user to start the runtime instead of failing immediately.
+        _steps.Add(new PipelineStep
+        {
+            Name = WellKnownPipelineSteps.CheckContainerRuntime,
+            Description = "Checks whether the container runtime (Docker/Podman) is running.",
+            Action = async context =>
+            {
+                var runtimeResolver = context.Services.GetRequiredService<IContainerRuntimeResolver>();
+                var containerRuntime = await runtimeResolver.ResolveAsync(context.CancellationToken).ConfigureAwait(false);
+                var readiness = context.Services.GetRequiredService<ContainerRuntimeReadiness>();
+                await readiness.EnsureRunningAsync(containerRuntime, context.CancellationToken).ConfigureAwait(false);
+            }
         });
 
         // Add a default "Push" meta-step that all push steps should be required by
@@ -249,6 +263,18 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
             Action = _ => Task.CompletedTask,
         });
 
+        _steps.Add(new PipelineStep
+        {
+            Name = ValidateBuildOnlyContainerReferencesStepName,
+            Description = "Validates that build-only containers are consumed by another resource before publish or deploy.",
+            Action = static context =>
+            {
+                ValidateBuildOnlyContainerReferences(context.Model);
+                return Task.CompletedTask;
+            },
+            RequiredBySteps = [WellKnownPipelineSteps.PublishPrereq, WellKnownPipelineSteps.DeployPrereq],
+        });
+
         // Add diagnostic step for dependency graph analysis
         _steps.Add(new PipelineStep
         {
@@ -264,6 +290,119 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
                 DumpDependencyGraphDiagnostics(stepsToAnalyze, context);
             }
         });
+
+        // Add the before-start step that runs during application startup
+        _steps.Add(new PipelineStep
+        {
+            Name = WellKnownPipelineSteps.BeforeStart,
+            Description = "Aggregation step for operations that run before the application starts.",
+            Action = _ => Task.CompletedTask
+        });
+
+        _steps.Add(new PipelineStep
+        {
+            Name = WellKnownPipelineSteps.ValidateComputeEnvironments,
+            Description = "Validates compute resource bindings before startup.",
+            Action = static context =>
+            {
+                ValidateComputeEnvironmentBindings(context.Model);
+                return Task.CompletedTask;
+            },
+            RequiredBySteps = [WellKnownPipelineSteps.BeforeStart],
+        });
+
+        // Add a "destroy" aggregation step for teardown operations
+        _steps.Add(new PipelineStep
+        {
+            Name = WellKnownPipelineSteps.Destroy,
+            Description = "Aggregation step for all destroy operations. All destroy steps should be required by this step.",
+            Action = async context =>
+            {
+                // Full destroy clears all deployment state — parameters, Azure config, everything.
+                // The next deploy starts completely fresh.
+                var deploymentStateManager = context.Services.GetRequiredService<IDeploymentStateManager>();
+                await deploymentStateManager.ClearAllStateAsync(context.CancellationToken).ConfigureAwait(false);
+            },
+        });
+
+        _steps.Add(new PipelineStep
+        {
+            Name = WellKnownPipelineSteps.DestroyPrereq,
+            Description = "Prerequisite step that runs before any destroy operations.",
+            Action = _ => Task.CompletedTask,
+        });
+    }
+
+    private static void ValidateComputeEnvironmentBindings(DistributedApplicationModel model)
+    {
+        // With multiple compute environments there is no unambiguous default. Surface a clear
+        // error for any compute resource that hasn't been explicitly bound, rather than letting
+        // the environments' steps silently skip it (which would result in the resource
+        // never being deployed).
+
+        var computeEnvironments = model.Resources.OfType<IComputeEnvironmentResource>().ToList();
+        if (computeEnvironments.Count <= 1)
+        {
+            return;
+        }
+
+        var unboundResources = model.Resources
+            .OfType<IComputeResource>()
+            .Where(resource => resource.GetComputeEnvironment() is null)
+            .ToList();
+
+        if (unboundResources.Count == 0)
+        {
+            return;
+        }
+
+        var resourceNames = string.Join("', '", unboundResources.Select(resource => resource.Name));
+        var environmentNames = string.Join("', '", computeEnvironments.Select(environment => environment.Name));
+        throw new InvalidOperationException(
+            $"Compute resource(s) '{resourceNames}' are not assigned to a compute environment, but the model contains multiple compute environments ('{environmentNames}'). " +
+            $"Specify which environment each resource should target by calling 'WithComputeEnvironment' on the resource builder.");
+    }
+
+    private static void ValidateBuildOnlyContainerReferences(DistributedApplicationModel model)
+    {
+        var buildOnlyContainers = model.GetBuildResources()
+            .Where(resource => resource.IsBuildOnlyContainer() && !resource.IsExcludedFromPublish())
+            .ToList();
+
+        if (buildOnlyContainers.Count == 0)
+        {
+            return;
+        }
+
+        var consumedBuildOnlyContainerNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var resource in model.Resources)
+        {
+            if (resource.IsExcludedFromPublish())
+            {
+                continue;
+            }
+
+            foreach (var annotation in resource.Annotations.OfType<ContainerFilesDestinationAnnotation>())
+            {
+                if (!string.Equals(resource.Name, annotation.Source.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    consumedBuildOnlyContainerNames.Add(annotation.Source.Name);
+                }
+            }
+        }
+
+        var unconsumedBuildOnlyContainers = buildOnlyContainers
+            .Where(resource => !consumedBuildOnlyContainerNames.Contains(resource.Name))
+            .ToList();
+
+        if (unconsumedBuildOnlyContainers.Count > 0)
+        {
+            var resourceNames = string.Join("', '", unconsumedBuildOnlyContainers.Select(resource => resource.Name));
+            throw new DistributedApplicationException(
+                $"Build-only container resource(s) '{resourceNames}' are not consumed by another resource and won't participate in publish or deploy. " +
+                $"Reference them from another resource, for example using 'PublishWithContainerFiles' or 'PublishWithStaticFiles', or suppress this validation for the app by calling 'builder.Pipeline.DisableBuildOnlyContainerValidation()'.");
+        }
     }
 
     public bool HasSteps => _steps.Count > 0;
@@ -357,10 +496,102 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
         _configurationCallbacks.Add(callback);
     }
 
+    /// <summary>
+    /// Creates a clone of this pipeline whose built-in steps are independent
+    /// copies (with fresh <see cref="PipelineStep.DependsOnSteps"/> /
+    /// <see cref="PipelineStep.RequiredBySteps"/> and final action lists).
+    /// Configuration callbacks are shallow-copied — the same delegates are reused.
+    /// </summary>
+    /// <remarks>
+    /// Used by <c>DistributedApplication</c> to run the BeforeStart phase against
+    /// a throwaway pipeline instance so that step-graph mutations performed by
+    /// <see cref="ResolveStepsAsync"/> (e.g. <see cref="NormalizeRequiredByToDependsOn"/>
+    /// appending entries to <see cref="PipelineStep.DependsOnSteps"/> on built-in
+    /// steps) do not leak into the singleton pipeline used later for publish.
+    /// </remarks>
+    internal DistributedApplicationPipeline Clone()
+    {
+        var clone = new DistributedApplicationPipeline();
+        clone._steps.Clear();
+        foreach (var step in _steps)
+        {
+            clone._steps.Add(step.Clone());
+        }
+        clone._configurationCallbacks.Clear();
+        clone._configurationCallbacks.AddRange(_configurationCallbacks);
+        return clone;
+    }
+
     public async Task ExecuteAsync(PipelineContext context)
     {
+        var allSteps = await ResolveStepsAsync(context).ConfigureAwait(false);
+
+        if (allSteps.Count == 0)
+        {
+            return;
+        }
+
+        var (stepsToExecute, stepsByName) = FilterStepsForExecution(allSteps, context);
+        context.SelectedSteps = stepsToExecute.AsReadOnly();
+
+        // Build dependency graph and execute with readiness-based scheduler
+        await ExecuteStepsAsTaskDag(stepsToExecute, stepsByName, context).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Executes a specific pipeline step and all its dependencies sequentially.
+    /// </summary>
+    /// <param name="stepName">The name of the step to execute.</param>
+    /// <param name="context">The pipeline context for execution.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    internal async Task ExecuteStepSequentiallyAsync(
+        string stepName,
+        PipelineContext context)
+    {
+        // Validate references only for the steps that will execute. Steps outside the target's
+        // closure may depend on steps that do not exist yet, such as deployment-target provisioning
+        // steps materialized while before-start runs; ExecuteAsync validates the full graph later.
+        var allSteps = await ResolveStepsAsync(context, validateStepReferences: false).ConfigureAwait(false);
+
+        if (allSteps.Count == 0)
+        {
+            return;
+        }
+
+        var allStepsByName = allSteps.ToDictionary(s => s.Name, StringComparer.Ordinal);
+
+        if (!allStepsByName.TryGetValue(stepName, out var targetStep))
+        {
+            var availableSteps = string.Join(", ", allSteps.Select(s => $"'{s.Name}'"));
+            throw new InvalidOperationException(
+                $"Step '{stepName}' not found in pipeline. Available steps: {availableSteps}");
+        }
+
+        var stepsToExecute = ComputeTransitiveDependencies(targetStep, allStepsByName);
+        ValidateStepReferences(stepsToExecute, allStepsByName);
+        context.SelectedSteps = stepsToExecute.AsReadOnly();
+
+        await ExecuteStepsSequentially(stepsToExecute, context).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Resolves all pipeline steps (from built-in steps and resource annotations),
+    /// normalizes RequiredBy relationships to DependsOn, and validates the steps
+    /// without executing them. The returned list is in collection order; use
+    /// <see cref="GetTopologicalOrder"/> to obtain execution order.
+    /// </summary>
+    /// <param name="context">The pipeline context used to resolve the steps.</param>
+    /// <param name="validateStepReferences">
+    /// <see langword="true"/> to require every DependsOn and RequiredBy reference in the pipeline to name
+    /// a resolved step. <see langword="false"/> skips that check (and RequiredBy references to unresolved
+    /// steps) so the caller can validate only the steps it executes.
+    /// </param>
+    internal async Task<List<PipelineStep>> ResolveStepsAsync(PipelineContext context, bool validateStepReferences = true)
+    {
         var annotationSteps = await CollectStepsFromAnnotationsAsync(context).ConfigureAwait(false);
-        var allSteps = _steps.Concat(annotationSteps).ToList();
+        // Configuration callbacks are run on every resolution, so give them fresh built-in steps instead
+        // of retaining dependency and final-action mutations from an earlier list or execute request.
+        var allSteps = _steps.Select(step => step.Clone()).Concat(annotationSteps).ToList();
 
         // Execute configuration callbacks even if there are no steps
         // This allows callbacks to run validation or other logic
@@ -368,22 +599,23 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
 
         if (allSteps.Count == 0)
         {
-            return;
+            return allSteps;
         }
 
-        ValidateSteps(allSteps);
+        var allStepsByName = ValidateUniqueStepNames(allSteps);
+
+        if (validateStepReferences)
+        {
+            ValidateStepReferences(allSteps, allStepsByName);
+        }
 
         // Convert RequiredBy relationships to DependsOn relationships before filtering
-        var allStepsByName = allSteps.ToDictionary(s => s.Name, StringComparer.Ordinal);
-        NormalizeRequiredByToDependsOn(allSteps, allStepsByName);
+        NormalizeRequiredByToDependsOn(allSteps, allStepsByName, ignoreUnknownRequiredBy: !validateStepReferences);
 
         // Capture resolved pipeline data for diagnostics (before filtering)
         _lastResolvedSteps = allSteps;
 
-        var (stepsToExecute, stepsByName) = FilterStepsForExecution(allSteps, context);
-
-        // Build dependency graph and execute with readiness-based scheduler
-        await ExecuteStepsAsTaskDag(stepsToExecute, stepsByName, context).ConfigureAwait(false);
+        return allSteps;
     }
 
     /// <summary>
@@ -392,7 +624,8 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
     /// </summary>
     private static void NormalizeRequiredByToDependsOn(
         List<PipelineStep> steps,
-        Dictionary<string, PipelineStep> stepsByName)
+        Dictionary<string, PipelineStep> stepsByName,
+        bool ignoreUnknownRequiredBy = false)
     {
         foreach (var step in steps)
         {
@@ -400,6 +633,11 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
             {
                 if (!stepsByName.TryGetValue(requiredByStep, out var requiredByStepObj))
                 {
+                    if (ignoreUnknownRequiredBy)
+                    {
+                        continue;
+                    }
+
                     throw new InvalidOperationException(
                         $"Step '{step.Name}' is required by unknown step '{requiredByStep}'");
                 }
@@ -443,7 +681,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
         return (stepsToExecute, filteredStepsByName);
     }
 
-    private static List<PipelineStep> ComputeTransitiveDependencies(
+    internal static List<PipelineStep> ComputeTransitiveDependencies(
         PipelineStep step,
         Dictionary<string, PipelineStep> stepsByName)
     {
@@ -529,6 +767,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
         {
             var configContext = new PipelineConfigurationContext
             {
+                Logger = pipelineContext.Logger,
                 Services = pipelineContext.Services,
                 Steps = allSteps.AsReadOnly(),
                 Model = pipelineContext.Model
@@ -541,24 +780,31 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
         }
     }
 
-    private static void ValidateSteps(IEnumerable<PipelineStep> steps)
+    private static Dictionary<string, PipelineStep> ValidateUniqueStepNames(IEnumerable<PipelineStep> steps)
     {
-        var stepNames = new HashSet<string>(StringComparer.Ordinal);
+        var stepsByName = new Dictionary<string, PipelineStep>(StringComparer.Ordinal);
 
         foreach (var step in steps)
         {
-            if (!stepNames.Add(step.Name))
+            if (!stepsByName.TryAdd(step.Name, step))
             {
                 throw new InvalidOperationException(
                     $"Duplicate step name: '{step.Name}'");
             }
         }
 
+        return stepsByName;
+    }
+
+    private static void ValidateStepReferences(
+        IEnumerable<PipelineStep> steps,
+        Dictionary<string, PipelineStep> stepsByName)
+    {
         foreach (var step in steps)
         {
             foreach (var dependency in step.DependsOnSteps)
             {
-                if (!stepNames.Contains(dependency))
+                if (!stepsByName.ContainsKey(dependency))
                 {
                     throw new InvalidOperationException(
                         $"Step '{step.Name}' depends on unknown step '{dependency}'");
@@ -567,7 +813,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
 
             foreach (var requiredBy in step.RequiredBySteps)
             {
-                if (!stepNames.Contains(requiredBy))
+                if (!stepsByName.ContainsKey(requiredBy))
                 {
                     throw new InvalidOperationException(
                         $"Step '{step.Name}' is required by unknown step '{requiredBy}'");
@@ -578,7 +824,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
 
     /// <summary>
     /// Executes pipeline steps by building a Task DAG where each step waits on its dependencies.
-    /// Uses CancellationToken to stop remaining work when any step fails.
+    /// Failed steps prevent dependent steps from executing, while independent steps continue running.
     /// </summary>
     private static async Task ExecuteStepsAsTaskDag(
         List<PipelineStep> steps,
@@ -588,161 +834,190 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
         // Validate no cycles exist in the dependency graph
         ValidateDependencyGraph(steps, stepsByName);
 
-        // Create a linked CancellationTokenSource that will be cancelled when any step fails
-        // or when the original context token is cancelled
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
-
-        // Store the original token and set the linked token on the context
-        var originalToken = context.CancellationToken;
-        context.CancellationToken = linkedCts.Token;
-
-        try
+        // Create a TaskCompletionSource for each step
+        var stepCompletions = new Dictionary<string, TaskCompletionSource>(steps.Count, StringComparer.Ordinal);
+        var stepHierarchyByName = GetStepHierarchyByStep(steps, stepsByName);
+        foreach (var step in steps)
         {
-            // Create a TaskCompletionSource for each step
-            var stepCompletions = new Dictionary<string, TaskCompletionSource>(steps.Count, StringComparer.Ordinal);
-            var stepHierarchyByName = GetStepHierarchyByStep(steps, stepsByName);
-            foreach (var step in steps)
+            stepCompletions[step.Name] = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        // Execute a step after its dependencies complete
+        async Task ExecuteStepWithDependencies(PipelineStep step)
+        {
+            var stepTcs = stepCompletions[step.Name];
+
+            // Wait for all dependencies to complete (will throw if any dependency failed)
+            if (step.DependsOnSteps.Count > 0)
             {
-                stepCompletions[step.Name] = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            }
-
-            // Execute a step after its dependencies complete
-            async Task ExecuteStepWithDependencies(PipelineStep step)
-            {
-                var stepTcs = stepCompletions[step.Name];
-
-                // Wait for all dependencies to complete (will throw if any dependency failed)
-                if (step.DependsOnSteps.Count > 0)
-                {
-                    try
-                    {
-                        var depTasks = step.DependsOnSteps
-                            .Where(stepCompletions.ContainsKey)
-                            .Select(depName => stepCompletions[depName].Task);
-                        await Task.WhenAll(depTasks).ConfigureAwait(false);
-                    }
-                    catch (Exception ex)
-                    {
-                        // Find all dependencies that failed
-                        var failedDeps = step.DependsOnSteps
-                            .Where(depName => stepCompletions.ContainsKey(depName) && stepCompletions[depName].Task.IsFaulted)
-                            .ToList();
-
-                        var message = failedDeps.Count > 0
-                            ? $"Step '{step.Name}' cannot run because {(failedDeps.Count == 1 ? "dependency" : "dependencies")} {string.Join(", ", failedDeps.Select(d => $"'{d}'"))} failed"
-                            : $"Step '{step.Name}' cannot run because a dependency failed";
-
-                        // Wrap the dependency failure with context about this step
-                        var wrappedException = new InvalidOperationException(message, ex);
-                        stepTcs.TrySetException(wrappedException);
-                        return;
-                    }
-                }
-
                 try
                 {
-                    var activityReporter = context.Services.GetRequiredService<IPipelineActivityReporter>();
-                    var stepHierarchy = stepHierarchyByName.GetValueOrDefault(step.Name);
-                    var reportingStep = await activityReporter.CreateStepAsync(step.Name, stepHierarchy.ParentStepName, stepHierarchy.Level, context.CancellationToken).ConfigureAwait(false);
-
-                    await using (reportingStep.ConfigureAwait(false))
-                    {
-                        var stepContext = new PipelineStepContext
-                        {
-                            PipelineContext = context,
-                            ReportingStep = reportingStep
-                        };
-
-                        try
-                        {
-                            PipelineLoggerProvider.CurrentStep = reportingStep;
-
-                            await ExecuteStepAsync(step, stepContext).ConfigureAwait(false);
-                        }
-                        catch (Exception ex)
-                        {
-                            stepContext.Logger.LogError(ex, "Step '{StepName}' failed.", step.Name);
-
-                            // Report the failure to the activity reporter before disposing
-                            await reportingStep.FailAsync(ex.Message).ConfigureAwait(false);
-                            throw;
-                        }
-                        finally
-                        {
-                            PipelineLoggerProvider.CurrentStep = null;
-                        }
-                    }
-
-                    stepTcs.TrySetResult();
+                    var depTasks = step.DependsOnSteps
+                        .Where(stepCompletions.ContainsKey)
+                        .Select(depName => stepCompletions[depName].Task);
+                    await Task.WhenAll(depTasks).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
-                    // Execution failure - mark as failed, cancel all other work, and re-throw
-                    stepTcs.TrySetException(ex);
+                    // Find all dependencies that failed
+                    var failedDeps = step.DependsOnSteps
+                        .Where(depName => stepCompletions.ContainsKey(depName) && stepCompletions[depName].Task.IsFaulted)
+                        .ToList();
 
-                    // Cancel all remaining work
-                    try
-                    {
-                        linkedCts.Cancel();
-                    }
-                    catch (ObjectDisposedException)
-                    {
-                        // Ignore cancellation errors
-                    }
+                    var message = failedDeps.Count > 0
+                        ? $"Step '{step.Name}' cannot run because {(failedDeps.Count == 1 ? "dependency" : "dependencies")} {string.Join(", ", failedDeps.Select(d => $"'{d}'"))} failed"
+                        : $"Step '{step.Name}' cannot run because a dependency failed";
 
-                    throw;
+                    // Wrap the dependency failure with context about this step
+                    var wrappedException = new InvalidOperationException(message, ex);
+                    stepTcs.TrySetException(wrappedException);
+                    return;
                 }
             }
 
-            // Start all steps (they'll wait on their dependencies internally)
-            var allStepTasks = new Task[steps.Count];
-            for (var i = 0; i < steps.Count; i++)
-            {
-                var step = steps[i];
-                allStepTasks[i] = Task.Run(() => ExecuteStepWithDependencies(step));
-            }
-
-            // Wait for all steps to complete (or fail)
             try
             {
-                await Task.WhenAll(allStepTasks).ConfigureAwait(false);
-            }
-            catch
-            {
-                // Collect all failed steps and their names
-                var failures = allStepTasks
-                    .Where(t => t.IsFaulted)
-                    .Select(t => t.Exception!)
-                    .SelectMany(ae => ae.InnerExceptions)
-                    .ToList();
+                var activityReporter = context.Services.GetRequiredService<IPipelineActivityReporter>();
+                var stepHierarchy = stepHierarchyByName.GetValueOrDefault(step.Name);
+                var reportingStep = await activityReporter.CreateStepAsync(step.Name, stepHierarchy.ParentStepName, stepHierarchy.Level, context.CancellationToken).ConfigureAwait(false);
 
-                if (failures.Count > 1)
+                await using (reportingStep.ConfigureAwait(false))
                 {
-                    // Match failures to steps to get their names
-                    var failedStepNames = new List<string>();
-                    for (var i = 0; i < allStepTasks.Length; i++)
+                    var stepContext = new PipelineStepContext
                     {
-                        if (allStepTasks[i].IsFaulted)
-                        {
-                            failedStepNames.Add(steps[i].Name);
-                        }
+                        PipelineContext = context,
+                        ReportingStep = reportingStep
+                    };
+
+                    try
+                    {
+                        PipelineLoggerProvider.CurrentStep = reportingStep;
+
+                        await ExecuteStepAsync(step, stepContext).ConfigureAwait(false);
                     }
+                    catch (Exception ex)
+                    {
+                        stepContext.Logger.LogError(ex, "Step '{StepName}' failed.", step.Name);
 
-                    var message = failedStepNames.Count > 0
-                        ? $"Multiple pipeline steps failed: {string.Join(", ", failedStepNames.Distinct())}"
-                        : "Multiple pipeline steps failed.";
-
-                    throw new AggregateException(message, failures);
+                        // Report the failure to the activity reporter before disposing
+                        await reportingStep.FailAsync(ex.Message).ConfigureAwait(false);
+                        throw;
+                    }
+                    finally
+                    {
+                        PipelineLoggerProvider.CurrentStep = null;
+                    }
                 }
 
-                // Single failure - just rethrow
+                stepTcs.TrySetResult();
+            }
+            catch (Exception ex)
+            {
+                // Execution failure - mark as faulted so dependent steps won't run.
+                // Independent steps continue — the dependency graph handles blocking.
+                stepTcs.TrySetException(ex);
                 throw;
             }
         }
-        finally
+
+        // Start all steps (they'll wait on their dependencies internally)
+        var allStepTasks = new Task[steps.Count];
+        for (var i = 0; i < steps.Count; i++)
         {
-            // Restore the original token
-            context.CancellationToken = originalToken;
+            var step = steps[i];
+            allStepTasks[i] = Task.Run(() => ExecuteStepWithDependencies(step));
+        }
+
+        // Wait for all steps to complete (or fail)
+        try
+        {
+            await Task.WhenAll(allStepTasks).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Collect all failed steps and their names
+            var failures = allStepTasks
+                .Where(t => t.IsFaulted)
+                .Select(t => t.Exception!)
+                .SelectMany(ae => ae.InnerExceptions)
+                .ToList();
+
+            if (failures.Count > 1)
+            {
+                // Match failures to steps to get their names
+                var failedStepNames = new List<string>();
+                for (var i = 0; i < allStepTasks.Length; i++)
+                {
+                    if (allStepTasks[i].IsFaulted)
+                    {
+                        failedStepNames.Add(steps[i].Name);
+                    }
+                }
+
+                var message = failedStepNames.Count > 0
+                    ? $"Multiple pipeline steps failed: {string.Join(", ", failedStepNames.Distinct())}"
+                    : "Multiple pipeline steps failed.";
+
+                throw new AggregateException(message, failures);
+            }
+
+            // Single failure - just rethrow
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Executes pipeline steps sequentially in topological order.
+    /// Each step waits for the previous step to complete before starting.
+    /// </summary>
+    private static async Task ExecuteStepsSequentially(
+        List<PipelineStep> steps,
+        PipelineContext context)
+    {
+        // Validate no cycles exist in the dependency graph
+        var stepsByName = steps.ToDictionary(s => s.Name, StringComparer.Ordinal);
+        ValidateDependencyGraph(steps, stepsByName);
+
+        // Compute parent/level hierarchy so reported steps render nested in the activity reporter,
+        // matching the behavior of ExecuteStepsAsTaskDag.
+        var stepHierarchyByName = GetStepHierarchyByStep(steps, stepsByName);
+
+        // Get topological order
+        var orderedSteps = GetTopologicalOrder(steps);
+
+        // Execute each step in order
+        foreach (var step in orderedSteps)
+        {
+            var activityReporter = context.Services.GetRequiredService<IPipelineActivityReporter>();
+            var stepHierarchy = stepHierarchyByName.GetValueOrDefault(step.Name);
+            var reportingStep = await activityReporter.CreateStepAsync(step.Name, stepHierarchy.ParentStepName, stepHierarchy.Level, context.CancellationToken).ConfigureAwait(false);
+
+            await using (reportingStep.ConfigureAwait(false))
+            {
+                var stepContext = new PipelineStepContext
+                {
+                    PipelineContext = context,
+                    ReportingStep = reportingStep
+                };
+
+                try
+                {
+                    PipelineLoggerProvider.CurrentStep = reportingStep;
+                    await ExecuteStepAsync(step, stepContext).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    stepContext.Logger.LogError(ex, "Step '{StepName}' failed.", step.Name);
+
+                    // Report the failure to the activity reporter before disposing
+                    await reportingStep.FailAsync(ex.Message).ConfigureAwait(false);
+                    throw;
+                }
+                finally
+                {
+                    PipelineLoggerProvider.CurrentStep = null;
+                }
+            }
         }
     }
 
@@ -842,6 +1117,10 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
         try
         {
             await step.Action(stepContext).ConfigureAwait(false);
+            foreach (var finalAction in step.FinalActions)
+            {
+                await finalAction(stepContext).ConfigureAwait(false);
+            }
         }
         catch (DistributedApplicationException)
         {
@@ -1178,7 +1457,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
     /// <summary>
     /// Gets the topological order of steps for execution.
     /// </summary>
-    private static List<PipelineStep> GetTopologicalOrder(List<PipelineStep> steps)
+    internal static List<PipelineStep> GetTopologicalOrder(List<PipelineStep> steps)
     {
         var stepsByName = steps.ToDictionary(s => s.Name, StringComparer.Ordinal);
         var visited = new HashSet<string>(StringComparer.Ordinal);

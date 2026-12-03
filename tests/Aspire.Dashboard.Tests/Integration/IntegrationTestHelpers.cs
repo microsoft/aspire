@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Net;
 using System.Security.Cryptography.X509Certificates;
 using Aspire.Dashboard.Configuration;
 using Aspire.Hosting;
@@ -10,11 +11,13 @@ using Grpc.Net.Client.Configuration;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.AspNetCore.Server.Kestrel.Transport.Sockets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.EnvironmentVariables;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
+using OpenTelemetry.Logs;
 using Xunit;
 
 namespace Aspire.Dashboard.Tests.Integration;
@@ -33,6 +36,25 @@ public static class IntegrationTestHelpers
             {
                 builder.AddProvider(new TestLoggerProvider(testSink));
             }
+        });
+    }
+
+    public static void BindWildcardEndpointsToLoopback(WebApplicationBuilder builder)
+    {
+        // The dashboard needs the configured wildcard URLs to exercise endpoint reporting.
+        // Bind only the sockets to loopback: Kestrel still gets real ports without listening on
+        // all network interfaces, which can trigger a Windows Firewall prompt.
+        builder.Services.Configure<SocketTransportOptions>(options =>
+        {
+            options.CreateBoundListenSocket = endpoint =>
+            {
+                if (endpoint is IPEndPoint ipEndpoint && (IPAddress.Any.Equals(ipEndpoint.Address) || IPAddress.IPv6Any.Equals(ipEndpoint.Address)))
+                {
+                    endpoint = new IPEndPoint(IPAddress.Loopback, ipEndpoint.Port);
+                }
+
+                return SocketTransportOptions.CreateDefaultBoundListenSocket(endpoint);
+            };
         });
     }
 
@@ -58,12 +80,14 @@ public static class IntegrationTestHelpers
 
         var initialData = new Dictionary<string, string?>
         {
+            [KnownConfigNames.DashboardTelemetryOptOut] = "true",
             [DashboardConfigNames.DashboardFrontendUrlName.ConfigKey] = "http://127.0.0.1:0",
             [DashboardConfigNames.DashboardOtlpGrpcUrlName.ConfigKey] = "http://127.0.0.1:0",
             [DashboardConfigNames.DashboardOtlpHttpUrlName.ConfigKey] = "http://127.0.0.1:0",
             [DashboardConfigNames.DashboardOtlpAuthModeName.ConfigKey] = nameof(OtlpAuthMode.Unsecured),
             [DashboardConfigNames.DashboardFrontendAuthModeName.ConfigKey] = nameof(FrontendAuthMode.Unsecured),
             [DashboardConfigNames.DashboardApiEnabledName.ConfigKey] = "true",
+            [DashboardConfigNames.DashboardApiAuthModeName.ConfigKey] = nameof(ApiAuthMode.Unsecured),
             // Allow the requirement of HTTPS communication with the OpenIdConnect authority to be relaxed during tests.
             ["Authentication:Schemes:OpenIdConnect:RequireHttpsMetadata"] = "false"
         };
@@ -77,12 +101,18 @@ public static class IntegrationTestHelpers
         {
             preConfigureBuilder?.Invoke(builder);
 
-            // Clear log filter rules by default so all logs are available in test output.
+            // Enable all local diagnostics without removing the product export restriction.
             if (clearLogFilterRules.Value)
             {
                 builder.Services.PostConfigure<LoggerFilterOptions>(o =>
                 {
-                    o.Rules.Clear();
+                    for (var i = o.Rules.Count - 1; i >= 0; i--)
+                    {
+                        if (o.Rules[i].ProviderName != typeof(OpenTelemetryLoggerProvider).FullName)
+                        {
+                            o.Rules.RemoveAt(i);
+                        }
+                    }
                 });
             }
 

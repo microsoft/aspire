@@ -3,8 +3,8 @@
 
 using System.Security.Cryptography;
 using System.Text;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Caching;
 
@@ -22,17 +22,8 @@ internal sealed class DiskCache : IDiskCache
     {
         _logger = logger;
         _cacheDirectory = new DirectoryInfo(Path.Combine(executionContext.CacheDirectory.FullName, "nuget-search"));
-        if (!_cacheDirectory.Exists)
-        {
-            try
-            {
-                _cacheDirectory.Create();
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "Failed to create cache directory {CacheDirectory}", _cacheDirectory.FullName);
-            }
-        }
+        // Create the directory on the first write, not while constructing the command model
+        // for read-only operations such as shell completion.
         _expiryWindow = ReadWindow(configuration, "PackageSearchCacheExpirySeconds", s_defaultCacheExpiryWindow);
         _maxAge = ReadWindow(configuration, "PackageSearchMaxCacheAgeSeconds", s_defaultMaxCacheAge);
     }
@@ -60,12 +51,12 @@ internal sealed class DiskCache : IDiskCache
             var cacheFilePath = ResolveValidCacheFile(keyHash);
             if (cacheFilePath is null)
             {
-                _logger.LogDebug("Disk cache miss for key {RawKey}", key);
+                _logger.LogTrace("Disk cache miss for key {RawKey}", key);
                 return null;
             }
 
             // Assuming here is a hit we attempt to read the file and return the string.
-            _logger.LogDebug("Disk cache hit for key {RawKey} (file: {CacheFilePath})", key, cacheFilePath);
+            _logger.LogTrace("Disk cache hit for key {RawKey} (file: {CacheFilePath})", key, cacheFilePath);
             return await File.ReadAllTextAsync(cacheFilePath, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
@@ -120,7 +111,7 @@ internal sealed class DiskCache : IDiskCache
             }
 
             File.Move(tempFile, fullPath);
-            _logger.LogDebug("Stored disk cache entry for key {RawKey} (file: {CacheFilePath})", key, fullPath);
+            _logger.LogTrace("Stored disk cache entry for key {RawKey} (file: {CacheFilePath})", key, fullPath);
         }
         catch (Exception ex)
         {
@@ -270,19 +261,19 @@ internal sealed class DiskCache : IDiskCache
             file.Delete();
             if (expired)
             {
-                _logger.LogDebug("Deleted expired cache file: {CacheFile}", file.FullName);
+                _logger.LogTrace("Deleted expired cache file: {CacheFile}", file.FullName);
             }
             else if (old)
             {
-                _logger.LogDebug("Deleted old cache file during global cleanup: {CacheFile}", file.FullName);
+                _logger.LogTrace("Deleted old cache file during global cleanup: {CacheFile}", file.FullName);
             }
             else if (invalid)
             {
-                _logger.LogDebug("Deleted invalid cache file: {CacheFile}", file.FullName);
+                _logger.LogTrace("Deleted invalid cache file: {CacheFile}", file.FullName);
             }
             else
             {
-                _logger.LogDebug("Deleted cache file: {CacheFile}", file.FullName);
+                _logger.LogTrace("Deleted cache file: {CacheFile}", file.FullName);
             }
         }
         catch (Exception ex)

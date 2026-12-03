@@ -27,11 +27,20 @@ public class AzureNetworkSecurityGroupResource(string name, Action<AzureResource
     /// <summary>
     /// Gets the "name" output reference for the resource.
     /// </summary>
-    public BicepOutputReference NameOutput => new("name", this);
+    public BicepOutputReference NameOutputReference => new("name", this);
 
     internal bool IsImplicitlyCreated { get; set; }
 
-    internal List<AzureSecurityRule> SecurityRules { get; } = [];
+    internal List<AzureSecurityRule> Rules { get; } = [];
+
+    /// <summary>
+    /// Gets the modeled security rules, including rules added through subnet shorthand methods.
+    /// </summary>
+    /// <remarks>
+    /// Rules are evaluated in ascending priority order. Use <c>WithSecurityRule</c> or the subnet
+    /// allow/deny methods to add rules.
+    /// </remarks>
+    public IReadOnlyList<AzureSecurityRule> SecurityRules => Rules;
 
     /// <inheritdoc/>
     public override ProvisionableResource AddAsExistingResource(AzureResourceInfrastructure infra)
@@ -50,7 +59,7 @@ public class AzureNetworkSecurityGroupResource(string name, Action<AzureResource
 
         if (!TryApplyExistingResourceAnnotation(this, infra, nsg))
         {
-            nsg.Name = NameOutput.AsProvisioningParameter(infra);
+            nsg.Name = NameOutputReference.AsProvisioningParameter(infra);
         }
 
         infra.Add(nsg);

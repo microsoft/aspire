@@ -3,18 +3,13 @@
   <file datatype="xml" source-language="en" target-language="tr" original="../DescribeCommandStrings.resx">
     <body>
       <trans-unit id="Description">
-        <source>Describe resources in a running apphost</source>
-        <target state="needs-review-translation">Çalışan bir Aspire apphost'tan kaynak anlık görüntülerini göster.</target>
+        <source>Describe resources in a running AppHost</source>
+        <target state="translated">Çalışan bir AppHost'taki kaynakları açıklayın</target>
         <note />
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
         <source>Continuously stream resource state changes</source>
-        <target state="new">Continuously stream resource state changes</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="HeaderEndpoints">
-        <source>Endpoints</source>
-        <target state="translated">Uç noktalar</target>
+        <target state="translated">Kaynak durumundaki değişiklikleri sürekli olarak aktarın</target>
         <note />
       </trans-unit>
       <trans-unit id="HeaderHealth">
@@ -37,19 +32,44 @@
         <target state="translated">Tür</target>
         <note />
       </trans-unit>
+      <trans-unit id="HeaderURLs">
+        <source>URLs</source>
+        <target state="translated">URL’ler</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="IncludeHiddenOptionDescription">
+        <source>Include hidden resources in the output</source>
+        <target state="translated">Çıktıda gizli kaynakları içerecek şekilde ekleyin</target>
+        <note />
+      </trans-unit>
       <trans-unit id="JsonOptionDescription">
-        <source>Output format (Table or Json)</source>
-        <target state="needs-review-translation">Makine tarafından kullanılmak üzere JSON biçiminde çıktı ver.</target>
+        <source>Output format (Table, Json, or Mermaid)</source>
+        <target state="translated">Çıktı biçimi (Tablo, Json veya Mermaid)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="MermaidFollowNotSupported">
+        <source>The Mermaid output format does not support --follow. Omit --follow to export a resource graph snapshot.</source>
+        <target state="translated">Mermaid çıktı biçimi --follow seçeneğini desteklemiyor. Kaynak grafiği anlık görüntüsünü dışarı aktarmak için --follow seçeneğini atlayın.</target>
         <note />
       </trans-unit>
       <trans-unit id="NoAppHostFound">
-        <source>No apphost project found.</source>
-        <target state="needs-review-translation">AppHost projesi bulunamadı.</target>
+        <source>No AppHost project found.</source>
+        <target state="translated">AppHost projesi bulunamadı.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="NoTelemetryReceived">
+        <source>OpenTelemetry export is configured, but no telemetry has been received from: {0}</source>
+        <target state="new">OpenTelemetry export is configured, but no telemetry has been received from: {0}</target>
+        <note>{0} is a comma-separated list of resource names.</note>
+      </trans-unit>
+      <trans-unit id="NoTelemetryReceivedHint">
+        <source>The OTEL_* settings only take effect when the app registers an OpenTelemetry SDK. For Node.js apps, install @opentelemetry/auto-instrumentations-node and start the app with --require @opentelemetry/auto-instrumentations-node/register. An idle app may also have nothing to report yet.</source>
+        <target state="new">The OTEL_* settings only take effect when the app registers an OpenTelemetry SDK. For Node.js apps, install @opentelemetry/auto-instrumentations-node and start the app with --require @opentelemetry/auto-instrumentations-node/register. An idle app may also have nothing to report yet.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The name of the resource to display. If not specified, all resources are shown.</source>
-        <target state="needs-review-translation">Görüntülenecek kaynağın adı. Belirtilmezse tüm kaynaklar gösterilir.</target>
+        <target state="translated">Görüntülenecek kaynağın adı. Belirtilmezse tüm kaynaklar gösterilir.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceNotFound">
@@ -61,6 +81,11 @@
         <source>describe</source>
         <target state="translated">açıklayın</target>
         <note />
+      </trans-unit>
+      <trans-unit id="StateWithExitCode">
+        <source>{0} (exit code: {1})</source>
+        <target state="translated">{0} (çıkış kodu: {1})</target>
+        <note>{0} is the resource state; {1} is the process exit code.</note>
       </trans-unit>
     </body>
   </file>

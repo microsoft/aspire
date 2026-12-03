@@ -1,19 +1,33 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Text.RegularExpressions;
+using Spectre.Console;
 
 namespace Aspire.Cli.Utils;
 
-internal static partial class StringUtils
+internal static class StringUtils
 {
-    public static string RemoveSpectreFormatting(this string input)
-    {
-        return RemoveSpectreFormattingRegex().Replace(input, string.Empty).Trim();
-    }
+    public static string TrimEndLine(this string value) => value.TrimEnd('\r', '\n');
 
-    [GeneratedRegex(@"\[[^\]]+\]")]
-    private static partial Regex RemoveSpectreFormattingRegex();
+    public static string RemoveMarkup(string input)
+    {
+        if (string.IsNullOrEmpty(input))
+        {
+            return input;
+        }
+
+        try
+        {
+            return Markup.Remove(input);
+        }
+        catch (InvalidOperationException)
+        {
+            // Backchannel payloads can contain plain text with literal '[' or ']' from
+            // user/project output (for example, compiler diagnostics). Treat malformed
+            // markup as plain text so error reporting never throws while logging another error.
+            return input;
+        }
+    }
 
     /// <summary>
     /// Calculates a fuzzy match score between a search term and a target string.
@@ -50,7 +64,7 @@ internal static partial class StringUtils
         }
 
         // Starts with (high priority)
-        if (targetLower.StartsWith(searchLower))
+        if (targetLower.StartsWith(searchLower, StringComparison.Ordinal))
         {
             return 0.95;
         }

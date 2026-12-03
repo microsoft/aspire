@@ -1,13 +1,22 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Dcp;
+using Aspire.Hosting.Dcp.Model;
+using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Resources;
 using Aspire.Hosting.Tests.Utils;
+using Aspire.Tests;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -18,7 +27,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Aspire.Hosting.Tests.Dcp;
 
-#pragma warning disable ASPIREINTERACTION001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIRECERTIFICATES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
 [Trait("Partition", "4")]
@@ -26,7 +34,7 @@ public sealed class DcpHostNotificationTests
 {
     private static Locations CreateTestLocations()
     {
-        var directoryService = new FileSystemService(new ConfigurationBuilder().Build());
+        var directoryService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
         return new Locations(directoryService);
     }
 
@@ -102,8 +110,8 @@ public sealed class DcpHostNotificationTests
         // Act
         await dcpHost.EnsureDcpContainerRuntimeAsync(CancellationToken.None).DefaultTimeout();
 
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var interaction = await interactionService.Interactions.Reader.ReadAsync(cts.Token);
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+        var interaction = await interactionService.Interactions.Reader.ReadAsync(cts.Token).DefaultTimeout();
 
         // Assert
         Assert.Equal(InteractionStrings.ContainerRuntimeUnhealthyTitle, interaction.Title);
@@ -146,8 +154,8 @@ public sealed class DcpHostNotificationTests
         // Act
         await dcpHost.EnsureDevelopmentCertificateTrustAsync(CancellationToken.None).DefaultTimeout();
 
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var interaction = await interactionService.Interactions.Reader.ReadAsync(cts.Token);
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+        var interaction = await interactionService.Interactions.Reader.ReadAsync(cts.Token).DefaultTimeout();
 
         // Assert
         Assert.Equal(InteractionStrings.DeveloperCertificateNotFullyTrustedTitle, interaction.Title);
@@ -199,21 +207,7 @@ public sealed class DcpHostNotificationTests
         // Act
         await dcpHost.EnsureDcpContainerRuntimeAsync(CancellationToken.None).DefaultTimeout();
 
-        // Use a short timeout to check that no notification is sent
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
-        var hasInteraction = false;
-        try
-        {
-            await interactionService.Interactions.Reader.ReadAsync(cts.Token);
-            hasInteraction = true;
-        }
-        catch (OperationCanceledException)
-        {
-            // Expected - no notification should be sent
-        }
-
-        // Assert - no notification should be shown for healthy runtime
-        Assert.False(hasInteraction);
+        Assert.False(interactionService.Interactions.Reader.TryRead(out _));
     }
 
     [Fact]
@@ -258,21 +252,7 @@ public sealed class DcpHostNotificationTests
         // Act
         await dcpHost.EnsureDcpContainerRuntimeAsync(CancellationToken.None).DefaultTimeout();
 
-        // Use a short timeout to check that no notification is sent
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
-        var hasInteraction = false;
-        try
-        {
-            await interactionService.Interactions.Reader.ReadAsync(cts.Token);
-            hasInteraction = true;
-        }
-        catch (OperationCanceledException)
-        {
-            // Expected - no notification should be sent when dashboard is disabled
-        }
-
-        // Assert - no notification should be shown when dashboard is disabled
-        Assert.False(hasInteraction);
+        Assert.False(interactionService.Interactions.Reader.TryRead(out _));
     }
 
     [Fact]
@@ -317,8 +297,8 @@ public sealed class DcpHostNotificationTests
         // Act
         await dcpHost.EnsureDcpContainerRuntimeAsync(CancellationToken.None).DefaultTimeout();
 
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var interaction = await interactionService.Interactions.Reader.ReadAsync(cts.Token);
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+        var interaction = await interactionService.Interactions.Reader.ReadAsync(cts.Token).DefaultTimeout();
 
         // Assert
         Assert.Equal(InteractionStrings.ContainerRuntimeUnhealthyTitle, interaction.Title);
@@ -353,7 +333,7 @@ public sealed class DcpHostNotificationTests
         };
         var interactionService = new TestInteractionService { IsAvailable = true };
         var locations = CreateTestLocations();
-        var timeProvider = new FakeTimeProvider();
+        var timeProvider = new SignalingFakeTimeProvider(TimeSpan.FromSeconds(5));
         var developerCertificateService = new TestDeveloperCertificateService([], false, false, false);
         var configuration = new ConfigurationBuilder().Build();
 
@@ -372,8 +352,9 @@ public sealed class DcpHostNotificationTests
         await dcpHost.EnsureDcpContainerRuntimeAsync(CancellationToken.None).DefaultTimeout();
 
         // Use ReadAsync with timeout to wait for the notification
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var interaction = await interactionService.Interactions.Reader.ReadAsync(cts.Token);
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+        var interaction = await interactionService.Interactions.Reader.ReadAsync(cts.Token).DefaultTimeout();
+        await timeProvider.TimerCreated.DefaultTimeout();
         
         // Assert - Verify notification was shown initially
         Assert.Equal(InteractionStrings.ContainerRuntimeUnhealthyTitle, interaction.Title);
@@ -393,12 +374,7 @@ public sealed class DcpHostNotificationTests
         // Advance time by 5 seconds to trigger the next polling cycle
         timeProvider.Advance(TimeSpan.FromSeconds(5));
 
-        // Assert - The notification should now be cancelled
-        using (var testTimeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
-        using (var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(interaction.CancellationToken, testTimeoutCts.Token))
-        {
-            await Assert.ThrowsAsync<TaskCanceledException>(() => Task.Delay(-1, linkedCts.Token));
-        }
+        await interaction.CancellationToken.WaitUntilCancelledAsync().DefaultTimeout();
     }
 
     [Fact]
@@ -443,21 +419,19 @@ public sealed class DcpHostNotificationTests
         // Act
         await dcpHost.EnsureDcpContainerRuntimeAsync(CancellationToken.None).DefaultTimeout();
 
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var interaction = await interactionService.Interactions.Reader.ReadAsync(cts.Token);
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+        var interaction = await interactionService.Interactions.Reader.ReadAsync(cts.Token).DefaultTimeout();
 
         // Assert
         Assert.Equal(InteractionStrings.ContainerRuntimeNotInstalledTitle, interaction.Title);
         Assert.Contains(InteractionStrings.ContainerRuntimeNotInstalledMessage, interaction.Message);
-        Assert.Contains("https://aka.ms/dotnet/aspire/containers", interaction.Message);
+        Assert.Contains("https://aka.ms/aspire/containers", interaction.Message);
         var notificationOptions = Assert.IsType<NotificationInteractionOptions>(interaction.Options);
         Assert.Equal(MessageIntent.Error, notificationOptions.Intent);
         Assert.Equal(InteractionStrings.ContainerRuntimeLinkText, notificationOptions.LinkText);
-        Assert.Equal("https://aka.ms/dotnet/aspire/containers", notificationOptions.LinkUrl);
+        Assert.Equal("https://aka.ms/aspire/containers", notificationOptions.LinkUrl);
 
-        // Verify that no polling is started by ensuring the cancellation token is not cancelled after a delay
-        // This tests that the function returns immediately and doesn't start the polling task
-        await Task.Delay(TimeSpan.FromMilliseconds(100));
+        timeProvider.Advance(TimeSpan.FromSeconds(5));
         Assert.False(interaction.CancellationToken.IsCancellationRequested);
     }
 
@@ -473,19 +447,20 @@ public sealed class DcpHostNotificationTests
 
         // Assert
         Assert.DoesNotContain("--tls-cert-thumbprint", processSpec.Arguments);
+        Assert.DoesNotContain("--tls-cert-file", processSpec.Arguments);
+        Assert.DoesNotContain("--tls-key-file", processSpec.Arguments);
     }
 
     [Fact]
-    public async Task CreateDcpProcessSpec_WithTlsCertThumbprint_IncludesThumbprintArgument()
+    public async Task CreateDcpProcessSpec_WithDcpDeveloperCertificateDefault_IncludesDeveloperCertificateArguments()
     {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "Developer certificate thumbprint is only supported on Windows.");
-
-        // Arrange
-        using var certificate = CreateUntrustedCertificate();
+        var activities = new ConcurrentBag<Activity>();
+        using var listener = ActivityListenerHelper.Create(ProfilingTelemetry.ActivitySource, onActivityStopped: activities.Add);
+        using var certificate = CreateExportableCertificate();
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                [KnownConfigNames.DcpDeveloperCertificate] = "true"
+                [KnownConfigNames.ProfilingEnabled] = "true"
             })
             .Build();
         var dcpHost = CreateDcpHostForProcessSpecTests(
@@ -500,15 +475,41 @@ public sealed class DcpHostNotificationTests
 
         // Assert
         Assert.Contains($"--tls-cert-thumbprint \"{certificate.Thumbprint}\"", processSpec.Arguments);
+        var certificateActivity = Assert.Single(activities, activity => activity.OperationName == ProfilingTelemetry.Activities.DcpPrepareTlsCertificate);
+        Assert.Equal(true, certificateActivity.GetTagItem(ProfilingTelemetry.Tags.DcpTlsDeveloperCertificateEnabled));
+        Assert.Equal(ProfilingTelemetry.Values.DcpTlsCertificateResultPrepared, certificateActivity.GetTagItem(ProfilingTelemetry.Tags.DcpTlsCertificateResult));
+        Assert.Equal(true, certificateActivity.GetTagItem(ProfilingTelemetry.Tags.DcpTlsCertificatePrepared));
+
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.DoesNotContain("--tls-cert-file", processSpec.Arguments);
+            Assert.DoesNotContain("--tls-key-file", processSpec.Arguments);
+            Assert.Equal(ProfilingTelemetry.Values.DcpTlsCertificateModeThumbprint, certificateActivity.GetTagItem(ProfilingTelemetry.Tags.DcpTlsCertificateMode));
+        }
+        else
+        {
+            var certificatePath = GetQuotedArgumentValue(processSpec.Arguments, "--tls-cert-file");
+            var keyPath = GetQuotedArgumentValue(processSpec.Arguments, "--tls-key-file");
+
+            Assert.Equal(certificate.ExportCertificatePem(), File.ReadAllText(certificatePath));
+            Assert.Contains("PRIVATE KEY", File.ReadAllText(keyPath));
+            Assert.Equal(ProfilingTelemetry.Values.DcpTlsCertificateModeFiles, certificateActivity.GetTagItem(ProfilingTelemetry.Tags.DcpTlsCertificateMode));
+        }
     }
 
     [Fact]
     public async Task CreateDcpProcessSpec_WithDcpDeveloperCertificateDisabled_DoesNotIncludeThumbprintArgument()
     {
-        // Arrange - config not set, so PrepareDcpTlsCertificateAsync should not set the thumbprint
         using var certificate = CreateUntrustedCertificate();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [KnownConfigNames.DcpDeveloperCertificate] = "false"
+            })
+            .Build();
         var dcpHost = CreateDcpHostForProcessSpecTests(
-            developerCertificateService: new TestDeveloperCertificateService([certificate], false, false, false));
+            developerCertificateService: new TestDeveloperCertificateService([certificate], false, false, false),
+            configuration: configuration);
         var locations = CreateTestLocations();
 
         await dcpHost.PrepareDcpTlsCertificateAsync(CancellationToken.None);
@@ -516,8 +517,10 @@ public sealed class DcpHostNotificationTests
         // Act
         var processSpec = dcpHost.CreateDcpProcessSpec(locations);
 
-        // Assert - thumbprint should not appear because config is not enabled
+        // Assert - thumbprint should not appear because config is explicitly disabled
         Assert.DoesNotContain("--tls-cert-thumbprint", processSpec.Arguments);
+        Assert.DoesNotContain("--tls-cert-file", processSpec.Arguments);
+        Assert.DoesNotContain("--tls-key-file", processSpec.Arguments);
     }
 
     [Fact]
@@ -534,6 +537,449 @@ public sealed class DcpHostNotificationTests
 
         // Assert
         Assert.Contains("--container-runtime \"podman\"", processSpec.Arguments);
+    }
+
+    [Theory]
+    [InlineData(Architecture.X64, "x64")]
+    [InlineData(Architecture.Arm64, "arm64")]
+    public void TryGetBundledConPtyPath_WithCompleteBundlePayload_ReturnsTerminalHostDirectory(Architecture architecture, string architectureDirectory)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var terminalHostPath = Path.Combine(directory.FullName, "aspire-managed.exe");
+            File.WriteAllText(terminalHostPath, "");
+            File.WriteAllText(Path.Combine(directory.FullName, "conpty.dll"), "");
+            Directory.CreateDirectory(Path.Combine(directory.FullName, architectureDirectory));
+            File.WriteAllText(Path.Combine(directory.FullName, architectureDirectory, "OpenConsole.exe"), "");
+
+            var found = DcpHost.TryGetBundledConPtyPath(terminalHostPath, architecture, architecture, out var conPtyPath);
+
+            Assert.True(found);
+            Assert.Equal(directory.FullName, conPtyPath);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(Architecture.X64, Architecture.X64, "win-x64", "x64")]
+    [InlineData(Architecture.X64, Architecture.Arm64, "win-x64", "arm64")]
+    [InlineData(Architecture.Arm64, Architecture.Arm64, "win-arm64", "arm64")]
+    public void TryGetBundledConPtyPath_WithCompleteRepoPayload_ReturnsRuntimeNativeDirectory(
+        Architecture processArchitecture,
+        Architecture osArchitecture,
+        string runtimeIdentifier,
+        string nativeHostDirectory)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var terminalHostPath = Path.Combine(directory.FullName, "aspire-managed.exe");
+            File.WriteAllText(terminalHostPath, "");
+            var nativeDirectory = Path.Combine(directory.FullName, "runtimes", runtimeIdentifier, "native");
+            Directory.CreateDirectory(Path.Combine(nativeDirectory, nativeHostDirectory));
+            File.WriteAllText(Path.Combine(nativeDirectory, "conpty.dll"), "");
+            File.WriteAllText(Path.Combine(nativeDirectory, nativeHostDirectory, "OpenConsole.exe"), "");
+
+            var found = DcpHost.TryGetBundledConPtyPath(
+                terminalHostPath,
+                processArchitecture,
+                osArchitecture,
+                out var conPtyPath);
+
+            Assert.True(found);
+            Assert.Equal(nativeDirectory, conPtyPath);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void TryGetBundledConPtyPath_WithIncompletePayload_ReturnsFalse(bool includeConPty, bool includeOpenConsole)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var terminalHostPath = Path.Combine(directory.FullName, "aspire-managed.exe");
+            File.WriteAllText(terminalHostPath, "");
+            if (includeConPty)
+            {
+                File.WriteAllText(Path.Combine(directory.FullName, "conpty.dll"), "");
+            }
+
+            if (includeOpenConsole)
+            {
+                var architectureDirectory = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x64";
+                Directory.CreateDirectory(Path.Combine(directory.FullName, architectureDirectory));
+                File.WriteAllText(Path.Combine(directory.FullName, architectureDirectory, "OpenConsole.exe"), "");
+            }
+
+            var found = DcpHost.TryGetBundledConPtyPath(
+                terminalHostPath,
+                RuntimeInformation.ProcessArchitecture,
+                RuntimeInformation.OSArchitecture,
+                out var conPtyPath);
+
+            Assert.False(found);
+            Assert.Null(conPtyPath);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CreateDcpProcessSpec_DoesNotInheritExcludedEnvironmentVariables()
+    {
+        var excludedVars = new Dictionary<string, string>
+        {
+            ["aspnetcore_urls"] = "http://localhost:5000",
+            ["DOTNET_LAUNCH_PROFILE"] = "MyProfile",
+            [KnownAspNetCoreConfigNames.Environment] = "Development",
+            [KnownAspNetCoreConfigNames.DotNetEnvironment] = "Development",
+            ["aspire_loglevel"] = "Debug",
+        };
+
+        var options = new RemoteInvokeOptions();
+        foreach (var (key, value) in excludedVars)
+        {
+            options.StartInfo.Environment[key] = value;
+        }
+
+        options.StartInfo.Environment["MY_CUSTOM_SETTING"] = "keep-me";
+        options.StartInfo.Environment["ASPNETCORE_URLS_FOO"] = "keep-me-too";
+        options.StartInfo.Environment["ASPIRE_LOGLEVEL_EXTRA"] = "keep-me-three";
+
+        RemoteExecutor.Invoke(static () =>
+        {
+            // Use the test assembly as a dummy CliPath since CreateDcpProcessSpec
+            // validates the file exists.
+            var dummyPath = typeof(DcpHostNotificationTests).Assembly.Location;
+            var dcpOptions = new DcpOptions { CliPath = dummyPath, DashboardPath = "/dummy/dashboard" };
+            var dcpHost = CreateDcpHostForProcessSpecTests(dcpOptions: dcpOptions);
+            var locations = CreateTestLocations();
+
+            var processSpec = dcpHost.CreateDcpProcessSpec(locations);
+
+            string[] expectedExcluded =
+            [
+                "aspnetcore_urls",
+                "DOTNET_LAUNCH_PROFILE",
+                KnownAspNetCoreConfigNames.Environment,
+                KnownAspNetCoreConfigNames.DotNetEnvironment,
+                "aspire_loglevel",
+            ];
+
+            foreach (var key in expectedExcluded)
+            {
+                Assert.False(processSpec.EnvironmentVariables.ContainsKey(key),
+                    $"DCP process should not inherit '{key}' from the app host.");
+            }
+
+            Assert.True(processSpec.EnvironmentVariables.ContainsKey("MY_CUSTOM_SETTING"),
+                "DCP process should inherit environment variables that are not in the exclusion list.");
+            Assert.Equal("keep-me", processSpec.EnvironmentVariables["MY_CUSTOM_SETTING"]);
+            Assert.Equal("keep-me-too", processSpec.EnvironmentVariables["ASPNETCORE_URLS_FOO"]);
+            Assert.Equal("keep-me-three", processSpec.EnvironmentVariables["ASPIRE_LOGLEVEL_EXTRA"]);
+        }, options).Dispose();
+    }
+
+    [Fact]
+    public void CreateDcpProcessSpec_MapsAspireProfilingConfigurationToDcpOtelEnvironmentVariables()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [KnownConfigNames.ProfilingEnabled] = "true",
+                [KnownConfigNames.ProfilingSessionId] = "profile-session",
+                [KnownConfigNames.Legacy.StartupTraceParent] = "00-11111111111111111111111111111111-2222222222222222-01",
+                [KnownConfigNames.Legacy.StartupTraceState] = "vendor=value"
+            })
+            .Build();
+
+        var dcpHost = CreateDcpHostForProcessSpecTests(configuration: configuration);
+        var locations = CreateTestLocations();
+
+        var processSpec = dcpHost.CreateDcpProcessSpec(locations);
+
+        Assert.Equal("true", processSpec.EnvironmentVariables[KnownConfigNames.DcpOtelStartupProfilingEnabled]);
+        Assert.Equal("profile-session", processSpec.EnvironmentVariables[KnownConfigNames.DcpOtelProfilingSessionId]);
+        Assert.Equal("00-11111111111111111111111111111111-2222222222222222-01", processSpec.EnvironmentVariables[KnownConfigNames.DcpOtelStartupTraceParent]);
+        Assert.Equal("vendor=value", processSpec.EnvironmentVariables[KnownConfigNames.DcpOtelStartupTraceState]);
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public async Task EnsureDcpHostRunning_TransfersSessionFolderOwnershipToDcpOnlyWhenDcpStarts(int launcherExitCode, bool sessionFolderOwnedByDcp)
+    {
+        // DCP is started with --detach and DCP_SESSION_FOLDER, so it outlives the AppHost and still reads
+        // the kubeconfig in the session folder during its own cleanup before deleting the folder itself.
+        // Disposing the managed file system service must therefore not delete the folder once DCP has been launched,
+        // but the folder must still be deleted when the DCP launcher reports that startup failed.
+        var launcherDir = Directory.CreateTempSubdirectory("aspire-dcp-launcher");
+        var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
+        var locations = new Locations(fileSystemService);
+        var dcpOptions = new DcpOptions { CliPath = CreateFakeDcpLauncher(launcherDir.FullName, launcherExitCode) };
+        var dcpHost = new DcpHost(
+            new NullLoggerFactory(),
+            Options.Create(dcpOptions),
+            new TestDcpDependencyCheckService(),
+            new TestInteractionService(),
+            locations,
+            new DistributedApplicationModel(new ResourceCollection()),
+            new FakeTimeProvider(),
+            new TestDeveloperCertificateService([], false, false, false),
+            new ConfigurationBuilder().Build());
+
+        var sessionDir = locations.DcpSessionDir;
+        try
+        {
+            await File.WriteAllTextAsync(locations.DcpKubeconfigPath, "kubeconfig written by DCP");
+            var environmentComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+            var inheritedSalt = dcpHost.CreateDcpProcessSpec(locations).EnvironmentVariables
+                .FirstOrDefault(pair => environmentComparer.Equals(pair.Key, MsBuildNodeReuseIsolation.HandshakeSaltEnvironmentVariable)).Value;
+
+            dcpHost.EnsureDcpHostRunning();
+
+            var spec = new ExecutableSpec();
+            if (dcpHost.MsBuildNodeReuseIsolation is { } isolation)
+            {
+                isolation.Apply(
+                    new ExecutableResource("__dotnet-project-build", "dotnet", "."),
+                    spec,
+                    new SecretRedactionHistory());
+                Assert.StartsWith($"{inheritedSalt}:", Assert.Single(spec.Env!).Value, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Null(spec.Env);
+            }
+
+            // Shut down without waiting for the launcher result, as an AppHost that stops right after starting DCP would.
+            fileSystemService.Dispose();
+
+            await dcpHost.DcpLaunchResultObserved.WaitAsync(TimeSpan.FromSeconds(60));
+
+            Assert.Equal(sessionFolderOwnedByDcp, File.Exists(locations.DcpKubeconfigPath));
+        }
+        finally
+        {
+            await dcpHost.StopAsync();
+            if (Directory.Exists(sessionDir))
+            {
+                Directory.Delete(sessionDir, recursive: true);
+            }
+            launcherDir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task EnsureDcpContainerRuntimeAsync_WithoutContainers_DoesNotWaitForContainerRuntimeProbe()
+    {
+        // 'dcp info' probes the container runtime CLI, which can hang (microsoft/aspire#21771).
+        // An app without containers only needs DCP itself to be installed and recent enough.
+        var dcpDir = Directory.CreateTempSubdirectory("aspire-dcp-info-hangs");
+        try
+        {
+            var dcpOptions = Options.Create(new DcpOptions { CliPath = CreateFakeDcpWithHangingInfo(dcpDir.FullName), DependencyCheckTimeout = 2 });
+            var dependencyCheck = new DcpDependencyCheck(dcpOptions);
+            var model = new DistributedApplicationModel(new ResourceCollection([new ExecutableResource("app", "app", ".")]));
+            var dcpHost = CreateDcpHostForDependencyCheckTests(dcpOptions, dependencyCheck, model);
+
+            await dcpHost.EnsureDcpContainerRuntimeAsync(CancellationToken.None).DefaultTimeout();
+
+            var dcpInfo = await dependencyCheck.GetDcpVersionAsync().DefaultTimeout();
+            Assert.NotNull(dcpInfo);
+            Assert.Equal(DcpVersion.Dev, dcpInfo.Version);
+            Assert.Null(dcpInfo.Containers);
+        }
+        finally
+        {
+            DeleteDirectoryBestEffort(dcpDir);
+        }
+    }
+
+    [Fact]
+    public async Task EnsureDcpContainerRuntimeAsync_WithContainers_ReportsContainerRuntimeProbeTimeout()
+    {
+        var dcpDir = Directory.CreateTempSubdirectory("aspire-dcp-info-hangs");
+        try
+        {
+            var dcpOptions = Options.Create(new DcpOptions { CliPath = CreateFakeDcpWithHangingInfo(dcpDir.FullName), DependencyCheckTimeout = 2 });
+            using var app = CreateAppWithContainers();
+            var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+            var dcpHost = CreateDcpHostForDependencyCheckTests(dcpOptions, new DcpDependencyCheck(dcpOptions), model);
+
+            var ex = await Assert.ThrowsAsync<DistributedApplicationException>(() => dcpHost.EnsureDcpContainerRuntimeAsync(CancellationToken.None)).DefaultTimeout();
+            Assert.StartsWith(string.Format(CultureInfo.InvariantCulture, MessageStrings.DcpDependencyCheckFailedMessage, string.Empty).TrimEnd(), ex.Message);
+        }
+        finally
+        {
+            DeleteDirectoryBestEffort(dcpDir);
+        }
+    }
+
+    [Fact]
+    public async Task GetDcpVersionAsync_RetriesAfterFailedCheck()
+    {
+        var dcpDir = Directory.CreateTempSubdirectory("aspire-dcp-version-retry");
+        try
+        {
+            var cliPath = Path.Combine(dcpDir.FullName, OperatingSystem.IsWindows() ? "dcp.cmd" : "dcp");
+            var dependencyCheck = new DcpDependencyCheck(Options.Create(new DcpOptions { CliPath = cliPath, DependencyCheckTimeout = 10 }));
+
+            await Assert.ThrowsAsync<FileNotFoundException>(() => dependencyCheck.GetDcpVersionAsync()).DefaultTimeout();
+
+            Assert.Equal(cliPath, CreateFakeDcpWithHangingInfo(dcpDir.FullName));
+            var dcpInfo = await dependencyCheck.GetDcpVersionAsync().DefaultTimeout();
+
+            Assert.NotNull(dcpInfo);
+            Assert.Equal(DcpVersion.Dev, dcpInfo.Version);
+        }
+        finally
+        {
+            DeleteDirectoryBestEffort(dcpDir);
+        }
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("", true)]
+    [InlineData("null", false)]
+    [InlineData("null", true)]
+    public async Task DependencyCheck_ThrowsWhenDcpReturnsNoInformation(string output, bool fullInfo)
+    {
+        // An empty or JSON null response is not a valid DCP answer, so the DCP version can't be validated.
+        var dcpDir = Directory.CreateTempSubdirectory("aspire-dcp-no-info");
+        try
+        {
+            var dcpOptions = Options.Create(new DcpOptions { CliPath = CreateFakeDcpWithOutput(dcpDir.FullName, output), DependencyCheckTimeout = 10 });
+            var dependencyCheck = new DcpDependencyCheck(dcpOptions);
+
+            var ex = await Assert.ThrowsAsync<DistributedApplicationException>(
+                () => fullInfo ? dependencyCheck.GetDcpInfoAsync() : dependencyCheck.GetDcpVersionAsync()).DefaultTimeout();
+            Assert.StartsWith(string.Format(CultureInfo.InvariantCulture, MessageStrings.DcpDependencyCheckFailedMessage, string.Empty).TrimEnd(), ex.Message);
+            Assert.Contains("did not return any information", ex.Message);
+        }
+        finally
+        {
+            DeleteDirectoryBestEffort(dcpDir);
+        }
+    }
+
+    private static DcpHost CreateDcpHostForDependencyCheckTests(IOptions<DcpOptions> dcpOptions, IDcpDependencyCheckService dependencyCheckService, DistributedApplicationModel model)
+    {
+        return new DcpHost(
+            new NullLoggerFactory(),
+            dcpOptions,
+            dependencyCheckService,
+            new TestInteractionService(),
+            CreateTestLocations(),
+            model,
+            new FakeTimeProvider(),
+            new TestDeveloperCertificateService([], false, false, false),
+            new ConfigurationBuilder().Build());
+    }
+
+    // A fake DCP whose 'version' command answers immediately and whose 'info' command
+    // (which probes the container runtime) does not return within the dependency check timeout.
+    private static string CreateFakeDcpWithHangingInfo(string directory)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var scriptPath = Path.Combine(directory, "dcp.cmd");
+            File.WriteAllText(scriptPath, """
+                @echo off
+                if "%1"=="version" (
+                  echo {"version":"dev"}
+                  exit /b 0
+                )
+                ping -n 31 127.0.0.1 >nul
+                """);
+            return scriptPath;
+        }
+
+        var shellScriptPath = Path.Combine(directory, "dcp");
+        File.WriteAllText(shellScriptPath, """
+            #!/bin/sh
+            if [ "$1" = "version" ]; then
+              echo '{"version":"dev"}'
+              exit 0
+            fi
+            exec sleep 30
+            """);
+        File.SetUnixFileMode(shellScriptPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return shellScriptPath;
+    }
+
+    // A fake DCP that writes the given output for every command and exits successfully.
+    private static string CreateFakeDcpWithOutput(string directory, string output)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var scriptPath = Path.Combine(directory, "dcp.cmd");
+            var echoCommand = output.Length > 0 ? $"echo {output}{Environment.NewLine}" : string.Empty;
+            File.WriteAllText(scriptPath, $"@echo off{Environment.NewLine}{echoCommand}exit /b 0{Environment.NewLine}");
+            return scriptPath;
+        }
+
+        var shellScriptPath = Path.Combine(directory, "dcp");
+        var echoLine = output.Length > 0 ? $"echo '{output}'\n" : string.Empty;
+        File.WriteAllText(shellScriptPath, $"#!/bin/sh\n{echoLine}exit 0\n");
+        File.SetUnixFileMode(shellScriptPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return shellScriptPath;
+    }
+
+    private static void DeleteDirectoryBestEffort(DirectoryInfo directory)
+    {
+        try
+        {
+            directory.Delete(recursive: true);
+        }
+        catch (IOException)
+        {
+            // The fake 'dcp info' process may still be exiting.
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static string CreateFakeDcpLauncher(string directory, int exitCode)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var scriptPath = Path.Combine(directory, "dcp.cmd");
+            File.WriteAllText(scriptPath, $"@exit /b {exitCode}{Environment.NewLine}");
+            return scriptPath;
+        }
+
+        var shellScriptPath = Path.Combine(directory, "dcp");
+        File.WriteAllText(shellScriptPath, $"#!/bin/sh{Environment.NewLine}exit {exitCode}{Environment.NewLine}");
+        File.SetUnixFileMode(shellScriptPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return shellScriptPath;
+    }
+
+    [Fact]
+    public void DcpSessionFolder_IsDeletedOnDisposeWhenDcpWasNotStarted()
+    {
+        var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
+        var locations = new Locations(fileSystemService);
+        var sessionDir = locations.DcpSessionDir;
+        File.WriteAllText(locations.DcpKubeconfigPath, "kubeconfig");
+
+        fileSystemService.Dispose();
+
+        Assert.False(Directory.Exists(sessionDir));
     }
 
     private static DcpHost CreateDcpHostForProcessSpecTests(
@@ -597,11 +1043,41 @@ public sealed class DcpHostNotificationTests
         {
             if (File.Exists(path))
             {
-                return new X509Certificate2(path, "testPassword");
+                return X509CertificateLoader.LoadPkcs12FromFile(path, "testPassword");
             }
         }
 
         throw new FileNotFoundException("Could not locate test certificate file 'testCert.pfx' in expected locations.");
+    }
+
+    private static X509Certificate2 CreateExportableCertificate()
+    {
+        var subject = new X500DistinguishedName($"CN=aspire-test-{Guid.NewGuid():N}");
+
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new X509Extension("1.3.6.1.4.1.311.84.1.1", [0], critical: false));
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
+
+        return X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pfx), password: null, X509KeyStorageFlags.Exportable);
+    }
+
+    private static string GetQuotedArgumentValue(string? arguments, string option)
+    {
+        if (arguments is null)
+        {
+            throw new InvalidOperationException("Expected process arguments to be set.");
+        }
+
+        var prefix = $"{option} \"";
+        var start = arguments.IndexOf(prefix, StringComparison.Ordinal);
+        Assert.NotEqual(-1, start);
+        start += prefix.Length;
+
+        var end = arguments.IndexOf('"', start);
+        Assert.NotEqual(-1, end);
+
+        return arguments[start..end];
     }
 
     [Fact]
@@ -637,20 +1113,7 @@ public sealed class DcpHostNotificationTests
         // Act
         await dcpHost.EnsureDevelopmentCertificateTrustAsync(CancellationToken.None).DefaultTimeout();
 
-        // Assert - no notification or warning should be shown
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
-        var hasInteraction = false;
-        try
-        {
-            await interactionService.Interactions.Reader.ReadAsync(cts.Token);
-            hasInteraction = true;
-        }
-        catch (OperationCanceledException)
-        {
-            // Expected - no notification
-        }
-
-        Assert.False(hasInteraction);
+        Assert.False(interactionService.Interactions.Reader.TryRead(out _));
         Assert.DoesNotContain(testSink.Writes, w => w.LogLevel == LogLevel.Warning);
     }
 
@@ -687,20 +1150,7 @@ public sealed class DcpHostNotificationTests
         // Act
         await dcpHost.EnsureDevelopmentCertificateTrustAsync(CancellationToken.None).DefaultTimeout();
 
-        // Assert - no notification or warning should be shown for empty model
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
-        var hasInteraction = false;
-        try
-        {
-            await interactionService.Interactions.Reader.ReadAsync(cts.Token);
-            hasInteraction = true;
-        }
-        catch (OperationCanceledException)
-        {
-            // Expected - no notification
-        }
-
-        Assert.False(hasInteraction);
+        Assert.False(interactionService.Interactions.Reader.TryRead(out _));
         Assert.DoesNotContain(testSink.Writes, w => w.LogLevel == LogLevel.Warning);
     }
 
@@ -747,8 +1197,8 @@ public sealed class DcpHostNotificationTests
         // Act
         await dcpHost.EnsureDevelopmentCertificateTrustAsync(CancellationToken.None).DefaultTimeout();
 
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var interaction = await interactionService.Interactions.Reader.ReadAsync(cts.Token);
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+        var interaction = await interactionService.Interactions.Reader.ReadAsync(cts.Token).DefaultTimeout();
 
         // Assert - warning should be shown because HttpsCertificateConfigurationCallbackAnnotation indicates TLS
         Assert.Equal(InteractionStrings.DeveloperCertificateNotFullyTrustedTitle, interaction.Title);
@@ -798,20 +1248,7 @@ public sealed class DcpHostNotificationTests
         // Act
         await dcpHost.EnsureDevelopmentCertificateTrustAsync(CancellationToken.None).DefaultTimeout();
 
-        // Assert - no warning because TLS was explicitly disabled
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
-        var hasInteraction = false;
-        try
-        {
-            await interactionService.Interactions.Reader.ReadAsync(cts.Token);
-            hasInteraction = true;
-        }
-        catch (OperationCanceledException)
-        {
-            // Expected - no notification
-        }
-
-        Assert.False(hasInteraction);
+        Assert.False(interactionService.Interactions.Reader.TryRead(out _));
         Assert.DoesNotContain(testSink.Writes, w => w.LogLevel == LogLevel.Warning);
     }
 
@@ -856,20 +1293,7 @@ public sealed class DcpHostNotificationTests
         // Act
         await dcpHost.EnsureDevelopmentCertificateTrustAsync(CancellationToken.None).DefaultTimeout();
 
-        // Assert - no warning because HttpsCertificateAnnotation alone has no effect
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
-        var hasInteraction = false;
-        try
-        {
-            await interactionService.Interactions.Reader.ReadAsync(cts.Token);
-            hasInteraction = true;
-        }
-        catch (OperationCanceledException)
-        {
-            // Expected - no notification
-        }
-
-        Assert.False(hasInteraction);
+        Assert.False(interactionService.Interactions.Reader.TryRead(out _));
         Assert.DoesNotContain(testSink.Writes, w => w.LogLevel == LogLevel.Warning);
     }
 
@@ -921,8 +1345,8 @@ public sealed class DcpHostNotificationTests
         // Act
         await dcpHost.EnsureDevelopmentCertificateTrustAsync(CancellationToken.None).DefaultTimeout();
 
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var interaction = await interactionService.Interactions.Reader.ReadAsync(cts.Token);
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+        var interaction = await interactionService.Interactions.Reader.ReadAsync(cts.Token).DefaultTimeout();
 
         // Assert - warning should be shown because TLS is active
         Assert.Equal(InteractionStrings.DeveloperCertificateNotFullyTrustedTitle, interaction.Title);
@@ -950,5 +1374,4 @@ public sealed class DcpHostNotificationTests
     }
 }
 
-#pragma warning restore ASPIREINTERACTION001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning restore ASPIRECERTIFICATES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.

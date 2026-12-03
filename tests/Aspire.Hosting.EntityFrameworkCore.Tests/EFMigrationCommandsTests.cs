@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable CS0618 // Retains migration-command compatibility for legacy projects.
+
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
@@ -66,6 +68,10 @@ public class EFMigrationCommandsTests
 
         Assert.NotNull(addCommand);
         Assert.Contains("Add Migration", addCommand.DisplayName);
+
+        var nameArgument = Assert.Single(addCommand.Arguments);
+        Assert.Equal("name", nameArgument.Name);
+        Assert.True(nameArgument.Required);
     }
 
     [Fact]
@@ -132,7 +138,7 @@ public class EFMigrationCommandsTests
         var migrations = project.AddEFMigrations("mymigrations", typeof(TestDbContext).FullName!);
 
         // Verify the context type name is stored on the resource
-        Assert.Equal(typeof(TestDbContext).FullName, migrations.Resource.ContextTypeName);
+        Assert.Equal(typeof(TestDbContext).FullName, migrations.Resource.DbContextTypeName);
     }
 
     [Fact]
@@ -203,7 +209,7 @@ public class EFMigrationCommandsTests
             var state = command.UpdateState(new UpdateCommandStateContext
             {
                 ResourceSnapshot = snapshot,
-                ServiceProvider = builder.Services.BuildServiceProvider()
+                Services = builder.Services.BuildServiceProvider()
             });
             Assert.Equal(ResourceCommandState.Enabled, state);
         }
@@ -233,7 +239,7 @@ public class EFMigrationCommandsTests
             var state = command.UpdateState(new UpdateCommandStateContext
             {
                 ResourceSnapshot = snapshot,
-                ServiceProvider = builder.Services.BuildServiceProvider()
+                Services = builder.Services.BuildServiceProvider()
             });
             Assert.Equal(ResourceCommandState.Disabled, state);
         }
@@ -264,7 +270,7 @@ public class EFMigrationCommandsTests
             var state = command.UpdateState(new UpdateCommandStateContext
             {
                 ResourceSnapshot = snapshot,
-                ServiceProvider = builder.Services.BuildServiceProvider()
+                Services = builder.Services.BuildServiceProvider()
             });
             Assert.Equal(ResourceCommandState.Disabled, state);
         }
@@ -284,7 +290,7 @@ public class EFMigrationCommandsTests
             var state = command.UpdateState(new UpdateCommandStateContext
             {
                 ResourceSnapshot = snapshot,
-                ServiceProvider = builder.Services.BuildServiceProvider()
+                Services = builder.Services.BuildServiceProvider()
             });
             Assert.Equal(ResourceCommandState.Enabled, state);
         }

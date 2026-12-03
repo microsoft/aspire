@@ -1,21 +1,32 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Threading.Channels;
+using Aspire.Dashboard.Components.Controls;
+using Aspire.Dashboard.Components.Controls.Grid;
+using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Components.Pages;
 using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
+using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.Otlp;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
+using Aspire.Dashboard.Tests.Shared;
 using Aspire.Dashboard.Utils;
+using Aspire.Tests.Shared.DashboardModel;
 using Bunit;
 using Google.Protobuf.Collections;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web.Virtualization;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.FluentUI.AspNetCore.Components;
 using OpenTelemetry.Proto.Logs.V1;
 using Xunit;
 using static Aspire.Tests.Shared.Telemetry.TelemetryTestHelpers;
@@ -25,14 +36,41 @@ namespace Aspire.Dashboard.Components.Tests.Pages;
 [UseCulture("en-US")]
 public partial class StructuredLogsTests : DashboardTestContext
 {
+    [Theory]
+    [InlineData(AspireDataType.StructuredLogs)]
+    [InlineData(AspireDataType.Traces)]
+    [InlineData(AspireDataType.Metrics)]
+    public async Task EmptyState_HelpDisappearsAfterAnySignalAndStaysHiddenAfterClear(AspireDataType signal)
+    {
+        SetupStructureLogsServices();
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+        var cut = Render<StructuredLogs>(parameters => parameters.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".telemetry-help-button")));
+        Assert.Equal(Resources.StructuredLogs.StructuredLogsNoLogsFound, cut.Find(".telemetry-empty-content > div").TextContent.Trim());
+
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await TelemetryHelpSetupHelpers.AddSignalAsync(repository, signal);
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".telemetry-help-button")));
+        await repository.ClearStructuredLogsAsync();
+        await repository.ClearTracesAsync();
+        await repository.ClearMetricsAsync();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Single(cut.FindAll(".telemetry-empty-content"));
+            Assert.Empty(cut.FindAll(".telemetry-help-button"));
+        });
+    }
+
     [Fact]
-    public void Render_ResourceInstanceHasDashes_AppKeyResolvedCorrectly()
+    public async Task Render_ResourceInstanceHasDashes_AppKeyResolvedCorrectly()
     {
         // Arrange
         SetupStructureLogsServices();
 
-        var telemetryRepository = Services.GetRequiredService<TelemetryRepository>();
-        telemetryRepository.AddLogs(new AddContext(), new RepeatedField<ResourceLogs>
+        var telemetryRepository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await telemetryRepository.AddLogsAsync(new AddContext(), new RepeatedField<ResourceLogs>
         {
             new ResourceLogs
             {
@@ -61,18 +99,46 @@ public partial class StructuredLogsTests : DashboardTestContext
         dimensionManager.InvokeOnViewportInformationChanged(viewport);
 
         // Act
-        var cut = RenderComponent<StructuredLogs>(builder =>
+        var cut = Render<StructuredLogs>(builder =>
         {
             builder.Add(p => p.ResourceName, "TestApp");
             builder.Add(p => p.ViewportInformation, viewport);
         });
 
         // Assert
-        var viewModel = Services.GetRequiredService<StructuredLogsViewModel>();
+        var viewModel = cut.Instance.ViewModel;
 
         Assert.NotNull(viewModel.ResourceKey);
         Assert.Equal("TestApp", viewModel.ResourceKey.Value.Name);
         Assert.Equal("abc-def", viewModel.ResourceKey.Value.InstanceId);
+    }
+
+    [Theory]
+    [InlineData("error", LogLevel.Error, LogLevel.Critical)]
+    [InlineData("warning", LogLevel.Warning, LogLevel.Error, LogLevel.Critical)]
+    [InlineData(null, LogLevel.Warning, LogLevel.Error, LogLevel.Critical, LogLevel.None)]
+    public async Task Render_LogLevelLink_ReturnsMatchingSeverities(string? logLevel, params LogLevel[] expected)
+    {
+        SetupStructureLogsServices();
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await AddLogAsync(repository, "api", SeverityNumber.Unspecified);
+        await AddLogAsync(repository, "api", SeverityNumber.Warn);
+        await AddLogAsync(repository, "api", SeverityNumber.Error);
+        await AddLogAsync(repository, "api", SeverityNumber.Fatal);
+
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.StructuredLogsUrl("api", logLevel: logLevel));
+        var cut = Render<StructuredLogs>(p => p.Add(p => p.ResourceName, "api").Add(p => p.ViewportInformation, viewport));
+        var grid = cut.FindComponent<AspireFluentDataGrid<LogSummary>>();
+
+        var result = await cut.InvokeAsync(() => grid.Instance.ItemsProvider!(new GridItemsProviderRequest<LogSummary>
+        {
+            StartIndex = 0,
+            Count = 10
+        }).AsTask());
+
+        Assert.Equal(expected, result.Items.Select(item => item.Severity).Order());
     }
 
     [Fact]
@@ -91,13 +157,13 @@ public partial class StructuredLogsTests : DashboardTestContext
         dimensionManager.InvokeOnViewportInformationChanged(viewport);
 
         // Act
-        var cut = RenderComponent<StructuredLogs>(builder =>
+        var cut = Render<StructuredLogs>(builder =>
         {
             builder.Add(p => p.ViewportInformation, viewport);
         });
 
         // Assert
-        var viewModel = Services.GetRequiredService<StructuredLogsViewModel>();
+        var viewModel = cut.Instance.ViewModel;
 
         Assert.Collection(viewModel.Filters,
             f =>
@@ -131,13 +197,13 @@ public partial class StructuredLogsTests : DashboardTestContext
         dimensionManager.InvokeOnViewportInformationChanged(viewport);
 
         // Act
-        var cut = RenderComponent<StructuredLogs>(builder =>
+        var cut = Render<StructuredLogs>(builder =>
         {
             builder.Add(p => p.ViewportInformation, viewport);
         });
 
         // Assert
-        var viewModel = Services.GetRequiredService<StructuredLogsViewModel>();
+        var viewModel = cut.Instance.ViewModel;
 
         Assert.Collection(viewModel.Filters,
             f =>
@@ -169,13 +235,13 @@ public partial class StructuredLogsTests : DashboardTestContext
         dimensionManager.InvokeOnViewportInformationChanged(viewport);
 
         // Act
-        var cut = RenderComponent<StructuredLogs>(builder =>
+        var cut = Render<StructuredLogs>(builder =>
         {
             builder.Add(p => p.ViewportInformation, viewport);
         });
 
         // Assert
-        var viewModel = Services.GetRequiredService<StructuredLogsViewModel>();
+        var viewModel = cut.Instance.ViewModel;
 
         Assert.Collection(viewModel.Filters,
             f =>
@@ -198,6 +264,413 @@ public partial class StructuredLogsTests : DashboardTestContext
             });
     }
 
+    [Fact]
+    public void Render_FocusesAccessibleScrollContainerOnInitialRender()
+    {
+        SetupStructureLogsServices();
+
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+
+        var dimensionManager = Services.GetRequiredService<DimensionManager>();
+        dimensionManager.InvokeOnViewportInformationChanged(viewport);
+
+        var cut = Render<StructuredLogs>(builder =>
+        {
+            builder.Add(p => p.ViewportInformation, viewport);
+        });
+
+        var scrollContainer = cut.Find("#structuredLogsScrollContainer");
+        var scrollButton = Assert.Single(scrollContainer.QuerySelectorAll(":scope > aspire-scroll-to-bottom"));
+        Assert.True(scrollButton.HasAttribute("hidden"));
+        var controlsLoc = Services.GetRequiredService<IStringLocalizer<Dashboard.Resources.ControlsStrings>>();
+        Assert.Equal(controlsLoc[nameof(Dashboard.Resources.ControlsStrings.ScrollToBottom)].Value, scrollButton.GetAttribute("data-scroll-to-bottom-label"));
+        var grid = cut.FindComponent<AspireFluentDataGrid<LogSummary>>();
+        var loc = Services.GetRequiredService<IStringLocalizer<Dashboard.Resources.StructuredLogs>>();
+
+        Assert.Equal("0", scrollContainer.GetAttribute("tabindex"));
+        Assert.Equal("region", scrollContainer.GetAttribute("role"));
+        Assert.Equal(loc[nameof(Dashboard.Resources.StructuredLogs.StructuredLogsHeader)].Value, scrollContainer.GetAttribute("aria-label"));
+        Assert.Equal(VirtualizeAnchorMode.End, grid.Instance.AnchorMode);
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains(JSInterop.Invocations, invocation =>
+                invocation.Identifier == "focusElement" &&
+                invocation.Arguments.Count == 2 &&
+                string.Equals(invocation.Arguments[0]?.ToString(), "structuredLogsScrollContainer", StringComparison.Ordinal) &&
+                string.Equals(invocation.Arguments[1]?.ToString(), bool.TrueString, StringComparison.OrdinalIgnoreCase));
+        });
+    }
+
+    [Fact]
+    public async Task ItemsProvider_ZeroCountRefresh_ReturnsData()
+    {
+        SetupStructureLogsServices();
+
+        var telemetryRepository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await telemetryRepository.AddLogsAsync(new AddContext(), new RepeatedField<ResourceLogs>
+        {
+            new ResourceLogs
+            {
+                Resource = CreateResource(),
+                ScopeLogs =
+                {
+                    new ScopeLogs
+                    {
+                        Scope = CreateScope(),
+                        LogRecords =
+                        {
+                            CreateLogRecord(),
+                            CreateLogRecord(),
+                            CreateLogRecord(),
+                            CreateLogRecord(),
+                            CreateLogRecord(),
+                            CreateLogRecord()
+                        }
+                    }
+                }
+            }
+        });
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+        var cut = Render<StructuredLogs>(builder => builder.Add(p => p.ViewportInformation, viewport));
+        var grid = cut.FindComponent<AspireFluentDataGrid<LogSummary>>();
+        await grid.InvokeAsync(() => grid.Instance.RefreshDataAsync(force: true));
+
+        var result = await cut.InvokeAsync(() => grid.Instance.ItemsProvider!(new GridItemsProviderRequest<LogSummary>
+        {
+            StartIndex = 0,
+            Count = 0
+        }).AsTask());
+        var refreshedResult = await cut.InvokeAsync(() => grid.Instance.ItemsProvider!(new GridItemsProviderRequest<LogSummary>
+        {
+            StartIndex = 0,
+            Count = 0
+        }).AsTask());
+
+        Assert.Equal(6, result.TotalItemCount);
+        Assert.Equal(6, result.Items.Count);
+        var itemComparer = Assert.IsAssignableFrom<IEqualityComparer<LogSummary>>(grid.Instance.ItemComparer);
+        var items = result.Items.ToArray();
+        var refreshedItems = refreshedResult.Items.ToArray();
+        Assert.NotSame(items[0], refreshedItems[0]);
+        Assert.True(itemComparer.Equals(items[0], refreshedItems[0]));
+        Assert.False(itemComparer.Equals(items[0], items[1]));
+    }
+
+    [Fact]
+    public void Render_FilterDisablesBrowserAutocomplete()
+    {
+        SetupStructureLogsServices();
+
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+
+        var dimensionManager = Services.GetRequiredService<DimensionManager>();
+        dimensionManager.InvokeOnViewportInformationChanged(viewport);
+
+        var cut = Render<StructuredLogs>(builder =>
+        {
+            builder.Add(p => p.ViewportInformation, viewport);
+        });
+
+        var searches = cut.FindComponents<FluentTextInput>();
+        Assert.NotEmpty(searches);
+        Assert.All(searches, search => Assert.Equal("off", search.Instance.AutoComplete));
+    }
+
+    [Fact]
+    public void PauseIncomingData_DisplaysPauseWarningImmediately()
+    {
+        SetupStructureLogsServices();
+
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+
+        var dimensionManager = Services.GetRequiredService<DimensionManager>();
+        dimensionManager.InvokeOnViewportInformationChanged(viewport);
+
+        var cut = Render<StructuredLogs>(builder =>
+        {
+            builder.Add(p => p.ViewportInformation, viewport);
+        });
+
+        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+
+        // The click handler flows through PauseManager and then re-renders the page, so the pause state and the
+        // warning banner do not both land in the same render pass. Waiting avoids asserting on an interim render.
+        cut.WaitForAssertion(() =>
+        {
+            Assert.True(Services.GetRequiredService<PauseManager>().AreStructuredLogsPaused(out _));
+            Assert.Equal("Structured logs capture paused now", cut.Find(".pause-warning-message").TextContent.Trim());
+        });
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public async Task Render_AtLogLimit_LimitMessageOnlyDisplayedForLiveRun(bool isReadOnly, int expectedMessageCount)
+    {
+        SetupStructureLogsServices();
+        Services.AddSingleton<IOptions<DashboardOptions>>(Options.Create(new DashboardOptions
+        {
+            TelemetryLimits = { MaxLogCount = 1 }
+        }));
+        await FluentUISetupHelpers.ConfigureTelemetryRepository(this, isReadOnly, telemetryRepository => telemetryRepository.AddLogsAsync(new AddContext(), new RepeatedField<ResourceLogs>
+        {
+            new ResourceLogs
+            {
+                Resource = CreateResource(),
+                ScopeLogs =
+                {
+                    new ScopeLogs
+                    {
+                        Scope = CreateScope(),
+                        LogRecords = { CreateLogRecord() }
+                    }
+                }
+            }
+        }));
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+        var cut = FluentUISetupHelpers.RenderMessageBarProviderWithPage<StructuredLogs>(this, viewport);
+
+        var grid = cut.FindComponent<AspireFluentDataGrid<LogSummary>>();
+        await grid.InvokeAsync(() => grid.Instance.RefreshDataAsync(force: true));
+        cut.WaitForAssertion(() => Assert.Equal(expectedMessageCount, cut.FindComponents<DashboardMessageBar>().Count));
+    }
+
+    [Fact]
+    public async Task ResourcesLayout_SelectedResourceSendsTelemetryAfterPageOpened_ShowsOnlyThatResource()
+    {
+        SetupStructureLogsServices();
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("worker")],
+            resourceChannelProvider: () => channel));
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.StructuredLogsUrl("api"));
+
+        // The page opens before either resource has sent telemetry.
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
+        {
+            builder.OpenComponent<StructuredLogs>(0);
+            builder.AddAttribute(1, nameof(StructuredLogs.ResourceName), "api");
+            builder.CloseComponent();
+        }));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        var page = cut.FindComponent<StructuredLogs>();
+        var grid = page.FindComponent<AspireFluentDataGrid<LogSummary>>();
+
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+
+        // Another resource's error arrives before the selected resource's first telemetry.
+        await AddLogAsync(repository, "worker", SeverityNumber.Error);
+        await AddLogAsync(repository, "api", SeverityNumber.Info);
+
+        // Telemetry from the selected resource scopes the page to it. The page and the layout are notified by separate
+        // callbacks that can run in either order, so also wait for the layout's telemetry key that the grid queries.
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal("api", page.Instance.PageViewModel.SelectedResource.Name);
+            Assert.Equal(["api"], page.Instance.ViewModel.ResourceKeys?.Select(key => key.Name) ?? []);
+        });
+
+        await AddLogAsync(repository, "worker", SeverityNumber.Error);
+
+        var result = await cut.InvokeAsync(() => grid.Instance.ItemsProvider!(new GridItemsProviderRequest<LogSummary>
+        {
+            StartIndex = 0,
+            Count = 100
+        }).AsTask());
+
+        // Another resource's logs aren't shown, and its errors aren't marked as read by viewing the selected resource.
+        Assert.Equal(["api"], result.Items.Select(item => item.Resource.ResourceName));
+        Assert.Equal(2, repository.GetResourceUnviewedErrorLogsCount().Single(entry => entry.Key.Name == "worker").Value);
+    }
+
+    [Fact]
+    public async Task ResourcesLayout_AllResources_HiddenLogsFollowTheVisibilityToggle()
+    {
+        SetupStructureLogsServices();
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("worker", hidden: true)],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await AddLogAsync(repository, "api", SeverityNumber.Info);
+        await AddLogAsync(repository, "worker", SeverityNumber.Error);
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.StructuredLogsUrl());
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
+        {
+            builder.OpenComponent<StructuredLogs>(0);
+            builder.CloseComponent();
+        }));
+        var page = cut.FindComponent<StructuredLogs>();
+
+        await AssertLogSourcesAsync("api");
+        Assert.Equal(1, repository.GetResourceUnviewedErrorLogsCount().Single(entry => entry.Key.Name == "worker").Value);
+        await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: true);
+        await AssertLogSourcesAsync("api", "worker");
+        await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: false);
+        await AssertLogSourcesAsync("api");
+
+        async Task AssertLogSourcesAsync(params string[] expected)
+        {
+            cut.WaitForAssertion(() => Assert.Equal(expected, page.Instance.ViewModel.ResourceKeys?.Select(key => key.Name).Order()));
+            var grid = page.FindComponent<AspireFluentDataGrid<LogSummary>>();
+            var result = await cut.InvokeAsync(() => grid.Instance.ItemsProvider!(new GridItemsProviderRequest<LogSummary> { StartIndex = 0, Count = 100 }).AsTask());
+            Assert.Equal(expected, result.Items.Select(item => item.Resource.ResourceName).Order());
+        }
+    }
+
+    [Fact]
+    public async Task ResourcesLayout_MultiSelection_OnlySelectedResourcesErrorsAreMarkedViewed()
+    {
+        SetupStructureLogsServices();
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("worker"), ModelTestHelpers.CreateResource("cache")],
+            resourceChannelProvider: () => channel));
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.StructuredLogsUrl() + "?resource=api&resource=worker");
+
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await AddLogAsync(repository, "api", SeverityNumber.Info);
+        await AddLogAsync(repository, "worker", SeverityNumber.Info);
+
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
+        {
+            builder.OpenComponent<StructuredLogs>(0);
+            builder.AddAttribute(1, nameof(StructuredLogs.SelectedResourceNames), new[] { "api", "worker" });
+            builder.CloseComponent();
+        }));
+        var page = cut.FindComponent<StructuredLogs>();
+        cut.WaitForAssertion(() =>
+        {
+            Assert.True(cut.Instance.IsMultiSelection);
+            Assert.Equal(["api", "worker"], page.Instance.ViewModel.ResourceKeys?.Select(key => key.Name).Order().ToArray() ?? []);
+        });
+
+        await AddLogAsync(repository, "cache", SeverityNumber.Error);
+        await AddLogAsync(repository, "worker", SeverityNumber.Error);
+
+        // The page shows worker's error, so it's marked as viewed when the grid refreshes. cache isn't selected, and
+        // its error stays unviewed.
+        cut.WaitForAssertion(() => Assert.Equal(0, GetUnviewedErrorCount(repository, "worker")));
+        Assert.Equal(1, GetUnviewedErrorCount(repository, "cache"));
+
+        static int GetUnviewedErrorCount(SqliteTelemetryRepository repository, string name) =>
+            repository.GetResourceUnviewedErrorLogsCount().Where(entry => entry.Key.Name == name).Sum(entry => entry.Value);
+    }
+
+    [Fact]
+    public async Task ResourcesLayout_SelectionChangesBeforePageParameters_PreviousResourceErrorsStayUnviewed()
+    {
+        SetupStructureLogsServices();
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("worker"), ModelTestHelpers.CreateResource("cache")],
+            resourceChannelProvider: () => channel));
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+        var navigationManager = Services.GetRequiredService<NavigationManager>();
+        navigationManager.NavigateTo(DashboardUrls.StructuredLogsUrl() + "?resource=api&resource=worker");
+
+        // Of the selected resources, only worker has telemetry, so the page has a read subscription for worker.
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await AddLogAsync(repository, "worker", SeverityNumber.Info);
+
+        // The page's parameters are fixed here. That is how the page sees a navigation until the resource list,
+        // after changing its selection and raising ResourcesChanged, renders the page with the new URL's parameters.
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
+        {
+            builder.OpenComponent<StructuredLogs>(0);
+            builder.AddAttribute(1, nameof(StructuredLogs.SelectedResourceNames), new[] { "api", "worker" });
+            builder.CloseComponent();
+        }));
+        var page = cut.FindComponent<StructuredLogs>();
+        cut.WaitForAssertion(() => Assert.Equal(["worker"], page.Instance.ViewModel.ResourceKeys?.Select(key => key.Name) ?? []));
+
+        // Select cache, which has no telemetry. The router renders the layout again on every navigation, which is
+        // when the resource list updates its selection.
+        navigationManager.NavigateTo(DashboardUrls.StructuredLogsUrl() + "?resource=cache");
+        cut.Render();
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
+            Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<ResourceKey>>(page.Instance.ViewModel.ResourceKeys));
+        });
+
+        // worker is no longer selected, so its new error stays unviewed.
+        await AddLogAsync(repository, "worker", SeverityNumber.Error);
+        Assert.Equal(1, repository.GetResourceUnviewedErrorLogsCount().Where(entry => entry.Key.Name == "worker").Sum(entry => entry.Value));
+    }
+
+    [Fact]
+    public async Task ResourcesLayout_TabChangesBeforePageIsReplaced_NoErrorsMarkedViewed()
+    {
+        SetupStructureLogsServices();
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("worker")],
+            resourceChannelProvider: () => channel));
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+        var navigationManager = Services.GetRequiredService<NavigationManager>();
+        navigationManager.NavigateTo(DashboardUrls.StructuredLogsUrl("api"));
+
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await AddLogAsync(repository, "api", SeverityNumber.Info);
+        await AddLogAsync(repository, "worker", SeverityNumber.Info);
+
+        // The body stays the structured logs page here. That is how the page sees a navigation to another tab until
+        // the resource list, after changing its tab and selection and raising ResourcesChanged, replaces it.
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
+        {
+            builder.OpenComponent<StructuredLogs>(0);
+            builder.AddAttribute(1, nameof(StructuredLogs.ResourceName), "api");
+            builder.CloseComponent();
+        }));
+        var page = cut.FindComponent<StructuredLogs>();
+        cut.WaitForAssertion(() => Assert.Equal(["api"], page.Instance.ViewModel.ResourceKeys?.Select(key => key.Name) ?? []));
+
+        // Open worker's metrics. The router renders the layout again on every navigation, which is when the resource
+        // list updates its tab and selection.
+        navigationManager.NavigateTo(DashboardUrls.MetricsUrl(resource: "worker"));
+        cut.Render();
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(ResourceTab.Metrics, cut.Instance.CurrentTab);
+            Assert.Equal(["worker"], cut.Instance.SelectedResourceNames);
+        });
+
+        // The departing page shows neither resource's new errors, so both stay unviewed. It also keeps the keys it was
+        // showing rather than following the destination's selection.
+        await AddLogAsync(repository, "api", SeverityNumber.Error);
+        await AddLogAsync(repository, "worker", SeverityNumber.Error);
+        Assert.Equal(1, GetUnviewedErrorCount(repository, "api"));
+        Assert.Equal(1, GetUnviewedErrorCount(repository, "worker"));
+        Assert.Equal(["api"], page.Instance.ViewModel.ResourceKeys?.Select(key => key.Name) ?? []);
+
+        static int GetUnviewedErrorCount(SqliteTelemetryRepository repository, string name) =>
+            repository.GetResourceUnviewedErrorLogsCount().Where(entry => entry.Key.Name == name).Sum(entry => entry.Value);
+    }
+
+    private static Task AddLogAsync(SqliteTelemetryRepository repository, string name, SeverityNumber severity)
+    {
+        // Without an instance ID, the telemetry resource's name matches the app model resource's name.
+        var resource = CreateResource(name);
+        resource.Attributes.Remove(resource.Attributes.Single(attribute => attribute.Key == OtlpResource.SERVICE_INSTANCE_ID));
+        return repository.AddLogsAsync(new AddContext(), new RepeatedField<ResourceLogs>
+        {
+            new ResourceLogs
+            {
+                Resource = resource,
+                ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { CreateLogRecord(severity: severity) } } }
+            }
+        });
+    }
+
     private void SetupStructureLogsServices()
     {
         FluentUISetupHelpers.SetupFluentDivider(this);
@@ -210,10 +683,10 @@ public partial class StructuredLogsTests : DashboardTestContext
         FluentUISetupHelpers.SetupFluentToolbar(this);
         FluentUISetupHelpers.SetupFluentAnchoredRegion(this);
 
-        JSInterop.SetupVoid("initializeContinuousScroll");
+        JSInterop.SetupVoid("focusElement", _ => true).SetVoidResult();
 
         FluentUISetupHelpers.AddCommonDashboardServices(this);
         Services.AddSingleton<ILogger<StructuredLogs>>(NullLogger<StructuredLogs>.Instance);
-        Services.AddSingleton<StructuredLogsViewModel>();
+        Services.AddTransient<StructuredLogsViewModel>();
     }
 }

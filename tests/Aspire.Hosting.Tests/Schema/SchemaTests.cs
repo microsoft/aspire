@@ -1,11 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable CS0618 // Type or member is obsolete
-#pragma warning disable ASPIREPIPELINES001
+#pragma warning disable CS0618 // Retain legacy project manifest/schema and existing obsolete-API compatibility coverage.
 
-using System.Text.Json.Nodes;
+using System.Text.Json;
 using Aspire.Hosting.Tests.Helpers;
+using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Azure.Provisioning.KeyVault;
 using Json.Schema;
@@ -45,6 +45,27 @@ public class SchemaTests
                 { "ConnectionStringParameter", (IDistributedApplicationBuilder builder) =>
                     {
                         builder.AddConnectionString("foo");
+                    }
+                },
+
+                { "SymbolicAndConcreteValues", (IDistributedApplicationBuilder builder) =>
+                    {
+                        var host = builder.AddParameter("public-host");
+                        var frontend = builder.AddContainer("frontend", "image").WithHttpEndpoint(targetPort: 8080);
+                        var tls = frontend.GetEndpoint("http").Property(EndpointProperty.TlsEnabled);
+                        var custom = new TestManifestValue("{frontend.customProperty}", (_, _) =>
+                            ValueTask.FromResult<string?>("path with spaces"));
+                        var selected = ReferenceExpression.CreateConditional(tls, bool.FalseString,
+                            ReferenceExpression.Create($"https://{host}/{custom}?tls={tls}"), ReferenceExpression.Empty);
+                        var wrapper = new TestManifestValue(selected.ValueExpression, (_, _) =>
+                            throw new InvalidOperationException("A symbolic wrapper must not be evaluated."), selected);
+                        var formatted = new TestManifestValue("prefix/{public-host.value}", (_, _) =>
+                            throw new InvalidOperationException("A symbolic wrapper must not be evaluated."), host.Resource);
+                        builder.AddContainer("backend", "image")
+                            .WithEnvironment("URL", wrapper)
+                            .WithEnvironment("ORIGIN", frontend.GetEndpoint("http").PrimaryBrowserOrigin)
+                            .WithEnvironment("ORIGINS", frontend.GetEndpoint("http").BrowserOrigins)
+                            .WithEnvironment("ENCODED", ReferenceExpression.Create($"{formatted:uri}"));
                     }
                 },
 
@@ -791,24 +812,61 @@ public class SchemaTests
         AssertInvalid(manifestText);
     }
 
+    [Fact]
+    public void AzureBicepTenantScopeOnlyAllowsCurrentTenant()
+    {
+        var validManifestText = """
+            {
+              "resources": {
+                "tenantScoped": {
+                  "type": "azure.bicep.v1",
+                  "path": "tenantScoped.bicep",
+                  "scope": {
+                    "tenant": "current"
+                  }
+                }
+              }
+            }
+            """;
+
+        var invalidManifestText = """
+            {
+              "resources": {
+                "tenantScoped": {
+                  "type": "azure.bicep.v1",
+                  "path": "tenantScoped.bicep",
+                  "scope": {
+                    "tenant": "72f988bf-86f1-41af-91ab-2d7cd011db47"
+                  }
+                }
+              }
+            }
+            """;
+
+        AssertValid(validManifestText);
+        AssertInvalid(invalidManifestText);
+    }
+
     private static void AssertValid(string manifestText)
     {
-        var manifestJson = JsonNode.Parse(manifestText);
+        // JsonSchema.Net 8.x switched JsonSchema.Evaluate from JsonNode to JsonElement input,
+        // so feed the parsed JsonDocument's root element rather than a JsonNode.
+        using var manifestJson = JsonDocument.Parse(manifestText);
         var schema = GetSchema();
-        var results = schema.Evaluate(manifestJson);
+        var results = schema.Evaluate(manifestJson.RootElement);
 
         if (!results.IsValid)
         {
-            var errorMessages = results.Details.Where(x => x.HasErrors).SelectMany(e => e.Errors!).Select(e => e.Value);
+            var errorMessages = results.Details?.Where(x => x.Errors is not null).SelectMany(e => e.Errors!).Select(e => e.Value);
             Assert.True(results.IsValid, string.Join(Environment.NewLine, errorMessages ?? ["Schema failed validation with no errors"]));
         }
     }
 
     private static void AssertInvalid(string manifestText)
     {
-        var manifestJson = JsonNode.Parse(manifestText);
+        using var manifestJson = JsonDocument.Parse(manifestText);
         var schema = GetSchema();
-        var results = schema.Evaluate(manifestJson);
+        var results = schema.Evaluate(manifestJson.RootElement);
 
         Assert.False(results.IsValid);
     }

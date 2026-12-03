@@ -11,7 +11,7 @@ Registers a [DataLakeServiceClient](https://learn.microsoft.com/en-us/dotnet/api
 
 ### Install the package
 
-Install the .NET Aspire Azure Storage DataLake library with [NuGet](https://www.nuget.org):
+Install the Aspire Azure Storage DataLake library with [NuGet](https://www.nuget.org):
 
 ```dotnetcli
 dotnet add package Aspire.Azure.Storage.Files.DataLake
@@ -43,7 +43,7 @@ See the [Azure.Storage.Files.DataLake documentation](https://github.com/Azure/az
 
 ## Configuration
 
-The .NET Aspire Azure DataLake Storage library provides multiple options to configure the Azure Data Lake Storage connection based on the requirements and conventions of your project. Note that either a `ServiceUri` or a `ConnectionString` is a required to be supplied.
+The Aspire Azure DataLake Storage library provides multiple options to configure the Azure Data Lake Storage connection based on the requirements and conventions of your project. Note that either a `ServiceUri` or a `ConnectionString` is a required to be supplied.
 
 ### Use a connection string
 
@@ -83,7 +83,7 @@ Alternatively, an [Azure Storage connection string](https://learn.microsoft.com/
 
 ### Use configuration providers
 
-The .NET Aspire Azure Data Lake Storage library supports [Microsoft.Extensions.Configuration](https://learn.microsoft.com/dotnet/api/microsoft.extensions.configuration). It loads the `AzureDataLakeSettings` and `DataLakeClientOptions` from configuration by using the `Aspire:Azure:Storage:Files:DataLake` key. Example `appsettings.json` that configures some of the options:
+The Aspire Azure Data Lake Storage library supports [Microsoft.Extensions.Configuration](https://learn.microsoft.com/dotnet/api/microsoft.extensions.configuration). It loads the `AzureDataLakeSettings` and `DataLakeClientOptions` from configuration by using the `Aspire:Azure:Storage:Files:DataLake` key. Example `appsettings.json` that configures some of the options:
 
 ```json
 {
@@ -128,21 +128,24 @@ In your AppHost project, install the Aspire Azure Storage Hosting library with [
 
 ```dotnetcli
 dotnet add package Aspire.Hosting.Azure.Storage
+dotnet add package Aspire.Hosting.Dotnet
 ```
 
 Then, in the _AppHost.cs_ file of `AppHost`, add a DataLake Storage connection and consume the connection using the following methods:
 
 ```csharp
+using Aspire.Hosting.ApplicationModel;
+
 var storage = builder.AddAzureStorage("azure-storage");
-var dataLake = builder.ExecutionContext.IsPublishMode
+IResourceBuilder<IResourceWithConnectionString> dataLake = builder.ExecutionContext.IsPublishMode
     ? storage.AddDataLake("data-lake")
     : builder.AddConnectionString("data-lake");
 
-var fileSystem = builder.ExecutionContext.IsPublishMode
-? storage.AddDataLakeFileSystem("data-lake-file-system");
-: builder.AddConnectionString("data-lake-file-system");
+IResourceBuilder<IResourceWithConnectionString> fileSystem = builder.ExecutionContext.IsPublishMode
+    ? storage.AddDataLakeFileSystem("data-lake-file-system")
+    : builder.AddConnectionString("data-lake-file-system");
 
-var myService = builder.AddProject<Projects.MyService>()
+var myService = builder.AddDotnetProject("myservice", "../MyService/MyService.csproj")
                        .WithReference(dataLake)
                        .WithReference(fileSystem);
 ```

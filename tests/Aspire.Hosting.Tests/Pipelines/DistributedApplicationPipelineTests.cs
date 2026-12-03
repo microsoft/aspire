@@ -1,16 +1,18 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable CS0618 // Type or member is obsolete
-#pragma warning disable ASPIREPIPELINES001
-#pragma warning disable ASPIREPIPELINES002
+#pragma warning disable CS0618 // Retain legacy project pipeline branches and existing obsolete-API compatibility coverage.
 #pragma warning disable ASPIREPIPELINES003
 #pragma warning disable ASPIRECOMPUTE001
 #pragma warning disable ASPIRECOMPUTE003
+#pragma warning disable ASPIRECONTAINERRUNTIME001 // IContainerRuntimeResolver is experimental
 #pragma warning disable IDE0005
 
 using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Pipelines;
+using Aspire.Hosting.Pipelines.Internal;
+using Aspire.Hosting.Publishing;
+using Aspire.Hosting.Testing;
 using Aspire.Hosting.Tests.Publishing;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,15 +23,70 @@ using Microsoft.AspNetCore.InternalTesting;
 namespace Aspire.Hosting.Tests.Pipelines;
 
 [Trait("Partition", "4")]
-public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHelper)
+public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHelper) : IDisposable
 {
+    // Executing the pipeline runs the built-in destroy step, which writes deployment state. Give each
+    // test its own ASPIRE_HOME so tests don't share (and repeatedly replace) one state file under the
+    // real user profile.
+    private readonly DirectoryInfo _aspireHome = Directory.CreateTempSubdirectory("aspire-pipeline-tests-");
+
+    public void Dispose()
+    {
+        _aspireHome.Delete(recursive: true);
+        GC.SuppressFinalize(this);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WritesDeploymentStateUnderTestAspireHome()
+    {
+        using var builder = CreatePipelineTestBuilder();
+        var pipeline = new DistributedApplicationPipeline();
+        using var app = builder.Build();
+        var context = CreateDeployingContext(app);
+
+        var statePath = app.Services.GetRequiredService<IDeploymentStateManager>().StateFilePath;
+
+        await pipeline.ExecuteAsync(context).DefaultTimeout();
+
+        Assert.NotNull(statePath);
+        Assert.StartsWith(_aspireHome.FullName + Path.DirectorySeparatorChar, statePath);
+        Assert.True(File.Exists(FileDeploymentStateManager.GetMigrationStatePath(statePath)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SelectedSteps_ContainsOnlyTargetAndDependenciesBeforeActionsExecute(bool sequential)
+    {
+        using var builder = CreatePipelineTestBuilder(step: "target");
+        var pipeline = new DistributedApplicationPipeline();
+        pipeline.AddStep("dependency", context =>
+        {
+            Assert.Equal(["dependency", "target"], context.PipelineContext.SelectedSteps.Select(step => step.Name));
+            return Task.CompletedTask;
+        });
+        pipeline.AddStep("target", _ => Task.CompletedTask, dependsOn: "dependency");
+        pipeline.AddStep("unselected", _ => throw new InvalidOperationException("Unselected step executed."));
+        using var app = builder.Build();
+        var context = CreateDeployingContext(app);
+        Assert.Empty(context.SelectedSteps);
+
+        if (sequential)
+        {
+            await pipeline.ExecuteStepSequentiallyAsync("target", context).DefaultTimeout();
+        }
+        else
+        {
+            await pipeline.ExecuteAsync(context).DefaultTimeout();
+        }
+
+        Assert.Equal(["dependency", "target"], context.SelectedSteps.Select(step => step.Name));
+    }
+
     [Fact]
     public async Task ExecuteAsync_WithNoSteps_CompletesSuccessfully()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
         var context = CreateDeployingContext(builder.Build());
 
@@ -39,10 +96,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithSingleStep_ExecutesStep()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         var stepExecuted = false;
@@ -61,10 +115,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithMultipleIndependentSteps_ExecutesAllSteps()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         var executedSteps = new List<string>();
@@ -98,10 +149,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithDependsOn_ExecutesInOrder()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         var executedSteps = new List<string>();
@@ -132,10 +180,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithRequiredBy_ExecutesInCorrectOrder()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         var executedSteps = new List<string>();
@@ -166,10 +211,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithMixedDependsOnAndRequiredBy_ExecutesInCorrectOrder()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         var executedSteps = new List<string>();
@@ -206,10 +248,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithMultipleLevels_ExecutesLevelsInOrder()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         var executionOrder = new List<(string step, DateTime time)>();
@@ -266,10 +305,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithPipelineStepFactoryAnnotation_ExecutesAnnotatedSteps()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
 
         var executedSteps = new List<string>();
         var resource = builder.AddResource(new CustomResource("test-resource"))
@@ -301,10 +337,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithMultiplePipelineStepAnnotations_ExecutesAllAnnotatedSteps()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
 
         var executedSteps = new List<string>();
         var resource = builder.AddResource(new CustomResource("test-resource"))
@@ -342,10 +375,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public void AddStep_WithDuplicateStepNames_ThrowsInvalidOperationException()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         pipeline.AddStep("step1", async (context) => await Task.CompletedTask);
@@ -358,10 +388,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithUnknownDependency_ThrowsInvalidOperationException()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         pipeline.AddStep("step1", async (context) => await Task.CompletedTask, dependsOn: "unknown-step");
@@ -376,10 +403,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithUnknownRequiredBy_ThrowsInvalidOperationException()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         pipeline.AddStep("step1", async (context) => await Task.CompletedTask, requiredBy: "unknown-step");
@@ -394,10 +418,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithCircularDependency_ThrowsInvalidOperationException()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         var step1 = new PipelineStep
@@ -428,10 +449,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WhenStepThrows_WrapsExceptionWithStepName()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder(step: "failing-step");
         var pipeline = new DistributedApplicationPipeline();
 
         var exceptionMessage = "Test exception";
@@ -453,10 +471,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithComplexDependencyGraph_ExecutesInCorrectOrder()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         var executedSteps = new List<string>();
@@ -512,10 +527,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithMultipleDependencies_ExecutesInCorrectOrder()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         var executedSteps = new List<string>();
@@ -551,10 +563,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithMultipleRequiredBy_ExecutesInCorrectOrder()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         var executedSteps = new List<string>();
@@ -590,10 +599,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithUnknownRequiredByStep_ThrowsInvalidOperationException()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         pipeline.AddStep("step1", async (context) =>
@@ -609,10 +615,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithUnknownRequiredByStepInList_ThrowsInvalidOperationException()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         pipeline.AddStep("step1", async (context) =>
@@ -668,10 +671,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithDuplicateAnnotationStepNames_ThrowsInvalidOperationException()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
 
         var resource1 = builder.AddResource(new CustomResource("resource1"))
             .WithPipelineStepFactory((factoryContext) => new PipelineStep
@@ -701,10 +701,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithFailingStep_PreservesOriginalStackTrace()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder(step: "failing-step");
         var pipeline = new DistributedApplicationPipeline();
 
         pipeline.AddStep("failing-step", async (context) =>
@@ -729,10 +726,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithDependencyFailure_ReportsFailedDependency()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder(step: "deploy");
         var pipeline = new DistributedApplicationPipeline();
 
         var dependentStepExecuted = false;
@@ -749,7 +743,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
         {
             dependentStepExecuted = true;
             await Task.CompletedTask;
-        }, dependsOn: "failing-dependency");
+        }, dependsOn: "failing-dependency", requiredBy: "deploy");
 
         var context = CreateDeployingContext(builder.Build());
 
@@ -766,10 +760,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithCircularDependencyInComplex_ThrowsInvalidOperationException()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         // Create a more complex circular dependency: A -> B -> C -> A
@@ -811,10 +802,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     public async Task ExecuteAsync_WithFailure_PreventsOtherStepsFromStarting()
     {
         // Test that when one step fails, other steps that haven't started yet don't start
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder(step: "deploy");
         var pipeline = new DistributedApplicationPipeline();
 
         var step2Started = false;
@@ -831,7 +819,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
         {
             step2Started = true;
             await Task.CompletedTask;
-        }, dependsOn: "step1");
+        }, dependsOn: "step1", requiredBy: "deploy");
 
         var context = CreateDeployingContext(builder.Build());
 
@@ -842,13 +830,111 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     }
 
     [Fact]
+    public async Task ExecuteAsync_IndependentStepContinuesWhenSiblingFails()
+    {
+        using var builder = CreatePipelineTestBuilder(step: "deploy");
+        var pipeline = new DistributedApplicationPipeline();
+
+        var independentStepExecuted = false;
+        var failingStepStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // Step that will fail
+        pipeline.AddStep("failing-step", (context) =>
+        {
+            failingStepStarted.SetResult();
+            throw new InvalidOperationException("This step fails");
+        }, requiredBy: "deploy");
+
+        // Independent step — no dependency on failing-step, waits for it to start
+        pipeline.AddStep("independent-step", async (context) =>
+        {
+            await failingStepStarted.Task.ConfigureAwait(false);
+            independentStepExecuted = true;
+        }, requiredBy: "deploy");
+
+        var context = CreateDeployingContext(builder.Build());
+
+        await Assert.ThrowsAnyAsync<Exception>(() => pipeline.ExecuteAsync(context)).DefaultTimeout();
+
+        // The independent step should have executed despite the sibling failure
+        Assert.True(independentStepExecuted, "Independent step should execute even when a sibling step fails");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_IndependentStepIsNotCancelledWhenSiblingFails()
+    {
+        using var builder = CreatePipelineTestBuilder(step: "deploy");
+        var pipeline = new DistributedApplicationPipeline();
+
+        var wasCancelled = false;
+        var failingStepCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // Step that fails
+        pipeline.AddStep("failing-step", (context) =>
+        {
+            failingStepCompleted.SetResult();
+            throw new InvalidOperationException("Immediate failure");
+        }, requiredBy: "deploy");
+
+        // Independent step that checks cancellation after the failing step has completed
+        pipeline.AddStep("long-running-step", async (context) =>
+        {
+            await failingStepCompleted.Task.ConfigureAwait(false);
+            wasCancelled = context.CancellationToken.IsCancellationRequested;
+        }, requiredBy: "deploy");
+
+        var context = CreateDeployingContext(builder.Build());
+
+        await Assert.ThrowsAnyAsync<Exception>(() => pipeline.ExecuteAsync(context)).DefaultTimeout();
+
+        // The long-running step's cancellation token should NOT have been triggered by the sibling failure
+        Assert.False(wasCancelled, "Independent step should not be cancelled when a sibling step fails");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_DependentStepSkippedButIndependentContinues()
+    {
+        using var builder = CreatePipelineTestBuilder(step: "deploy");
+        var pipeline = new DistributedApplicationPipeline();
+
+        var dependentExecuted = false;
+        var independentExecuted = false;
+        var failingStepCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // Step that fails
+        pipeline.AddStep("failing-step", (context) =>
+        {
+            failingStepCompleted.SetResult();
+            throw new InvalidOperationException("Build failed");
+        }, requiredBy: "deploy");
+
+        // Dependent step — should NOT run
+        pipeline.AddStep("dependent-step", async (context) =>
+        {
+            dependentExecuted = true;
+            await Task.CompletedTask;
+        }, dependsOn: "failing-step", requiredBy: "deploy");
+
+        // Independent step — SHOULD run, waits for failing step to complete
+        pipeline.AddStep("independent-step", async (context) =>
+        {
+            await failingStepCompleted.Task.ConfigureAwait(false);
+            independentExecuted = true;
+        }, requiredBy: "deploy");
+
+        var context = CreateDeployingContext(builder.Build());
+
+        await Assert.ThrowsAnyAsync<Exception>(() => pipeline.ExecuteAsync(context)).DefaultTimeout();
+
+        Assert.False(dependentExecuted, "Dependent step should not execute when dependency fails");
+        Assert.True(independentExecuted, "Independent step should execute even when other steps fail");
+    }
+
+    [Fact]
     public async Task ExecuteAsync_WhenStepThrows_ReportsFailureToActivityReporter()
     {
         // Arrange
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder(step: "failing-step");
 
         var pipeline = new DistributedApplicationPipeline();
         var exceptionMessage = "Test exception for reporting";
@@ -875,14 +961,30 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     }
 
     [Fact]
+    public async Task ExecuteAsync_WhenStepThrowsProcessFailedException_RethrowsWithoutWrapping()
+    {
+        using var builder = CreatePipelineTestBuilder(step: "failing-step");
+
+        var pipeline = new DistributedApplicationPipeline();
+        var expected = new ProcessFailedException("Docker build failed with exit code 1.", 1, ["output-001"]);
+
+        pipeline.AddStep("failing-step", _ => Task.FromException(expected));
+
+        var context = CreateDeployingContext(builder.Build());
+
+        var exception = await Assert.ThrowsAsync<ProcessFailedException>(() => pipeline.ExecuteAsync(context)).DefaultTimeout();
+
+        Assert.Same(expected, exception);
+        Assert.DoesNotContain("Step 'failing-step' failed:", exception.Message);
+        Assert.Contains("output-001", exception.Message);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_WithDiamondDependency_ExecutesCorrectly()
     {
         // Diamond pattern: A -> B, A -> C, B -> D, C -> D
         // D should only start after both B and C complete
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         var executionOrder = new List<string>();
@@ -946,10 +1048,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithPipelineStepFactoryAnnotation_FactoryReceivesPipelineContextAndResource()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
 
         IResource? capturedResource = null;
         PipelineContext? capturedPipelineContext = null;
@@ -986,10 +1085,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task WithPipelineStepFactory_SyncOverload_ExecutesStep()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
 
         var executedSteps = new List<string>();
         var resource = builder.AddResource(new CustomResource("test-resource"))
@@ -1013,10 +1109,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task WithPipelineStepFactory_AsyncOverload_ExecutesStep()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
 
         var executedSteps = new List<string>();
         var resource = builder.AddResource(new CustomResource("test-resource"))
@@ -1044,10 +1137,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task WithPipelineStepFactory_MultipleStepsSyncOverload_ExecutesAllSteps()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
 
         var executedSteps = new List<string>();
         var resource = builder.AddResource(new CustomResource("test-resource"))
@@ -1084,10 +1174,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task WithPipelineStepFactory_MultipleStepsAsyncOverload_ExecutesAllSteps()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
 
         var executedSteps = new List<string>();
         var resource = builder.AddResource(new CustomResource("test-resource"))
@@ -1129,10 +1216,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     public async Task ExecuteAsync_WithPipelineLoggerProvider_LogsToStepLogger()
     {
         // Arrange
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
 
         var pipeline = new DistributedApplicationPipeline();
         var loggedMessages = new List<string>();
@@ -1163,10 +1247,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     public async Task ExecuteAsync_PipelineLoggerProvider_IsolatesLoggingBetweenSteps()
     {
         // Arrange
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
 
         var pipeline = new DistributedApplicationPipeline();
         var step1Logger = (ILogger?)null;
@@ -1223,10 +1304,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     public async Task ExecuteAsync_WhenStepFails_PipelineLoggerIsCleanedUp()
     {
         // Arrange
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder(step: "failing-step");
 
         var pipeline = new DistributedApplicationPipeline();
 
@@ -1262,10 +1340,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     public async Task ExecuteAsync_PipelineLoggerProvider_PreservesLoggerAfterStepCompletion()
     {
         // This test verifies that each step gets a clean logger context
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
 
         var pipeline = new DistributedApplicationPipeline();
         var capturedSteps = new List<IReportingStep?>();
@@ -1332,10 +1407,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
         string[] expectedFilteredLevels)
     {
         // Arrange
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, logLevel: configuredLogLevel, step: "logging-step").WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder(step: "logging-step", logLevel: configuredLogLevel);
 
         var pipeline = new DistributedApplicationPipeline();
 
@@ -1402,10 +1474,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithConfigurationCallback_ExecutesCallback()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         var callbackExecuted = false;
@@ -1425,7 +1494,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
         await pipeline.ExecuteAsync(context).DefaultTimeout();
 
         Assert.True(callbackExecuted);
-        Assert.Equal(12, capturedSteps.Count); // Updated to account for all default steps including process-parameters, push, push-prereq
+        Assert.Equal(18, capturedSteps.Count); // Default steps: deploy, deploy-prereq, process-parameters, build, build-prereq, check-container-runtime, push, push-prereq, publish, publish-prereq, validate-build-only-container-references, diagnostics, validate-compute-environments, before-start, destroy, destroy-prereq + step1, step2
         Assert.Contains(capturedSteps, s => s.Name == "deploy");
         Assert.Contains(capturedSteps, s => s.Name == "process-parameters");
         Assert.Contains(capturedSteps, s => s.Name == "deploy-prereq");
@@ -1435,7 +1504,12 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
         Assert.Contains(capturedSteps, s => s.Name == "push-prereq");
         Assert.Contains(capturedSteps, s => s.Name == "publish");
         Assert.Contains(capturedSteps, s => s.Name == "publish-prereq");
+        Assert.Contains(capturedSteps, s => s.Name == "validate-build-only-container-references");
         Assert.Contains(capturedSteps, s => s.Name == "diagnostics");
+        Assert.Contains(capturedSteps, s => s.Name == "validate-compute-environments");
+        Assert.Contains(capturedSteps, s => s.Name == "before-start");
+        Assert.Contains(capturedSteps, s => s.Name == "destroy");
+        Assert.Contains(capturedSteps, s => s.Name == "destroy-prereq");
         Assert.Contains(capturedSteps, s => s.Name == "step1");
         Assert.Contains(capturedSteps, s => s.Name == "step2");
     }
@@ -1443,10 +1517,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_ConfigurationCallback_CanModifyDependencies()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         var executionOrder = new List<string>();
@@ -1480,10 +1551,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task PipelineConfigurationContext_GetStepsByTag_ReturnsCorrectSteps()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         var foundSteps = new List<PipelineStep>();
@@ -1527,10 +1595,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task PipelineConfigurationContext_GetStepsByResource_ReturnsCorrectSteps()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
 
         var foundSteps = new List<PipelineStep>();
         IResource? targetResource = null;
@@ -1580,10 +1645,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task PipelineConfigurationContext_GetStepsByResourceAndTag_ReturnsCorrectSteps()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
 
         var foundSteps = new List<PipelineStep>();
 
@@ -1623,10 +1685,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task WithPipelineConfiguration_AsyncOverload_ExecutesCallback()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
 
         var callbackExecuted = false;
 
@@ -1647,10 +1706,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task WithPipelineConfiguration_SyncOverload_ExecutesCallback()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
 
         var callbackExecuted = false;
 
@@ -1670,10 +1726,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ConfigurationCallback_CanAccessModel()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
 
         IResource? capturedResource = null;
 
@@ -1694,10 +1747,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ConfigurationCallback_ExecutesAfterStepCollection()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
 
         var allStepsAvailable = false;
 
@@ -1734,10 +1784,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ConfigurationCallback_CanCreateComplexDependencyRelationships()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
         var pipeline = new DistributedApplicationPipeline();
 
         var executionOrder = new List<string>();
@@ -1827,10 +1874,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithNonExistentStepFilter_ThrowsInvalidOperationExceptionWithAvailableSteps()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: "non-existent-step").WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder(step: "non-existent-step");
 
         var pipeline = new DistributedApplicationPipeline();
 
@@ -1851,10 +1895,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithStepFilterAndComplexDependencies_ExecutesTransitiveClosure()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: "step5").WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder(step: "step5");
 
         var pipeline = new DistributedApplicationPipeline();
 
@@ -1922,10 +1963,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_WithStepFilterForIndependentStep_ExecutesOnlyThatStep()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: "independent-step").WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder(step: "independent-step");
 
         var pipeline = new DistributedApplicationPipeline();
 
@@ -1962,10 +2000,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     public async Task FilterStepsForExecution_WithRequiredBy_IncludesTransitiveDependencies()
     {
         // Arrange
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder();
 
         var executedSteps = new List<string>();
         var lockObject = new object();
@@ -2030,11 +2065,8 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     public async Task ProcessParametersStep_ValidatesBehavior()
     {
         // Arrange
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-
         var activityReporter = new TestPipelineActivityReporter(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter>(activityReporter);
+        using var builder = CreatePipelineTestBuilder(activityReporter: activityReporter);
         
         // Add a parameter with a default value to trigger parameter processing
         builder.AddParameter("test-param", () => "default-value");
@@ -2102,11 +2134,8 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Fact]
     public async Task ExecuteAsync_PassesStepHierarchyMetadataToActivityReporter()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: null).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-
         var activityReporter = new TestPipelineActivityReporter(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter>(activityReporter);
+        using var builder = CreatePipelineTestBuilder(activityReporter: activityReporter);
 
         var pipeline = new DistributedApplicationPipeline();
         pipeline.AddStep("root", _ => Task.CompletedTask);
@@ -2126,9 +2155,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     public async Task PushPrereq_SkipsRegistryCheckForNonDockerImageFormat()
     {
         // Arrange
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: WellKnownPipelineSteps.PushPrereq).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder(step: WellKnownPipelineSteps.PushPrereq);
 
         // Add a project that requires build and push
         var project = builder.AddProject<DummyProject>("test-project", launchProfileName: null);
@@ -2153,9 +2180,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     public async Task PushPrereq_ThrowsForDockerImageFormatWithoutRegistry()
     {
         // Arrange
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: WellKnownPipelineSteps.PushPrereq).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder(step: WellKnownPipelineSteps.PushPrereq);
 
         // Add a project that requires build and push
         var project = builder.AddProject<DummyProject>("test-project", launchProfileName: null);
@@ -2182,9 +2207,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     public async Task PushPrereq_ThrowsForDefaultImageFormatWithoutRegistry()
     {
         // Arrange
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: WellKnownPipelineSteps.PushPrereq).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder(step: WellKnownPipelineSteps.PushPrereq);
 
         // Add a project that requires build and push without specifying Destination
         var project = builder.AddProject<DummyProject>("test-project", launchProfileName: null);
@@ -2205,9 +2228,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     public async Task PushPrereq_ThrowsForArchiveDestinationWithoutOutputPath()
     {
         // Arrange
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: WellKnownPipelineSteps.PushPrereq).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder(step: WellKnownPipelineSteps.PushPrereq);
 
         // Add a project that requires build and push
         var project = builder.AddProject<DummyProject>("test-project", launchProfileName: null);
@@ -2235,9 +2256,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     public async Task PushPrereq_SkipsExcludedFromManifestResources()
     {
         // Arrange
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: WellKnownPipelineSteps.PushPrereq).WithTestAndResourceLogging(testOutputHelper);
-        builder.Services.AddSingleton(testOutputHelper);
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        using var builder = CreatePipelineTestBuilder(step: WellKnownPipelineSteps.PushPrereq);
 
         // Add a container registry so non-excluded projects can push
         var registry = builder.AddContainerRegistry("test-registry", "registry.example.com");
@@ -2266,5 +2285,430 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
 
     private sealed class CustomResource(string name) : Resource(name)
     {
+    }
+
+    [Fact]
+    public async Task ResolveStepsAsync_ReturnsAllSteps()
+    {
+        using var builder = CreatePipelineTestBuilder();
+
+        var pipeline = new DistributedApplicationPipeline();
+        pipeline.AddStep("custom-step", _ => Task.CompletedTask);
+
+        var context = CreateDeployingContext(builder.Build());
+        var steps = await pipeline.ResolveStepsAsync(context).DefaultTimeout();
+
+        // Should include built-in steps + our custom step
+        Assert.Contains(steps, s => s.Name == "custom-step");
+        Assert.Contains(steps, s => s.Name == "deploy");
+        Assert.Contains(steps, s => s.Name == "process-parameters");
+    }
+
+    [Fact]
+    public async Task ExecuteStepSequentiallyAsync_StepOutsideTargetClosureDependsOnStepMaterializedByTarget_Succeeds()
+    {
+        // Regression test for https://github.com/microsoft/aspire/issues/20301.
+        // Deployment targets (and their provisioning steps) are materialized while the
+        // before-start step runs, so a user step that depends on one of those steps must not
+        // fail before-start validation. Its dependency is validated once the full pipeline runs.
+        using var builder = CreatePipelineTestBuilder();
+        var executionOrder = new List<string>();
+        var materialized = false;
+        builder.AddResource(new CustomResource("compute"))
+            .WithAnnotation(new PipelineStepAnnotation(_ => materialized
+                ? [new PipelineStep
+                {
+                    Name = "provision-compute",
+                    Action = _ =>
+                    {
+                        executionOrder.Add("provision-compute");
+                        return Task.CompletedTask;
+                    }
+                }]
+                : []));
+        using var app = builder.Build();
+        var pipeline = new DistributedApplicationPipeline();
+
+        pipeline.AddStep("prepare-targets", _ =>
+        {
+            executionOrder.Add("prepare-targets");
+            materialized = true;
+            return Task.CompletedTask;
+        }, requiredBy: WellKnownPipelineSteps.BeforeStart);
+        pipeline.AddStep("start-job", _ =>
+        {
+            executionOrder.Add("start-job");
+            return Task.CompletedTask;
+        }, dependsOn: "provision-compute");
+
+        await pipeline.Clone().ExecuteStepSequentiallyAsync(WellKnownPipelineSteps.BeforeStart, CreateDeployingContext(app)).DefaultTimeout();
+
+        Assert.Equal(["prepare-targets"], executionOrder);
+
+        // Once the deployment target exists, the dependency resolves and runs first.
+        await pipeline.ExecuteStepSequentiallyAsync("start-job", CreateDeployingContext(app)).DefaultTimeout();
+
+        Assert.Equal(["prepare-targets", "provision-compute", "start-job"], executionOrder);
+    }
+
+    [Fact]
+    public async Task ExecuteStepSequentiallyAsync_StepInTargetClosureDependsOnUnknownStep_Throws()
+    {
+        using var builder = CreatePipelineTestBuilder();
+        using var app = builder.Build();
+        var pipeline = new DistributedApplicationPipeline();
+        pipeline.AddStep("step1", _ => Task.CompletedTask, dependsOn: "unknown-step", requiredBy: "target");
+        pipeline.AddStep("target", _ => Task.CompletedTask);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => pipeline.ExecuteStepSequentiallyAsync("target", CreateDeployingContext(app))).DefaultTimeout();
+
+        Assert.Equal("Step 'step1' depends on unknown step 'unknown-step'", exception.Message);
+    }
+
+    [Fact]
+    public async Task ExecuteStepSequentiallyAsync_StepInTargetClosureRequiredByUnknownStep_Throws()
+    {
+        using var builder = CreatePipelineTestBuilder();
+        using var app = builder.Build();
+        var pipeline = new DistributedApplicationPipeline();
+        pipeline.AddStep("step1", _ => Task.CompletedTask, requiredBy: new[] { "target", "unknown-step" });
+        pipeline.AddStep("target", _ => Task.CompletedTask);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => pipeline.ExecuteStepSequentiallyAsync("target", CreateDeployingContext(app))).DefaultTimeout();
+
+        Assert.Equal("Step 'step1' is required by unknown step 'unknown-step'", exception.Message);
+    }
+
+    [Fact]
+    public async Task ExecuteStepSequentiallyAsync_WithMultipleFinalActions_ExecutesInRegistrationOrder()
+    {
+        using var builder = CreatePipelineTestBuilder();
+        using var app = builder.Build();
+        var executionOrder = new List<string>();
+        var pipeline = new DistributedApplicationPipeline();
+        pipeline.AddStep("step", _ =>
+        {
+            executionOrder.Add("action");
+            return Task.CompletedTask;
+        });
+        pipeline.WithFinalAction("step", _ =>
+        {
+            executionOrder.Add("first-final");
+            return Task.CompletedTask;
+        });
+        pipeline.WithFinalAction("step", _ =>
+        {
+            executionOrder.Add("second-final");
+            return Task.CompletedTask;
+        });
+
+        await pipeline.ExecuteStepSequentiallyAsync("step", CreateDeployingContext(app)).DefaultTimeout();
+
+        Assert.Equal(["action", "first-final", "second-final"], executionOrder);
+    }
+
+    [Fact]
+    public async Task ExecuteStepSequentiallyAsync_WhenFinalActionFails_StopsRemainingActionsAndPreservesExceptionBehavior()
+    {
+        using var builder = CreatePipelineTestBuilder();
+        using var app = builder.Build();
+        var expectedException = new InvalidOperationException("final action failed");
+        var subsequentActionExecuted = false;
+        var pipeline = new DistributedApplicationPipeline();
+        pipeline.AddStep("step", _ => Task.CompletedTask);
+        pipeline.WithFinalAction("step", _ => throw expectedException);
+        pipeline.WithFinalAction("step", _ =>
+        {
+            subsequentActionExecuted = true;
+            return Task.CompletedTask;
+        });
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => pipeline.ExecuteStepSequentiallyAsync("step", CreateDeployingContext(app))).DefaultTimeout();
+
+        Assert.Equal("Step 'step' failed: final action failed", exception.Message);
+        Assert.Same(expectedException, exception.InnerException);
+        Assert.False(subsequentActionExecuted);
+    }
+
+    [Fact]
+    public async Task ResolveStepsAsync_ConfiguresFreshFinalActionCollectionsOnEveryResolution()
+    {
+        using var builder = CreatePipelineTestBuilder();
+        using var app = builder.Build();
+        var pipeline = new DistributedApplicationPipeline();
+        Func<PipelineStepContext, Task> firstFinalAction = _ => Task.CompletedTask;
+        Func<PipelineStepContext, Task> secondFinalAction = _ => Task.CompletedTask;
+        pipeline.WithFinalAction(WellKnownPipelineSteps.BeforeStart, firstFinalAction);
+        pipeline.WithFinalAction(WellKnownPipelineSteps.BeforeStart, secondFinalAction);
+        var context = CreateDeployingContext(app);
+
+        var first = await pipeline.ResolveStepsAsync(context).DefaultTimeout();
+        var second = await pipeline.ResolveStepsAsync(context).DefaultTimeout();
+
+        var firstBeforeStart = first.Single(step => step.Name == WellKnownPipelineSteps.BeforeStart);
+        var secondBeforeStart = second.Single(step => step.Name == WellKnownPipelineSteps.BeforeStart);
+        Assert.NotSame(firstBeforeStart, secondBeforeStart);
+        Assert.NotSame(firstBeforeStart.FinalActions, secondBeforeStart.FinalActions);
+        Assert.Equal([firstFinalAction, secondFinalAction], firstBeforeStart.FinalActions);
+        Assert.Equal([firstFinalAction, secondFinalAction], secondBeforeStart.FinalActions);
+    }
+
+    [Fact]
+    public async Task WithFinalAction_WithUnknownStep_ThrowsUsefulExceptionDuringResolution()
+    {
+        using var builder = CreatePipelineTestBuilder();
+        using var app = builder.Build();
+        var pipeline = new DistributedApplicationPipeline();
+        pipeline.AddStep("available-step", _ => Task.CompletedTask);
+
+        var configuredPipeline = pipeline.WithFinalAction("missing-step", _ => Task.CompletedTask);
+
+        Assert.Same(pipeline, configuredPipeline);
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => pipeline.ResolveStepsAsync(CreateDeployingContext(app))).DefaultTimeout();
+        Assert.Contains("Step 'missing-step' not found in pipeline", exception.Message);
+        Assert.Contains("Available steps:", exception.Message);
+        Assert.Contains("'available-step'", exception.Message);
+    }
+
+    [Fact]
+    public async Task WithFinalAction_WithDuplicateStepNames_UsesPipelineValidationDiagnostic()
+    {
+        using var builder = CreatePipelineTestBuilder();
+        var pipeline = new DistributedApplicationPipeline();
+        builder.AddResource(new CustomResource("resource1"))
+            .WithPipelineStepFactory(_ => new PipelineStep
+            {
+                Name = "duplicate-step",
+                Action = _ => Task.CompletedTask,
+            });
+        builder.AddResource(new CustomResource("resource2"))
+            .WithPipelineStepFactory(_ => new PipelineStep
+            {
+                Name = "duplicate-step",
+                Action = _ => Task.CompletedTask,
+            });
+        pipeline.WithFinalAction("duplicate-step", _ => Task.CompletedTask);
+        using var app = builder.Build();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => pipeline.ResolveStepsAsync(CreateDeployingContext(app))).DefaultTimeout();
+
+        Assert.Equal("Duplicate step name: 'duplicate-step'", exception.Message);
+    }
+
+    [Fact]
+    public async Task ResolveStepsAsync_NormalizesRequiredByToDependsOn()
+    {
+        using var builder = CreatePipelineTestBuilder();
+
+        var pipeline = new DistributedApplicationPipeline();
+        var step = new PipelineStep
+        {
+            Name = "my-step",
+            Action = _ => Task.CompletedTask,
+        };
+        step.RequiredBy("deploy");
+        pipeline.AddStep(step);
+
+        var context = CreateDeployingContext(builder.Build());
+        var steps = await pipeline.ResolveStepsAsync(context).DefaultTimeout();
+
+        // "deploy" should now depend on "my-step" due to RequiredBy normalization
+        var deployStep = steps.Single(s => s.Name == "deploy");
+        Assert.Contains("my-step", deployStep.DependsOnSteps);
+    }
+
+    [Fact]
+    public async Task ResolveStepsAsync_PreservesTags()
+    {
+        using var builder = CreatePipelineTestBuilder();
+
+        var pipeline = new DistributedApplicationPipeline();
+        pipeline.AddStep(new PipelineStep
+        {
+            Name = "tagged-step",
+            Action = _ => Task.CompletedTask,
+            Tags = ["build-compute", "custom-tag"]
+        });
+
+        var context = CreateDeployingContext(builder.Build());
+        var steps = await pipeline.ResolveStepsAsync(context).DefaultTimeout();
+
+        var taggedStep = steps.Single(s => s.Name == "tagged-step");
+        Assert.Contains("build-compute", taggedStep.Tags);
+        Assert.Contains("custom-tag", taggedStep.Tags);
+    }
+
+    [Fact]
+    public async Task ResolveStepsAsync_DoesNotExecuteStepActions()
+    {
+        using var builder = CreatePipelineTestBuilder();
+
+        var stepExecuted = false;
+        var pipeline = new DistributedApplicationPipeline();
+        pipeline.AddStep("should-not-execute", _ =>
+        {
+            stepExecuted = true;
+            return Task.CompletedTask;
+        });
+
+        var context = CreateDeployingContext(builder.Build());
+        await pipeline.ResolveStepsAsync(context).DefaultTimeout();
+
+        Assert.False(stepExecuted, "Step action should not be executed during resolution");
+    }
+
+    [Fact]
+    public void GetTopologicalOrder_ReturnsStepsInDependencyOrder()
+    {
+        var steps = new List<PipelineStep>
+        {
+            new() { Name = "deploy", Action = _ => Task.CompletedTask, DependsOnSteps = { "build" } },
+            new() { Name = "build", Action = _ => Task.CompletedTask, DependsOnSteps = { "init" } },
+            new() { Name = "init", Action = _ => Task.CompletedTask }
+        };
+
+        var ordered = DistributedApplicationPipeline.GetTopologicalOrder(steps);
+
+        var initIndex = ordered.FindIndex(s => s.Name == "init");
+        var buildIndex = ordered.FindIndex(s => s.Name == "build");
+        var deployIndex = ordered.FindIndex(s => s.Name == "deploy");
+
+        Assert.True(initIndex < buildIndex, "init should come before build");
+        Assert.True(buildIndex < deployIndex, "build should come before deploy");
+    }
+
+    [Fact]
+    public void GetTopologicalOrder_IsDeterministic()
+    {
+        var steps = new List<PipelineStep>
+        {
+            new() { Name = "c-step", Action = _ => Task.CompletedTask },
+            new() { Name = "a-step", Action = _ => Task.CompletedTask },
+            new() { Name = "b-step", Action = _ => Task.CompletedTask }
+        };
+
+        var ordered1 = DistributedApplicationPipeline.GetTopologicalOrder(steps);
+        var ordered2 = DistributedApplicationPipeline.GetTopologicalOrder(steps);
+
+        Assert.Equal(ordered1.Select(s => s.Name), ordered2.Select(s => s.Name));
+    }
+
+    [Fact]
+    public void Clone_ProducesIndependentBuiltInSteps()
+    {
+        var original = new DistributedApplicationPipeline();
+        var originalDeploy = original.GetType()
+            .GetField("_steps", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .GetValue(original) as List<PipelineStep>;
+        Assert.NotNull(originalDeploy);
+        var originalBeforeStart = originalDeploy.Single(step => step.Name == WellKnownPipelineSteps.BeforeStart);
+        originalBeforeStart.AddFinalAction(_ => Task.CompletedTask);
+
+        var clone = original.Clone();
+        var cloneDeploy = clone.GetType()
+            .GetField("_steps", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .GetValue(clone) as List<PipelineStep>;
+
+        Assert.NotNull(cloneDeploy);
+        Assert.Equal(originalDeploy!.Count, cloneDeploy!.Count);
+
+        // The PipelineStep instances must be distinct between pipelines so that mutations
+        // on the clone don't bleed into the original (and vice-versa).
+        for (var i = 0; i < originalDeploy.Count; i++)
+        {
+            Assert.Equal(originalDeploy[i].Name, cloneDeploy[i].Name);
+            Assert.NotSame(originalDeploy[i], cloneDeploy[i]);
+            Assert.NotSame(originalDeploy[i].DependsOnSteps, cloneDeploy[i].DependsOnSteps);
+            Assert.NotSame(originalDeploy[i].RequiredBySteps, cloneDeploy[i].RequiredBySteps);
+            Assert.NotSame(originalDeploy[i].FinalActions, cloneDeploy[i].FinalActions);
+        }
+
+        var cloneBeforeStart = cloneDeploy.Single(step => step.Name == WellKnownPipelineSteps.BeforeStart);
+        Assert.Single(cloneBeforeStart.FinalActions);
+        cloneBeforeStart.AddFinalAction(_ => Task.CompletedTask);
+        Assert.Single(originalBeforeStart.FinalActions);
+        Assert.Equal(2, cloneBeforeStart.FinalActions.Count);
+    }
+
+    [Fact]
+    public async Task Clone_ResolveStepsOnClone_DoesNotMutateOriginalPipeline()
+    {
+        // Regression test for the bug where running BeforeStart on the singleton pipeline
+        // would mutate built-in steps' DependsOnSteps via NormalizeRequiredByToDependsOn,
+        // and a later resource removal (e.g. an unused default container registry) would
+        // then cause the next ResolveStepsAsync to fail with "depends on unknown step".
+        using var builder = CreatePipelineTestBuilder();
+
+        // A resource that emits a step required by the built-in 'deploy' aggregation step.
+        builder.AddResource(new CustomResource("transient-resource"))
+            .WithPipelineStepFactory(_ =>
+            {
+                var step = new PipelineStep
+                {
+                    Name = "transient-step",
+                    Action = _ => Task.CompletedTask,
+                };
+                step.RequiredBy(WellKnownPipelineSteps.Deploy);
+                return step;
+            });
+
+        var app = builder.Build();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var context = CreateDeployingContext(app);
+
+        var pipeline = new DistributedApplicationPipeline();
+
+        // Resolve on a clone — this would normally append "transient-step" to the
+        // built-in 'deploy' step's DependsOnSteps. With cloning, that mutation is
+        // contained to the clone.
+        var cloned = pipeline.Clone();
+        await cloned.ResolveStepsAsync(context).DefaultTimeout();
+
+        // Now simulate the bug scenario: the resource that produced the transient step
+        // is removed from the model (analogous to AzureContainerAppEnvironment removing
+        // its unused default container registry).
+        var transient = model.Resources.Single(r => r.Name == "transient-resource");
+        model.Resources.Remove(transient);
+
+        // The original pipeline must still resolve cleanly — no stale "transient-step"
+        // edge should be lingering on the built-in 'deploy' step.
+        var resolved = await pipeline.ResolveStepsAsync(context).DefaultTimeout();
+
+        var deployStep = resolved.Single(s => s.Name == WellKnownPipelineSteps.Deploy);
+        Assert.DoesNotContain("transient-step", deployStep.DependsOnSteps);
+    }
+
+    // Creates a test builder with the service registrations every pipeline test needs:
+    // the test output helper, a FakeContainerRuntime so the container-runtime preflight does
+    // not depend on a real Docker daemon, and an IPipelineActivityReporter (the default
+    // TestPipelineActivityReporter, or a caller-supplied instance for tests that inspect it).
+    private IDistributedApplicationTestingBuilder CreatePipelineTestBuilder(
+        string? step = null,
+        string? logLevel = "information",
+        IPipelineActivityReporter? activityReporter = null)
+    {
+        var builder = TestDistributedApplicationBuilder
+            .Create(DistributedApplicationOperation.Publish, logLevel: logLevel, step: step)
+            .WithTestAndResourceLogging(testOutputHelper);
+
+        builder.Configuration[KnownConfigNames.AspireHome] = _aspireHome.FullName;
+        builder.Services.AddSingleton(testOutputHelper);
+        builder.Services.AddSingleton<IContainerRuntimeResolver>(new FakeContainerRuntime());
+
+        if (activityReporter is not null)
+        {
+            builder.Services.AddSingleton(activityReporter);
+        }
+        else
+        {
+            builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        }
+
+        return builder;
     }
 }
