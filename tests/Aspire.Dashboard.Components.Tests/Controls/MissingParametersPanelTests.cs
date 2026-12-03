@@ -11,6 +11,7 @@ using Aspire.Dashboard.Tests.Shared;
 using Aspire.DashboardService.Proto.V1;
 using Aspire.Tests.Shared.DashboardModel;
 using Bunit;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Xunit;
@@ -98,6 +99,65 @@ public class MissingParametersPanelTests : DashboardTestContext
 
         Assert.Equal("west", interactionInput.Value);
         Assert.Equal([true], updates);
+    }
+
+    [Fact]
+    public async Task ControllingCheckboxChangedDuringFileReplacement_SendsUpdateWithReplacementId()
+    {
+        FluentUISetupHelpers.SetupFluentInputFile(this);
+        var toggle = new InteractionInput { Name = "toggle", Label = "Toggle", InputType = InputType.Boolean, UpdateStateOnChange = true, RelatedResourceName = "toggle" };
+        var file = new InteractionInput { Name = "file", Label = "File", InputType = InputType.File, RelatedResourceName = "file" };
+        var parameters = new[] { toggle, file }.Select(input => ModelTestHelpers.CreateResource(input.Name,
+            resourceType: KnownResourceTypes.Parameter, state: KnownResourceState.ValueMissing, commands: [CreateSetCommand(input)])).ToArray();
+        var cut = RenderPanel(parameters, isReadOnly: false);
+        var dashboardClient = Assert.IsType<TestDashboardClient>(Services.GetRequiredService<IDashboardClient>());
+        var replacementStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var replacement = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        dashboardClient.OnUploadFileAsync = name =>
+        {
+            if (name == "first.txt")
+            {
+                return Task.FromResult("first-id");
+            }
+
+            replacementStarted.SetResult();
+            return replacement.Task;
+        };
+        var updates = new List<(string Toggle, string File, bool UpdateState)>();
+
+        await cut.InvokeAsync(() => Assert.True(Services.GetRequiredService<ParameterInteractionState>().TrySetCurrent(new InteractionsInputsDialogViewModel
+        {
+            Interaction = new WatchInteractionsResponseUpdate
+            {
+                InteractionId = 1,
+                InputsDialog = new InteractionInputsDialog { InputItems = { toggle, file } }
+            },
+            Message = string.Empty,
+            DashboardClient = dashboardClient,
+            OnSubmitCallback = (_, update) =>
+            {
+                updates.Add((toggle.Value, file.Value, update));
+                return Task.CompletedTask;
+            }
+        })));
+
+        var fileInput = cut.FindComponent<FluentInputFile>().Instance;
+        await cut.InvokeAsync(() => fileInput.OnInputFileChange.InvokeAsync(new InputFileChangeEventArgs([new TestBrowserFile("first.txt")])));
+        var upload = cut.InvokeAsync(() => fileInput.OnInputFileChange.InvokeAsync(new InputFileChangeEventArgs([new TestBrowserFile("replacement.txt")])));
+        try
+        {
+            await replacementStarted.Task.WaitAsync(DefaultWaitTimeout);
+            Assert.Equal((1, "file"), Assert.Single(dashboardClient.ClearedFileInputs));
+            await cut.InvokeAsync(() => cut.FindComponent<FluentCheckbox>().Instance.ValueChanged.InvokeAsync(true));
+            Assert.Empty(updates);
+        }
+        finally
+        {
+            replacement.SetResult("replacement-id");
+        }
+        await upload;
+
+        Assert.Equal(("true", """[{"Id":"replacement-id","Name":"replacement.txt"}]""", true), Assert.Single(updates));
     }
 
     [Fact]

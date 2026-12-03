@@ -4,6 +4,8 @@
     <PublishAot>true</PublishAot>
     <OptimizationPreference>Size</OptimizationPreference>
     <AssemblyName>aspire-tray</AssemblyName>
+    <AssemblyTitle>Aspire tray</AssemblyTitle>
+    <Product>Aspire tray</Product>
     <ApplicationIcon>$(SharedDir)Aspire.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>

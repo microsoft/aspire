@@ -22,14 +22,24 @@
         <target state="translated">{0} (последний запуск в {1})</target>
         <note>{0} is the health status like "Unhealthy", {1} is the local time when the health check ran</note>
       </trans-unit>
+      <trans-unit id="HomeActivityBucketErrorTraceHint">
+        <source>View traces with error spans that started in this interval.</source>
+        <target state="translated">Просмотр трассировок с диапазонами ошибок, которые начинаются в этом интервале.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="HomeActivityBucketTooltip">
         <source>{0} · {1} requests, {2} failed</source>
         <target state="translated">{0} · Запросов: {1}, из них не удалось выполнить {2}</target>
         <note>{0} is the bucket start time, {1} is the request count, and {2} is the failed request count.</note>
       </trans-unit>
+      <trans-unit id="HomeActivityBucketTraceCaveat">
+        <source>Some traces may not include a request counted in this bar.</source>
+        <target state="translated">Некоторые трассировки могут не содержать запрос, учтенный в этом столбце.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="HomeActivityBucketTraceHint">
-        <source>View traces with spans that started in this interval. Some traces may not include a request counted in this bar.</source>
-        <target state="new">View traces with spans that started in this interval. Some traces may not include a request counted in this bar.</target>
+        <source>View traces with spans that started in this interval.</source>
+        <target state="translated">Просмотр трассировок с интервалами, начало которых приходится на этот диапазон.</target>
         <note />
       </trans-unit>
       <trans-unit id="HomeActivityChartLabel">
@@ -192,6 +202,11 @@
         <target state="translated">Ошибки не зарегистрированы</target>
         <note />
       </trans-unit>
+      <trans-unit id="HomeNoTelemetry">
+        <source>No telemetry</source>
+        <target state="new">No telemetry</target>
+        <note>Headline of the overview of a dashboard without an app host, before any telemetry source has sent telemetry.</note>
+      </trans-unit>
       <trans-unit id="HomeNotStartedLabel">
         <source>Not started</source>
         <target state="translated">Не начато</target>
@@ -259,7 +274,7 @@
       </trans-unit>
       <trans-unit id="HomeSingleRequestCount">
         <source>{0} request</source>
-        <target state="new">{0} request</target>
+        <target state="translated">{0} запрос</target>
         <note>{0} is the request count, which is one.</note>
       </trans-unit>
       <trans-unit id="HomeSlowestEndpoints">
@@ -350,11 +365,6 @@
       <trans-unit id="ParametersAllValuesSet">
         <source>All values are set</source>
         <target state="translated">Все значения заданы</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ParametersPageTitle">
-        <source>Parameters</source>
-        <target state="translated">Параметры</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceActionCommandsText">
@@ -654,7 +664,7 @@
       </trans-unit>
       <trans-unit id="ResourceOverviewOpenConsole">
         <source>Expand console logs</source>
-        <target state="needs-review-translation">Открыть консоль</target>
+        <target state="translated">Развернуть журналы консоли</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceOverviewPageTitle">
@@ -784,7 +794,7 @@
       </trans-unit>
       <trans-unit id="ResourceTagsLimitReached">
         <source>Can't add this tag. The limit is {0} tag assignments per application. Remove an existing tag assignment first.</source>
-        <target state="new">Can't add this tag. The limit is {0} tag assignments per application. Remove an existing tag assignment first.</target>
+        <target state="translated">Невозможно добавить этот тег. Лимит составляет {0} назначений тегов для приложения. Сначала удалите существующее назначение тега.</target>
         <note>{0} is the maximum number of user-added resource tag assignments.</note>
       </trans-unit>
       <trans-unit id="ResourceTagsRemove">
@@ -1031,6 +1041,16 @@
         <source>URLs</source>
         <target state="translated">URL-адреса</target>
         <note />
+      </trans-unit>
+      <trans-unit id="TelemetrySourceOverviewAttributesTitle">
+        <source>Resource attributes</source>
+        <target state="new">Resource attributes</target>
+        <note>Title of the card listing the OpenTelemetry resource attributes a telemetry source reports.</note>
+      </trans-unit>
+      <trans-unit id="TelemetrySourceOverviewType">
+        <source>Telemetry source</source>
+        <target state="new">Telemetry source</target>
+        <note>The type shown on the overview of a resource that sends telemetry without being part of the app model.</note>
       </trans-unit>
       <trans-unit id="TotalItemsFooterParametersPluralText">
         <source>Showing &lt;strong&gt;{0} parameters&lt;/strong&gt;</source>
