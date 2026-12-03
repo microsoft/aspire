@@ -86,7 +86,16 @@ public partial class OverviewStatusCard
             var description = ResourceStateViewModel.GetResourceStateTooltip(resource, ColumnsLoc, Resources);
             if (!string.IsNullOrWhiteSpace(description) && !string.Equals(description, stateText, StringComparison.Ordinal))
             {
-                _properties.Add(new(StateDescriptionPropertyKey, ControlsLoc[nameof(ControlsStrings.ResourceDetailsStateDescriptionHeader)], description));
+                if (ResourceStateViewModel.GetLaunchGroupStateDescription(resource) is { } launchGroupDescription)
+                {
+                    // Render the selected group name with its member tooltip, like the launch-group membership row.
+                    _properties.Add(new(StateDescriptionPropertyKey, ControlsLoc[nameof(ControlsStrings.ResourceDetailsStateDescriptionHeader)], description, StatusPropertyKind.LaunchGroups,
+                        LaunchGroups: [launchGroupDescription.Group], LaunchGroupTextFormat: ColumnsLoc[launchGroupDescription.ResourceName]));
+                }
+                else
+                {
+                    _properties.Add(new(StateDescriptionPropertyKey, ControlsLoc[nameof(ControlsStrings.ResourceDetailsStateDescriptionHeader)], description));
+                }
             }
         }
         if (!resource.IsParameter && resource.HealthStatus is { } health)
@@ -128,6 +137,16 @@ public partial class OverviewStatusCard
                     !string.Equals(_revealedSourcePropertyName, source.Property.Name, StringComparisons.ResourcePropertyName)
             });
         }
+        if (resource.LaunchGroup is { } launchGroup)
+        {
+            foreach (var property in LaunchGroupDisplayHelpers.GetProperties(launchGroup, Loc))
+            {
+                var isMembership = property.Name == LaunchGroupDisplayHelpers.EffectiveMembershipPropertyKey;
+                _properties.Add(new(property.Name, property.KnownProperty!.GetDisplayName(Loc), property.Value.StringValue,
+                    isMembership ? StatusPropertyKind.LaunchGroups : StatusPropertyKind.Text,
+                    LaunchGroups: isMembership ? launchGroup.Groups : null));
+            }
+        }
     }
 
     // Live resource updates replace the property model, so keep the reveal choice on the card.
@@ -140,7 +159,8 @@ public partial class OverviewStatusCard
         new(KnownProperties.Resource.DisplayName, Loc[nameof(ResourceStrings.ResourcesDetailsDisplayNameProperty)], name, StatusPropertyKind.DisplayName);
 
     private sealed record StatusProperty(string PropertyKey, string Name, string Text, StatusPropertyKind Kind = StatusPropertyKind.Text,
-        string? Tooltip = null, string? RawValue = null, ResourcePropertyViewModel? SourceProperty = null) : IPropertyGridItem
+        string? Tooltip = null, string? RawValue = null, ResourcePropertyViewModel? SourceProperty = null,
+        IReadOnlyList<string>? LaunchGroups = null, string? LaunchGroupTextFormat = null) : IPropertyGridItem
     {
         object IPropertyGridItem.Key => PropertyKey;
         string? IPropertyGridItem.Value => Kind == StatusPropertyKind.Text ? Text : null;
@@ -162,5 +182,6 @@ internal enum StatusPropertyKind
     HealthState,
     Lifetime,
     ExitError,
-    Source
+    Source,
+    LaunchGroups
 }

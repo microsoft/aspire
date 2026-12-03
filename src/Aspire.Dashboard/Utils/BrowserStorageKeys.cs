@@ -38,6 +38,7 @@ internal static class BrowserStorageKeys
     public const string LastSelectedResources = "Aspire_ResourcePane_LastSelectedResources";
 
     public const string CollapsedResourceNamesKeyPrefix = "Aspire_Resources_CollapsedResourceNames_";
+    public const string ResourcePaneLaunchGroupsKeyPrefix = "Aspire_ResourcePane_LaunchGroups_";
     public const string CollapsedResourceGroupsKeyPrefix = "Aspire_Resources_CollapsedResourceGroups_";
     public const string ResourceTagsKeyPrefix = "Aspire_Resources_Tags_";
     public const string ResourceOrderKeyPrefix = "Aspire_Resources_OrderMoves_";
@@ -49,6 +50,11 @@ internal static class BrowserStorageKeys
     public static string CollapsedResourceNamesKey(string applicationName)
     {
         return $"{CollapsedResourceNamesKeyPrefix}{DashboardApplicationNameKey.Create(applicationName)}";
+    }
+
+    public static string ResourcePaneLaunchGroupsKey(string applicationName)
+    {
+        return $"{ResourcePaneLaunchGroupsKeyPrefix}{DashboardApplicationNameKey.Create(applicationName)}";
     }
 
     public static string CollapsedResourceGroupsKey(string applicationName)

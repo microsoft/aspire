@@ -50,6 +50,9 @@
                         case StatusPropertyKind.Source:
                             <span class="overview-status-source">@property.Text</span>
                             break;
+                        case StatusPropertyKind.LaunchGroups:
+                            <LaunchGroupValue Value="@property.Text" Groups="@(property.LaunchGroups ?? [])" TextFormat="@property.LaunchGroupTextFormat" />
+                            break;
                     }
                 }
                 else if (TelemetrySourceName is { } sourceName && property.Kind == StatusPropertyKind.DisplayName)
