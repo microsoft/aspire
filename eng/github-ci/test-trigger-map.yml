@@ -149,6 +149,7 @@ path_rules:
       - .gitattributes
       - Directory.Build.props
       - Directory.Build.targets
+      - Directory.Solution.props
       - Directory.Packages.props
       - build.sh
       - restore.sh
@@ -582,6 +583,7 @@ path_rules:
       - eng/Signing.props
       - eng/Publishing.props
       # Script behavior and packaging fixtures.
+      - eng/scripts/cli-starter-validation.ps1
       - eng/scripts/download-native-archives.ps1
       - eng/scripts/stage-native-cli-tool-packages.ps1
       - eng/scripts/stage-cli-starter-validation-diagnostics.ps1
