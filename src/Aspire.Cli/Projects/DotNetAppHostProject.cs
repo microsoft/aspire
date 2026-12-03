@@ -178,20 +178,12 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         // Check for #:sdk Aspire.AppHost.Sdk directive
         try
         {
-            using var reader = candidateFile.OpenText();
-            string? line;
-            while ((line = reader.ReadLine()) is not null)
-            {
-                var trimmedLine = line.TrimStart();
-                if (trimmedLine.StartsWith("#:sdk Aspire.AppHost.Sdk", StringComparison.Ordinal))
-                {
-                    return true;
-                }
-            }
+            var content = File.ReadAllText(candidateFile.FullName);
+            return FallbackProjectParser.HasAppHostSdkDirective(content)
+                || FallbackProjectParser.HasAppHostPackageDirective(content);
         }
         catch
         {
-            return false;
         }
 
         return false;
@@ -260,7 +252,10 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
     {
         try
         {
-            root = XDocument.Load(path).Root;
+            // The string overload treats the path as a URI, which rejects valid Windows
+            // filesystem paths such as \\?\C:\src\AppHost.csproj.
+            using var stream = File.OpenRead(path);
+            root = XDocument.Load(stream).Root;
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException)
@@ -1300,6 +1295,13 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             return true;
         }
 
+        if (root.Descendants().Any(e => e.Name.LocalName.Equals("PackageReference", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(e.Attribute("Include")?.Value,
+                "Aspire.Hosting.AppHost", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
         // 4) Explicit <IsAspireHost>true</IsAspireHost> property element. The Aspire.AppHost.Sdk sets this
         //    during evaluation, but it can also appear literally in a project or build file. Matching on the
         //    element (rather than a substring) means a consumer condition such as
@@ -1338,7 +1340,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 .Any(file => file.Name.Equals(ProjectAppHostSourceFileName, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static bool ContainsAspireAppHostSdk(string sdkAttribute)
+    internal static bool ContainsAspireAppHostSdk(string sdkAttribute)
     {
         // SDK references resolve through NuGet, whose package IDs are case-insensitive, so a project could
         // legitimately write the SDK name in any casing (e.g. "aspire.apphost.sdk") and still build as an
@@ -1358,6 +1360,81 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
         return false;
     }
+
+    /// <summary>
+    /// Determines whether the AppHost declares the obsolete Aspire.AppHost.Sdk (ASPIRE012) directly in
+    /// its project file or file-based <c>apphost.cs</c>, and has not suppressed the ASPIRE012 warning there.
+    /// </summary>
+    internal static bool UsesObsoleteAppHostSdk(FileInfo appHostFile)
+    {
+        if (appHostFile.Extension.Equals(".cs", StringComparison.OrdinalIgnoreCase))
+        {
+            string content;
+            try
+            {
+                content = File.ReadAllText(appHostFile.FullName);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+
+            if (!FallbackProjectParser.HasAppHostSdkDirective(content))
+            {
+                return false;
+            }
+
+            var preamble = FallbackProjectParser.GetDirectivePreamble(content);
+            var directiveSuppressed = PropertyDirectiveRegex().Matches(preamble)
+                .Any(m => IsAspire012SuppressionProperty(m.Groups["name"].Value, m.Groups["value"].Value));
+            return !directiveSuppressed;
+        }
+
+        if (!TryLoadProjectRoot(appHostFile.FullName, out var root) || root is null
+            || !root.Name.LocalName.Equals("Project", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var usesSdk = (root.Attribute("Sdk")?.Value is { } sdkAttribute && ContainsAspireAppHostSdk(sdkAttribute))
+            || root.Descendants().Any(e =>
+                (e.Name.LocalName.Equals("Sdk", StringComparison.Ordinal)
+                    && string.Equals(e.Attribute("Name")?.Value, AspireAppHostSdkName, StringComparison.OrdinalIgnoreCase))
+                || (e.Name.LocalName.Equals("Import", StringComparison.Ordinal)
+                    && string.Equals(e.Attribute("Sdk")?.Value, AspireAppHostSdkName, StringComparison.OrdinalIgnoreCase)));
+        if (!usesSdk)
+        {
+            return false;
+        }
+
+        // Conditions are not evaluated, so conditional suppressions are conservatively treated as inactive.
+        var suppressed = root.Descendants().Any(e =>
+            IsAspire012SuppressionProperty(e.Name.LocalName, e.Value)
+            && !e.AncestorsAndSelf().Any(IsConditionalElement));
+        return !suppressed;
+    }
+
+    private static bool IsConditionalElement(XElement element) =>
+        element.Attribute("Condition") is not null
+        || element.Name.LocalName.Equals("Choose", StringComparison.Ordinal);
+
+    private static bool IsAspire012SuppressionProperty(string name, string value)
+    {
+        if (name.Equals("SuppressAspireAppHostSdkObsoleteWarning", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Equals(value.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return name.Equals("NoWarn", StringComparison.OrdinalIgnoreCase)
+            && Aspire012NoWarnRegex().IsMatch(value);
+    }
+
+    // Must match the NoWarn check in Aspire.AppHost.Sdk's Sdk.in.targets (__WarnOnAspireAppHostSdkObsolete).
+    [GeneratedRegex(@"(^|[;,\s])ASPIRE012($|[;,\s])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Aspire012NoWarnRegex();
+
+    [GeneratedRegex(@"^[\t ]*#:property[\t ]+(?<name>[A-Za-z0-9_.\-]+)[\t ]*=(?<value>.*?)\r?$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex PropertyDirectiveRegex();
 
     // ═══════════════════════════════════════════════════════════════
     // CREATION
@@ -1453,6 +1530,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
         var effectiveAppHostFile = context.AppHostFile;
         var isExtensionHost = ExtensionHelper.IsExtensionHost(_interactionService, out _, out var extensionBackchannel);
+        isExtensionHost &= !context.IsTestRun;
 
         var buildOutputCollector = new OutputCollector(_fileLoggerProvider, CliLogFormat.Categories.Build);
 
@@ -1498,7 +1576,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         // the Hosting version so a temporary compatibility path cannot become an override.
         ConfigureCliBundleBuildEnvironment(env, cliBundleLease);
 
-        var watch = !isSingleFileAppHost && _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false);
+        var watch = !context.IsTestRun && !isSingleFileAppHost && _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false);
         var (preparationExitCode, builtByCli, deferBuildCompletion) = await PrepareAppHostAsync(
             context,
             effectiveAppHostFile,
@@ -1548,6 +1626,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             StandardOutputCallback = runOutputCollector.AppendOutput,
             StandardErrorCallback = runOutputCollector.AppendError,
             StartDebugSession = context.StartDebugSession,
+            DisableExtensionLaunch = context.IsTestRun,
             Debug = context.Debug,
             KillEntireProcessTreeOnCancel = ShouldKillEntireProcessTreeOnCancel(_environment.IsWindows()),
             // Run path opts into the shared shutdown ladder so pure .NET AppHosts get the
@@ -1584,6 +1663,10 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         if (isSingleFileAppHost)
         {
             ConfigureSingleFileRunEnvironment(effectiveAppHostFile, env, args: context.UnmatchedTokens);
+        }
+        if (context.IsTestRun && context.EnvironmentVariables.TryGetValue(KnownConfigNames.TestOutputPath, out var testOutputPath))
+        {
+            env[KnownConfigNames.TestOutputPath] = testOutputPath;
         }
 
         env[KnownConfigNames.DcpWorkloadId] = AppHostWorkloadId.Create(effectiveAppHostFile);
@@ -1800,7 +1883,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         if (isSingleFileAppHost)
         {
             // A single-file apphost pins its Aspire.Hosting version via the
-            // `#:sdk Aspire.AppHost.Sdk@<version>` directive, which uses IdentitySdkVersion (the
+            // `#:package Aspire.Hosting.AppHost@<version>` directive, which uses IdentitySdkVersion (the
             // identity version with build metadata stripped, matching the published NuGet package
             // version). Report that same value here so the compatibility check reflects what the
             // apphost actually pins, honoring ASPIRE_CLI_VERSION / sidecar overrides rather than

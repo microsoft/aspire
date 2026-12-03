@@ -16,6 +16,9 @@ namespace Aspire.Hosting.Azure;
 /// </summary>
 public class AzureContainerRegistryResource : AzureProvisioningResource, IAzureContainerRegistryResource, IAzurePrivateEndpointTarget
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Azure Container Registry";
+
     /// <summary>
     /// Initializes a new instance of the <see cref="AzureContainerRegistryResource"/> class.
     /// </summary>
@@ -26,9 +29,10 @@ public class AzureContainerRegistryResource : AzureProvisioningResource, IAzureC
     {
         Annotations.Add(new PipelineStepAnnotation((factoryContext) =>
         {
-            var loginStep = new PipelineStep
+            var loginStep = new AzureAuthenticatedPipelineStep
             {
                 Name = $"login-to-acr-{name}",
+                TokenScopes = [AcrLoginService.AcrScope],
                 Action = context => AzureContainerRegistryHelpers.LoginToRegistryAsync(this, context),
                 Tags = ["acr-login"],
                 RequiredBySteps = [WellKnownPipelineSteps.PushPrereq],

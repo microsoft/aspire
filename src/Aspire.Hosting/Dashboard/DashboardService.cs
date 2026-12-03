@@ -141,6 +141,7 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
                             {
                                 change.Notification.LinkUrl = notification.LinkUrl;
                             }
+                            change.Notification.RelatedResourceNames.AddRange(notification.RelatedResourceNames);
                         }
                         else if (interaction.InteractionInfo is InputsInteractionInfo inputs)
                         {
@@ -274,6 +275,10 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
         if (!string.IsNullOrEmpty(input.FileFilter))
         {
             dto.FileFilter = input.FileFilter;
+        }
+        if (input.RelatedResourceName is not null)
+        {
+            dto.RelatedResourceName = input.RelatedResourceName;
         }
         dto.ValidationErrors.AddRange(input.ValidationErrors);
         return dto;
@@ -516,6 +521,29 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
             logger.LogError(ex, "Error executing service method '{Method}'.", serverCallContext.Method);
             throw;
         }
+    }
+
+    public override async Task<ClearInputFilesResponse> ClearInputFiles(ClearInputFilesRequest request, ServerCallContext context)
+    {
+        if (request.InteractionId <= 0)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "A valid interaction ID is required."));
+        }
+        if (string.IsNullOrEmpty(request.InputName))
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "An input name is required."));
+        }
+
+        try
+        {
+            await serviceData.ClearInputFilesAsync(request.InteractionId, request.InputName, context.CancellationToken).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, ex.Message));
+        }
+
+        return new ClearInputFilesResponse();
     }
 
     public override async Task<UploadFileResponse> UploadFile(IAsyncStreamReader<UploadFileChunk> requestStream, ServerCallContext context)
