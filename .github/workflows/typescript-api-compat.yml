@@ -14,6 +14,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Restore
         run: ./restore.sh
@@ -113,6 +115,14 @@ jobs:
             proj_name=$(basename "$proj")
             csproj="$proj/$proj_name.csproj"
             if [ -f "$csproj" ]; then
+              # Native server bindings have their own ATS contract, not a managed
+              # Hosting integration surface that sdk dump can load.
+              polyglot_compatible=$(./dotnet.sh msbuild "$csproj" -nologo -getProperty:IsAspirePolyglotCompatible | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+              if [ "$polyglot_compatible" = "false" ]; then
+                echo "Skipping non-integration project $proj_name"
+                continue
+              fi
+
               disable_package_baseline_validation=$(./dotnet.sh msbuild "$csproj" -nologo -getProperty:DisablePackageBaselineValidation | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
               if [ "$disable_package_baseline_validation" = "true" ]; then
                 echo "$proj_name" >> "$EXCLUDED_PACKAGES_FILE"
