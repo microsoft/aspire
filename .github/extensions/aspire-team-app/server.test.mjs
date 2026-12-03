@@ -1360,14 +1360,20 @@ test("layout changes persist and reach other canvases without recomputing dashbo
   const seeded = await (await fetch(new URL("api/state", entry.url))).json();
   const events = await fetch(new URL("events", other.url), { signal: abort.signal });
   const reader = events.body.getReader();
-  for (const layout of ["rows", "grid"]) {
+  for (const [index, layout] of ["rows", "grid"].entries()) {
     const pushed = readSseUntil(reader, "preferences");
     const response = await postJson(entry.url, "api/layout", { layout });
     assert.equal(response.status, 200);
-    assert.equal((await response.json()).prefs.layout, layout);
+    const prefs = (await response.json()).prefs;
+    assert.equal(prefs.layout, layout);
+    assert.equal(prefs.layoutRevision, index + 1);
     const records = await pushed;
-    assert.equal(parseSseData(records.find((record) => record.startsWith("event: preferences"))).layout, layout);
-    assert.equal(JSON.parse(await readFile(preferencesPath, "utf8")).layout, layout);
+    const eventPrefs = parseSseData(records.find((record) => record.startsWith("event: preferences")));
+    assert.equal(eventPrefs.layout, layout);
+    assert.equal(eventPrefs.layoutRevision, index + 1);
+    const saved = JSON.parse(await readFile(preferencesPath, "utf8"));
+    assert.equal(saved.layout, layout);
+    assert.equal(saved.layoutRevision, index + 1);
     const cached = await (await fetch(new URL("api/state", other.url))).json();
     assert.equal(cached.prefs.layout, layout);
     assert.equal(cached.dashboard.seq, seeded.dashboard.seq);

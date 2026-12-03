@@ -60,7 +60,7 @@ test("layout selector saves rows without rebuilding cards and can switch back to
     fetch: async (path, options) => {
       if (String(path) !== "api/layout") return new Promise(() => {});
       requests.push({ path: String(path), body: JSON.parse(options.body) });
-      return jsonResponse({ prefs: { ...rendererPrefs(), layout: requests.at(-1).body.layout } });
+      return jsonResponse({ prefs: { ...rendererPrefs(), layout: requests.at(-1).body.layout, layoutRevision: requests.length } });
     },
   });
   api.setState(reviewDashboard(12));
@@ -82,6 +82,20 @@ test("layout selector saves rows without rebuilding cards and can switch back to
     { path: "api/layout", body: { layout: "rows" } },
     { path: "api/layout", body: { layout: "grid" } },
   ]);
+});
+
+test("layout selection waits for preferences to load", async () => {
+  const requests = [];
+  const { app, api } = createRendererHarness({
+    fetch: (path) => {
+      requests.push(String(path));
+      return new Promise(() => {});
+    },
+  });
+  assert.match(app.innerHTML, /id="layout-select" aria-label="Dashboard layout" disabled/);
+  await api.setLayout("rows");
+  assert.deepEqual(requests, ["api/state"]);
+  assert.equal(api.getPrefs(), null);
 });
 
 test("saved and pushed layouts apply in every mode without replacing the current view", () => {
@@ -165,7 +179,7 @@ test("rows preserve the complete grid content, item counts, ordering, limits, an
 test("failed layout saves restore the previous layout and display the error", async () => {
   let rejectSave;
   const select = { value: "grid", addEventListener() {} };
-  const { app, api } = createRendererHarness({
+  const { app, api, elements } = createRendererHarness({
     elements: { "layout-select": select },
     fetch: () => new Promise((_, reject) => { rejectSave = reject; }),
   });
@@ -181,7 +195,103 @@ test("failed layout saves restore the previous layout and display the error", as
   assert.equal(select.disabled, false);
   assert.equal(select.value, "grid");
   assert.equal(app.classList.contains("rows-view"), false);
-  assert.match(app.innerHTML, /role="alert">Could not save layout/);
+  assert.equal(elements["load-errbar"].hidden, false);
+  assert.equal(elements["load-errbar-message"].textContent, "Could not save layout");
+});
+
+test("layout saves keep the newest cross-canvas preference when responses arrive late", async () => {
+  for (const event of ["preferences", "snapshot"]) {
+    let resolveSave;
+    const { app, api } = createRendererHarness({
+      fetch: (path) => String(path) === "api/layout"
+        ? new Promise((resolve) => { resolveSave = resolve; })
+        : new Promise(() => {}),
+    });
+    const initial = { ...rendererPrefs(), layout: "grid", layoutRevision: 10 };
+    api.applyPushedState({ dashboard: { ...reviewDashboard(1), seq: 1 }, prefs: initial });
+    const saving = api.setLayout("rows");
+    const deliver = (nextPrefs) => event === "preferences"
+      ? api.onPreferences(nextPrefs)
+      : api.onSnapshot({ seq: 1, prefs: nextPrefs });
+
+    deliver(initial);
+    assert.equal(api.getPrefs().layout, "rows", event + ": older event must not undo the pending choice");
+    deliver({ ...initial, layout: "rows", layoutRevision: 11 });
+    deliver({ ...initial, layout: "grid", layoutRevision: 12, release: "newer" });
+    resolveSave(jsonResponse({ prefs: { ...initial, layout: "rows", layoutRevision: 11 } }));
+    await saving;
+
+    assert.equal(api.getPrefs().layout, "grid", event);
+    assert.equal(api.getPrefs().layoutRevision, 12, event);
+    assert.equal(api.getPrefs().release, "newer", event);
+    assert.equal(app.classList.contains("rows-view"), false, event);
+  }
+});
+
+test("a successful layout save supersedes an older preference event", async () => {
+  let resolveSave;
+  const { api } = createRendererHarness({
+    fetch: (path) => String(path) === "api/layout"
+      ? new Promise((resolve) => { resolveSave = resolve; })
+      : new Promise(() => {}),
+  });
+  api.setState(reviewDashboard(1));
+  const initial = { ...rendererPrefs(), layout: "grid", layoutRevision: 3 };
+  api.setPrefs(initial);
+  const saving = api.setLayout("rows");
+  api.onPreferences(initial);
+  resolveSave(jsonResponse({ prefs: { ...initial, layout: "rows", layoutRevision: 4 } }));
+  await saving;
+  assert.equal(api.getPrefs().layout, "rows");
+  assert.equal(api.getPrefs().layoutRevision, 4);
+});
+
+test("layout save responses do not replace newer non-layout preferences", async () => {
+  let resolveSave;
+  const { api } = createRendererHarness({
+    fetch: (path) => String(path) === "api/layout"
+      ? new Promise((resolve) => { resolveSave = resolve; })
+      : new Promise(() => {}),
+  });
+  api.setState(reviewDashboard(1));
+  api.setPrefs({ ...rendererPrefs(), layout: "grid", layoutRevision: 0 });
+  const saving = api.setLayout("rows");
+  api.onPreferences({ ...rendererPrefs(), layout: "rows", layoutRevision: 1 });
+  api.onPreferences({ ...rendererPrefs(), layout: "rows", layoutRevision: 1, release: "newer" });
+  resolveSave(jsonResponse({ prefs: { ...rendererPrefs(), layout: "rows", layoutRevision: 1 } }));
+  await saving;
+  assert.equal(api.getPrefs().release, "newer");
+});
+
+test("a failed layout save keeps a newer cross-canvas layout", async () => {
+  let rejectSave;
+  const { app, api, elements } = createRendererHarness({
+    fetch: (path) => String(path) === "api/layout"
+      ? new Promise((_, reject) => { rejectSave = reject; })
+      : new Promise(() => {}),
+  });
+  api.setState(reviewDashboard(1));
+  api.setPrefs({ ...rendererPrefs(), layout: "grid", layoutRevision: 0 });
+  api.render();
+  const saving = api.setLayout("rows");
+  api.onPreferences({ ...rendererPrefs(), layout: "rows", layoutRevision: 1 });
+  rejectSave(new Error("Could not save layout"));
+  await saving;
+  assert.equal(api.getPrefs().layout, "rows");
+  assert.equal(api.getPrefs().layoutRevision, 1);
+  assert.equal(app.classList.contains("rows-view"), true);
+  assert.equal(elements["load-errbar"].hidden, false);
+});
+
+test("a newer dashboard cannot restore an older layout preference", () => {
+  const { app, api } = createRendererHarness({ fetch: () => new Promise(() => {}) });
+  const initial = { ...rendererPrefs(), layout: "grid", layoutRevision: 0 };
+  api.applyPushedState({ dashboard: { ...reviewDashboard(1), seq: 1 }, prefs: initial });
+  api.onPreferences({ ...initial, layout: "rows", layoutRevision: 1 });
+  api.applyPushedState({ dashboard: { ...reviewDashboard(2), seq: 2 }, prefs: initial });
+  assert.equal(api.getPrefs().layout, "rows");
+  assert.equal(api.getPrefs().layoutRevision, 1);
+  assert.equal(app.classList.contains("rows-view"), true);
 });
 
 test("reconnecting applies a layout change even when dashboard data has not changed", () => {
@@ -243,7 +353,7 @@ test("failed layout saves preserve settings edits made while the request was pen
     classList: classList(),
   };
   let rejectSave;
-  const { api } = createRendererHarness({
+  const { api, elements: renderedElements } = createRendererHarness({
     app, elements,
     fetch: (path) => String(path) === "api/layout"
       ? new Promise((_, reject) => { rejectSave = reject; })
@@ -263,13 +373,71 @@ test("failed layout saves preserve settings edits made while the request was pen
   await saving;
   assert.deepEqual(elements, draft);
   assert.match(app.innerHTML, /<h2>Settings<\/h2>/);
-  assert.match(app.innerHTML, /role="alert">Could not save layout/);
+  assert.equal(renderedElements["load-errbar"].hidden, false);
+  assert.equal(renderedElements["load-errbar-message"].textContent, "Could not save layout");
   assert.equal(app.classList.contains("rows-view"), false);
   assert.equal(api.getPrefs().layout, "grid");
   api.goView("queue");
   assert.equal(api.getAppliedSeq(), 2);
   assert.equal(api.getPrefs().layout, "grid");
   assert.equal(app.classList.contains("rows-view"), false);
+});
+
+test("failed layout saves and error dismissal preserve Accounts repository drafts", async () => {
+  const accountId = "acct:github.com/octo";
+  const addInput = { value: "" };
+  const editInput = { value: "" };
+  const app = {
+    html: "",
+    renders: 0,
+    get innerHTML() { return this.html; },
+    set innerHTML(value) {
+      this.html = value;
+      this.renders++;
+      if (value.includes("<h2>GitHub accounts</h2>")) {
+        addInput.value = "";
+        editInput.value = "microsoft/aspire";
+      }
+    },
+    removeAttribute() {},
+    classList: classList(),
+  };
+  let rejectSave;
+  const { api, elements } = createRendererHarness({
+    app,
+    fetch: (path) => String(path) === "api/layout"
+      ? new Promise((_, reject) => { rejectSave = reject; })
+      : new Promise(() => {}),
+  });
+  const account = {
+    id: accountId, login: "octo", status: "ok", active: true,
+    repos: ["microsoft/aspire"], accessible: 1, total: 1, sources: [],
+  };
+  api.setState({ ...reviewDashboard(1), accounts: [account], activeAccounts: [account] });
+  api.setPrefs(rendererPrefs());
+  api.render();
+  const saving = api.setLayout("rows");
+  api.goView("accounts");
+  api.editingByAcct[accountId] = 0;
+  api.render();
+  assert.match(app.innerHTML, /class="repo-add-input"/);
+  assert.match(app.innerHTML, /class="repo-edit-input"/);
+  addInput.value = "example/new";
+  editInput.value = "example/edited";
+  const renders = app.renders;
+
+  rejectSave(new Error("Could not save layout"));
+  await saving;
+  assert.equal(app.renders, renders);
+  assert.equal(addInput.value, "example/new");
+  assert.equal(editInput.value, "example/edited");
+  assert.equal(elements["load-errbar"].hidden, false);
+  assert.equal(elements["load-errbar-message"].textContent, "Could not save layout");
+  elements["load-errbar-dismiss"].click();
+  assert.equal(app.renders, renders);
+  assert.equal(addInput.value, "example/new");
+  assert.equal(editInput.value, "example/edited");
+  assert.equal(elements["load-errbar"].hidden, true);
 });
 
 test("row layout flattens masonry columns in queue order and restores grid columns", () => {
@@ -2459,6 +2627,8 @@ function rendererPrefs() {
     mode: "health",
     release: "13.1",
     showDrafts: false,
+    layout: "grid",
+    layoutRevision: 0,
     azurePipelines: [],
     notifications: {
       assigned: true,
@@ -2505,6 +2675,12 @@ function healthDashboard(items, counts, authenticated) {
 function createRendererHarness(overrides = {}) {
   const events = {};
   const addEventListener = (type, handler) => { (events[type] ??= []).push(handler); };
+  const elements = {
+    "load-errbar": { hidden: true },
+    "load-errbar-message": { textContent: "" },
+    "load-errbar-dismiss": { addEventListener(type, handler) { if (type === "click") this.click = handler; } },
+    ...overrides.elements,
+  };
   const app = overrides.app ?? {
     innerHTML: "",
     removeAttribute() {},
@@ -2516,7 +2692,7 @@ function createRendererHarness(overrides = {}) {
     getElementById(id) {
       if (id === "app") return app;
       if (id === "loadbar") return overrides.loadbar ?? null;
-      return overrides.elements?.[id] ?? null;
+      return elements[id] ?? null;
     },
     querySelector: overrides.querySelector ?? (() => null),
     querySelectorAll: overrides.querySelectorAll ?? (() => []),
@@ -2543,7 +2719,7 @@ function createRendererHarness(overrides = {}) {
 
   sandbox.__test.saveSettings = vm.runInNewContext("saveSettings", sandbox);
   Object.assign(sandbox.__test, vm.runInNewContext("({ signalExplanation, prCard, pill, setLayout, setMode, goView, collapsedLanes })", sandbox));
-  return { app, api: sandbox.__test, events, document };
+  return { app, api: sandbox.__test, events, document, elements };
 }
 
 function dragCard() {

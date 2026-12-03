@@ -133,11 +133,14 @@ test("new sessions remain children by default", () => {
 
 test("layout preferences default to grid and rows survive reloading", async () => {
   assert.equal(DEFAULT_PREFS.layout, "grid");
-  const { layout, ...legacyPrefs } = DEFAULT_PREFS;
+  const { layout, layoutRevision, ...legacyPrefs } = DEFAULT_PREFS;
   await savePrefs(legacyPrefs);
   assert.equal((await loadPrefs()).layout, "grid");
+  assert.equal((await loadPrefs()).layoutRevision, 0);
   await updatePrefs((prefs) => { prefs.layout = "rows"; });
   assert.equal((await loadPrefs()).layout, "rows");
+  await savePrefs({ ...DEFAULT_PREFS, layout: "rows", layoutRevision: 7 });
+  assert.equal((await loadPrefs()).layoutRevision, 7);
   await savePrefs({ ...DEFAULT_PREFS, layout: "invalid" });
   assert.equal((await loadPrefs()).layout, "grid");
 });
