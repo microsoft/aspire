@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
-public partial class ResourcesTests
+public class LegacyResourcesTests : DashboardTestContext
 {
     [Fact]
     public async Task LegacyLaunchGroupFilters_RoundTripUrlState()
@@ -65,5 +65,11 @@ public partial class ResourcesTests
         Assert.Equal(
             ["shared", "ungrouped", "worker"],
             cut.Instance.GetFilteredResources().Select(resource => resource.Name).Order(StringComparer.Ordinal));
+    }
+
+    private void SetupResourceGraphModule()
+    {
+        var resourceGraphModule = JSInterop.SetupModule("/js/app-resourcegraph.js");
+        resourceGraphModule.Mode = JSRuntimeMode.Loose;
     }
 }

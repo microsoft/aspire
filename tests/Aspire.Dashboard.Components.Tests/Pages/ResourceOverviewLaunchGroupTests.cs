@@ -286,8 +286,8 @@ public class ResourceOverviewLaunchGroupTests : DashboardTestContext
             .AddCascadingValue(viewport)
             .Add(layout => layout.Body, builder =>
             {
-                builder.OpenComponent<ResourceOverview>(0);
-                builder.AddAttribute(1, nameof(ResourceOverview.ResourceName), "api");
+                builder.OpenComponent<Overview>(0);
+                builder.AddAttribute(1, nameof(Overview.ResourceName), "api");
                 builder.CloseComponent();
             }));
     }
