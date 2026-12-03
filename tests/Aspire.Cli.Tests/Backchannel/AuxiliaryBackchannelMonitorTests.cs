@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
+using System.CommandLine;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Net.Sockets;
@@ -17,6 +18,157 @@ namespace Aspire.Cli.Tests.Backchannel;
 
 public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
 {
+    [Fact]
+    public async Task DelayedCommandSelectionIsStillObserved()
+    {
+        var homeDirectory = CreateSocketSafeHomeDirectory();
+        try
+        {
+            var executionContext = CreateExecutionContext(homeDirectory);
+            var logger = new CapturingLogger<AuxiliaryBackchannelMonitor>();
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            using var monitor = new AuxiliaryBackchannelMonitor(logger, executionContext, new FakeTimeProvider(), profiling);
+            await monitor.StartAsync(TestContext.Current.CancellationToken);
+            try
+            {
+                // Command selection can follow a first-run banner lasting longer than the
+                // former one-second timeout. Keep the command unresolved across that boundary.
+                await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+                executionContext.CommandSelected.SetResult(new Command("other"));
+                await monitor.ExecuteTask!.WaitAsync(TestContext.Current.CancellationToken);
+
+                Assert.Contains(logger.Entries, entry => entry.Message ==
+                    "Current command is not MCP start command. Auxiliary backchannel monitoring disabled.");
+            }
+            finally
+            {
+                await monitor.StopAsync(TestContext.Current.CancellationToken);
+            }
+        }
+        finally
+        {
+            homeDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ShutdownBeforeCommandSelectionStopsMonitor()
+    {
+        var homeDirectory = CreateSocketSafeHomeDirectory();
+        try
+        {
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling);
+            await monitor.StartAsync(TestContext.Current.CancellationToken);
+            await monitor.StopAsync(TestContext.Current.CancellationToken);
+
+            Assert.True(monitor.ExecuteTask!.IsCompleted);
+        }
+        finally
+        {
+            homeDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DefaultWatchEmitsInitialConnectionOnlyOnce()
+    {
+        var homeDirectory = CreateSocketSafeHomeDirectory();
+        try
+        {
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling);
+            using var cancellation = new CancellationTokenSource();
+            using var server = new TestAuxiliaryBackchannelServer(
+                CreateLiveOwnerSocketPath(homeDirectory), Path.Combine(homeDirectory.FullName, "MyApp.AppHost.csproj"));
+            var accepted = server.AcceptAsync(cancellation.Token);
+            await using var watch = monitor.WatchConnectionsAsync(cancellation.Token).GetAsyncEnumerator();
+
+            Assert.True(await watch.MoveNextAsync().AsTask().DefaultTimeout());
+            await accepted.DefaultTimeout();
+            Assert.Single(watch.Current);
+
+            var next = watch.MoveNextAsync().AsTask();
+            try
+            {
+                Assert.False(next.IsCompleted, "The initial scan's connection notification must not repeat the initial snapshot.");
+            }
+            finally
+            {
+                await cancellation.CancelAsync();
+            }
+
+            try
+            {
+                // Cancellation can complete the watcher channel before its pending read is canceled.
+                Assert.False(await next.DefaultTimeout());
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+            }
+        }
+        finally
+        {
+            homeDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DefaultWatchEmitsReplacementConnectionForSameAppHost()
+    {
+        var homeDirectory = CreateSocketSafeHomeDirectory();
+        try
+        {
+            using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
+            using var monitor = new AuxiliaryBackchannelMonitor(
+                new CapturingLogger<AuxiliaryBackchannelMonitor>(), CreateExecutionContext(homeDirectory), new FakeTimeProvider(), profiling);
+            using var cancellation = new CancellationTokenSource();
+            var socketPath = CreateLiveOwnerSocketPath(homeDirectory);
+            var appHostPath = Path.Combine(homeDirectory.FullName, "MyApp.AppHost.csproj");
+            using var first = new TestAuxiliaryBackchannelServer(socketPath, appHostPath);
+            var accepted = first.AcceptAsync(cancellation.Token);
+            await using var watch = monitor.WatchConnectionsAsync(cancellation.Token).GetAsyncEnumerator();
+
+            Assert.True(await watch.MoveNextAsync().AsTask().DefaultTimeout());
+            await accepted.DefaultTimeout();
+            var firstConnection = Assert.Single(watch.Current);
+
+            // Leave the reader at its first yield until replacement completes, so the next
+            // snapshot has a new connection but the same AppHost path, PID, and count.
+            first.Dispose();
+            using var replacement = new TestAuxiliaryBackchannelServer(
+                socketPath.Replace("a1b2C3d4", "e5f6G7h8", StringComparison.Ordinal), appHostPath);
+            accepted = replacement.AcceptAsync(cancellation.Token);
+            await monitor.ScanAsync(cancellation.Token).DefaultTimeout();
+            await accepted.DefaultTimeout();
+
+            var next = watch.MoveNextAsync().AsTask();
+            try
+            {
+                Assert.True(await next.DefaultTimeout());
+            }
+            finally
+            {
+                if (!next.IsCompleted)
+                {
+                    await cancellation.CancelAsync();
+                    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next).DefaultTimeout();
+                }
+            }
+
+            var replacementConnection = Assert.Single(watch.Current);
+            Assert.NotSame(firstConnection, replacementConnection);
+            Assert.Equal(firstConnection.AppHostInfo!.AppHostPath, replacementConnection.AppHostInfo!.AppHostPath);
+            Assert.Equal(firstConnection.AppHostInfo.ProcessId, replacementConnection.AppHostInfo.ProcessId);
+        }
+        finally
+        {
+            homeDirectory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void FindConnectionByAppHostPath_WithCaseVariant_FollowsCurrentVolumeBehavior()
     {

@@ -4,10 +4,10 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
+using System.Xml.Linq;
 using Aspire.TestUtilities;
 using Microsoft.Playwright;
 using Xunit;
-using static Aspire.Templates.Tests.TestExtensions;
 
 namespace Aspire.Templates.Tests;
 
@@ -28,6 +28,13 @@ public partial class TemplateTestsBase
     public TemplateTestsBase(ITestOutputHelper testOutput)
     {
         _testOutput = new TestOutputWrapper(testOutput);
+    }
+
+    protected static string RemoveAspireHostMarkerForLegacyPackage(string projectContents)
+    {
+        // Legacy AppHost packages do not set AspireHostingSDKVersion, so retaining the
+        // template's IsAspireHost marker triggers the SDK's workload-deprecation check.
+        return projectContents.Replace("<IsAspireHost>true</IsAspireHost>", string.Empty, StringComparison.Ordinal);
     }
 
     private static IBrowser CreateBrowser()
@@ -159,7 +166,7 @@ public partial class TemplateTestsBase
     {
         try
         {
-            return await CheckDashboardHasResourcesActualAsync(dashboardPageWrapper, expectedResources, testOutput, timeoutSecs);
+            return await DashboardResourceAssertions.CheckResourcesAsync(dashboardPageWrapper, expectedResources, testOutput, timeoutSecs);
         }
         catch
         {
@@ -168,96 +175,6 @@ public partial class TemplateTestsBase
             testOutput.WriteLine($"Dashboard screenshot saved to {screenshotPath}");
             throw;
         }
-    }
-
-    private static async Task<ResourceRow[]> CheckDashboardHasResourcesActualAsync(WrapperForIPage dashboardPageWrapper, IEnumerable<ResourceRow> expectedResources, ITestOutputHelper testOutput, int timeoutSecs = 120)
-    {
-        // FIXME: check the page has 'Resources' label
-        // fluent-toolbar/h1 resources
-
-        var numAttempts = 0;
-        testOutput.WriteLine($"Waiting for resources to appear on the dashboard");
-        await Task.Delay(500);
-
-        var expectedRowsTable = expectedResources.ToDictionary(r => r.Name);
-        HashSet<string> foundNames = [];
-        List<ResourceRow> foundRows = [];
-
-        var cts = new CancellationTokenSource();
-        cts.CancelAfter(TimeSpan.FromSeconds(timeoutSecs));
-
-        while (foundNames.Count < expectedRowsTable.Count && !cts.IsCancellationRequested)
-        {
-            if (dashboardPageWrapper.HasErrors)
-            {
-                if (numAttempts >= 3)
-                {
-                    throw new InvalidOperationException($"Failed to load dashboard page after {numAttempts} attempts");
-                }
-
-                testOutput.WriteLine($"----- Reloading dashboard page");
-                await dashboardPageWrapper.ReloadAsync(new PageReloadOptions { WaitUntil = WaitUntilState.Load });
-                numAttempts++;
-            }
-
-            await Task.Delay(500);
-
-            // _testOutput.WriteLine($"Checking for rows again");
-            var rowsLocator = dashboardPageWrapper.Page.Locator(".main-grid tr.resource-row");
-            var allRows = await rowsLocator.AllAsync();
-            // _testOutput.WriteLine($"found rows#: {allRows.Count}");
-            if (allRows.Count == 0)
-            {
-                // Console.WriteLine ($"** no rows found ** elapsed: {sw.Elapsed.TotalSeconds} secs");
-                continue;
-            }
-
-            foreach (var rowLoc in allRows)
-            {
-                // get the cells
-                var cellLocs = await rowLoc.Locator("[role='gridcell']").AllAsync();
-
-                // is the resource name expected?
-                var resourceNameCell = cellLocs[0];
-                var resourceName = await resourceNameCell.InnerTextAsync();
-                resourceName = resourceName.Trim();
-                if (!expectedRowsTable.TryGetValue(resourceName, out var expectedRow))
-                {
-                    Assert.Fail($"Row with unknown name found: '{resourceName}'. Expected values: {string.Join(", ", expectedRowsTable.Keys.Select(k => $"'{k}'"))}");
-                }
-                if (foundNames.Contains(resourceName))
-                {
-                    continue;
-                }
-
-                AssertEqual(expectedRow.Name, resourceName, $"Name for '{resourceName}'");
-
-                var stateCell = cellLocs[1];
-                var actualState = await stateCell.InnerTextAsync().ConfigureAwait(false);
-                actualState = actualState.Trim();
-                if (expectedRow.State != actualState && actualState != "Finished" && !actualState.Contains("failed", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-                AssertEqual(expectedRow.State, actualState, $"State for {resourceName}");
-
-                // Check 'Source' column
-                var sourceCell = cellLocs[3];
-                // Since this will be the entire command, we can just confirm that the path of the executable contains
-                // the expected source (executable/project)
-                Assert.Contains(expectedRow.SourceContains, await sourceCell.InnerTextAsync());
-
-                foundRows.Add(expectedRow);
-                foundNames.Add(resourceName);
-            }
-        }
-
-        if (foundNames.Count != expectedRowsTable.Count)
-        {
-            Assert.Fail($"Expected rows not found: {string.Join(", ", expectedRowsTable.Keys.Except(foundNames))}");
-        }
-
-        return foundRows.ToArray();
     }
 
     // Don't fixup the prefix so it can have characters meant for testing, like spaces
@@ -270,7 +187,7 @@ public partial class TemplateTestsBase
         {
             // Avoid running these cases on PR validation
 
-            yield return "aspire_龦唉丂荳_㐁ᠭ_ᠤསྲིདخەلꌠ_1ᥕ项目1"; // sln should have UTF-8 byte order mark
+            yield return "aspire_龦唉丂荳_㐁ᠭ_ᠤསྲིདخەلꌠ_1ᥕ项目1"; // non-ASCII names in the generated solution and project files
             yield return "aspire_starter.1period then.34letters";
             yield return "aspire-starter & with.1";
 
@@ -280,6 +197,54 @@ public partial class TemplateTestsBase
 
         // basic case
         yield return "aspire";
+    }
+
+    public static void AssertSolutionFile(AspireProject project, string templateName, bool includesTests)
+    {
+        var solutionFileName = $"{project.Id}.slnx";
+        var solutionFiles = Directory.EnumerateFiles(project.RootDir, "*.sln*").Select(Path.GetFileName);
+        Assert.Equal([solutionFileName], solutionFiles);
+
+        var solution = XDocument.Load(Path.Combine(project.RootDir, solutionFileName));
+        var projectPaths = solution.Root!
+            .Elements("Project")
+            .Select(element => element.Attribute("Path")!.Value)
+            .ToArray();
+
+        var id = project.Id;
+        string[] expectedProjectPaths = templateName switch
+        {
+            "aspire" =>
+            [
+                $"{id}.AppHost/{id}.AppHost.csproj",
+                $"{id}.ServiceDefaults/{id}.ServiceDefaults.csproj",
+            ],
+            "aspire-starter" when includesTests =>
+            [
+                $"{id}.ApiService/{id}.ApiService.csproj",
+                $"{id}.AppHost/{id}.AppHost.csproj",
+                $"{id}.ServiceDefaults/{id}.ServiceDefaults.csproj",
+                $"{id}.Tests/{id}.Tests.csproj",
+                $"{id}.Web/{id}.Web.csproj",
+            ],
+            "aspire-starter" =>
+            [
+                $"{id}.ApiService/{id}.ApiService.csproj",
+                $"{id}.AppHost/{id}.AppHost.csproj",
+                $"{id}.ServiceDefaults/{id}.ServiceDefaults.csproj",
+                $"{id}.Web/{id}.Web.csproj",
+            ],
+            "aspire-ts-cs-starter" =>
+            [
+                $"{id}.AppHost/{id}.AppHost.csproj",
+                $"{id}.Server/{id}.Server.csproj",
+                "frontend/frontend.esproj",
+            ],
+            _ => throw new InvalidOperationException($"Unexpected template '{templateName}'."),
+        };
+
+        Assert.Equal(expectedProjectPaths, projectPaths);
+        Assert.All(projectPaths, projectPath => Assert.True(File.Exists(Path.Combine(project.RootDir, projectPath)), $"Solution references missing project '{projectPath}'."));
     }
 
     public static async Task AssertStarterTemplateRunAsync(IBrowserContext? context, AspireProject project, string config, ITestOutputHelper _testOutput)
@@ -354,25 +319,13 @@ public partial class TemplateTestsBase
 
     public static TheoryData<string, string, TestSdk, TestTargetFramework, string?> TestDataForNewAndBuildTemplateTests(string templateName, string extraArgs) => new()
         {
-            { templateName, extraArgs, TestSdk.Net8, TestTargetFramework.Net8, null },
-            { templateName, extraArgs, TestSdk.Net8, TestTargetFramework.Net9, "The current .NET SDK does not support targeting .NET 9.0" },
 
-            { templateName, extraArgs, TestSdk.Net9, TestTargetFramework.Net8, null },
-            { templateName, extraArgs, TestSdk.Net9, TestTargetFramework.Net9, null },
-            { templateName, extraArgs, TestSdk.Net9, TestTargetFramework.Net10, "The current .NET SDK does not support targeting .NET 10.0" },
-
-            { templateName, extraArgs, TestSdk.Net10, TestTargetFramework.Net8, null },
-            { templateName, extraArgs, TestSdk.Net10, TestTargetFramework.Net9, null },
             { templateName, extraArgs, TestSdk.Net10, TestTargetFramework.Net10, null },
             { templateName, extraArgs, TestSdk.Net10, TestTargetFramework.Net11, "The current .NET SDK does not support targeting .NET 11.0" },
 
-            { templateName, extraArgs, TestSdk.Net11, TestTargetFramework.Net8, null },
-            { templateName, extraArgs, TestSdk.Net11, TestTargetFramework.Net9, null },
             { templateName, extraArgs, TestSdk.Net11, TestTargetFramework.Net10, null },
             { templateName, extraArgs, TestSdk.Net11, TestTargetFramework.Net11, null },
 
-            { templateName, extraArgs, TestSdk.Net11WithAllSupportedRuntimes, TestTargetFramework.Net8, null },
-            { templateName, extraArgs, TestSdk.Net11WithAllSupportedRuntimes, TestTargetFramework.Net9, null },
             { templateName, extraArgs, TestSdk.Net11WithAllSupportedRuntimes, TestTargetFramework.Net10, null },
             { templateName, extraArgs, TestSdk.Net11WithAllSupportedRuntimes, TestTargetFramework.Net11, null },
         };

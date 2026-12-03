@@ -323,7 +323,8 @@ public sealed partial class SqliteTelemetryRepository
                 Description = metric.Description,
                 Unit = metric.Unit,
                 InstrumentType = (int)MapMetricType(metric.DataCase),
-                AggregationTemporality = (int)MapAggregationTemporality(metric)
+                AggregationTemporality = (int)MapAggregationTemporality(metric),
+                IsMonotonic = metric.DataCase == Metric.DataOneofCase.Sum && metric.Sum.IsMonotonic
             };
             resource.InstrumentCount++;
             _metricIngestionState.LoadedDimensionInstruments.Add(instrumentId);
@@ -339,7 +340,7 @@ public sealed partial class SqliteTelemetryRepository
         CachedResource resource,
         CachedResourceView resourceView,
         CachedResourceScope resourceScope,
-        RepeatedField<Metric> metrics)
+        IEnumerable<Metric> metrics)
     {
         lock (_cacheLock)
         {
@@ -408,7 +409,8 @@ public sealed partial class SqliteTelemetryRepository
                         Description = metric.Description,
                         Unit = metric.Unit,
                         InstrumentType = (int)MapMetricType(metric.DataCase),
-                        AggregationTemporality = (int)MapAggregationTemporality(metric)
+                        AggregationTemporality = (int)MapAggregationTemporality(metric),
+                        IsMonotonic = metric.DataCase == Metric.DataOneofCase.Sum && metric.Sum.IsMonotonic
                     });
                     _metricIngestionState.LoadedDimensionInstruments.Add(insertedRecord.InstrumentId);
                     _metricIngestionState.DimensionCounts[insertedRecord.InstrumentId] = 0;
@@ -439,7 +441,8 @@ public sealed partial class SqliteTelemetryRepository
                 description AS Description,
                 unit AS Unit,
                 instrument_type AS InstrumentType,
-                aggregation_temporality AS AggregationTemporality
+                aggregation_temporality AS AggregationTemporality,
+                is_monotonic AS IsMonotonic
             FROM telemetry_metric_instruments
             WHERE resource_id = @ResourceId AND scope_id = @ScopeId;
             """, new
@@ -537,7 +540,8 @@ public sealed partial class SqliteTelemetryRepository
                         description AS Description,
                         unit AS Unit,
                         instrument_type AS InstrumentType,
-                        aggregation_temporality AS AggregationTemporality
+                        aggregation_temporality AS AggregationTemporality,
+                        is_monotonic AS IsMonotonic
                     FROM telemetry_metric_instruments
                     ORDER BY instrument_id;
                     """).AsList();
@@ -674,6 +678,7 @@ public sealed partial class SqliteTelemetryRepository
                     Unit = record.Unit,
                     Type = (OtlpInstrumentType)record.InstrumentType,
                     AggregationTemporality = (OtlpAggregationTemporality)record.AggregationTemporality,
+                    IsMonotonic = record.IsMonotonic,
                     Parent = resourceScope.Scope.Scope,
                     ResourceView = resource.ViewsById[record.ResourceViewId].View
                 });
@@ -684,55 +689,74 @@ public sealed partial class SqliteTelemetryRepository
 
     private List<OtlpInstrumentSummary> GetCachedInstrumentSummaries(ResourceKey key)
     {
-        EnsureCachePopulated();
-        lock (_cacheLock)
-        {
-            return GetCachedResources(key)
-                .SelectMany(resource => resource.Scopes.Values)
-                .SelectMany(scope => scope.Instruments.Values)
-                .Select(instrument => instrument.Summary)
-                .DistinctBy(summary => summary.GetKey())
-                .ToList();
-        }
+        return ReadCache(() => GetCachedResources(key)
+            .SelectMany(resource => resource.Scopes.Values)
+            .SelectMany(scope => scope.Instruments.Values)
+            .Select(instrument => instrument.Summary)
+            .DistinctBy(summary => summary.GetKey())
+            .ToList());
     }
 
     private List<CachedInstrument> GetCachedInstruments(ResourceKey resourceKey, string meterName, string instrumentName)
     {
-        EnsureCachePopulated();
-        lock (_cacheLock)
-        {
-            return GetCachedResources(resourceKey)
-                .SelectMany(resource => resource.Scopes.Values)
-                .Where(scope => string.Equals(scope.Scope.Scope.Name, meterName, StringComparison.Ordinal))
-                .SelectMany(scope => scope.Instruments.Values)
-                .Where(instrument => string.Equals(instrument.Summary.Name, instrumentName, StringComparison.Ordinal))
-                .ToList();
-        }
+        return ReadCache(() => GetCachedResources(resourceKey)
+            .SelectMany(resource => resource.Scopes.Values)
+            .Where(scope => string.Equals(scope.Scope.Scope.Name, meterName, StringComparison.Ordinal))
+            .SelectMany(scope => scope.Instruments.Values)
+            .Where(instrument => string.Equals(instrument.Summary.Name, instrumentName, StringComparison.Ordinal))
+            .ToList());
     }
 
-    private (OtlpResource Resource, OtlpResourceView View, OtlpScope Scope) GetCachedTelemetryMetadata(
+    /// <summary>
+    /// Gets the cached metadata for a telemetry row. Returns <see langword="null"/> when the resource, view or scope no
+    /// longer exists, e.g. the row was read before its resource was deleted. Callers should skip the row.
+    /// </summary>
+    private (OtlpResource Resource, OtlpResourceView View, OtlpScope Scope)? GetCachedTelemetryMetadata(
         long resourceId,
         long resourceViewId,
         long scopeId,
         CachedTelemetryType telemetryType)
     {
-        EnsureCachePopulated();
-        lock (_cacheLock)
+        return ReadCache<(OtlpResource, OtlpResourceView, OtlpScope)?>(() =>
         {
-            var resource = _cachedResourcesById[resourceId];
-            var view = resource.ViewsById[resourceViewId];
-            var scope = _cachedScopesById[scopeId];
+            if (!_cachedResourcesById.TryGetValue(resourceId, out var resource) ||
+                !resource.ViewsById.TryGetValue(resourceViewId, out var view) ||
+                !_cachedScopesById.TryGetValue(scopeId, out var scope))
+            {
+                return null;
+            }
+
             AddCachedScope(resource, scope, telemetryType);
             return (resource.Resource, view.View, scope.Scope);
-        }
+        });
     }
 
     private OtlpResource? GetCachedResource(long resourceId)
     {
-        EnsureCachePopulated();
-        lock (_cacheLock)
+        return ReadCache(() => _cachedResourcesById.TryGetValue(resourceId, out var resource) ? resource.Resource : null);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="read"/> while holding <see cref="_cacheLock"/>, with the cache populated.
+    /// </summary>
+    private T ReadCache<T>(Func<T> read)
+    {
+        while (true)
         {
-            return _cachedResourcesById.TryGetValue(resourceId, out var resource) ? resource.Resource : null;
+            EnsureCachePopulated();
+            lock (_cacheLock)
+            {
+                // A writer can clear the cache between EnsureCachePopulated returning and this lock being acquired,
+                // e.g. after clearing another resource's telemetry. Reading the empty cache would make resources that
+                // still have telemetry look missing, so populate it again.
+                // EnsureCachePopulated can't be called while holding _cacheLock: populating takes the database write
+                // lock and then _cacheLock, the same order writers use, so waiting on the write lock here could deadlock
+                // with a writer waiting on _cacheLock. Release _cacheLock and retry instead.
+                if (_cachePopulated)
+                {
+                    return read();
+                }
+            }
         }
     }
 
@@ -741,6 +765,69 @@ public sealed partial class SqliteTelemetryRepository
         return key.InstanceId is null
             ? _cachedResourcesByKey.Values.Where(resource => string.Equals(resource.Resource.ResourceName, key.Name, StringComparisons.ResourceName))
             : _cachedResourcesByKey.TryGetValue(key, out var resource) ? [resource] : [];
+    }
+
+    /// <summary>
+    /// Formats the database IDs of the resources matching <paramref name="resourceKeys"/> as a SQL list, e.g. <c>(3,7,12)</c>.
+    /// Returns <see langword="null"/> when there are no keys, which means the query isn't filtered by resource.
+    /// </summary>
+    /// <remarks>
+    /// Resource filters can contain one key per telemetry source (up to <see cref="Configuration.TelemetryLimitOptions.MaxResourceCount"/>).
+    /// A predicate per key exceeds SQLite's expression depth limit at around 1,000 keys, and binding each value as a parameter
+    /// is capped by SQLite's bound parameter limit. The IDs are integers read from the cache, so writing them into the SQL
+    /// is safe and has neither limit.
+    /// IDs are resolved for each query rather than once per request: a resource row can be deleted and recreated with a new ID
+    /// while a watch request is open, and a key without an instance ID must also match instances that arrive later.
+    /// </remarks>
+    private string? GetResourceIdSqlList(IReadOnlyList<ResourceKey> resourceKeys)
+    {
+        if (resourceKeys.Count == 0)
+        {
+            return null;
+        }
+
+        // Match names and instance IDs case-insensitively, consistent with other resource name comparisons.
+        // A null instance set means the key has no instance ID, so every instance with the name matches.
+        var instancesByName = new Dictionary<string, HashSet<string>?>(StringComparers.ResourceName);
+        foreach (var key in resourceKeys)
+        {
+            if (key.InstanceId is null)
+            {
+                instancesByName[key.Name] = null;
+            }
+            else if (!instancesByName.TryGetValue(key.Name, out var instances))
+            {
+                instancesByName[key.Name] = new HashSet<string>(StringComparers.ResourceName) { key.InstanceId };
+            }
+            else
+            {
+                instances?.Add(key.InstanceId);
+            }
+        }
+
+        return ReadCache(() =>
+        {
+            var sql = new StringBuilder("(");
+            var first = true;
+            foreach (var cachedResource in _cachedResourcesById.Values)
+            {
+                var resource = cachedResource.Resource;
+                if (instancesByName.TryGetValue(resource.ResourceName, out var instances) &&
+                    (instances is null || (resource.InstanceId is not null && instances.Contains(resource.InstanceId))))
+                {
+                    if (!first)
+                    {
+                        sql.Append(',');
+                    }
+                    sql.Append(cachedResource.ResourceId.ToString(CultureInfo.InvariantCulture));
+                    first = false;
+                }
+            }
+
+            // SQLite accepts an empty list, e.g. "resource_id IN ()", which matches no rows.
+            // https://www.sqlite.org/lang_expr.html#the_in_and_not_in_operators
+            return sql.Append(')').ToString();
+        });
     }
 
     private void ClearMetadataCache()
@@ -845,6 +932,7 @@ public sealed partial class SqliteTelemetryRepository
         public required string Unit { get; init; }
         public required int InstrumentType { get; init; }
         public required int AggregationTemporality { get; init; }
+        public required bool IsMonotonic { get; init; }
     }
 
     internal sealed class InsertedInstrumentRecord

@@ -17,10 +17,11 @@ using Aspire.Cli.Utils;
 using Aspire.Hosting;
 using Aspire.Shared;
 using Aspire.Tests;
-using Aspire.TestUtilities;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 
 namespace Aspire.Cli.Tests.Projects;
 
@@ -139,7 +140,6 @@ public class AppHostServerSessionTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    [QuarantinedTest("https://github.com/microsoft/aspire/issues/19150")]
     public async Task GetRpcClientAsync_WhenServerExitsBeforeSocketIsAvailable_FailsWithoutWaitingForConnectionTimeout()
     {
         // RecordingAppHostServerProject spawns `dotnet --version`, which exits almost immediately
@@ -182,6 +182,61 @@ public class AppHostServerSessionTests(ITestOutputHelper outputHelper)
         Assert.Null(session.SocketPath);
         Assert.Null(session.Output);
         Assert.Null(session.ServerProcessId);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetRpcClientAsync_WhenServerExitsBeforeConnecting_ReportsCapturedStartupOutput(bool hasOutput)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = new OutputCollector();
+        var executionFactory = new TestProcessExecutionFactory
+        {
+            AttemptCallback = (_, _) =>
+            {
+                if (hasOutput)
+                {
+                    output.AppendOutput("Starting integration hosts.");
+                    output.AppendError("Integration host '@test/failed' exited with code 42 during startup.");
+                }
+                return (134, null);
+            }
+        };
+        var execution = executionFactory.CreateExecution(
+            "test-server", [], null, workspace.WorkspaceRoot, new ProcessInvocationOptions());
+        var project = new FakeSucceedingAppHostServerProject(workspace.WorkspaceRoot.FullName)
+        {
+            RunAsyncCallback = async () =>
+            {
+                await execution.StartAsync(TestContext.Current.CancellationToken);
+                return new AppHostServerRunResult(
+                    Path.Combine(workspace.WorkspaceRoot.FullName, "absent.sock"), output, execution);
+            }
+        };
+        var sink = new TestSink();
+        var logger = new TestLogger(nameof(AppHostServerSession), sink, _ => true);
+        await using var session = CreateSession(project, TestContext.Current.CancellationToken, logger: logger);
+        await session.StartAsync();
+        Assert.Equal(134, await session.WaitForExitAsync());
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            session.GetRpcClientAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal("AppHost server process exited before the RPC connection could be established. Exit code: 134.", exception.Message);
+        if (hasOutput)
+        {
+            var message = Assert.Single(sink.Writes);
+            Assert.Equal(LogLevel.Error, message.LogLevel);
+            Assert.Equal(
+                "AppHost server startup output:\nStarting integration hosts." + Environment.NewLine +
+                "Integration host '@test/failed' exited with code 42 during startup.",
+                message.Message);
+        }
+        else
+        {
+            Assert.Empty(sink.Writes);
+        }
     }
 
     [Fact]
@@ -505,7 +560,7 @@ public class AppHostServerSessionTests(ITestOutputHelper outputHelper)
             KillEntireProcessTreeOnCancel = !OperatingSystem.IsWindows(),
         };
 
-        return new ProcessExecutionFactory(new TestEnvironment(), NullLogger<ProcessExecutionFactory>.Instance)
+        return new ProcessExecutionFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance)
             .CreateExecution(startInfo, options);
     }
 
@@ -543,6 +598,18 @@ public class AppHostServerSessionTests(ITestOutputHelper outputHelper)
         return false;
     }
 
+    [Fact]
+    public async Task BorrowedProjectSurvivesFailedBootstrapSessionDisposal()
+    {
+        using var project = new ThrowingAppHostServerProject();
+        await using (var session = CreateSession(project, TestContext.Current.CancellationToken, ownsProject: false))
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(session.StartAsync);
+        }
+
+        Assert.False(project.Disposed);
+    }
+
     private static IConfiguration CreateConfiguration(params (string Key, string? Value)[] values)
     {
         return new ConfigurationBuilder()
@@ -563,17 +630,20 @@ public class AppHostServerSessionTests(ITestOutputHelper outputHelper)
         ProfilingTelemetry? profilingTelemetry = null,
         IProcessTreeGracefulShutdownSignaler? gracefulShutdownSignaler = null,
         IGracefulShutdownWindow? shutdownService = null,
-        bool isolateConsole = false) =>
+        bool isolateConsole = false,
+        ILogger? logger = null,
+        bool ownsProject = true) =>
         new(
             project,
             environmentVariables,
             debug,
             new TestEnvironment(),
-            NullLogger<AppHostServerSession>.Instance,
+            logger ?? NullLogger<AppHostServerSession>.Instance,
             profilingTelemetry,
             gracefulShutdownSignaler,
             shutdownService,
             isolateConsole,
+            ownsProject,
             stopRequested);
 
     private static AppHostServerProjectFactory CreateAppHostServerProjectFactory()
@@ -581,7 +651,8 @@ public class AppHostServerSessionTests(ITestOutputHelper outputHelper)
         var executionContext = TestExecutionContextFactory.CreateTestContext();
         var nugetService = new BundleNuGetService(
             NullLogger<BundleNuGetService>.Instance,
-            new FakeNuGetClient());
+            new FakeNuGetClient(),
+            new TestConfigurationService(), new Aspire.Shared.TemporaryStorage());
 
         return new AppHostServerProjectFactory(
             new TestDotNetCliRunner(),
@@ -592,6 +663,7 @@ public class AppHostServerSessionTests(ITestOutputHelper outputHelper)
             executionContext,
             new TestEnvironment(),
             new TestProcessExecutionFactory(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLoggerFactory.Instance);
     }
 
@@ -612,6 +684,7 @@ public class AppHostServerSessionTests(ITestOutputHelper outputHelper)
             IEnumerable<IntegrationReference> integrations,
             string? requestedChannel = null,
             string? packageSourceOverride = null,
+            string? packageSourceOverridePattern = null,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
@@ -657,6 +730,7 @@ public class AppHostServerSessionTests(ITestOutputHelper outputHelper)
             IEnumerable<IntegrationReference> integrations,
             string? requestedChannel = null,
             string? packageSourceOverride = null,
+            string? packageSourceOverridePattern = null,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
@@ -709,6 +783,7 @@ public class AppHostServerSessionTests(ITestOutputHelper outputHelper)
             IEnumerable<IntegrationReference> integrations,
             string? requestedChannel = null,
             string? packageSourceOverride = null,
+            string? packageSourceOverridePattern = null,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 

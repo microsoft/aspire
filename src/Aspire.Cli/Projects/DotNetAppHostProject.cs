@@ -69,11 +69,11 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         Array.AsReadOnly([".csproj", ".fsproj", ".vbproj"]);
 
     /// <summary>
-    /// Test seam: overrides <see cref="TryGetRepoLocalManagedPath"/>. When set, the override
+    /// Test seam: overrides <see cref="TryGetRepoLocalTerminalHostPath"/>. When set, the override
     /// is invoked instead of probing the real Aspire repo checkout. Tests use this so the
     /// in-repo build artifact doesn't shadow the fake bundle layout they set up.
     /// </summary>
-    internal static Func<string?>? RepoLocalManagedPathProviderOverride { get; set; }
+    internal static Func<string?>? RepoLocalTerminalHostPathProviderOverride { get; set; }
 
     public DotNetAppHostProject(
         IDotNetCliRunner runner,
@@ -178,20 +178,12 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         // Check for #:sdk Aspire.AppHost.Sdk directive
         try
         {
-            using var reader = candidateFile.OpenText();
-            string? line;
-            while ((line = reader.ReadLine()) is not null)
-            {
-                var trimmedLine = line.TrimStart();
-                if (trimmedLine.StartsWith("#:sdk Aspire.AppHost.Sdk", StringComparison.Ordinal))
-                {
-                    return true;
-                }
-            }
+            var content = File.ReadAllText(candidateFile.FullName);
+            return FallbackProjectParser.HasAppHostSdkDirective(content)
+                || FallbackProjectParser.HasAppHostPackageDirective(content);
         }
         catch
         {
-            return false;
         }
 
         return false;
@@ -260,7 +252,10 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
     {
         try
         {
-            root = XDocument.Load(path).Root;
+            // The string overload treats the path as a URI, which rejects valid Windows
+            // filesystem paths such as \\?\C:\src\AppHost.csproj.
+            using var stream = File.OpenRead(path);
+            root = XDocument.Load(stream).Root;
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException)
@@ -1300,6 +1295,13 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             return true;
         }
 
+        if (root.Descendants().Any(e => e.Name.LocalName.Equals("PackageReference", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(e.Attribute("Include")?.Value,
+                "Aspire.Hosting.AppHost", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
         // 4) Explicit <IsAspireHost>true</IsAspireHost> property element. The Aspire.AppHost.Sdk sets this
         //    during evaluation, but it can also appear literally in a project or build file. Matching on the
         //    element (rather than a substring) means a consumer condition such as
@@ -1338,7 +1340,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 .Any(file => file.Name.Equals(ProjectAppHostSourceFileName, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static bool ContainsAspireAppHostSdk(string sdkAttribute)
+    internal static bool ContainsAspireAppHostSdk(string sdkAttribute)
     {
         // SDK references resolve through NuGet, whose package IDs are case-insensitive, so a project could
         // legitimately write the SDK name in any casing (e.g. "aspire.apphost.sdk") and still build as an
@@ -1358,6 +1360,81 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
         return false;
     }
+
+    /// <summary>
+    /// Determines whether the AppHost declares the obsolete Aspire.AppHost.Sdk (ASPIRE012) directly in
+    /// its project file or file-based <c>apphost.cs</c>, and has not suppressed the ASPIRE012 warning there.
+    /// </summary>
+    internal static bool UsesObsoleteAppHostSdk(FileInfo appHostFile)
+    {
+        if (appHostFile.Extension.Equals(".cs", StringComparison.OrdinalIgnoreCase))
+        {
+            string content;
+            try
+            {
+                content = File.ReadAllText(appHostFile.FullName);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+
+            if (!FallbackProjectParser.HasAppHostSdkDirective(content))
+            {
+                return false;
+            }
+
+            var preamble = FallbackProjectParser.GetDirectivePreamble(content);
+            var directiveSuppressed = PropertyDirectiveRegex().Matches(preamble)
+                .Any(m => IsAspire012SuppressionProperty(m.Groups["name"].Value, m.Groups["value"].Value));
+            return !directiveSuppressed;
+        }
+
+        if (!TryLoadProjectRoot(appHostFile.FullName, out var root) || root is null
+            || !root.Name.LocalName.Equals("Project", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var usesSdk = (root.Attribute("Sdk")?.Value is { } sdkAttribute && ContainsAspireAppHostSdk(sdkAttribute))
+            || root.Descendants().Any(e =>
+                (e.Name.LocalName.Equals("Sdk", StringComparison.Ordinal)
+                    && string.Equals(e.Attribute("Name")?.Value, AspireAppHostSdkName, StringComparison.OrdinalIgnoreCase))
+                || (e.Name.LocalName.Equals("Import", StringComparison.Ordinal)
+                    && string.Equals(e.Attribute("Sdk")?.Value, AspireAppHostSdkName, StringComparison.OrdinalIgnoreCase)));
+        if (!usesSdk)
+        {
+            return false;
+        }
+
+        // Conditions are not evaluated, so conditional suppressions are conservatively treated as inactive.
+        var suppressed = root.Descendants().Any(e =>
+            IsAspire012SuppressionProperty(e.Name.LocalName, e.Value)
+            && !e.AncestorsAndSelf().Any(IsConditionalElement));
+        return !suppressed;
+    }
+
+    private static bool IsConditionalElement(XElement element) =>
+        element.Attribute("Condition") is not null
+        || element.Name.LocalName.Equals("Choose", StringComparison.Ordinal);
+
+    private static bool IsAspire012SuppressionProperty(string name, string value)
+    {
+        if (name.Equals("SuppressAspireAppHostSdkObsoleteWarning", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Equals(value.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return name.Equals("NoWarn", StringComparison.OrdinalIgnoreCase)
+            && Aspire012NoWarnRegex().IsMatch(value);
+    }
+
+    // Must match the NoWarn check in Aspire.AppHost.Sdk's Sdk.in.targets (__WarnOnAspireAppHostSdkObsolete).
+    [GeneratedRegex(@"(^|[;,\s])ASPIRE012($|[;,\s])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Aspire012NoWarnRegex();
+
+    [GeneratedRegex(@"^[\t ]*#:property[\t ]+(?<name>[A-Za-z0-9_.\-]+)[\t ]*=(?<value>.*?)\r?$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex PropertyDirectiveRegex();
 
     // ═══════════════════════════════════════════════════════════════
     // CREATION
@@ -1453,6 +1530,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
         var effectiveAppHostFile = context.AppHostFile;
         var isExtensionHost = ExtensionHelper.IsExtensionHost(_interactionService, out _, out var extensionBackchannel);
+        isExtensionHost &= !context.IsTestRun;
 
         var buildOutputCollector = new OutputCollector(_fileLoggerProvider, CliLogFormat.Categories.Build);
 
@@ -1494,9 +1572,11 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
         var cliBundleLease = await AcquireCliBundleLayoutAsync(cancellationToken);
         using var cliBundleLeaseScope = cliBundleLease;
-        ConfigureCliBundleEnvironment(env, cliBundleLease, injectDcpAndDashboard: false, aspireHostingVersion: null);
+        // The build needs the bundle path and lease, but launch selection must wait for
+        // the Hosting version so a temporary compatibility path cannot become an override.
+        ConfigureCliBundleBuildEnvironment(env, cliBundleLease);
 
-        var watch = !isSingleFileAppHost && _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false);
+        var watch = !context.IsTestRun && !isSingleFileAppHost && _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false);
         var (preparationExitCode, builtByCli, deferBuildCompletion) = await PrepareAppHostAsync(
             context,
             effectiveAppHostFile,
@@ -1518,12 +1598,11 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         //    no per-RID NuGet ships the terminal host today. Skipping ResolveAspireCliBundle
         //    is fine for non-CliBundle AppHosts that don't use WithTerminal() — the lease
         //    is best-effort and a missing layout just means no terminal host env vars.
-        var canQueryCliBundleProperty = !isSingleFileAppHost || !context.NoBuild;
-        var appHostInfo = canQueryCliBundleProperty
-            ? await _appHostInfoResolver.GetAppHostInfoAsync(effectiveAppHostFile, cancellationToken)
-            : null;
-        var injectDcpAndDashboard = appHostInfo?.IsUsingCliBundle == true;
-        ConfigureCliBundleEnvironment(env, cliBundleLease, injectDcpAndDashboard, appHostInfo?.AspireHostingVersion);
+        // File-based AppHosts also complete a safety build for --no-build, so their
+        // Hosting version is available before selecting the terminal launch contract.
+        var appHostInfo = await _appHostInfoResolver.GetAppHostInfoAsync(effectiveAppHostFile, cancellationToken);
+        var injectDcpAndDashboard = appHostInfo.IsUsingCliBundle;
+        ConfigureCliBundleEnvironment(env, cliBundleLease, injectDcpAndDashboard, appHostInfo.AspireHostingVersion);
 
         // RunCommand may display captured AppHost output as soon as BuildCompletionSource is signaled.
         // Store the collector first so failures that occur immediately after preparation are not lost
@@ -1547,10 +1626,11 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             StandardOutputCallback = runOutputCollector.AppendOutput,
             StandardErrorCallback = runOutputCollector.AppendError,
             StartDebugSession = context.StartDebugSession,
+            DisableExtensionLaunch = context.IsTestRun,
             Debug = context.Debug,
             KillEntireProcessTreeOnCancel = ShouldKillEntireProcessTreeOnCancel(_environment.IsWindows()),
             // Run path opts into the shared shutdown ladder so pure .NET AppHosts get the
-            // same graceful-then-tree-kill semantics as TypeScript AppHosts (which already
+            // same graceful-then-escalate semantics as TypeScript AppHosts (which already
             // route through AppHostServerSession/ProcessGuestLauncher). Build, restore,
             // package add, layout, and other short-lived invocations leave these unset so
             // they continue to use the shared ladder's force-kill mode.
@@ -1559,6 +1639,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             // from escaping the CLI job to finish resource cleanup. Direct launches have no
             // intervening job and opt back into the CLI job below.
             KillOnParentExit = false,
+            Lifetime = ChildProcessLifetime.AppHost,
             GracefulShutdownSignaler = _gracefulShutdownSignaler,
             ShutdownService = _shutdownService,
             // The bundled AppHost run hook delegates dotnet run to aspire run. The SDK passes
@@ -1582,6 +1663,10 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         if (isSingleFileAppHost)
         {
             ConfigureSingleFileRunEnvironment(effectiveAppHostFile, env, args: context.UnmatchedTokens);
+        }
+        if (context.IsTestRun && context.EnvironmentVariables.TryGetValue(KnownConfigNames.TestOutputPath, out var testOutputPath))
+        {
+            env[KnownConfigNames.TestOutputPath] = testOutputPath;
         }
 
         env[KnownConfigNames.DcpWorkloadId] = AppHostWorkloadId.Create(effectiveAppHostFile);
@@ -1798,7 +1883,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         if (isSingleFileAppHost)
         {
             // A single-file apphost pins its Aspire.Hosting version via the
-            // `#:sdk Aspire.AppHost.Sdk@<version>` directive, which uses IdentitySdkVersion (the
+            // `#:package Aspire.Hosting.AppHost@<version>` directive, which uses IdentitySdkVersion (the
             // identity version with build metadata stripped, matching the published NuGet package
             // version). Report that same value here so the compatibility check reflects what the
             // apphost actually pins, honoring ASPIRE_CLI_VERSION / sidecar overrides rather than
@@ -2600,6 +2685,16 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
     private Task<BundleLayoutLease?> AcquireCliBundleLayoutAsync(CancellationToken cancellationToken)
         => _bundleService.EnsureExtractedAndAcquireLayoutAsync("cli", "dotnet-apphost", cancellationToken);
 
+    private void ConfigureCliBundleBuildEnvironment(Dictionary<string, string> env, BundleLayoutLease? layoutLease)
+    {
+        if (!HasEnvironmentOverride(env, "AspireCliBundlePath") && !string.IsNullOrEmpty(layoutLease?.Layout.LayoutPath))
+        {
+            env["AspireCliBundlePath"] = layoutLease.Layout.LayoutPath;
+        }
+
+        layoutLease?.AddEnvironment(env);
+    }
+
     private void ConfigureCliBundleEnvironment(
         Dictionary<string, string> env,
         BundleLayoutLease? layoutLease,
@@ -2621,11 +2716,6 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             // no bundle layout exists at all (e.g. clean dev machine with no `aspire` install).
         }
 
-        if (!HasEnvironmentOverride(env, "AspireCliBundlePath") && !string.IsNullOrEmpty(layout?.LayoutPath))
-        {
-            env["AspireCliBundlePath"] = layout.LayoutPath;
-        }
-
         if (injectDcpAndDashboard && layout is not null)
         {
             if (!IsUsableDcpDirectory(GetEffectiveEnvironmentValue(env, BundleDiscovery.DcpPathEnvVar)) &&
@@ -2635,7 +2725,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 env[BundleDiscovery.DcpPathEnvVar] = layoutDcpPath;
             }
 
-            if (!IsUsableDashboardPath(GetEffectiveEnvironmentValue(env, BundleDiscovery.DashboardPathEnvVar)))
+            if (!IsUsableExecutablePath(GetEffectiveEnvironmentValue(env, BundleDiscovery.DashboardPathEnvVar)))
             {
                 SemVersion.TryParse(aspireHostingVersion, out var hostingVersion);
                 var supportsNativeDashboard = DashboardLaunchHelper.SupportsNativeDashboard(hostingVersion);
@@ -2646,40 +2736,25 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             }
         }
 
-        // Terminal host injection is unconditional: aspire-managed in the bundle exposes
-        // the `terminalhost` subcommand regardless of whether the AppHost opted into
-        // AspireUseCliBundle, and no per-RID NuGet stamps the metadata path today. This
-        // is what lets `aspire run` light up WithTerminal() for AppHosts created by
-        // `aspire new` (which default to per-RID NuGets, not the bundle).
-        //
-        // Path and args are treated as a pair: if a user pre-populated the path env var
-        // (e.g. side-loading a custom terminal host build), don't overwrite the args —
-        // their binary may not understand the "terminalhost" dispatcher arg.
-        //
-        // Preference order for the terminal host binary:
-        //  1) Pre-populated env var — user override always wins.
-        //  2) Repo-local built artifact when running `dotnet run` inside the Aspire repo
-        //     (DEBUG only — AspireRepositoryDetector walks for Aspire.slnx in DEBUG builds).
-        //     Without this, repo-mode runs pick up the bundle layout cached at the user's
-        //     installed CLI location (e.g. ~/.aspire/bundle/), whose aspire-managed predates
-        //     the `terminalhost` subcommand and fails the AppHost launch with a confusing
-        //     "older CLI" diagnostic. Installed CLIs are unaffected because DetectRepositoryRoot
-        //     only resolves via env var in release builds.
-        //  3) Bundle layout aspire-managed (normal `aspire run` install path).
+        // Terminal hosting also works for AppHosts not using bundled DCP/Dashboard.
+        // Preserve explicit overrides, prefer the freshly built repo host, and select
+        // the native or compatibility contract according to the AppHost's Hosting version.
         if (!HasEnvironmentOverride(env, BundleDiscovery.TerminalHostPathEnvVar))
         {
-            var terminalHostPath = TryGetRepoLocalManagedPath() ?? layout?.GetManagedPath();
-            if (terminalHostPath is not null && IsUsableDashboardPath(terminalHostPath))
+            SemVersion.TryParse(aspireHostingVersion, out var hostingVersion);
+            var repoPath = TryGetRepoLocalTerminalHostPath();
+            var launch = repoPath is not null
+                ? (Path: repoPath, InvocationArgs: string.Empty)
+                : layout is not null ? TerminalHostLaunchHelper.GetLaunch(layout, TerminalHostLaunchHelper.SupportsDirectLaunch(hostingVersion)) : null;
+            if (launch is { } terminalHost && IsUsableExecutablePath(terminalHost.Path))
             {
-                env[BundleDiscovery.TerminalHostPathEnvVar] = terminalHostPath;
-                if (!HasEnvironmentOverride(env, BundleDiscovery.TerminalHostInvocationArgsEnvVar))
+                env[BundleDiscovery.TerminalHostPathEnvVar] = terminalHost.Path;
+                if (GetEffectiveEnvironmentValue(env, BundleDiscovery.TerminalHostInvocationArgsEnvVar) is null)
                 {
-                    env[BundleDiscovery.TerminalHostInvocationArgsEnvVar] = "terminalhost";
+                    env[BundleDiscovery.TerminalHostInvocationArgsEnvVar] = terminalHost.InvocationArgs;
                 }
             }
         }
-
-        layoutLease?.AddEnvironment(env);
     }
 
     private bool HasEnvironmentOverride(IReadOnlyDictionary<string, string> env, string name)
@@ -2693,23 +2768,23 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             Directory.Exists(path) &&
             File.Exists(BundleDiscovery.GetDcpExecutablePath(path));
 
-    private static bool IsUsableDashboardPath(string? path)
+    private static bool IsUsableExecutablePath(string? path)
         => !string.IsNullOrWhiteSpace(path) && File.Exists(path);
 
     /// <summary>
-    /// Resolves the repo-local <c>aspire-managed</c> binary when the CLI is running from
+    /// Resolves the repo-local terminal host when the CLI is running from
     /// an Aspire repo checkout (typically <c>dotnet run --project src/Aspire.Cli</c>).
     /// Returns <c>null</c> in release builds and when no repo-local build exists.
     /// </summary>
-    private static string? TryGetRepoLocalManagedPath()
+    private static string? TryGetRepoLocalTerminalHostPath()
     {
-        if (RepoLocalManagedPathProviderOverride is { } overrideProvider)
+        if (RepoLocalTerminalHostPathProviderOverride is { } overrideProvider)
         {
             return overrideProvider();
         }
 
         var repoRoot = AspireRepositoryDetector.DetectRepositoryRoot();
-        return BundleDiscovery.TryGetRepoLocalManagedPath(repoRoot);
+        return BundleDiscovery.TryGetRepoLocalTerminalHostPath(repoRoot);
     }
 
     /// <summary>

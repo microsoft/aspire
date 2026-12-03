@@ -13,7 +13,6 @@ using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 
 #pragma warning disable ASPIRETERMINAL001 // Test consumer of the experimental AppHost terminal API.
-#pragma warning disable ASPIREFILESYSTEM001 // Use the hosting temporary directory abstraction.
 
 namespace Aspire.Hosting.Tests.Terminals;
 
@@ -240,7 +239,7 @@ public class Hex1bAspireTerminalTests
         Assert.NotNull(home);
         Assert.NotNull(path);
         using var configuration = new ConfigurationManager();
-        var fileSystem = new FileSystemService(configuration);
+        var fileSystem = new FileSystemService(configuration, new Aspire.Shared.TemporaryStorage());
         using var directory = fileSystem.TempDirectory.CreateTempSubdirectory("terminal-options-");
         await File.WriteAllTextAsync(Path.Combine(directory.Path, "working-directory-marker"), string.Empty);
 
