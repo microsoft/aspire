@@ -212,7 +212,7 @@ input affects the whole regular PR-CI test matrix. Examples:
 
 ```text
 global.json, NuGet.config
-Directory.Build.*, Directory.Packages.props
+Directory.Build.*, Directory.Solution.props, Directory.Packages.props
 eng/Build.props, eng/Testing.props, eng/Versions.props, eng/*.targets
 eng/common/**, eng/OuterPreBuild.proj
 tests/Shared/RepoTesting/**/*.props, tests/Shared/RepoTesting/**/*.targets

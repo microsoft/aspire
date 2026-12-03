@@ -43,6 +43,24 @@ After:
 <Project Sdk="Microsoft.NET.Sdk">
 ```
 
+Keep the AppHost identity explicit in the project file:
+
+```xml
+<PropertyGroup>
+  <IsAspireHost>true</IsAspireHost>
+</PropertyGroup>
+```
+
+Tools such as `azd` query `IsAspireHost` before restoring packages to decide whether to
+generate infrastructure from the AppHost. The old SDK supplied this property before restore;
+with the plain SDK, the default from `Aspire.Hosting.AppHost` is only available after its
+NuGet imports have been generated. Declaring the property explicitly preserves detection
+on clean CI agents. Otherwise, `azd provision` can treat the project as an ordinary .NET
+service and look for a checked-in `infra/main.bicep` instead of generating infrastructure.
+Restoring the AppHost before starting `azd` is a workaround for this detection gap.
+This applies to project-based (`.csproj`) AppHosts; see [File-based AppHosts](#file-based-apphosts)
+for the `azd` limitation that affects `apphost.cs`.
+
 ## 2. Add explicit AppHost and .NET project integration packages
 
 Choose a release that supports `AddDotnetProject`. Add explicit references to
@@ -163,6 +181,14 @@ Replace the obsolete SDK directive with explicit package directives:
 Use actual compatible package versions, retain run configuration and user secrets, and migrate
 resource declarations as above. The AppHost package disables Native AOT for file-based AppHosts,
 matching the old SDK behavior.
+
+`azd` does not evaluate MSBuild properties for file-based AppHosts. It recognizes `apphost.cs`
+only when the file contains the `#:sdk Aspire.AppHost.Sdk` directive
+(see [`IsSingleFileAspireHost`](https://github.com/Azure/azure-dev/blob/main/cli/azd/pkg/tools/dotnet/dotnet.go)),
+so neither `IsAspireHost` nor restoring the AppHost first makes a migrated `apphost.cs` detectable.
+If you deploy a file-based AppHost with `azd`, keep the `#:sdk` directive for now and suppress
+`ASPIRE012` with `#:property SuppressAspireAppHostSdkObsoleteWarning=true`, or convert the AppHost
+to a `.csproj` project that declares `IsAspireHost` as described in step 1.
 
 ## Verify the migration
 
