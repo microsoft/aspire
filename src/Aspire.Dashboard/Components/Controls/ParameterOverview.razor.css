@@ -24,6 +24,7 @@
 
 .parameter-value-card {
     grid-column: 2;
+    min-height: 220px;
 }
 
 .parameter-card-header {
