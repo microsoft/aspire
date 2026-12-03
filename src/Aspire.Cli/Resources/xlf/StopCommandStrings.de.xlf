@@ -19,7 +19,7 @@
       </trans-unit>
       <trans-unit id="AppHostLeftRunningDuringResourceTeardown">
         <source>{0} may still be tearing down its resources, so it was left running. Run 'aspire stop' without {1} to stop it now instead of waiting for the teardown to finish.</source>
-        <target state="new">{0} may still be tearing down its resources, so it was left running. Run 'aspire stop' without {1} to stop it now instead of waiting for the teardown to finish.</target>
+        <target state="translated">{0} wird möglicherweise noch heruntergefahren, daher wurde es weiter ausgeführt. Führen Sie „aspire stop“ ohne {1} aus, um es jetzt zu beenden, anstatt darauf zu warten, bis es heruntergefahren ist.</target>
         <note />
       </trans-unit>
       <trans-unit id="AppHostNotRunningAtPathWithPid">
@@ -154,7 +154,7 @@
       </trans-unit>
       <trans-unit id="ResourcesTornDown">
         <source>The non-persistent resources of {0} were torn down.</source>
-        <target state="needs-review-translation">Die Ressourcen von {0} wurden gelöscht.</target>
+        <target state="translated">Die nicht persistenten Ressourcen von {0} wurden gelöscht.</target>
         <note />
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
@@ -209,12 +209,12 @@
       </trans-unit>
       <trans-unit id="WaitOptionDescription">
         <source>Wait until the AppHost's non-persistent resources, such as containers, are torn down before returning. Persistent resources are kept unless --force is also specified</source>
-        <target state="needs-review-translation">Warten, bis die Ressourcen des AppHosts, z. B. Container, gelöscht worden sind, bevor die Steuerung zurückgegeben wird</target>
+        <target state="translated">Warten Sie, bis die nicht persistenten Ressourcen des AppHosts, wie z. B. Container, beendet wurden, bevor der Befehl zurückgegeben wird. Persistente Ressourcen bleiben erhalten, sofern nicht zusätzlich --force angegeben wird.</target>
         <note />
       </trans-unit>
       <trans-unit id="WaitingForResourceTeardown">
         <source>Waiting for the non-persistent resources of {0} to be torn down...</source>
-        <target state="needs-review-translation">Es wird darauf gewartet, dass die Ressourcen von {0} gelöscht werden...</target>
+        <target state="translated">Warten auf die Freigabe der nicht persistenten Ressourcen von {0}…</target>
         <note />
       </trans-unit>
     </body>

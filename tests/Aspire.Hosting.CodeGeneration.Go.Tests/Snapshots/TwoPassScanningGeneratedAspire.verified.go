@@ -3312,11 +3312,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -3440,11 +3435,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithMcpServer marks the resource as hosting a Model Context Protocol (MCP)
@@ -3526,11 +3516,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithParentRelationship sets the parent relationship
@@ -3544,11 +3529,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -3706,11 +3686,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithStatus sets the resource status
@@ -3867,11 +3842,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -7675,11 +7645,6 @@ type CSharpAppResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) CSharpAppResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -7745,11 +7710,6 @@ type CSharpAppResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) CSharpAppResource
 
 	// WithMcpServer marks the resource as hosting a Model Context Protocol (MCP)
@@ -7831,11 +7791,6 @@ type CSharpAppResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) CSharpAppResource
 
 	// WithParentRelationship sets the parent relationship
@@ -7849,11 +7804,6 @@ type CSharpAppResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() CSharpAppResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -8020,11 +7970,6 @@ type CSharpAppResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() CSharpAppResource
 
 	// WithStatus sets the resource status
@@ -8172,11 +8117,6 @@ type CSharpAppResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() CSharpAppResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -11319,6 +11259,12 @@ type ContainerBuildOptionsCallbackContext interface {
 
 	// LocalImageName gets the local image name for the built container.
 	//
+	// For Dockerfile builds, this name applies when the image is written to an
+	// archive (OutputPath is set). It names the built image, the archive file and
+	// the image reference recorded in the archive. Builds that load the image into
+	// the container runtime keep the resource's container image name, which
+	// deployment and push steps rely on.
+	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
@@ -11326,6 +11272,9 @@ type ContainerBuildOptionsCallbackContext interface {
 	LocalImageName() (*string, error)
 
 	// LocalImageTag gets the local image tag for the built container.
+	//
+	// For Dockerfile builds, this tag applies under the same conditions as
+	// LocalImageName.
 	//
 	// # Experimental
 	//
@@ -11343,12 +11292,12 @@ type ContainerBuildOptionsCallbackContext interface {
 
 	// OutputPath gets the output path for the container archive.
 	//
-	// For .NET SDK publishing, a non-existent path with any filename extension is
-	// an archive filename. End a directory path with the platform's directory
-	// separator to make directory intent explicit, especially when its name
-	// contains a period. Prefer an explicit archive filename to avoid ambiguity.
-	// Other container image builders may interpret this path as an output
-	// directory.
+	// A non-existent path with any filename extension is an archive filename;
+	// otherwise the path is a directory that receives an archive named after the
+	// image. This applies to .NET SDK publishing and to Dockerfile builds. End a
+	// directory path with the platform's directory separator to make directory
+	// intent explicit, especially when its name contains a period. Prefer an
+	// explicit archive filename to avoid ambiguity.
 	//
 	// # Experimental
 	//
@@ -11390,6 +11339,12 @@ type ContainerBuildOptionsCallbackContext interface {
 
 	// SetLocalImageName sets the local image name for the built container.
 	//
+	// For Dockerfile builds, this name applies when the image is written to an
+	// archive (OutputPath is set). It names the built image, the archive file and
+	// the image reference recorded in the archive. Builds that load the image into
+	// the container runtime keep the resource's container image name, which
+	// deployment and push steps rely on.
+	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
@@ -11397,6 +11352,9 @@ type ContainerBuildOptionsCallbackContext interface {
 	SetLocalImageName(value *string) ContainerBuildOptionsCallbackContext
 
 	// SetLocalImageTag sets the local image tag for the built container.
+	//
+	// For Dockerfile builds, this tag applies under the same conditions as
+	// LocalImageName.
 	//
 	// # Experimental
 	//
@@ -11406,12 +11364,12 @@ type ContainerBuildOptionsCallbackContext interface {
 
 	// SetOutputPath sets the output path for the container archive.
 	//
-	// For .NET SDK publishing, a non-existent path with any filename extension is
-	// an archive filename. End a directory path with the platform's directory
-	// separator to make directory intent explicit, especially when its name
-	// contains a period. Prefer an explicit archive filename to avoid ambiguity.
-	// Other container image builders may interpret this path as an output
-	// directory.
+	// A non-existent path with any filename extension is an archive filename;
+	// otherwise the path is a directory that receives an archive named after the
+	// image. This applies to .NET SDK publishing and to Dockerfile builds. End a
+	// directory path with the platform's directory separator to make directory
+	// intent explicit, especially when its name contains a period. Prefer an
+	// explicit archive filename to avoid ambiguity.
 	//
 	// # Experimental
 	//
@@ -12784,11 +12742,6 @@ type ContainerRegistryResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) ContainerRegistryResource
 
 	// WithMergeEndpoint configures a named endpoint
@@ -12846,11 +12799,6 @@ type ContainerRegistryResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) ContainerRegistryResource
 
 	// WithParentRelationship sets the parent relationship
@@ -12864,11 +12812,6 @@ type ContainerRegistryResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() ContainerRegistryResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -12976,11 +12919,6 @@ type ContainerRegistryResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() ContainerRegistryResource
 
 	// WithStatus sets the resource status
@@ -15398,11 +15336,6 @@ type ContainerResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) ContainerResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -15526,11 +15459,6 @@ type ContainerResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) ContainerResource
 
 	// WithMcpServer marks the resource as hosting a Model Context Protocol (MCP)
@@ -15612,11 +15540,6 @@ type ContainerResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) ContainerResource
 
 	// WithParentRelationship sets the parent relationship
@@ -15630,11 +15553,6 @@ type ContainerResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() ContainerResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -15792,11 +15710,6 @@ type ContainerResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() ContainerResource
 
 	// WithStatus sets the resource status
@@ -15950,11 +15863,6 @@ type ContainerResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() ContainerResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -21874,11 +21782,6 @@ type DotnetToolResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) DotnetToolResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -21944,11 +21847,6 @@ type DotnetToolResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) DotnetToolResource
 
 	// WithMcpServer marks the resource as hosting a Model Context Protocol (MCP)
@@ -22030,11 +21928,6 @@ type DotnetToolResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) DotnetToolResource
 
 	// WithParentRelationship sets the parent relationship
@@ -22048,11 +21941,6 @@ type DotnetToolResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() DotnetToolResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -22210,11 +22098,6 @@ type DotnetToolResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() DotnetToolResource
 
 	// WithStatus sets the resource status
@@ -22443,11 +22326,6 @@ type DotnetToolResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() DotnetToolResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -27238,11 +27116,6 @@ type ExecutableResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) ExecutableResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -27308,11 +27181,6 @@ type ExecutableResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) ExecutableResource
 
 	// WithMcpServer marks the resource as hosting a Model Context Protocol (MCP)
@@ -27394,11 +27262,6 @@ type ExecutableResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) ExecutableResource
 
 	// WithParentRelationship sets the parent relationship
@@ -27412,11 +27275,6 @@ type ExecutableResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() ExecutableResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -27574,11 +27432,6 @@ type ExecutableResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() ExecutableResource
 
 	// WithStatus sets the resource status
@@ -27734,11 +27587,6 @@ type ExecutableResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() ExecutableResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -31022,11 +30870,6 @@ type ExternalServiceResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) ExternalServiceResource
 
 	// WithMergeEndpoint configures a named endpoint
@@ -31084,11 +30927,6 @@ type ExternalServiceResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) ExternalServiceResource
 
 	// WithParentRelationship sets the parent relationship
@@ -31102,11 +30940,6 @@ type ExternalServiceResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() ExternalServiceResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -31214,11 +31047,6 @@ type ExternalServiceResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() ExternalServiceResource
 
 	// WithStatus sets the resource status
@@ -35812,11 +35640,6 @@ type ParameterResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) ParameterResource
 
 	// WithMergeEndpoint configures a named endpoint
@@ -35874,11 +35697,6 @@ type ParameterResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) ParameterResource
 
 	// WithParentRelationship sets the parent relationship
@@ -35892,11 +35710,6 @@ type ParameterResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() ParameterResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -36004,11 +35817,6 @@ type ParameterResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() ParameterResource
 
 	// WithStatus sets the resource status
@@ -39360,11 +39168,6 @@ type ProjectResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) ProjectResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -39430,11 +39233,6 @@ type ProjectResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) ProjectResource
 
 	// WithMcpServer marks the resource as hosting a Model Context Protocol (MCP)
@@ -39516,11 +39314,6 @@ type ProjectResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) ProjectResource
 
 	// WithParentRelationship sets the parent relationship
@@ -39534,11 +39327,6 @@ type ProjectResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() ProjectResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -39705,11 +39493,6 @@ type ProjectResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() ProjectResource
 
 	// WithStatus sets the resource status
@@ -39857,11 +39640,6 @@ type ProjectResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() ProjectResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -45762,11 +45540,6 @@ type TestDatabaseResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) TestDatabaseResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -45890,11 +45663,6 @@ type TestDatabaseResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) TestDatabaseResource
 
 	// WithMcpServer marks the resource as hosting a Model Context Protocol (MCP)
@@ -45976,11 +45744,6 @@ type TestDatabaseResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) TestDatabaseResource
 
 	// WithParentRelationship sets the parent relationship
@@ -45994,11 +45757,6 @@ type TestDatabaseResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() TestDatabaseResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -46156,11 +45914,6 @@ type TestDatabaseResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() TestDatabaseResource
 
 	// WithStatus sets the resource status
@@ -46314,11 +46067,6 @@ type TestDatabaseResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() TestDatabaseResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -50419,11 +50167,6 @@ type TestRedisResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) TestRedisResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -50547,11 +50290,6 @@ type TestRedisResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) TestRedisResource
 
 	// WithMcpServer marks the resource as hosting a Model Context Protocol (MCP)
@@ -50648,11 +50386,6 @@ type TestRedisResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) TestRedisResource
 
 	// WithParentRelationship sets the parent relationship
@@ -50672,11 +50405,6 @@ type TestRedisResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() TestRedisResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -50854,11 +50582,6 @@ type TestRedisResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() TestRedisResource
 
 	// WithStatus sets the resource status
@@ -51012,11 +50735,6 @@ type TestRedisResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() TestRedisResource
 
 	// GetMetadata gets the metadata for the resource

@@ -16,7 +16,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 #pragma warning disable ASPIRECERTIFICATES001
-#pragma warning disable ASPIREPERSISTENCE001
 
 #pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
 

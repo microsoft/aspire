@@ -1,4 +1,4 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRECERTIFICATES001
@@ -11,6 +11,7 @@ using Aspire.Hosting.Azure.CosmosDB;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Azure.Provisioning.CosmosDB;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -387,6 +388,11 @@ public class AzureCosmosDBExtensionsTests(ITestOutputHelper output)
 
         Assert.Equal(kvName, kv.Name);
 
+        // The test stands in for provisioning by configuring the secret resolver directly. Mark the vault and
+        // the resource that writes the secret as provisioned so secret reads aren't held waiting for them.
+        kv.ProvisioningTaskCompletionSource?.TrySetResult();
+        cosmos.Resource.ProvisioningTaskCompletionSource?.TrySetResult();
+
         var secrets = new Dictionary<string, string>
         {
             ["connectionstrings--cosmos"] = "mycosmosconnectionstring"
@@ -416,7 +422,12 @@ public class AzureCosmosDBExtensionsTests(ITestOutputHelper output)
         var connectionStringResource = (IResourceWithConnectionString)cosmos.Resource;
 
         Assert.Equal("cosmos", cosmos.Resource.Name);
-        Assert.Equal("mycosmosconnectionstring", await connectionStringResource.GetConnectionStringAsync());
+
+        // The connection string is a Key Vault secret, so reading it waits on provisioning. ExecuteBeforeStartHooksAsync
+        // starts Azure provisioning in the background, and it can replace a completed provisioning task with a new one
+        // that this test never completes. Bound the wait so that race fails the test instead of hanging it.
+        var connectionString = await connectionStringResource.GetConnectionStringAsync().DefaultTimeout();
+        Assert.Equal("mycosmosconnectionstring", connectionString);
     }
 
     [Fact]
