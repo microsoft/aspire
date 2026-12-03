@@ -363,7 +363,7 @@ public class InteractionsProvider : ComponentBase, IAsyncDisposable
                 var request = new WatchInteractionsRequestUpdate
                 {
                     InteractionId = savedInteraction.InteractionId,
-                    InputsDialog = savedInteraction.InputsDialog,
+                    InputsDialog = savedInteraction.InputsDialog.Clone(),
                     ResponseUpdate = update
                 };
 
