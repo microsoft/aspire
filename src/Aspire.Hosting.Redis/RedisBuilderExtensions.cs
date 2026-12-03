@@ -5,12 +5,13 @@ using System.Globalization;
 using System.Text;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Dashboard.Model;
 using Aspire.Hosting.Redis;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 #pragma warning disable ASPIRECERTIFICATES001
-#pragma warning disable ASPIREDOCKERFILEBUILDER001
+#pragma warning disable ASPIRETERMINAL001
 
 namespace Aspire.Hosting;
 
@@ -35,7 +36,7 @@ public static class RedisBuilderExtensions
     /// </para>
     /// This version of the package defaults to the <inheritdoc cref="RedisContainerImageTags.Tag"/> tag of the <inheritdoc cref="RedisContainerImageTags.Image"/> container image.
     /// </remarks>
-    [AspireExportIgnore(Reason = "Polyglot app hosts use the canonical addRedis export with options.")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the canonical addRedis export with options.")]
     public static IResourceBuilder<RedisResource> AddRedis(this IDistributedApplicationBuilder builder, [ResourceName] string name, int? port)
     {
         return builder.AddRedis(name, port, null);
@@ -81,7 +82,8 @@ public static class RedisBuilderExtensions
 
         builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(redis, async (@event, ct) =>
         {
-            connectionString = await redis.GetConnectionStringAsync(ct).ConfigureAwait(false);
+            connectionString = await redis.GetConnectionStringAsync(
+                ValueProviderContext.ForHost(builder.ExecutionContext, redis), ct).ConfigureAwait(false);
 
             if (connectionString == null)
             {
@@ -148,8 +150,12 @@ public static class RedisBuilderExtensions
                 }
                 else
                 {
+                    // Arguments added after this callback (for example by WithArgs) follow the script, where
+                    // `sh -c` binds them to positional parameters. Forward them to redis-server via "$@";
+                    // the argument after the script becomes $0, so pass a placeholder for it.
                     context.Args.Add("-c");
-                    context.Args.Add(string.Join(' ', additionalArgs));
+                    context.Args.Add(string.Join(' ', additionalArgs) + " \"$@\"");
+                    context.Args.Add("redis-server");
                 }
 
                 return Task.CompletedTask;
@@ -189,12 +195,13 @@ public static class RedisBuilderExtensions
         {
             redisBuilder.SubscribeHttpsEndpointsUpdate(ctx =>
             {
-                // If a TLS certificate is configured, ensure the Redis resource has an HTTPS endpoint and
-                // configure the environment variables to use it.
+                // Keep the primary endpoint for TLS clients and use the conventional target ports
+                // for both protocols without changing the configured host port.
                 redisBuilder
-                    .WithEndpoint(targetPort: 6380, name: RedisResource.SecondaryEndpointName)
+                    .WithEndpoint(targetPort: 6379, name: RedisResource.SecondaryEndpointName)
                     .WithEndpoint(RedisResource.PrimaryEndpointName, e =>
                     {
+                        e.TargetPort = 6380;
                         e.UriScheme = RedisResource.TlsRedisScheme;
                         e.TlsEnabled = true;
                     })
@@ -209,6 +216,57 @@ public static class RedisBuilderExtensions
         }
 
         return redisBuilder;
+    }
+
+    /// <summary>
+    /// Adds a REPL command that opens an authenticated Redis shell in the dashboard terminal dock.
+    /// </summary>
+    /// <param name="builder">The Redis resource builder.</param>
+    /// <returns>The resource builder for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is null.</exception>
+    /// <remarks>
+    /// This command is opt-in and available only in run mode. Dashboard users who can execute resource commands
+    /// can run commands with the resource's configured credentials. Enable it only for trusted dashboard users,
+    /// especially when sharing the dashboard through a tunnel or remote development environment.
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// builder.AddRedis("redis").WithRepl();
+    /// </code>
+    /// </example>
+    [AspireExport]
+    public static IResourceBuilder<RedisResource> WithRepl(this IResourceBuilder<RedisResource> builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        return builder.WithReplCommand(ct => CreateReplOptionsAsync(builder.Resource, ct));
+    }
+
+    internal static async Task<TerminalLaunchOptions> CreateReplOptionsAsync(RedisResource resource, CancellationToken cancellationToken)
+    {
+        // TLS-enabled Redis also exposes a non-TLS port. The REPL runs inside the container,
+        // so use that port over loopback rather than bypassing TLS certificate validation.
+        var endpoint = resource.GetEndpoint(resource.TlsEnabled ? RedisResource.SecondaryEndpointName : RedisResource.PrimaryEndpointName);
+        var port = endpoint.TargetPort ?? throw new DistributedApplicationException("The Redis REPL port is not available.");
+        var options = new TerminalLaunchOptions
+        {
+            Title = $"redis-cli ({resource.Name})",
+            Executable = "redis-cli",
+            Arguments = ["-h", "127.0.0.1", "-p", port.ToString(CultureInfo.InvariantCulture)]
+        };
+
+        if (resource.PasswordParameter is { } passwordParameter)
+        {
+            var password = await passwordParameter.GetValueAsync(cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(password))
+            {
+                throw new DistributedApplicationException("The Redis REPL password is not available.");
+            }
+
+            options.EnvironmentVariables["REDISCLI_AUTH"] = password;
+        }
+
+        return options;
     }
 
     /// <summary>
@@ -242,8 +300,10 @@ public static class RedisBuilderExtensions
                                       .WithImage(RedisContainerImageTags.RedisCommanderImage, RedisContainerImageTags.RedisCommanderTag)
                                       .WithImageRegistry(RedisContainerImageTags.RedisCommanderRegistry)
                                       .WithIconName("WindowDatabase")
-                                      .WithHttpEndpoint(targetPort: 8081, name: "http")
+                                      .WithHttpEndpoint(targetPort: 8081, name: RedisCommanderResource.PrimaryEndpointName)
                                       .ExcludeFromManifest();
+
+            AddManagementLinks(resourceBuilder, resource.PrimaryEndpoint, "Manage (Commander)");
 
             builder.ApplicationBuilder.Eventing.Subscribe<BeforeResourceStartedEvent>(resource, async (e, ct) =>
             {
@@ -274,7 +334,7 @@ public static class RedisBuilderExtensions
                     var hostString = $"{(hostsVariableBuilder.Length > 0 ? "," : string.Empty)}{redisInstance.Name}:{redisInstance.Name}:{endpoint.TargetPort}:0";
                     if (redisInstance.PasswordParameter is not null)
                     {
-                        var password = await redisInstance.PasswordParameter.GetValueAsync(ct).ConfigureAwait(false);
+                        var password = await redisInstance.PasswordParameter.GetValueAsync(new ValueProviderContext { ExecutionContext = builder.ApplicationBuilder.ExecutionContext, Caller = e.Resource }, ct).ConfigureAwait(false);
                         hostString += $":{password}";
                     }
                     hostsVariableBuilder.Append(hostString);
@@ -285,7 +345,7 @@ public static class RedisBuilderExtensions
 
             configureContainer?.Invoke(resourceBuilder);
 
-            resourceBuilder.WithRelationship(builder.Resource, "RedisCommander");
+            resourceBuilder.WithRelationship(builder.Resource, KnownRelationshipTypes.Manages);
 
             return builder;
         }
@@ -322,7 +382,7 @@ public static class RedisBuilderExtensions
                 .WithImage(RedisContainerImageTags.RedisInsightImage, RedisContainerImageTags.RedisInsightTag)
                 .WithImageRegistry(RedisContainerImageTags.RedisInsightRegistry)
                 .WithIconName("WindowDatabase")
-                .WithHttpEndpoint(targetPort: 5540, name: "http")
+                .WithHttpEndpoint(targetPort: 5540, name: RedisInsightResource.PrimaryEndpointName)
                 .WithEnvironment(context =>
                 {
                     var redisInstances = builder.ApplicationBuilder.Resources.OfType<RedisResource>();
@@ -353,7 +413,7 @@ public static class RedisBuilderExtensions
                         counter++;
                     }
                 })
-                .WithRelationship(builder.Resource, "RedisInsight")
+                .WithRelationship(builder.Resource, KnownRelationshipTypes.Manages)
                 .WithCertificateTrustConfiguration(ctx =>
                 {
                     var redisInstances = builder.ApplicationBuilder.Resources.OfType<RedisResource>();
@@ -392,10 +452,38 @@ public static class RedisBuilderExtensions
                 resourceBuilder.WithEndpoint("http", ep => ep.UriScheme = "https");
             });
 
+            AddManagementLinks(resourceBuilder, resource.PrimaryEndpoint, "Manage (Insights)");
+
             configureContainer?.Invoke(resourceBuilder);
 
             return builder;
         }
+    }
+
+    /// <summary>
+    /// Hides <paramref name="resourceBuilder"/> and adds a "Manage" URL pointing at its <paramref name="endpoint"/>
+    /// endpoint to every <see cref="RedisResource"/> in the app.
+    /// </summary>
+    private static void AddManagementLinks<T>(IResourceBuilder<T> resourceBuilder, EndpointReference endpoint, string displayText)
+        where T : IResourceWithEndpoints
+    {
+        resourceBuilder.WithHidden();
+
+        resourceBuilder.ApplicationBuilder.OnBeforeStart((@event, ct) =>
+        {
+            foreach (var redisResource in @event.Model.Resources.OfType<RedisResource>())
+            {
+                resourceBuilder.WithRelationship(redisResource, KnownRelationshipTypes.Manages);
+
+                resourceBuilder.ApplicationBuilder.CreateResourceBuilder(redisResource).WithUrlForEndpoint(endpoint, url =>
+                {
+                    url.DisplayText = displayText;
+                    url.DisplayOrder = 1;
+                });
+            }
+
+            return Task.CompletedTask;
+        });
     }
 
     /// <summary>

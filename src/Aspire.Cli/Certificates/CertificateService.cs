@@ -9,6 +9,7 @@ using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
 using Aspire.Hosting;
 using Microsoft.AspNetCore.Certificates.Generation;
+using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Certificates;
 
@@ -42,6 +43,8 @@ internal sealed class EnsureCertificatesTrustedResult
 internal interface ICertificateService
 {
     Task<EnsureCertificatesTrustedResult> EnsureCertificatesTrustedAsync(CancellationToken cancellationToken);
+
+    string? ExportDevCertificatePem(CancellationToken cancellationToken);
 }
 
 internal sealed class CertificateService(
@@ -49,9 +52,13 @@ internal sealed class CertificateService(
     IInteractionService interactionService,
     AspireCliTelemetry telemetry,
     ICliHostEnvironment hostEnvironment,
-    IEnvironment environment) : ICertificateService
+    IEnvironment environment,
+    CliExecutionContext executionContext,
+    ILogger<CertificateService> logger) : ICertificateService
 {
     private const string SslCertDirEnvVar = "SSL_CERT_DIR";
+    internal string DevCertDirectory => Path.Combine(
+        executionContext.AspireHomeDirectory.FullName, "dev-certs");
 
     public async Task<EnsureCertificatesTrustedResult> EnsureCertificatesTrustedAsync(CancellationToken cancellationToken)
     {
@@ -94,17 +101,17 @@ internal sealed class CertificateService(
                 }
                 else
                 {
-                    interactionService.DisplayMessage(KnownEmojis.Warning, string.Format(CultureInfo.CurrentCulture, ErrorStrings.CertificateGenerationFailed, generateResult));
+                    interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture, ErrorStrings.CertificateGenerationFailed, generateResult));
                 }
             }
 
             if (preCheck.IsPartiallyTrusted)
             {
-                interactionService.DisplayMessage(KnownEmojis.Warning, ErrorStrings.CertificatesPartiallyTrustedNonInteractive);
+                interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, ErrorStrings.CertificatesPartiallyTrustedNonInteractive);
             }
             else if (!preCheck.IsFullyTrusted)
             {
-                interactionService.DisplayMessage(KnownEmojis.Warning, ErrorStrings.CertificatesNotTrustedNonInteractive);
+                interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, ErrorStrings.CertificatesNotTrustedNonInteractive);
             }
 
             if (preCheck.IsPartiallyTrusted && isLinux)
@@ -129,11 +136,11 @@ internal sealed class CertificateService(
 
         if (trustResultCode == EnsureCertificateResult.UserCancelledTrustStep)
         {
-            interactionService.DisplayMessage(KnownEmojis.Warning, CertificatesCommandStrings.TrustCancelled);
+            interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, CertificatesCommandStrings.TrustCancelled);
         }
         else if (!CertificateHelpers.IsSuccessfulTrustResult(trustResultCode))
         {
-            interactionService.DisplayMessage(KnownEmojis.Warning, string.Format(CultureInfo.CurrentCulture, ErrorStrings.CertificatesMayNotBeFullyTrusted, trustResultCode));
+            interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture, ErrorStrings.CertificatesMayNotBeFullyTrusted, trustResultCode));
         }
 
         var postTrustCheck = certificateToolRunner.CheckHttpCertificate(cancellationToken);
@@ -197,8 +204,31 @@ internal sealed class CertificateService(
             environmentVariables[SslCertDirEnvVar] = string.Join(Path.PathSeparator, systemCertDirs);
         }
     }
-}
 
-internal sealed class CertificateServiceException(string message) : Exception(message)
-{
+    public string? ExportDevCertificatePem(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = certificateToolRunner.ExportDevCertificatePublicPem(DevCertDirectory, cancellationToken);
+            if (result is not null)
+            {
+                logger.LogDebug("Exported dev certificate public PEM to {Path}", result);
+            }
+            else
+            {
+                logger.LogDebug("No valid dev certificate found to export as PEM");
+            }
+
+            return result;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "Failed to export dev certificate as PEM");
+            return null;
+        }
+    }
 }

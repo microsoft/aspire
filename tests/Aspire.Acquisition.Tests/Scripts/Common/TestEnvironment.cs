@@ -273,12 +273,7 @@ public sealed class TestEnvironment : IDisposable
                 """;
         }
 
-        await File.WriteAllTextAsync(ghScriptPath, scriptContent);
-
-        if (!isWindows)
-        {
-            FileHelper.MakeExecutable(ghScriptPath);
-        }
+        await FileHelper.WriteExecutableFileAsync(ghScriptPath, scriptContent);
 
         testOutput.WriteLine($"Created mock gh script at: {ghScriptPath}");
         return mockBinDir;

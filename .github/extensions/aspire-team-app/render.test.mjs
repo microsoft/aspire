@@ -4,13 +4,13 @@ import test from "node:test";
 
 import { APP_JS, STYLES } from "./render.mjs";
 
-test("renderer follows canvas theme tokens and falls back to the system color scheme", () => {
-  assert.match(STYLES, /--bg: var\(--background-color-default, var\(--fallback-bg\)\)/);
-  assert.match(STYLES, /--fg: var\(--text-color-default, var\(--fallback-fg\)\)/);
-  assert.match(STYLES, /--muted: var\(--text-color-muted, var\(--fallback-muted\)\)/);
-  assert.match(STYLES, /--border: var\(--border-color-default, var\(--fallback-border\)\)/);
-  assert.match(STYLES, /--focus: var\(--color-focus-outline, var\(--fallback-focus\)\)/);
-  assert.match(STYLES, /--white: var\(--color-white, #ffffff\)/);
+test("renderer follows Primer and canvas theme tokens with system color-scheme fallbacks", () => {
+  assert.match(STYLES, /--bg: var\(--bgColor-default, var\(--background-color-default, var\(--fallback-bg\)\)\)/);
+  assert.match(STYLES, /--fg: var\(--fgColor-default, var\(--text-color-default, var\(--fallback-fg\)\)\)/);
+  assert.match(STYLES, /--muted: var\(--fgColor-muted, var\(--text-color-muted, var\(--fallback-muted\)\)\)/);
+  assert.match(STYLES, /--border: var\(--borderColor-default, var\(--border-color-default, var\(--fallback-border\)\)\)/);
+  assert.match(STYLES, /--focus: var\(--focus-outlineColor, var\(--color-focus-outline, var\(--fallback-focus\)\)\)/);
+  assert.match(STYLES, /--white: var\(--fgColor-onEmphasis, var\(--color-white, #ffffff\)\)/);
   assert.match(STYLES, /@media \(prefers-color-scheme: dark\) \{[\s\S]*?--fallback-bg: #0d1117/);
   assert.match(STYLES, /:root\[data-color-mode="light"\] \{[\s\S]*?--fallback-bg: #ffffff/);
   assert.match(STYLES, /:root\[data-color-mode="dark"\] \{[\s\S]*?--fallback-bg: #0d1117/);
@@ -47,6 +47,523 @@ test("render keeps the current dashboard visible and surfaces later load errors"
 
   assert.match(app.innerHTML, /GitHub API 500 unavailable/);
   assert.match(app.innerHTML, /GitHub accounts/);
+});
+
+test("PR queue renders only its prefix and offers a collapsed, action-free remainder for position lookup", () => {
+  const { app, api } = createRendererHarness({ fetch: () => new Promise(() => {}) });
+  for (const count of [0, 4, 10, 11, 25]) {
+    api.setState(reviewDashboard(count));
+    api.render();
+    const queue = app.innerHTML.match(/<ol class="focus-queue"[^>]*>([\s\S]*?)<\/ol>/);
+    const positions = Array.from({ length: count }, (_, index) => index + 1);
+    assert.deepEqual([...queue?.[1].matchAll(/<li value="(\d+)">/g) || []].map((match) => Number(match[1])), positions.slice(0, 10));
+    const remainder = app.innerHTML.match(/<section class="sect-group collapsible collapsed" data-sect="later-in-queue">([\s\S]*?)<\/section>/);
+    assert.equal(!!remainder, count > 10);
+    if (remainder) {
+      assert.match(remainder[1], /aria-controls="later-in-queue-body" aria-expanded="false"/);
+      assert.match(remainder[1], /id="later-in-queue-body" inert/);
+      assert.match(remainder[1], new RegExp('<span class="sect-count">' + (count - 10) + "</span>"));
+      assert.match(remainder[1], /Prioritize the first 10 in PR queue for review/);
+      assert.deepEqual([...remainder[1].matchAll(/<li value="(\d+)">/g)].map((match) => Number(match[1])), positions.slice(10));
+      assert.equal([...remainder[1].matchAll(/<a href=/g)].length, count - 10);
+      assert.equal([...remainder[1].matchAll(/class="card-actions"/g)].length, 0);
+    }
+    assert.match(app.innerHTML, /Urgent PRs first; first readiness, oldest first within each group\./);
+  }
+  assert.match(STYLES, /\.focus-queue \{[^}]*display: grid;[^}]*grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, 280px\), 1fr\)\)/);
+});
+
+test("PR queue leads the review board even when personal picks exist", () => {
+  const { app, api } = createRendererHarness({ fetch: () => new Promise(() => {}) });
+  const dashboard = reviewDashboard(11);
+  dashboard.attention.forMe = [dashboard.attention.focus[0]];
+  api.setState(dashboard);
+  api.render();
+  assert.deepEqual([...app.innerHTML.matchAll(/<section class="(?:qpanel|sect-group)[^"]*" data-(?:q|sect)="([^"]+)"/g)]
+    .map((match) => match[1]), ["pr-queue", "later-in-queue", "for-you", "outside-focus"]);
+  assert.match(app.innerHTML, /<span class="qtitle">PR queue<\/span>/);
+  assert.match(app.innerHTML, />11<\/b> in PR queue/);
+  assert.doesNotMatch(app.innerHTML, /Needs attention|needs attention/);
+});
+
+test("urgent queue cards and collapsed lookup entries have visible text badges without adding full cards", () => {
+  const { app, api } = createRendererHarness({ fetch: () => new Promise(() => {}) });
+  const dashboard = reviewDashboard(14);
+  const all = [...dashboard.attention.focus, ...dashboard.attention.focusRemainder];
+  for (const item of all.slice(0, 12)) item.urgent = true;
+  api.setState(dashboard);
+  api.render();
+  const queue = app.innerHTML.match(/<ol class="focus-queue"[^>]*>([\s\S]*?)<\/ol>/)[1];
+  const remainder = app.innerHTML.match(/data-sect="later-in-queue">([\s\S]*?)<\/section>/)[1];
+  assert.equal([...queue.matchAll(/class="card card-urgent"/g)].length, 10);
+  assert.equal([...queue.matchAll(/class="urgent-badge"[^>]*>Urgent<\/span>/g)].length, 10);
+  assert.match(queue, /title="review-urgent, urgent-review, or fixes-ci label: prioritized ahead of regular eligible PRs\."/);
+  assert.equal([...remainder.matchAll(/class="urgent-badge"[^>]*>Urgent<\/span>/g)].length, 2);
+  assert.match(remainder, /aria-expanded="false"/);
+  assert.deepEqual([...remainder.matchAll(/<li value="(\d+)">/g)].map((match) => Number(match[1])), [11, 12, 13, 14]);
+  assert.equal([...remainder.matchAll(/class="card(?: |")/g)].length, 0);
+  assert.match(app.innerHTML, /aria-label="PR queue, urgent first, then first-readiness order"/);
+  api.setPrefs(rendererPrefs());
+  api.setView("settings");
+  api.render();
+  assert.match(app.innerHTML, /Eligible PRs labeled <b>review-urgent<\/b>, <b>urgent-review<\/b>, or <b>fixes-ci<\/b> come first/);
+  assert.match(app.innerHTML, /Removing the label restores first-readiness order/);
+});
+
+test("remainder expansion and collapse survive refresh, including a remainder that arrives after initial load", () => {
+  const body = { inert: true };
+  const section = {
+    classList: classList(),
+    querySelector: (selector) => selector === ".collapse-body" ? body : null,
+  };
+  section.classList.add("collapsed");
+  const button = {
+    dataset: { collapse: "later-in-queue" },
+    listeners: {},
+    addEventListener(event, handler) { this.listeners[event] = handler; },
+    closest: () => section,
+    setAttribute(name, value) { this[name] = value; },
+  };
+  const { app, api } = createRendererHarness({
+    fetch: () => new Promise(() => {}),
+    querySelectorAll: (selector) => selector === "[data-collapse]" ? [button] : [],
+  });
+  api.setPrefs(rendererPrefs());
+  api.setState(reviewDashboard(10));
+  api.render();
+  api.applyPushedState({ dashboard: { ...reviewDashboard(12), seq: 1 }, prefs: rendererPrefs() });
+  assert.match(app.innerHTML, /collapsible collapsed" data-sect="later-in-queue"/);
+  button.listeners.click();
+  assert.equal(button["aria-expanded"], "true");
+  assert.equal(body.inert, false);
+  api.applyPushedState({ dashboard: { ...reviewDashboard(13), seq: 2 }, prefs: rendererPrefs() });
+  assert.match(app.innerHTML, /collapsible" data-sect="later-in-queue"/);
+  assert.match(app.innerHTML, /id="later-in-queue-body"><div/);
+  button.listeners.click();
+  assert.equal(button["aria-expanded"], "false");
+  assert.equal(body.inert, true);
+  api.applyPushedState({ dashboard: { ...reviewDashboard(10), seq: 3 }, prefs: rendererPrefs() });
+  api.applyPushedState({ dashboard: { ...reviewDashboard(11), seq: 4 }, prefs: rendererPrefs() });
+  assert.match(app.innerHTML, /collapsible collapsed" data-sect="later-in-queue"/);
+  assert.match(app.innerHTML, /id="later-in-queue-body" inert/);
+});
+
+test("resizing the review board cannot redistribute PR queue into masonry columns", () => {
+  // Only legacy .grid panels participate in the JavaScript column redistribution.
+  // The ordered list keeps its DOM/tab order at every responsive width.
+  const queried = [];
+  const { app, api, document } = createRendererHarness({
+    fetch: () => new Promise(() => {}),
+    querySelectorAll: (selector) => { queried.push(selector); return []; },
+  });
+  const items = [1, 2, 3].map((position) => ({
+    queuePosition: position,
+    pr: { number: position, title: `PR ${position}`, url: `https://github.com/microsoft/aspire/pull/${position}`, repository: "microsoft/aspire", author: "davidfowl" },
+  }));
+  const markup = api.queuePanel({ id: "pr-queue", title: "PR queue", items, numbered: true });
+  api.setState(reviewDashboard(13));
+  api.render();
+  const board = app.innerHTML;
+  for (const width of [280, 600, 900]) {
+    document.documentElement.clientWidth = width;
+    queried.length = 0;
+    api.layoutGrids();
+    assert.deepEqual(queried, [".grid"]);
+    assert.equal(api.queuePanel({ id: "pr-queue", title: "PR queue", items, numbered: true }), markup);
+    api.render();
+    assert.equal(app.innerHTML, board);
+  }
+  const personal = api.queuePanel({ id: "for-you", title: "For you", items });
+  assert.match(personal, /<div class="grid"><div class="card">/);
+});
+
+test("remainder lookup escapes PR text and rejects non-web links", () => {
+  const { app, api } = createRendererHarness({ fetch: () => new Promise(() => {}) });
+  const dashboard = reviewDashboard(11);
+  dashboard.attention.focusRemainder[0].pr = {
+    number: 11, title: '<script>alert("PR")</script>', repository: "<repo>",
+    url: "javascript:alert(1)",
+  };
+  api.setState(dashboard);
+  api.render();
+  const remainder = app.innerHTML.match(/data-sect="later-in-queue">([\s\S]*?)<\/section>/)[1];
+  assert.match(remainder, /<a href="#"/);
+  assert.match(remainder, /&lt;script&gt;alert\(&quot;PR&quot;\)&lt;\/script&gt;/);
+  assert.match(remainder, /&lt;repo&gt; #11/);
+});
+
+test("an unauthenticated initial load keeps Settings, Accounts, and Health navigation available", async () => {
+  const message = "GitHub CLI was not found. Install gh or make it available on PATH.";
+  const dashboard = {
+    seq: 1,
+    authenticated: false,
+    mode: "review",
+    accounts: [],
+    activeAccounts: [],
+    message,
+    githubDiscoveryError: message,
+    errors: [`GitHub account discovery: ${message}`],
+  };
+  const prefs = {
+    release: "9.5",
+    showDrafts: false,
+    azurePipelines: [],
+    notifications: { reviewRequested: true, readyToMerge: true, changesRequested: true, ciFailing: true },
+  };
+  const button = (dataset = {}) => ({
+    dataset,
+    listeners: {},
+    addEventListener(event, handler) { this.listeners[event] = handler; },
+  });
+  const gear = button();
+  const account = button();
+  const back = button();
+  const health = button({ mode: "health" });
+  const { app, api } = createRendererHarness({
+    elements: { "gear-btn": gear, "acct-btn": account, "back-btn": back },
+    querySelectorAll: (selector) => selector === ".tab" ? [health] : [],
+    fetch: async (url, options = {}) => {
+      if (String(url) === "api/mode") {
+        assert.equal(JSON.parse(options.body).mode, "health");
+        return jsonResponse({
+          dashboard: { ...dashboard, seq: 2, mode: "health", health: { items: [], counts: {} } },
+          prefs,
+        });
+      }
+      assert.equal(String(url), "api/state");
+      return jsonResponse({ dashboard, prefs });
+    },
+  });
+
+  await api.load();
+  assert.equal(api.getState().authenticated, false);
+  assert.match(app.innerHTML, /GitHub credentials unavailable/);
+  assert.match(app.innerHTML, /GitHub CLI was not found/);
+  assert.match(app.innerHTML, /id="rescan-btn"/);
+  assert.match(app.innerHTML, /id="gear-btn"/);
+  assert.match(app.innerHTML, /data-mode="health"/);
+
+  account.listeners.click();
+  assert.match(app.innerHTML, /GitHub accounts/);
+  assert.match(app.innerHTML, /GitHub CLI was not found/);
+  back.listeners.click();
+  gear.listeners.click();
+  assert.match(app.innerHTML, /id="pipeline-url-input"/);
+  back.listeners.click();
+  await health.listeners.click();
+  assert.equal(api.getState().mode, "health");
+  assert.match(app.innerHTML, /Repository &amp; delivery health/);
+  assert.match(app.innerHTML, /No health sources configured/);
+});
+
+test("tab clicks request cached destinations without waiting for older loads", async () => {
+  const requests = [];
+  const { app, api } = createRendererHarness({
+    fetch: (url, options) => {
+      if (String(url) === "api/state") return new Promise(() => {});
+      assert.equal(String(url), "api/mode");
+      const mode = JSON.parse(options.body).mode;
+      return new Promise((resolve) => requests.push({ mode, resolve }));
+    },
+  });
+  api.setState({ ...reviewDashboard(1), seq: 1 });
+  api.setPrefs({ notifications: {}, azurePipelines: [], release: "13.5" });
+  api.render();
+
+  const issues = api.setMode("issues");
+  assert.match(app.innerHTML, /class="tab active" data-mode="issues"/);
+  assert.match(app.innerHTML, /Loading Issues/);
+  const ship = api.setMode("ship");
+  const health = api.setMode("health");
+  assert.deepEqual(requests.map((request) => request.mode), ["issues", "ship", "health"]);
+  assert.match(app.innerHTML, /class="tab active" data-mode="health"/);
+  assert.match(app.innerHTML, /Loading Health/);
+  api.goView("settings");
+  assert.match(app.innerHTML, /id="pipeline-url-input"/);
+  api.goView("queue");
+
+  requests[2].resolve(jsonResponse({
+    dashboard: { ...healthDashboard([], emptyHealthCounts(), true), seq: 4 },
+    prefs: { notifications: {}, azurePipelines: [] },
+  }));
+  await health;
+  assert.equal(api.getState().mode, "health");
+  assert.match(app.innerHTML, /No health sources configured/);
+  requests[0].resolve(jsonResponse({
+    dashboard: { ...reviewDashboard(1), mode: "issues", seq: 2 },
+    prefs: { notifications: {}, azurePipelines: [] },
+  }));
+  requests[1].resolve(jsonResponse({
+    dashboard: { ...reviewDashboard(1), mode: "ship", seq: 3 },
+    prefs: { notifications: {}, azurePipelines: [] },
+  }));
+  await Promise.all([issues, ship]);
+  assert.equal(api.getState().mode, "health");
+  assert.match(app.innerHTML, /No health sources configured/);
+});
+
+test("navigation is available before the first dashboard and a completed tab renders only once", async () => {
+  const requests = [];
+  const app = countingApp();
+  const { api } = createRendererHarness({
+    app,
+    fetch: (url, options) => {
+      if (String(url) === "api/state") return new Promise(() => {});
+      return new Promise((resolve) => requests.push({ mode: JSON.parse(options.body).mode, resolve }));
+    },
+  });
+  assert.match(app.innerHTML, /data-mode="health"/);
+  const loading = api.setMode("health");
+  assert.equal(requests[0].mode, "health");
+  assert.match(app.innerHTML, /Loading Health/);
+  api.applyPushedState({
+    dashboard: { ...healthDashboard([], emptyHealthCounts(), true), loading: true, seq: 1 },
+    prefs: rendererPrefs(),
+  });
+  assert.equal(api.getState().mode, "health");
+  const beforeCompletion = app.renders;
+  requests[0].resolve(jsonResponse({
+    dashboard: { ...healthDashboard([], emptyHealthCounts(), true), loading: false, seq: 2 },
+    prefs: rendererPrefs(),
+  }));
+  await loading;
+  assert.equal(app.renders, beforeCompletion + 1);
+  assert.match(app.innerHTML, /No health sources configured/);
+});
+
+test("settings load independently and keep edits while the first dashboard arrives", async () => {
+  const stateRequests = [];
+  const app = countingApp();
+  const { api } = createRendererHarness({
+    app,
+    fetch: (url) => {
+      if (String(url) === "api/prefs") return Promise.resolve(jsonResponse({ prefs: rendererPrefs() }));
+      assert.equal(String(url), "api/state");
+      return new Promise((resolve) => stateRequests.push(resolve));
+    },
+  });
+
+  api.goView("settings");
+  await api.loadSettingsPrefs();
+  assert.match(app.innerHTML, /<h2>Settings<\/h2>/);
+  assert.match(app.innerHTML, /id="release-input" value="13\.1"/);
+  const settings = app.innerHTML;
+  const renders = app.renders;
+
+  const loading = api.load();
+  stateRequests[1](jsonResponse({ dashboard: { ...reviewDashboard(1), seq: 1 }, prefs: rendererPrefs() }));
+  await loading;
+  assert.equal(app.renders, renders);
+  assert.equal(app.innerHTML, settings);
+  assert.equal(api.getState(), null);
+  api.applyPushedState({ dashboard: { ...reviewDashboard(2), seq: 2 }, prefs: rendererPrefs() });
+  assert.equal(app.renders, renders);
+  assert.equal(app.innerHTML, settings);
+
+  api.goView("queue");
+  assert.equal(api.getState().seq, 2);
+  assert.match(app.innerHTML, /PR 2/);
+});
+
+test("settings use pushed preferences without repainting when the initial read finishes", async () => {
+  for (const source of ["preferences", "snapshot"]) {
+    let resolvePrefs;
+    const app = countingApp();
+    const { api } = createRendererHarness({
+      app,
+      fetch: (url) => String(url) === "api/prefs"
+        ? new Promise((resolve) => { resolvePrefs = resolve; })
+        : new Promise(() => {}),
+    });
+
+    api.goView("settings");
+    assert.match(app.innerHTML, /Loading settings/);
+    if (source === "preferences") api.onPreferences(rendererPrefs());
+    else api.onSnapshot({ seq: 1, prefs: rendererPrefs() });
+    assert.match(app.innerHTML, /<h2>Settings<\/h2>/);
+    const renders = app.renders;
+    const reading = api.loadSettingsPrefs();
+    resolvePrefs(jsonResponse({ prefs: rendererPrefs() }));
+    await reading;
+    assert.equal(app.renders, renders);
+  }
+});
+
+test("initial settings report a preference read failure and allow retry", async () => {
+  let attempts = 0;
+  const { app, api } = createRendererHarness({
+    fetch: (url) => {
+      if (String(url) !== "api/prefs") return new Promise(() => {});
+      attempts++;
+      return Promise.resolve(attempts === 1
+        ? jsonResponse({ error: "Preferences unavailable" }, { ok: false, status: 500 })
+        : jsonResponse({ prefs: rendererPrefs() }));
+    },
+  });
+
+  api.goView("settings");
+  await api.loadSettingsPrefs();
+  assert.match(app.innerHTML, /Preferences unavailable/);
+  assert.match(app.innerHTML, /id="retry-btn"/);
+  await api.loadSettingsPrefs();
+  assert.match(app.innerHTML, /<h2>Settings<\/h2>/);
+});
+
+test("partial updates keep a useful board stable until the complete result arrives", () => {
+  const app = countingApp();
+  const { api } = createRendererHarness({ app, fetch: () => new Promise(() => {}) });
+  const push = (count, seq, loading) => api.applyPushedState({
+    dashboard: { ...reviewDashboard(count), seq, loading },
+    prefs: rendererPrefs(),
+  });
+  push(0, 1, true);
+  const emptyRenders = app.renders;
+  push(0, 2, true);
+  assert.equal(app.renders, emptyRenders);
+  push(1, 3, true);
+  assert.match(app.innerHTML, /PR 1/);
+  const usefulRenders = app.renders;
+  push(2, 4, true);
+  assert.equal(app.renders, usefulRenders);
+  assert.doesNotMatch(app.innerHTML, /PR 2/);
+  push(2, 5, false);
+  assert.equal(app.renders, usefulRenders + 1);
+  assert.match(app.innerHTML, /PR 2/);
+  assert.match(app.innerHTML, /class="view ">/);
+});
+
+test("a partial error does not prevent later useful results from appearing", () => {
+  const { app, api } = createRendererHarness({ fetch: () => new Promise(() => {}) });
+  api.applyPushedState({
+    dashboard: { ...reviewDashboard(0), seq: 1, loading: true, errors: ["A repository is unavailable"] },
+    prefs: rendererPrefs(),
+  });
+  api.applyPushedState({
+    dashboard: { ...reviewDashboard(1), seq: 2, loading: true, errors: ["A repository is unavailable"] },
+    prefs: rendererPrefs(),
+  });
+  assert.match(app.innerHTML, /PR 1/);
+});
+
+test("a tab result arriving during settings editing is applied only after returning", async () => {
+  let resolveMode;
+  const app = countingApp();
+  const { api } = createRendererHarness({
+    app,
+    fetch: (url) => String(url) === "api/state" ? new Promise(() => {}) :
+      new Promise((resolve) => { resolveMode = resolve; }),
+  });
+  api.setState({ ...reviewDashboard(1), seq: 1 });
+  api.setPrefs(rendererPrefs());
+  api.render();
+  const loading = api.setMode("health");
+  api.goView("settings");
+  const settings = app.innerHTML;
+  const renders = app.renders;
+  resolveMode(jsonResponse({
+    dashboard: { ...healthDashboard([], emptyHealthCounts(), true), seq: 2 },
+    prefs: rendererPrefs(),
+  }));
+  await loading;
+  assert.equal(app.renders, renders);
+  assert.equal(app.innerHTML, settings);
+  api.goView("queue");
+  assert.equal(api.getState().mode, "health");
+  assert.match(app.innerHTML, /No health sources configured/);
+});
+
+test("collapsed review sections build their cards only when opened", () => {
+  function control(dataset, id) {
+    const section = { dataset: { deferred: "true" }, classList: classList(), querySelector: () => null };
+    section.classList.add("collapsed");
+    const button = {
+      dataset: { [dataset]: id },
+      listeners: {},
+      addEventListener(name, handler) { this.listeners[name] = handler; },
+      closest() { return section; },
+      setAttribute() {},
+    };
+    return button;
+  }
+  const community = control("collapse", "community");
+  const breakdown = control("collapse", "attention-breakdown");
+  const lane = control("laneToggle", "b-sample-signal");
+  const { app, api } = createRendererHarness({
+    fetch: () => new Promise(() => {}),
+    querySelectorAll: (selector) => selector === "[data-collapse]" ? [community, breakdown] :
+      selector === ".lane-head" ? [lane] : [],
+  });
+  api.setState(reviewDashboard(0));
+  api.render();
+  const dashboard = reviewDashboard(0);
+  const item = (title, number) => ({
+    pr: { number, title, url: `https://github.com/microsoft/aspire/pull/${number}`,
+      repository: "microsoft/aspire", author: "octo", review: { state: "waiting" } },
+    signals: [],
+  });
+  dashboard.attention.community = [item("Community card", 31)];
+  dashboard.attention.buckets = [{ label: "Sample signal", items: [item("Breakdown card", 32)] }];
+  api.setState(dashboard);
+  api.render();
+  assert.match(app.innerHTML, /data-sect="community" data-deferred="true"/);
+  assert.match(app.innerHTML, /data-sect="attention-breakdown" data-deferred="true"/);
+  assert.doesNotMatch(app.innerHTML, /Community card|Breakdown card/);
+  community.listeners.click();
+  assert.match(app.innerHTML, /Community card/);
+  breakdown.listeners.click();
+  assert.match(app.innerHTML, /data-lane="b-sample-signal" data-deferred="true"/);
+  assert.doesNotMatch(app.innerHTML, /Breakdown card/);
+  lane.listeners.click();
+  assert.match(app.innerHTML, /Breakdown card/);
+});
+
+test("partial boards show loaded cards without claiming empty queues are complete", () => {
+  const { app, api } = createRendererHarness({ fetch: () => new Promise(() => {}) });
+  api.setState({ ...reviewDashboard(0), loading: true });
+  api.render();
+  assert.match(app.innerHTML, /checking more repositories/);
+  assert.match(app.innerHTML, /Still checking watched repositories/);
+  assert.doesNotMatch(app.innerHTML, /Nothing is waiting on a reviewer right now/);
+
+  api.setState({ ...reviewDashboard(1), loading: true });
+  api.render();
+  assert.match(app.innerHTML, /PR 1/);
+  assert.match(app.innerHTML, /checking more repositories/);
+
+  api.setState({ ...reviewDashboard(0), mode: "issues", attention: null, lanes: [], loading: true });
+  api.render();
+  assert.match(app.innerHTML, /Checking watched repositories/);
+  assert.doesNotMatch(app.innerHTML, /All clear/);
+
+  const source = { id: "github:github.com/microsoft/one", provider: "github", name: "microsoft/one",
+    state: "healthy", reasons: [], evidence: [] };
+  api.setState({ ...healthDashboard([source], emptyHealthCounts(), true), loading: true });
+  api.render();
+  assert.match(app.innerHTML, /draggable="false" disabled data-health-drag/);
+  assert.match(app.innerHTML, /Reordering is available after loading/);
+});
+
+test("a failed tab load restores the last complete board and allows another attempt", async () => {
+  let fails = true;
+  const { app, api } = createRendererHarness({
+    fetch: async (url) => {
+      if (String(url) === "api/state") return new Promise(() => {});
+      if (fails) throw new Error("Connection to GitHub timed out.");
+      return jsonResponse({
+        dashboard: { ...healthDashboard([], emptyHealthCounts(), true), seq: 2 },
+        prefs: {},
+      });
+    },
+  });
+  api.setState({ ...reviewDashboard(1), seq: 1 });
+  await api.setMode("health");
+  assert.equal(api.getState().mode, "review");
+  assert.match(app.innerHTML, /class="tab active" data-mode="review"/);
+  assert.match(app.innerHTML, /Connection to GitHub timed out/);
+  fails = false;
+  await api.setMode("health");
+  assert.equal(api.getState().mode, "health");
+  assert.equal(api.getLoadError(), null);
 });
 
 test("deleteRepo completes once when both the animation and fallback timeout fire", () => {
@@ -190,7 +707,7 @@ test("focusCardActions layers review-debt / review context with signal actions",
   assert.equal(mineChanges.map((a) => a.kind).join(","), "address-feedback,discuss-review");
   assert.equal(mineChanges[0].label, "Address feedback");
 
-  // The "Your PRs outside Needs attention" lane tags the same case with an "Author response" pill,
+  // The "Your PRs outside PR queue" lane tags the same case with an "Author response" pill,
   // which also qualifies even without review state on the card.
   const mineAuthorPill = api.focusCardActions({ pr: { isMine: true }, signals: [{ label: "Author response" }] });
   assert.equal(mineAuthorPill.map((a) => a.kind).join(","), "address-feedback,discuss-review");
@@ -236,19 +753,12 @@ test("laneCardActions keys breakdown-lane actions off the lane label", () => {
   assert.equal(unresolved[0].label, "Address feedback");
 });
 
-test("queuePanel reports an honest 'N shown' metric for a mixed (non-prefix) selection", () => {
+test("queuePanel reports the prefix count and the total queue size", () => {
   const { api } = createRendererHarness();
   const items = [1, 2, 3, 4].map((n) => ({ pr: { url: "", title: "t" + n, author: "a", repository: "o/r", number: n } }));
 
-  // A genuine prefix (top N of a larger sorted list) keeps the "top N of total" claim.
   assert.match(api.queuePanel({ id: "q", title: "Q", items, cappedTotal: 9 }), /top 4 of 9/);
-
-  // A mixed selection (review-debt cards spilled past the cap, so `items` is not a prefix of the
-  // sorted list) must NOT claim "top N of total" — non-debt cards between retained debt cards were
-  // skipped, so that would be false. It reports the honest shown count instead.
-  const mixed = api.queuePanel({ id: "q", title: "Q", items, cappedTotal: 9, exactCount: true });
-  assert.doesNotMatch(mixed, /top 4 of 9/);
-  assert.match(mixed, /4 shown/);
+  assert.match(api.queuePanel({ id: "q", title: "Q", items, cappedTotal: 4 }), /4 shown/);
 });
 
 test("cardActionBtn re-renders a disabled button while its action's POST is still in flight", () => {
@@ -274,16 +784,260 @@ test("cardActionBtn re-renders a disabled button while its action's POST is stil
   assert.doesNotMatch(other, /disabled/);
 });
 
-test("cardActionBtn greys out and spins while refresh finalization is in progress", () => {
+test("sidebar PR and Health actions have disabled buttons and focusable explanations", () => {
+  const reason = "Agent actions require an active repository session.";
+  const { api } = createRendererHarness({ agentActions: { available: false, reason } });
+  for (const url of ["https://github.com/o/r/pull/1", "https://ghe.example.com/o/r/pull/1"]) {
+    for (const action of [
+      { kind: "review", label: "Review" },
+      { kind: "test", label: "Test" },
+      { kind: "resolve-conflicts", label: "Resolve conflicts" },
+    ]) {
+      const html = api.cardActionBtn({ url, number: 1, repository: "o/r" }, action);
+      assert.equal(html.split(" data-kind=")[0],
+        '<div class="cb-split" role="group" tabindex="0" aria-disabled="true"' +
+        ' aria-label="' + reason + '" aria-describedby="agent-action-tooltip" data-tooltip="' + reason + '"');
+      assert.match(html, /class="card-btn cb-main"[^>]* disabled/);
+      assert.doesNotMatch(html, /cb-caret|cb-menu/);
+    }
+  }
+
+  for (const canOpenRepoSession of [true, false]) {
+    const health = api.healthCard({
+      id: "github:github.com/microsoft/aspire",
+      provider: "github",
+      repository: "microsoft/aspire",
+      state: "failing",
+      reasons: [],
+      canOpenRepoSession,
+    }, 0, 1);
+    assert.match(health, /Diagnose here/);
+    assert.match(health, canOpenRepoSession ? /Fix in repo/ : /Work fix here/);
+    assert.equal((health.match(/aria-disabled="true"/g) ?? []).length, 2);
+    assert.equal((health.match(/class="card-btn cb-main"[^>]* disabled/g) ?? []).length, 2);
+  }
+});
+
+test("sidebar action handlers never post work even when called directly", async () => {
+  const requests = [];
+  const { api } = createRendererHarness({
+    agentActions: { available: false, reason: "An active session is required." },
+    fetch: async (path) => {
+      requests.push(path);
+      return jsonResponse({ dashboard: null, prefs: null });
+    },
+  });
+  const mainBtn = { classList: classList() };
+  const split = {
+    dataset: { kind: "review", prRepo: "o/r", prNumber: "1", prUrl: "https://github.com/o/r/pull/1" },
+    querySelector(selector) { return selector === ".cb-main" ? mainBtn : null; },
+  };
+  await api.onCardAction(split, "new-session");
+  await api.onCardAction(split, "current-session");
+  split.dataset = { kind: "fix-health", sourceId: "github:github.com/o/r" };
+  await api.onCardAction(split, "new-session");
+  assert.deepEqual(requests, ["api/state"]);
+  assert.equal(api.inflightActions.size, 0);
+});
+
+test("card pills explain review debt and the review progress shown in the queue", () => {
+  const { api } = createRendererHarness();
+  const debt = "The PR is not currently approved and its relevant activity is at least 14 days old. Reviews have been waiting too long; this does not mean nobody has reviewed it. Address review to run a fresh review, or Discuss review to work through existing feedback.";
+  assert.equal(api.signalExplanation({ label: "Review debt" }), debt);
+
+  const html = api.prCard({
+    pr: { url: "https://github.com/microsoft/aspire/pull/1", title: "PR", author: "octo", repository: "microsoft/aspire", number: 1 },
+    signals: [
+      { label: "finish review", tone: "accent" },
+      { label: "newer", tone: "muted" },
+      { label: "open 7d", tone: "warning" },
+      { label: "3 reviewers · 0 approvals", tone: "accent" },
+    ],
+  });
+  assert.match(html, /tabindex="0" aria-describedby="agent-action-tooltip" data-tooltip="Review activity exists, but the PR has not reached approval\. Finish the review or clarify what is still needed\.">finish review<\/span>/);
+  assert.match(html, /data-tooltip="The PR&#39;s relevant activity is less than 12 hours old\./);
+  assert.match(html, /<span class="pill warning">open 7d<\/span>/);
+  assert.match(html, /data-tooltip="Reviewers have submitted reviews, but no approving review submissions are recorded\./);
+});
+
+test("variable signal counts retain their meaning and expected action", () => {
+  const { api } = createRendererHarness();
+  for (const [label, expected] of [
+    ["3 unresolved", /^Review conversations remain unresolved\. Address each thread/],
+    ["1 change request", /^Changes have been requested\. Address the feedback/],
+    ["2 approvals", /^Number of recorded approving review submissions, including earlier reviews from the same reviewer\. This is not a count of current approvers\. Confirm the latest reviews/],
+    ["3 review comments", /^Number of comment-only submitted reviews, not individual comments or approvals\./],
+    ["approved 3d", /^The PR is approved and its approval reference is at least 2 days old\./],
+    ["reviewed 1d", /^Time since the latest submitted review\. Check for newer commits/],
+    ["idle 7d", /^Time since the item's last update\. Follow up with the owner/],
+    ["release 13.5", /^The current release is mentioned/],
+    ["base release/13.4", /^The PR targets the named release branch\./],
+    ["2 open PRs", /^Open PRs are linked to this issue\. Track their progress/],
+  ]) {
+    assert.match(api.signalExplanation({ label }), expected, label);
+  }
+});
+
+test("PR and issue card help targets are siblings of their navigation links", () => {
+  const { api } = createRendererHarness();
+  const item = {
+    url: "https://github.com/microsoft/aspire/pull/1",
+    title: "PR",
+    author: "octo",
+    repository: "microsoft/aspire",
+    number: 1,
+  };
+  const signals = [{ label: "review debt", tone: "accent" }];
+  for (const html of [
+    api.prCard({ pr: item, signals }),
+    api.issueCard({ issue: { ...item, url: "https://github.com/microsoft/aspire/issues/1" }, signals }),
+  ]) {
+    const links = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/g);
+    assert.equal(links.length, 1);
+    assert.equal((links[0].match(/tabindex=/g) || []).length, 0);
+    assert.match(html, /<\/a><div class="pills"><span class="pill accent" tabindex="0" aria-describedby="agent-action-tooltip"/);
+    assert.match(html, />review debt<\/span><\/div><\/div>$/);
+  }
+});
+
+test("open-age and CI status pills remain plain tags", () => {
+  const { api } = createRendererHarness();
+  for (const label of ["open 7d", "open 2h", "CI running", "CI failing", "CI failing · 2 checks"]) {
+    assert.equal(api.signalExplanation({ label }), null);
+    assert.equal(api.pill({ label, tone: "warning" }), '<span class="pill warning">' + label + "</span>");
+  }
+});
+
+test("raw repository labels are explained as labels and escaped in pill markup", () => {
+  const { api } = createRendererHarness();
+  assert.equal(
+    api.signalExplanation({ label: "review debt", kind: "repo-label" }),
+    'GitHub repository label: "review debt". Use the repository label guidance for meaning and follow-up; this is not a computed dashboard status.',
+  );
+  const html = api.issueCard({
+    issue: { url: "https://github.com/microsoft/aspire/issues/1", title: "Issue", author: "octo", repository: "microsoft/aspire", number: 1 },
+    signals: [{ label: 'a"><script>', kind: "repo-label", tone: "accent" }],
+  });
+  assert.match(html, /data-tooltip="GitHub repository label: &quot;a&quot;&gt;&lt;script&gt;&quot;\. Use the repository label guidance/);
+  assert.match(html, />a&quot;&gt;&lt;script&gt;<\/span>/);
+});
+
+test("agent tooltips follow pointer and focus lifecycles and dismiss stale anchors", () => {
+  assertTooltipLifecycle(".cb-split[data-tooltip]");
+});
+
+test("pill tooltips follow pointer and focus lifecycles and dismiss stale anchors", () => {
+  assertTooltipLifecycle(".pill[data-tooltip]");
+});
+
+function assertTooltipLifecycle(selector) {
+  const timers = new Map();
+  let nextTimer = 1;
+  const flushTimers = () => {
+    for (const [id, handler] of timers) {
+      timers.delete(id);
+      handler();
+    }
+  };
+  let tooltipHovered = false;
+  const tooltip = {
+    hidden: true,
+    textContent: "",
+    style: {},
+    contains(target) { return target === this; },
+    matches() { return tooltipHovered; },
+    getBoundingClientRect() { return { width: 360, height: 80 }; },
+  };
+  const owner = {
+    dataset: { tooltip: "Open this canvas from a repository session." },
+    closest(selectors) { return selectors.split(", ").includes(selector) ? this : null; },
+    contains(target) { return target === this; },
+    matches() { return false; },
+    getBoundingClientRect() { return { left: 700, top: 560, bottom: 585 }; },
+  };
+  const { api, events, document } = createRendererHarness({
+    elements: { "agent-action-tooltip": tooltip },
+    setTimeout(handler, delay) {
+      assert.equal(delay, 300);
+      const id = nextTimer++;
+      timers.set(id, handler);
+      return id;
+    },
+    clearTimeout(id) { timers.delete(id); },
+  });
+  const dispatch = (type, event = {}) => {
+    for (const handler of events[type] ?? []) handler(event);
+  };
+
+  dispatch("pointerover", { target: owner });
+  assert.equal(tooltip.hidden, false);
+  assert.equal(tooltip.textContent, owner.dataset.tooltip);
+  assert.deepEqual(tooltip.style, { left: "432px", top: "472px" });
+  dispatch("pointerout", { target: owner, relatedTarget: owner });
+  assert.equal(tooltip.hidden, false);
+  dispatch("pointerout", { target: owner, relatedTarget: null });
+  assert.equal(tooltip.hidden, false, "crossing the gap must not immediately hide the tooltip");
+  tooltipHovered = true;
+  dispatch("pointerover", { target: tooltip });
+  assert.equal(timers.size, 0, "entering the tooltip cancels its pending dismissal");
+  flushTimers();
+  assert.equal(tooltip.hidden, false);
+  tooltipHovered = false;
+  dispatch("pointerout", { target: tooltip, relatedTarget: null });
+  dispatch("pointerover", { target: owner });
+  assert.equal(timers.size, 0, "returning across the gap to the action cancels dismissal");
+  dispatch("pointerout", { target: owner, relatedTarget: tooltip });
+  assert.equal(timers.size, 0, "moving directly to the tooltip needs no dismissal");
+  dispatch("pointerout", { target: tooltip, relatedTarget: null });
+  flushTimers();
+  assert.equal(tooltip.hidden, true);
+
+  document.activeElement = owner;
+  dispatch("focusin", { target: owner });
+  assert.equal(tooltip.hidden, false);
+  dispatch("pointerout", { target: owner, relatedTarget: null });
+  flushTimers();
+  assert.equal(tooltip.hidden, false, "leaving with the pointer must preserve a focused tooltip");
+  document.activeElement = null;
+  tooltipHovered = true;
+  dispatch("focusout", { target: owner, relatedTarget: null });
+  flushTimers();
+  assert.equal(tooltip.hidden, false, "losing focus must preserve a hovered tooltip");
+  tooltipHovered = false;
+  dispatch("pointerout", { target: tooltip, relatedTarget: null });
+  flushTimers();
+  assert.equal(tooltip.hidden, true);
+
+  owner.getBoundingClientRect = () => ({ left: 20, top: 100, bottom: 130 });
+  dispatch("pointerover", { target: owner });
+  assert.deepEqual(tooltip.style, { left: "20px", top: "138px" });
+  for (const type of ["keydown", "scroll", "resize"]) {
+    dispatch("pointerover", { target: owner });
+    dispatch("pointerout", { target: owner, relatedTarget: null });
+    dispatch(type, { key: "Escape" });
+    assert.equal(tooltip.hidden, true, `${type} must dismiss the tooltip`);
+    assert.equal(timers.size, 0, `${type} must cancel delayed dismissal`);
+  }
+
+  dispatch("pointerover", { target: owner });
+  dispatch("pointerout", { target: owner, relatedTarget: null });
+  api.render();
+  assert.equal(tooltip.hidden, true, "render must not leave a tooltip anchored to a removed card");
+  assert.equal(timers.size, 0);
+  assert.match(STYLES, /\.agent-action-tooltip \{[^}]*pointer-events: auto;/);
+}
+
+test("card actions remain available while another dashboard is loading", () => {
   const { api } = createRendererHarness();
   const pr = { url: "https://github.com/o/r/pull/1", number: 1, repository: "o/r", title: "t", author: "a" };
   const action = { kind: "review", label: "Review", done: "Review requested", icon: "" };
 
   api.setRefreshing(true);
   const html = api.cardActionBtn(pr, action);
-  assert.match(html, /class="card-btn cb-main busy spin" data-target="new-session" aria-live="polite" disabled/);
-  assert.match(html, /Finalizing…/);
-  assert.match(html, /class="card-btn cb-caret"[^>]*disabled/);
+  assert.match(html, /class="card-btn cb-main" data-target="new-session" aria-live="polite">/);
+  assert.match(html, /<span class="cb-label">Review<\/span>/);
+  assert.match(html, /class="card-btn cb-caret"[^>]*>/);
+  assert.doesNotMatch(html, /\bdisabled\b/);
 });
 
 test("cardActionBtn defaults a GHES/EMU card to the current session with no new-session option", () => {
@@ -692,6 +1446,7 @@ test("refresh tooltip counts down to the server's next background poll", () => {
   const refreshButton = {
     dataset: {},
     classList: classList(),
+    addEventListener() {},
     setAttribute(name, value) { attributes[name] = value; },
   };
   let intervalMs;
@@ -807,25 +1562,704 @@ test("signalActions ignores raw GitHub label pills so a repo label can't spoof a
   assert.equal(api.signalActions({ signals: [{ label: "merge conflicts" }] }).map((a) => a.kind).join(","), "resolve-conflicts");
 });
 
-function createRendererHarness(overrides = {}) {
+test("Health mode renders provider evidence and remains available without GitHub authentication", () => {
+  const { app, api } = createRendererHarness();
+  const github = {
+    id: "github:github.com:microsoft/aspire-samples",
+    provider: "github",
+    name: "microsoft/aspire-samples",
+    repository: "microsoft/aspire-samples",
+    branch: "main",
+    url: "https://github.com/microsoft/aspire-samples",
+    state: "failing",
+    latest: {
+      id: "abcdef0123456789",
+      at: "2026-01-08T00:00:00Z",
+      actor: "dependabot[bot]",
+      message: "Bump package <unsafe>",
+    },
+    daysSinceSuccess: 9,
+    failureStreak: 7,
+    canOpenRepoSession: true,
+    reasons: [{
+      tone: "danger",
+      summary: "The failing head is a likely regression source <unsafe>.",
+      url: "javascript:alert(1)",
+    }],
+    evidence: [{ label: "CI / build", detail: "failure & timeout", url: "https://github.com/microsoft/aspire-samples/actions" }],
+  };
+  const azure = {
+    id: "azdo:dnceng:internal:1602",
+    provider: "azure-devops",
+    name: "microsoft-aspire",
+    branch: "refs/heads/main",
+    url: "https://dev.azure.com/dnceng/internal/_build?definitionId=1602",
+    state: "degraded",
+    latest: { id: 42, number: "20260108.1", at: "2026-01-08T01:00:00Z", result: "partiallySucceeded" },
+    daysSinceSuccess: 1,
+    failureStreak: 50,
+    failureStreakLowerBound: true,
+    canOpenRepoSession: false,
+    reasons: [{ tone: "warning", summary: "Deployment is likely blocked upstream." }],
+    evidence: [],
+  };
+
+  api.setState(healthDashboard([github, azure], {
+    total: 2,
+    healthy: 0,
+    running: 0,
+    degraded: 1,
+    failing: 1,
+    unavailable: 0,
+    unknown: 0,
+  }, false));
+  api.setPrefs(rendererPrefs());
+  api.render();
+
+  assert.match(app.innerHTML, /data-mode="health"/);
+  assert.match(app.innerHTML, /Repository &amp; delivery health/);
+  assert.match(app.innerHTML, /microsoft\/aspire-samples/);
+  assert.match(app.innerHTML, /Failure streak<\/span><span class="v">7<\/span>/);
+  assert.match(app.innerHTML, /Failure streak<\/span><span class="v">50\+<\/span>/);
+  assert.match(app.innerHTML, /class="health-reason-banner"/);
+  assert.match(app.innerHTML, /likely regression source &lt;unsafe&gt;/);
+  assert.doesNotMatch(app.innerHTML, /<unsafe>/);
+  assert.match(app.innerHTML, /href="#"[^>]*>The failing head/);
+  assert.match(app.innerHTML, /data-kind="diagnose-health"[^>]*data-source-id="github:github\.com:microsoft\/aspire-samples"/);
+  assert.match(app.innerHTML, /Fix in repo/);
+  assert.match(app.innerHTML, /Work fix here/);
+  assert.match(app.innerHTML, /class="health-drag"/);
+  assert.match(app.innerHTML, /draggable="true"/);
+  assert.match(app.innerHTML, /aria-label="Reorder microsoft\/aspire-samples\. Position 1 of 2\."/);
+  assert.match(app.innerHTML, /<details class="health-details"/);
+  assert.match(app.innerHTML, /class="health-details-chevron" aria-hidden="true"/);
+  assert.match(app.innerHTML, /class="health-metrics"/);
+  assert.doesNotMatch(app.innerHTML, /No GitHub credentials detected/);
+  assert.match(STYLES, /\.health-card:hover \{[\s\S]*?translateY\(-1px\)/);
+  assert.match(STYLES, /\.health-unit\.dragging \{[\s\S]*?rotate\(\.35deg\)/);
+  assert.match(STYLES, /\.health-drag-ghost \{[\s\S]*?var\(--shadow-floating\)/);
+  assert.match(STYLES, /\.health-details\[open\] \.health-details-chevron \{ transform: rotate\(180deg\); \}/);
+  assert.match(STYLES, /prefers-reduced-motion: reduce[\s\S]*?\.health-unit\.dragging/);
+  assert.match(STYLES, /@media \(max-width: 470px\)[\s\S]*?button\.brand \{ display: none; \}[\s\S]*?#filters-btn \{ display: none; \}/);
+});
+
+test("Health mode groups related provider sources under one repository", () => {
+  const groupId = "repository:github.com/microsoft/aspire";
+  const github = {
+    id: "github:github.com/microsoft/aspire",
+    provider: "github",
+    name: "microsoft/aspire",
+    repository: "microsoft/aspire",
+    host: "github.com",
+    groupId,
+    groupName: "microsoft/aspire",
+    groupMatch: "canonical",
+    branch: "main",
+    url: "https://github.com/microsoft/aspire",
+    state: "healthy",
+    reasons: [],
+    evidence: [],
+  };
+  const azure = {
+    id: "azdo:dnceng/internal/1602",
+    provider: "azure-devops",
+    name: "microsoft-aspire",
+    organizationName: "dnceng",
+    project: "internal",
+    groupId,
+    groupName: "microsoft/aspire",
+    groupMatch: "name",
+    branch: "refs/heads/main",
+    url: "https://dev.azure.com/dnceng/internal/_build?definitionId=1602",
+    discovered: true,
+    discovery: { kind: "azure-cli-default" },
+    state: "failing",
+    reasons: [],
+    evidence: [],
+  };
+  const { app, api } = createRendererHarness();
+  api.setState(healthDashboard([github, azure], {
+    total: 2,
+    healthy: 1,
+    running: 0,
+    degraded: 0,
+    failing: 1,
+    unavailable: 0,
+    unknown: 0,
+  }, true));
+  api.setPrefs(rendererPrefs());
+
+  api.render();
+
+  assert.match(app.innerHTML, /class="health-unit health-source-group"/);
+  assert.match(app.innerHTML, /microsoft\/aspire/);
+  assert.match(app.innerHTML, /2 delivery sources/);
+  assert.match(app.innerHTML, /Repository name match/);
+  assert.match(app.innerHTML, /Default branch/);
+  assert.match(app.innerHTML, /Azure DevOps \u00b7 dnceng\/internal/);
+  assert.match(app.innerHTML, /Auto\u2011discovered/);
+  assert.match(
+    api.healthCard({ ...azure, discovery: { kind: "official-default" } }, 0, 1),
+    /Official default/,
+  );
+  assert.match(app.innerHTML, /1 repository group across 2 sources\. Drag groups to prioritize\./);
+  assert.equal((app.innerHTML.match(/data-health-drag=/g) || []).length, 1);
+});
+
+test("Health order saves optimistically and keeps the server-confirmed order", async () => {
+  let request = null;
+  const motionView = { classList: classList() };
+  motionView.classList.add("no-motion");
+  const { api } = createRendererHarness({
+    querySelector: (selector) => selector === ".view" ? motionView : null,
+    fetch: async (path, options) => {
+      request = { path: String(path), body: JSON.parse(options.body) };
+      return jsonResponse({
+        dashboard: {
+          ...healthDashboard([second, first], {
+            total: 2,
+            healthy: 1,
+            running: 0,
+            degraded: 0,
+            failing: 1,
+            unavailable: 0,
+            unknown: 0,
+          }, true),
+          seq: 2,
+        },
+        prefs: { ...rendererPrefs(), healthOrder: [second.id, first.id] },
+      });
+    },
+  });
+  const first = {
+    id: "github:github.com:microsoft/aspire",
+    provider: "github",
+    name: "microsoft/aspire",
+    state: "healthy",
+    reasons: [],
+    evidence: [],
+  };
+  const second = {
+    id: "azdo:dnceng:internal:1602",
+    provider: "azure-devops",
+    name: "Internal deployment",
+    state: "failing",
+    reasons: [],
+    evidence: [],
+  };
+  api.setState({
+    ...healthDashboard([first, second], {
+      total: 2,
+      healthy: 1,
+      running: 0,
+      degraded: 0,
+      failing: 1,
+      unavailable: 0,
+      unknown: 0,
+    }, true),
+    seq: 1,
+  });
+  api.setPrefs(rendererPrefs());
+
+  await api.commitHealthOrder([second, first], [first, second], second.id);
+
+  assert.deepEqual(request, {
+    path: "api/health/order",
+    body: { order: [second.id, first.id] },
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(api.getState().health.items)), [second, first]);
+  assert.deepEqual(JSON.parse(JSON.stringify(api.getPrefs().healthOrder)), [second.id, first.id]);
+  assert.equal(motionView.classList.contains("no-motion"), false);
+});
+
+test("Health order rolls back when persistence fails", async () => {
+  const first = {
+    id: "github:github.com/microsoft/aspire",
+    provider: "github",
+    name: "microsoft/aspire",
+    state: "healthy",
+    reasons: [],
+    evidence: [],
+  };
+  const second = {
+    id: "azdo:dnceng:internal:1602",
+    provider: "azure-devops",
+    name: "Internal deployment",
+    state: "failing",
+    reasons: [],
+    evidence: [],
+  };
+  const { app, api } = createRendererHarness({
+    fetch: async () => jsonResponse({ error: "Preferences are read-only" }, { ok: false, status: 500 }),
+  });
+  api.setState({
+    ...healthDashboard([first, second], {
+      total: 2,
+      healthy: 1,
+      running: 0,
+      degraded: 0,
+      failing: 1,
+      unavailable: 0,
+      unknown: 0,
+    }, true),
+    seq: 1,
+  });
+  api.setPrefs(rendererPrefs());
+
+  await api.commitHealthOrder([second, first], [first, second], second.id);
+
+  assert.deepEqual(JSON.parse(JSON.stringify(api.getState().health.items)), [first, second]);
+  assert.match(app.innerHTML, /Preferences are read-only/);
+});
+
+test("Health group reordering persists every related source as one contiguous unit", async () => {
+  let request = null;
+  const aspireGroup = "repository:github.com/microsoft/aspire";
+  const docsGroup = "repository:github.com/microsoft/aspire.dev";
+  const github = {
+    id: "github:github.com/microsoft/aspire",
+    provider: "github",
+    name: "microsoft/aspire",
+    groupId: aspireGroup,
+    groupName: "microsoft/aspire",
+    state: "healthy",
+    reasons: [],
+    evidence: [],
+  };
+  const azure = {
+    id: "azdo:dnceng/internal/1602",
+    provider: "azure-devops",
+    name: "microsoft-aspire",
+    groupId: aspireGroup,
+    groupName: "microsoft/aspire",
+    state: "failing",
+    reasons: [],
+    evidence: [],
+  };
+  const docs = {
+    id: "github:github.com/microsoft/aspire.dev",
+    provider: "github",
+    name: "microsoft/aspire.dev",
+    groupId: docsGroup,
+    groupName: "microsoft/aspire.dev",
+    state: "healthy",
+    reasons: [],
+    evidence: [],
+  };
+  const { app, api } = createRendererHarness({
+    fetch: async (path, options) => {
+      request = { path: String(path), body: JSON.parse(options.body) };
+      return jsonResponse({ prefs: { ...rendererPrefs(), healthOrder: request.body.order } });
+    },
+  });
+  api.setState({
+    ...healthDashboard([github, azure, docs], {
+      total: 3,
+      healthy: 2,
+      running: 0,
+      degraded: 0,
+      failing: 1,
+      unavailable: 0,
+      unknown: 0,
+    }, true),
+    seq: 1,
+  });
+  api.setPrefs(rendererPrefs());
+
+  await api.dropHealthSource(docsGroup, aspireGroup, false);
+
+  assert.deepEqual(request.body.order, [docs.id, github.id, azure.id]);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(api.getState().health.items.map((item) => item.id))),
+    [docs.id, github.id, azure.id],
+  );
+  assert.match(app.innerHTML, /Moved microsoft\/aspire\.dev to position 1 of 2\./);
+});
+
+test("Health dragover keeps its marker stable while the pointer remains in the same drop zone", () => {
+  const first = dragCard();
+  const second = dragCard();
+  first.dataset.healthGroupId = "first";
+  second.dataset.healthGroupId = "second";
+  const handle = dragHandle("first", first);
+  const { api } = createRendererHarness({
+    querySelectorAll: (selector) => {
+      if (selector === ".health-unit" || selector === ".health-unit[data-health-group-id]") return [first, second];
+      if (selector === "[data-health-drag]") return [handle];
+      return [];
+    },
+  });
+
+  api.wireHealthOrdering();
+  handle.listeners.dragstart({
+    dataTransfer: {
+      effectAllowed: "",
+      setData() {},
+    },
+  });
+  const dragover = {
+    clientX: 75,
+    clientY: 50,
+    preventDefault() {},
+    dataTransfer: { dropEffect: "" },
+  };
+  second.listeners.dragover(dragover);
+  const mutations = second.mutations;
+
+  second.listeners.dragover(dragover);
+  assert.equal(second.mutations, mutations);
+  assert.equal(second.classList.has("drag-after"), true);
+
+  second.listeners.dragover({ ...dragover, clientX: 50, clientY: 25 });
+  assert.equal(second.classList.has("drag-after"), false);
+  assert.equal(second.classList.has("drag-before"), true);
+});
+
+test("an equivalent order confirmation advances state without repainting the grid", () => {
+  const first = {
+    id: "github:github.com/microsoft/aspire",
+    provider: "github",
+    name: "microsoft/aspire",
+    state: "healthy",
+    reasons: [],
+    evidence: [],
+  };
+  const initial = { ...healthDashboard([first], {
+    total: 1,
+    healthy: 1,
+    running: 0,
+    degraded: 0,
+    failing: 0,
+    unavailable: 0,
+    unknown: 0,
+  }, true), seq: 1 };
+  const { app, api } = createRendererHarness();
+  api.setState(initial);
+  api.setPrefs(rendererPrefs());
+  api.setHealthOrderSaving(true);
+  app.innerHTML = "stable grid";
+
+  api.applyPushedState({
+    dashboard: { ...initial, seq: 2 },
+    prefs: { ...rendererPrefs(), healthOrder: [first.id] },
+  });
+
+  assert.equal(app.innerHTML, "stable grid");
+  assert.equal(api.getState().seq, 2);
+  assert.equal(api.getAppliedSeq(), 2);
+});
+
+test("health actions post only the canonical source id to the dedicated endpoint", async () => {
+  let request = null;
+  const { api } = createRendererHarness({
+    fetch: async (path, options) => {
+      if (String(path) !== "api/health/action") return new Promise(() => {});
+      request = { path: String(path), body: JSON.parse(options.body) };
+      return jsonResponse({ queued: false, target: "current-session" });
+    },
+  });
+  const classes = new Set();
+  const main = {
+    disabled: false,
+    innerHTML: "Diagnose here",
+    classList: {
+      add(value) { classes.add(value); },
+      remove(value) { classes.delete(value); },
+      contains(value) { return classes.has(value); },
+    },
+  };
+  const split = {
+    isConnected: true,
+    dataset: { kind: "diagnose-health", sourceId: "github:github.com:microsoft/aspire", doneLabel: "Requested" },
+    querySelector(selector) { return selector === ".cb-main" ? main : null; },
+  };
+
+  await api.onCardAction(split, "current-session");
+
+  assert.deepEqual(request, {
+    path: "api/health/action",
+    body: {
+      kind: "diagnose-health",
+      target: "current-session",
+      source: { id: "github:github.com:microsoft/aspire" },
+    },
+  });
+  assert.equal(classes.has("done"), true);
+  assert.match(main.innerHTML, /Running in this session/);
+});
+
+test("Azure pipeline settings add and remove normalized sources without persisting credentials", async () => {
+  const calls = [];
+  const added = {
+    id: "azdo:dnceng:internal:1602",
+    name: "microsoft-aspire",
+    url: "https://dev.azure.com/dnceng/internal/_build?definitionId=1602",
+    branch: "refs/heads/release/13.1",
+    definitionId: 1602,
+  };
+  const { app, api } = createRendererHarness({
+    fetch: async (path, options) => {
+      const endpoint = String(path);
+      if (!endpoint.startsWith("api/health/pipeline/")) return new Promise(() => {});
+      calls.push({ endpoint, body: JSON.parse(options.body) });
+      const pipelines = endpoint.endsWith("/add") ? [added] : [];
+      return jsonResponse({
+        dashboard: { ...healthDashboard([], emptyHealthCounts(), true), seq: calls.length + 1 },
+        prefs: { ...rendererPrefs(), azurePipelines: pipelines },
+      });
+    },
+  });
+  api.setState({ ...healthDashboard([], emptyHealthCounts(), true), seq: 1 });
+  api.setPrefs(rendererPrefs());
+  api.setView("settings");
+  api.setPipelineDrafts(added.url, "release/13.1");
+
+  await api.addAzurePipeline();
+
+  assert.deepEqual(calls[0], {
+    endpoint: "api/health/pipeline/add",
+    body: { url: added.url, branch: "release/13.1" },
+  });
+  assert.equal(api.getPrefs().azurePipelines.length, 1);
+  assert.equal(api.getPipelineDrafts().url, "");
+  assert.equal(api.getPipelineDrafts().branch, "");
+  assert.equal(api.getPipelineDrafts().error, "");
+  assert.match(app.innerHTML, /microsoft-aspire/);
+  assert.doesNotMatch(JSON.stringify(api.getPrefs()), /AZURE_DEVOPS_EXT_PAT|token|credential/i);
+
+  await api.removeAzurePipeline(added.id);
+
+  assert.deepEqual(calls[1], { endpoint: "api/health/pipeline/remove", body: { id: added.id } });
+  assert.equal(api.getPrefs().azurePipelines.length, 0);
+});
+
+test("invalid Azure pipeline settings keep the draft and show the provider validation error", async () => {
+  const { app, api } = createRendererHarness({
+    fetch: async (path) => String(path) === "api/health/pipeline/add"
+      ? jsonResponse({ error: "Only Azure DevOps pipeline or build URLs are supported" }, { ok: false, status: 400 })
+      : new Promise(() => {}),
+  });
+  api.setState({ ...healthDashboard([], emptyHealthCounts(), true), seq: 1 });
+  api.setPrefs(rendererPrefs());
+  api.setView("settings");
+  api.setPipelineDrafts("https://example.com/build/1", "");
+
+  await api.addAzurePipeline();
+
+  assert.equal(api.getPipelineDrafts().url, "https://example.com/build/1");
+  assert.equal(api.getPipelineDrafts().branch, "");
+  assert.equal(api.getPipelineDrafts().error, "Only Azure DevOps pipeline or build URLs are supported");
+  assert.match(app.innerHTML, /Only Azure DevOps pipeline or build URLs are supported/);
+  assert.match(app.innerHTML, /value="https:\/\/example\.com\/build\/1"/);
+});
+
+test("Azure pipeline mutations preserve unsaved settings fields across renders", async () => {
+  const elements = {
+    "release-input": { value: "13.4-preview" },
+    "s-drafts": { checked: true },
+    "s-detached": { checked: true },
+    "n-review": { checked: false },
+    "n-ready": { checked: true },
+    "n-changes": { checked: false },
+    "n-ci": { checked: false },
+  };
+  const resetToPersistedValues = () => {
+    elements["release-input"].value = "13.1";
+    elements["s-drafts"].checked = false;
+    elements["s-detached"].checked = false;
+    elements["n-review"].checked = true;
+    elements["n-ready"].checked = false;
+    elements["n-changes"].checked = true;
+    elements["n-ci"].checked = true;
+  };
   const app = {
+    html: "",
+    get innerHTML() { return this.html; },
+    set innerHTML(value) {
+      this.html = value;
+      if (value.includes("<h2>Settings</h2>")) resetToPersistedValues();
+    },
+    removeAttribute() {},
+    classList: classList(),
+  };
+  const added = {
+    id: "azdo:dnceng:internal:1602",
+    name: "microsoft-aspire",
+    url: "https://dev.azure.com/dnceng/internal/_build?definitionId=1602",
+    branch: "refs/heads/release/13.1",
+    definitionId: 1602,
+  };
+  const { api } = createRendererHarness({
+    app,
+    elements,
+    fetch: async (path) => String(path) === "api/health/pipeline/add"
+      ? jsonResponse({
+          dashboard: { ...healthDashboard([], emptyHealthCounts(), true), seq: 2 },
+          prefs: { ...rendererPrefs(), azurePipelines: [added] },
+        })
+      : new Promise(() => {}),
+  });
+  api.setState({ ...healthDashboard([], emptyHealthCounts(), true), seq: 1 });
+  api.setPrefs(rendererPrefs());
+  api.setView("settings");
+  api.setPipelineDrafts(added.url, "");
+
+  await api.addAzurePipeline();
+
+  assert.equal(elements["release-input"].value, "13.4-preview");
+  assert.equal(elements["s-drafts"].checked, true);
+  assert.equal(elements["s-detached"].checked, true);
+  assert.equal(elements["n-review"].checked, false);
+  assert.equal(elements["n-ready"].checked, true);
+  assert.equal(elements["n-changes"].checked, false);
+  assert.equal(elements["n-ci"].checked, false);
+});
+
+test("settings render the detached opt-in and save its selected value", async () => {
+  let request;
+  const { app, api } = createRendererHarness({
+    elements: {
+      "release-input": { value: "13.5" },
+      "s-drafts": { checked: false },
+      "s-detached": { checked: true },
+      "n-review": { checked: true },
+      "n-ready": { checked: true },
+      "n-changes": { checked: false },
+      "n-ci": { checked: true },
+    },
+    fetch: async (path, options) => {
+      if (String(path) !== "api/prefs") return new Promise(() => {});
+      request = { path: String(path), body: JSON.parse(options.body) };
+      return jsonResponse({ dashboard: healthDashboard([], emptyHealthCounts(), true), prefs: rendererPrefs() });
+    },
+  });
+  api.setState(healthDashboard([], emptyHealthCounts(), true));
+  api.setPrefs(rendererPrefs());
+  api.setView("settings");
+  api.render();
+  assert.match(app.innerHTML, /Create detached sessions/);
+  assert.match(app.innerHTML, /id="s-detached"/);
+  for (const [id, title] of [
+    ["s-drafts", "Show draft PRs"],
+    ["s-detached", "Create detached sessions"],
+    ["n-review", "Review requested"],
+    ["n-ready", "Your PR is ready to merge"],
+    ["n-changes", "Changes requested on your PR"],
+    ["n-ci", "CI failing on your PR"],
+  ]) {
+    assert.ok(app.innerHTML.includes('<span class="tl" id="' + id + '-label">' + title + "</span>"));
+    assert.match(app.innerHTML, new RegExp('<input type="checkbox" id="' + id + '" aria-labelledby="' + id + '-label"'));
+  }
+  assert.match(app.innerHTML, /id="s-detached" aria-labelledby="s-detached-label"  \/>/);
+  assert.match(app.innerHTML, /do not report back here/);
+  assert.match(app.innerHTML, /association is not guaranteed/);
+  await api.saveSettings();
+  assert.deepEqual(request, {
+    path: "api/prefs",
+    body: {
+      release: "13.5",
+      showDrafts: false,
+      detachedSessions: true,
+      notifications: { reviewRequested: true, readyToMerge: true, changesRequested: false, ciFailing: true },
+    },
+  });
+});
+
+test("settings Enter shortcut leaves interactive controls to their native actions", () => {
+  const source = APP_JS.match(/function isSettingsSaveShortcut\(event\) \{[\s\S]*?\n\}/)?.[0];
+  assert.ok(source);
+  const isSettingsSaveShortcut = vm.runInNewContext(`(${source})`);
+
+  assert.equal(isSettingsSaveShortcut({ key: "Enter", target: { tagName: "BUTTON", id: "pipeline-add-btn" } }), false);
+  assert.equal(isSettingsSaveShortcut({ key: "Enter", target: { tagName: "BUTTON", className: "pipeline-remove" } }), false);
+  assert.equal(isSettingsSaveShortcut({ key: "Enter", target: { tagName: "INPUT", id: "release-input" } }), true);
+});
+
+function reviewDashboard(count) {
+  const items = Array.from({ length: count }, (_, index) => ({
+    queuePosition: index + 1,
+    pr: { number: index + 1, title: `PR ${index + 1}`, url: `https://github.com/microsoft/aspire/pull/${index + 1}`, repository: "microsoft/aspire", author: "davidfowl", review: { state: "waiting" } },
+    signals: [],
+  }));
+  return {
+    authenticated: true, mode: "review", accounts: [], activeAccounts: [], notifications: [],
+    repos: ["microsoft/aspire"], counts: {}, errors: [],
+    attention: { focus: items.slice(0, 10), focusRemainder: items.slice(10), focusTotal: count, forMe: [], focusExclusions: [], buckets: [] },
+  };
+}
+
+function rendererPrefs() {
+  return {
+    mode: "health",
+    release: "13.1",
+    showDrafts: false,
+    azurePipelines: [],
+    notifications: {
+      assigned: true,
+      reviewRequested: true,
+      mention: true,
+      changesRequested: true,
+      ciFailing: true,
+    },
+  };
+}
+
+function emptyHealthCounts() {
+  return { total: 0, healthy: 0, running: 0, degraded: 0, failing: 0, unavailable: 0, unknown: 0 };
+}
+
+function countingApp() {
+  return {
+    html: "",
+    renders: 0,
+    get innerHTML() { return this.html; },
+    set innerHTML(value) { this.html = value; this.renders++; },
+    removeAttribute() {},
+    classList: classList(),
+  };
+}
+
+function healthDashboard(items, counts, authenticated) {
+  return {
+    authenticated,
+    viewer: authenticated ? "octo" : null,
+    mode: "health",
+    accounts: [],
+    activeAccounts: [],
+    notifications: [],
+    repos: [],
+    lanes: [],
+    health: { items, counts },
+    counts,
+    errors: [],
+    fetchedAt: "2026-01-08T02:00:00Z",
+  };
+}
+
+function createRendererHarness(overrides = {}) {
+  const events = {};
+  const addEventListener = (type, handler) => { (events[type] ??= []).push(handler); };
+  const app = overrides.app ?? {
     innerHTML: "",
     removeAttribute() {},
     classList: classList(),
   };
   const document = {
+    documentElement: { clientWidth: 800, clientHeight: 600 },
+    activeElement: null,
     getElementById(id) {
       if (id === "app") return app;
       if (id === "loadbar") return overrides.loadbar ?? null;
       return overrides.elements?.[id] ?? null;
     },
     querySelector: overrides.querySelector ?? (() => null),
-    querySelectorAll: () => [],
-    addEventListener() {},
+    querySelectorAll: overrides.querySelectorAll ?? (() => []),
+    addEventListener,
   };
   const sandbox = {
+    agentActions: overrides.agentActions ?? { available: true, reason: null },
     document,
-    window: { CSS: { escape: cssEscape } },
+    window: { CSS: { escape: cssEscape }, addEventListener },
     CSS: { escape: cssEscape },
     EventSource: function () { throw new Error("disabled"); },
     ResizeObserver: undefined,
@@ -833,14 +2267,54 @@ function createRendererHarness(overrides = {}) {
     fetch: overrides.fetch ?? (async () => jsonResponse({ dashboard: null, prefs: null })),
     setTimeout: overrides.setTimeout ?? ((handler) => { handler(); return 1; }),
     clearTimeout: overrides.clearTimeout ?? (() => {}),
+    URL,
     setInterval: overrides.setInterval ?? (() => 1),
     clearInterval: overrides.clearInterval ?? (() => {}),
     console,
   };
 
-  vm.runInNewContext(`${APP_JS}\n;globalThis.__test = {\n  render,\n  withRefresh,\n  load,\n  rescanAccounts,\n  onCardAction,\n  onUpdateAvailable,\n  onPreferences,\n  onSnapshot,\n  onPollSchedule,\n  applyAvailableUpdate,\n  toggleAutoApply,\n  autoApplyEnabled,\n  openLinkedPr,\n  deleteRepo,\n  persistAccountRepos,\n  draftReposByAcct,\n  editingByAcct,\n  forYouCardActions,\n  focusCardActions,\n  laneCardActions,\n  signalActions,\n  mergeActions,\n  queuePanel,\n  cardActionBtn,\n  issueCard,\n  actionKey,\n  inflightActions,\n  setProgress,\n  setState(value) { state = value; },\n  getState() { return state; },\n  getAppliedSeq() { return lastAppliedSeq; },\n  getUpdateAvailable() { return updateAvailable; },\n  setPrefs(value) { prefs = value; },\n  setView(value) { view = value; },\n  setRefreshing(value) { refreshing = !!value; },\n  setRefreshInFlight(value) { refreshInFlight = value; },\n  setLoadError(value) { loadError = value; },\n  getLoadError() { return loadError; },\n};`, sandbox);
+  vm.runInNewContext(`${APP_JS}\n;globalThis.__test = {\n  render,\n  layoutGrids,\n  withRefresh,\n  load,\n  loadSettingsPrefs,\n  rescanAccounts,\n  onCardAction,\n  applyPushedState,\n  onUpdateAvailable,\n  onPreferences,\n  onSnapshot,\n  onPollSchedule,\n  applyAvailableUpdate,\n  toggleAutoApply,\n  autoApplyEnabled,\n  openLinkedPr,\n  deleteRepo,\n  persistAccountRepos,\n  draftReposByAcct,\n  editingByAcct,\n  forYouCardActions,\n  focusCardActions,\n  laneCardActions,\n  signalActions,\n  mergeActions,\n  queuePanel,\n  cardActionBtn,\n  issueCard,\n  healthCard,\n  healthView,\n  healthRepositoryGroups,\n  pipelineEditorHtml,\n  addAzurePipeline,\n  removeAzurePipeline,\n  commitHealthOrder,\n  moveHealthSource,\n  dropHealthSource,\n  setHealthDropMarker,\n  wireHealthOrdering,\n  actionKey,\n  inflightActions,\n  setProgress,\n  setState(value) { state = value; },\n  getState() { return state; },\n  getAppliedSeq() { return lastAppliedSeq; },\n  getUpdateAvailable() { return updateAvailable; },\n  setPrefs(value) { prefs = value; },\n  getPrefs() { return prefs; },\n  setHealthOrderSaving(value) { healthOrderSaving = !!value; },\n  setPipelineDrafts(url, branch) { pipelineUrlDraft = url; pipelineBranchDraft = branch; },\n  getPipelineDrafts() { return { url: pipelineUrlDraft, branch: pipelineBranchDraft, error: pipelineError }; },\n  setView(value) { view = value; },\n  setRefreshing(value) { refreshing = !!value; },\n  setRefreshInFlight(value) { refreshInFlight = value; },\n  setLoadError(value) { loadError = value; },\n  getLoadError() { return loadError; },\n};`, sandbox);
 
-  return { app, api: sandbox.__test };
+  sandbox.__test.saveSettings = vm.runInNewContext("saveSettings", sandbox);
+  Object.assign(sandbox.__test, vm.runInNewContext("({ signalExplanation, prCard, pill, setMode, goView })", sandbox));
+  return { app, api: sandbox.__test, events, document };
+}
+
+function dragCard() {
+  const classes = new Set();
+  const card = {
+    dataset: {},
+    listeners: {},
+    mutations: 0,
+    addEventListener(event, handler) { this.listeners[event] = handler; },
+    getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 100 }; },
+    classList: {
+      add(...values) {
+        for (const value of values) classes.add(value);
+        this.owner.mutations++;
+      },
+      remove(...values) {
+        for (const value of values) classes.delete(value);
+        this.owner.mutations++;
+      },
+      contains(value) { return classes.has(value); },
+      has(value) { return classes.has(value); },
+      owner: null,
+    },
+  };
+  card.classList.owner = card;
+  return card;
+}
+
+function dragHandle(id, card) {
+  return {
+    dataset: { healthDrag: id },
+    listeners: {},
+    addEventListener(event, handler) { this.listeners[event] = handler; },
+    setAttribute() {},
+    removeAttribute() {},
+    closest() { return card; },
+  };
 }
 
 test("cb-menu keyboard model lets Tab traverse out of the menu instead of trapping focus", () => {

@@ -14,6 +14,21 @@ namespace Aspire.Hosting.Tests;
 [Trait("Partition", "2")]
 public class ResourceExtensionsTests
 {
+    [Theory]
+    [InlineData("worker", "worker", null)]
+    [InlineData("worker:v1", "worker", "v1")]
+    [InlineData("team/worker:v1", "team/worker", "v1")]
+    [InlineData("localhost:5000/team/worker", "localhost:5000/team/worker", null)]
+    [InlineData("localhost:5000/team/worker:v1", "localhost:5000/team/worker", "v1")]
+    [InlineData("worker@sha256:abc", "worker@sha256:abc", null)]
+    public void SplitContainerImageNameAndTagSeparatesOnlyTheTag(string imageReference, string expectedName, string? expectedTag)
+    {
+        var (imageName, imageTag) = ResourceExtensions.SplitContainerImageNameAndTag(imageReference);
+
+        Assert.Equal(expectedName, imageName);
+        Assert.Equal(expectedTag, imageTag);
+    }
+
     [Fact]
     public void GetResourceTypeReturnsProjectForExecutableResourceWithProjectMetadata()
     {
@@ -433,7 +448,9 @@ public class ResourceExtensionsTests
             .WithImagePushOptions(callback);
         Assert.Single(containerResource.Resource.Annotations.OfType<ContainerImagePushOptionsCallbackAnnotation>());
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource extension binding and metadata behavior.
         var projectResource = builder.AddProject<Projects.ServiceA>("ServiceA")
+#pragma warning restore CS0618
             .WithImagePushOptions(callback);
         Assert.Single(projectResource.Resource.Annotations.OfType<ContainerImagePushOptionsCallbackAnnotation>());
 
@@ -668,5 +685,24 @@ public class ResourceExtensionsTests
         var result = resource.Resource.GetResolvedResourceNames();
 
         Assert.Equal(["test-abc123", "test-def456"], result);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    public void ResolveEndpointsTreatsZeroPublicPortAsUnspecified(int? port)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var resource = builder.AddContainer("container", "image")
+            .WithEndpoint(name: "tcp", port: port, targetPort: 1234);
+
+        var endpoint = Assert.Single(resource.Resource.ResolveEndpoints());
+
+        Assert.Equal(1234, endpoint.TargetPort.Value);
+        Assert.False(endpoint.TargetPort.IsAllocated);
+        Assert.False(endpoint.TargetPort.IsImplicit);
+        Assert.Equal(1234, endpoint.ExposedPort.Value);
+        Assert.False(endpoint.ExposedPort.IsAllocated);
+        Assert.True(endpoint.ExposedPort.IsImplicit);
     }
 }

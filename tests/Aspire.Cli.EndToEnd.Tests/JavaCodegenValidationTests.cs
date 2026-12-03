@@ -32,19 +32,11 @@ public sealed class JavaCodegenValidationTests(ITestOutputHelper output)
         await auto.TypeAsync("aspire init");
         await auto.EnterAsync();
         await auto.WaitUntilTextAsync("Which language would you like to use?", timeout: TimeSpan.FromSeconds(30));
-        await auto.DownAsync();
-        await auto.DownAsync();
-        await auto.WaitUntilTextAsync("> Java", timeout: TimeSpan.FromSeconds(5));
-        await auto.EnterAsync();
+        await auto.SelectAppHostLanguageAsync("Java");
         await auto.WaitUntilTextAsync("Created AppHost.java", timeout: TimeSpan.FromMinutes(2));
         await auto.DeclineAgentInitPromptAsync(counter);
 
         await auto.TypeAsync("aspire add Aspire.Hosting.Redis");
-        await auto.EnterAsync();
-        await auto.WaitUntilTextAsync("The package Aspire.Hosting.", timeout: TimeSpan.FromMinutes(2));
-        await auto.WaitForSuccessPromptAsync(counter);
-
-        await auto.TypeAsync("aspire add Aspire.Hosting.SqlServer");
         await auto.EnterAsync();
         await auto.WaitUntilTextAsync("The package Aspire.Hosting.", timeout: TimeSpan.FromMinutes(2));
         await auto.WaitForSuccessPromptAsync(counter);
@@ -60,18 +52,47 @@ public sealed class JavaCodegenValidationTests(ITestOutputHelper output)
             throw new InvalidOperationException($".aspire/modules directory was not created at {modulesDir}");
         }
 
+        var codegenHashPath = Path.Combine(modulesDir, ".codegen-hash");
+        var initialCodegenHash = File.Exists(codegenHashPath) ? File.ReadAllText(codegenHashPath) : null;
+
+        var builderPath = Path.Combine(modulesDir, "aspire", "IDistributedApplicationBuilder.java");
+        if (File.Exists(builderPath) && File.ReadAllText(builderPath).Contains("addSqlServer"))
+        {
+            throw new InvalidOperationException("Baseline SDK already exposes addSqlServer; test cannot verify refresh behavior after adding Aspire.Hosting.SqlServer.");
+        }
+
+        // Add regenerates the SDK too. Restore the entire baseline in the container so only
+        // aspire restore can produce the new exports, source list, and codegen hash.
+        await auto.RunCommandAsync("cp -a .aspire/modules ~/java-sdk-baseline", counter);
+        await auto.TypeAsync("aspire add Aspire.Hosting.SqlServer");
+        await auto.EnterAsync();
+        await auto.WaitUntilTextAsync("The package Aspire.Hosting.", timeout: TimeSpan.FromMinutes(2));
+        await auto.WaitForSuccessPromptAsync(counter);
+
+        await auto.RunCommandAsync("rm -rf .aspire/modules && cp -a ~/java-sdk-baseline .aspire/modules", counter);
+        Assert.Equal(initialCodegenHash, File.ReadAllText(codegenHashPath));
+        Assert.False(File.ReadAllText(builderPath).Contains("addSqlServer", StringComparison.Ordinal));
+
+        await auto.TypeAsync("aspire restore");
+        await auto.EnterAsync();
+        await auto.WaitUntilTextAsync("SDK code restored successfully", timeout: TimeSpan.FromMinutes(3));
+        await auto.WaitForSuccessPromptAsync(counter);
+
+        // Generated sources are laid out by package: every file declares `package aspire;`, so javac
+        // expects them under a matching `aspire/` directory. Only sources.txt sits at the modules root,
+        // because the compiler is driven as `javac @.aspire/modules/sources.txt` from the AppHost directory.
         var expectedFiles = new[]
         {
-            "Aspire.java",
-            "AspireClient.java",
-            "DistributedApplication.java",
-            "IDistributedApplicationBuilder.java",
+            "aspire/Aspire.java",
+            "aspire/AspireClient.java",
+            "aspire/DistributedApplication.java",
+            "aspire/IDistributedApplicationBuilder.java",
             "sources.txt"
         };
 
         foreach (var file in expectedFiles)
         {
-            var filePath = Path.Combine(modulesDir, file);
+            var filePath = Path.Combine(modulesDir, Path.Combine(file.Split('/')));
             if (!File.Exists(filePath))
             {
                 throw new InvalidOperationException($"Expected generated file not found: {filePath}");
@@ -84,14 +105,20 @@ public sealed class JavaCodegenValidationTests(ITestOutputHelper output)
             }
         }
 
-        var builderJava = File.ReadAllText(Path.Combine(modulesDir, "IDistributedApplicationBuilder.java"));
+        var builderJava = File.ReadAllText(Path.Combine(modulesDir, "aspire", "IDistributedApplicationBuilder.java"));
         if (!builderJava.Contains("addRedis"))
         {
             throw new InvalidOperationException("IDistributedApplicationBuilder.java does not contain addRedis from Aspire.Hosting.Redis");
         }
         if (!builderJava.Contains("addSqlServer"))
         {
-            throw new InvalidOperationException("IDistributedApplicationBuilder.java does not contain addSqlServer from Aspire.Hosting.SqlServer");
+            throw new InvalidOperationException("IDistributedApplicationBuilder.java does not contain addSqlServer from Aspire.Hosting.SqlServer; restore did not refresh an already-populated .aspire/modules");
+        }
+
+        var restoredCodegenHash = File.Exists(codegenHashPath) ? File.ReadAllText(codegenHashPath) : null;
+        if (initialCodegenHash == restoredCodegenHash)
+        {
+            throw new InvalidOperationException(".aspire/modules/.codegen-hash did not change after adding Aspire.Hosting.SqlServer and running aspire restore.");
         }
     }
 }

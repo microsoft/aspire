@@ -3,12 +3,13 @@ import { EventEmitter } from 'events';
 import * as sinon from 'sinon';
 import * as vscode from 'vscode';
 import { AppHostFilePresenceWatcher } from '../editor/AppHostFilePresenceWatcher';
-import { AppHostDataRepository } from '../views/AppHostDataRepository';
+import { AppHostDataRepository } from '../data/AppHostDataRepository';
 import { AspireTerminalProvider } from '../utils/AspireTerminalProvider';
-import * as cliModule from '../debugger/languages/cli';
+import * as cliModule from '../utils/process/cliProcess';
 // Import parsers so they self-register before the watcher consults them.
 import '../editor/parsers/csharpAppHostParser';
 import '../editor/parsers/jsTsAppHostParser';
+import '../editor/parsers/rustAppHostParser';
 
 interface CapturedListeners {
     tabsListeners: Array<() => void>;
@@ -21,10 +22,14 @@ interface CapturedListeners {
 // real via the spy) can drive ps polling without spawning an actual `aspire` process.
 class TestChildProcess extends EventEmitter {
     public killed = false;
+    public exitCode: number | null = null;
+    public signalCode: NodeJS.Signals | null = null;
     public stdout = new EventEmitter();
     public stderr = new EventEmitter();
     kill(): boolean {
         this.killed = true;
+        this.exitCode = 0;
+        this.emit('close', 0);
         return true;
     }
 }
@@ -34,7 +39,7 @@ function makeDocument(filePath: string, content: string): vscode.TextDocument {
     return {
         uri: vscode.Uri.file(filePath),
         fileName: filePath,
-        languageId: filePath.endsWith('.cs') ? 'csharp' : filePath.endsWith('.ts') ? 'typescript' : 'javascript',
+        languageId: filePath.endsWith('.cs') ? 'csharp' : filePath.endsWith('.ts') ? 'typescript' : filePath.endsWith('.rs') ? 'rust' : 'javascript',
         version: 1,
         isDirty: false,
         isClosed: false,
@@ -82,6 +87,7 @@ function makeDocument(filePath: string, content: string): vscode.TextDocument {
 
 const appHostCsContent = 'var builder = DistributedApplication.CreateBuilder(args);\nbuilder.AddRedis("cache");\nbuilder.Build().Run();';
 const appHostTsContent = 'import { createBuilder } from "@aspire/sdk";\nconst builder = await createBuilder();\nawait builder.addRedis("cache");';
+const appHostRustContent = 'fn main() {\n    let builder = create_builder(None)?;\n    builder.add_redis("cache")?;\n}';
 const nonAppHostCsContent = 'using System;\nclass Program { static void Main() { } }';
 const appHostProjectContent = '<Project Sdk="Aspire.AppHost.Sdk/13.5.0" />';
 const nonAppHostProjectContent = '<Project Sdk="Microsoft.NET.Sdk" />';
@@ -187,6 +193,7 @@ suite('AppHostFilePresenceWatcher', () => {
 
         assert.strictEqual(setOpenSpy.calledOnce, true);
         assert.deepStrictEqual(reportedPaths(setOpenSpy.firstCall), [fsPath('/test/AppHost.cs')]);
+        assert.strictEqual(setOpenSpy.firstCall.args[1], true);
         watcher.dispose();
     });
 
@@ -198,6 +205,19 @@ suite('AppHostFilePresenceWatcher', () => {
 
         assert.strictEqual(setOpenSpy.calledOnce, true);
         assert.deepStrictEqual(reportedPaths(setOpenSpy.firstCall), [fsPath('/test/AppHost.cs')]);
+        assert.strictEqual(setOpenSpy.firstCall.args[1], false);
+        assert.strictEqual(spawnStub.getCalls().filter(call => call.args[2]?.[0] === 'ps').length, 0);
+        watcher.dispose();
+    });
+
+    test('reports a backgrounded open Rust AppHost tab', async () => {
+        setOpenDocuments([makeDocument('/test/apphost.rs', appHostRustContent)], []);
+
+        const watcher = new AppHostFilePresenceWatcher(repository);
+        await waitForUpdate(watcher);
+
+        assert.strictEqual(setOpenSpy.calledOnce, true);
+        assert.deepStrictEqual(reportedPaths(setOpenSpy.firstCall), [fsPath('/test/apphost.rs')]);
         watcher.dispose();
     });
 
@@ -251,20 +271,65 @@ suite('AppHostFilePresenceWatcher', () => {
         watcher.dispose();
     });
 
-    test('a visible-editor change that leaves the open tab set unchanged does not re-report', async () => {
+    test('hiding an AppHost editor stops polling without removing its background tab from scope', async () => {
         const document = makeDocument('/test/AppHost.cs', appHostCsContent);
         setOpenDocuments([document]);
         const watcher = new AppHostFilePresenceWatcher(repository);
         await waitForUpdate(watcher);
         assert.strictEqual(setOpenSpy.calledOnce, true);
         assert.deepStrictEqual(reportedPaths(setOpenSpy.firstCall), [fsPath('/test/AppHost.cs')]);
+        const psProcess = spawnStub.getCalls().find(call => call.args[2]?.[0] === 'ps')?.returnValue;
+        assert.ok(psProcess, 'visible AppHost editor should start status watching');
 
         visibleDocuments = [];
         captured.visibleEditorsListeners.forEach(l => l());
         await waitForUpdate(watcher);
 
-        assert.strictEqual(setOpenSpy.callCount, 1, 'a visibility-only change must not re-report the unchanged open tab set');
+        assert.strictEqual(setOpenSpy.callCount, 2);
+        assert.deepStrictEqual(reportedPaths(setOpenSpy.secondCall), [fsPath('/test/AppHost.cs')]);
+        assert.strictEqual(setOpenSpy.secondCall.args[1], false);
+        assert.strictEqual(psProcess.killed, true);
         watcher.dispose();
+    });
+
+    test('quick editor switches do not restart status watching', async () => {
+        const document = makeDocument('/test/AppHost.cs', appHostCsContent);
+        setOpenDocuments([document]);
+        const watcher = new AppHostFilePresenceWatcher(repository);
+        await waitForUpdate(watcher);
+        const psCalls = () => spawnStub.getCalls().filter(call => call.args[2]?.[0] === 'ps');
+        const psProcess = psCalls()[0]?.returnValue;
+        assert.ok(psProcess);
+
+        visibleDocuments = [];
+        captured.visibleEditorsListeners.forEach(listener => listener());
+        await clock.tickAsync(100);
+        visibleDocuments = [document];
+        captured.visibleEditorsListeners.forEach(listener => listener());
+        await waitForUpdate(watcher);
+
+        assert.strictEqual(psCalls().length, 1);
+        assert.strictEqual(psProcess.killed, false);
+        assert.strictEqual(setOpenSpy.callCount, 1);
+        watcher.dispose();
+    });
+
+    test('showing a backgrounded AppHost editor resumes watching and disposal releases demand', async () => {
+        const document = makeDocument('/test/AppHost.cs', appHostCsContent);
+        setOpenDocuments([document], []);
+        const watcher = new AppHostFilePresenceWatcher(repository);
+        await waitForUpdate(watcher);
+        assert.strictEqual(setOpenSpy.firstCall.args[1], false);
+
+        visibleDocuments = [document];
+        captured.visibleEditorsListeners.forEach(listener => listener());
+        await waitForUpdate(watcher);
+        assert.strictEqual(setOpenSpy.secondCall.args[1], true);
+        const psProcess = spawnStub.getCalls().find(call => call.args[2]?.[0] === 'ps')?.returnValue;
+        assert.ok(psProcess);
+
+        watcher.dispose();
+        assert.strictEqual(psProcess.killed, true);
     });
 
     test('closing the last AppHost tab reports an empty set', async () => {
@@ -392,8 +457,10 @@ suite('AppHostFilePresenceWatcher', () => {
 
         assert.strictEqual(setOpenSpy.called, false);
     });
-});
 
-async function waitForUpdate(watcher: AppHostFilePresenceWatcher): Promise<void> {
-    await (watcher as unknown as { _updateTask: Promise<void> })._updateTask;
-}
+    async function waitForUpdate(watcher: AppHostFilePresenceWatcher): Promise<void> {
+        await clock.tickAsync(250);
+        await (watcher as unknown as { _updateTask: Promise<void> })._updateTask;
+        await clock.tickAsync(0);
+    }
+});

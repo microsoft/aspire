@@ -13,6 +13,7 @@ using Aspire.Cli.Packaging;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
+using Aspire.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Semver;
@@ -26,7 +27,9 @@ internal sealed class UpdateCommand : BaseCommand
 
     // CLI package metadata is required for this command's core update workflow, independently of
     // whether the generic update notification is enabled.
-    internal override bool RequiresCliPackageMetadata => true;
+    internal override bool RequiresCliPackageMetadata => !_isConfigSourceRefresh;
+    private bool _isConfigSourceRefresh;
+    internal bool IsConfigSourceRefresh => _isConfigSourceRefresh;
 
     private readonly IProjectLocator _projectLocator;
     private readonly IPackagingService _packagingService;
@@ -36,15 +39,22 @@ internal sealed class UpdateCommand : BaseCommand
     private readonly ICliUpdateNotifier _updateNotifier;
     private readonly IFeatures _features;
     private readonly IEnvironment _environment;
+    private readonly ICliHostEnvironment _hostEnvironment;
     private readonly IConfigurationService _configurationService;
+    private readonly ITemporaryStorage _temporaryStorage;
     private readonly IConfiguration _configuration;
     private readonly IEnumerable<IMigration> _migrations;
     private readonly IProcessPathProvider _processPathProvider;
+    private readonly RepositoryToolUpdater _repositoryToolUpdater;
 
     private static readonly OptionWithLegacy<FileInfo?> s_appHostOption = new("--apphost", "--project", UpdateCommandStrings.ProjectArgumentDescription);
     private static readonly Option<bool> s_selfOption = new("--self")
     {
         Description = UpdateCommandStrings.SelfOptionDescription
+    };
+    internal static readonly Option<bool> s_configSourceOption = new("--config-source")
+    {
+        Description = ConfigSourceStrings.RefreshOptionDescription
     };
     private static readonly Option<bool> s_yesOption = new("--yes")
     {
@@ -54,6 +64,10 @@ internal sealed class UpdateCommand : BaseCommand
     private static readonly Option<bool> s_migrateOption = new("--migrate")
     {
         Description = UpdateCommandStrings.MigrateOptionDescription
+    };
+    private static readonly Option<bool> s_dryRunOption = new("--dry-run")
+    {
+        Description = UpdateCommandStrings.DryRunOptionDescription
     };
     private static readonly Option<string?> s_nugetConfigDirOption = new("--nuget-config-dir")
     {
@@ -73,6 +87,8 @@ internal sealed class UpdateCommand : BaseCommand
         IConfiguration configuration,
         IEnumerable<IMigration> migrations,
         IProcessPathProvider processPathProvider,
+        RepositoryToolUpdater repositoryToolUpdater,
+        ITemporaryStorage temporaryStorage,
         CommonCommandServices services)
         : base("update", UpdateCommandStrings.Description, services)
     {
@@ -84,18 +100,30 @@ internal sealed class UpdateCommand : BaseCommand
         _updateNotifier = services.UpdateNotifier;
         _features = services.Features;
         _environment = environment;
+        _hostEnvironment = services.HostEnvironment;
         _configurationService = configurationService;
         _configuration = configuration;
         _migrations = migrations;
         _processPathProvider = processPathProvider;
+        _repositoryToolUpdater = repositoryToolUpdater;
+        _temporaryStorage = temporaryStorage;
 
         Options.Add(s_appHostOption);
         Options.Add(s_selfOption);
+        Options.Add(s_configSourceOption);
+        Options.Add(ConfigSourceService.s_useSourceOption);
         Options.Add(s_yesOption);
         Options.Add(s_migrateOption);
+        Options.Add(s_dryRunOption);
         Options.Add(s_nugetConfigDirOption);
 
-        AddNonInteractiveRequiresYesValidator(this, s_yesOption);
+        Validators.Add(result =>
+        {
+            if (result.GetValue(RootCommand.NonInteractiveOption) && !result.GetValue(s_yesOption) && !result.GetValue(s_dryRunOption))
+            {
+                result.AddError(string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.NonInteractiveRequiresYesFormat, Name));
+            }
+        });
 
         // Customize description based on whether staging channel is enabled
         var isStagingEnabled = IsStagingChannelAvailable();
@@ -117,6 +145,29 @@ internal sealed class UpdateCommand : BaseCommand
             Hidden = true
         };
         Options.Add(_qualityOption);
+        // Config-source refresh bypasses package and CLI updates. Reject their options
+        // rather than silently ignoring them in the config-only execution path.
+        Validators.Add(result =>
+        {
+            if (result.GetValue(s_configSourceOption) &&
+                (result.GetValue(s_selfOption) || result.GetValue(s_migrateOption) || result.GetValue(s_dryRunOption)
+                || result.GetResult(_channelOption) is not null || result.GetResult(_qualityOption) is not null
+                || result.GetResult(s_nugetConfigDirOption) is not null))
+            {
+                result.AddError(ConfigSourceStrings.IncompatibleOptions);
+            }
+            if (result.GetValue(s_dryRunOption) && !result.GetValue(s_configSourceOption) &&
+                (result.GetValue(s_selfOption) || result.GetValue(s_migrateOption) ||
+                 string.IsNullOrWhiteSpace(result.GetValue(_channelOption) ?? result.GetValue(_qualityOption))))
+            {
+                result.AddError(UpdateCommandStrings.DryRunRequiresChannel);
+            }
+        });
+    }
+
+    internal override void PrepareForExecution(ParseResult parseResult)
+    {
+        _isConfigSourceRefresh = parseResult.GetValue(s_configSourceOption);
     }
 
     private string? GetDotNetToolUpdateCommand()
@@ -149,9 +200,49 @@ internal sealed class UpdateCommand : BaseCommand
         return InstallSourceExtensions.ParseInstallSource(source) == InstallSource.Nix;
     }
 
+    private async Task<DirectoryInfo> ResolveConfigSourceDirectoryAsync(FileInfo? requestedFile, CancellationToken cancellationToken)
+    {
+        var directory = requestedFile is null ? ExecutionContext.WorkingDirectory
+            : Directory.Exists(requestedFile.FullName) ? new DirectoryInfo(requestedFile.FullName) : requestedFile.Directory!;
+        var configuredFile = requestedFile ?? await _projectLocator.GetAppHostFromSettingsAsync(cancellationToken);
+        if (configuredFile is not null && !Directory.Exists(configuredFile.FullName))
+        {
+            return configuredFile.Directory!;
+        }
+        // Explicit directory targets must discover their AppHost first. Config-only
+        // refresh can use the nearest local configuration and global configuration.
+        try
+        {
+            var selectedFile = await _projectLocator.UseOrFindAppHostProjectFileAsync(configuredFile, createSettingsFile: false, cancellationToken);
+            return selectedFile?.Directory ?? directory;
+        }
+        catch (ProjectLocatorException ex) when (ex.FailureReason is ProjectLocatorFailureReason.NoProjectFileFound or ProjectLocatorFailureReason.ProjectFileDoesntExist)
+        {
+            // Config refresh does not need a buildable AppHost. Let the source lookup
+            // report the missing binding rather than attempting package/SDK recovery.
+            return directory;
+        }
+    }
+
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
+        if (parseResult.GetValue(s_configSourceOption))
+        {
+            ConfigSources.EnsureEnabled();
+
+            var requestedFile = parseResult.GetValue(s_appHostOption);
+            if (requestedFile is not null && !requestedFile.Exists && !Directory.Exists(requestedFile.FullName))
+            {
+                return CommandResult.Failure(CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionDoesntExist);
+            }
+
+            var directory = await ResolveConfigSourceDirectoryAsync(requestedFile, cancellationToken);
+            await ConfigSources.CheckProjectAsync(directory, force: true, cancellationToken);
+            return CommandResult.Success();
+        }
+
         var isSelfUpdate = parseResult.GetValue(s_selfOption);
+        var dryRun = parseResult.GetValue(s_dryRunOption);
 
         // If --self is specified, handle CLI self-update
         if (isSelfUpdate)
@@ -197,57 +288,81 @@ internal sealed class UpdateCommand : BaseCommand
             // rewriting that pin is precisely what this command does. Prefer the settings
             // lookup, which does not MSBuild-validate the path, and only fall through to the
             // strict discovery path when no AppHost is recorded in settings.
-            FileInfo? projectFile;
-            if (passedAppHostProjectFile is not null)
+            FileInfo? projectFile = null;
+            IReadOnlyList<RepositoryToolManifest>? toolManifests = null;
+            try
             {
-                projectFile = await _projectLocator.UseOrFindAppHostProjectFileAsync(passedAppHostProjectFile, createSettingsFile: true, cancellationToken);
+                if (dryRun)
+                {
+                    projectFile = await ResolveDryRunAppHostAsync(passedAppHostProjectFile, cancellationToken);
+                }
+                else if (passedAppHostProjectFile is not null)
+                {
+                    projectFile = await _projectLocator.UseOrFindAppHostProjectFileAsync(passedAppHostProjectFile, createSettingsFile: !dryRun, cancellationToken);
+                }
+                else
+                {
+                    projectFile = await _projectLocator.GetAppHostFromSettingsAsync(cancellationToken)
+                        ?? await _projectLocator.UseOrFindAppHostProjectFileAsync(null, createSettingsFile: !dryRun, cancellationToken);
+                }
             }
-            else
+            catch (ProjectLocatorException ex) when (passedAppHostProjectFile is null && ex.FailureReason == ProjectLocatorFailureReason.NoProjectFileFound)
             {
-                projectFile = await _projectLocator.GetAppHostFromSettingsAsync(cancellationToken)
-                    ?? await _projectLocator.UseOrFindAppHostProjectFileAsync(null, createSettingsFile: true, cancellationToken);
+                toolManifests = await _repositoryToolUpdater.FindManifestsAsync(ExecutionContext.WorkingDirectory, cancellationToken);
+                if (toolManifests.Count == 0)
+                {
+                    throw;
+                }
             }
-            if (projectFile is null)
+
+            if (projectFile is null && passedAppHostProjectFile is not null)
             {
                 return CommandResult.Failure(CliExitCodes.FailedToFindProject);
             }
 
-            var project = _projectFactory.GetProject(projectFile);
-            var isProjectReferenceMode = project.IsUsingProjectReferences(projectFile);
-
-            // Resolve the channel using the documented precedence:
-            //   1. explicit --channel / hidden --quality
-            //   2. nearest local app config "channel" (relative to the resolved AppHost project, NOT cwd)
-            //   3. global config "channel"
-            //   4. interactive channel prompt when appropriate (PR hives present)
-            //   5. implicit/default channel as the documented fallback
-            // The directory-scoped lookup is critical: `aspire update --apphost <elsewhere>`
-            // must consult the selected project's config tree, not the user's launch cwd.
-            // The process-wide IConfiguration is rooted at the launch cwd at startup, so
-            // using it here would silently read the wrong app's local config (issue #16650).
-            //
-            // Step 3 (global config "channel") is intentionally a read-only path: no CLI
-            // code path seeds the global "channel" config (neither the acquisition scripts
-            // nor `aspire update --self` write it), and the running CLI's channel is
-            // already discoverable via the AspireCliChannel assembly metadata. The global
-            // read remains so users who explicitly ran `aspire config set -g channel <x>`
-            // continue to have their preference honored.
-            // TODO: revisit removing the step-3 fallback once telemetry confirms global
-            // channel usage is negligible.
-            var channelName = parseResult.GetValue(_channelOption) ?? parseResult.GetValue(_qualityOption);
-            var channelFromConfig = false;
-            if (string.IsNullOrWhiteSpace(channelName))
+            var updateDirectory = projectFile?.Directory ?? ExecutionContext.WorkingDirectory;
+            ConfigSources.CheckForConfigSourceUpdates(updateDirectory, cancellationToken);
+            toolManifests ??= await _repositoryToolUpdater.FindManifestsAsync(updateDirectory, cancellationToken);
+            if (projectFile is null && toolManifests.Count == 0)
             {
-                var configLookupDirectory = projectFile.Directory ?? ExecutionContext.WorkingDirectory;
-                channelName = await _configurationService.GetConfigurationFromDirectoryAsync("channel", configLookupDirectory, cancellationToken: cancellationToken);
+                return CommandResult.Failure(CliExitCodes.FailedToFindProject);
+            }
+
+            if (projectFile is not null && !dryRun)
+            {
+                await ConfigSources.SelectForUpdateAsync(updateDirectory, parseResult, cancellationToken);
+            }
+
+            var project = projectFile is not null ? _projectFactory.GetProject(projectFile) : null;
+            if (dryRun && project?.LanguageId != KnownLanguageId.CSharp)
+            {
+                return CommandResult.Failure(CliExitCodes.InvalidCommand, UpdateCommandStrings.DryRunRequiresDotNet);
+            }
+            var isProjectReferenceMode = project is not null && projectFile is not null && project.IsUsingProjectReferences(projectFile);
+
+            // Explicit options override configuration. Scope configuration lookup to the
+            // selected AppHost, not the launch directory (issue #16650).
+            var channelName = parseResult.GetValue(_channelOption) ?? parseResult.GetValue(_qualityOption);
+            var hasExplicitChannel = !string.IsNullOrWhiteSpace(channelName);
+            var channelFromConfig = false;
+            if (!hasExplicitChannel)
+            {
+                channelName = await _configurationService.GetConfigurationFromDirectoryAsync(
+                    "channel", updateDirectory, cancellationToken: cancellationToken);
                 channelFromConfig = !string.IsNullOrWhiteSpace(channelName);
             }
+
+            // Without a selected channel, C# updates preserve native NuGet policy rather
+            // than choosing replacement feeds from the CLI identity or available hives.
+            var preserveNuGetPolicy = project?.LanguageId == KnownLanguageId.CSharp && !hasExplicitChannel && !channelFromConfig;
 
             PackageChannel channel;
 
             var allChannels = await InteractionService.ShowStatusAsync(
                 UpdateCommandStrings.CheckingForUpdates,
-                async () => await _packagingService.GetChannelsAsync(cancellationToken, channelName));
+                async () => preserveNuGetPolicy
+                    ? [_packagingService.GetImplicitChannel()]
+                    : await _packagingService.GetChannelsAsync(cancellationToken, channelName));
 
             if (!string.IsNullOrWhiteSpace(channelName))
             {
@@ -255,25 +370,22 @@ internal sealed class UpdateCommand : BaseCommand
                 var matchedChannel = allChannels.FirstOrDefault(c => string.Equals(c.Name, channelName, StringComparisons.ChannelName));
                 if (matchedChannel is null)
                 {
-                    // When the user explicitly asked for the 'staging' channel and the packaging
+                    // When the selected channel is 'staging' and the packaging
                     // service refused to synthesize it (daily/local/pr-N CLI without an override),
                     // surface the packaging-service reason instead of the generic "no channel
                     // matching" message — the generic message hides the actual fix from the user.
                     // See https://github.com/microsoft/aspire/issues/16652.
-                    if (string.Equals(channelName, PackageChannelNames.Staging, StringComparisons.ChannelName))
-                    {
-                        var stagingUnavailableReason = _packagingService.GetStagingChannelUnavailableReason();
-                        if (stagingUnavailableReason is not null)
-                        {
-                            throw new ChannelNotFoundException(stagingUnavailableReason);
-                        }
-                    }
-
-                    throw new ChannelNotFoundException(string.Format(
+                    var stagingUnavailableReason = string.Equals(channelName, PackageChannelNames.Staging, StringComparisons.ChannelName)
+                        ? _packagingService.GetStagingChannelUnavailableReason()
+                        : null;
+                    var message = stagingUnavailableReason ?? string.Format(
                         CultureInfo.CurrentCulture,
                         UpdateCommandStrings.NoChannelFoundMatching,
                         channelName,
-                        string.Join(", ", allChannels.Select(c => c.Name))));
+                        string.Join(", ", allChannels.Select(c => c.Name)));
+                    throw new ChannelNotFoundException(channelFromConfig
+                        ? string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.ConfiguredChannelNotFoundFormat, channelName, message)
+                        : message);
                 }
 
                 channel = matchedChannel;
@@ -281,7 +393,18 @@ internal sealed class UpdateCommand : BaseCommand
                 if (channelFromConfig)
                 {
                     _logger.LogDebug("Using channel '{ChannelName}' from configuration.", channel.Name);
+                    if (!string.Equals(channel.Name, PackageChannelNames.Stable, StringComparisons.ChannelName))
+                    {
+                        InteractionService.DisplayMessage(KnownEmojis.Information, string.Format(
+                            CultureInfo.CurrentCulture,
+                            UpdateCommandStrings.UsingConfiguredChannelFormat,
+                            channel.Name));
+                    }
                 }
+            }
+            else if (preserveNuGetPolicy)
+            {
+                channel = allChannels.First(c => c.Type is PackageChannelType.Implicit);
             }
             else if (isProjectReferenceMode)
             {
@@ -343,26 +466,50 @@ internal sealed class UpdateCommand : BaseCommand
                 }
             }
 
+            if (dryRun && channel.Type != PackageChannelType.Explicit)
+            {
+                return CommandResult.Failure(CliExitCodes.InvalidCommand, UpdateCommandStrings.DryRunRequiresChannel);
+            }
+
             // Update packages using the appropriate project handler
             // The validator ensures --yes is required when --non-interactive is specified,
             // so by this point --yes is always explicitly provided in non-interactive mode.
             // defaultValue: true means the interactive prompt defaults to "yes" (accept).
             var confirmBinding = PromptBinding.Create(parseResult, s_yesOption, defaultValue: true);
-            var nugetConfigDirBinding = PromptBinding.Create(parseResult, s_nugetConfigDirOption);
-            var updateContext = new UpdatePackagesContext
+            var hasRepositoryTools = toolManifests.Count > 0;
+            if (projectFile is null || project is null)
             {
-                AppHostFile = projectFile,
-                Channel = channel,
-                ConfirmBinding = confirmBinding,
-                NuGetConfigDirBinding = nugetConfigDirBinding
-            };
-            var cliUpdateResult = await TryUpdateCliBeforeGuestProjectUpdateAsync(project, projectFile, channel, confirmBinding, parseResult, cancellationToken);
+                await _repositoryToolUpdater.UpdateAsync(toolManifests, channel, confirmBinding, cancellationToken);
+                return CommandResult.Success();
+            }
+
+            // A repository-pinned CLI is updated through its manifest, not by replacing the
+            // executable currently running (which may be in a shared package cache).
+            var (cliUpdateResult, skipRepositoryToolUpdates) = await TryUpdateCliBeforeGuestProjectUpdateAsync(
+                project, projectFile, channel, confirmBinding, parseResult, toolManifests, cancellationToken);
             if (cliUpdateResult is not null)
             {
                 return cliUpdateResult;
             }
 
+            var toolUpdateStep = skipRepositoryToolUpdates || dryRun ? null :
+                await _repositoryToolUpdater.GetUpdateStepAsync(toolManifests, channel, cancellationToken);
+            var updateContext = new UpdatePackagesContext
+            {
+                AppHostFile = projectFile,
+                Channel = channel,
+                HasExplicitChannel = hasExplicitChannel || channelFromConfig,
+                DryRun = dryRun,
+                SupportsInteractiveInput = _hostEnvironment.SupportsInteractiveInput,
+                ConfirmBinding = confirmBinding,
+                NuGetConfigDirBinding = PromptBinding.Create(parseResult, s_nugetConfigDirOption),
+                AdditionalUpdateSteps = toolUpdateStep is null ? [] : [toolUpdateStep]
+            };
             await project.UpdatePackagesAsync(updateContext, cancellationToken);
+            if (dryRun)
+            {
+                return CommandResult.Success();
+            }
 
             // The package update may have moved the project onto a newer Aspire version whose
             // recommended conventions require an on-disk migration (e.g. apphost.ts -> apphost.mts).
@@ -375,7 +522,8 @@ internal sealed class UpdateCommand : BaseCommand
 
             // After successful project update, check if CLI update is available and prompt
             // Only prompt if the channel supports CLI downloads (has a non-null CliDownloadBaseUrl)
-            if (_cliDownloader is not null &&
+            if (!hasRepositoryTools &&
+                _cliDownloader is not null &&
                 _updateNotifier.IsUpdateAvailable() &&
                 !string.IsNullOrEmpty(channel.CliDownloadBaseUrl))
             {
@@ -422,14 +570,14 @@ internal sealed class UpdateCommand : BaseCommand
         catch (ProjectLocatorException ex)
         {
             // Check if this is a "no project found" error and prompt for self-update
-            if (string.Equals(ex.Message, ErrorStrings.NoProjectFileFound, StringComparisons.CliInputOrOutput))
+            if (ex.FailureReason == ProjectLocatorFailureReason.NoProjectFileFound)
             {
                 // dotnet tool and npm installs have package-manager-specific update commands, so
                 // this recovery path does not prompt for archive self-update in those cases. Nix
                 // does not have a launcher-provided command here; let it reach ExecuteSelfUpdateAsync
                 // where the Nix store guard can print Nix-specific guidance instead of writing to
                 // the read-only install path.
-                if (GetDotNetToolUpdateCommand() is null && GetNpmUpdateCommand() is null && _cliDownloader is not null)
+                if (!dryRun && GetDotNetToolUpdateCommand() is null && GetNpmUpdateCommand() is null && _cliDownloader is not null)
                 {
                     var shouldUpdateCli = await InteractionService.PromptConfirmAsync(
                         UpdateCommandStrings.NoAppHostFoundUpdateCliPrompt,
@@ -510,7 +658,11 @@ internal sealed class UpdateCommand : BaseCommand
 
         if (pending.Count == 0)
         {
-            InteractionService.DisplaySubtleMessage(MigrationStrings.NothingToMigrate);
+            // Removing Aspire.AppHost.Sdk is intentionally not an automatic migration, so don't claim the
+            // project already follows the latest conventions when the next build will still emit ASPIRE012.
+            InteractionService.DisplaySubtleMessage(DotNetAppHostProject.UsesObsoleteAppHostSdk(projectFile)
+                ? MigrationStrings.NoAutomaticMigrationsAppHostSdkObsolete
+                : MigrationStrings.NothingToMigrate);
             return;
         }
 
@@ -548,25 +700,53 @@ internal sealed class UpdateCommand : BaseCommand
                 // The packages were already updated successfully; a migration failure should warn
                 // but not fail the overall update so the user keeps the successful package update.
                 _logger.LogDebug(ex, "Migration '{MigrationId}' apply failed", migration.Id);
-                InteractionService.DisplayMessage(KnownEmojis.Warning, UpdateCommandStrings.MigrationApplyFailedWarning);
+                InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, UpdateCommandStrings.MigrationApplyFailedWarning);
             }
         }
     }
 
-    private async Task<CommandResult?> TryUpdateCliBeforeGuestProjectUpdateAsync(
+    private async Task<FileInfo> ResolveDryRunAppHostAsync(FileInfo? requestedFile, CancellationToken cancellationToken)
+    {
+        // Update is also a recovery command. Avoid locator validation, which can resolve
+        // NuGet SDKs before the updater establishes the dry run's isolated environment.
+        if (requestedFile is not null && !Directory.Exists(requestedFile.FullName))
+        {
+            if (!requestedFile.Exists)
+            {
+                throw new ProjectLocatorException(ErrorStrings.ProjectFileDoesntExist, ProjectLocatorFailureReason.ProjectFileDoesntExist);
+            }
+            return requestedFile;
+        }
+        if (requestedFile is null && await _projectLocator.GetAppHostFromSettingsAsync(cancellationToken) is { } configured)
+        {
+            return configured;
+        }
+        var candidates = await _projectLocator.FindAppHostProjectFilesAsync(
+            requestedFile is null ? ExecutionContext.WorkingDirectory : new DirectoryInfo(requestedFile.FullName),
+            requestedFile is null ? AppHostDiscoveryScope.DefaultFiltered : AppHostDiscoveryScope.ExplicitDirectory,
+            cancellationToken, skipValidation: true);
+        return candidates.Count switch
+        {
+            1 => candidates[0],
+            0 => throw new ProjectLocatorException(ErrorStrings.NoProjectFileFound, ProjectLocatorFailureReason.NoProjectFileFound),
+            _ => throw new ProjectLocatorException(ErrorStrings.MultipleProjectFilesFound, ProjectLocatorFailureReason.MultipleProjectFilesFound)
+        };
+    }
+
+    private async Task<(CommandResult? Result, bool SkipRepositoryToolUpdates)> TryUpdateCliBeforeGuestProjectUpdateAsync(
         IAppHostProject project,
         FileInfo projectFile,
         PackageChannel channel,
         PromptBinding<bool> confirmBinding,
         ParseResult parseResult,
+        IReadOnlyList<RepositoryToolManifest> toolManifests,
         CancellationToken cancellationToken)
     {
-        if (_cliDownloader is null ||
-            string.IsNullOrEmpty(channel.CliDownloadBaseUrl) ||
+        if ((toolManifests.Count == 0 && (_cliDownloader is null || string.IsNullOrEmpty(channel.CliDownloadBaseUrl))) ||
             project.LanguageId.Equals(KnownLanguageId.CSharp, StringComparison.OrdinalIgnoreCase) ||
             projectFile.Directory is not { } projectDirectory)
         {
-            return null;
+            return (null, false);
         }
 
         var targetSdkVersion = await GetLatestGuestSdkVersionAsync(channel, projectDirectory, cancellationToken);
@@ -574,7 +754,26 @@ internal sealed class UpdateCommand : BaseCommand
             !SemVersion.TryParse(ExecutionContext.IdentitySdkVersion, SemVersionStyles.Strict, out var currentCliVersion) ||
             SemVersion.PrecedenceComparer.Compare(targetSdkVersion, currentCliVersion) <= 0)
         {
-            return null;
+            return (null, false);
+        }
+
+        if (toolManifests.Count > 0)
+        {
+            // Guest SDK generation still needs a compatible CLI. Update the repository pin
+            // and let the user restore it and re-run rather than overwriting
+            // the running executable or generating code with an incompatible CLI.
+            var toolUpdateResult = await _repositoryToolUpdater.UpdateAsync(toolManifests, channel, confirmBinding, cancellationToken);
+            if (toolUpdateResult == RepositoryToolUpdateResult.Declined)
+            {
+                // Continue the project update without asking to change the same CLI pins again.
+                return (null, true);
+            }
+            if (toolUpdateResult == RepositoryToolUpdateResult.NoChanges)
+            {
+                _repositoryToolUpdater.DisplayRestoreGuidance(toolManifests);
+            }
+            InteractionService.DisplayMessage(KnownEmojis.Information, UpdateCommandStrings.ProjectUpdateSkippedAfterCliUpdateMessage);
+            return (CommandResult.Success(), false);
         }
 
         var shouldUpdateCli = await InteractionService.PromptConfirmAsync(
@@ -584,7 +783,7 @@ internal sealed class UpdateCommand : BaseCommand
 
         if (!shouldUpdateCli)
         {
-            return null;
+            return (null, false);
         }
 
         var dotNetToolUpdateCommand = GetDotNetToolUpdateCommand();
@@ -593,7 +792,7 @@ internal sealed class UpdateCommand : BaseCommand
             InteractionService.DisplayMessage(KnownEmojis.Information, UpdateCommandStrings.DotNetToolSelfUpdateMessage);
             InteractionService.DisplayPlainText($"  {dotNetToolUpdateCommand}");
             InteractionService.DisplayMessage(KnownEmojis.Information, UpdateCommandStrings.ProjectUpdateSkippedAfterCliUpdateMessage);
-            return CommandResult.Success();
+            return (CommandResult.Success(), false);
         }
 
         var npmUpdateCommand = GetNpmUpdateCommand();
@@ -602,7 +801,7 @@ internal sealed class UpdateCommand : BaseCommand
             InteractionService.DisplayMessage(KnownEmojis.Information, UpdateCommandStrings.NpmSelfUpdateMessage);
             InteractionService.DisplayPlainText($"  {npmUpdateCommand}");
             InteractionService.DisplayMessage(KnownEmojis.Information, UpdateCommandStrings.ProjectUpdateSkippedAfterCliUpdateMessage);
-            return CommandResult.Success();
+            return (CommandResult.Success(), false);
         }
 
         var selfUpdateResult = await ExecuteSelfUpdateAsync(parseResult, channel.Name, cancellationToken);
@@ -611,7 +810,7 @@ internal sealed class UpdateCommand : BaseCommand
             InteractionService.DisplayMessage(KnownEmojis.Information, UpdateCommandStrings.ProjectUpdateSkippedAfterCliUpdateMessage);
         }
 
-        return selfUpdateResult;
+        return (selfUpdateResult, false);
     }
 
     private async Task<SemVersion?> GetLatestGuestSdkVersionAsync(PackageChannel channel, DirectoryInfo projectDirectory, CancellationToken cancellationToken)
@@ -665,10 +864,9 @@ internal sealed class UpdateCommand : BaseCommand
 
         var channel = selectedChannel ?? parseResult.GetValue(_channelOption) ?? parseResult.GetValue(_qualityOption);
 
-        // If channel is not specified, prompt the user to select one. The choice
-        // applies only to this self-update invocation; subsequent 'aspire new'
-        // and 'aspire init' commands resolve channel per-project from
-        // aspire.config.json, not from any global setting.
+        // If channel is not specified, prompt the user to select one. Installs with a route
+        // sidecar persist the choice as CLI identity for later implicit updates. This does not
+        // create a global project setting; project channels remain configured in aspire.config.json.
         if (string.IsNullOrEmpty(channel))
         {
             var isStagingEnabled = IsStagingChannelAvailable();
@@ -729,7 +927,7 @@ internal sealed class UpdateCommand : BaseCommand
 
             // Replace the current CLI in-place. Package-manager-owned installs that should not
             // be mutated, such as dotnet tool, npm, and Nix, are handled before this path.
-            await ExtractAndUpdateAsync(archivePath, cancellationToken);
+            await ExtractAndUpdateAsync(archivePath, channel, cancellationToken);
 
             return CommandResult.Success();
         }
@@ -745,7 +943,7 @@ internal sealed class UpdateCommand : BaseCommand
         }
     }
 
-    private async Task ExtractAndUpdateAsync(string archivePath, CancellationToken cancellationToken)
+    private async Task ExtractAndUpdateAsync(string archivePath, string channel, CancellationToken cancellationToken)
     {
         // Archive self-update is a same-directory replacement, not an installer that searches
         // for a writable fallback. If the executable is package-manager-owned, installing
@@ -764,7 +962,7 @@ internal sealed class UpdateCommand : BaseCommand
 
         var exeName = _environment.IsWindows() ? "aspire.exe" : "aspire";
         var targetExePath = Path.Combine(installDir, exeName);
-        var tempExtractDir = Directory.CreateTempSubdirectory("aspire-cli-extract").FullName;
+        var tempExtractDir = _temporaryStorage.CreateTempSubdirectory("extract-").FullName;
 
         try
         {
@@ -786,6 +984,12 @@ internal sealed class UpdateCommand : BaseCommand
             {
                 throw new FileNotFoundException($"Extracted CLI executable not found: {newExePath}");
             }
+
+            // Prepare the sidecar before replacing the running single-file executable. JSON
+            // serialization can load framework assemblies lazily, and after replacement the
+            // bundle loader could resolve those assemblies from the new executable instead of
+            // the bundle used by this process.
+            using var sidecarUpdate = InstallSidecarWriter.PrepareForSelfUpdate(installDir, channel);
 
             // Backup current executable if it exists
             var exeDir = Path.GetDirectoryName(targetExePath)!;
@@ -823,9 +1027,6 @@ internal sealed class UpdateCommand : BaseCommand
                     throw new InvalidOperationException("New CLI executable failed verification test.");
                 }
 
-                // If we get here, the update was successful, clean up old backups
-                FileDeleteHelper.TryCleanupOldItems(exeDir, exeName);
-
                 // The new binary will extract its embedded bundle on first run via EnsureExtractedAsync.
                 // No proactive extraction needed — the payload is inside the new binary's embedded resources,
                 // which are only accessible when that binary is running.
@@ -835,6 +1036,17 @@ internal sealed class UpdateCommand : BaseCommand
                 {
                     InteractionService.DisplayMessage(KnownEmojis.Information, $"Note: {installDir} is not in your PATH. Add it to use the updated CLI globally.");
                 }
+
+                // Shared staging archives can contain a ship-candidate binary deliberately stamped
+                // as stable. Persist the channel selected by this update so the next invocation keeps
+                // using staging instead of falling back to the binary stamp. Remove any sidecar version
+                // and commit assigned to the previous executable so identity falls back to the replacement
+                // binary's metadata. Commit while the executable backup still exists so a sidecar
+                // failure restores the previous CLI.
+                sidecarUpdate?.Commit();
+
+                // If we get here, both the executable and its identity were updated successfully.
+                FileDeleteHelper.TryCleanupOldItems(exeDir, exeName);
             }
             catch
             {
@@ -903,27 +1115,11 @@ internal sealed class UpdateCommand : BaseCommand
     {
         try
         {
-            var psi = new ProcessStartInfo
-            {
-                FileName = exePath,
-                Arguments = "--version",
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false
-            };
+            var result = await Process.RunAndCaptureTextAsync(exePath, ["--version"], cancellationToken);
 
-            using var process = Process.Start(psi);
-            if (process is null)
+            if (result.ExitStatus.ExitCode == 0)
             {
-                return null;
-            }
-
-            var output = await process.StandardOutput.ReadToEndAsync(cancellationToken);
-            await process.WaitForExitAsync(cancellationToken);
-
-            if (process.ExitCode == 0)
-            {
-                var version = output.Trim();
+                var version = result.StandardOutput.Trim();
                 InteractionService.DisplaySuccess($"Updated to version: {version}");
                 return version;
             }
