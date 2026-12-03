@@ -6,7 +6,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Backchannel;
-using Aspire.Cli.Commands;
 using Aspire.Cli.Mcp.Tools;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
@@ -67,7 +66,7 @@ public class ListTracesToolTests
         Assert.True(tracesRequestUri is not null, exception.ToString());
         Assert.Equal("request-user:request-password", tracesRequestUri.UserInfo);
         Assert.Equal(
-            $"?accessKey=request-secret&view=resources&limit={TelemetryCommandHelpers.MaxTelemetryLimit}",
+            $"?accessKey=request-secret&view=resources&limit={ListTracesTool.DefaultLimit}",
             tracesRequestUri.Query);
         foreach (var diagnostic in new[] { exception.Message }.Concat(
             sink.Writes.Select(write => $"{write.Message} {write.Exception}")))
