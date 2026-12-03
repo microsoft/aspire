@@ -18904,7 +18904,7 @@ type DistributedApplicationBuilder interface {
 	//
 	// Parameters:
 	//   - name: The name of the resource.
-	//   - packageId: The package id of the tool.
+	//   - packageId: The package ID of the tool.
 	//
 	// Returns: The resource builder.
 	//
@@ -18913,7 +18913,7 @@ type DistributedApplicationBuilder interface {
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
 	//
-	// Deprecated: Use AddDotnetCliTool from the Aspire.Hosting.Dotnet package
+	// Deprecated: Use addDotnetCliTool from the Aspire.Hosting.Dotnet package
 	// instead.
 	AddDotnetTool(name string, packageId string) DotnetToolResource
 

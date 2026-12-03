@@ -67,7 +67,7 @@
         packageId
       ],
       IsObsolete: true,
-      ObsoleteMessage: Use AddDotnetCliTool from the Aspire.Hosting.Dotnet package instead.
+      ObsoleteMessage: Use addDotnetCliTool from the Aspire.Hosting.Dotnet package instead.
     },
     {
       CapabilityId: Aspire.Hosting/withToolIgnoreExistingFeeds,

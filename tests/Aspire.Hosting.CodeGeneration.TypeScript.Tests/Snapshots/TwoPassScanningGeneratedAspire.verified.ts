@@ -10243,10 +10243,10 @@ export interface DistributedApplicationBuilder {
     /**
      * Adds a .NET tool resource to the application model.
      * @param name The name of the resource.
-     * @param packageId The package id of the tool.
+     * @param packageId The package ID of the tool.
      * @returns The resource builder.
      * @experimental
-     * @deprecated Use AddDotnetCliTool from the Aspire.Hosting.Dotnet package instead.
+     * @deprecated Use addDotnetCliTool from the Aspire.Hosting.Dotnet package instead.
      */
     addDotnetTool(name: string, packageId: string): DotnetToolResourcePromise;
     /**
@@ -10468,10 +10468,10 @@ export interface DistributedApplicationBuilderPromise extends PromiseLike<Distri
     /**
      * Adds a .NET tool resource to the application model.
      * @param name The name of the resource.
-     * @param packageId The package id of the tool.
+     * @param packageId The package ID of the tool.
      * @returns The resource builder.
      * @experimental
-     * @deprecated Use AddDotnetCliTool from the Aspire.Hosting.Dotnet package instead.
+     * @deprecated Use addDotnetCliTool from the Aspire.Hosting.Dotnet package instead.
      */
     addDotnetTool(name: string, packageId: string): DotnetToolResourcePromise;
     /**
@@ -10849,10 +10849,10 @@ class DistributedApplicationBuilderImpl implements DistributedApplicationBuilder
     /**
      * Adds a .NET tool resource to the application model.
      * @param name The name of the resource.
-     * @param packageId The package id of the tool.
+     * @param packageId The package ID of the tool.
      * @returns The resource builder.
      * @experimental
-     * @deprecated Use AddDotnetCliTool from the Aspire.Hosting.Dotnet package instead.
+     * @deprecated Use addDotnetCliTool from the Aspire.Hosting.Dotnet package instead.
      */
     addDotnetTool(name: string, packageId: string): DotnetToolResourcePromise {
         return new DotnetToolResourcePromiseImpl(this._addDotnetToolInternal(name, packageId), this._client);
