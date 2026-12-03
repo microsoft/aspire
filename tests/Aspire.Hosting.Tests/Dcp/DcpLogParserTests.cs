@@ -28,6 +28,33 @@ public sealed class DcpLogParserTests
     }
 
     [Fact]
+    public void TryParseDcpLog_WithUtcTimestamp_ParsesTimestamp()
+    {
+        var logLine = "2024-08-19T06:10:01.000Z\tinfo\tdcp.ServiceReconciler\tservice /apigateway is now in state Ready";
+        var bytes = Encoding.UTF8.GetBytes(logLine);
+
+        var result = DcpLogParser.TryParseDcpLog(bytes.AsSpan(), out var message, out var logLevel, out var category, out var timestamp);
+
+        Assert.True(result);
+        Assert.Equal("service /apigateway is now in state Ready", message);
+        Assert.Equal(LogLevel.Information, logLevel);
+        Assert.Equal("dcp.ServiceReconciler", category);
+        Assert.Equal(new DateTimeOffset(2024, 8, 19, 6, 10, 1, TimeSpan.Zero), timestamp);
+    }
+
+    [Fact]
+    public void TryParseDcpLog_WithOffsetTimestamp_ParsesTimestamp()
+    {
+        var logLine = "2023-09-19T20:40:50.509-0700\tinfo\tdcp.ServiceReconciler\tservice /apigateway is now in state Ready";
+        var bytes = Encoding.UTF8.GetBytes(logLine);
+
+        var result = DcpLogParser.TryParseDcpLog(bytes.AsSpan(), out _, out _, out _, out var timestamp);
+
+        Assert.True(result);
+        Assert.Equal(new DateTimeOffset(2023, 9, 19, 20, 40, 50, 509, TimeSpan.FromHours(-7)), timestamp);
+    }
+
+    [Fact]
     public void TryParseDcpLog_ValidErrorLog_ParsesSuccessfully()
     {
         // Arrange
@@ -253,6 +280,18 @@ public sealed class DcpLogParserTests
     }
 
     [Fact]
+    public void FormatSystemLog_NoJson_AdditionalFieldsAreIncluded()
+    {
+        var message = "service /apigateway is now in state Ready";
+
+        var formatted = DcpLogParser.FormatSystemLog(
+            message,
+            [new("WorkingDirectory", "/app")]);
+
+        Assert.Equal("[sys] service /apigateway is now in state Ready: WorkingDirectory = /app", formatted);
+    }
+
+    [Fact]
     public void FormatSystemLog_StartingProcessWithCmdAndArgs_FormatsCorrectly()
     {
         // Arrange
@@ -266,6 +305,21 @@ public sealed class DcpLogParserTests
     }
 
     [Fact]
+    public void FormatSystemLog_AdditionalFields_AreIncluded()
+    {
+        var message = "Starting process...\t{\"Executable\": \"/foo-pwrqgpew\", \"Reconciliation\": 4, \"Cmd\": \"bla\", \"Args\": []}";
+
+        var formatted = DcpLogParser.FormatSystemLog(
+            message,
+            [
+                new("WorkingDirectory", "/app"),
+                new("LaunchMode", "Process")
+            ]);
+
+        Assert.Equal("[sys] Starting process...: Cmd = bla, Args = [], WorkingDirectory = /app, LaunchMode = Process", formatted);
+    }
+
+    [Fact]
     public void FormatSystemLog_FailedToStartWithError_FormatsCorrectly()
     {
         // Arrange
@@ -276,6 +330,20 @@ public sealed class DcpLogParserTests
 
         // Assert
         Assert.Equal("[sys] Failed to start process: Cmd = bla, Args = [], Error = exec: \"bla\": executable file not found in $PATH", formatted);
+    }
+
+    [Fact]
+    public void FormatSystemLog_FailedToStartWithoutCwd_UsesWorkingDirectoryFromExecutableSpec()
+    {
+        var message = "Failed to start process\t{\"Executable\": \"/foo-pwrqgpew\", \"Reconciliation\": 4, \"Cmd\": \"bla\", \"Args\": [], \"error\": \"fork/exec bla: The directory name is invalid.\"}";
+
+        var formatted = DcpLogParser.FormatSystemLog(
+            message,
+            [new("WorkingDirectory", @"S:\does\not\exist")]);
+
+        Assert.Equal(
+            @"[sys] Failed to start process: Cmd = bla, Args = [], WorkingDirectory = S:\does\not\exist, Error = fork/exec bla: The directory name is invalid.",
+            formatted);
     }
 
     [Fact]
@@ -329,6 +397,18 @@ public sealed class DcpLogParserTests
 
         // Assert
         Assert.Equal("[sys] Starting process...\t{invalid json", formatted);
+    }
+
+    [Fact]
+    public void FormatSystemLog_InvalidJson_AdditionalFieldsAreIncluded()
+    {
+        var message = "Starting process...\t{invalid json";
+
+        var formatted = DcpLogParser.FormatSystemLog(
+            message,
+            [new("WorkingDirectory", "/app")]);
+
+        Assert.Equal("[sys] Starting process...\t{invalid json: WorkingDirectory = /app", formatted);
     }
 
     [Fact]

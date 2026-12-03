@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Diagnostics.CodeAnalysis;
 using Aspire.Hosting.ApplicationModel;
 
 namespace Aspire.Hosting.Pipelines;
@@ -9,12 +8,12 @@ namespace Aspire.Hosting.Pipelines;
 /// <summary>
 /// Service for managing pipeline output directories.
 /// </summary>
-[Experimental("ASPIREPIPELINES004", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
 public interface IPipelineOutputService
 {
     /// <summary>
     /// Gets the output directory for deployment artifacts.
-    /// If no output path is configured, defaults to <c>{CurrentDirectory}/aspire-output</c>.
+    /// If no output path is configured, defaults to the AppHost directory's <c>aspire-output</c> folder.
+    /// Falls back to the current directory when the AppHost directory is unavailable.
     /// </summary>
     /// <returns>The path to the output directory for deployment artifacts.</returns>
     string GetOutputDirectory();

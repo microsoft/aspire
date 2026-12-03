@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable ASPIREDURABLETASK001 // Durable Task types are experimental
+
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Hosting;
 
@@ -16,12 +18,20 @@ internal sealed class DurableTaskDashboardUrlService(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // Emulator hub URLs are published by the hub's OnResourceReady callback, so only
+        // Azure-provisioned hubs need to wait for provisioning outputs here.
+        var azureHubCount = appModel.Resources.OfType<DurableTaskHubResource>().Count(h => !h.Parent.IsEmulator);
+        if (azureHubCount == 0)
+        {
+            return;
+        }
+
         // Track which hub resources already have their dashboard URL annotation.
         var hubsWithUrls = new HashSet<string>();
 
         await foreach (var resourceEvent in notificationService.WatchAsync(stoppingToken).ConfigureAwait(false))
         {
-            if (resourceEvent.Resource is not DurableTaskHubResource hub)
+            if (resourceEvent.Resource is not DurableTaskHubResource hub || hub.Parent.IsEmulator)
             {
                 continue;
             }
@@ -31,7 +41,7 @@ internal sealed class DurableTaskDashboardUrlService(
                 continue;
             }
 
-            var url = TryBuildDashboardUrl(hub);
+            var url = TryBuildAzureDashboardUrl(hub, hub.Parent);
             if (url is null)
             {
                 continue;
@@ -47,44 +57,12 @@ internal sealed class DurableTaskDashboardUrlService(
                 Urls = [.. snapshot.Urls, new("dashboard", url, false) { DisplayProperties = new() { DisplayName = "Task Hub Dashboard" } }]
             }).ConfigureAwait(false);
 
-            // Stop watching once every hub has a URL.
-            if (hubsWithUrls.Count == appModel.Resources.OfType<DurableTaskHubResource>().Count())
+            // Stop watching once every Azure-provisioned hub has a URL.
+            if (hubsWithUrls.Count == azureHubCount)
             {
                 break;
             }
         }
-    }
-
-    private static string? TryBuildDashboardUrl(DurableTaskHubResource hub)
-    {
-        var scheduler = hub.Parent;
-
-        if (scheduler.IsEmulator)
-        {
-            return TryBuildEmulatorDashboardUrl(hub);
-        }
-
-        return TryBuildAzureDashboardUrl(hub, scheduler);
-    }
-
-    private static string? TryBuildEmulatorDashboardUrl(DurableTaskHubResource hub)
-    {
-        var scheduler = hub.Parent;
-
-        // The emulator dashboard endpoint is available once the container's "dashboard" endpoint is allocated.
-        if (!scheduler.TryGetEndpoints(out var endpoints))
-        {
-            return null;
-        }
-
-        var dashboardEndpoint = endpoints.FirstOrDefault(e => e.Name == "dashboard");
-        if (dashboardEndpoint?.AllocatedEndpoint is not { } allocated)
-        {
-            return null;
-        }
-
-        var hubName = hub.HubName;
-        return $"{allocated.UriString}/subscriptions/default/schedulers/default/taskhubs/{hubName}";
     }
 
     private static string? TryBuildAzureDashboardUrl(DurableTaskHubResource hub, DurableTaskSchedulerResource scheduler)

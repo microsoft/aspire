@@ -11,4 +11,8 @@ namespace Aspire.Hosting.JavaScript;
 /// <param name="workingDirectory">The working directory from which the application command is executed.</param>
 [AspireExport(ExposeProperties = true)]
 public class NextJsAppResource(string name, string command, string workingDirectory)
-    : JavaScriptAppResource(name, command, workingDirectory);
+    : JavaScriptAppResource(name, command, workingDirectory)
+{
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Next.js";
+}

@@ -51,6 +51,9 @@ internal static class FormatHelpers
         return local.ToString(pattern, cultureInfo);
     }
 
+    public static string FormatTime(TimeProvider timeProvider, DateTimeOffset value, MillisecondsDisplay millisecondsDisplay = MillisecondsDisplay.None, CultureInfo? cultureInfo = null) =>
+        FormatTime(timeProvider, value.UtcDateTime, millisecondsDisplay, cultureInfo);
+
     public static string FormatDateTime(TimeProvider timeProvider, DateTime value, MillisecondsDisplay millisecondsDisplay = MillisecondsDisplay.None, CultureInfo? cultureInfo = null)
     {
         cultureInfo ??= CultureInfo.CurrentCulture;
@@ -60,6 +63,26 @@ internal static class FormatHelpers
 
         return local.ToString(pattern, cultureInfo);
     }
+
+    public static string FormatDateTime(TimeProvider timeProvider, DateTimeOffset value, MillisecondsDisplay millisecondsDisplay = MillisecondsDisplay.None, CultureInfo? cultureInfo = null) =>
+        FormatDateTime(timeProvider, value.UtcDateTime, millisecondsDisplay, cultureInfo);
+
+    public static string FormatUtcDateTime(TimeProvider timeProvider, DateTime value, MillisecondsDisplay millisecondsDisplay = MillisecondsDisplay.None, CultureInfo? cultureInfo = null)
+    {
+        cultureInfo ??= CultureInfo.CurrentCulture;
+        var timeFormat = GetResolvedTimeFormat(timeProvider);
+        var pattern = DateFormatStringsHelpers.GetShortDateLongTimePattern(cultureInfo, timeFormat, millisecondsDisplay);
+        return $"{value.ToUniversalTime().ToString(pattern, cultureInfo)} UTC";
+    }
+
+    /// <summary>
+    /// Formats a relative-time tooltip with seconds and a date when the time is not today.
+    /// </summary>
+    public static string FormatTooltipDateTime(TimeProvider timeProvider, DateTime value, CultureInfo? cultureInfo = null) =>
+        FormatTimeWithOptionalDate(timeProvider, value, cultureInfo: cultureInfo);
+
+    public static string FormatTooltipDateTime(TimeProvider timeProvider, DateTimeOffset value, CultureInfo? cultureInfo = null) =>
+        FormatTooltipDateTime(timeProvider, value.UtcDateTime, cultureInfo);
 
     private static TimeFormat GetResolvedTimeFormat(TimeProvider timeProvider)
     {
@@ -76,18 +99,21 @@ internal static class FormatHelpers
         var local = timeProvider.ToLocal(value);
 
         // If the date is today then only return time, otherwise return entire date time text.
-        if (local.Date == DateTime.Now.Date)
+        if (local.Date == timeProvider.GetLocalNow().Date)
         {
             // e.g. "08:57:44" (based on user's culture and preferences)
             // Don't include milliseconds as resource server returned time stamp is second precision.
-            return FormatTime(timeProvider, local, millisecondsDisplay, cultureInfo);
+            return FormatTime(timeProvider, value, millisecondsDisplay, cultureInfo);
         }
         else
         {
             // e.g. "9/02/2024 08:57:44" (based on user's culture and preferences)
-            return FormatDateTime(timeProvider, local, millisecondsDisplay, cultureInfo);
+            return FormatDateTime(timeProvider, value, millisecondsDisplay, cultureInfo);
         }
     }
+
+    public static string FormatTimeWithOptionalDate(TimeProvider timeProvider, DateTimeOffset value, MillisecondsDisplay millisecondsDisplay = MillisecondsDisplay.None, CultureInfo? cultureInfo = null) =>
+        FormatTimeWithOptionalDate(timeProvider, value.UtcDateTime, millisecondsDisplay, cultureInfo);
 
     public static string FormatNumberWithOptionalDecimalPlaces(double value, int maxDecimalPlaces, CultureInfo? provider = null)
     {
@@ -104,7 +130,17 @@ internal static class FormatHelpers
         return value.ToString(formatString, provider ?? CultureInfo.CurrentCulture);
     }
 
-    public static string TruncateText(string? text, int maxLength)
+    /// <summary>
+    /// Truncates text to at most <paramref name="maxLength"/> UTF-16 code units, including the ellipsis,
+    /// without splitting surrogate pairs.
+    /// </summary>
+    public static string TruncateText(string? text, int maxLength) => TruncateText(text, maxLength, Ellipsis);
+
+    /// <summary>
+    /// Truncates text to at most <paramref name="maxLength"/> UTF-16 code units, including
+    /// <paramref name="ellipsis"/>, without splitting surrogate pairs.
+    /// </summary>
+    public static string TruncateText(string? text, int maxLength, string ellipsis)
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -116,11 +152,28 @@ internal static class FormatHelpers
             return text;
         }
 
-        return string.Concat(text.AsSpan(0, maxLength - Ellipsis.Length), Ellipsis);
+        var retainedLength = maxLength - ellipsis.Length;
+        if (retainedLength > 0 && char.IsHighSurrogate(text[retainedLength - 1]) && char.IsLowSurrogate(text[retainedLength]))
+        {
+            retainedLength--;
+        }
+
+        return string.Concat(text.AsSpan(0, retainedLength), ellipsis);
     }
 
     public static string CombineWithSeparator(string separator, params string?[] parts)
     {
         return string.Join(separator, parts.Where(p => !string.IsNullOrEmpty(p)));
+    }
+
+    public static string FormatFileSize(long bytes)
+    {
+        return bytes switch
+        {
+            < 1024 => $"{bytes} B",
+            < 1024 * 1024 => $"{bytes / 1024.0:F1} KB",
+            < 1024 * 1024 * 1024 => $"{bytes / (1024.0 * 1024.0):F1} MB",
+            _ => $"{bytes / (1024.0 * 1024.0 * 1024.0):F1} GB"
+        };
     }
 }

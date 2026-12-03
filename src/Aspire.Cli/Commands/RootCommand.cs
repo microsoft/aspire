@@ -6,22 +6,20 @@ using System.CommandLine.Help;
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
 
-#if DEBUG
-using System.Globalization;
-using System.Diagnostics;
-#endif
-
 using Aspire.Cli.Bundles;
 using Aspire.Cli.Commands.Sdk;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Utils;
 using BaseRootCommand = System.CommandLine.RootCommand;
 
 namespace Aspire.Cli.Commands;
 
 internal sealed class RootCommand : BaseRootCommand
 {
+    internal const int DefaultCaptureProfileDelaySeconds = 5;
+
     public static readonly Option<bool> DebugOption = new(CommonOptionNames.Debug, CommonOptionNames.DebugShort)
     {
         Description = RootCommandStrings.DebugArgumentDescription,
@@ -68,6 +66,91 @@ internal sealed class RootCommand : BaseRootCommand
         DefaultValueFactory = _ => false
     };
 
+    public static readonly Option<bool> StartDebugSessionOption = new(CommonOptionNames.StartDebugSession)
+    {
+        Description = RunCommandStrings.StartDebugSessionArgumentDescription,
+        Recursive = true,
+        DefaultValueFactory = _ => false
+    };
+
+    public static readonly Option<bool> CaptureProfileOption = new("--capture-profile")
+    {
+        Recursive = true,
+        Hidden = true,
+        DefaultValueFactory = _ => false
+    };
+
+    public static readonly Option<FileInfo?> CaptureProfileOutputOption = new("--capture-profile-output")
+    {
+        Recursive = true,
+        Hidden = true
+    };
+
+    public static readonly Option<int> CaptureProfileDelayOption = new("--capture-profile-delay")
+    {
+        Recursive = true,
+        Hidden = true,
+        DefaultValueFactory = _ => DefaultCaptureProfileDelaySeconds
+    };
+
+    internal static readonly Option<string?> s_logFileOption = new("--log-file")
+    {
+        Recursive = true,
+        Hidden = true
+    };
+
+    internal static IReadOnlyList<Option> GlobalOptions { get; } =
+    [
+        DebugOption, DebugLevelOption, NonInteractiveOption, NoLogoOption, BannerOption,
+        WaitForDebuggerOption, CliWaitForDebuggerOption, CaptureProfileOption,
+        CaptureProfileOutputOption, CaptureProfileDelayOption, s_logFileOption
+    ];
+
+    internal static bool MatchesCommandPath(string[] args, params string[] commandPath)
+    {
+        var commandIndex = 0;
+        // Inspect real option arities before services exist. For example, the value in
+        // "--log-file template" is not a command, while "--nologo template" is.
+        for (var index = 0; index < args.Length; index++)
+        {
+            var token = args[index];
+            var separator = token.IndexOfAny(['=', ':']);
+            var name = separator < 0 ? token : token[..separator];
+            if (name is CommonOptionNames.Version or CommonOptionNames.VersionShort or
+                CommonOptionNames.Help or CommonOptionNames.HelpShort or CommonOptionNames.HelpAlt or
+                CommonOptionNames.HelpSlash or CommonOptionNames.HelpAltSlash)
+            {
+                continue;
+            }
+            if (!token.StartsWith('-'))
+            {
+                if (commandIndex >= commandPath.Length || token != commandPath[commandIndex++])
+                {
+                    return false;
+                }
+                if (commandIndex == commandPath.Length)
+                {
+                    return true;
+                }
+                continue;
+            }
+
+            var option = GlobalOptions.Append(StartDebugSessionOption)
+                .FirstOrDefault(option => option.Name == name || option.Aliases.Contains(name));
+            if (option is null)
+            {
+                return false;
+            }
+            if (separator < 0 && option.Arity.MaximumNumberOfValues > 0 &&
+                (option is not Option<bool> || index + 1 < args.Length && bool.TryParse(args[index + 1], out _)))
+            {
+                index++;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// Global options that should be passed through to child CLI processes when spawning.
     /// Add new global options here to ensure they are forwarded during detached mode execution.
@@ -103,35 +186,41 @@ internal sealed class RootCommand : BaseRootCommand
         }
     }
 
-    private readonly IInteractionService _interactionService;
     private readonly IAnsiConsole _ansiConsole;
 
     public RootCommand(
         NewCommand newCommand,
         InitCommand initCommand,
         RunCommand runCommand,
+        TestCommand testCommand,
         StopCommand stopCommand,
         StartCommand startCommand,
         WaitCommand waitCommand,
+        LsCommand lsCommand,
         ResourceCommand commandCommand,
         PsCommand psCommand,
         DescribeCommand describeCommand,
         LogsCommand logsCommand,
+        IntegrationCommand integrationCommand,
+        TerminalCommand terminalCommand,
         AddCommand addCommand,
         PublishCommand publishCommand,
         DeployCommand deployCommand,
+        DestroyCommand destroyCommand,
         DoCommand doCommand,
         ConfigCommand configCommand,
+        TemplateManagementCommand templateManagementCommand,
+        CompletionsCommand completionsCommand,
         CacheCommand cacheCommand,
         CertificatesCommand certificatesCommand,
         DoctorCommand doctorCommand,
-        ExecCommand execCommand,
         UpdateCommand updateCommand,
         McpCommand mcpCommand,
         AgentCommand agentCommand,
         TelemetryCommand telemetryCommand,
         ExportCommand exportCommand,
         DashboardCommand dashboardCommand,
+        TrayCommand trayCommand,
         DocsCommand docsCommand,
         SecretCommand secretCommand,
         SdkCommand sdkCommand,
@@ -142,79 +231,67 @@ internal sealed class RootCommand : BaseRootCommand
 #endif
         ExtensionInternalCommand extensionInternalCommand,
         IBundleService bundleService,
-        IFeatures featureFlags,
         IInteractionService interactionService,
-        IAnsiConsole ansiConsole)
+        IAnsiConsole ansiConsole,
+        IFeatures features,
+        CliExecutionContext executionContext)
         : base(RootCommandStrings.Description)
     {
-        _interactionService = interactionService;
         _ansiConsole = ansiConsole;
 
-#if DEBUG
-        CliWaitForDebuggerOption.Validators.Add((result) =>
+        foreach (var option in GlobalOptions)
         {
-
-            var waitForDebugger = result.GetValueOrDefault<bool>();
-
-            if (waitForDebugger)
-            {
-                _interactionService.ShowStatus(
-                    string.Format(CultureInfo.CurrentCulture, RootCommandStrings.WaitingForDebugger, Environment.ProcessId),
-                    () =>
-                    {
-                        while (!Debugger.IsAttached)
-                        {
-                            Thread.Sleep(1000);
-                        }
-
-                        Debugger.Break();
-                    }, emoji: KnownEmojis.Bug);
-            }
-        });
-#endif
-
-        Options.Add(DebugOption);
-        Options.Add(DebugLevelOption);
-        Options.Add(NonInteractiveOption);
-        Options.Add(NoLogoOption);
-        Options.Add(BannerOption);
-        Options.Add(WaitForDebuggerOption);
-        Options.Add(CliWaitForDebuggerOption);
+            Options.Add(option);
+        }
+        if (ExtensionHelper.IsExtensionHost(interactionService, out _, out _))
+        {
+            Options.Add(StartDebugSessionOption);
+        }
 
         // Handle standalone 'aspire' or 'aspire --banner' (no subcommand)
-        this.SetAction((context, cancellationToken) =>
+        this.SetAction((Func<ParseResult, CancellationToken, Task<int>>)((context, cancellationToken) =>
         {
             var bannerRequested = context.GetValue(BannerOption);
             if (bannerRequested)
             {
                 // If --banner was passed, we've already shown it in Main, just exit successfully
-                return Task.FromResult(ExitCodeConstants.Success);
+                return Task.FromResult((int)CliExitCodes.Success);
             }
 
             // No subcommand provided - show grouped help but return InvalidCommand to signal usage error
             var writer = _ansiConsole.Profile.Out.Writer;
             var consoleWidth = _ansiConsole.Profile.Width;
             GroupedHelpWriter.WriteHelp(this, writer, consoleWidth);
-            return Task.FromResult(ExitCodeConstants.InvalidCommand);
-        });
+            return Task.FromResult((int)CliExitCodes.InvalidCommand);
+        }));
 
         Subcommands.Add(newCommand);
         Subcommands.Add(initCommand);
         Subcommands.Add(runCommand);
+        if (features.IsFeatureEnabled(KnownFeatures.TestCommandEnabled, defaultValue: false))
+        {
+            Subcommands.Add(testCommand);
+        }
         Subcommands.Add(stopCommand);
         Subcommands.Add(startCommand);
         Subcommands.Add(waitCommand);
+        Subcommands.Add(lsCommand);
         Subcommands.Add(commandCommand);
         Subcommands.Add(psCommand);
         Subcommands.Add(describeCommand);
         Subcommands.Add(logsCommand);
+        Subcommands.Add(integrationCommand);
+        Subcommands.Add(terminalCommand);
         Subcommands.Add(addCommand);
         Subcommands.Add(publishCommand);
         Subcommands.Add(configCommand);
+        Subcommands.Add(templateManagementCommand);
+        Subcommands.Add(completionsCommand);
         Subcommands.Add(cacheCommand);
         Subcommands.Add(certificatesCommand);
         Subcommands.Add(doctorCommand);
         Subcommands.Add(deployCommand);
+        Subcommands.Add(destroyCommand);
         Subcommands.Add(doCommand);
         Subcommands.Add(updateCommand);
         Subcommands.Add(extensionInternalCommand);
@@ -224,6 +301,7 @@ internal sealed class RootCommand : BaseRootCommand
         Subcommands.Add(exportCommand);
         Subcommands.Add(docsCommand);
         Subcommands.Add(dashboardCommand);
+        Subcommands.Add(trayCommand);
         Subcommands.Add(secretCommand);
 
 #if DEBUG
@@ -233,11 +311,6 @@ internal sealed class RootCommand : BaseRootCommand
         if (bundleService.IsBundle)
         {
             Subcommands.Add(setupCommand);
-        }
-
-        if (featureFlags.IsFeatureEnabled(KnownFeatures.ExecCommandEnabled, false))
-        {
-            Subcommands.Add(execCommand);
         }
 
         Subcommands.Add(sdkCommand);
@@ -254,6 +327,10 @@ internal sealed class RootCommand : BaseRootCommand
             else if (option is VersionOption versionOption)
             {
                 versionOption.Aliases.Add("-v");
+                // Report the resolved identity version so --version honors ASPIRE_CLI_VERSION /
+                // the install sidecar. Without an override this resolves to the assembly's
+                // informational version, matching the built-in action's output.
+                versionOption.Action = new IdentityVersionAction(executionContext);
             }
         }
 

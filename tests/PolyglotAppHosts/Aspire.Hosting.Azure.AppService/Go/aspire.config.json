@@ -1,0 +1,11 @@
+{
+  "appHost": {
+    "path": "apphost.go",
+    "language": "go"
+  },
+  "packages": {
+    "Aspire.Hosting.Azure.Provisioning.AppService": "",
+    "Aspire.Hosting.Azure.AppService": "",
+    "Aspire.Hosting.Dotnet": ""
+  }
+}

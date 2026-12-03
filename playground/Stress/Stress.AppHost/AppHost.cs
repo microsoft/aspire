@@ -1,73 +1,96 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Text.Json;
+using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
+#pragma warning disable ASPIREDOTNETTOOL
+#pragma warning disable ASPIRERESOURCETRAITS001 // Resource tag APIs are experimental.
+#pragma warning disable ASPIRETERMINAL001
+
+const string telemetryReplayTag = "Telemetry replay and cross-region recovery drill";
+
 var builder = DistributedApplication.CreateBuilder(args);
 builder.Services.AddHttpClient();
+builder.Services.AddHttpClient("large-telemetry", client => client.Timeout = Timeout.InfiniteTimeSpan);
 builder.Services.AddHealthChecks().AddAsyncCheck("health-test", async (ct) =>
 {
     await Task.Delay(5_000, ct);
     return HealthCheckResult.Healthy();
 });
 
+var manualArgSource = builder.AddExecutable("manual-arg-source", "dotnet", Environment.CurrentDirectory)
+    .WithTags("Command-line fixtures", "Runtime", "Diagnostics")
+    .WithHttpEndpoint(targetPort: 8088);
+var manualArgEndpoint = manualArgSource.GetEndpoint("http");
+
+manualArgSource.WithArgs("--dashboard-port")
+    .WithArgs(c => c.Args.Add(manualArgEndpoint.Property(EndpointProperty.Port)));
+
+builder.AddDotnetProject("manual-project-args", "../Stress.Empty/Stress.Empty.csproj", options => options.ExcludeLaunchProfile = true)
+    .WithTags("Command-line fixtures", "Runtime")
+    .WithArgs("--dashboard-port")
+    .WithArgs(c => c.Args.Add(manualArgEndpoint.Property(EndpointProperty.Port)));
+
+builder.AddContainer("manual-container-args", "alpine")
+    .WithTags("Command-line fixtures", "Runtime", "Containers")
+    .WithEntrypoint("sleep")
+    .WithArgs("3600", "--dashboard-port")
+    .WithArgs(c => c.Args.Add(manualArgEndpoint.Property(EndpointProperty.Port)));
+
+builder.AddDotnetTool("manual-dotnet-tool-args", "dotnet-dump")
+    .WithTags("Command-line fixtures", "Diagnostics")
+    .WithArgs("--version", "--dashboard-port")
+    .WithArgs(c => c.Args.Add(manualArgEndpoint.Property(EndpointProperty.Port)))
+    .WithExplicitStart();
+
 for (var i = 0; i < 2; i++)
 {
     var name = $"test-{i:0000}";
-    var rb = builder.AddTestResource(name);
+    var rb = builder.AddTestResource(name)
+        .WithTags("Resource hierarchy");
     IResource parent = rb.Resource;
 
     for (var j = 0; j < 3; j++)
     {
         name += $"-n{j}";
-        var nestedRb = builder.AddNestedResource(name, parent);
+        var nestedRb = builder.AddNestedResource(name, parent)
+            .WithTags("Resource hierarchy");
+        if (j == 2)
+        {
+            nestedRb.WithTags("Leaf resources");
+        }
+
         parent = nestedRb.Resource;
     }
 }
 
+// Remove the initial values to test the unresolved parameters dialog.
 builder.AddParameter("testParameterResource", () => "value", secret: true);
+var apiKeyParam = builder.AddParameter("api-key", () => "value", secret: true);
+var connectionStringParam = builder.AddParameter("db-connection-string", () => "value");
 builder.AddContainer("hiddenContainer", "alpine")
+    .WithTags("Containers", "Diagnostics")
+    .WithHidden()
     .WithInitialState(new CustomResourceSnapshot
     {
         ResourceType = "CustomHiddenContainerType",
-        Properties = [],
-        IsHidden = true
+        Properties = []
     });
 
 // TODO: OTEL env var can be removed when OTEL libraries are updated to 1.9.0
 // See https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/RELEASENOTES.md#1100
-var serviceBuilder = builder.AddProject<Projects.Stress_ApiService>("stress-apiservice", launchProfileName: null)
+var serviceBuilder = builder.AddDotnetProject("stress-apiservice", "../Stress.ApiService/Stress.ApiService.csproj", options => options.ExcludeLaunchProfile = true)
+    .WithTags("Runtime", "Diagnostics", "Load test", telemetryReplayTag, "Endpoint fan-out")
     .WithEnvironment("OTEL_DOTNET_EXPERIMENTAL_METRICS_EMIT_OVERFLOW_ATTRIBUTE", "true")
+    .WithEnvironment("API_KEY", apiKeyParam)
+    .WithEnvironment("DB_CONNECTION_STRING", connectionStringParam)
     .WithIconName("Server");
 serviceBuilder
     .WithEnvironment("HOST", $"{serviceBuilder.GetEndpoint("http").Property(EndpointProperty.Host)}")
     .WithEnvironment("PORT", $"{serviceBuilder.GetEndpoint("http").Property(EndpointProperty.Port)}")
     .WithEnvironment("URL", $"{serviceBuilder.GetEndpoint("http").Property(EndpointProperty.Url)}");
-serviceBuilder.WithCommand(
-    name: "icon-test",
-    displayName: "Icon test",
-    executeCommand: (c) =>
-    {
-        return Task.FromResult(CommandResults.Success());
-    },
-    commandOptions: new CommandOptions
-    {
-        IconName = "CloudDatabase"
-    });
-serviceBuilder.WithCommand(
-    name: "icon-test-highlighted",
-    displayName: "Icon test highlighted",
-    executeCommand: (c) =>
-    {
-        return Task.FromResult(CommandResults.Success());
-    },
-    commandOptions: new CommandOptions
-    {
-        IconName = "CloudDatabase",
-        IsHighlighted = true
-    });
 
 serviceBuilder.WithHttpEndpoint(5180, name: $"http");
 for (var i = 1; i <= 30; i++)
@@ -76,142 +99,19 @@ for (var i = 1; i <= 30; i++)
     serviceBuilder.WithHttpEndpoint(port, name: $"http-{port}");
 }
 
-serviceBuilder.WithHttpCommand("/write-console", "Write to console", commandOptions: new() { Method = HttpMethod.Get, IconName = "ContentViewGalleryLightning" });
-serviceBuilder.WithHttpCommand("/write-console-large", "Write to console large", commandOptions: new() { Method = HttpMethod.Get, IconName = "ContentViewGalleryLightning" });
-serviceBuilder.WithHttpCommand("/increment-counter", "Increment counter", commandOptions: new() { Method = HttpMethod.Get, IconName = "ContentViewGalleryLightning" });
-serviceBuilder.WithHttpCommand("/big-trace", "Big trace", commandOptions: new() { Method = HttpMethod.Get, IconName = "ContentViewGalleryLightning" });
-serviceBuilder.WithHttpCommand("/trace-limit", "Trace limit", commandOptions: new() { Method = HttpMethod.Get, IconName = "ContentViewGalleryLightning" });
-serviceBuilder.WithHttpCommand("/log-message", "Log message", commandOptions: new() { Method = HttpMethod.Get, IconName = "ContentViewGalleryLightning" });
-serviceBuilder.WithHttpCommand("/log-message-limit", "Log message limit", commandOptions: new() { Method = HttpMethod.Get, IconName = "ContentViewGalleryLightning" });
-serviceBuilder.WithHttpCommand("/log-message-limit-large", "Log message limit large", commandOptions: new() { Method = HttpMethod.Get, IconName = "ContentViewGalleryLightning" });
-serviceBuilder.WithHttpCommand("/multiple-traces-linked", "Multiple traces linked", commandOptions: new() { Method = HttpMethod.Get, IconName = "ContentViewGalleryLightning" });
-serviceBuilder.WithHttpCommand("/overflow-counter", "Overflow counter", commandOptions: new() { Method = HttpMethod.Get, IconName = "ContentViewGalleryLightning" });
-serviceBuilder.WithHttpCommand("/nested-trace-spans", "Out of order nested spans", commandOptions: new() { Method = HttpMethod.Get, IconName = "ContentViewGalleryLightning" });
-serviceBuilder.WithHttpCommand("/exemplars-no-span", "Examplars with no span", commandOptions: new() { Method = HttpMethod.Get, IconName = "ContentViewGalleryLightning" });
-serviceBuilder.WithHttpCommand("/genai-trace", "Gen AI trace", commandOptions: new() { Method = HttpMethod.Get, IconName = "ContentViewGalleryLightning" });
-serviceBuilder.WithHttpCommand("/genai-langchain-trace", "Gen AI LangChain trace", commandOptions: new() { Method = HttpMethod.Get, IconName = "ContentViewGalleryLightning" });
-serviceBuilder.WithHttpCommand("/genai-trace-display-error", "Gen AI trace display error", commandOptions: new() { Method = HttpMethod.Get, IconName = "ContentViewGalleryLightning" });
-serviceBuilder.WithHttpCommand("/genai-evaluations", "Gen AI evaluations", commandOptions: new() { Method = HttpMethod.Get, IconName = "ContentViewGalleryLightning" });
-serviceBuilder.WithHttpCommand("/log-formatting", "Log formatting", commandOptions: new() { Method = HttpMethod.Get, IconName = "ContentViewGalleryLightning" });
-serviceBuilder.WithHttpCommand("/big-nested-trace", "Big nested trace", commandOptions: new() { Method = HttpMethod.Get, IconName = "ContentViewGalleryLightning" });
-
-builder.AddProject<Projects.Stress_TelemetryService>("stress-telemetryservice")
+// Give two tags identical members but very different label widths.
+var telemetryBuilder = builder.AddDotnetProject("stress-telemetryservice", "../Stress.TelemetryService/Stress.TelemetryService.csproj")
+       .WithTags("Diagnostics", "Load test", telemetryReplayTag)
        .WithUrls(c => c.Urls.Add(new() { Url = "https://someplace.com", DisplayText = "Some place" }))
        .WithUrl("https://someotherplace.com/some-path", "Some other place")
-       .WithUrl("https://extremely-long-url.com/abcdefghijklmnopqrstuvwxyz/abcdefghijklmnopqrstuvwxyz/abcdefghijklmnopqrstuvwxyz//abcdefghijklmnopqrstuvwxyz/abcdefghijklmnopqrstuvwxyz/abcdefghijklmnopqrstuvwxyz/abcdefghijklmnopqrstuvwxyz/abcdefghijklmno")
-       .AddInteractionCommands()
-       .WithCommand(
-           name: "long-command",
-           displayName: "This is a custom command with a very long command display name",
-           executeCommand: (c) =>
-           {
-               return Task.FromResult(CommandResults.Success());
-           },
-           commandOptions: new() { IconName = "CloudDatabase" })
-       .WithCommand(
-           name: "resource-stop-all",
-           displayName: "Stop all resources",
-           executeCommand: async (c) =>
-           {
-               await ExecuteCommandForAllResourcesAsync(c.ServiceProvider, KnownResourceCommands.StopCommand, c.CancellationToken);
-               return CommandResults.Success();
-           },
-           commandOptions: new() { IconName = "Stop", IconVariant = IconVariant.Filled })
-       .WithCommand(
-           name: "resource-start-all",
-           displayName: "Start all resources",
-           executeCommand: async (c) =>
-           {
-               await ExecuteCommandForAllResourcesAsync(c.ServiceProvider, KnownResourceCommands.StartCommand, c.CancellationToken);
-               return CommandResults.Success();
-           },
-           commandOptions: new() { IconName = "Play", IconVariant = IconVariant.Filled })
-       .WithCommand(
-           name: "generate-token",
-           displayName: "Generate Token",
-           executeCommand: (c) =>
-           {
-               var token = new
-               {
-                   accessToken = Convert.ToBase64String(Guid.NewGuid().ToByteArray()) + Convert.ToBase64String(Guid.NewGuid().ToByteArray()),
-                   tokenType = "Bearer",
-                   expiresIn = 3600,
-                   scope = "api.read api.write",
-                   issuedAt = DateTime.UtcNow
-               };
-               var json = JsonSerializer.Serialize(token, new JsonSerializerOptions { WriteIndented = true });
-               var resultData = new CommandResultData
-               {
-                   Value = json,
-                   Format = CommandResultFormat.Json
-               };
-               return Task.FromResult(CommandResults.Success("Generated token.", resultData));
-           },
-           commandOptions: new() { IconName = "Key", Description = "Generate a temporary access token" })
-       .WithCommand(
-           name: "get-connection-string",
-           displayName: "Get Connection String",
-           executeCommand: (c) =>
-           {
-               var connectionString = $"Server=localhost,1433;Database=StressDb;User Id=sa;Password={Guid.NewGuid():N};TrustServerCertificate=true";
-               var message = """
-                   Retrieved connection string. The database connection was established successfully
-                   after verifying TLS certificates and negotiating encryption parameters.
+       .WithUrl("https://extremely-long-url.com/abcdefghijklmnopqrstuvwxyz/abcdefghijklmnopqrstuvwxyz/abcdefghijklmnopqrstuvwxyz//abcdefghijklmnopqrstuvwxyz/abcdefghijklmnopqrstuvwxyz/abcdefghijklmnopqrstuvwxyz/abcdefghijklmnopqrstuvwxyz/abcdefghijklmno");
 
-                   The server responded with protocol version 7.4 and confirmed support for multiple
-                   active result sets. Connection pooling is enabled with a maximum pool size of 100
-                   connections and a minimum of 10 idle connections maintained.
+for (var i = 0; i < 500; i++)
+{
+    telemetryBuilder.WithUrl($"https://example.com/service-{i.ToString(CultureInfo.InvariantCulture)}", $"Service {i}");
+}
 
-                   The login handshake completed in 42ms with SSPI authentication. All pre-login
-                   checks passed including network library validation and instance name resolution.
-                   """;
-               return Task.FromResult(CommandResults.Success(message, new CommandResultData { Value = connectionString, DisplayImmediately = true }));
-           },
-           commandOptions: new() { IconName = "LinkMultiple", Description = "Get the connection string for this resource" })
-       .WithCommand(
-           name: "validate-config",
-           displayName: "Validate Config",
-           executeCommand: (c) =>
-           {
-               var errors = new { errors = new[] { new { field = "connectionString", message = "Invalid host" }, new { field = "timeout", message = "Must be positive" } } };
-               var json = JsonSerializer.Serialize(errors, new JsonSerializerOptions { WriteIndented = true });
-               return Task.FromResult(CommandResults.Failure("Validation failed", json, CommandResultFormat.Json));
-           },
-           commandOptions: new() { IconName = "Warning", Description = "Validate resource configuration (always fails with details)" })
-       .WithCommand(
-           name: "check-health",
-           displayName: "Check Health",
-           executeCommand: (c) =>
-           {
-               return Task.FromResult(CommandResults.Failure("Health check failed", "Connection refused: ECONNREFUSED 127.0.0.1:5432\nRetries exhausted after 3 attempts", CommandResultFormat.Text));
-           },
-           commandOptions: new() { IconName = "HeartBroken", Description = "Check resource health (always fails with details)" })
-       .WithCommand(
-           name: "migrate-database",
-           displayName: "Migrate Database",
-           executeCommand: (c) =>
-           {
-               var markdown = """
-                   # ⚙️ Database Migration Summary
-
-                   | Table      | Result                     |
-                   |------------|----------------------------|
-                   | Customers  | ✅ 1,200 rows              |
-                   | Products   | ✅ 850 rows                |
-                   | Orders     | ✅ 3,400 rows              |
-                   | OrderItems | ✅ 8,750 rows              |
-                   | Categories | ✅ 45 rows                 |
-                   | Reviews    | ❌ FK constraint violation |
-                   | Inventory  | ✅ 850 rows                |
-                   | Shipping   | ✅ 3,400 rows              |
-                   | Payments   | ❌ Timeout after 30s       |
-                   | Coupons    | ✅ 120 rows                |
-
-                   **Summary:** 8 of 10 tables migrated successfully. 2 tables failed.
-                   """;
-               return Task.FromResult(CommandResults.Success("Database migrated.", new CommandResultData { Value = markdown, Format = CommandResultFormat.Markdown }));
-           },
-           commandOptions: new() { IconName = "CloudDatabase", Description = "Migrate the database with sample store data" });
+builder.AddCommandResources(serviceBuilder, telemetryBuilder);
 
 #if !SKIP_DASHBOARD_REFERENCE
 // This project is only added in playground projects to support development/debugging
@@ -220,7 +120,28 @@ builder.AddProject<Projects.Stress_TelemetryService>("stress-telemetryservice")
 // dashboard launch experience, Refer to Directory.Build.props for the path to
 // the dashboard binary (defaults to the Aspire.Dashboard bin output in the
 // artifacts dir).
-builder.AddProject<Projects.Aspire_Dashboard>(KnownResourceNames.AspireDashboard);
+var dashboardBuilder = builder.AddDotnetProject(KnownResourceNames.AspireDashboard, "../../../src/Aspire.Dashboard/Aspire.Dashboard.csproj");
+if (string.Equals(builder.Configuration["STRESS_REMOVE_DASHBOARD_LIMITS"], bool.TrueString, StringComparison.OrdinalIgnoreCase))
+{
+    var unlimited = int.MaxValue.ToString(CultureInfo.InvariantCulture);
+    dashboardBuilder
+        .WithEnvironment("Dashboard__TelemetryLimits__MaxLogCount", unlimited)
+        .WithEnvironment("Dashboard__TelemetryLimits__MaxTraceCount", unlimited)
+        .WithEnvironment("Dashboard__TelemetryLimits__MaxMetricsCount", unlimited)
+        .WithEnvironment("Dashboard__TelemetryLimits__MaxAttributeCount", unlimited)
+        .WithEnvironment("Dashboard__TelemetryLimits__MaxAttributeLength", unlimited)
+        .WithEnvironment("Dashboard__TelemetryLimits__MaxSpanEventCount", unlimited)
+        .WithEnvironment("Dashboard__TelemetryLimits__MaxResourceCount", unlimited);
+}
+if (builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"] is { Length: > 0 } dashboardOtlpEndpoint)
+{
+    // The AppHost normally points every project at its own dashboard. Preserve an explicitly configured
+    // external endpoint for dashboard self-telemetry so its activities can be inspected separately.
+    dashboardBuilder
+        .WithEnvironment("OTEL_EXPORTER_OTLP_ENDPOINT", dashboardOtlpEndpoint)
+        .WithEnvironment("OTEL_EXPORTER_OTLP_PROTOCOL", builder.Configuration["OTEL_EXPORTER_OTLP_PROTOCOL"] ?? "grpc")
+        .WithEnvironment("OTEL_EXPORTER_OTLP_HEADERS", builder.Configuration["OTEL_EXPORTER_OTLP_HEADERS"] ?? string.Empty);
+}
 #endif
 
 builder.AddExecutable("executableWithSingleArg", "dotnet", Environment.CurrentDirectory, "--version");
@@ -231,7 +152,8 @@ IResourceBuilder<IResource>? previousResourceBuilder = null;
 
 for (var i = 0; i < 3; i++)
 {
-    var resourceBuilder = builder.AddProject<Projects.Stress_Empty>($"empty-{i:0000}", launchProfileName: null)
+    var resourceBuilder = builder.AddDotnetProject($"empty-{i:0000}", "../Stress.Empty/Stress.Empty.csproj", options => options.ExcludeLaunchProfile = true)
+                                .WithTags("Startup chain", "Runtime")
                                 .WithIconName("Document");
     if (previousResourceBuilder != null)
     {
@@ -242,28 +164,37 @@ for (var i = 0; i < 3; i++)
     previousResourceBuilder = resourceBuilder;
 }
 
-builder.AddProject<Projects.Stress_Empty>("empty-profile-1", launchProfileName: "Profile1");
-builder.AddProject<Projects.Stress_Empty>("empty-profile-2", launchProfileName: "Profile1")
+builder.AddDotnetProject("empty-profile-1", "../Stress.Empty/Stress.Empty.csproj", options => options.LaunchProfileName = "Profile1");
+builder.AddDotnetProject("empty-profile-2", "../Stress.Empty/Stress.Empty.csproj", options => options.LaunchProfileName = "Profile1")
     .WithEnvironment("APPHOST_ENV_VAR", "test")
     .WithEnvironment("ENV_TO_OVERRIDE", "this value came from the apphost")
     .WithArgs("arg_from_apphost");
 
-builder.Build().Run();
+builder.AddNoStatusResource("no-status-resource");
+builder.AddPropertyStressResource("property-stress-resource");
 
-static async Task ExecuteCommandForAllResourcesAsync(IServiceProvider serviceProvider, string commandName, CancellationToken cancellationToken)
+if (OperatingSystem.IsWindows())
 {
-    var commandService = serviceProvider.GetRequiredService<ResourceCommandService>();
-    var model = serviceProvider.GetRequiredService<DistributedApplicationModel>();
-
-    var resources = model.Resources
-        .Where(r => r.IsContainer() || r is ProjectResource || r is ExecutableResource)
-        .Where(r => r.Name != KnownResourceNames.AspireDashboard)
-        .ToList();
-
-    var commandTasks = new List<Task>();
-    foreach (var r in resources)
-    {
-        commandTasks.Add(commandService.ExecuteCommandAsync(r, commandName, cancellationToken));
-    }
-    await Task.WhenAll(commandTasks).ConfigureAwait(false);
+    builder.AddExecutable("stress-shell", "cmd.exe", ".")
+        .WithTerminal();
 }
+else
+{
+    builder.AddExecutable("stress-shell", "/bin/bash", ".", "-i", "-l")
+        .WithTerminal();
+}
+
+// The dashboard isn't running yet during BeforeStartEvent, so the interaction service reports itself
+// as unavailable. Without that guard, awaiting this prompt would block the app host from starting.
+builder.Eventing.Subscribe<BeforeStartEvent>(async (e, ct) =>
+{
+    var interactionService = e.Services.GetRequiredService<IInteractionService>();
+    if (!interactionService.IsAvailable)
+    {
+        return;
+    }
+
+    await interactionService.PromptMessageBoxAsync("Before start", "This prompt should never be shown before the app host starts.", cancellationToken: ct);
+});
+
+builder.Build().Run();

@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable ASPIREDURABLETASK001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.DurableTask;
 using Aspire.Hosting.Tests.Utils;
@@ -8,14 +10,14 @@ using Aspire.Hosting.Utils;
 
 namespace Aspire.Hosting.Azure.Tests;
 
-public class DurableTaskResourceExtensionsTests
+public class DurableTaskResourceExtensionsTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
     public async Task AddDurableTaskScheduler_RunAsEmulator_ResolvedConnectionString()
     {
         string expectedConnectionString = "Endpoint=http://localhost:8080;Authentication=None";
 
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var dts = builder
             .AddDurableTaskScheduler("dts")
@@ -31,12 +33,63 @@ public class DurableTaskResourceExtensionsTests
         Assert.Equal(expectedConnectionString, connectionString);
     }
 
+    [Theory]
+    [InlineData(null, false, "taskhub")]
+    [InlineData("ZeusOrchestrationHub", false, "ZeusOrchestrationHub")]
+    [InlineData("ParameterHub", true, "ParameterHub")]
+    public async Task AddTaskHub_RunAsEmulator_DashboardUrlUsesEmulatorRoute(string? taskHubName, bool useParameter, string expectedTaskHubName)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+
+        var scheduler = builder.AddDurableTaskScheduler("scheduler")
+            .RunAsEmulator(emulator => emulator.WithEndpoint("dashboard", endpoint =>
+                endpoint.AllocatedEndpoint = new(endpoint, "localhost", 18082)));
+        var taskHub = scheduler.AddTaskHub("taskhub");
+
+        if (taskHubName is not null)
+        {
+            if (useParameter)
+            {
+                taskHub.WithTaskHubName(builder.AddParameter("hub-name", taskHubName));
+            }
+            else
+            {
+                taskHub.WithTaskHubName(taskHubName);
+            }
+        }
+
+        using var app = builder.Build();
+
+        await builder.Eventing.PublishAsync(new ResourceReadyEvent(taskHub.Resource, app.Services));
+
+        Assert.True(app.ResourceNotifications.TryGetCurrentState(taskHub.Resource.Name, out var resourceEvent));
+        var url = Assert.Single(resourceEvent.Snapshot.Urls);
+        Assert.Equal($"http://localhost:18082/subscriptions/local/schedulers/emulator/taskhubs/{expectedTaskHubName}/orchestrations", url.Url);
+        Assert.Equal("Task Hub Dashboard", url.DisplayProperties?.DisplayName);
+    }
+
+    [Fact]
+    public async Task AddTaskHub_RunAsExisting_DoesNotPublishEmulatorDashboardUrl()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+
+        var scheduler = builder.AddDurableTaskScheduler("scheduler")
+            .RunAsExisting("Endpoint=https://existing-scheduler.durabletask.io;Authentication=DefaultAzure");
+        var taskHub = scheduler.AddTaskHub("taskhub");
+        using var app = builder.Build();
+
+        await builder.Eventing.PublishAsync(new ResourceReadyEvent(taskHub.Resource, app.Services));
+
+        Assert.True(app.ResourceNotifications.TryGetCurrentState(taskHub.Resource.Name, out var resourceEvent));
+        Assert.Empty(resourceEvent.Snapshot.Urls);
+    }
+
     [Fact]
     public async Task AddDurableTaskScheduler_RunAsExisting_ResolvedConnectionString()
     {
         string expectedConnectionString = "Endpoint=https://existing-scheduler.durabletask.io;Authentication=DefaultAzure";
 
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var dts = builder
             .AddDurableTaskScheduler("dts")
@@ -52,7 +105,7 @@ public class DurableTaskResourceExtensionsTests
     {
         string expectedConnectionString = "Endpoint=https://existing-scheduler.durabletask.io;Authentication=DefaultAzure";
 
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var connectionStringParameter = builder.AddParameter("dts-connection-string", expectedConnectionString);
 
@@ -72,7 +125,7 @@ public class DurableTaskResourceExtensionsTests
     {
         string dtsConnectionString = "Endpoint=https://existing-scheduler.durabletask.io;Authentication=DefaultAzure";
         string expectedConnectionString = $"{dtsConnectionString};TaskHub={expectedTaskHubName}";
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var dts = builder
             .AddDurableTaskScheduler("dts")
@@ -93,7 +146,7 @@ public class DurableTaskResourceExtensionsTests
     [Fact]
     public void AddDurableTaskScheduler_HasManifestPublishingCallback()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var dts = builder.AddDurableTaskScheduler("dts");
 
@@ -105,7 +158,7 @@ public class DurableTaskResourceExtensionsTests
     [Fact]
     public void AddDurableTaskHub_HasManifestPublishingCallback()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var dts = builder.AddDurableTaskScheduler("dts").RunAsExisting("Endpoint=https://existing-scheduler.durabletask.io;Authentication=DefaultAzure");
         var taskHub = dts.AddTaskHub("hub");
@@ -118,7 +171,7 @@ public class DurableTaskResourceExtensionsTests
     [Fact]
     public void RunAsExisting_InPublishMode_DoesNotApplyConnectionStringAnnotation()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var dts = builder.AddDurableTaskScheduler("dts")
             .RunAsExisting("Endpoint=https://existing-scheduler.durabletask.io;Authentication=DefaultAzure");
@@ -136,7 +189,7 @@ public class DurableTaskResourceExtensionsTests
     [Fact]
     public void RunAsEmulator_InPublishMode_IsNoOp()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var dts = builder.AddDurableTaskScheduler("dts")
             .RunAsEmulator();
@@ -154,7 +207,7 @@ public class DurableTaskResourceExtensionsTests
     [Fact]
     public void RunAsEmulator_AddsEmulatorAnnotationContainerImageAndEndpoints()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var dts = builder.AddDurableTaskScheduler("dts")
             .RunAsEmulator();
@@ -190,7 +243,7 @@ public class DurableTaskResourceExtensionsTests
     [Fact]
     public async Task RunAsEmulator_SetsSingleDtsTaskHubNamesEnvironmentVariable()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var dts = builder.AddDurableTaskScheduler("dts").RunAsEmulator();
 
@@ -204,7 +257,7 @@ public class DurableTaskResourceExtensionsTests
     [Fact]
     public async Task RunAsEmulator_SetsMultipleDtsTaskHubNamesEnvironmentVariable()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var dts = builder.AddDurableTaskScheduler("dts").RunAsEmulator();
 
@@ -219,7 +272,7 @@ public class DurableTaskResourceExtensionsTests
     [Fact]
     public async Task RunAsEmulator_DtsTaskHubNamesOnlyIncludesHubsForSameScheduler()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var dts1 = builder.AddDurableTaskScheduler("dts1").RunAsEmulator();
         var dts2 = builder.AddDurableTaskScheduler("dts2").RunAsEmulator();
@@ -237,7 +290,7 @@ public class DurableTaskResourceExtensionsTests
     [Fact]
     public async Task WithTaskHubName_Parameter_ResolvedConnectionString()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         const string dtsConnectionString = "Endpoint=https://existing-scheduler.durabletask.io;Authentication=DefaultAzure";
         var hubNameParameter = builder.AddParameter("hub-name", "parameterHub");
@@ -254,7 +307,7 @@ public class DurableTaskResourceExtensionsTests
     [Fact]
     public void DurableTaskSchedulerResource_WithoutEmulatorOrExistingConnectionString_ResolvesToBicepOutput()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var dts = builder.AddDurableTaskScheduler("dts");
 
@@ -490,7 +543,7 @@ public class DurableTaskResourceExtensionsTests
     }
 
     [Fact]
-    public async Task DashboardUrlService_EmulatorMode_AddsDashboardUrlAnnotation()
+    public async Task DashboardUrlService_EmulatorMode_DoesNotAddDashboardUrlAnnotation()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
 
@@ -515,8 +568,7 @@ public class DurableTaskResourceExtensionsTests
         await service.ExecuteTask!.WaitAsync(cts.Token);
 
         var urlAnnotation = hub.Resource.Annotations.OfType<ResourceUrlAnnotation>().SingleOrDefault();
-        Assert.NotNull(urlAnnotation);
-        Assert.Equal("http://localhost:8082/subscriptions/default/schedulers/default/taskhubs/myhub", urlAnnotation.Url);
+        Assert.Null(urlAnnotation);
     }
 
     [Fact]

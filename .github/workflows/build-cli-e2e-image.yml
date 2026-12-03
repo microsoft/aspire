@@ -1,0 +1,104 @@
+# Builds CLI E2E images shared across split test jobs.
+# Podman uses a separate privileged runtime path and is intentionally left on its
+# existing per-job Dockerfile path.
+name: Build CLI E2E Docker Image
+
+on:
+  workflow_call:
+    inputs:
+      includePolyglotImages:
+        required: false
+        type: boolean
+        default: true
+      uploadImageArtifacts:
+        required: false
+        type: boolean
+        default: true
+
+env:
+  CLI_E2E_DOTNET_IMAGE_ARTIFACT: cli-e2e-dotnet-image
+  CLI_E2E_DOTNET_IMAGE_TAG: aspire-cli-e2e-dotnet:prebuilt
+  CLI_E2E_POLYGLOT_IMAGE_ARTIFACT: cli-e2e-polyglot-image
+  CLI_E2E_POLYGLOT_IMAGE_TAG: aspire-cli-e2e-polyglot:prebuilt
+  CLI_E2E_POLYGLOT_JAVA_IMAGE_ARTIFACT: cli-e2e-polyglot-java-image
+  CLI_E2E_POLYGLOT_JAVA_IMAGE_TAG: aspire-cli-e2e-polyglot-java:prebuilt
+  CLI_E2E_POLYGLOT_GO_IMAGE_ARTIFACT: cli-e2e-polyglot-go-image
+  CLI_E2E_POLYGLOT_GO_IMAGE_TAG: aspire-cli-e2e-polyglot-go:prebuilt
+  CLI_E2E_POLYGLOT_BASE_IMAGE_TAG: aspire-e2e-polyglot-base:latest
+  CLI_E2E_INCLUDE_POLYGLOT_IMAGES: ${{ inputs.includePolyglotImages }}
+
+jobs:
+  build:
+    name: Build CLI E2E Docker image
+    if: ${{ github.repository == 'microsoft/aspire' }}
+    runs-on: ${{ github.repository_owner == 'microsoft' && '8-core-ubuntu-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify Docker is running
+        run: docker info
+
+      - name: Export GitHub Actions cache runtime
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            for (const name of ['ACTIONS_RUNTIME_TOKEN', 'ACTIONS_RUNTIME_URL', 'ACTIONS_CACHE_URL', 'ACTIONS_RESULTS_URL']) {
+              const value = process.env[name];
+              if (value) {
+                core.setSecret(value);
+                core.exportVariable(name, value);
+              }
+            }
+
+      - name: Build CLI E2E Docker image
+        shell: bash
+        run: bash eng/scripts/build-cli-e2e-images.sh
+
+      - name: Save CLI E2E Docker image tarballs
+        if: ${{ inputs.uploadImageArtifacts }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p artifacts/cli-e2e-image
+          docker save "$CLI_E2E_DOTNET_IMAGE_TAG" | gzip > artifacts/cli-e2e-image/aspire-cli-e2e-dotnet.tar.gz
+          if [[ "$CLI_E2E_INCLUDE_POLYGLOT_IMAGES" == "true" ]]; then
+            docker save "$CLI_E2E_POLYGLOT_IMAGE_TAG" | gzip > artifacts/cli-e2e-image/aspire-cli-e2e-polyglot.tar.gz
+            docker save "$CLI_E2E_POLYGLOT_JAVA_IMAGE_TAG" | gzip > artifacts/cli-e2e-image/aspire-cli-e2e-polyglot-java.tar.gz
+            docker save "$CLI_E2E_POLYGLOT_GO_IMAGE_TAG" | gzip > artifacts/cli-e2e-image/aspire-cli-e2e-polyglot-go.tar.gz
+          fi
+
+      - name: Upload CLI E2E .NET Docker image
+        if: ${{ inputs.uploadImageArtifacts }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ env.CLI_E2E_DOTNET_IMAGE_ARTIFACT }}
+          path: artifacts/cli-e2e-image/aspire-cli-e2e-dotnet.tar.gz
+          retention-days: 1
+
+      - name: Upload CLI E2E polyglot Docker image
+        if: ${{ inputs.uploadImageArtifacts && inputs.includePolyglotImages }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ env.CLI_E2E_POLYGLOT_IMAGE_ARTIFACT }}
+          path: artifacts/cli-e2e-image/aspire-cli-e2e-polyglot.tar.gz
+          retention-days: 1
+
+      - name: Upload CLI E2E Java Docker image
+        if: ${{ inputs.uploadImageArtifacts && inputs.includePolyglotImages }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ env.CLI_E2E_POLYGLOT_JAVA_IMAGE_ARTIFACT }}
+          path: artifacts/cli-e2e-image/aspire-cli-e2e-polyglot-java.tar.gz
+          retention-days: 1
+
+      - name: Upload CLI E2E Go Docker image
+        if: ${{ inputs.uploadImageArtifacts && inputs.includePolyglotImages }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ env.CLI_E2E_POLYGLOT_GO_IMAGE_ARTIFACT }}
+          path: artifacts/cli-e2e-image/aspire-cli-e2e-polyglot-go.tar.gz
+          retention-days: 1

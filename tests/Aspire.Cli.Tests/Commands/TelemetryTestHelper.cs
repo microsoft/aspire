@@ -2,10 +2,13 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Net;
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Cli.Utils;
 using Aspire.Otlp.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -58,12 +61,16 @@ internal static class TelemetryTestHelper
     /// <param name="telemetryEndpoints">
     /// A dictionary mapping URL substrings (e.g. "/api/telemetry/logs") to their JSON response content.
     /// </param>
+    /// <param name="hostEnvironment">
+    /// The host environment to use. Defaults to the test default, where stdout is not an interactive terminal.
+    /// </param>
     internal static ServiceProvider CreateTelemetryTestServices(
         TemporaryWorkspace workspace,
         ITestOutputHelper outputHelper,
         TestOutputTextWriter outputWriter,
         ResourceInfoJson[] resources,
-        Dictionary<string, string> telemetryEndpoints)
+        Dictionary<string, string> telemetryEndpoints,
+        ICliHostEnvironment? hostEnvironment = null)
     {
         var resourcesJson = JsonSerializer.Serialize(resources, OtlpJsonSerializerContext.Default.ResourceInfoJsonArray);
 
@@ -84,7 +91,7 @@ internal static class TelemetryTestHelper
                 IsHealthy = true
             }
         };
-        monitor.AddConnection("hash1", "socket.hash1", connection);
+        monitor.AddConnection("socket.hash1", connection);
 
         var handler = new MockHttpMessageHandler(request =>
         {
@@ -116,6 +123,10 @@ internal static class TelemetryTestHelper
             options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
             options.OutputTextWriter = outputWriter;
             options.DisableAnsi = true;
+            if (hostEnvironment is not null)
+            {
+                options.CliHostEnvironmentFactory = _ => hostEnvironment;
+            }
         });
 
         // Register the handler as a singleton so it is disposed with the ServiceProvider,
@@ -124,5 +135,15 @@ internal static class TelemetryTestHelper
         services.Replace(ServiceDescriptor.Singleton<IHttpClientFactory>(new MockHttpClientFactory(handler)));
 
         return services.BuildServiceProvider();
+    }
+
+    internal static string FormatJson(string compactJson)
+    {
+        var node = JsonNode.Parse(compactJson);
+        return node!.ToJsonString(new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        });
     }
 }

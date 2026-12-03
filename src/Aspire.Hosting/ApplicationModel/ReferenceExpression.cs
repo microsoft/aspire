@@ -221,7 +221,7 @@ public class ReferenceExpression : IExpressionValue, IManifestExpressionProvider
     /// Gets the value of the expression. The final string value after evaluating the format string and its parameters.
     /// </summary>
     /// <param name="cancellationToken">A <see cref="CancellationToken"/>.</param>
-    [AspireExport("getValue", Description = "Gets the resolved string value of the reference expression asynchronously")]
+    [AspireExport]
     public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken)
     {
         return this.GetValueAsync(new(), cancellationToken);
@@ -436,7 +436,7 @@ public class ReferenceExpression : IExpressionValue, IManifestExpressionProvider
         internal readonly ReferenceExpression GetExpression() =>
             new(_builder.ToString(), [.. _valueProviders], [.. _manifestExpressions], [.. _stringFormats]);
 
-        private static string EscapeUnescapedBraces(string input)
+        internal static string EscapeUnescapedBraces(string input)
         {
             // Fast path: nothing to escape
             if (input.IndexOfAny(s_braces) == -1)
@@ -481,6 +481,7 @@ public class ReferenceExpression : IExpressionValue, IManifestExpressionProvider
 /// <summary>
 /// A builder for creating <see cref="ReferenceExpression"/> instances.
 /// </summary>
+/// <ats-summary>A builder for creating <ats-see cref="!:type:ReferenceExpression" /> instances.</ats-summary>
 [AspireExport(ExposeProperties = true)]
 public class ReferenceExpressionBuilder
 {
@@ -506,10 +507,11 @@ public class ReferenceExpressionBuilder
     /// Appends a literal value to the expression.
     /// </summary>
     /// <param name="value">The literal string value to be appended to the interpolated string.</param>
-    [AspireExport(Description = "Appends a literal string to the reference expression")]
+    [AspireExport]
     public void AppendLiteral(string value)
     {
-        _builder.Append(value);
+        // _builder is later used as a format string, so escape single braces as ReferenceExpression.Create does.
+        _builder.Append(ReferenceExpression.ExpressionInterpolatedStringHandler.EscapeUnescapedBraces(value));
     }
 
     /// <summary>
@@ -518,7 +520,7 @@ public class ReferenceExpressionBuilder
     /// <param name="value">The formatted string to be appended to the interpolated string.</param>
     public void AppendFormatted(string? value)
     {
-        _builder.Append(value);
+        AppendFormatted(value, format: null);
     }
 
     /// <summary>
@@ -526,7 +528,7 @@ public class ReferenceExpressionBuilder
     /// </summary>
     /// <param name="value">The formatted string to be appended to the interpolated string.</param>
     /// <param name="format">The format to be applied to the value. e.g., "uri"</param>
-    [AspireExport(Description = "Appends a formatted string value to the reference expression")]
+    [AspireExport]
     public void AppendFormatted(string? value, string? format = null)
     {
         if (value is not null)
@@ -536,7 +538,8 @@ public class ReferenceExpressionBuilder
                 value = FormattingHelpers.FormatValue(value, format);
             }
 
-            _builder.Append(value);
+            // The value is a literal string, but _builder is later used as a format string.
+            _builder.Append(ReferenceExpression.ExpressionInterpolatedStringHandler.EscapeUnescapedBraces(value));
         }
     }
 
@@ -583,10 +586,12 @@ public class ReferenceExpressionBuilder
     /// The object must implement both <see cref="IValueProvider"/> and <see cref="IManifestExpressionProvider"/>,
     /// or be an <see cref="IResourceBuilder{T}"/> where T implements both interfaces.
     /// </summary>
+    /// <ats-summary>Appends a value provider to the reference expression</ats-summary>
     /// <param name="valueProvider">An object that implements both interfaces, or an IResourceBuilder wrapping such an object.</param>
+    /// <ats-param name="valueProvider">The value provider to append.</ats-param>
     /// <param name="format">Optional format specifier.</param>
     /// <exception cref="ArgumentException">Thrown if the object doesn't implement the required interfaces.</exception>
-    [AspireExport(Description = "Appends a value provider to the reference expression")]
+    [AspireExport]
     public void AppendValueProvider(object valueProvider, string? format = null)
     {
         // Unwrap IResourceBuilder<T> to get the underlying resource (covariant interface)
@@ -612,7 +617,8 @@ public class ReferenceExpressionBuilder
     /// <summary>
     /// Builds the <see cref="ReferenceExpression"/>.
     /// </summary>
-    [AspireExport(Description = "Builds the reference expression")]
+    /// <ats-summary>Builds the reference expression</ats-summary>
+    [AspireExport]
     public ReferenceExpression Build() =>
         ReferenceExpression.Create(_builder.ToString(), [.. _valueProviders], [.. _manifestExpressions], [.. _stringFormats]);
 

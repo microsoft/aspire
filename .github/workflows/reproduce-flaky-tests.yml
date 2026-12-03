@@ -45,9 +45,11 @@ jobs:
 
   setup:
     name: Generate matrix
+    if: ${{ github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.generate.outputs.matrix }}
+      is_cli_e2e: ${{ steps.detect_cli_e2e.outputs.is_cli_e2e }}
     steps:
       - name: Validate configuration
         shell: bash
@@ -89,6 +91,16 @@ jobs:
 
           if [[ $ERRORS -ne 0 ]]; then exit 1; fi
 
+      - name: Detect CLI E2E project
+        id: detect_cli_e2e
+        shell: bash
+        run: |
+          if [ "${{ env.TEST_PROJECT }}" = "Cli.EndToEnd" ]; then
+            echo "is_cli_e2e=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_cli_e2e=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Generate runner matrix
         id: generate
         shell: bash
@@ -113,9 +125,22 @@ jobs:
           echo "Each runner will execute ${{ env.ITERATIONS_PER_RUNNER }} iterations"
           echo "Total test executions: $(( TOTAL * ${{ env.ITERATIONS_PER_RUNNER }} ))"
 
+  build_cli_e2e_image:
+    name: Build CLI E2E Docker image
+    needs: setup
+    if: ${{ github.repository == 'microsoft/aspire' && needs.setup.outputs.is_cli_e2e == 'true' }}
+    uses: ./.github/workflows/build-cli-e2e-image.yml
+
   reproduce:
     name: "${{ matrix.os }} #${{ matrix.index }}"
-    needs: setup
+    needs: [setup, build_cli_e2e_image]
+    if: >-
+      ${{
+        github.repository == 'microsoft/aspire' &&
+        !cancelled() &&
+        needs.setup.result == 'success' &&
+        (needs.build_cli_e2e_image.result == 'success' || needs.build_cli_e2e_image.result == 'skipped')
+      }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -140,7 +165,7 @@ jobs:
           echo "${{ github.workspace }}\.dotnet" >> $env:GITHUB_PATH
 
       - name: Checkout code
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Trust HTTPS development certificate (Linux)
         if: runner.os == 'Linux'
@@ -157,6 +182,46 @@ jobs:
       - name: Verify Docker is running (Linux)
         if: runner.os == 'Linux'
         run: docker info
+
+      - name: Download prebuilt CLI E2E Docker image
+        if: ${{ needs.setup.outputs.is_cli_e2e == 'true' && runner.os == 'Linux' }}
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: cli-e2e-dotnet-image
+          path: ${{ github.workspace }}/cli-e2e-image
+
+      - name: Download prebuilt CLI E2E Java Docker image
+        if: ${{ needs.setup.outputs.is_cli_e2e == 'true' && runner.os == 'Linux' }}
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: cli-e2e-polyglot-java-image
+          path: ${{ github.workspace }}/cli-e2e-image
+
+      - name: Download prebuilt CLI E2E Go Docker image
+        if: ${{ needs.setup.outputs.is_cli_e2e == 'true' && runner.os == 'Linux' }}
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: cli-e2e-polyglot-go-image
+          path: ${{ github.workspace }}/cli-e2e-image
+
+      - name: Download prebuilt CLI E2E polyglot Docker image
+        if: ${{ needs.setup.outputs.is_cli_e2e == 'true' && runner.os == 'Linux' }}
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: cli-e2e-polyglot-image
+          path: ${{ github.workspace }}/cli-e2e-image
+
+      - name: Load prebuilt CLI E2E Docker image
+        if: ${{ needs.setup.outputs.is_cli_e2e == 'true' && runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          eng/scripts/load-cli-e2e-images.sh \
+            --image-dir "${{ github.workspace }}/cli-e2e-image" \
+            --require-dotnet true \
+            --require-polyglot true \
+            --require-java true \
+            --require-go true
 
       - name: Unlock macOS keychain
         if: runner.os == 'macOS'
@@ -195,6 +260,8 @@ jobs:
           ASPIRE__TEST__DCPLOGBASEPATH: ${{ github.workspace }}/testresults/dcp
           NUGET_PACKAGES: ${{ github.workspace }}/.packages
           TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: 'netaspireci.azurecr.io'
+          # Skip default quarantine/outerloop exclusion filters so the target test can run
+          SkipDefaultTestFilters: true
         run: |
           PASS=0
           FAIL=0
@@ -213,10 +280,7 @@ jobs:
             # Run test (capture output for zero-test detection)
             ITER_OUTPUT="${{ github.workspace }}/iter-output-$i.log"
             set +e  # Disable errexit so pipefail doesn't abort before PIPESTATUS capture
-            ${{ env.DOTNET_SCRIPT }} test "${{ env.TEST_PROJECT_PATH }}" \
-              /p:ContinuousIntegrationBuild=true \
-              /p:_NonQuarantinedTestRunAdditionalArgs="" \
-              -tl:false \
+            ${{ env.DOTNET_SCRIPT }} test --project "${{ env.TEST_PROJECT_PATH }}" \
               --no-restore \
               --no-build \
               -- \
@@ -227,9 +291,9 @@ jobs:
             RESULT=${PIPESTATUS[0]}
             set -e
 
-            # Detect zero-test runs (--ignore-exit-code 8 in Testing.props masks exit code 8)
+            # Detect zero-test runs (--ignore-exit-code 8 in Testing.targets masks exit code 8)
             if [ "$RESULT" -eq 0 ]; then
-              if ! grep -qE "Total:\s*[1-9]" "$ITER_OUTPUT" 2>/dev/null; then
+              if ! grep -qiE "total:\s*[1-9]" "$ITER_OUTPUT" 2>/dev/null; then
                 echo "::error::Iteration $i: Zero tests executed. Verify TEST_FILTER and quarantine settings."
                 RESULT=8
               fi
@@ -265,6 +329,8 @@ jobs:
           ASPIRE__TEST__DCPLOGBASEPATH: ${{ github.workspace }}/testresults/dcp
           NUGET_PACKAGES: ${{ github.workspace }}/.packages
           TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: 'netaspireci.azurecr.io'
+          # Skip default quarantine/outerloop exclusion filters so the target test can run
+          SkipDefaultTestFilters: true
         run: |
           $pass = 0
           $fail = 0
@@ -280,10 +346,7 @@ jobs:
 
             # Run test (capture output for zero-test detection)
             $iterOutput = Join-Path "${{ github.workspace }}" "iter-output-$i.log"
-            & ${{ env.DOTNET_SCRIPT }} test "${{ env.TEST_PROJECT_PATH }}" `
-              /p:ContinuousIntegrationBuild=true `
-              /p:_NonQuarantinedTestRunAdditionalArgs="" `
-              -tl:false `
+            & ${{ env.DOTNET_SCRIPT }} test --project "${{ env.TEST_PROJECT_PATH }}" `
               --no-restore `
               --no-build `
               -- `
@@ -293,10 +356,10 @@ jobs:
             $result = $LASTEXITCODE
             Get-Content $iterOutput
 
-            # Detect zero-test runs (--ignore-exit-code 8 in Testing.props masks exit code 8)
+            # Detect zero-test runs (--ignore-exit-code 8 in Testing.targets masks exit code 8)
             if ($result -eq 0) {
               $content = Get-Content $iterOutput -Raw -ErrorAction SilentlyContinue
-              if (-not ($content -match 'Total:\s*[1-9]')) {
+              if (-not ($content -match '(?i)total:\s*[1-9]')) {
                 Write-Host "::error::Iteration ${i}: Zero tests executed. Verify TEST_FILTER and quarantine settings."
                 $result = 8
               }
@@ -328,17 +391,18 @@ jobs:
 
       - name: Upload failure logs
         if: failure()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: failures-${{ matrix.os }}-${{ matrix.index }}
           path: all-results/
           if-no-files-found: ignore
 
   results:
-    if: always()
+    if: ${{ always() && github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
     name: Reproduce Results
     needs: [reproduce]
+    permissions: {}
     steps:
       - name: Summary
         shell: bash

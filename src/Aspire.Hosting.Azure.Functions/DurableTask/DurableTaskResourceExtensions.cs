@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Azure.DurableTask;
@@ -23,6 +24,7 @@ public static class DurableTaskResourceExtensions
     /// <param name="builder">The distributed application builder.</param>
     /// <param name="name">The logical name of the scheduler resource.</param>
     /// <returns>An <see cref="IResourceBuilder{TResource}"/> for the scheduler resource.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
     /// <example>
     /// Add a Durable Task scheduler resource:
     /// <code>
@@ -30,7 +32,8 @@ public static class DurableTaskResourceExtensions
     /// var scheduler = builder.AddDurableTaskScheduler("scheduler");
     /// </code>
     /// </example>
-    [AspireExport(Description = "Adds a Durable Task scheduler resource to the distributed application.")]
+    [AspireExport]
+    [Experimental("ASPIREDURABLETASK001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public static IResourceBuilder<DurableTaskSchedulerResource> AddDurableTaskScheduler(this IDistributedApplicationBuilder builder, [ResourceName] string name)
     {
         builder.AddAzureProvisioning();
@@ -91,6 +94,7 @@ public static class DurableTaskResourceExtensions
         var scheduler = new DurableTaskSchedulerResource(name, configureInfrastructure);
 
         return builder.AddResource(scheduler)
+            .WithIconName("CalendarClock")
             .WithDefaultRoleAssignments(
                 DurableTaskSchedulerBuiltInRole.GetBuiltInRoleName,
                 DurableTaskSchedulerBuiltInRole.DurableTaskDataContributor);
@@ -115,6 +119,7 @@ public static class DurableTaskResourceExtensions
     /// </code>
     /// </example>
     [AspireExportIgnore(Reason = "Polyglot export is via RunAsExistingCore which accepts both string and parameter resource inputs.")]
+    [Experimental("ASPIREDURABLETASK001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public static IResourceBuilder<DurableTaskSchedulerResource> RunAsExisting(this IResourceBuilder<DurableTaskSchedulerResource> builder, string connectionString)
     {
         if (!builder.ApplicationBuilder.ExecutionContext.IsPublishMode)
@@ -146,6 +151,7 @@ public static class DurableTaskResourceExtensions
     /// </code>
     /// </example>
     [AspireExportIgnore(Reason = "Polyglot export is via RunAsExistingCore which accepts both string and parameter resource inputs.")]
+    [Experimental("ASPIREDURABLETASK001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public static IResourceBuilder<DurableTaskSchedulerResource> RunAsExisting(this IResourceBuilder<DurableTaskSchedulerResource> builder, IResourceBuilder<ParameterResource> connectionString)
     {
         if (!builder.ApplicationBuilder.ExecutionContext.IsPublishMode)
@@ -156,7 +162,11 @@ public static class DurableTaskResourceExtensions
         return builder;
     }
 
-    [AspireExport("runAsExisting", Description = "Configures the Durable Task scheduler to use an existing scheduler instance from a connection string or parameter resource.")]
+    /// <summary>
+    /// Configures the Durable Task scheduler to use an existing scheduler instance from a connection string or parameter resource.
+    /// </summary>
+    [AspireExport("runAsExisting")]
+#pragma warning disable ASPIREDURABLETASK001
     internal static IResourceBuilder<DurableTaskSchedulerResource> RunAsExistingCore(
         this IResourceBuilder<DurableTaskSchedulerResource> builder,
         [AspireUnion(typeof(string), typeof(IResourceBuilder<ParameterResource>))] object connectionString)
@@ -166,6 +176,7 @@ public static class DurableTaskResourceExtensions
             IResourceBuilder<ParameterResource> parameter => builder.RunAsExisting(parameter),
             _ => throw new ArgumentException($"Unexpected connection string type: {connectionString.GetType().Name}", nameof(connectionString))
         };
+#pragma warning restore ASPIREDURABLETASK001
 
     /// <summary>
     /// Configures the Durable Task scheduler to run using the local emulator (only in non-publish modes).
@@ -173,6 +184,7 @@ public static class DurableTaskResourceExtensions
     /// <param name="builder">The resource builder for the scheduler.</param>
     /// <param name="configureContainer">Callback that exposes underlying container used for emulation to allow for customization.</param>
     /// <returns>The same <see cref="IResourceBuilder{DurableTaskSchedulerResource}"/> instance for chaining.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
     /// <example>
     /// Run the scheduler locally using the emulator:
     /// <code>
@@ -181,7 +193,8 @@ public static class DurableTaskResourceExtensions
     ///     .RunAsEmulator();
     /// </code>
     /// </example>
-    [AspireExport(Description = "Configures the Durable Task scheduler to run using the local emulator.", RunSyncOnBackgroundThread = true)]
+    [AspireExport(RunSyncOnBackgroundThread = true)]
+    [Experimental("ASPIREDURABLETASK001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public static IResourceBuilder<DurableTaskSchedulerResource> RunAsEmulator(this IResourceBuilder<DurableTaskSchedulerResource> builder, Action<IResourceBuilder<DurableTaskSchedulerEmulatorResource>>? configureContainer = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -208,7 +221,11 @@ public static class DurableTaskResourceExtensions
                .WithEndpoint("grpc", endpoint => endpoint.Transport = "http2")
                .WithHttpEndpoint(name: "http", targetPort: 8081)
                .WithHttpEndpoint(name: "dashboard", targetPort: 8082)
-               .WithUrlForEndpoint("dashboard", c => c.DisplayText = "Scheduler Dashboard")
+               .WithUrlForEndpoint("dashboard", c =>
+               {
+                   c.DisplayText = "Manage";
+                   c.DisplayOrder = 1;
+               })
                .WithAnnotation(new ContainerImageAnnotation
                {
                    Registry = DurableTaskSchedulerEmulatorContainerImageTags.Registry,
@@ -260,6 +277,7 @@ public static class DurableTaskResourceExtensions
     /// <param name="builder">The scheduler resource builder.</param>
     /// <param name="name">The logical name of the task hub resource.</param>
     /// <returns>An <see cref="IResourceBuilder{TResource}"/> for the task hub resource.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
     /// <example>
     /// Add a task hub under a scheduler:
     /// <code>
@@ -270,7 +288,8 @@ public static class DurableTaskResourceExtensions
     ///     .WithTaskHubName("MyTaskHub");
     /// </code>
     /// </example>
-    [AspireExport(Description = "Adds a Durable Task hub resource associated with the scheduler.")]
+    [AspireExport]
+    [Experimental("ASPIREDURABLETASK001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public static IResourceBuilder<DurableTaskHubResource> AddTaskHub(this IResourceBuilder<DurableTaskSchedulerResource> builder, [ResourceName] string name)
     {
         var hub = new DurableTaskHubResource(name, builder.Resource);
@@ -284,10 +303,32 @@ public static class DurableTaskResourceExtensions
 
         builder.Resource.Hubs.Add(hub);
 
-        var hubBuilder = builder.ApplicationBuilder.AddResource(hub);
+        var hubBuilder = builder.ApplicationBuilder.AddResource(hub)
+            .WithIconName("CalendarClock");
+
+        // Mark the hub Running once ready and publish the local dashboard URL for emulator hubs.
+        // Azure-provisioned hub URLs depend on provisioning outputs and are added by
+        // DurableTaskDashboardUrlService, so preserve any URLs already on the snapshot.
+        hubBuilder.OnResourceReady(
+            async (r, e, ct) =>
+            {
+                var notifications = e.Services.GetRequiredService<ResourceNotificationService>();
+
+                var url = builder.Resource.IsEmulator
+                    ? await ReferenceExpression.Create($"{r.Parent.EmulatorDashboardEndpoint}/subscriptions/local/schedulers/emulator/taskhubs/{r.TaskHubName}/orchestrations").GetValueAsync(ct).ConfigureAwait(false)
+                    : null;
+
+                await notifications.PublishUpdateAsync(r, snapshot => snapshot with
+                {
+                    State = KnownResourceStates.Running,
+                    Urls = url is not null
+                        ? [new("dashboard", url, false) { DisplayProperties = new() { DisplayName = "Task Hub Dashboard" } }]
+                        : snapshot.Urls
+                }).ConfigureAwait(false);
+            });
 
         // Register the background service that watches resource state updates and adds
-        // dashboard URL annotations to hub resources when provisioning data becomes available.
+        // dashboard URL annotations to Azure-provisioned hub resources when provisioning outputs become available.
         // TryAddEnumerable ensures it is only registered once even if AddTaskHub is called multiple times.
         builder.ApplicationBuilder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, DurableTaskDashboardUrlService>());
 
@@ -312,6 +353,7 @@ public static class DurableTaskResourceExtensions
     /// </code>
     /// </example>
     [AspireExportIgnore(Reason = "Polyglot export is via WithTaskHubNameCore which accepts both string and parameter resource inputs.")]
+    [Experimental("ASPIREDURABLETASK001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public static IResourceBuilder<DurableTaskHubResource> WithTaskHubName(this IResourceBuilder<DurableTaskHubResource> builder, string taskHubName)
     {
         return builder.WithAnnotation(new DurableTaskHubNameAnnotation(taskHubName));
@@ -334,12 +376,17 @@ public static class DurableTaskResourceExtensions
     /// </code>
     /// </example>
     [AspireExportIgnore(Reason = "Polyglot export is via WithTaskHubNameCore which accepts both string and parameter resource inputs.")]
+    [Experimental("ASPIREDURABLETASK001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public static IResourceBuilder<DurableTaskHubResource> WithTaskHubName(this IResourceBuilder<DurableTaskHubResource> builder, IResourceBuilder<ParameterResource> taskHubName)
     {
         return builder.WithAnnotation(new DurableTaskHubNameAnnotation(taskHubName.Resource));
     }
 
-    [AspireExport("withTaskHubName", Description = "Sets the Durable Task hub name from a string or parameter resource.")]
+    /// <summary>
+    /// Sets the Durable Task hub name from a string or parameter resource.
+    /// </summary>
+    [AspireExport("withTaskHubName")]
+#pragma warning disable ASPIREDURABLETASK001
     internal static IResourceBuilder<DurableTaskHubResource> WithTaskHubNameCore(
         this IResourceBuilder<DurableTaskHubResource> builder,
         [AspireUnion(typeof(string), typeof(IResourceBuilder<ParameterResource>))] object taskHubName)
@@ -349,6 +396,7 @@ public static class DurableTaskResourceExtensions
             IResourceBuilder<ParameterResource> parameter => builder.WithTaskHubName(parameter),
             _ => throw new ArgumentException($"Unexpected task hub name type: {taskHubName.GetType().Name}", nameof(taskHubName))
         };
+#pragma warning restore ASPIREDURABLETASK001
 
     /// <summary>
     /// Assigns the specified roles to the given resource, granting it the necessary permissions
@@ -376,6 +424,7 @@ public static class DurableTaskResourceExtensions
     /// </example>
     /// </remarks>
     [AspireExportIgnore(Reason = "DurableTaskSchedulerBuiltInRole is a custom type not compatible with ATS. Use the DurableTaskSchedulerRole-based overload instead.")]
+    [Experimental("ASPIREDURABLETASK001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public static IResourceBuilder<T> WithRoleAssignments<T>(
         this IResourceBuilder<T> builder,
         IResourceBuilder<DurableTaskSchedulerResource> target,
@@ -385,7 +434,11 @@ public static class DurableTaskResourceExtensions
         return builder.WithRoleAssignments(target, DurableTaskSchedulerBuiltInRole.GetBuiltInRoleName, roles);
     }
 
-    [AspireExport("withDurableTaskSchedulerRoleAssignments", Description = "Assigns Durable Task Scheduler roles to a resource")]
+    /// <summary>
+    /// Assigns Durable Task Scheduler roles to a resource.
+    /// </summary>
+    [AspireExport("withDurableTaskSchedulerRoleAssignments")]
+#pragma warning disable ASPIREDURABLETASK001
     internal static IResourceBuilder<T> WithRoleAssignments<T>(
         this IResourceBuilder<T> builder,
         IResourceBuilder<DurableTaskSchedulerResource> target,
@@ -411,6 +464,7 @@ public static class DurableTaskResourceExtensions
 
         return builder.WithRoleAssignments(target, builtInRoles);
     }
+#pragma warning restore ASPIREDURABLETASK001
 
     /// <summary>
     /// Assigns the specified roles to the given resource, granting it the necessary permissions
@@ -439,6 +493,7 @@ public static class DurableTaskResourceExtensions
     /// </example>
     /// </remarks>
     [AspireExportIgnore(Reason = "DurableTaskSchedulerBuiltInRole is a custom type not compatible with ATS. Use the DurableTaskSchedulerRole-based overload instead.")]
+    [Experimental("ASPIREDURABLETASK001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public static IResourceBuilder<T> WithRoleAssignments<T>(
         this IResourceBuilder<T> builder,
         IResourceBuilder<DurableTaskHubResource> target,
@@ -448,7 +503,11 @@ public static class DurableTaskResourceExtensions
         return builder.WithRoleAssignments(target, DurableTaskSchedulerBuiltInRole.GetBuiltInRoleName, roles);
     }
 
-    [AspireExport("withDurableTaskHubRoleAssignments", Description = "Assigns Durable Task Scheduler roles to a resource scoped to a task hub")]
+    /// <summary>
+    /// Assigns Durable Task Scheduler roles to a resource scoped to a task hub.
+    /// </summary>
+    [AspireExport("withDurableTaskHubRoleAssignments")]
+#pragma warning disable ASPIREDURABLETASK001
     internal static IResourceBuilder<T> WithRoleAssignments<T>(
         this IResourceBuilder<T> builder,
         IResourceBuilder<DurableTaskHubResource> target,
@@ -474,4 +533,5 @@ public static class DurableTaskResourceExtensions
 
         return builder.WithRoleAssignments(target, builtInRoles);
     }
+#pragma warning restore ASPIREDURABLETASK001
 }

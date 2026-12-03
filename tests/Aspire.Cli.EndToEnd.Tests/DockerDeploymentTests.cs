@@ -2,8 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Cli.EndToEnd.Tests.Helpers;
-using Aspire.Cli.Tests.Utils;
-using Aspire.TestUtilities;
 using Hex1b.Automation;
 using Xunit;
 
@@ -19,31 +17,21 @@ public sealed class DockerDeploymentTests(ITestOutputHelper output)
     private const string ProjectName = "AspireDockerDeployTest";
 
     [Fact]
-    [ActiveIssue("https://github.com/microsoft/aspire/issues/15930")]
-    [QuarantinedTest("https://github.com/microsoft/aspire/issues/15882")]
     public async Task CreateAndDeployToDockerCompose()
     {
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
         using var workspace = TemporaryWorkspace.Create(output);
 
-        var prNumber = CliE2ETestHelpers.GetRequiredPrNumber();
-        var commitSha = CliE2ETestHelpers.GetRequiredCommitSha();
-        var isCI = CliE2ETestHelpers.IsRunningInCI;
-        using var terminal = CliE2ETestHelpers.CreateTestTerminal();
-
-        var pendingRun = terminal.RunAsync(TestContext.Current.CancellationToken);
-
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, mountDockerSocket: true, workspace: workspace);
         var counter = new SequenceCounter();
         var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
 
-        // PrepareEnvironment
-        await auto.PrepareEnvironmentAsync(workspace, counter);
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
 
-        if (isCI)
-        {
-            await auto.InstallAspireCliFromPullRequestAsync(prNumber, counter);
-            await auto.SourceAspireCliEnvironmentAsync(counter);
-            await auto.VerifyAspireCliVersionAsync(commitSha, counter);
-        }
+        await auto.VerifyPullRequestCliVersionAsync(counter);
 
         // Step 1: Create a new Aspire Starter App (no Redis cache)
         await auto.AspireNewAsync(ProjectName, counter, useRedisCache: false);
@@ -58,14 +46,7 @@ public sealed class DockerDeploymentTests(ITestOutputHelper output)
         await auto.TypeAsync("aspire add Aspire.Hosting.Docker");
         await auto.EnterAsync();
 
-        // In CI, aspire add shows a version selection prompt (unlike aspire new which auto-selects when channel is set)
-        if (isCI)
-        {
-            await auto.WaitUntilTextAsync("(based on NuGet.config)", timeout: TimeSpan.FromSeconds(60));
-            await auto.EnterAsync(); // select first version (PR build)
-        }
-
-        await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(180));
+        await auto.WaitForAspireAddCompletionAsync(counter, TimeSpan.FromSeconds(180));
 
         // Step 4: Modify AppHost's main file to add Docker Compose environment
         // Note: Aspire templates use AppHost.cs as the main entry point, not Program.cs
@@ -124,49 +105,30 @@ builder.Build().Run();
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter);
 
-        // Step 10: Make a web request to verify the application is working
-        // We'll use curl to make the request
-        await auto.TypeAsync("curl -s -o /dev/null -w '%{http_code}' http://localhost:$(docker ps --format '{{.Ports}}' --filter 'name=webfrontend' | grep -oE '0\\.0\\.0\\.0:[0-9]+->8080' | head -1 | cut -d: -f2 | cut -d'-' -f1) 2>/dev/null || echo 'request-failed'");
-        await auto.EnterAsync();
-        await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(30));
+        // Step 10: Verify the frontend responds from inside its own network namespace.
+        await VerifyFrontendRespondsAsync(auto, counter);
+        await VerifyDashboardTelemetryOptOutAsync(auto, counter);
 
-        // Step 11: Clean up - stop and remove containers
-        await auto.TypeAsync("cd deploy-output && docker compose down --volumes --remove-orphans 2>/dev/null || true");
-        await auto.EnterAsync();
-        await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(60));
-
-        await auto.TypeAsync("exit");
-        await auto.EnterAsync();
-
-        await pendingRun;
+        // Step 11: Clean up - destroy the deployment using aspire destroy
+        await auto.AspireDestroyAsync(counter);
     }
 
     [Fact]
-    [ActiveIssue("https://github.com/microsoft/aspire/issues/15930")]
-    [QuarantinedTest("https://github.com/microsoft/aspire/issues/15871")]
     public async Task CreateAndDeployToDockerComposeInteractive()
     {
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
         using var workspace = TemporaryWorkspace.Create(output);
 
-        var prNumber = CliE2ETestHelpers.GetRequiredPrNumber();
-        var commitSha = CliE2ETestHelpers.GetRequiredCommitSha();
-        var isCI = CliE2ETestHelpers.IsRunningInCI;
-        using var terminal = CliE2ETestHelpers.CreateTestTerminal();
-
-        var pendingRun = terminal.RunAsync(TestContext.Current.CancellationToken);
-
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, mountDockerSocket: true, workspace: workspace);
         var counter = new SequenceCounter();
         var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
 
-        // PrepareEnvironment
-        await auto.PrepareEnvironmentAsync(workspace, counter);
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
 
-        if (isCI)
-        {
-            await auto.InstallAspireCliFromPullRequestAsync(prNumber, counter);
-            await auto.SourceAspireCliEnvironmentAsync(counter);
-            await auto.VerifyAspireCliVersionAsync(commitSha, counter);
-        }
+        await auto.VerifyPullRequestCliVersionAsync(counter);
 
         // Step 1: Create a new Aspire Starter App (no Redis cache)
         await auto.AspireNewAsync(ProjectName, counter, useRedisCache: false);
@@ -181,14 +143,7 @@ builder.Build().Run();
         await auto.TypeAsync("aspire add Aspire.Hosting.Docker");
         await auto.EnterAsync();
 
-        // In CI, aspire add shows a version selection prompt (unlike aspire new which auto-selects when channel is set)
-        if (isCI)
-        {
-            await auto.WaitUntilTextAsync("(based on NuGet.config)", timeout: TimeSpan.FromSeconds(60));
-            await auto.EnterAsync(); // select first version (PR build)
-        }
-
-        await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(180));
+        await auto.WaitForAspireAddCompletionAsync(counter, TimeSpan.FromSeconds(180));
 
         // Step 4: Modify AppHost's main file to add Docker Compose environment
         // Note: Aspire templates use AppHost.cs as the main entry point, not Program.cs
@@ -248,20 +203,61 @@ builder.Build().Run();
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter);
 
-        // Step 10: Make a web request to verify the application is working
-        // We'll use curl to make the request
-        await auto.TypeAsync("curl -s -o /dev/null -w '%{http_code}' http://localhost:$(docker ps --format '{{.Ports}}' --filter 'name=webfrontend' | grep -oE '0\\.0\\.0\\.0:[0-9]+->8080' | head -1 | cut -d: -f2 | cut -d'-' -f1) 2>/dev/null || echo 'request-failed'");
-        await auto.EnterAsync();
-        await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(30));
+        // Step 10: Verify the frontend responds from inside its own network namespace.
+        await VerifyFrontendRespondsAsync(auto, counter);
+        await VerifyDashboardTelemetryOptOutAsync(auto, counter);
 
-        // Step 11: Clean up - stop and remove containers
-        await auto.TypeAsync("cd deploy-output && docker compose down --volumes --remove-orphans 2>/dev/null || true");
-        await auto.EnterAsync();
-        await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(60));
+        // Step 11: Clean up - destroy the deployment using aspire destroy
+        await auto.AspireDestroyAsync(counter);
+    }
 
-        await auto.TypeAsync("exit");
-        await auto.EnterAsync();
+    private static async Task VerifyDashboardTelemetryOptOutAsync(Hex1bTerminalAutomator auto, SequenceCounter counter)
+    {
+        // Select the deployed container without reloading Compose's parameterized configuration.
+        await auto.RunCommandAsync(
+            "dashboard=$(docker ps --filter 'label=com.docker.compose.service=compose-dashboard' " +
+            "--filter \"label=com.docker.compose.project.config_files=$PWD/deploy-output/docker-compose.yaml\" " +
+            "--format '{{.ID}}') && " +
+            "test -n \"$dashboard\" && " +
+            "docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' \"$dashboard\" | " +
+            "grep -Fx 'ASPIRE_DASHBOARD_TELEMETRY_OPTOUT=true'",
+            counter);
+    }
 
-        await pendingRun;
+    /// <summary>
+    /// Asserts the deployed frontend actually serves HTTP 200 from inside its own network namespace.
+    /// </summary>
+    private static async Task VerifyFrontendRespondsAsync(Hex1bTerminalAutomator auto, SequenceCounter counter)
+    {
+        // The status comparison is what makes this an assertion. An `|| echo 'request-failed'`
+        // fallback would hide an unreachable frontend behind a zero exit, and matching only the
+        // prompt marker would also accept a 4xx/5xx response, so WaitForSuccessPromptAsync would
+        // pass against a broken deployment.
+        //
+        // `found` carries the outcome out of the loop: an exhausted loop would otherwise end on
+        // `sleep 3` and report success. The trailing `test` turns "never got a 200" into a
+        // non-zero exit.
+        //
+        // The sentinel is split so only the shell can assemble it: the typed line reads
+        // FRONTEND$(echo _OK) while the executed echo emits FRONTEND_OK. Otherwise
+        // WaitUntilTextAsync matches the echoed command still on screen and passes regardless of
+        // the response. Same idiom as DockerComposeDeployWithVolumeTests.
+        //
+        // Retried because the service can still be starting immediately after deploy reports
+        // success, which is a likely contributor to the flakiness that had these tests quarantined.
+        await auto.TypeAsync(
+            "found=0; for i in $(seq 1 20); do " +
+            "container=$(docker ps --filter 'name=webfrontend' --format '{{.ID}}' | head -1); " +
+            "if [ -n \"$container\" ]; then " +
+            "status=$(docker run --rm --network container:$container curlimages/curl:8.12.1 " +
+            "-s -o /dev/null -w '%{http_code}' http://localhost:8080 2>/dev/null); " +
+            "echo \"HTTP=[$status]\"; " +
+            "if [ \"$status\" = \"200\" ]; then found=1; echo \"FRONTEND$(echo _OK)\"; break; fi; " +
+            "fi; " +
+            "echo \"Attempt $i: waiting for webfrontend...\"; sleep 3; done; " +
+            "test \"$found\" = 1");
+        await auto.EnterAsync();
+        await auto.WaitUntilTextAsync("FRONTEND_OK", timeout: TimeSpan.FromMinutes(3));
+        await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(3));
     }
 }

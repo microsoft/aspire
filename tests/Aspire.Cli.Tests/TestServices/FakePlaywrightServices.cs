@@ -12,16 +12,15 @@ namespace Aspire.Cli.Tests.TestServices;
 /// </summary>
 internal sealed class FakeNpmRunner : INpmRunner
 {
-    public bool IsAvailable => true;
+    public bool IsAvailable { get; set; } = true;
+
+    public Func<string, string, CancellationToken, Task<NpmPackageInfo?>>? ResolvePackageAsyncCallback { get; set; }
 
     public Task<NpmPackageInfo?> ResolvePackageAsync(string packageName, string versionRange, CancellationToken cancellationToken)
-        => Task.FromResult<NpmPackageInfo?>(null);
+        => ResolvePackageAsyncCallback?.Invoke(packageName, versionRange, cancellationToken) ?? Task.FromResult<NpmPackageInfo?>(null);
 
     public Task<string?> PackAsync(string packageName, string version, string outputDirectory, CancellationToken cancellationToken)
         => Task.FromResult<string?>(null);
-
-    public Task<bool> AuditSignaturesAsync(string packageName, string version, CancellationToken cancellationToken)
-        => Task.FromResult(true);
 
     public Task<bool> InstallGlobalAsync(string tarballPath, CancellationToken cancellationToken)
         => Task.FromResult(true);
@@ -32,7 +31,7 @@ internal sealed class FakeNpmRunner : INpmRunner
 /// </summary>
 internal sealed class FakeNpmProvenanceChecker : INpmProvenanceChecker
 {
-    public Task<ProvenanceVerificationResult> VerifyProvenanceAsync(string packageName, string version, string expectedSourceRepository, string expectedWorkflowPath, string expectedBuildType, Func<WorkflowRefInfo, bool>? validateWorkflowRef, CancellationToken cancellationToken, string? sriIntegrity = null)
+    public Task<ProvenanceVerificationResult> VerifyProvenanceAsync(string packageName, string version, string expectedSourceRepository, string expectedWorkflowPath, string expectedBuildType, Func<WorkflowRefInfo, bool>? validateWorkflowRef, string? sriIntegrity, CancellationToken cancellationToken)
         => Task.FromResult(new ProvenanceVerificationResult
         {
             Outcome = ProvenanceVerificationOutcome.Verified,
@@ -45,9 +44,19 @@ internal sealed class FakeNpmProvenanceChecker : INpmProvenanceChecker
 /// </summary>
 internal sealed class FakePlaywrightCliRunner : IPlaywrightCliRunner
 {
+    internal static string SkillBaseDirectory { get; } = Path.Combine(".claude", "skills");
+
+    public SemVersion? InstalledVersion { get; set; }
+
     public Task<SemVersion?> GetVersionAsync(CancellationToken cancellationToken)
-        => Task.FromResult<SemVersion?>(null);
+        => Task.FromResult(InstalledVersion);
 
     public Task<bool> InstallSkillsAsync(string workingDirectory, CancellationToken cancellationToken)
-        => Task.FromResult(true);
+    {
+        var skillDirectory = Path.Combine(workingDirectory, SkillBaseDirectory, PlaywrightCliInstaller.PlaywrightCliSkillName);
+        Directory.CreateDirectory(skillDirectory);
+        File.WriteAllText(Path.Combine(skillDirectory, "SKILL.md"), "# Playwright CLI Skill");
+
+        return Task.FromResult(true);
+    }
 }

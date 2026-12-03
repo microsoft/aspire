@@ -18,7 +18,7 @@ dotnet add package Aspire.RabbitMQ.Client
 
 ## Usage example
 
-In the _AppHost.cs_ file of your project, call the `AddRabbitMQClient` extension method to register an `IConnection` for use via the dependency injection container. The method takes a connection name parameter.
+In the _Program.cs_ file of your project, call the `AddRabbitMQClient` extension method to register an `IConnection` for use via the dependency injection container. The method takes a connection name parameter.
 
 ```csharp
 builder.AddRabbitMQClient("messaging");
@@ -95,6 +95,7 @@ In your AppHost project, install the `Aspire.Hosting.RabbitMQ` library with [NuG
 
 ```dotnetcli
 dotnet add package Aspire.Hosting.RabbitMQ
+dotnet add package Aspire.Hosting.Dotnet
 ```
 
 Then, in the _AppHost.cs_ file of `AppHost`, register a RabbitMQ server and consume the connection using the following methods:
@@ -102,7 +103,7 @@ Then, in the _AppHost.cs_ file of `AppHost`, register a RabbitMQ server and cons
 ```csharp
 var messaging = builder.AddRabbitMQ("messaging");
 
-var myService = builder.AddProject<Projects.MyService>()
+var myService = builder.AddDotnetProject("myservice", "../MyService/MyService.csproj")
                        .WithReference(messaging);
 ```
 

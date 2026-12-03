@@ -23,6 +23,7 @@ public partial class KafkaContainerFixture : IAsyncLifetime
         public const ushort KafkaPort = 9092;
 
         public const string StartupScriptFilePath = "/testcontainers.sh";
+        public const string StartupScriptReadyFilePath = "/testcontainers.ready";
 
         public ConfluentLocalKafkaBuilder()
             : this(new KafkaConfiguration())
@@ -52,9 +53,9 @@ public partial class KafkaContainerFixture : IAsyncLifetime
                 .WithEnvironment("KAFKA_LISTENERS", $"PLAINTEXT://localhost:29092,CONTROLLER://localhost:29093,PLAINTEXT_HOST://0.0.0.0:{KafkaPort}")
                 .WithEnvironment("KAFKA_LISTENER_SECURITY_PROTOCOL_MAP", "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT")
                 .WithEntrypoint("/bin/sh", "-c")
-                .WithCommand("while [ ! -f " + StartupScriptFilePath + " ]; do sleep 0.1; done; " + StartupScriptFilePath)
+                .WithCommand("while [ ! -f " + StartupScriptReadyFilePath + " ]; do sleep 0.1; done; " + StartupScriptFilePath)
                 .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged(KafkaReadyRegex()))
-                .WithStartupCallback((container, ct) =>
+                .WithStartupCallback(async (container, ct) =>
                 {
                     const char lf = '\n';
                     var startupScript = new StringBuilder();
@@ -63,7 +64,11 @@ public partial class KafkaContainerFixture : IAsyncLifetime
                     startupScript.Append($"export KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://localhost:29092,PLAINTEXT_HOST://localhost:{container.GetMappedPublicPort(KafkaPort)}");
                     startupScript.Append(lf);
                     startupScript.Append("exec /etc/confluent/docker/run");
-                    return container.CopyAsync(Encoding.Default.GetBytes(startupScript.ToString()), StartupScriptFilePath, fileMode: Unix.FileMode755, ct: ct);
+
+                    await container.CopyAsync(Encoding.Default.GetBytes(startupScript.ToString()), StartupScriptFilePath, fileMode: Unix.FileMode755, ct: ct);
+
+                    // The container polls this marker so it cannot execute the script while Docker is still writing it.
+                    await container.CopyAsync(Array.Empty<byte>(), StartupScriptReadyFilePath, fileMode: Unix.FileMode755, ct: ct);
                 });
         }
 
@@ -88,7 +93,7 @@ public partial class KafkaContainerFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        if (RequiresFeatureAttribute.IsFeatureSupported(TestFeature.Docker))
+        if (RequiresFeatureAttribute.IsFeatureSupported(TestFeature.Testcontainers))
         {
             Container = new ConfluentLocalKafkaBuilder().Build();
             await Container.StartAsync();

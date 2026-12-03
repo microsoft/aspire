@@ -8,23 +8,6 @@ using Aspire.Shared;
 namespace Aspire.Cli.Layout;
 
 /// <summary>
-/// Helper to detect the current runtime identifier.
-/// Delegates to shared BundleDiscovery for consistent behavior.
-/// </summary>
-internal static class RuntimeIdentifierHelper
-{
-    /// <summary>
-    /// Gets the current platform's runtime identifier.
-    /// </summary>
-    public static string GetCurrent() => BundleDiscovery.GetCurrentRuntimeIdentifier();
-
-    /// <summary>
-    /// Gets the archive extension for the current platform.
-    /// </summary>
-    public static string GetArchiveExtension() => BundleDiscovery.GetArchiveExtension();
-}
-
-/// <summary>
 /// Runs processes using layout tools via an <see cref="IProcessExecutionFactory"/>.
 /// </summary>
 internal sealed class LayoutProcessRunner(IProcessExecutionFactory executionFactory)
@@ -35,6 +18,7 @@ internal sealed class LayoutProcessRunner(IProcessExecutionFactory executionFact
         IEnumerable<string> arguments,
         string? workingDirectory = null,
         IDictionary<string, string>? environmentVariables = null,
+        bool killOnParentExit = false,
         CancellationToken ct = default)
     {
         var outputBuilder = new StringBuilder();
@@ -45,14 +29,20 @@ internal sealed class LayoutProcessRunner(IProcessExecutionFactory executionFact
             SuppressLogging = true,
             StandardOutputCallback = line => outputBuilder.AppendLine(line),
             StandardErrorCallback = line => errorBuilder.AppendLine(line),
+            KillOnParentExit = killOnParentExit,
+            Lifetime = ChildProcessLifetime.OwnedTree,
         };
 
         var args = arguments.ToArray();
         var workDir = new DirectoryInfo(workingDirectory ?? Directory.GetCurrentDirectory());
 
-        using var execution = executionFactory.CreateExecution(toolPath, args, environmentVariables, workDir, options);
+        // Parent-death protection belongs to the shared guardian, not the helper's
+        // event loop. In particular, a stopped or blocked helper cannot run a watchdog.
+        var effectiveEnvironment = CopyEnvironment(environmentVariables);
 
-        if (!execution.Start())
+        await using var execution = executionFactory.CreateExecution(toolPath, args, effectiveEnvironment, workDir, options);
+
+        if (!await execution.StartAsync(ct).ConfigureAwait(false))
         {
             throw new InvalidOperationException($"Failed to start process: {toolPath}");
         }
@@ -63,24 +53,48 @@ internal sealed class LayoutProcessRunner(IProcessExecutionFactory executionFact
     }
 
     /// <inheritdoc />
-    public IProcessExecution Start(
+    public async Task<IProcessExecution> StartAsync(
         string toolPath,
         IEnumerable<string> arguments,
         string? workingDirectory = null,
         IDictionary<string, string>? environmentVariables = null,
-        ProcessInvocationOptions? options = null)
+        ProcessInvocationOptions? options = null,
+        bool killOnParentExit = false)
     {
         var args = arguments.ToArray();
         var workDir = new DirectoryInfo(workingDirectory ?? Directory.GetCurrentDirectory());
 
-        var execution = executionFactory.CreateExecution(toolPath, args, environmentVariables, workDir, options ?? new ProcessInvocationOptions());
+        // Clone so the KillOnParentExit flip below never mutates the caller's options instance — the
+        // caller may reuse it across invocations. Falls back to a fresh instance when none was passed.
+        var effectiveOptions = options?.Clone() ?? new ProcessInvocationOptions();
 
-        if (!execution.Start())
+        if (killOnParentExit)
         {
-            execution.Dispose();
+            effectiveOptions.KillOnParentExit = true;
+        }
+
+        if (!effectiveOptions.Detached && effectiveOptions.Lifetime != ChildProcessLifetime.AppHost)
+        {
+            effectiveOptions.Lifetime = ChildProcessLifetime.OwnedTree;
+        }
+        var effectiveEnvironment = CopyEnvironment(environmentVariables);
+
+        var execution = executionFactory.CreateExecution(toolPath, args, effectiveEnvironment, workDir, effectiveOptions);
+
+        // StartAsync returns a background execution handle. Its caller owns the lifetime and must
+        // explicitly wait, kill, or dispose it; cancellation here would only abort launch setup,
+        // not define how the background process should be stopped after it starts.
+        if (!await execution.StartAsync(CancellationToken.None).ConfigureAwait(false))
+        {
+            await execution.DisposeAsync().ConfigureAwait(false);
             throw new InvalidOperationException($"Failed to start process: {toolPath}");
         }
 
         return execution;
     }
+
+    private static IDictionary<string, string> CopyEnvironment(IDictionary<string, string>? environmentVariables)
+        => environmentVariables is null
+            ? new Dictionary<string, string>(StringComparer.Ordinal)
+            : new Dictionary<string, string>(environmentVariables, StringComparer.Ordinal);
 }

@@ -1,11 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREUSERSECRETS001
-
-using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Resources;
 using Microsoft.Extensions.Configuration;
 
 namespace Aspire.Hosting;
@@ -23,7 +22,7 @@ public static class ParameterResourceBuilderExtensions
     /// <param name="secret">Optional flag indicating whether the parameter should be regarded as secret.</param>
     /// <returns>Resource builder for the parameter.</returns>
     /// <exception cref="DistributedApplicationException"></exception>
-    [AspireExport(Description = "Adds a parameter resource")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addParameter dispatcher export.")]
     public static IResourceBuilder<ParameterResource> AddParameter(this IDistributedApplicationBuilder builder, [ResourceName] string name, bool secret = false)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -38,6 +37,27 @@ public static class ParameterResourceBuilderExtensions
     }
 
     /// <summary>
+    /// Adds a parameter resource
+    /// </summary>
+    [AspireExport("addParameter")]
+    internal static IResourceBuilder<ParameterResource> AddParameterForPolyglot(
+        this IDistributedApplicationBuilder builder,
+        [ResourceName] string name,
+        string? value = null,
+        bool publishValueAsDefault = false,
+        bool secret = false)
+    {
+        if (value is null && publishValueAsDefault)
+        {
+            throw new ArgumentException("A parameter value is required when publishValueAsDefault is true.", nameof(publishValueAsDefault));
+        }
+
+        return value is null
+            ? builder.AddParameter(name, secret)
+            : builder.AddParameter(name, value, publishValueAsDefault, secret);
+    }
+
+    /// <summary>
     /// Adds a parameter resource to the application with a given value.
     /// </summary>
     /// <param name="builder">Distributed application builder</param>
@@ -49,7 +69,7 @@ public static class ParameterResourceBuilderExtensions
     /// <remarks>publishValueAsDefault and secret are mutually exclusive.</remarks>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("ApiDesign", "RS0026:Do not add multiple public overloads with optional parameters",
                                                      Justification = "third parameters are mutually exclusive.")]
-    [AspireExport("addParameterWithValue", Description = "Adds a parameter with a default value")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addParameter dispatcher export.")]
     public static IResourceBuilder<ParameterResource> AddParameter(this IDistributedApplicationBuilder builder, [ResourceName] string name, string value, bool publishValueAsDefault = false, bool secret = false)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -108,7 +128,7 @@ public static class ParameterResourceBuilderExtensions
     /// <param name="configurationKey">Configuration key used to get the value of the parameter</param>
     /// <param name="secret">Optional flag indicating whether the parameter should be regarded as secret.</param>
     /// <returns>Resource builder for the parameter.</returns>
-    [AspireExport(Description = "Adds a parameter sourced from configuration")]
+    [AspireExport]
     public static IResourceBuilder<ParameterResource> AddParameterFromConfiguration(this IDistributedApplicationBuilder builder, string name, string configurationKey, bool secret = false)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -161,6 +181,19 @@ public static class ParameterResourceBuilderExtensions
     }
 
     /// <summary>
+    /// Adds a parameter with a generated default value
+    /// </summary>
+    [AspireExport("addParameterWithGeneratedValue")]
+    internal static IResourceBuilder<ParameterResource> AddParameterWithGeneratedValueForPolyglot(this IDistributedApplicationBuilder builder, [ResourceName] string name, GenerateParameterDefault value, bool secret = false, bool persist = false)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(value);
+
+        return builder.AddParameter(name, (ParameterDefault)value, secret, persist);
+    }
+
+    /// <summary>
     /// Sets the description of the parameter resource.
     /// </summary>
     /// <param name="builder">Resource builder for the parameter.</param>
@@ -170,7 +203,7 @@ public static class ParameterResourceBuilderExtensions
     /// <c>true</c> allows the description to contain Markdown elements such as links, text decoration and lists.
     /// </param>
     /// <returns>Resource builder for the parameter.</returns>
-    [AspireExport(Description = "Sets a parameter description")]
+    [AspireExport]
     public static IResourceBuilder<ParameterResource> WithDescription(this IResourceBuilder<ParameterResource> builder, string description, bool enableMarkdown = false)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -178,6 +211,44 @@ public static class ParameterResourceBuilderExtensions
 
         builder.Resource.Description = description;
         builder.Resource.EnableDescriptionMarkdown = enableMarkdown;
+
+        return builder;
+    }
+
+    /// <summary>
+    /// Marks the parameter resource as optional.
+    /// </summary>
+    /// <param name="builder">Resource builder for the parameter.</param>
+    /// <returns>The configured resource builder.</returns>
+    /// <remarks>
+    /// Optional parameters that do not have values are not prompted for during run or publish operations.
+    /// When referenced as environment variables or other value providers, unset optional parameters resolve to <see langword="null"/>.
+    /// The manifest publisher does not currently support optional parameters and throws a <see cref="DistributedApplicationException"/>.
+    /// </remarks>
+    [AspireExport]
+    public static IResourceBuilder<ParameterResource> AsOptional(this IResourceBuilder<ParameterResource> builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        builder.Resource.Required = false;
+
+        return builder;
+    }
+
+    /// <summary>
+    /// Marks the parameter resource as required.
+    /// </summary>
+    /// <param name="builder">Resource builder for the parameter.</param>
+    /// <returns>The configured resource builder.</returns>
+    /// <remarks>
+    /// Parameters are required by default. Use this method to make a parameter required again after it was marked with <see cref="AsOptional(IResourceBuilder{ParameterResource})"/>.
+    /// </remarks>
+    [AspireExport]
+    public static IResourceBuilder<ParameterResource> AsRequired(this IResourceBuilder<ParameterResource> builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        builder.Resource.Required = true;
 
         return builder;
     }
@@ -203,7 +274,6 @@ public static class ParameterResourceBuilderExtensions
     /// </code>
     /// <para>This method is not available in polyglot app hosts.</para>
     /// </remarks>
-    [Experimental(InteractionService.DiagnosticId, UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     [AspireExportIgnore(Reason = "Complex Func delegate with InteractionInput — not ATS-compatible.")]
     public static IResourceBuilder<ParameterResource> WithCustomInput(this IResourceBuilder<ParameterResource> builder, Func<ParameterResource, InteractionInput> createInput)
     {
@@ -214,6 +284,38 @@ public static class ParameterResourceBuilderExtensions
 
         return builder;
     }
+
+    /// <summary>
+    /// Sets a custom input for the parameter resource from a polyglot app host.
+    /// </summary>
+    /// <param name="builder">Resource builder for the parameter.</param>
+    /// <param name="options">Options used to customize the input for the parameter.</param>
+    /// <returns>Resource builder for the parameter.</returns>
+    [AspireExport("withCustomInput")]
+    internal static IResourceBuilder<ParameterResource> WithCustomInputForPolyglot(this IResourceBuilder<ParameterResource> builder, Ats.ParameterCustomInputOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(options);
+
+        builder.Resource.Annotations.Add(new InputGeneratorAnnotation(parameter => new InteractionInput
+        {
+            Name = parameter.Name,
+            InputType = options.InputType ?? (parameter.Secret ? InputType.SecretText : InputType.Text),
+            Label = GetOptionalString(options.Label) ?? parameter.Name,
+            Description = GetOptionalString(options.Description) ?? parameter.Description,
+            EnableDescriptionMarkdown = options.EnableDescriptionMarkdown ?? parameter.EnableDescriptionMarkdown,
+            Options = options.Options is { Count: > 0 } optionValues ? optionValues.Select(static option => KeyValuePair.Create(option.Key, option.Value)).ToArray() : null,
+            Value = GetOptionalString(options.Value),
+            Placeholder = GetOptionalString(options.Placeholder) ?? string.Format(CultureInfo.CurrentCulture, InteractionStrings.ParametersInputsParameterPlaceholder, parameter.Name),
+            AllowCustomChoice = options.AllowCustomChoice ?? false,
+            Disabled = options.Disabled ?? false,
+            MaxLength = options.MaxLength
+        }));
+
+        return builder;
+    }
+
+    private static string? GetOptionalString(string? value) => string.IsNullOrEmpty(value) ? null : value;
 
     // Internal to allow ParameterProcessor to check for configured values
     // without triggering default value generation
@@ -252,7 +354,7 @@ public static class ParameterResourceBuilderExtensions
     /// <param name="environmentVariableName">Environment variable name to set when WithReference is used.</param>
     /// <returns>Resource builder for the parameter.</returns>
     /// <exception cref="DistributedApplicationException"></exception>
-    [AspireExport(Description = "Adds a connection string resource")]
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addConnectionString dispatcher export.")]
     public static IResourceBuilder<IResourceWithConnectionString> AddConnectionString(this IDistributedApplicationBuilder builder, [ResourceName] string name, string? environmentVariableName = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -268,12 +370,38 @@ public static class ParameterResourceBuilderExtensions
     }
 
     /// <summary>
+    /// Adds a connection string resource
+    /// </summary>
+    [AspireExport("addConnectionString")]
+    internal static IResourceBuilder<IResourceWithConnectionString> AddConnectionStringForPolyglot(
+        this IDistributedApplicationBuilder builder,
+        [ResourceName] string name,
+        [AspireUnion(typeof(string), typeof(ReferenceExpression))] object? environmentVariableNameOrExpression = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(name);
+
+        return environmentVariableNameOrExpression switch
+        {
+            null => ParameterResourceBuilderExtensions.AddConnectionString(builder, name),
+            string environmentVariableName => ParameterResourceBuilderExtensions.AddConnectionString(builder, name, environmentVariableName),
+            ReferenceExpression connectionStringExpression => ConnectionStringBuilderExtensions.AddConnectionString(builder, name, connectionStringExpression),
+            _ => throw new ArgumentException("Connection string must be omitted, an environment variable name, or a reference expression.", nameof(environmentVariableNameOrExpression))
+        };
+    }
+
+    /// <summary>
     /// Changes the resource to be published as a connection string reference in the manifest.
     /// </summary>
     /// <typeparam name="T">The resource type.</typeparam>
     /// <param name="builder">The resource builder.</param>
     /// <returns>The configured <see cref="IResourceBuilder{T}"/>.</returns>
-    [AspireExport(Description = "Publishes the resource as a connection string")]
+    /// <remarks>
+    /// This API only changes the manifest representation; it does not change the resource model used by other publishers.
+    /// </remarks>
+    /// <ats-returns>The resource builder.</ats-returns>
+    [Obsolete("PublishAsConnectionString only works with the manifest publisher and is obsolete. Use AddConnectionString in publish-mode app model code instead.")]
+    [AspireExport]
     public static IResourceBuilder<T> PublishAsConnectionString<T>(this IResourceBuilder<T> builder)
         where T : ContainerResource, IResourceWithConnectionString
     {
@@ -385,8 +513,37 @@ public static class ParameterResourceBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(name);
 
-        var parameterResource = new ParameterResource(name, defaultValue => GetParameterValue(builder.Configuration, name, defaultValue), secret);
+        return CreateParameter(builder.Configuration, name, secret);
+    }
 
-        return parameterResource;
+    /// <summary>
+    /// Creates a parameter whose value is read from the supplied configuration.
+    /// </summary>
+    /// <param name="configuration">The configuration containing the parameter value.</param>
+    /// <param name="name">The parameter resource name. Values are read from <c>Parameters:{name}</c>.</param>
+    /// <param name="secret">Whether the parameter contains a secret.</param>
+    /// <returns>A parameter resource that can be referenced without adding it to the application model.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    public static ParameterResource CreateParameter(IConfiguration configuration, string name, bool secret)
+        => CreateParameter(configuration, name, secret, defaultValue: null);
+
+    /// <summary>
+    /// Creates a configurable parameter with a literal default when no value is supplied.
+    /// </summary>
+    /// <param name="configuration">The configuration containing the parameter value.</param>
+    /// <param name="name">The parameter resource name.</param>
+    /// <param name="secret">Whether the parameter contains a secret.</param>
+    /// <param name="defaultValue">The published default, or <see langword="null"/> to require an input.</param>
+    /// <returns>A parameter resource using the standard parameter configuration lookup.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    public static ParameterResource CreateParameter(IConfiguration configuration, string name, bool secret, string? defaultValue)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(name);
+
+        return new ParameterResource(name, parameterDefault => GetParameterValue(configuration, name, parameterDefault), secret)
+        {
+            Default = defaultValue is null ? null : new ConstantParameterDefault(() => defaultValue)
+        };
     }
 }
