@@ -11286,6 +11286,8 @@ func newContainerBuildOptionsCallbackContextFromHandle(h *handle, c *client) Con
 // properties above, such as BuildKit cache configuration
 // (--cache-from/--cache-to) or extra --secret options.
 func (s *containerBuildOptionsCallbackContext) AdditionalArguments() *List[string] {
+	s.collectionMu.Lock()
+	defer s.collectionMu.Unlock()
 	if s.additionalArguments == nil {
 		s.additionalArguments = newListWithGetter[string](s.handleWrapperBase, "Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.additionalArguments")
 	}
