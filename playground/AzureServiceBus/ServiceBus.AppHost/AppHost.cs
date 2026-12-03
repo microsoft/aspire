@@ -1,8 +1,6 @@
 using System.Text.Json.Nodes;
 using Aspire.Hosting.Azure;
 
-#pragma warning disable ASPIREPERSISTENCE001 // Resource lifetime APIs are experimental.
-
 var builder = DistributedApplication.CreateBuilder(args);
 
 var serviceBus = builder.AddAzureServiceBus("sbemulator");
@@ -38,7 +36,7 @@ serviceBus.RunAsEmulator(configure => configure.WithConfiguration(document =>
     document["UserConfig"]!["Logging"] = new JsonObject { ["Type"] = "Console" };
 }).WithPersistentLifetime());
 
-builder.AddProject<Projects.ServiceBusWorker>("worker")
+builder.AddDotnetProject("worker", "../ServiceBusWorker/ServiceBusWorker.csproj")
     .WithReference(queue).WaitFor(queue)
     .WithReference(subscription).WaitFor(subscription);
 

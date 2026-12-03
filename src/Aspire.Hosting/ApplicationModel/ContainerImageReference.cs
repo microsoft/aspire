@@ -60,14 +60,16 @@ public class ContainerImageReference : IManifestExpressionProvider, IValueWithRe
             {
                 if (!string.IsNullOrEmpty(buildOptionsContext.OutputPath))
                 {
-                    if (Resource.SupportsDotnetProgramPublishing() &&
-                        DotnetProgramPublishing.IsExplicitArchiveOutputPath(buildOptionsContext.OutputPath))
+                    var (imageName, imageTag) = buildOptionsContext.GetLocalImageNameAndTag();
+                    if (Resource.SupportsDotnetProgramPublishing())
                     {
-                        return buildOptionsContext.OutputPath;
+                        // .NET SDK publishing follows the SDK's archive naming whether or not container
+                        // files are layered into the image afterwards.
+                        return DotnetProgramPublishing.GetArchiveOutputPath(buildOptionsContext.OutputPath, imageName);
                     }
 
-                    var imageName = buildOptionsContext.LocalImageName ?? Resource.Name.ToLowerInvariant();
-                    var imageTag = buildOptionsContext.LocalImageTag;
+                    // Dockerfile archive builds tag the image with the same local name and tag, and the
+                    // container runtimes derive the archive file from that reference with this same helper.
                     return ResourceExtensions.GetContainerImageArchivePath(buildOptionsContext.OutputPath, imageName, imageTag);
                 }
             }

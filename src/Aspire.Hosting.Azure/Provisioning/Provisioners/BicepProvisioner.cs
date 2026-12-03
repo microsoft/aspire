@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREFILESYSTEM001 // Type is for evaluation purposes only
-
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -12,6 +10,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.Provisioning.Internal;
 using Aspire.Hosting.Azure.Resources;
 using Aspire.Hosting.Pipelines;
+using Aspire.Hosting.Utils;
 using Azure;
 using Azure.Core;
 using Azure.Identity;
@@ -21,8 +20,6 @@ using Azure.ResourceManager.Resources.Deployments.Models;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.Azure.Provisioning;
-
-#pragma warning disable ASPIREPIPELINES002 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
 internal sealed class BicepProvisioner(
     ResourceNotificationService notificationService,
@@ -513,16 +510,17 @@ internal sealed class BicepProvisioner(
         var isSubscriptionScoped = !isTenantScoped &&
             targetScope is { Subscription: not null, HasResourceGroup: false };
 
+        var valueProviderContext = new ValueProviderContext { ExecutionContext = executionContext, Caller = resource };
         if (targetScope?.Subscription is { } existingSubscription)
         {
-            var existingSubscriptionId = await ResolveScopeValueAsync(existingSubscription, cancellationToken).ConfigureAwait(false);
+            var existingSubscriptionId = await ResolveScopeValueAsync(existingSubscription, valueProviderContext, cancellationToken).ConfigureAwait(false);
             subscription = await context.ArmClient.GetSubscriptionAsync(existingSubscriptionId, cancellationToken).ConfigureAwait(false);
         }
 
         if (targetScope?.HasResourceGroup == true)
         {
             var existingResourceGroup = targetScope.ResourceGroup;
-            var existingResourceGroupName = await ResolveScopeValueAsync(existingResourceGroup, cancellationToken).ConfigureAwait(false);
+            var existingResourceGroupName = await ResolveScopeValueAsync(existingResourceGroup, valueProviderContext, cancellationToken).ConfigureAwait(false);
             var response = await subscription.GetResourceGroups().GetAsync(existingResourceGroupName, cancellationToken).ConfigureAwait(false);
             resourceGroup = response.Value;
         }
@@ -569,14 +567,19 @@ internal sealed class BicepProvisioner(
         await BicepUtilities.SetParametersAsync(parameters, resource, executionContext, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         var scope = new JsonObject();
-        await BicepUtilities.SetScopeAsync(scope, resource, cancellationToken: cancellationToken).ConfigureAwait(false);
+        await BicepUtilities.SetScopeAsync(scope, resource, executionContext, cancellationToken).ConfigureAwait(false);
 
         var deployments = isTenantScoped
             ? context.Tenant.GetArmDeployments()
             : isSubscriptionScoped
                 ? subscription.GetArmDeployments()
                 : resourceGroup.GetArmDeployments();
-        var deploymentName = executionContext.IsPublishMode ? $"{resource.Name}-{_timeProvider.GetUtcNow().ToUnixTimeSeconds()}" : resource.Name;
+        var deploymentSuffix = executionContext.IsPublishMode
+            ? $"-{_timeProvider.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)}"
+            : string.Empty;
+        // Reserve the publish suffix before shortening so ARM's 64-character limit is never exceeded.
+        // https://learn.microsoft.com/azure/azure-resource-manager/management/resource-name-rules#microsoftresources
+        var deploymentName = ResourceNameHelpers.TruncateWithHash(resource.Name, 64 - deploymentSuffix.Length) + deploymentSuffix;
         var deploymentId = GetDeploymentId(isTenantScoped, isSubscriptionScoped, subscription, resourceGroup, deploymentName);
         var checksum = BicepUtilities.GetChecksum(resource, parameters, scope);
         var sw = Stopwatch.StartNew();
@@ -1280,12 +1283,12 @@ internal sealed class BicepProvisioner(
         }
     }
 
-    private static async Task<string> ResolveScopeValueAsync(object scopeValue, CancellationToken cancellationToken)
+    private static async Task<string> ResolveScopeValueAsync(object scopeValue, ValueProviderContext context, CancellationToken cancellationToken)
     {
         return scopeValue switch
         {
             string value => value,
-            IValueProvider valueProvider => await valueProvider.GetValueAsync(cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException("The Azure resource scope value cannot be null."),
+            IValueProvider valueProvider => await valueProvider.GetValueAsync(context, cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException("The Azure resource scope value cannot be null."),
             _ => throw new NotSupportedException($"The scope value type {scopeValue.GetType()} is not supported.")
         };
     }
@@ -1436,7 +1439,8 @@ internal sealed class BicepProvisioner(
             resource.Parameters[AzureBicepResource.KnownParameters.PrincipalType] = context.Principal.Type;
         }
 
-        if (!resource.Parameters.TryGetValue(AzureBicepResource.KnownParameters.Location, out var location) || location is null)
+        if (resource.HasLocationParameter &&
+            (!resource.Parameters.TryGetValue(AzureBicepResource.KnownParameters.Location, out var location) || location is null))
         {
             resource.Parameters[AzureBicepResource.KnownParameters.Location] = context.Location.Name;
         }

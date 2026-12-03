@@ -16,6 +16,16 @@ public interface IDashboardClient : IResourceRepository, IAsyncDisposable
     Task WhenConnected { get; }
 
     /// <summary>
+    /// Gets a task that completes when the initial resource snapshot has been received and persisted
+    /// to the current run's resource repository. Historical runs are already ready.
+    /// </summary>
+    /// <remarks>
+    /// Resource-stream recovery resets readiness until its replacement snapshot is persisted.
+    /// Interaction-stream recovery does not reset resource readiness.
+    /// </remarks>
+    Task WhenResourcesReady { get; }
+
+    /// <summary>
     /// Gets whether the client object is enabled for use.
     /// </summary>
     /// <remarks>
@@ -63,6 +73,8 @@ public interface IDashboardClient : IResourceRepository, IAsyncDisposable
     Task SendInteractionRequestAsync(WatchInteractionsRequestUpdate request, CancellationToken cancellationToken);
 
     Task<ResourceCommandResponseViewModel> ExecuteResourceCommandAsync(string resourceName, string resourceType, CommandViewModel command, ExecuteResourceCommandOptions options, CancellationToken cancellationToken);
+
+    Task ClearInputFilesAsync(int interactionId, string inputName, CancellationToken cancellationToken);
 
     Task<string> UploadFileAsync(Stream fileStream, string fileName, long expectedSize, int interactionId, string inputName, CancellationToken cancellationToken);
 

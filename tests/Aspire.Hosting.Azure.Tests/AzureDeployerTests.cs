@@ -1,11 +1,8 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREAZURE001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
 #pragma warning disable ASPIREAZURE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-#pragma warning disable ASPIREPIPELINES002 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-#pragma warning disable ASPIREPIPELINES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-#pragma warning disable ASPIREDOCKERFILEBUILDER001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIREPIPELINES003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIRECONTAINERRUNTIME001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIREACAEXPRESS001
@@ -22,9 +19,11 @@ using Aspire.Hosting.Testing;
 using Aspire.Hosting.Tests;
 using Aspire.Hosting.Tests.Publishing;
 using Aspire.Hosting.Utils;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Aspire.TestUtilities;
 
 namespace Aspire.Hosting.Azure.Tests;
@@ -36,6 +35,193 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
     private static readonly Guid s_testTenantId = Guid.Parse("87654321-4321-4321-4321-210987654321");
 
     private static string GetTestResourceId(string resourcePath) => $"/subscriptions/{TestSubscriptionId}/resourceGroups/{TestResourceGroupName}{resourcePath}";
+
+    [Theory]
+    [InlineData("provision-azure-bicep-resources", false)]
+    [InlineData("login-to-acr-registry", true)]
+    [InlineData("push", true)]
+    [InlineData("publish", false)]
+    [InlineData("build", false)]
+    [InlineData("destroy", false)]
+    [InlineData("deploy", false)]
+    public async Task DeployAsync_PreAcquiresOnlySelectedTokenScopes(string target, bool requiresAcr)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper, step: target);
+        var reporter = new TestPipelineActivityReporter(testOutputHelper);
+        var credential = new FederatedTokenCredential();
+        ConfigureTestServices(builder, activityReporter: reporter, armClientProvider: CreateRegistryArmClientProvider());
+        builder.Services.AddSingleton<ITokenCredentialProvider>(new TestTokenCredentialProvider(credential));
+        builder.Services.AddSingleton<IAzurePrincipalProvider, DefaultAzurePrincipalProvider>();
+        builder.AddAzureContainerRegistry("registry").PublishAsExisting("existing-registry", "existing-rg");
+        builder.AddAzureContainerRegistry("other-registry").PublishAsExisting("other-registry", "existing-rg");
+
+        using var app = builder.Build();
+        await app.RunAsync().DefaultTimeout();
+
+        Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
+        var expected = target is "publish" or "build" or "destroy"
+            ? Array.Empty<string>()
+            : requiresAcr
+                ? ["https://management.azure.com/.default", AcrLoginService.AcrScope, "https://graph.windows.net/.default"]
+                : ["https://management.azure.com/.default", "https://graph.windows.net/.default"];
+        Assert.Equal(expected.Order(StringComparer.Ordinal), credential.Requests.Order(StringComparer.Ordinal));
+        if (expected.Length > 0)
+        {
+            Assert.Contains(reporter.CompletedSteps, step =>
+                step.StepTitle == "validate-azure-login" &&
+                step.CompletionText == "Azure authentication validated successfully");
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeployAsync_TokenPreAcquisitionFailurePreventsProvisioning(bool cancel)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper, step: "login-to-acr-registry");
+        var reporter = new TestPipelineActivityReporter(testOutputHelper);
+        var credential = new FederatedTokenCredential
+        {
+            FailingScope = cancel ? null : AcrLoginService.AcrScope,
+            OnRequest = (scope, token) =>
+            {
+                if (cancel && scope == AcrLoginService.AcrScope)
+                {
+                    throw new OperationCanceledException(token);
+                }
+            }
+        };
+        var subscription = new TestSubscriptionResource([], resourceGroup: null, resourceGroupLookupReturnsNotFound: true);
+        ConfigureTestServices(builder, activityReporter: reporter, armClientProvider: new TestArmClientProvider(new TestArmClient(subscription)));
+        builder.Services.AddSingleton<ITokenCredentialProvider>(new TestTokenCredentialProvider(credential));
+        builder.AddAzureContainerRegistry("registry");
+
+        using var app = builder.Build();
+        await app.RunAsync().DefaultTimeout();
+
+        var environment = Assert.Single(app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<AzureEnvironmentResource>());
+        Assert.False(environment.ProvisioningContextTask.Task.IsCompleted);
+        Assert.Equal(0, subscription.ResourceGroups.CreateOrUpdateCallCount);
+        var runtime = Assert.IsType<FakeContainerRuntime>(app.Services.GetRequiredService<IContainerRuntime>());
+        Assert.False(runtime.WasLoginToRegistryCalled);
+        Assert.Equal(0, runtime.ResolveAsyncCallCount);
+        Assert.Equal(["https://management.azure.com/.default", AcrLoginService.AcrScope], credential.Requests);
+        if (!cancel)
+        {
+            var failedStep = reporter.CompletedSteps.First(step => step.StepTitle == "validate-azure-login");
+            Assert.Contains(AcrLoginService.AcrScope, failedStep.CompletionText);
+        }
+    }
+
+    [Fact]
+    public async Task DeployAsync_PreAcquisitionUsesSelectedTenant()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper, step: "login-to-acr-registry");
+        var reporter = new TestPipelineActivityReporter(testOutputHelper);
+        var interactionService = new TestInteractionService();
+        ConfigureTestServices(builder, activityReporter: reporter, interactionService: interactionService, armClientProvider: CreateRegistryArmClientProvider(), setDefaultProvisioningOptions: false);
+        var requestedTenants = new List<string?>();
+        builder.Services.AddSingleton<ITokenCredentialProvider>(sp => new TestTokenCredentialProvider(new FederatedTokenCredential
+        {
+            OnRequest = (_, _) => requestedTenants.Add(sp.GetRequiredService<IOptions<AzureProvisionerOptions>>().Value.TenantId)
+        }));
+        builder.AddAzureContainerRegistry("registry").PublishAsExisting("existing-registry", "existing-rg");
+
+        using var app = builder.Build();
+        var runTask = app.RunAsync();
+        foreach (var value in new[] { s_testTenantId.ToString(), TestSubscriptionId, TestResourceGroupName, "westus2" })
+        {
+            var interaction = await interactionService.Interactions.Reader.ReadAsync().DefaultTimeout();
+            interaction.Inputs[0].Value = value;
+            interaction.CompletionTcs.SetResult(InteractionResult.Ok(interaction.Inputs));
+        }
+        await runTask.DefaultTimeout();
+
+        Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
+        Assert.Equal([s_testTenantId.ToString(), s_testTenantId.ToString()], requestedTenants);
+    }
+
+    private static IArmClientProvider CreateRegistryArmClientProvider() => new TestArmClientProvider(new Dictionary<string, object>
+    {
+        ["name"] = new { type = "String", value = "testregistry" },
+        ["loginServer"] = new { type = "String", value = "testregistry.azurecr.io" }
+    });
+
+    [Theory]
+    [InlineData(16, true, false)]
+    [InlineData(61, false, false)]
+    [InlineData(16, true, true)]
+    public async Task DeployAsync_PreAcquiresTokensBeforeResourceGroupCreation(int provisioningMinutes, bool succeeds, bool automaticRegistry)
+    {
+        var loginStepName = automaticRegistry ? "login-to-acr-env-acr" : "login-to-acr-registry";
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper, step: loginStepName);
+        var reporter = new TestPipelineActivityReporter(testOutputHelper);
+        var credential = new FederatedTokenCredential();
+        var subscription = new TestSubscriptionResource(new Dictionary<string, object>
+        {
+            ["name"] = new { type = "String", value = "testregistry" },
+            ["loginServer"] = new { type = "String", value = "testregistry.azurecr.io" }
+        }, resourceGroup: null, resourceGroupLookupReturnsNotFound: true);
+        subscription.ResourceGroups.OnCreateOrUpdate = () =>
+        {
+            Assert.Equal(
+                new[] { "https://management.azure.com/.default", AcrLoginService.AcrScope, "https://graph.windows.net/.default" }.Order(StringComparer.Ordinal),
+                credential.Requests.Order(StringComparer.Ordinal));
+            credential.Advance(TimeSpan.FromMinutes(provisioningMinutes));
+        };
+        ConfigureTestServices(builder, activityReporter: reporter, armClientProvider: new TestArmClientProvider(new TestArmClient(subscription)));
+        builder.Services.AddSingleton<ITokenCredentialProvider>(new TestTokenCredentialProvider(credential));
+        builder.Services.AddSingleton<IAzurePrincipalProvider, DefaultAzurePrincipalProvider>();
+        if (automaticRegistry)
+        {
+            builder.AddAzureContainerAppEnvironment("env");
+        }
+        else
+        {
+            builder.AddAzureContainerRegistry("registry");
+        }
+        builder.Pipeline.AddStep("request-delayed-acr-token", async context =>
+        {
+            await credential.GetTokenAsync(new TokenRequestContext([AcrLoginService.AcrScope]), context.CancellationToken);
+        }, dependsOn: AzureEnvironmentResource.CreateProvisioningContextStepName, requiredBy: loginStepName);
+
+        using var app = builder.Build();
+        await app.RunAsync().DefaultTimeout();
+
+        Assert.Equal(1, subscription.ResourceGroups.CreateOrUpdateCallCount);
+        if (succeeds)
+        {
+            Assert.Contains(reporter.CompletedSteps, step => step.StepTitle == "pipeline-execution" && step.CompletionState == CompletionState.Completed);
+        }
+        else
+        {
+            Assert.Equal(CompletionState.CompletedWithError, reporter.ResultCompletionState);
+        }
+        var runtime = Assert.IsType<FakeContainerRuntime>(app.Services.GetRequiredService<IContainerRuntime>());
+        Assert.Equal(succeeds, runtime.WasLoginToRegistryCalled);
+    }
+
+    [Fact]
+    public async Task DeployAsync_PrincipalAuthenticationFailurePreventsResourceGroupCreation()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper, step: AzureEnvironmentResource.CreateProvisioningContextStepName);
+        var reporter = new TestPipelineActivityReporter(testOutputHelper);
+        var subscription = new TestSubscriptionResource([], resourceGroup: null, resourceGroupLookupReturnsNotFound: true);
+        var credential = new FederatedTokenCredential { FailingScope = "https://graph.windows.net/.default" };
+        ConfigureTestServices(builder, activityReporter: reporter, armClientProvider: new TestArmClientProvider(new TestArmClient(subscription)));
+        builder.Services.AddSingleton<ITokenCredentialProvider>(new TestTokenCredentialProvider(credential));
+        builder.Services.AddSingleton<IAzurePrincipalProvider, DefaultAzurePrincipalProvider>();
+        builder.AddAzureProvisioning();
+        builder.AddAzureEnvironment();
+
+        using var app = builder.Build();
+        await app.RunAsync().DefaultTimeout();
+
+        Assert.Equal(0, subscription.ResourceGroups.CreateOrUpdateCallCount);
+        Assert.Equal(CompletionState.CompletedWithError, reporter.ResultCompletionState);
+        Assert.Equal(["https://management.azure.com/.default", "https://graph.windows.net/.default"], credential.Requests);
+        Assert.Contains(reporter.CompletedSteps, step => step.CompletionText.Contains("https://graph.windows.net/.default", StringComparison.Ordinal));
+    }
 
     [Fact]
     public async Task DeployAsync_PromptsViaInteractionService()
@@ -54,7 +240,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         var runTask = Task.Run(app.Run);
 
         // Wait for the first interaction (subscription selection)
-        var tenantInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var tenantInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
         Assert.Equal("Azure tenant", tenantInteraction.Title);
         Assert.False(tenantInteraction.Options!.EnableMessageMarkdown);
 
@@ -70,7 +256,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         tenantInteraction.CompletionTcs.SetResult(InteractionResult.Ok(tenantInteraction.Inputs));
 
         // Wait for the next interaction (subscription selection)
-        var subscriptionInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var subscriptionInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
         Assert.Equal("Azure subscription", subscriptionInteraction.Title);
         Assert.False(subscriptionInteraction.Options!.EnableMessageMarkdown);
 
@@ -88,7 +274,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         subscriptionInteraction.CompletionTcs.SetResult(InteractionResult.Ok(subscriptionInteraction.Inputs));
 
         // Wait for the resource group selection interaction
-        var resourceGroupInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var resourceGroupInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
         Assert.Equal("Azure resource group", resourceGroupInteraction.Title);
         Assert.False(resourceGroupInteraction.Options!.EnableMessageMarkdown);
 
@@ -106,7 +292,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         resourceGroupInteraction.CompletionTcs.SetResult(InteractionResult.Ok(resourceGroupInteraction.Inputs));
 
         // Wait for the location selection interaction (only shown for new resource groups)
-        var locationInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var locationInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
         Assert.Equal("Azure location and resource group", locationInteraction.Title);
         Assert.False(locationInteraction.Options!.EnableMessageMarkdown);
 
@@ -124,7 +310,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         locationInteraction.CompletionTcs.SetResult(InteractionResult.Ok(locationInteraction.Inputs));
 
         // Wait for the run task to complete (or timeout)
-        await runTask.WaitAsync(TimeSpan.FromSeconds(10));
+        await runTask.DefaultTimeout();
     }
 
     /// <summary>
@@ -177,8 +363,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             });
 
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -232,8 +418,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         storage.AddQueue("testqueue", queueName: "test-queue");
 
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -287,8 +473,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -347,8 +533,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -413,8 +599,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -481,8 +667,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -520,7 +706,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             .WithReference(api);
 
         using var app = builder.Build();
-        await app.RunAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        await app.RunAsync().DefaultTimeout();
 
         Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
 
@@ -603,8 +789,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -687,8 +873,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -764,8 +950,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddDockerfile("python-app", "python-app.Dockerfile").WithComputeEnvironment(acaEnv);
 
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         var diagnostics = string.Join(
             Environment.NewLine,
@@ -814,7 +1000,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         var runTask = Task.Run(app.Run);
 
         // Wait for the parameter inputs interaction (no notification in publish mode)
-        var parameterInputs = await testInteractionService.Interactions.Reader.ReadAsync();
+        var parameterInputs = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
         Assert.Equal("Set unresolved parameters", parameterInputs.Title);
 
         // Verify the parameter input (should not include save to secrets option in publish mode)
@@ -831,7 +1017,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         parameterInputs.CompletionTcs.SetResult(InteractionResult.Ok(parameterInputs.Inputs));
 
         // Wait for the run task to complete (or timeout)
-        await runTask.WaitAsync(TimeSpan.FromSeconds(10));
+        await runTask.DefaultTimeout();
 
         var setValue = await param.Resource.GetValueAsync(default);
         Assert.Equal("resolved-test-value", setValue);
@@ -853,8 +1039,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         Assert.Equal(0, testInteractionService.Interactions.Reader.Count);
     }
@@ -885,7 +1071,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         var runTask = Task.Run(app.Run);
 
         // Wait for the parameter inputs interaction (no notification in publish mode)
-        var parameterInputs = await testInteractionService.Interactions.Reader.ReadAsync();
+        var parameterInputs = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
         Assert.Equal("Set unresolved parameters", parameterInputs.Title);
 
         // Verify the custom input generator is respected (should not include save to secrets option in publish mode)
@@ -905,7 +1091,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         parameterInputs.CompletionTcs.SetResult(InteractionResult.Ok(parameterInputs.Inputs));
 
         // Wait for the run task to complete (or timeout)
-        await runTask.WaitAsync(TimeSpan.FromSeconds(10));
+        await runTask.DefaultTimeout();
 
         var setValue = await param.Resource.GetValueAsync(default);
         Assert.Equal("9090", setValue);
@@ -950,8 +1136,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -1012,8 +1198,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -1049,8 +1235,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         Assert.Equal(0, testInteractionService.Interactions.Reader.Count);
     }
@@ -1077,7 +1263,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         var runTask = Task.Run(app.Run);
 
         // Wait for the parameter inputs interaction (no notification in publish mode)
-        var parameterInputs = await testInteractionService.Interactions.Reader.ReadAsync();
+        var parameterInputs = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
         Assert.Equal("Set unresolved parameters", parameterInputs.Title);
 
         // Verify the dependent parameter is discovered and prompted for (should not include save to secrets option in publish mode)
@@ -1094,7 +1280,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         parameterInputs.CompletionTcs.SetResult(InteractionResult.Ok(parameterInputs.Inputs));
 
         // Wait for the run task to complete (or timeout)
-        await runTask.WaitAsync(TimeSpan.FromSeconds(10));
+        await runTask.DefaultTimeout();
 
         var setValue = await dependentParam.GetValueAsync(default);
         Assert.Equal("discovered-param-value", setValue);
@@ -1122,7 +1308,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         var runTask = Task.Run(app.Run);
 
         // Wait for the parameter inputs interaction (no notification in publish mode)
-        var parameterInputs = await testInteractionService.Interactions.Reader.ReadAsync();
+        var parameterInputs = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
         Assert.Equal("Set unresolved parameters", parameterInputs.Title);
 
         // Verify the dependent parameter is discovered and prompted for (should not include save to secrets option in publish mode)
@@ -1139,7 +1325,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         parameterInputs.CompletionTcs.SetResult(InteractionResult.Ok(parameterInputs.Inputs));
 
         // Wait for the run task to complete (or timeout)
-        await runTask.WaitAsync(TimeSpan.FromSeconds(10));
+        await runTask.DefaultTimeout();
 
         var setValue = await portParam.GetValueAsync(default);
         Assert.Equal("8080", setValue);
@@ -1222,8 +1408,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -1306,8 +1492,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         if (step == "diagnostics")
         {
@@ -1370,8 +1556,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // In diagnostics mode, verify the deployment graph shows correct dependencies
         var logs = mockActivityReporter.LoggedMessages
@@ -1407,8 +1593,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             .WithComputeEnvironment(acaEnv);
 
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         var logs = mockActivityReporter.LoggedMessages
             .Where(s => s.StepTitle == "diagnostics")
@@ -1445,8 +1631,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             .WithReference(cosmos);
 
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // In diagnostics mode, verify the deployment graph shows correct dependencies
         var logs = mockActivityReporter.LoggedMessages
@@ -1476,7 +1662,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddAzureSqlServer("sql").AddDatabase("db");
 
         using var app = builder.Build();
-        await app.RunAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        await app.RunAsync().DefaultTimeout();
 
         var logs = mockActivityReporter.LoggedMessages
                 .Where(m => m.LogLevel >= LogLevel.Error)
@@ -1498,7 +1684,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddAzureSqlServer("sql").AddDatabase("db");
 
         using var app = builder.Build();
-        await app.RunAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        await app.RunAsync().DefaultTimeout();
 
         // Collect all error-level messages from the pipeline activity reporter
         var errorLogs = mockActivityReporter.LoggedMessages
@@ -1724,8 +1910,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             File.Delete(deploymentStatePath);
         }
 
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         Assert.True(File.Exists(deploymentStatePath));
         var stateContent = await File.ReadAllTextAsync(deploymentStatePath);
@@ -1776,8 +1962,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         Assert.Equal("westus2", builder.Configuration["Azure:Location"]);
         Assert.Equal("cached-rg-test", builder.Configuration["Azure:ResourceGroup"]);
 
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Verify that the state file still exists after deployment
         Assert.True(File.Exists(deploymentStatePath));
@@ -1815,8 +2001,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             File.Delete(deploymentStatePath);
         }
 
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         Assert.False(File.Exists(deploymentStatePath));
     }
@@ -1849,8 +2035,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             File.Delete(stagingStatePath);
         }
 
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         Assert.True(File.Exists(stagingStatePath));
         var stateContent = await File.ReadAllTextAsync(stagingStatePath);
@@ -1911,7 +2097,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             var runTask = Task.Run(app.Run);
 
             // Wait for parameter prompting
-            var parameterInputs = await testInteractionService.Interactions.Reader.ReadAsync();
+            var parameterInputs = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
             Assert.Equal("Set unresolved parameters", parameterInputs.Title);
 
             // Verify all three parameters are prompted
@@ -1928,7 +2114,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
             parameterInputs.CompletionTcs.SetResult(InteractionResult.Ok(parameterInputs.Inputs));
 
-            await runTask.WaitAsync(TimeSpan.FromSeconds(10));
+            await runTask.DefaultTimeout();
 
             // Verify parameter values were set correctly
             Assert.Equal("secret-key-12345", await regularParam.Resource.GetValueAsync(default));
@@ -1980,7 +2166,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             if (testInteractionService.Interactions.Reader.Count > 0)
             {
                 // Debug: See what's being prompted
-                var interaction = await testInteractionService.Interactions.Reader.ReadAsync();
+                var interaction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
                 var parameterNames = string.Join(", ", interaction.Inputs.Select(i => i.Label));
                 Assert.Fail($"Expected no prompting but got {interaction.Inputs.Count} parameter(s): {parameterNames}");
             }
@@ -2070,7 +2256,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddContainer("api", "myimage");
 
         using var app = builder.Build();
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         // Verify the resource group was actually deleted via ARM
         Assert.True(testResourceGroup.WasDeleteCalled, "DeleteAsync should have been called on the resource group");
@@ -2091,7 +2277,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddContainer("api", "myimage");
 
         using var app = builder.Build();
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         // Verify it reported nothing to destroy
         var completedSteps = mockActivityReporter.CompletedSteps;
@@ -2119,7 +2305,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddContainer("api", "myimage");
 
         using var app = builder.Build();
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         // The pipeline should have failed with a message about --yes
         var completedSteps = mockActivityReporter.CompletedSteps;
@@ -2142,7 +2328,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddContainer("api", "myimage");
 
         using var app = builder.Build();
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         var completedSteps = mockActivityReporter.CompletedSteps;
         var loginStep = completedSteps.FirstOrDefault(s => s.StepTitle == "validate-azure-login");
@@ -2164,7 +2350,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddContainer("api", "myimage");
 
         using var app = builder.Build();
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         var completedSteps = mockActivityReporter.CompletedSteps;
         var loginStep = completedSteps.FirstOrDefault(s => s.StepTitle == "validate-azure-login");
@@ -2191,3 +2377,4 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         }
     }
 }
+#pragma warning restore CS0618
