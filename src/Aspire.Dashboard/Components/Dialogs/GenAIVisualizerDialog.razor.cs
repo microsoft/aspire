@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
-using Aspire.Dashboard.Components.Pages;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.GenAI;
 using Aspire.Dashboard.Model.Markdown;
@@ -199,9 +198,9 @@ public partial class GenAIVisualizerDialog : ComponentBase, IComponentWithTeleme
         return Task.CompletedTask;
     }
 
-    private void OnOverviewTabChange(FluentTab newTab)
+    private void OnOverviewTabChange(FluentTab? newTab)
     {
-        var id = newTab.Id?.Substring("tab-overview-".Length);
+        var id = newTab?.Id?.Substring("tab-overview-".Length);
 
         if (id is null
             || !Enum.TryParse(typeof(OverviewViewKind), id, out var o)
@@ -218,9 +217,9 @@ public partial class GenAIVisualizerDialog : ComponentBase, IComponentWithTeleme
         OverviewActiveView = viewKind;
     }
 
-    private void OnMessageTabChange(FluentTab newTab)
+    private void OnMessageTabChange(FluentTab? newTab)
     {
-        var id = newTab.Id?.Substring("tab-message-".Length);
+        var id = newTab?.Id?.Substring("tab-message-".Length);
 
         if (id is null
             || !Enum.TryParse(typeof(ItemViewKind), id, out var o)
@@ -390,14 +389,11 @@ public partial class GenAIVisualizerDialog : ComponentBase, IComponentWithTeleme
         CancellationToken cancellationToken)
     {
         var title = span.Name;
-        var width = dialogService.IsDesktop ? "75vw" : "100vw";
         var parameters = new DialogParameters
         {
             Title = title,
-            Width = $"min(1000px, {width})",
-            TrapFocus = true,
+            Width = "min(1000px, 75vw)",
             Modal = true,
-            PreventScroll = true,
         };
 
         var spanDetailsViewModel = SpanDetailsViewModel.Create(span, telemetryRepository, resources);
@@ -407,4 +403,3 @@ public partial class GenAIVisualizerDialog : ComponentBase, IComponentWithTeleme
         await dialogService.ShowDialogAsync<GenAIVisualizerDialog>(dialogViewModel, parameters);
     }
 }
-

@@ -26,7 +26,6 @@ public sealed class KubernetesPublishTests(ITestOutputHelper output)
         $"{ClusterNamePrefix}-{Guid.NewGuid():N}"[..32]; // KinD cluster names max 32 chars
 
     [Fact]
-    [ActiveIssue("https://github.com/microsoft/aspire/issues/15930")]
     [QuarantinedTest("https://github.com/microsoft/aspire/issues/15870")]
     public async Task CreateAndPublishToKubernetes()
     {
@@ -100,6 +99,11 @@ public sealed class KubernetesPublishTests(ITestOutputHelper output)
             await auto.TypeAsync($"kind create cluster --name={clusterName} --wait=120s");
             await auto.EnterAsync();
             await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(3));
+
+            // KinD runs on the host Docker daemon, so use its internal API endpoint from the test container.
+            await auto.TypeAsync($"docker network connect \"kind\" \"$(hostname)\" 2>/dev/null || true && kind export kubeconfig --name={clusterName} --internal >/dev/null");
+            await auto.EnterAsync();
+            await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(30));
 
             // Verify cluster is ready
             await auto.TypeAsync($"kubectl cluster-info --context kind-{clusterName}");
@@ -346,7 +350,7 @@ builder.Build().Run();
         File.WriteAllText(
             appHostFilePath,
             """
-            #pragma warning disable ASPIRECOMPUTE003, ASPIREPIPELINES001
+            #pragma warning disable ASPIRECOMPUTE003
             using Aspire.Hosting;
             using Aspire.Hosting.Kubernetes;
 
