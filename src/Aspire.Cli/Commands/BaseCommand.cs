@@ -192,7 +192,9 @@ internal abstract class BaseCommand : Command
             // After cancellation is triggered, show the command's cancellation message after
             // 200ms if the handler hasn't completed yet, so the user knows shutdown is in progress.
             var stoppingMessageTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var stoppingMessageRegistration = cancellationToken.Register(() =>
+            // Registered on the caller's token: under a launcher watchdog, cancellationToken is also cancelled
+            // when the launcher disappears, and that ends the command successfully with nobody to tell.
+            using var stoppingMessageRegistration = callerCancellationToken.Register(() =>
                 Task.Delay(200).ContinueWith(_ => stoppingMessageTcs.TrySetResult(), TaskScheduler.Default));
 
             var tasksToAwait = new List<Task> { handlerTask, terminationTask, stoppingMessageTcs.Task };

@@ -1530,6 +1530,51 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DescribeCommand_Follow_LauncherLossWithSlowCleanupDisplaysNoCancellationMessage()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var interactionService = new TestInteractionService();
+        var scanStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var monitor = new TestAuxiliaryBackchannelMonitor
+        {
+            ScanAsyncCallback = async cancellationToken =>
+            {
+                scanStarted.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Unwind for well over the 200 ms after which BaseCommand reports a slow cancellation.
+                    await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken.None);
+                    throw;
+                }
+            }
+        };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.InteractionServiceFactory = _ => interactionService;
+            options.OutputTextWriter = outputWriter;
+            options.DisableAnsi = true;
+        });
+        using var launcher = new TestLauncher();
+        services.AddSingleton<IEnvironment>(TestLauncher.CreateEnvironment(launcher.Id));
+        using var provider = services.BuildServiceProvider();
+
+        var invocation = provider.GetRequiredService<RootCommand>().Parse("describe --follow --format json").InvokeAsync();
+
+        await scanStarted.Task.DefaultTimeout(TestConstants.LongTimeoutDuration);
+        launcher.Kill();
+
+        Assert.Equal(CliExitCodes.Success, await invocation.DefaultTimeout(TestConstants.LongTimeoutDuration));
+        Assert.Empty(interactionService.DisplayedCancellations);
+    }
+
+    [Fact]
     public async Task DescribeCommand_Follow_CallerCancellationDuringSetupIsNotReportedAsLauncherLoss()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
