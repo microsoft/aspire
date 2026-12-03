@@ -95,5 +95,5 @@ internal sealed record TrayViewState(
     /// </summary>
     public string? Notice { get; init; }
     public bool HasActiveAppHosts { get; init; } = AppHosts.Any(host => host.IsRunning || host.IsStarting);
-    public bool HasStartingAppHosts { get; init; } = AppHosts.Any(host => host.IsStarting);
+    public int StartingAppHostCount { get; init; } = AppHosts.Count(host => host.IsStarting);
 }

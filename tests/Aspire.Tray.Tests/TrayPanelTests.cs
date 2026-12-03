@@ -830,12 +830,28 @@ public class TrayPanelTests
         var pendingStart = TrayPanelSamples.Empty() with
         {
             Status = "Starting 1 AppHost...",
-            HasStartingAppHosts = true
+            HasActiveAppHosts = true,
+            StartingAppHostCount = 1
         };
 
         Assert.Equal(TrayPanelPalette.Light.Warning, TrayPanel.GetHeaderStatus(state, TrayPanelPalette.Light).Dot);
         Assert.Equal(("Starting 1 AppHost...", TrayPanelPalette.Light.Warning),
             TrayPanel.GetHeaderStatus(pendingStart, TrayPanelPalette.Light));
+    }
+
+    [Fact]
+    public void HeaderStatusShowsHiddenStartsWhenAnErrorTakesPrecedence()
+    {
+        var state = TrayPanelSamples.Empty() with
+        {
+            Status = "Unable to save AppHost history.",
+            Notice = "Unable to save AppHost history.",
+            HasActiveAppHosts = true,
+            StartingAppHostCount = 2
+        };
+
+        Assert.Equal(("Starting 2 AppHosts...", TrayPanelPalette.Light.Warning),
+            TrayPanel.GetHeaderStatus(state, TrayPanelPalette.Light));
     }
 
     [Fact]

@@ -138,13 +138,26 @@ public class TrayControllerSavedStateTests(ITestOutputHelper output)
         await WaitForStateAsync(controller, state => state.RecentAppHosts.Count == 0);
 
         Assert.True(controller.State.HasActiveAppHosts);
-        Assert.True(controller.State.HasStartingAppHosts);
+        Assert.Equal(1, controller.State.StartingAppHostCount);
         Assert.Equal(TrayIconStatus.Starting, TrayIconStatusRules.Get(controller.State));
+        Assert.Equal(("Starting 1 AppHost...", TrayPanelPalette.Light.Warning),
+            TrayPanel.GetHeaderStatus(controller.State, TrayPanelPalette.Light));
 
-        await client.PublishAndWaitAsync(controller, new([Host(42) with { AppHostPath = path }], DiscoveryState.Live));
+        var existing = Host(41);
+        await client.PublishAndWaitAsync(controller, new([existing], DiscoveryState.Live));
 
-        Assert.False(controller.State.HasStartingAppHosts);
+        var state = controller.State;
+        var header = TrayPanel.GetHeaderStatus(state, TrayPanelPalette.Light);
+        Assert.Equal(("1 running · 1 starting", TrayPanelPalette.Light.Warning), header);
+        Assert.Equal(header.Text, new TrayPanel(state, TrayPanelPalette.Light).Scene.Accessibility
+            .Single(element => element.Key.Label == "header.status").Name);
+
+        await client.PublishAndWaitAsync(controller, new([existing, Host(42) with { AppHostPath = path }], DiscoveryState.Live));
+
+        Assert.Equal(0, controller.State.StartingAppHostCount);
         Assert.Equal(TrayIconStatus.Running, TrayIconStatusRules.Get(controller.State));
+        Assert.Equal(("2 running", TrayPanelPalette.Light.Success),
+            TrayPanel.GetHeaderStatus(controller.State, TrayPanelPalette.Light));
     }
 
     [Fact]
@@ -434,9 +447,15 @@ public class TrayControllerSavedStateTests(ITestOutputHelper output)
             Assert.False(row.IsRunning);
         });
         Assert.Equal("Starting 2 AppHosts...", controller.State.Status);
+        Assert.Equal(2, controller.State.StartingAppHostCount);
+        Assert.Equal(("2 starting", TrayPanelPalette.Light.Warning),
+            TrayPanel.GetHeaderStatus(controller.State, TrayPanelPalette.Light));
 
         client.CompleteStart(first, new(StartOutcome.Started, 0));
         await WaitForStateAsync(controller, state => state.RecentAppHosts.Count == 1);
+        Assert.Equal(2, controller.State.StartingAppHostCount);
+        Assert.Equal(("2 starting", TrayPanelPalette.Light.Warning),
+            TrayPanel.GetHeaderStatus(controller.State, TrayPanelPalette.Light));
         Assert.Equal(IdentityPath(second), Assert.Single(controller.State.RecentAppHosts).Id.AppHostPath);
         Assert.Throws<InvalidOperationException>(() => controller.RequestStart(first));
         var running = Host(42) with { AppHostPath = first };

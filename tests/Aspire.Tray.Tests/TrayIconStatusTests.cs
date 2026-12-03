@@ -58,6 +58,21 @@ public class TrayIconStatusTests
         Assert.False(TrayIconStatusRules.IsDimmed(TrayIconStatus.Starting));
     }
 
+    [Fact]
+    public void TooltipIncludesStartingBadgeWhenAnotherAppHostIsStopping()
+    {
+        var state = new TrayViewState(DiscoveryState.Live,
+            [TrayPanelSamples.Running("/src/A/A.cs", 1, stopping: true)], "Stopping 1 AppHost...")
+        {
+            StartingAppHostCount = 1
+        };
+        var status = TrayIconStatusRules.Get(state);
+
+        Assert.Equal(TrayIconStatus.Starting, status);
+        Assert.Equal("Aspire\nAppHosts starting\nStopping 1 AppHost...", TrayIconStatusRules.FormatTooltip(status, state.Status));
+        Assert.Equal("Aspire\nNo AppHosts running", TrayIconStatusRules.FormatTooltip(TrayIconStatus.Idle, "No AppHosts running"));
+    }
+
     [Theory]
     [InlineData((int)DiscoveryState.Connecting, (int)TrayIconStatus.Connecting)]
     [InlineData((int)DiscoveryState.Disconnected, (int)TrayIconStatus.Unavailable)]

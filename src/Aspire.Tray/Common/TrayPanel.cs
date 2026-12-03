@@ -1592,7 +1592,9 @@ internal sealed class TrayPanel
                 return ("Discovery limit exceeded", palette.Danger);
         }
         var running = state.AppHosts.Count(host => host.IsRunning && host.Id.AppHostPid != 0);
-        var starting = state.AppHosts.Concat(state.RecentAppHosts).Count(host => host.IsStarting);
+        var visibleStarting = state.AppHosts.Concat(state.RecentAppHosts).Count(host => host.IsStarting);
+        // Pending starts can be hidden while awaiting discovery or overlap visible rows.
+        var starting = Math.Max(state.StartingAppHostCount, visibleStarting);
         var attention = state.AppHosts.Concat(state.RecentAppHosts).Count(host => host.Error is not null
             || (host.IsRunning && host.Id.AppHostPid != 0 && host.Health is AppHostHealth.Warning or AppHostHealth.Unhealthy));
         var parts = new List<string>();
@@ -1608,10 +1610,10 @@ internal sealed class TrayPanel
         {
             parts.Add($"{attention} need{(attention == 1 ? "s" : "")} attention");
         }
-        var text = parts.Count == 0
-            ? state.HasStartingAppHosts ? state.Status : "No AppHosts running"
-            : string.Join(" · ", parts);
-        return (text, state.HasStartingAppHosts || starting > 0 ? palette.Warning
+        var text = starting > 0 && visibleStarting == 0 && running == 0 && attention == 0
+            ? $"Starting {starting} AppHost{(starting == 1 ? "" : "s")}..."
+            : parts.Count == 0 ? "No AppHosts running" : string.Join(" · ", parts);
+        return (text, starting > 0 ? palette.Warning
             : parts.Count == 0 ? palette.Neutral : palette.Success);
     }
 

@@ -25,7 +25,7 @@ internal static class TrayIconStatusRules
         DiscoveryState.Connecting => TrayIconStatus.Connecting,
         DiscoveryState.Live when !state.HasActiveAppHosts => TrayIconStatus.Idle,
         DiscoveryState.Live => NeedsAttention(state) ? TrayIconStatus.Attention
-            : state.HasStartingAppHosts || state.AppHosts.Concat(state.RecentAppHosts).Any(host => host.IsStarting)
+            : state.StartingAppHostCount > 0 || state.AppHosts.Concat(state.RecentAppHosts).Any(host => host.IsStarting)
                 ? TrayIconStatus.Starting
             : TrayIconStatus.Running,
         _ => TrayIconStatus.Unavailable
@@ -47,6 +47,12 @@ internal static class TrayIconStatusRules
         TrayIconStatus.Connecting => "Connecting to discovery",
         _ => "Discovery unavailable"
     };
+
+    public static string FormatTooltip(TrayIconStatus status, string detail)
+    {
+        var description = Describe(status);
+        return detail == description ? $"Aspire\n{description}" : $"Aspire\n{description}\n{detail}";
+    }
 
     private static bool NeedsAttention(TrayViewState state)
         // Same signals as the panel header's "needs attention" count, plus the banner notice
