@@ -38,14 +38,14 @@ public class CliInstallStrategyTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(false, "export PATH=\"$HOME/.aspire/dogfood/pr-123/bin:$PATH\" ASPIRE_PLAYGROUND=true TERM=xterm DOTNET_CLI_TELEMETRY_OPTOUT=true DOTNET_SKIP_FIRST_TIME_EXPERIENCE=true DOTNET_GENERATE_ASPNET_CERTIFICATE=false")]
-    [InlineData(true, "export PATH=\"$HOME/.aspire/dogfood/pr-123/bin:$HOME/.aspire/dogfood/pr-123:$PATH\" ASPIRE_PLAYGROUND=true TERM=xterm DOTNET_CLI_TELEMETRY_OPTOUT=true DOTNET_SKIP_FIRST_TIME_EXPERIENCE=true DOTNET_GENERATE_ASPNET_CERTIFICATE=false")]
+    [InlineData(false, "export PATH=\"$HOME/.aspire/dogfood/pr-123/bin:$PATH\"")]
+    [InlineData(true, "export PATH=\"$HOME/.aspire/dogfood/pr-123/bin:$HOME/.aspire/dogfood/pr-123:$PATH\"")]
     public void GetSourcePullRequestEnvironmentCommand_UsesIsolatedPrInstall(
         bool includeBundlePath,
-        string expected)
+        string expectedPathExport)
     {
         Assert.Equal(
-            expected,
+            $"{expectedPathExport} {AspireCliShellCommandHelpers.CommonAspireEnvironmentAssignments}",
             AspireCliShellCommandHelpers.GetSourcePullRequestEnvironmentCommand(123, includeBundlePath));
     }
 
