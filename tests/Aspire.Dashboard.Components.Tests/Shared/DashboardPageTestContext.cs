@@ -43,6 +43,13 @@ public abstract class DashboardTestContext : BunitContext
             return true;
         }).SetVoidResult();
         JSInterop.Setup<bool>($"{VirtualizeJsFunctionsPrefix}isFollowingBottom", _ => true).SetResult(false);
+        JSInterop.Setup<bool>($"{VirtualizeJsFunctionsPrefix}isFollowingTop", _ => true).SetResult(false);
+    }
+
+    protected Task DisposeOnRendererDispatcherAsync(Func<Task> disposeAsync)
+    {
+        // Off the dispatcher, bUnit can clear its list of root components before the queued removal runs.
+        return Renderer.Dispatcher.InvokeAsync(disposeAsync);
     }
 
     private void RemoveBunitVirtualizeHandler()

@@ -11,7 +11,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 #pragma warning disable ASPIRECERTIFICATES001
-#pragma warning disable ASPIREDOCKERFILEBUILDER001
 #pragma warning disable ASPIRETERMINAL001
 
 namespace Aspire.Hosting;
@@ -83,7 +82,8 @@ public static class RedisBuilderExtensions
 
         builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(redis, async (@event, ct) =>
         {
-            connectionString = await redis.GetConnectionStringAsync(ct).ConfigureAwait(false);
+            connectionString = await redis.GetConnectionStringAsync(
+                ValueProviderContext.ForHost(builder.ExecutionContext, redis), ct).ConfigureAwait(false);
 
             if (connectionString == null)
             {
@@ -150,8 +150,12 @@ public static class RedisBuilderExtensions
                 }
                 else
                 {
+                    // Arguments added after this callback (for example by WithArgs) follow the script, where
+                    // `sh -c` binds them to positional parameters. Forward them to redis-server via "$@";
+                    // the argument after the script becomes $0, so pass a placeholder for it.
                     context.Args.Add("-c");
-                    context.Args.Add(string.Join(' ', additionalArgs));
+                    context.Args.Add(string.Join(' ', additionalArgs) + " \"$@\"");
+                    context.Args.Add("redis-server");
                 }
 
                 return Task.CompletedTask;
@@ -191,12 +195,13 @@ public static class RedisBuilderExtensions
         {
             redisBuilder.SubscribeHttpsEndpointsUpdate(ctx =>
             {
-                // If a TLS certificate is configured, ensure the Redis resource has an HTTPS endpoint and
-                // configure the environment variables to use it.
+                // Keep the primary endpoint for TLS clients and use the conventional target ports
+                // for both protocols without changing the configured host port.
                 redisBuilder
-                    .WithEndpoint(targetPort: 6380, name: RedisResource.SecondaryEndpointName)
+                    .WithEndpoint(targetPort: 6379, name: RedisResource.SecondaryEndpointName)
                     .WithEndpoint(RedisResource.PrimaryEndpointName, e =>
                     {
+                        e.TargetPort = 6380;
                         e.UriScheme = RedisResource.TlsRedisScheme;
                         e.TlsEnabled = true;
                     })
@@ -329,7 +334,7 @@ public static class RedisBuilderExtensions
                     var hostString = $"{(hostsVariableBuilder.Length > 0 ? "," : string.Empty)}{redisInstance.Name}:{redisInstance.Name}:{endpoint.TargetPort}:0";
                     if (redisInstance.PasswordParameter is not null)
                     {
-                        var password = await redisInstance.PasswordParameter.GetValueAsync(ct).ConfigureAwait(false);
+                        var password = await redisInstance.PasswordParameter.GetValueAsync(new ValueProviderContext { ExecutionContext = builder.ApplicationBuilder.ExecutionContext, Caller = e.Resource }, ct).ConfigureAwait(false);
                         hostString += $":{password}";
                     }
                     hostsVariableBuilder.Append(hostString);
@@ -470,13 +475,11 @@ public static class RedisBuilderExtensions
             {
                 resourceBuilder.WithRelationship(redisResource, KnownRelationshipTypes.Manages);
 
-#pragma warning disable CS0618 // DisplayOrder is obsolete but must still be set to prioritize this URL.
                 resourceBuilder.ApplicationBuilder.CreateResourceBuilder(redisResource).WithUrlForEndpoint(endpoint, url =>
                 {
                     url.DisplayText = displayText;
                     url.DisplayOrder = 1;
                 });
-#pragma warning restore CS0618
             }
 
             return Task.CompletedTask;

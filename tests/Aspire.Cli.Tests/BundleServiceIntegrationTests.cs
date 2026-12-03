@@ -107,6 +107,75 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
         }
     }
 
+    /// <summary>
+    /// The default dashboard data root is <c>$ASPIRE_HOME/dashboard</c>, which is the same path as the
+    /// legacy top-level bundle <c>dashboard/</c> directory when the bundle is extracted to Aspire home.
+    /// Extraction must not delete persisted dashboard data (including a running dashboard's database).
+    /// </summary>
+    [Theory]
+    [InlineData("runs", false)]
+    [InlineData("resumes", false)]
+    [InlineData("apps", false)]
+    [InlineData("runs", true)]
+    [InlineData("resumes", true)]
+    [InlineData("apps", true)]
+    public async Task ExtractAsync_PreservesDashboardDataInLayoutRoot(string dataDirectoryName, bool includeLegacyDashboardExecutable)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var layoutRoot = workspace.WorkspaceRoot.FullName;
+        var dashboardDir = Path.Combine(layoutRoot, BundleDiscovery.DashboardDirectoryName);
+        var dashboardDataDir = Path.Combine(dashboardDir, dataDirectoryName, "run-1");
+        Directory.CreateDirectory(dashboardDataDir);
+        var databasePath = Path.Combine(dashboardDataDir, "dashboard.db");
+        File.WriteAllText(databasePath, "telemetry");
+        if (includeLegacyDashboardExecutable)
+        {
+            File.WriteAllText(Path.Combine(dashboardDir, BundleDiscovery.GetExecutableFileName(BundleDiscovery.DashboardExecutableName)), "dashboard");
+        }
+
+        var provider = new TestBundlePayloadProvider(CreateFakeBundlePayload());
+        var service = CreateService(provider, new TestLayoutDiscovery(layoutRoot));
+
+        try
+        {
+            var result = await service.ExtractAsync(layoutRoot, force: true);
+
+            Assert.Equal(BundleExtractResult.Extracted, result);
+            Assert.True(File.Exists(databasePath), $"Dashboard data at {databasePath} should not be deleted by bundle extraction.");
+            Assert.Equal("telemetry", File.ReadAllText(databasePath));
+        }
+        finally
+        {
+            CleanupReparsePoints(layoutRoot);
+        }
+    }
+
+    [Fact]
+    public async Task ExtractAsync_RemovesLegacyDashboardLayoutDirectory()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var layoutRoot = workspace.WorkspaceRoot.FullName;
+        var legacyDashboardDir = Path.Combine(layoutRoot, BundleDiscovery.DashboardDirectoryName);
+        Directory.CreateDirectory(Path.Combine(legacyDashboardDir, "wwwroot"));
+        File.WriteAllText(Path.Combine(legacyDashboardDir, BundleDiscovery.GetExecutableFileName(BundleDiscovery.DashboardExecutableName)), "dashboard");
+        File.WriteAllText(Path.Combine(legacyDashboardDir, "wwwroot", "index.html"), "<html></html>");
+
+        var provider = new TestBundlePayloadProvider(CreateFakeBundlePayload());
+        var service = CreateService(provider, new TestLayoutDiscovery(layoutRoot));
+
+        try
+        {
+            var result = await service.ExtractAsync(layoutRoot, force: true);
+
+            Assert.Equal(BundleExtractResult.Extracted, result);
+            Assert.False(Directory.Exists(legacyDashboardDir), "Legacy dashboard layout directory should be removed after extraction.");
+        }
+        finally
+        {
+            CleanupReparsePoints(layoutRoot);
+        }
+    }
+
     [Fact]
     public async Task ExtractAsync_MissingDashboardExecutable_RepairsLayout()
     {
@@ -334,8 +403,10 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
         Assert.True(Directory.Exists(destinationPath));
     }
 
-    [Fact]
-    public async Task EnsureExtractedAndAcquireLayoutAsync_ReturnsVersionRootedLayoutAndSkipsLeasedCleanup()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EnsureExtractedAndAcquireLayoutAsync_ReturnsVersionRootedLayoutAndSkipsLeasedCleanup(bool includeTray)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var layoutRoot = workspace.WorkspaceRoot.FullName;
@@ -351,7 +422,7 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
         // (layoutRoot) rather than the default Aspire home.
         File.WriteAllText(Path.Combine(binDir, ".aspire-install.json"), "{\"source\":\"script\"}");
 
-        var v1Service = CreateService(new TestBundlePayloadProvider(CreateFakeBundlePayload("v1")), layoutDiscovery, v1BinaryPath);
+        var v1Service = CreateService(new TestBundlePayloadProvider(CreateFakeBundlePayload("v1", includeTrayExecutable: includeTray)), layoutDiscovery, v1BinaryPath);
         var result1 = await v1Service.ExtractAsync(layoutRoot, force: true);
         Assert.Equal(BundleExtractResult.Extracted, result1);
 
@@ -372,6 +443,8 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
                 Path.GetFullPath(v1VersionDir),
                 Path.GetFullPath(managedPath!),
                 comparison);
+            var expectedTrayPath = includeTray ? Path.Combine(v1VersionDir, TrayExecutablePath) : null;
+            Assert.Equal(expectedTrayPath, layoutLease.Layout.GetTrayPath());
 
             var v2Service = CreateService(new TestBundlePayloadProvider(CreateFakeBundlePayload("v2")), layoutDiscovery, v2BinaryPath);
             var result2 = await v2Service.ExtractAsync(layoutRoot, force: true);
@@ -379,6 +452,10 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
 
             Assert.True(Directory.Exists(v1VersionDir), "Leased stale version should not be deleted during upgrade cleanup.");
             Assert.Equal(2, Directory.GetDirectories(versionsDir).Length);
+            if (expectedTrayPath is not null)
+            {
+                Assert.Equal("tray-v1", File.ReadAllText(expectedTrayPath));
+            }
         }
         finally
         {
@@ -670,7 +747,7 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
     /// Creates a tar.gz byte array containing a fake bundle layout with the
     /// required wrapper directory for strip-components=1 extraction.
     /// </summary>
-    internal static byte[] CreateFakeBundlePayload(string contentMarker = "fake-bundle", bool includeDcpExecutable = true)
+    internal static byte[] CreateFakeBundlePayload(string contentMarker = "fake-bundle", bool includeDcpExecutable = true, bool includeTrayExecutable = false)
     {
         using var ms = new MemoryStream();
 
@@ -689,6 +766,15 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
                 DataStream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes($"#!/bin/sh\necho {contentMarker}\n"))
             };
             tar.WriteEntry(managedEntry);
+
+            foreach (var file in TerminalHostPayload.GetRequiredFiles(System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier))
+            {
+                using var content = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("terminal-host"));
+                tar.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, $"aspire-payload/terminalhost/{file}")
+                {
+                    DataStream = content
+                });
+            }
 
             // dashboard/ directory, executable, and static assets.
             tar.WriteEntry(new PaxTarEntry(TarEntryType.Directory, $"aspire-payload/{BundleDiscovery.DashboardDirectoryName}/"));
@@ -739,10 +825,23 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
                 };
                 tar.WriteEntry(dcpEntry);
             }
+
+            if (includeTrayExecutable)
+            {
+                var trayEntry = new PaxTarEntry(TarEntryType.RegularFile, $"aspire-payload/{TrayExecutablePath}")
+                {
+                    DataStream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes($"tray-{contentMarker}"))
+                };
+                tar.WriteEntry(trayEntry);
+            }
         }
 
         return ms.ToArray();
     }
+
+    private static string TrayExecutablePath => OperatingSystem.IsWindows()
+        ? WindowsTrayPayload.ExecutablePath : OperatingSystem.IsLinux()
+            ? LinuxTrayPayload.ExecutablePath : LayoutComponents.MacTrayExecutablePath;
 
     /// <summary>
     /// Removes reparse points created during tests to prevent
