@@ -130,7 +130,7 @@ internal sealed class NativeSmokeHarness
         {
             DiscoveryState.Connecting => "Connecting to discovery",
             DiscoveryState.Live when !state.HasActiveAppHosts => "No AppHosts running",
-            DiscoveryState.Live => TrayIconStatusRules.Get(state) == TrayIconStatus.Attention ? "AppHosts need attention" : "AppHosts running",
+            DiscoveryState.Live => TrayIconStatusRules.Describe(TrayIconStatusRules.Get(state)),
             _ => "Discovery unavailable"
         };
         Require(panel.AccessibilityLabel == $"Aspire, {connectionDescription}, {state.Status}",

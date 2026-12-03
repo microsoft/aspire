@@ -356,7 +356,8 @@ All platforms follow the same rules (`Common/TrayIconStatus.cs`):
 | State | Icon |
 | --- | --- |
 | No AppHosts running | The logo alone. |
-| AppHosts running or starting | The logo with a green dot. |
+| AppHosts running | The logo with a green dot. |
+| AppHosts starting | The logo with an amber dot. |
 | Something needs attention | The logo with an amber dot: an unhealthy or degraded resource, a failed start or stop, or a storage or pin error, while AppHosts run. |
 | Connecting to discovery | The logo dimmed, no dot. |
 | Discovery unavailable or incompatible | The logo dimmed, no dot. The tooltip and the panel's banner explain. |

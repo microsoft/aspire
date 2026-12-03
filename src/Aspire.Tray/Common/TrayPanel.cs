@@ -1795,7 +1795,9 @@ internal sealed class TrayPanel
                 return ("Discovery limit exceeded", palette.Danger);
         }
         var running = state.AppHosts.Count(host => host.IsRunning && host.Id.AppHostPid != 0);
-        var starting = state.AppHosts.Concat(state.RecentAppHosts).Count(host => host.IsStarting);
+        var visibleStarting = state.AppHosts.Concat(state.RecentAppHosts).Count(host => host.IsStarting);
+        // Pending starts can be hidden while awaiting discovery or overlap visible rows.
+        var starting = Math.Max(state.StartingAppHostCount, visibleStarting);
         var attention = state.AppHosts.Concat(state.RecentAppHosts).Count(host => host.Error is not null
             || (host.IsRunning && host.Id.AppHostPid != 0 && host.Health is AppHostHealth.Warning or AppHostHealth.Unhealthy));
         var parts = new List<string>();
@@ -1811,14 +1813,19 @@ internal sealed class TrayPanel
         {
             parts.Add($"{attention} need{(attention == 1 ? "s" : "")} attention");
         }
+        var text = starting > 0 && visibleStarting == 0 && running == 0 && attention == 0
+            ? $"Starting {starting} AppHost{(starting == 1 ? "" : "s")}..."
+            : parts.Count == 0 ? "No AppHosts running" : string.Join(" · ", parts);
         // The dot reflects the worst AppHost, matching the row glyphs: red for errors or unhealthy
-        // AppHosts, amber for ones that need attention, green otherwise.
+        // AppHosts, amber for ones that need attention or are starting, neutral when nothing is
+        // running, and green otherwise.
         var live = state.AppHosts.Concat(state.RecentAppHosts).Where(host => host.IsRunning && host.Id.AppHostPid != 0).ToList();
         var dot = state.AppHosts.Concat(state.RecentAppHosts).Any(host => host.Error is not null)
             || live.Any(host => host.Health is AppHostHealth.Unhealthy) ? palette.Danger
-            : live.Any(host => host.Health is AppHostHealth.Warning) ? palette.Warning
+            : starting > 0 || live.Any(host => host.Health is AppHostHealth.Warning) ? palette.Warning
+            : parts.Count == 0 ? palette.Neutral
             : palette.Success;
-        return (parts.Count == 0 ? "No AppHosts running" : string.Join(" · ", parts), dot);
+        return (text, dot);
     }
 
     private enum ListItemKind

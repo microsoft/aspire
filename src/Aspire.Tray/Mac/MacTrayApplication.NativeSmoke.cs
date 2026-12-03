@@ -359,6 +359,7 @@ internal sealed partial class MacTrayApplication
             {
                 (TrayIconStatus.Idle, new(DiscoveryState.Live, [], "")),
                 (TrayIconStatus.Running, new(DiscoveryState.Live, [running], "")),
+                (TrayIconStatus.Starting, new(DiscoveryState.Live, [running with { IsRunning = false, IsStarting = true }], "")),
                 (TrayIconStatus.Attention, new(DiscoveryState.Live, [running with { Health = AppHostHealth.Unhealthy }], "")),
                 (TrayIconStatus.Connecting, new(DiscoveryState.Connecting, [], "")),
                 (TrayIconStatus.Unavailable, new(DiscoveryState.Disconnected, [running], ""))
@@ -400,10 +401,21 @@ internal sealed partial class MacTrayApplication
                     AppKit.Set(button, "setAppearance:", 0);
                 }
             }
+
+            var stoppingAndStarting = new TrayViewState(DiscoveryState.Live,
+                [running with { IsStopping = true }], "Stopping 1 AppHost...")
+            {
+                StartingAppHostCount = 1
+            };
+            UpdateStatusItem(stoppingAndStarting);
+            if (AppKit.Text(AppKit.Get(button, "toolTip")) != "Aspire\nAppHosts starting\nStopping 1 AppHost...")
+            {
+                throw new InvalidOperationException("The tray tooltip does not describe the starting badge while another AppHost is stopping.");
+            }
         }
         finally
         {
-            ApplyTrayIcon(TrayIconStatusRules.Get(_controller.State));
+            UpdateStatusItem(_controller.State);
         }
     }
 
