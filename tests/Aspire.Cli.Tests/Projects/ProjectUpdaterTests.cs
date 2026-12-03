@@ -3111,7 +3111,9 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
             provider.GetRequiredService<IInteractionService>(),
             provider.GetRequiredService<IMemoryCache>(),
             CreateExecutionContext(workspace.WorkspaceRoot),
-            provider.GetRequiredService<FallbackProjectParser>());
+            provider.GetRequiredService<FallbackProjectParser>(),
+            provider.GetRequiredService<BundleNuGetService>(),
+            provider.GetRequiredService<FileLoggerProvider>());
         var channel = (await provider.GetRequiredService<IPackagingService>().GetChannelsAsync().DefaultTimeout())
             .Single(c => c.Name == "default");
         var context = CreateUpdateContext(appHostProjectFile, channel);
