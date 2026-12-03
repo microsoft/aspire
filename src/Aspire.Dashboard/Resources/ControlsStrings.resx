@@ -192,6 +192,9 @@
   <data name="ParameterDeleteValueAction" xml:space="preserve">
     <value>Delete value</value>
   </data>
+  <data name="ParameterEditValueAction" xml:space="preserve">
+    <value>Edit value</value>
+  </data>
   <data name="StateColumnHeader" xml:space="preserve">
     <value>State</value>
   </data>

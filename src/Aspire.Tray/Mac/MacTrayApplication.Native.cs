@@ -256,8 +256,9 @@ internal sealed partial class MacTrayApplication
         AppKit.Set(button, "setTitle:", AppKit.String(""));
         var iconStatus = TrayIconStatusRules.Get(state);
         ApplyTrayIcon(iconStatus);
-        AppKit.Set(button, "setToolTip:", AppKit.String($"Aspire\n{state.Status}"));
-        AppKit.Set(button, "setAccessibilityLabel:", AppKit.String($"Aspire, {TrayIconStatusRules.Describe(iconStatus)}, {state.Status}"));
+        var description = TrayIconStatusRules.Describe(iconStatus);
+        AppKit.Set(button, "setToolTip:", AppKit.String(TrayIconStatusRules.FormatTooltip(iconStatus, state.Status)));
+        AppKit.Set(button, "setAccessibilityLabel:", AppKit.String($"Aspire, {description}, {state.Status}"));
         UpdatePanel(state);
     }
 

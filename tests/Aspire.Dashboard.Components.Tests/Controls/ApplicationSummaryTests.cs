@@ -319,7 +319,7 @@ public class ApplicationSummaryTests : DashboardTestContext
 
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport).Add(p => p.Body, body =>
         {
-            body.OpenComponent<ResourceOverview>(0);
+            body.OpenComponent<Overview>(0);
             body.CloseComponent();
         }));
 
@@ -357,7 +357,7 @@ public class ApplicationSummaryTests : DashboardTestContext
 
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport).Add(p => p.Body, body =>
         {
-            body.OpenComponent<ResourceOverview>(0);
+            body.OpenComponent<Overview>(0);
             body.CloseComponent();
         }));
 
@@ -459,7 +459,7 @@ public class ApplicationSummaryTests : DashboardTestContext
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport).Add(p => p.Body, body =>
         {
-            body.OpenComponent<ResourceOverview>(0);
+            body.OpenComponent<Overview>(0);
             body.CloseComponent();
         }));
         await cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetGroupOverviewAsync(GroupOverview.Graph));
