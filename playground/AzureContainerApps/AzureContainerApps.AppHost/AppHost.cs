@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPERSISTENCE001 // Resource lifetime APIs are experimental.
-
 using Aspire.Hosting.Azure;
 using Azure.Provisioning.Storage;
 
@@ -38,7 +36,7 @@ var blobs = storage.AddBlobs("blobs");
 builder.AddDockerfile("pythonapp", "AppWithDocker");
 
 // Testing projects
-builder.AddProject<Projects.AzureContainerApps_ApiService>("api")
+builder.AddDotnetProject("api", "../AzureContainerApps.ApiService/AzureContainerApps.ApiService.csproj")
        .WithExternalHttpEndpoints()
        .WithReference(blobs)
        .WithRoleAssignments(storage, StorageBuiltInRole.StorageBlobDataContributor)
@@ -67,7 +65,7 @@ builder.AddProject<Projects.AzureContainerApps_ApiService>("api")
 // dashboard launch experience, Refer to Directory.Build.props for the path to
 // the dashboard binary (defaults to the Aspire.Dashboard bin output in the
 // artifacts dir).
-builder.AddProject<Projects.Aspire_Dashboard>(KnownResourceNames.AspireDashboard);
+builder.AddDotnetProject(KnownResourceNames.AspireDashboard, "../../../src/Aspire.Dashboard/Aspire.Dashboard.csproj");
 #endif
 
 builder.Build().Run();

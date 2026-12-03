@@ -52,6 +52,11 @@ internal class MauiBuildQueueEventSubscriber(
     /// </summary>
     internal TimeSpan LaunchHandoffTimeout { get; set; } = TimeSpan.FromMinutes(10);
 
+    /// <summary>
+    /// Provides time for the launch handoff timeout.
+    /// </summary>
+    internal TimeProvider LaunchHandoffTimeProvider { get; set; } = TimeProvider.System;
+
     /// <inheritdoc/>
     public Task SubscribeAsync(IDistributedApplicationEventing eventing, DistributedApplicationExecutionContext executionContext, CancellationToken cancellationToken)
     {
@@ -139,13 +144,17 @@ internal class MauiBuildQueueEventSubscriber(
                 logger,
                 @event.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
         }
-        catch (OperationCanceledException) when (resourceCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (resourceCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             // The per-resource CTS was cancelled by CancelResource (user clicked stop).
-            // Re-throw so DCP does not proceed to create/start the executable.
+            // Throw so DCP does not proceed to create/start the executable.
             // The stop command handler sets the final "Exited" state.
             logger.LogInformation("Build cancelled for resource '{ResourceName}'.", resource.Name);
-            throw;
+
+            // Depending on where cancellation was observed (e.g. SemaphoreSlim.WaitAsync with an
+            // already-cancelled token vs. while waiting), the caught exception may be a
+            // TaskCanceledException. Surface a consistent OperationCanceledException for the resource token.
+            throw new OperationCanceledException($"Build cancelled for resource '{resource.Name}'.", ex, resourceCts.Token);
         }
         finally
         {
@@ -322,8 +331,8 @@ internal class MauiBuildQueueEventSubscriber(
 
         try
         {
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            cts.CancelAfter(LaunchHandoffTimeout);
+            using var timeoutCts = new CancellationTokenSource(LaunchHandoffTimeout, LaunchHandoffTimeProvider);
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
             await notificationService.WaitForResourceAsync(
                 resource.Name,
                 e => ShouldReleaseBuildLockForLaunchState(e.Snapshot.State?.Text, stateAtCallTime, releaseOnRunning),
