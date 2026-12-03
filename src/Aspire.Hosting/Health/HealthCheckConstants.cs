@@ -15,14 +15,9 @@ internal static class HealthCheckConstants
     internal static class DataKeys
     {
         /// <summary>
-        /// Key indicating that a health check result contains multiple individual health check entries.
+        /// Key for the dictionary of individual <see cref="AspireHealthCheckEntry"/> values parsed from an Aspire format response.
         /// </summary>
-        public const string MultipleHealthChecks = "__AspireMultipleHealthChecks";
-
-        /// <summary>
-        /// Key for the dictionary of individual <see cref="Microsoft.Extensions.Diagnostics.HealthChecks.HealthReportEntry"/> sub-entries.
-        /// </summary>
-        public const string SubEntries = "SubEntries";
+        public const string Entries = "__AspireHealthCheckEntries";
     }
 
     /// <summary>
@@ -33,8 +28,6 @@ internal static class HealthCheckConstants
         public const string Status = "status";
         public const string Entries = "entries";
         public const string Description = "description";
-        public const string Duration = "duration";
         public const string Exception = "exception";
-        public const string Data = "data";
     }
 }

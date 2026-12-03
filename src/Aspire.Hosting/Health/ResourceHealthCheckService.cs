@@ -292,102 +292,72 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
         cancellationToken);
     }
 
-    private static ImmutableArray<HealthReportSnapshot> MergeHealthReports(ImmutableArray<HealthReportSnapshot> healthReports, HealthReport report, DateTime runAt)
+    internal static ImmutableArray<HealthReportSnapshot> MergeHealthReports(ImmutableArray<HealthReportSnapshot> healthReports, HealthReport report, DateTime runAt)
     {
         var builder = healthReports.ToBuilder();
 
         foreach (var (key, entry) in report.Entries)
         {
-            // Check if this health check result contains multiple individual health check entries
-            if (entry.Data.TryGetValue(HealthCheckConstants.DataKeys.MultipleHealthChecks, out var hasMultiple) &&
-                hasMultiple is true &&
-                entry.Data.TryGetValue(HealthCheckConstants.DataKeys.SubEntries, out var subEntriesObj) &&
-                subEntriesObj is Dictionary<string, HealthReportEntry> subEntries)
+            AddOrReplace(builder, new HealthReportSnapshot(key, entry.Status, entry.Description, entry.Exception?.ToString())
             {
-                // Expand sub-entries into individual health report snapshots
-                foreach (var (subKey, subEntry) in subEntries)
+                LastRunAt = runAt
+            });
+
+            // Individual entries parsed from an Aspire format response are expanded into their own reports. Their names
+            // are scoped to the parent check so a child cannot replace a top-level registration or another parent's child.
+            var currentChildNames = new HashSet<string>(StringComparer.Ordinal);
+            if (entry.Data.TryGetValue(HealthCheckConstants.DataKeys.Entries, out var entriesObj) &&
+                entriesObj is IReadOnlyDictionary<string, AspireHealthCheckEntry> childEntries)
+            {
+                foreach (var (childKey, childEntry) in childEntries)
                 {
-                    var subSnapshot = new HealthReportSnapshot(subKey, subEntry.Status, subEntry.Description, subEntry.Exception?.ToString())
+                    var childName = GetChildHealthReportName(key, childKey);
+                    if (report.Entries.ContainsKey(childName))
+                    {
+                        continue;
+                    }
+
+                    currentChildNames.Add(childName);
+                    AddOrReplace(builder, new HealthReportSnapshot(childName, childEntry.Status, childEntry.Description, childEntry.ExceptionText)
                     {
                         LastRunAt = runAt
-                    };
-
-                    var foundSub = false;
-                    for (var i = 0; i < builder.Count; i++)
-                    {
-                        var existing = builder[i];
-                        if (existing.Name == subKey)
-                        {
-                            // Replace the existing entry.
-                            builder[i] = subSnapshot;
-                            foundSub = true;
-                            break;
-                        }
-                    }
-
-                    if (!foundSub)
-                    {
-                        // Add a new entry.
-                        builder.Add(subSnapshot);
-                    }
-                }
-
-                // Also update the parent entry so that change detection sees a stable key.
-                var parentSnapshot = new HealthReportSnapshot(key, entry.Status, entry.Description, entry.Exception?.ToString())
-                {
-                    LastRunAt = runAt
-                };
-
-                var foundParent = false;
-                for (var i = 0; i < builder.Count; i++)
-                {
-                    var existing = builder[i];
-                    if (existing.Name == key)
-                    {
-                        // Replace the existing parent entry.
-                        builder[i] = parentSnapshot;
-                        foundParent = true;
-                        break;
-                    }
-                }
-
-                if (!foundParent)
-                {
-                    // Add a new parent entry
-                    builder.Add(parentSnapshot);
+                    });
                 }
             }
-            else
+
+            // Remove children that the parent no longer reports (including when it stops returning the Aspire format).
+            // Otherwise a stale unhealthy child would keep the resource unhealthy indefinitely.
+            var childPrefix = GetChildHealthReportName(key, string.Empty);
+            for (var i = builder.Count - 1; i >= 0; i--)
             {
-                // Regular health check entry
-                var snapshot = new HealthReportSnapshot(key, entry.Status, entry.Description, entry.Exception?.ToString())
+                var name = builder[i].Name;
+                if (name.StartsWith(childPrefix, StringComparison.Ordinal) &&
+                    !currentChildNames.Contains(name) &&
+                    !report.Entries.ContainsKey(name))
                 {
-                    LastRunAt = runAt
-                };
-
-                var found = false;
-                for (var i = 0; i < builder.Count; i++)
-                {
-                    var existing = builder[i];
-                    if (existing.Name == key)
-                    {
-                        // Replace the existing entry.
-                        builder[i] = snapshot;
-                        found = true;
-                        break;
-                    }
-                }
-
-                if (!found)
-                {
-                    // Add a new entry.
-                    builder.Add(snapshot);
+                    builder.RemoveAt(i);
                 }
             }
         }
 
         return builder.ToImmutable();
+
+        static void AddOrReplace(ImmutableArray<HealthReportSnapshot>.Builder builder, HealthReportSnapshot snapshot)
+        {
+            for (var i = 0; i < builder.Count; i++)
+            {
+                if (builder[i].Name == snapshot.Name)
+                {
+                    builder[i] = snapshot;
+                    return;
+                }
+            }
+
+            builder.Add(snapshot);
+        }
     }
+
+    internal static string GetChildHealthReportName(string parentName, string childName) => $"{parentName}/{childName}";
 
     internal class ResourceMonitorState
     {

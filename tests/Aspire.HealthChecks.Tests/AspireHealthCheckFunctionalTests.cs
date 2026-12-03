@@ -8,6 +8,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Hosting;
+using Aspire.Hosting.Health;
 using Aspire.Hosting.Utils;
 using Aspire.TestUtilities;
 using Microsoft.AspNetCore.Http;
@@ -119,6 +120,7 @@ public sealed class AspireHealthCheckFunctionalTests(ITestOutputHelper testOutpu
 
         // Verify that all individual health checks are expanded and visible to the Dashboard
         var healthReports = latestResource.Snapshot.HealthReports;
+        var parentName = "healthcheckservice_http_/health_200_check";
 
         // The key assertion: even though the overall status is Unhealthy,
         // all individual health checks should be expanded and visible
@@ -126,25 +128,25 @@ public sealed class AspireHealthCheckFunctionalTests(ITestOutputHelper testOutpu
             $"This suggests AspireHttpHealthCheck failed to parse the Aspire JSON format.");
 
         // Verify database check (Healthy)
-        var databaseReport = healthReports.FirstOrDefault(r => r.Name == "database");
+        var databaseReport = healthReports.FirstOrDefault(r => r.Name == ResourceHealthCheckService.GetChildHealthReportName(parentName, "database"));
         Assert.NotNull(databaseReport);
         Assert.Equal(HealthStatus.Healthy, databaseReport.Status);
         Assert.Equal("Database is responsive", databaseReport.Description);
 
         // Verify cache check (Healthy)
-        var cacheReport = healthReports.FirstOrDefault(r => r.Name == "cache");
+        var cacheReport = healthReports.FirstOrDefault(r => r.Name == ResourceHealthCheckService.GetChildHealthReportName(parentName, "cache"));
         Assert.NotNull(cacheReport);
         Assert.Equal(HealthStatus.Healthy, cacheReport.Status);
         Assert.Equal("Cache is connected", cacheReport.Description);
 
         // Verify storage check (Degraded)
-        var storageReport = healthReports.FirstOrDefault(r => r.Name == "storage");
+        var storageReport = healthReports.FirstOrDefault(r => r.Name == ResourceHealthCheckService.GetChildHealthReportName(parentName, "storage"));
         Assert.NotNull(storageReport);
         Assert.Equal(HealthStatus.Degraded, storageReport.Status);
         Assert.Equal("Storage is slow", storageReport.Description);
 
         // Verify external_api check (Unhealthy with exception)
-        var externalApiReport = healthReports.FirstOrDefault(r => r.Name == "external_api");
+        var externalApiReport = healthReports.FirstOrDefault(r => r.Name == ResourceHealthCheckService.GetChildHealthReportName(parentName, "external_api"));
         Assert.NotNull(externalApiReport);
         Assert.Equal(HealthStatus.Unhealthy, externalApiReport.Status);
         Assert.Equal("External API is unavailable", externalApiReport.Description);
@@ -170,5 +172,34 @@ public sealed class AspireHealthCheckFunctionalTests(ITestOutputHelper testOutpu
         var entries = jsonObject["entries"]?.AsObject();
         Assert.NotNull(entries);
         Assert.Empty(entries);
+    }
+
+    [Fact]
+    public async Task AspireHealthCheckResponseWriterWritesUnsupportedDataValuesAsStrings()
+    {
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+        var data = new Dictionary<string, object>
+        {
+            ["text"] = "value",
+            ["count"] = 3,
+            ["ratio"] = 0.5,
+            ["notANumber"] = double.NaN,
+            ["elapsed"] = TimeSpan.FromSeconds(1),
+            ["complex"] = new Uri("http://localhost/")
+        };
+        var report = new HealthReport(new Dictionary<string, HealthReportEntry>
+        {
+            ["check"] = new HealthReportEntry(HealthStatus.Unhealthy, "description", TimeSpan.Zero, new TimeoutException("Connection timeout"), data)
+        }, TimeSpan.Zero);
+
+        await AspireHealthCheckResponseWriter.WriteResponse(context, report);
+
+        context.Response.Body.Seek(0, SeekOrigin.Begin);
+        var json = JsonNode.Parse(context.Response.Body)!;
+        var entry = json["entries"]!["check"]!;
+        Assert.Equal("Unhealthy", entry["status"]!.GetValue<string>());
+        Assert.Equal("Connection timeout", entry["exception"]!.GetValue<string>());
+        Assert.Equal("""{"text":"value","count":3,"ratio":0.5,"notANumber":"NaN","elapsed":"00:00:01","complex":"http://localhost/"}""", entry["data"]!.ToJsonString());
     }
 }
