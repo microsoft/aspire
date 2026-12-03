@@ -43,7 +43,7 @@ internal sealed class AppHostConnectionResult : IDisposable, IAsyncDisposable
     public int? ExitCode { get; init; }
 
     [MemberNotNullWhen(true, nameof(ExitCode))]
-    public bool IsProjectResolutionError => ExitCode is CliExitCodes.FailedToFindProject or CliExitCodes.SdkNotInstalled;
+    public bool IsProjectResolutionError => ExitCode is CliExitCodes.FailedToFindProject or CliExitCodes.SdkNotInstalled or CliExitCodes.MissingRequiredArgument;
 
     public void Dispose()
     {
@@ -296,7 +296,7 @@ internal sealed class AppHostConnectionResolver(
                     ErrorMessage = hostEnvironment.SupportsInteractiveInput
                         ? SharedCommandStrings.RunningAppHostSelectionUnavailable
                         : SharedCommandStrings.MultipleAppHostsNonInteractive,
-                    ExitCode = CliExitCodes.FailedToFindProject,
+                    ExitCode = CliExitCodes.MissingRequiredArgument,
                 };
             }
 
@@ -346,7 +346,7 @@ internal sealed class AppHostConnectionResolver(
                 return new AppHostConnectionResult
                 {
                     ErrorMessage = SharedCommandStrings.RunningAppHostSelectionUnavailable,
-                    ExitCode = CliExitCodes.FailedToFindProject,
+                    ExitCode = CliExitCodes.MissingRequiredArgument,
                 };
             }
 

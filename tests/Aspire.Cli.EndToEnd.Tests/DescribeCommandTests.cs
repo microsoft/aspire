@@ -47,7 +47,7 @@ public sealed class DescribeCommandTests(ITestOutputHelper output)
         await auto.RunCommandAsync("unset ASPIRE_PLAYGROUND", counter);
         await auto.RunCommandAsync(
             $"aspire describe --format json --nologo </dev/null > redirected.json 2> redirected.stderr; " +
-            $"result=$?; cat redirected.stderr; test \"$result\" -eq {CliExitCodes.FailedToFindProject}",
+            $"result=$?; cat redirected.stderr; test \"$result\" -eq {CliExitCodes.MissingRequiredArgument}",
             counter, TimeSpan.FromSeconds(30));
 
         Assert.Empty(File.ReadAllBytes(Path.Combine(workspace.WorkspaceRoot.FullName, "redirected.json")));

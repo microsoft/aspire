@@ -531,7 +531,7 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
         Assert.False(result.Success);
         Assert.True(result.IsProjectResolutionError);
         Assert.Equal(SharedCommandStrings.MultipleAppHostsNonInteractive, result.ErrorMessage);
-        Assert.Equal(CliExitCodes.FailedToFindProject, result.ExitCode);
+        Assert.Equal(CliExitCodes.MissingRequiredArgument, result.ExitCode);
     }
 
     [Fact]

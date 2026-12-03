@@ -1436,7 +1436,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
 
         var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --format json").InvokeAsync().DefaultTimeout();
 
-        Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
+        Assert.Equal(CliExitCodes.MissingRequiredArgument, exitCode);
         Assert.Empty(stdout.ToString());
         Assert.Contains(SharedCommandStrings.RunningAppHostSelectionUnavailable, stderr.ToString());
         Assert.DoesNotContain(telemetryLogger.Collector.GetSnapshot(), record => record.Id.Name == TelemetryConstants.Events.Error);
