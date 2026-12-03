@@ -457,6 +457,51 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ExtractAsync_VersionPathIsAFile_FailsDuringPromote()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var layoutRoot = workspace.Path;
+        var versionsRoot = workspace.CreateDirectory(BundleService.VersionsDirectoryName).FullName;
+        var processPath = CreateFakeCliBinary(layoutRoot, "aspire", "fake-cli");
+        var versionId = BundleService.ComputeVersionId(BundleService.GetCurrentVersion(processPath));
+        var versionPath = Path.Combine(versionsRoot, versionId);
+        await File.WriteAllTextAsync(versionPath, "not a directory");
+        var service = CreateService(new TestBundlePayloadProvider(CreateFakeBundlePayload()), new TestLayoutDiscovery(layoutRoot), processPath);
+
+        var ex = await Assert.ThrowsAsync<BundleExtractionException>(() => service.ExtractAsync(layoutRoot, force: true));
+
+        Assert.Equal(BundleExtractionPhase.Promote, ex.Phase);
+        Assert.Equal(BundleExtractionFailureReason.Unknown, ex.Reason);
+        Assert.IsType<IOException>(ex.InnerException);
+        Assert.Empty(Directory.GetDirectories(versionsRoot));
+        Assert.Equal("not a directory", await File.ReadAllTextAsync(versionPath));
+    }
+
+    [Fact]
+    public async Task ExtractAsync_BundleLinkPathIsAFile_FailsDuringActivateLink()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var layoutRoot = workspace.Path;
+        var bundleLink = Path.Combine(layoutRoot, BundleDiscovery.BundleDirectoryName);
+        await File.WriteAllTextAsync(bundleLink, "not a link");
+        var service = CreateService(new TestBundlePayloadProvider(CreateFakeBundlePayload()), new TestLayoutDiscovery(layoutRoot));
+
+        try
+        {
+            var ex = await Assert.ThrowsAsync<BundleExtractionException>(() => service.ExtractAsync(layoutRoot, force: true));
+
+            Assert.Equal(BundleExtractionPhase.ActivateLink, ex.Phase);
+            Assert.Equal(BundleExtractionFailureReason.Unknown, ex.Reason);
+            Assert.IsType<InvalidOperationException>(ex.InnerException);
+            Assert.Equal("not a link", await File.ReadAllTextAsync(bundleLink));
+        }
+        finally
+        {
+            CleanupReparsePoints(layoutRoot);
+        }
+    }
+
+    [Fact]
     public async Task ExtractAsync_LayoutNotDiscoveredAfterActivation_FailsDuringValidateLayoutAndRollsBackLink()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
