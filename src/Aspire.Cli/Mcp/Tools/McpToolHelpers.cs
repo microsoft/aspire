@@ -3,13 +3,17 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Web;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Commands;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Utils;
+using Aspire.Otlp.Serialization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
@@ -407,7 +411,7 @@ internal static class McpToolHelpers
         CancellationToken cancellationToken)
     {
         var excludedNames = await GetExcludedResourceNamesAsync(auxiliaryBackchannelMonitor, cancellationToken).ConfigureAwait(false);
-        return CreateExcludedResult(excludedNames, resourceName);
+        return CheckResourceExcluded(excludedNames, resourceName);
     }
 
     /// <summary>
@@ -420,10 +424,14 @@ internal static class McpToolHelpers
         CancellationToken cancellationToken)
     {
         var excludedNames = await GetExcludedResourceNamesAsync(connection, cancellationToken).ConfigureAwait(false);
-        return CreateExcludedResult(excludedNames, resourceName);
+        return CheckResourceExcluded(excludedNames, resourceName);
     }
 
-    private static CallToolResult? CreateExcludedResult(HashSet<string> excludedNames, string resourceName)
+    /// <summary>
+    /// Checks whether the specified resource is in a set of resource names excluded from MCP.
+    /// Returns an error <see cref="CallToolResult"/> if the resource is excluded, or <c>null</c> if it is not excluded.
+    /// </summary>
+    internal static CallToolResult? CheckResourceExcluded(HashSet<string> excludedNames, string resourceName)
     {
         if (excludedNames.Contains(resourceName))
         {
@@ -435,6 +443,190 @@ internal static class McpToolHelpers
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The longest resource filter, in query string characters, that a telemetry list query sends. Kestrel rejects a
+    /// request line longer than 8 KB by default, and the dashboard keeps up to 10,000 resources, so a filter listing
+    /// every resource that is not excluded can be too long for a dashboard that has seen many resource instances.
+    /// </summary>
+    internal const int MaxResourceFilterQueryLength = 4096;
+
+    /// <summary>
+    /// Gets the resources and limit of a dashboard query for the latest <paramref name="limit"/> traces or logs.
+    /// </summary>
+    /// <param name="requestedResources">The filters for the resource the caller requested, or <see langword="null"/> for all resources.</param>
+    /// <param name="resources">The resources with telemetry, from the dashboard telemetry resources API.</param>
+    /// <param name="excludedNames">The names of the resources excluded from MCP.</param>
+    /// <param name="limit">The number of the latest items the caller asked for.</param>
+    /// <remarks>
+    /// Excluded resources must be left out by the dashboard query when the query is limited: filtering the response of
+    /// a query for the latest N items would let newer items from excluded resources fill those N and hide older items
+    /// from the other resources. The dashboard also counts only the matching items, so its total stays right.
+    /// <para>
+    /// The query lists the allowed resources rather than the excluded ones because the API only supports including
+    /// resources. A resource that first sends telemetry after <paramref name="resources"/> was read is left out of
+    /// that one query, which errs on the side of not returning telemetry instead of returning excluded telemetry.
+    /// <see cref="GetTelemetryListAsync"/> handles the cases where the dashboard can't apply the query as intended.
+    /// </para>
+    /// <para>
+    /// Exclusions match <see cref="ResourceInfoJson.Name"/>, the <c>service.name</c> of the telemetry, the same key
+    /// the tools use to filter the excluded resources' spans and logs out of a response, which they still do.
+    /// </para>
+    /// </remarks>
+    internal static TelemetryListQuery GetTelemetryListQuery(
+        List<string>? requestedResources,
+        IReadOnlyList<ResourceInfoJson> resources,
+        HashSet<string> excludedNames,
+        int limit)
+    {
+        if (requestedResources is not null)
+        {
+            return new TelemetryListQuery(requestedResources, limit, IsResourceRequested: true);
+        }
+
+        var notExcludedResources = GetTelemetryResourcesNotExcluded(resources, excludedNames);
+        if (notExcludedResources is not null &&
+            (GetResourceFilterQueryLength(notExcludedResources) > MaxResourceFilterQueryLength ||
+                notExcludedResources.Any(IsIgnoredResourceFilter) ||
+                !AreUniqueResourceFilters(notExcludedResources, resources)))
+        {
+            // The resources can't be listed in the request: the URL would be too long, or the dashboard would ignore
+            // a name or reject one that matches more than one resource. Fall back to fetching every match without a
+            // resource filter: the excluded resources are then filtered out of the response and the remaining items
+            // counted.
+            return new TelemetryListQuery(Resources: null, Limit: null, IsResourceRequested: false);
+        }
+
+        return new TelemetryListQuery(notExcludedResources, limit, IsResourceRequested: false);
+    }
+
+    /// <summary>
+    /// Gets the traces or logs of a dashboard query, without those of the resources excluded from MCP.
+    /// </summary>
+    /// <param name="client">The dashboard API client.</param>
+    /// <param name="query">The query from <see cref="GetTelemetryListQuery"/>.</param>
+    /// <param name="itemsName">What the items are called in log messages.</param>
+    /// <param name="getUrl">Gets the API URL for resource filters and a limit.</param>
+    /// <param name="getItems">Gets the traces or logs from the response data.</param>
+    /// <param name="filterExcluded">Removes the traces or logs of excluded resources.</param>
+    /// <param name="countItems">Counts the traces or logs the limit applies to, to detect whether any was removed.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>
+    /// The items, and the total number of matches reported by the dashboard, or <see langword="null"/> when the items
+    /// are every match and must be counted instead.
+    /// </returns>
+    /// <remarks>
+    /// A limited query is repeated once without its limit when the dashboard didn't apply it only to items that can be
+    /// returned. The repeated query returns every match, so it doesn't depend on what the dashboard filtered:
+    /// <list type="bullet">
+    /// <item>The dashboard rejects the listed resources with 404, because a new instance made one of the names
+    /// ambiguous, or a resource was removed, after the resources were read.</item>
+    /// <item>The response includes an item that comes only from excluded resources. The dashboard also matches a trace
+    /// to the resource a client span calls, so an excluded resource's trace is selected when it calls a listed resource
+    /// that recorded no span, such as a health check. An excluded resource can also first send telemetry after the
+    /// resources were read, when the query had no resource filter.</item>
+    /// </list>
+    /// Such an item can't be detected when it is older than every returned item, and is then still counted in the total.
+    /// </remarks>
+    internal static async Task<(IList<T>? Items, int? TotalCount)> GetTelemetryListAsync<T>(
+        HttpClient client,
+        TelemetryListQuery query,
+        string itemsName,
+        Func<List<string>?, int, string> getUrl,
+        Func<OtlpTelemetryDataJson?, IList<T>?> getItems,
+        Func<IList<T>?, IList<T>?> filterExcluded,
+        Func<IList<T>?, int> countItems,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        // An empty filter would mean every resource to the dashboard, so when every resource with telemetry is
+        // excluded there is nothing to query.
+        if (query.Resources is { Count: 0 })
+        {
+            return (null, null);
+        }
+
+        while (true)
+        {
+            var url = getUrl(query.Resources, query.Limit ?? TelemetryCommandHelpers.MaxTelemetryLimit);
+
+            logger.LogDebug("Fetching {ItemsName} from {Url}", itemsName, SanitizeDashboardRequestUrl(url));
+
+            using var response = await client.GetAsync(url, cancellationToken).ConfigureAwait(false);
+
+            // A 404 for a resource the caller requested is reported to the caller.
+            if (response.StatusCode == HttpStatusCode.NotFound && query is { IsResourceRequested: false, Resources: not null })
+            {
+                query = query.WithoutLimit();
+                continue;
+            }
+
+            TelemetryCommandHelpers.EnsureTelemetryApiResponse(response);
+
+            var apiResponse = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryApiResponse, cancellationToken).ConfigureAwait(false);
+            var allItems = getItems(apiResponse?.Data);
+            var items = filterExcluded(allItems);
+
+            if (query.Limit is null)
+            {
+                // The response holds every match, and its total includes the items of excluded resources that were
+                // just removed, so the remaining items are counted instead.
+                return (items, null);
+            }
+
+            if (countItems(items) == countItems(allItems))
+            {
+                return (items, apiResponse?.TotalCount);
+            }
+
+            query = query.WithoutLimit();
+        }
+    }
+
+    /// <summary>
+    /// Gets the filter names of the resources with telemetry that are not excluded from MCP.
+    /// </summary>
+    /// <returns>
+    /// <see langword="null"/> when no resource with telemetry is excluded, so the query doesn't need a resource filter.
+    /// Otherwise the filter names of the resources that are not excluded, which is empty when every resource is excluded.
+    /// </returns>
+    internal static List<string>? GetTelemetryResourcesNotExcluded(IReadOnlyList<ResourceInfoJson> resources, HashSet<string> excludedNames)
+    {
+        if (excludedNames.Count == 0 || !resources.Any(r => excludedNames.Contains(r.Name)))
+        {
+            return null;
+        }
+
+        return resources
+            .Where(r => !excludedNames.Contains(r.Name))
+            .Select(r => TelemetryCommandHelpers.GetResourceFilterName(r.Name, r.InstanceId))
+            .ToList();
+    }
+
+    // The dashboard resolves each filter with OtlpHelpers.ResolveResourceNameMatches and rejects the whole query with
+    // 404 unless it matches exactly one resource. A composite name is unique unless it collides with another resource's
+    // name, but a bare name for a resource without an instance ID also matches every instance of a resource with that
+    // name, for example when one service sent telemetry both with and without service.instance.id.
+    private static bool AreUniqueResourceFilters(List<string> resourceFilters, IReadOnlyList<ResourceInfoJson> resources)
+    {
+        var otlpResources = TelemetryCommandHelpers.ToOtlpResources(resources.ToList());
+        return resourceFilters.All(filter => OtlpHelpers.ResolveResourceNameMatches(filter, otlpResources).Count == 1);
+    }
+
+    // The dashboard treats these names as no filter (see TelemetryApiService.TryResolveResourceForTelemetry), so a
+    // resource with one of them can't be selected: alone it would select every resource, including excluded ones, and
+    // with others it would be left out.
+    private static bool IsIgnoredResourceFilter(string resourceFilter)
+    {
+        return string.IsNullOrWhiteSpace(resourceFilter) || string.Equals(resourceFilter, "null", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Each filter is sent as "&resource={escaped name}" (see DashboardUrls.AddResourceParams).
+    private static int GetResourceFilterQueryLength(List<string> resourceFilters)
+    {
+        return resourceFilters.Sum(r => "&resource=".Length + Uri.EscapeDataString(r).Length);
     }
 
     /// <summary>
@@ -534,4 +726,25 @@ internal static class McpToolHelpers
             $"Argument '{name}' must be one of: {string.Join(", ", allowedValues)}.",
             McpErrorCode.InvalidParams);
     }
+}
+
+/// <summary>
+/// The resources and limit of a dashboard query made by a telemetry list MCP tool.
+/// </summary>
+/// <param name="Resources">
+/// The resource filters to send, or <see langword="null"/> to query every resource. An empty list means every resource
+/// with telemetry is excluded from MCP, so there is nothing to query: the dashboard would read it as no filter.
+/// </param>
+/// <param name="Limit">
+/// The number of the latest items to fetch, or <see langword="null"/> to fetch every match because the response must be
+/// filtered before the limit is applied. The dashboard's total count only describes the response when this is set.
+/// </param>
+/// <param name="IsResourceRequested">Whether the caller requested the resources, rather than the query listing those that are not excluded.</param>
+internal readonly record struct TelemetryListQuery(List<string>? Resources, int? Limit, bool IsResourceRequested)
+{
+    /// <summary>
+    /// Gets the query that fetches every match. The resources are kept only when the caller requested them: a list of
+    /// the resources that are not excluded is only needed to apply a limit.
+    /// </summary>
+    public TelemetryListQuery WithoutLimit() => this with { Resources = IsResourceRequested ? Resources : null, Limit = null };
 }

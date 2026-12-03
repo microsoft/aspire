@@ -61,7 +61,7 @@ Para obtener más información, consulte https://aka.ms/aspire/container-runtime
       </trans-unit>
       <trans-unit id="StateColumnResourceWaitingForParameters">
         <source>Waiting for parameters: {0}</source>
-        <target state="new">Waiting for parameters: {0}</target>
+        <target state="translated">Esperando a los parámetros: {0}</target>
         <note>{0} is a comma-separated list of unresolved parameter resource names.</note>
       </trans-unit>
       <trans-unit id="UnknownStateLabel">

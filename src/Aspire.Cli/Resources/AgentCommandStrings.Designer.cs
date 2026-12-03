@@ -70,7 +70,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Record AI agent skill and tool usage telemetry. Invoked by the Aspire agent telemetry hook scripts; not intended to be run directly..
+        ///   Looks up a localized string similar to Record AI agent skill and tool usage telemetry. Invoked by Aspire agent telemetry hooks; not intended to be run directly..
         /// </summary>
         internal static string AgentTelemetryCommand_Description {
             get {
@@ -97,7 +97,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The opaque AI agent session identifier.
+        ///   Looks up a localized string similar to The AI agent session identifier, which must be a GUID.
         /// </summary>
         internal static string AgentTelemetryCommand_SessionIdDescription {
             get {
@@ -592,11 +592,20 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Copies are only removed when the Aspire skills plugin is configured and enabled at the selected scope for every selected agent..
+        ///   Looks up a localized string similar to Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings..
         /// </summary>
         internal static string InitCommand_SkillCopiesRequirePlugin {
             get {
                 return ResourceManager.GetString("InitCommand_SkillCopiesRequirePlugin", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Copies were kept because agent settings could not be read: {0}.
+        /// </summary>
+        internal static string InitCommand_SkillCopiesSettingsUnreadable {
+            get {
+                return ResourceManager.GetString("InitCommand_SkillCopiesSettingsUnreadable", resourceCulture);
             }
         }
         
@@ -840,15 +849,6 @@ namespace Aspire.Cli.Resources {
         internal static string SkippedMalformedConfigFile {
             get {
                 return ResourceManager.GetString("SkippedMalformedConfigFile", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Could not update the telemetry hook script &apos;{0}&apos;: {1}.
-        /// </summary>
-        internal static string TelemetryHookScriptUpdateFailed {
-            get {
-                return ResourceManager.GetString("TelemetryHookScriptUpdateFailed", resourceCulture);
             }
         }
     }

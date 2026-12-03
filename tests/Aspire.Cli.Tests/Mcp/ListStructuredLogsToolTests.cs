@@ -7,7 +7,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Backchannel;
-using Aspire.Cli.Commands;
 using Aspire.Cli.Mcp;
 using Aspire.Cli.Mcp.Tools;
 using Aspire.Cli.Tests.TestServices;
@@ -105,7 +104,7 @@ public class ListStructuredLogsToolTests
             CancellationToken.None).DefaultTimeout();
 
         AssertDashboardRequestUrlEqual(
-            $"https://user:password@example.com:5000/api/telemetry/logs?t=actual-login-token&view=resources&limit={TelemetryCommandHelpers.MaxTelemetryLimit}",
+            $"https://user:password@example.com:5000/api/telemetry/logs?t=actual-login-token&view=resources&limit={ListStructuredLogsTool.DefaultLimit}",
             outboundLogsUrl);
         var write = Assert.Single(
             sink.Writes,
@@ -113,7 +112,7 @@ public class ListStructuredLogsToolTests
                 "Fetching structured logs from ",
                 StringComparison.Ordinal) == true);
         Assert.Equal(
-            $"Fetching structured logs from https://example.com:5000/api/telemetry/logs?view=resources&limit={TelemetryCommandHelpers.MaxTelemetryLimit}",
+            $"Fetching structured logs from https://example.com:5000/api/telemetry/logs?view=resources&limit={ListStructuredLogsTool.DefaultLimit}",
             write.Message);
     }
 
@@ -605,7 +604,7 @@ public class ListStructuredLogsToolTests
         Assert.NotNull(requestUri);
         Assert.Equal("request-user:request-password", requestUri.UserInfo);
         Assert.Equal(
-            $"?accessKey=request-secret&view=resources&limit={TelemetryCommandHelpers.MaxTelemetryLimit}",
+            $"?accessKey=request-secret&view=resources&limit={ListStructuredLogsTool.DefaultLimit}",
             requestUri.Query);
     }
 
@@ -650,7 +649,7 @@ public class ListStructuredLogsToolTests
 
         Assert.True(result.IsError is null or false);
         Assert.NotNull(logsRequestUri);
-        Assert.Equal($"?severity=Warning&limit={TelemetryCommandHelpers.MaxTelemetryLimit}", logsRequestUri.Query);
+        Assert.Equal($"?severity=Warning&limit={ListStructuredLogsTool.DefaultLimit}", logsRequestUri.Query);
     }
 
     [Fact]

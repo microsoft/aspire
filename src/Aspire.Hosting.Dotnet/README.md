@@ -2,7 +2,8 @@
 
 Use this integration to model, configure, and orchestrate SDK-style C#, F#, and Visual Basic
 projects and file-based C# apps (added **by path**) in an Aspire solution. It is the .NET peer of `Aspire.Hosting.Go`,
-`Aspire.Hosting.Python`, and `Aspire.Hosting.JavaScript`.
+`Aspire.Hosting.Python`, and `Aspire.Hosting.JavaScript`. It also supports executables acquired from
+NuGet .NET tool packages.
 
 ## Getting started
 
@@ -10,6 +11,7 @@ projects and file-based C# apps (added **by path**) in an Aspire solution. It is
 
 The **.NET SDK** must be available on the PATH of the machine running the AppHost. File-based C# apps
 (`.cs`) require **.NET 10 or later**.
+CLI tool resources use `dotnet tool exec` and also require **.NET SDK 10 or later**.
 
 ### Add the integration
 
@@ -63,6 +65,13 @@ cannot change which output is selected. File-based apps launch with `dotnet run 
 after their direct build; uncoordinated file-based launches use `--no-cache` instead. Start and Restart reuse
 the coordinated output, matching project-based resources. Use the Rebuild command after source changes to
 rebuild and restart the resource.
+
+On Windows, coordinated builds and rebuilds can reuse MSBuild workers within an AppHost run. Aspire gives each
+DCP run its own MSBuild handshake salt, so these builds normally cannot reuse workers from another run or an
+external build. This avoids builds connecting to workers that DCP is terminating at the end of a previous run,
+but it can increase warm-start time. Node reuse is not disabled. The handshake salt is an MSBuild implementation
+detail, not a security boundary. On Linux and macOS, MSBuild workers outlive DCP, so Aspire leaves the handshake
+salt unchanged; workers are shared with other builds and can be stopped with `dotnet build-server shutdown --msbuild`.
 
 Legacy project-only IDE sessions keep the existing file-app launch path. File apps wait for the final
 coordinated project prebuild, preventing overlap with that prebuild, but separate file apps are not mutually
@@ -179,6 +188,13 @@ Use `WithBuildEnvironment` when an environment variable must affect MSBuild eval
 builds instead of a shared traversal build. Build environment variables are not added to the launched process;
 configure the same variable with `WithEnvironment` as well when it is needed at runtime. The same build-only
 values are applied when the project is published through the .NET SDK container targets.
+On Windows, Aspire composes the configured or inherited `MSBUILDNODEHANDSHAKESALT` value with the current
+run's salt only in the coordinated build or rebuild process environment. The build and Aspire's query of the
+built project's launch properties both receive the original value as an MSBuild global property, so
+`$(MSBUILDNODEHANDSHAKESALT)` evaluates to that value in both and ignores a value assigned in the project or its
+imports. IDE launches and file-based app launches (`dotnet run --file --no-build`) don't receive this property for
+an inherited salt and use a project-assigned value instead, so don't assign `MSBUILDNODEHANDSHAKESALT` in a
+project whose output paths depend on it.
 
 IDE debugging with `WithBuildEnvironment` requires a launcher that advertises
 `project-with-external-build.v1` and consumes the coordinated build context. Aspire rejects legacy
@@ -225,6 +241,56 @@ Where equivalent, use shared project-file or `Directory.Build.props` settings so
 evaluate the same values. Runtime `WithEnvironment` is not an equivalent workaround. See the
 [EF Core integration guidance](../Aspire.Hosting.EntityFrameworkCore/README.md#coordinated-builds-and-custom-build-inputs)
 for the remaining compatibility risk.
+
+## .NET CLI tools
+
+Use the experimental `AddDotnetCliTool` API to acquire a NuGet .NET tool package when the resource
+starts. It does not permanently install the tool. `WithArgs` supplies arguments to the tool, not
+to `dotnet tool exec`.
+
+**C#**
+
+```csharp
+#pragma warning disable ASPIREDOTNETCLITOOL001
+
+builder.AddDotnetCliTool("ef", "dotnet-ef")
+    .WithToolVersion("10.0.*")
+    .WithArgs("--help");
+```
+
+**TypeScript**
+
+```typescript
+await builder.addDotnetCliTool("ef", "dotnet-ef")
+    .withToolVersion("10.0.*")
+    .withArgs(["--help"]);
+```
+
+`WithToolPrerelease` allows prerelease packages when no explicit version is set.
+`WithToolSource` adds package sources; combine it with `WithToolIgnoreExistingFeeds` to use only
+the configured sources. `WithToolIgnoreFailedSources` treats source failures as warnings.
+The resource retains executable environment, endpoint, custom launch-argument, and manifest
+publishing support. It is classified as a tool in the dashboard.
+
+### Migrating from AddDotnetTool
+
+The core `AddDotnetTool` factories, `DotnetToolResource`, and `DotnetToolAnnotation` are deprecated
+but remain functional in `Aspire.Hosting`. The six legacy `WithTool*` methods are not deprecated
+and remain supported for `AddEFMigrations` callbacks. Existing binaries and generated clients do not
+need a rebuild, an additional package, or SDK regeneration just to keep working.
+Source builds treating warnings as errors may need a targeted `CS0618` suppression while migrating.
+The original experimental diagnostic, `ASPIREDOTNETTOOL`, still applies to that legacy API.
+
+To opt into the replacement, add `Aspire.Hosting.Dotnet` and replace `AddDotnetTool` with
+`AddDotnetCliTool`. For explicit types and annotation queries, replace `DotnetToolResource` and
+`DotnetToolAnnotation` with `DotnetCliToolResource` and `DotnetCliToolAnnotation` from
+`Aspire.Hosting.Dotnet`. Factory extensions remain in `Aspire.Hosting`, and the six `WithTool*`
+method names are unchanged. The new family uses diagnostic `ASPIREDOTNETCLITOOL001`.
+
+The resource families are independent types, so update typed builders, custom subclasses, and
+model queries together. New polyglot callers regenerate their SDK after adding this integration;
+both API families can coexist. EF migration callbacks intentionally continue receiving the
+legacy `DotnetToolResource` in this release.
 
 ## MSTest test resources (experimental)
 
@@ -378,11 +444,13 @@ for example, `team/program` is written to `team-program.tar`. Prefer an explicit
 output consumed by other tools.
 
 Archives are always written as uncompressed tar files, matching the .NET SDK. A `.tar.gz` or `.tgz` filename
-does not compress the archive, and Aspire logs a warning when one is configured. The filename, location, and
+does not compress the archive, and Aspire logs a warning when one is configured. This also applies to
+Dockerfile/container-runtime publishing. The filename, location, and
 format are the same whether or not `PublishWithContainerFiles` layers files into the image.
 
 These conventions are based on the .NET SDK's, but Aspire chooses the directory filename itself.
-Dockerfile/container-runtime publishing has its own output conventions. See the [SDK archive publishing documentation](https://learn.microsoft.com/dotnet/core/containers/sdk-publish#publish-net-app-to-a-tarball).
+Dockerfile/container-runtime publishing uses the same explicit-filename rule, but a directory receives
+`<LocalImageName>-<LocalImageTag>.tar`. See the [SDK archive publishing documentation](https://learn.microsoft.com/dotnet/core/containers/sdk-publish#publish-net-app-to-a-tarball).
 
 ### Other publishing options
 

@@ -27,6 +27,9 @@ namespace Aspire.Hosting
         [AspireExportIgnore(Reason = "ContainerRegistryBuiltInRole is an Azure.Provisioning type not compatible with ATS. Use the AzureContainerRegistryRole-based overload instead.")]
         public static ApplicationModel.IResourceBuilder<T> WithRoleAssignments<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<Azure.AzureContainerRegistryResource> target, params global::Azure.Provisioning.ContainerRegistry.ContainerRegistryBuiltInRole[] roles)
             where T : ApplicationModel.IResource { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<Azure.AzureContainerRegistryResource> WithRunMode(this ApplicationModel.IResourceBuilder<Azure.AzureContainerRegistryResource> builder, string endpoint) { throw null; }
     }
 }
 

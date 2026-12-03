@@ -354,6 +354,10 @@ public static class ParameterResourceBuilderExtensions
     /// <param name="environmentVariableName">Environment variable name to set when WithReference is used.</param>
     /// <returns>Resource builder for the parameter.</returns>
     /// <exception cref="DistributedApplicationException"></exception>
+    /// <remarks>
+    /// An explicitly configured empty string initializes the parameter and can be consumed with <c>WithReference(..., optional: true)</c>.
+    /// An absent configuration value still leaves the source parameter unresolved, regardless of the reference's optionality.
+    /// </remarks>
     [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addConnectionString dispatcher export.")]
     public static IResourceBuilder<IResourceWithConnectionString> AddConnectionString(this IDistributedApplicationBuilder builder, [ResourceName] string name, string? environmentVariableName = null)
     {

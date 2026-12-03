@@ -272,6 +272,28 @@ internal static class TelemetryCommandHelpers
             SharedCommandStrings.AppHostNotRunning,
             cancellationToken);
 
+        DashboardApiResult? apiResult = null;
+        try
+        {
+            apiResult = await GetDashboardApiFromConnectionAsync(result, interactionService, requireDashboard, cancellationToken).ConfigureAwait(false);
+            return apiResult;
+        }
+        finally
+        {
+            // Successful results take ownership of the connection so callers can keep using it.
+            if (apiResult?.ConnectionResult is null)
+            {
+                await result.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static async Task<DashboardApiResult> GetDashboardApiFromConnectionAsync(
+        AppHostConnectionResult result,
+        IInteractionService interactionService,
+        bool requireDashboard,
+        CancellationToken cancellationToken)
+    {
         if (!result.Success)
         {
             var exitCode = AppHostConnectionResultHandler.DisplayFailureAsInformation(result, interactionService);
@@ -293,7 +315,7 @@ internal static class TelemetryCommandHelpers
             }
 
             // Dashboard is optional — return success with null API info
-            return new DashboardApiResult(true, connection, null, null, null, 0);
+            return new DashboardApiResult(true, connection, null, null, null, 0) { ConnectionResult = result };
         }
 
         var apiBaseUrl = DashboardUrls.NormalizeDashboardRequestUrl(dashboardInfo.ApiBaseUrl, stripLoginPath: false) ?? string.Empty;
@@ -302,7 +324,7 @@ internal static class TelemetryCommandHelpers
         // Preserve the original hostname (e.g. *.dev.localhost) for display URLs.
         var extractedDashboardUrl = ExtractDashboardBaseUrl(dashboardInfo.DashboardUrls?.FirstOrDefault());
 
-        return new DashboardApiResult(true, connection, apiBaseUrl, dashboardInfo.ApiToken, extractedDashboardUrl, 0);
+        return new DashboardApiResult(true, connection, apiBaseUrl, dashboardInfo.ApiToken, extractedDashboardUrl, 0) { ConnectionResult = result };
     }
 
     /// <summary>
@@ -545,7 +567,7 @@ internal static class TelemetryCommandHelpers
         if (matches.Count > 0)
         {
             resolvedResources = matches
-                .Select(r => r.InstanceId is null ? r.ResourceName : $"{r.ResourceName}-{r.InstanceId}")
+                .Select(r => GetResourceFilterName(r.ResourceName, r.InstanceId))
                 .ToList();
             return true;
         }
@@ -553,6 +575,19 @@ internal static class TelemetryCommandHelpers
         // No match found
         resolvedResources = null;
         return false;
+    }
+
+    /// <summary>
+    /// Gets the name the dashboard telemetry API resolves to exactly one resource: the composite
+    /// <c>{resourceName}-{instanceId}</c> for a replica, or the resource name when it has no instance ID.
+    /// </summary>
+    /// <remarks>
+    /// The dashboard rejects the whole query with 404 when a name matches more than one resource, so a replica
+    /// must be named by its composite name: its base name matches every replica of the resource.
+    /// </remarks>
+    public static string GetResourceFilterName(string resourceName, string? instanceId)
+    {
+        return instanceId is null ? resourceName : $"{resourceName}-{instanceId}";
     }
 
     public static async Task<ResourceInfoJson[]> GetAllResourcesAsync(HttpClient client, string baseUrl, CancellationToken cancellationToken)
@@ -808,13 +843,25 @@ internal sealed record DashboardApiResult(
     string? BaseUrl,
     string? ApiToken,
     string? DashboardUrl,
-    int ExitCode)
+    int ExitCode) : IDisposable, IAsyncDisposable
 {
+    /// <summary>
+    /// Gets the resolver result that owns <see cref="Connection"/>, if any. Disposing this
+    /// result releases the connection when it was opened for this command.
+    /// </summary>
+    internal AppHostConnectionResult? ConnectionResult { get; init; }
+
     /// <summary>
     /// Creates a failed result with the specified exit code.
     /// </summary>
     public static DashboardApiResult Failure(int exitCode)
         => new(false, null, null, null, null, exitCode);
+
+    /// <inheritdoc />
+    public void Dispose() => ConnectionResult?.Dispose();
+
+    /// <inheritdoc />
+    public ValueTask DisposeAsync() => ConnectionResult?.DisposeAsync() ?? ValueTask.CompletedTask;
 }
 
 /// <summary>

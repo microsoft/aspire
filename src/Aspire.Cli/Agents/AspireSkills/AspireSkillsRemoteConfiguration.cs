@@ -25,24 +25,32 @@ internal static class AspireSkillsRemoteConfiguration
         var enabled = new HashSet<string>(StringComparer.Ordinal);
         foreach (var path in settings)
         {
-            // A JSON null registers nothing, so it reads like a missing key. Other wrong types still throw
-            // InvalidOperationException from AsObject or GetValue.
+            // A JSON null registers nothing, so it reads like a missing key. Other wrong types throw
+            // InvalidOperationException from AsObject or GetValue, which is prefixed with the path so
+            // the user knows which file to repair, matching the parse errors from ReadObject.
             if (AgentConfiguration.ReadObject(path)?["enabledPlugins"] is { } pluginsNode)
             {
-                var plugins = pluginsNode.AsObject();
-                foreach (var pluginName in pluginNames)
+                try
                 {
-                    if (plugins[pluginName] is { } valueNode)
+                    var plugins = pluginsNode.AsObject();
+                    foreach (var pluginName in pluginNames)
                     {
-                        if (valueNode.GetValue<bool>())
+                        if (plugins[pluginName] is { } valueNode)
                         {
-                            enabled.Add(pluginName);
-                        }
-                        else
-                        {
-                            enabled.Remove(pluginName);
+                            if (valueNode.GetValue<bool>())
+                            {
+                                enabled.Add(pluginName);
+                            }
+                            else
+                            {
+                                enabled.Remove(pluginName);
+                            }
                         }
                     }
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or FormatException)
+                {
+                    throw new InvalidOperationException($"{path}: {ex.Message}", ex);
                 }
             }
         }
@@ -153,11 +161,25 @@ internal static class AspireSkillsRemoteConfiguration
         }
         // Read the target from disk at its precedence position so its existing preferences and pins
         // count like any other settings file; root holds the pending edits.
-        var settings = await ReadSettingsAsync(settingsPaths, excludedPath: null, edit, cancellationToken);
+        var paths = settingsPaths.ToArray();
+        var settings = await ReadSettingsAsync(paths, excludedPath: null, edit, cancellationToken);
         var original = await edit.ReadObjectForEditAsync(targetPath, cancellationToken);
         if (marketplaceAlias is not null)
         {
             CopyMarketplaceAlias(root, original, marketplaceAlias);
+        }
+
+        // Only layers that outrank the target can override the enable written to it. A single
+        // file can occupy more than one layer (for example, COPILOT_HOME can point at the
+        // project settings directory), so start after the target's last position.
+        var targetIndex = Array.FindLastIndex(paths, path => string.Equals(path, targetPath, StringComparisons.FileSystemPath));
+        var higherSettings = new List<JsonObject>();
+        foreach (var path in paths.Skip(targetIndex + 1))
+        {
+            if (await edit.ReadObjectForEditAsync(path, cancellationToken) is { } config)
+            {
+                higherSettings.Add(config);
+            }
         }
 
         // Leave marketplace policy enforcement to the client rather than matching its rules.
@@ -173,7 +195,7 @@ internal static class AspireSkillsRemoteConfiguration
         }
         foreach (var skillSource in sources)
         {
-            ApplyPlugin(root, original, settings, knownMarketplaces, knownMarketplacesUnreadable,
+            ApplyPlugin(root, original, settings, higherSettings, knownMarketplaces, knownMarketplacesUnreadable,
                 marketplaceAlias, skillSource);
         }
     }
@@ -206,12 +228,37 @@ internal static class AspireSkillsRemoteConfiguration
     }
 
     private static void ApplyPlugin(
-        JsonObject root, JsonObject? original, IReadOnlyList<JsonObject> settings,
+        JsonObject root, JsonObject? original, IReadOnlyList<JsonObject> settings, IReadOnlyList<JsonObject> higherSettings,
         JsonObject? knownMarketplaces, bool knownMarketplacesUnreadable, string? marketplaceAlias,
         SkillSource skillSource)
     {
         var marketplaceName = skillSource.Marketplace!;
         var pluginNames = skillSource.GetPluginNames().ToArray();
+        var rootPlugins = OptionalObject(root, "enabledPlugins");
+        foreach (var pluginName in pluginNames)
+        {
+            // Validate the value in every layer, including outranked ones, so malformed settings
+            // fail registration instead of being ignored.
+            foreach (var config in settings)
+            {
+                if (OptionalObject(config, "enabledPlugins") is { } plugins)
+                {
+                    Boolean(plugins, pluginName);
+                }
+            }
+
+            // Never overwrite an explicit disable in the target. A lower-precedence disable is
+            // fine because the target's enable wins, but the last explicit value in a higher
+            // layer still decides whether the plugin is active.
+            var higherValue = higherSettings
+                .Select(config => OptionalObject(config, "enabledPlugins") is { } plugins ? Boolean(plugins, pluginName) : null)
+                .LastOrDefault(value => value is not null);
+            if ((rootPlugins is not null && Boolean(rootPlugins, pluginName) is false) || higherValue is false)
+            {
+                throw ExistingConfiguration($"enabledPlugins.{pluginName}");
+            }
+        }
+
         JsonObject? selectedSource = null;
         // Claude owns this cache, so an entry in an unexpected shape is ignored rather than failing
         // registration; only a boolean autoUpdate on an object entry counts. Entries look like:
@@ -223,15 +270,6 @@ internal static class AspireSkillsRemoteConfiguration
         bool? effectiveSettingsAutoUpdate = null;
         foreach (var config in settings.Append(root))
         {
-            var plugins = OptionalObject(config, "enabledPlugins");
-            foreach (var pluginName in pluginNames)
-            {
-                if (plugins is not null && Boolean(plugins, pluginName) is false)
-                {
-                    throw ExistingConfiguration($"enabledPlugins.{pluginName}");
-                }
-            }
-
             var marketplaces = GetMarketplaceSettings(config, marketplaceAlias);
             if (marketplaces is not null && marketplaces.TryGetPropertyValue(marketplaceName, out var marketplaceNode))
             {
