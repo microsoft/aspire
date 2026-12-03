@@ -228,7 +228,8 @@ export interface InspectorWaitingProcessStopResult {
  * A failed listing is never treated as empty: known processes are reported as still running, and if none
  * are known when the settle window ends, the listing error is thrown. Likewise a listed process whose identity
  * cannot be read keeps the search going and is never signalled; it is only confirmed gone once a later listing
- * no longer shows it, and is otherwise reported as unidentified.
+ * no longer shows it, and is otherwise reported as unidentified. An empty listing also fails if no process
+ * was stopped and launch can still spawn the runtime when the settle window expires.
  */
 export async function stopInspectorWaitingProcesses(
     inspectorArgument: string,
@@ -252,6 +253,7 @@ export async function stopInspectorWaitingProcesses(
     let unidentified: readonly number[] = [];
     let listed = false;
     let listingError: unknown;
+    let cleanupConfirmed = false;
     let retryDelayMs = inspectorWaitingProcessInitialRetryDelayMs;
 
     let attempted = false;
@@ -291,6 +293,7 @@ export async function stopInspectorWaitingProcesses(
         }
 
         if (listed && running.length === 0 && unidentified.length === 0 && (signalled.size > 0 || spawnSettled)) {
+            cleanupConfirmed = true;
             break;
         }
 
@@ -321,6 +324,11 @@ export async function stopInspectorWaitingProcesses(
     if (!listed && running.length === 0 && unidentified.length === 0) {
         // Nothing was identified and the last listing failed, so it is unknown whether a runtime is running.
         throw listingError;
+    }
+
+    if (listed && !cleanupConfirmed && running.length === 0 && unidentified.length === 0) {
+        // The runtime could appear after the last listing while the launch is still in progress.
+        throw new Error('Timed out while confirming Deno AppHost process cleanup.');
     }
 
     return { stopped: [...signalled].filter(pid => !running.includes(pid) && !unidentified.includes(pid)), running, unidentified };
