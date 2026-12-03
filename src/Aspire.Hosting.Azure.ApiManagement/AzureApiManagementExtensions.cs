@@ -2362,14 +2362,15 @@ public static class AzureApiManagementExtensions
 
         var backendIdentifier = CreateGeneratedBicepIdentifier("computeBackend", apiIdentifier);
         var backendName = CreateBoundedIdentifier($"{apiIdentifier}Backend", 80);
-        var endpointExpression = GetApiManagementBackendUrl(computeEnvironment, endpoint);
+        var usesImportedServiceUrl = apiResource.OpenApiSource is AzureApiManagementOpenApiEndpoint;
+        var endpointExpression = GetApiManagementBackendUrl(computeEnvironment, endpoint, usesImportedServiceUrl);
         var computeBackendUrl = endpointExpression.AsProvisioningParameter(
             infrastructure,
             CreateGeneratedBicepIdentifier("computeBackendUrl", apiIdentifier));
         var importedServiceUrl = new SafeMemberExpression(
             new MemberExpression(new IdentifierExpression(api.BicepIdentifier), "properties"),
             "serviceUrl");
-        BicepValue<string> backendUrl = apiResource.OpenApiSource is AzureApiManagementOpenApiEndpoint
+        BicepValue<string> backendUrl = usesImportedServiceUrl
             // APIM resolves the document's servers entry during import. Reuse that value so a
             // non-root server path is not discarded when the policy selects the named backend.
             // Documents without a server URL can omit serviceUrl or leave it empty, so retain
@@ -2435,13 +2436,14 @@ public static class AzureApiManagementExtensions
                 "The API Management control plane cannot retrieve its OpenAPI document. Use WithOpenApiDocument instead.");
         }
 
-        var endpointExpression = GetApiManagementBackendUrl(computeEnvironment, endpoint);
+        var endpointExpression = GetApiManagementBackendUrl(computeEnvironment, endpoint, isOpenApiImport: true);
         return ReferenceExpression.Create($"{endpointExpression}{source.Path}");
     }
 
     private static ReferenceExpression GetApiManagementBackendUrl(
         IComputeEnvironmentResource computeEnvironment,
-        EndpointReference endpoint)
+        EndpointReference endpoint,
+        bool isOpenApiImport)
     {
         try
         {
@@ -2449,8 +2451,11 @@ public static class AzureApiManagementExtensions
         }
         catch (NotSupportedException ex)
         {
+            var guidance = isOpenApiImport
+                ? "For API Management OpenAPI import, use WithOpenApiDocument for the document and configure the backend separately with AddBackend and WithBackend."
+                : "For API Management, provide an explicit backend URL with AddBackend and WithBackend.";
             throw new NotSupportedException(
-                $"{ex.Message} For API Management, provide an explicit backend URL with AddBackend and WithBackend.", ex);
+                $"{ex.Message} {guidance}", ex);
         }
     }
 
