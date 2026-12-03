@@ -13,23 +13,38 @@
                 @Content.Description
             </FluentLabel>
 
-            @if (!HasFixedFormat)
-            {
-                <div class="dialog-format">
+            <div class="dialog-format">
+                @if (!HasFixedFormat)
+                {
                     <FluentSelect TOption="SelectViewModel<string>" TValue="SelectViewModel<string>"
                                   Id="@_selectFormatId"
                                   Items="@_options"
                                   Position="SelectPosition.Below"
                                   OptionText="@((SelectViewModel<string>? option) => option?.Name)"
                                   OptionDisabled="@((SelectViewModel<string>? option) => option is not null && !EnabledOptions.Contains(option.Id))"
-                                  OptionTitle="@((SelectViewModel<string> option) => option.Name)"
                                   @bind-Value="@_selectedFormat"
                                   @bind-Value:after="OnSelectedFormatChanged"
                                   AriaLabel="@Loc[nameof(Dialogs.TextVisualizerSelectFormatType)]"
                                   Class="aspire-input text-visualizer-format"
-                                  Style="width: clamp(7rem, 20vw, 12rem); max-width: 100%;" />
-                </div>
-            }
+                                  Style="width: clamp(7rem, 20vw, 12rem); max-width: 100%;">
+                        <OptionTemplate>
+                            <span hidden data-tooltip-option="@context.Name"></span>
+                            @context.Name
+                        </OptionTemplate>
+                    </FluentSelect>
+                }
+                @if (IsTextContentDisplayed)
+                {
+                    <FluentButton Class="aspire-button text-visualizer-word-wrap"
+                                  Appearance="@(_noWrap ? ButtonAppearance.Primary : ButtonAppearance.Default)"
+                                  IconOnly="true"
+                                  IconStart="new Icons.Regular.Size16.TextWrapOff()"
+                                  OnClick="@ToggleWordWrap"
+                                  data-tooltip="@Loc[nameof(Dialogs.TextVisualizerWordWrapOff)]"
+                                  aria-label="@Loc[nameof(Dialogs.TextVisualizerWordWrapOff)]"
+                                  aria-pressed="@(_noWrap.ToString().ToLowerInvariant())" />
+                }
+            </div>
         </div>
     </TitleTemplate>
 
@@ -46,13 +61,13 @@
 
             if (IsMarkdownFormat)
             {
-                <div class="markdown-content">
+                <div class="markdown-content @(_noWrap ? "markdown-content-no-wrap" : null)">
                     <MarkdownRenderer Markdown="@Content.Text" MarkdownProcessor="@GetMarkdownProcessor()" SuppressParagraphOnNewLines="false" />
                 </div>
             }
             else
             {
-                <TextVisualizer ViewModel="TextVisualizerViewModel" />
+                <TextVisualizer ViewModel="TextVisualizerViewModel" NoWrap="@_noWrap" />
             }
         }
         else if (ShowSecretsWarning is true)
@@ -89,7 +104,7 @@
                     {
                         <FluentButton Class="aspire-button"
                                       OnClick="@DownloadAsync"
-                                      Title="@ControlsStringsLoc[nameof(ControlsStrings.Download)]"
+                                      data-tooltip="@ControlsStringsLoc[nameof(ControlsStrings.Download)]"
                                       aria-label="@ControlsStringsLoc[nameof(ControlsStrings.Download)]"
                                       IconStart="new Icons.Regular.Size16.ArrowDownload()">
                             @ControlsStringsLoc[nameof(ControlsStrings.Download)]
@@ -97,17 +112,13 @@
                     }
 
                     <FluentButton Id="@_copyButtonId"
-                                  Class="aspire-button"
+                                  Class="aspire-button text-visualizer-copy"
                                   Appearance="ButtonAppearance.Primary"
-                                  AdditionalAttributes="@FluentUIExtensions.GetClipboardCopyAdditionalAttributes(TextVisualizerViewModel.FormattedText, ControlsStringsLoc[nameof(ControlsStrings.GridValueCopyToClipboard)], ControlsStringsLoc[nameof(ControlsStrings.GridValueCopied)])">
-                        <span class="copy-button-icon" slot="start">
-                            @* Trim significant whitespace so the icon slot has the same width as its visible icon. *@
-                            @{
-                                <FluentIcon Class="copy-icon" Style="display:inline; vertical-align: text-bottom" Icon="Icons.Regular.Size16.Copy" Color="Color.Primary" />
-                            }
-                            @{
-                                <FluentIcon Class="checkmark-icon" Style="display:none; vertical-align: text-bottom" Icon="Icons.Regular.Size16.Checkmark" Color="Color.Primary" />
-                            }
+                                  data-tooltip="@ControlsStringsLoc[nameof(ControlsStrings.GridValueCopyToClipboard)]"
+                                  @attributes="@FluentUIExtensions.GetClipboardCopyAdditionalAttributes(TextVisualizerViewModel.FormattedText, ControlsStringsLoc[nameof(ControlsStrings.GridValueCopyToClipboard)], ControlsStringsLoc[nameof(ControlsStrings.GridValueCopied)], ("data-copy-duration", 2000))">
+                        <span class="copy-button-icon" slot="start" aria-hidden="true">
+                            <FluentIcon Class="copy-icon" Icon="Icons.Regular.Size16.Copy" Color="Color.Primary" />
+                            <FluentIcon Class="checkmark-icon" Style="display:none" Icon="Icons.Regular.Size16.Checkmark" Color="Color.Primary" />
                         </span>
                         @ControlsStringsLoc[nameof(ControlsStrings.GridValueCopyToClipboard)]
                     </FluentButton>

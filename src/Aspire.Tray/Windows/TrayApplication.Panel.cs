@@ -147,7 +147,7 @@ internal sealed unsafe partial class TrayApplication
             NativeCallException.Require(NativeMethods.RegisterClass(ref windowClass) != 0, "RegisterClassW(flyout)");
         }
         _panelClassRegistered = true;
-        _panel = new TrayPanel(controller.State, GetPanelPalette()) { FileManagerName = "File Explorer", QuitVerb = "Exit" };
+        _panel = new TrayPanel(controller.State, GetPanelPalette()) { FileManagerName = "File Explorer", QuitVerb = "Quit" };
         // A tool window keeps the flyout off the taskbar and Alt+Tab; owning it by the
         // message window keeps it above that window's dialogs' z-order rules.
         _panelWindow = NativeMethods.CreateWindowEx(NativeMethods.WsExToolWindow | NativeMethods.WsExTopmost, PanelClassName, "Aspire",
@@ -180,13 +180,29 @@ internal sealed unsafe partial class TrayApplication
         var scale = PanelScale;
         var work = info.Work;
         var margin = (int)Math.Round(PanelScreenMargin * scale);
+        var workarea = new PanelRect(work.Left, work.Top, work.Right - work.Left, work.Bottom - work.Top);
+        var anchorRect = new PanelRect(anchor.Left, anchor.Top, anchor.Right - anchor.Left, anchor.Bottom - anchor.Top);
         _panel!.MaxHeight = Math.Min(TrayPanel.DefaultMaxHeight, (work.Bottom - work.Top - 2 * margin) / scale);
         var width = (int)Math.Round(TrayPanel.Width * scale);
         var height = (int)Math.Round(_panel.Scene.Height * scale);
 
-        // The taskbar is on the edge where the work area is smaller than the monitor.
         int x, y;
-        if (work.Top > info.Monitor.Top)
+        if (workarea.Contains(center.X, center.Y))
+        {
+            // Overflow icons are inside the work area; anchor above them so the icon remains clickable.
+            var placement = WindowsTrayPanelPlacement.PlaceAboveAnchor(workarea, anchorRect, width, height, margin);
+            if (placement.IntersectsWith(anchorRect))
+            {
+                _panel.MaxHeight = Math.Min(_panel.MaxHeight,
+                    WindowsTrayPanelPlacement.GetMaximumVerticalSpace(workarea, anchorRect, margin) / scale);
+                height = (int)Math.Round(_panel.Scene.Height * scale);
+                placement = WindowsTrayPanelPlacement.PlaceAboveAnchor(workarea, anchorRect, width, height, margin);
+            }
+            x = (int)Math.Round(placement.X);
+            y = (int)Math.Round(placement.Y);
+        }
+        // The taskbar is on the edge where the work area is smaller than the monitor.
+        else if (work.Top > info.Monitor.Top)
         {
             x = center.X - width / 2;
             y = work.Top + margin;
@@ -388,6 +404,10 @@ internal sealed unsafe partial class TrayApplication
 
     private static TrayPanelPalette GetPanelPalette()
     {
+        if (s_previewPalette is { } preview)
+        {
+            return preview;
+        }
         // SPI_GETHIGHCONTRAST; HCF_HIGHCONTRASTON = 1.
         var contrast = new NativeMethods.HighContrast { Size = (uint)sizeof(NativeMethods.HighContrast) };
         if (NativeMethods.GetHighContrast(0x42, contrast.Size, ref contrast, 0) != 0 && (contrast.Flags & 1) != 0)
@@ -673,8 +693,14 @@ internal sealed unsafe partial class TrayApplication
             }
             else
             {
-                // DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS (0x8000).
-                format |= 0x20 | 0x4 | 0x8000;
+                // DT_SINGLELINE | DT_END_ELLIPSIS (0x8000), top-aligned: the box's top is placed one
+                // ascent above the scene's baseline (in whole device pixels), so the baseline lands
+                // there exactly. DT_VCENTER centered Segoe UI's line box instead, whose ascent and
+                // descent differ from SF's, so text sat at a different height than on macOS.
+                format |= 0x20 | 0x8000;
+                NativeCallException.Require(NativeMethods.GetTextMetrics(dc, out var metrics) != 0, "GetTextMetricsW(flyout)");
+                rect.Top = (int)Math.Round(text.Baseline * PanelScale) - metrics.Ascent;
+                rect.Bottom = rect.Top + metrics.Height;
             }
             var value = text.MaxLines <= 1 && text.Truncation == PanelTruncation.Middle
                 ? FitMiddle(dc, text.Text, rect.Right - rect.Left)
@@ -903,8 +929,9 @@ internal sealed unsafe partial class TrayApplication
                     return 0;
                 }
                 break;
-            case NativeMethods.WmActivate when (wParam & 0xFFFF) == 0:
-                // WA_INACTIVE: clicking anywhere else closes the flyout, like a menu.
+            case NativeMethods.WmActivate when (wParam & 0xFFFF) == 0 && _previewExport is null:
+                // WA_INACTIVE: clicking anywhere else closes the flyout, like a menu. A pending
+                // smoke preview capture keeps it open: the console that launched it takes focus back.
                 HidePanel();
                 return 0;
             case NativeMethods.WmDpiChanged when _panelVisible:

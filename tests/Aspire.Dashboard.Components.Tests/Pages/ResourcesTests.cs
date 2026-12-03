@@ -8,7 +8,6 @@ using System.Text.Json;
 using System.Threading.Channels;
 using Aspire.Dashboard.Components.Controls;
 using Aspire.Dashboard.Components.Controls.Grid;
-using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
@@ -43,6 +42,67 @@ namespace Aspire.Dashboard.Components.Tests.Pages;
 [UseCulture("en-US")]
 public partial class ResourcesTests : DashboardTestContext
 {
+    [Fact]
+    public void Resources_DisplaysFriendlyTypeName()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var resource = ModelTestHelpers.CreateResource(
+            resourceName: "cache-123",
+            displayName: "cache",
+            resourceType: "Container",
+            resourceTypeDisplayName: "Redis",
+            state: KnownResourceState.Running);
+        var dashboardClient = new TestDashboardClient(
+            isEnabled: true,
+            initialResources: [resource],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>);
+        var sessionStorage = new TestSessionStorage
+        {
+            OnGetAsync = key => key == BrowserStorageKeys.ResourcesShowResourceTypes ? (true, true) : (false, null)
+        };
+        ResourceSetupHelpers.SetupResourcesPage(this, viewport, dashboardClient, sessionStorage: sessionStorage);
+        JSInterop.SetupVoid("Microsoft.FluentUI.Blazor.Utilities.Attributes.observeAttributeChange", _ => true).SetVoidResult();
+        JSInterop.SetupVoid("Microsoft.FluentUI.Blazor.Components.TextInput.attachImmediateEvent", _ => true).SetVoidResult();
+        JSInterop.SetupVoid("focusElement", _ => true).SetVoidResult();
+
+        var cut = Render<Components.Pages.Resources>(builder => builder.AddCascadingValue(viewport));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains(cut.FindAll("td"), cell => cell.TextContent.Contains("cache", StringComparison.Ordinal));
+            Assert.Contains(cut.FindAll("td"), cell => cell.TextContent.Contains("Redis", StringComparison.Ordinal));
+        });
+        Assert.Equal("cache-123", resource.Name);
+        Assert.Equal("cache", resource.DisplayName);
+        Assert.Equal("Container", resource.ResourceType);
+    }
+
+    [Theory]
+    [InlineData("Persistent", null, "Container (persistent)")]
+    [InlineData("Session", null, "Container")]
+    [InlineData(null, null, "Container")]
+    [InlineData("Persistent", "Redis", "Redis (persistent)")]
+    [InlineData("Session", "Redis", "Redis")]
+    [InlineData(null, "Redis", "Redis")]
+    public void Resources_TypeColumnIncludesPersistentLifetime(string? lifetime, string? resourceTypeDisplayName, string expectedType)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var resource = ModelTestHelpers.CreateResource("cache", resourceTypeDisplayName: resourceTypeDisplayName, properties: lifetime is null ? [] : new()
+        {
+            [KnownProperties.Container.Lifetime] = new(KnownProperties.Container.Lifetime, ProtobufValue.ForString(lifetime), false, null, 0, null, false)
+        });
+        ResourceSetupHelpers.SetupResourcesPage(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [resource], resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var cut = Render<Components.Pages.Resources>(p => p.AddCascadingValue(viewport));
+        var column = Assert.Single(cut.FindComponents<AspireTemplateColumn<ResourceGridViewModel>>(),
+            column => column.Instance.Title == "Type").Instance;
+        var row = new ResourceGridViewModel { Resource = resource };
+        var cell = Render(column.ChildContent!(row));
+
+        Assert.Equal(expectedType, cell.Markup.Trim());
+        Assert.Equal(expectedType, column.TooltipText!(row));
+    }
+
     [Theory]
     [InlineData(Components.Pages.Resources.ResourceViewKind.Graph)]
     [InlineData(Components.Pages.Resources.ResourceViewKind.Parameters)]
@@ -79,7 +139,7 @@ public partial class ResourcesTests : DashboardTestContext
         Assert.Equal(TelemetryEventKeys.ParametersSet, log.Message);
         fixture.AssertAttributes(log.Attributes,
             new(TelemetryPropertyKeys.DashboardComponentId, TelemetryComponentIds.Resources),
-            new(TelemetryPropertyKeys.DashboardComponentType, nameof(Components.Pages.ComponentType.Page)),
+            new(TelemetryPropertyKeys.DashboardComponentType, nameof(Components.ComponentType.Page)),
             new(TelemetryPropertyKeys.ResourceView, expectedView),
             new("microsoft.operation_name", TelemetryEventKeys.ParametersSet),
             new("{OriginalFormat}", TelemetryEventKeys.ParametersSet));
@@ -109,8 +169,8 @@ public partial class ResourcesTests : DashboardTestContext
         var allCheckbox = cut.FindComponents<FluentCheckbox>()[0].Instance;
         Assert.True(allCheckbox.Value);
         Assert.True(allCheckbox.CheckState);
-        Assert.NotNull(cut.Find("fluent-checkbox[title='Container']"));
-        Assert.NotNull(cut.Find("fluent-checkbox[title='Project']"));
+        Assert.NotNull(cut.Find("fluent-checkbox[data-tooltip='Container']"));
+        Assert.NotNull(cut.Find("fluent-checkbox[data-tooltip='Project']"));
 
         values["Container"] = false;
         cut.Render(builder => builder.Add(component => component.Values, values));
@@ -169,6 +229,50 @@ public partial class ResourcesTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task Resources_CollapseRefreshesGridAndMenu()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var childProperties = ImmutableDictionary<string, ResourcePropertyViewModel>.Empty
+            .Add(KnownProperties.Resource.ParentName, new ResourcePropertyViewModel(
+                KnownProperties.Resource.ParentName,
+                ProtobufValue.ForString("parent"),
+                isValueSensitive: false,
+                knownProperty: null,
+                sortOrder: 0,
+                displayName: null,
+                isHighlighted: false));
+        var initialResources = new List<ResourceViewModel>
+        {
+            CreateResource("parent", "Project", "Running", null),
+            CreateResource("child", "Executable", "Running", null, properties: childProperties),
+        };
+        var dashboardClient = new TestDashboardClient(isEnabled: true, initialResources: initialResources, resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>);
+        ResourceSetupHelpers.SetupResourcesPage(this, viewport, dashboardClient);
+        JSInterop.SetupVoid("Microsoft.FluentUI.Blazor.Utilities.Attributes.observeAttributeChange", _ => true).SetVoidResult();
+        JSInterop.SetupVoid("Microsoft.FluentUI.Blazor.Components.TextInput.attachImmediateEvent", _ => true).SetVoidResult();
+        JSInterop.SetupVoid("focusElement", _ => true).SetVoidResult();
+
+        var cut = Render<Components.Pages.Resources>(builder => builder.AddCascadingValue(viewport));
+
+        cut.WaitForAssertion(() => AssertState(childVisible: true, collapseAllText: "Collapse child resources"));
+
+        await cut.Find(".main-grid-expand-button").ClickAsync(new());
+        cut.WaitForAssertion(() => AssertState(childVisible: false, collapseAllText: "Expand child resources"));
+
+        await cut.InvokeAsync(() => GetCollapseAllItem("Expand child resources").OnClick!());
+        cut.WaitForAssertion(() => AssertState(childVisible: true, collapseAllText: "Collapse child resources"));
+
+        void AssertState(bool childVisible, string collapseAllText)
+        {
+            Assert.Equal(childVisible, cut.FindAll("td").Any(cell => cell.TextContent.Contains("child", StringComparison.Ordinal)));
+            GetCollapseAllItem(collapseAllText);
+        }
+
+        MenuButtonItem GetCollapseAllItem(string text) =>
+            cut.FindComponents<AspireMenuButton>().SelectMany(m => m.Instance.ItemsProvider()).Single(item => item.Text == text);
+    }
+
+    [Fact]
     public async Task Resources_NameColumnSortsDescending()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -202,6 +306,46 @@ public partial class ResourcesTests : DashboardTestContext
             result.Items,
             item => Assert.Equal("basketcache", item.Resource.Name),
             item => Assert.Equal("apigateway", item.Resource.Name));
+    }
+
+    [Theory]
+    [InlineData(DataGridSortDirection.Ascending)]
+    [InlineData(DataGridSortDirection.Descending)]
+    public async Task Resources_TypeColumnSorts(DataGridSortDirection direction)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var initialResources = new List<ResourceViewModel>
+        {
+            CreateResource("cache", "Container", "Running", null),
+            CreateResource("api", "Project", "Running", null),
+            CreateResource("db", "Container", "Running", null),
+        };
+        var dashboardClient = new TestDashboardClient(isEnabled: true, initialResources: initialResources, resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>);
+        ResourceSetupHelpers.SetupResourcesPage(this, viewport, dashboardClient);
+        var cut = Render<Components.Pages.Resources>(builder => builder.AddCascadingValue(viewport));
+        var grid = cut.FindComponent<AspireFluentDataGrid<ResourceGridViewModel>>();
+        var typeColumn = Assert.Single(
+            cut.FindComponents<AspireTemplateColumn<ResourceGridViewModel>>(),
+            column => string.Equals(column.Instance.Title, "Type", StringComparison.Ordinal)).Instance;
+
+        await cut.InvokeAsync(() => grid.Instance.SortByColumnAsync(typeColumn, direction));
+
+        // Re-rendering must keep the column's in-memory sort. A Fluent UI GridSort substituted during
+        // parameter updates is rejected by EnumerableGridItemsProvider and disconnects the circuit.
+        cut.Render();
+
+        var ascending = direction == DataGridSortDirection.Ascending;
+        Assert.Equal(ascending, Assert.Single(grid.Instance.SortColumns).Ascending);
+
+        var request = new GridItemsProviderRequest<ResourceGridViewModel>
+        {
+            SortColumns = [new(typeColumn, Ascending: ascending)],
+        };
+        var result = await cut.InvokeAsync(() => cut.Instance.GetData(request).AsTask());
+
+        // Sorted by type, then by name.
+        string[] expected = ascending ? ["cache", "db", "api"] : ["api", "db", "cache"];
+        Assert.Equal(expected, result.Items.Select(item => item.Resource.Name));
     }
 
     [Fact]
@@ -272,19 +416,19 @@ public partial class ResourcesTests : DashboardTestContext
         });
 
         // Assert 1
-        Assert.Collection(cut.Instance.PageViewModel.ResourceTypesToVisibility.OrderBy(kvp => kvp.Key),
+        Assert.Collection(cut.Instance.PageViewModel.Filters.ResourceTypesToVisibility.OrderBy(kvp => kvp.Key),
             kvp =>
             {
                 Assert.Equal("Type1", kvp.Key);
                 Assert.True(kvp.Value);
             });
-        Assert.Collection(cut.Instance.PageViewModel.ResourceStatesToVisibility.OrderBy(kvp => kvp.Key),
+        Assert.Collection(cut.Instance.PageViewModel.Filters.ResourceStatesToVisibility.OrderBy(kvp => kvp.Key),
             kvp =>
             {
                 Assert.Equal("Running", kvp.Key);
                 Assert.True(kvp.Value);
             });
-        Assert.Collection(cut.Instance.PageViewModel.ResourceHealthStatusesToVisibility.OrderBy(kvp => kvp.Key),
+        Assert.Collection(cut.Instance.PageViewModel.Filters.ResourceHealthStatusesToVisibility.OrderBy(kvp => kvp.Key),
             kvp =>
             {
                 Assert.Equal("Unhealthy", kvp.Key);
@@ -305,7 +449,7 @@ public partial class ResourcesTests : DashboardTestContext
         cut.WaitForState(() => cut.Instance.GetFilteredResources().Count() == 2);
 
         // Assert 2
-        Assert.Collection(cut.Instance.PageViewModel.ResourceTypesToVisibility.OrderBy(kvp => kvp.Key),
+        Assert.Collection(cut.Instance.PageViewModel.Filters.ResourceTypesToVisibility.OrderBy(kvp => kvp.Key),
             kvp =>
             {
                 Assert.Equal("Type1", kvp.Key);
@@ -316,13 +460,13 @@ public partial class ResourcesTests : DashboardTestContext
                 Assert.Equal("Type2", kvp.Key);
                 Assert.True(kvp.Value);
             });
-        Assert.Collection(cut.Instance.PageViewModel.ResourceStatesToVisibility.OrderBy(kvp => kvp.Key),
+        Assert.Collection(cut.Instance.PageViewModel.Filters.ResourceStatesToVisibility.OrderBy(kvp => kvp.Key),
             kvp =>
             {
                 Assert.Equal("Running", kvp.Key);
                 Assert.True(kvp.Value);
             });
-        Assert.Collection(cut.Instance.PageViewModel.ResourceHealthStatusesToVisibility.OrderBy(kvp => kvp.Key),
+        Assert.Collection(cut.Instance.PageViewModel.Filters.ResourceHealthStatusesToVisibility.OrderBy(kvp => kvp.Key),
             kvp =>
             {
                 Assert.Equal("Healthy", kvp.Key);
@@ -363,6 +507,8 @@ public partial class ResourcesTests : DashboardTestContext
             this,
             viewport,
             dashboardClient);
+        SetupResourceGraphModule();
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.GraphUrl());
 
         var cut = Render<Components.Pages.Resources>(builder =>
         {
@@ -425,7 +571,7 @@ public partial class ResourcesTests : DashboardTestContext
         resourceGraphModule.SetupVoid("updateResourcesGraphSelected", _ => true).SetVoidResult();
 
         var navigationManager = Services.GetRequiredService<NavigationManager>();
-        navigationManager.NavigateTo(DashboardUrls.ResourcesUrl(view: "Graph"));
+        navigationManager.NavigateTo(DashboardUrls.GraphUrl());
 
         // Act
         var cut = Render<Components.Pages.Resources>(builder =>
@@ -452,6 +598,46 @@ public partial class ResourcesTests : DashboardTestContext
         var serializedResources = JsonSerializer.SerializeToElement(resources, DashboardJsonSerializerContext.Default.Options);
         Assert.Equal(resource.Name, serializedResources[0].GetProperty("name").GetString());
         Assert.Equivalent(resources, serializedResources.Deserialize(resources.GetType(), DashboardJsonSerializerContext.Default.Options), strict: true);
+    }
+
+    [Fact]
+    public async Task ResourceGraph_Tags_MergesAndUpdatesMembershipsForReplicas()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var tagProperty = KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Tag;
+        var resources = new[] { "api-1", "api-2" }.Select(name => ModelTestHelpers.CreateResource(name, displayName: "api", properties: new()
+        {
+            [tagProperty] = new(tagProperty, ProtobufValue.ForList(ProtobufValue.ForString("Backend"), ProtobufValue.ForString("API")), false, null, 0, null, false)
+        })).ToList();
+        var client = new TestDashboardClient(isEnabled: true, initialResources: resources, resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>);
+        ResourceSetupHelpers.SetupResourcesPage(this, viewport, client);
+        var store = Services.GetRequiredService<ResourceTagStore>();
+        await store.EnsureLoadedAsync();
+        await store.AddTagAsync("api", "backend");
+        await store.AddTagAsync("api", "Personal");
+
+        var module = JSInterop.SetupModule("/js/app-resourcegraph.js");
+        module.SetupVoid("initializeResourcesGraph", _ => true).SetVoidResult();
+        var updates = module.SetupVoid("updateResourcesGraph", _ => true);
+        updates.SetVoidResult();
+        module.SetupVoid("updateResourcesGraphSelected", _ => true).SetVoidResult();
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.GraphUrl());
+        var cut = Render<Components.Pages.Resources>(builder => builder.AddCascadingValue(viewport));
+
+        void AssertTags(params string[] expected)
+        {
+            var mapped = Assert.IsType<List<ResourceDto>>(updates.Invocations.Last().Arguments[0]);
+            Assert.Equal(["api-1", "api-2"], mapped.Select(resource => resource.Name));
+            Assert.All(mapped, resource => Assert.Equal(
+                expected.Select(tag => new ResourceTagDto(tag, ColorGenerator.TagInstance.GetColorVariableByKey(tag))),
+                resource.Tags));
+        }
+
+        cut.WaitForAssertion(() => AssertTags("Backend", "API", "Personal"));
+        await cut.InvokeAsync(() => store.AddTagAsync("api", "Shared"));
+        cut.WaitForAssertion(() => AssertTags("Backend", "API", "Personal", "Shared"));
+        await cut.InvokeAsync(() => store.RemoveTagAsync("api", "Personal"));
+        cut.WaitForAssertion(() => AssertTags("Backend", "API", "Shared"));
     }
 
     [Fact]
@@ -489,15 +675,13 @@ public partial class ResourcesTests : DashboardTestContext
         var import = TestJSObjectReference.SetupImport(this, "/js/app-resourcegraph.js");
         import.SetResult(module);
 
-        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourcesUrl(view: "Graph"));
+        var navigationManager = Services.GetRequiredService<NavigationManager>();
+        navigationManager.NavigateTo(DashboardUrls.GraphUrl());
         var cut = Render<Components.Pages.Resources>(builder => builder.AddCascadingValue(viewport));
-        var tabs = cut.FindComponent<FluentTabs>().Instance;
-        var tableTab = cut.FindComponents<FluentTab>().Single(t => t.Instance.Id == "tab-Table").Instance;
-        var graphTab = cut.FindComponents<FluentTab>().Single(t => t.Instance.Id == "tab-Graph").Instance;
         try
         {
-            await cut.InvokeAsync(() => tabs.ActiveTabChanged.InvokeAsync(tableTab));
-            await cut.InvokeAsync(() => tabs.ActiveTabChanged.InvokeAsync(graphTab));
+            await cut.InvokeAsync(() => navigationManager.NavigateTo(DashboardUrls.ParametersUrl()));
+            await cut.InvokeAsync(() => navigationManager.NavigateTo(DashboardUrls.GraphUrl()));
 
             Assert.Equal(["initializeResourcesGraph"], module.Invocations.Select(i => i.Identifier));
         }
@@ -509,18 +693,18 @@ public partial class ResourcesTests : DashboardTestContext
             ["initializeResourcesGraph", "updateResourcesGraph", "updateResourcesGraphSelected"],
             module.Invocations.Select(i => i.Identifier)));
 
-        await cut.InvokeAsync(() => tabs.ActiveTabChanged.InvokeAsync(tableTab));
+        await cut.InvokeAsync(() => navigationManager.NavigateTo(DashboardUrls.ParametersUrl()));
         disconnected = true;
-        await cut.InvokeAsync(() => tabs.ActiveTabChanged.InvokeAsync(graphTab));
+        await cut.InvokeAsync(() => navigationManager.NavigateTo(DashboardUrls.GraphUrl()));
 
         Assert.Equal(2, testSink.Writes.Count(record => record.LogLevel == LogLevel.Debug && ReferenceEquals(record.Exception, exception)));
 
-        await cut.InvokeAsync(() => tabs.ActiveTabChanged.InvokeAsync(tableTab));
+        await cut.InvokeAsync(() => navigationManager.NavigateTo(DashboardUrls.ParametersUrl()));
         exception = new ObjectDisposedException(nameof(Components.Pages.Resources));
         disposeOnInvoke = () => cut.Instance.DisposeAsync().AsTask();
-        await cut.InvokeAsync(() => tabs.ActiveTabChanged.InvokeAsync(graphTab));
+        await cut.InvokeAsync(() => navigationManager.NavigateTo(DashboardUrls.GraphUrl()));
 
-        Assert.Single(testSink.Writes, record => record.LogLevel == LogLevel.Debug && ReferenceEquals(record.Exception, exception));
+        cut.WaitForAssertion(() => Assert.Single(testSink.Writes, record => record.LogLevel == LogLevel.Debug && ReferenceEquals(record.Exception, exception)));
         Assert.False(Renderer.UnhandledException.IsCompleted);
     }
 
@@ -586,7 +770,7 @@ public partial class ResourcesTests : DashboardTestContext
         }
 
         Services.GetRequiredService<NavigationManager>().NavigateTo(
-            "/?view=Graph&HiddenTypes=Excluded");
+            DashboardUrls.GraphUrl(hiddenTypes: "Excluded"));
         var cut = Render<Components.Pages.Resources>(builder => builder.AddCascadingValue(viewport));
         cut.WaitForAssertion(() =>
         {
@@ -631,7 +815,7 @@ public partial class ResourcesTests : DashboardTestContext
         }
         else
         {
-            await cut.InvokeAsync(() => cut.Instance.PageViewModel.TextFilter = "api");
+            await cut.InvokeAsync(() => cut.Instance.PageViewModel.Filters.TextFilter = "api");
         }
 
         await channel.Writer.WriteAsync([new ResourceViewModelChange(
@@ -664,17 +848,22 @@ public partial class ResourcesTests : DashboardTestContext
         var resourceGraphModule = JSInterop.SetupModule("/js/app-resourcegraph.js");
         resourceGraphModule.SetupVoid("initializeResourcesGraph", _ => true).SetVoidResult();
         resourceGraphModule.SetupVoid("updateResourcesGraph", _ => true).SetVoidResult();
+        resourceGraphModule.SetupVoid("selectResource", _ => true).SetVoidResult();
         resourceGraphModule.SetupVoid("updateResourcesGraphSelected", _ => true).SetVoidResult();
         var menuStateHandler = resourceGraphModule.SetupVoid("updateResourcesGraphContextMenu", _ => true);
         menuStateHandler.SetVoidResult();
 
         var navigationManager = Services.GetRequiredService<NavigationManager>();
-        navigationManager.NavigateTo(DashboardUrls.ResourcesUrl(view: "Graph"));
+        navigationManager.NavigateTo(DashboardUrls.GraphUrl());
 
         var cut = Render<Components.Pages.Resources>(builder =>
         {
             builder.AddCascadingValue(viewport);
         });
+
+        // The graph module is loaded after the first render completes.
+        cut.Render();
+        cut.WaitForAssertion(() => Assert.Contains(JSInterop.Invocations, i => i.Identifier == "import"));
 
         var showContextMenuAsync = typeof(Components.Pages.Resources)
             .GetMethod("ShowContextMenuAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
@@ -764,136 +953,14 @@ public partial class ResourcesTests : DashboardTestContext
             builder.AddCascadingValue(viewport);
         });
 
-        var filterGroup = cut.Find(".resource-tabs-toolbar");
+        var header = cut.Find("header.content-header");
         var loc = Services.GetRequiredService<IStringLocalizer<Dashboard.Resources.ControlsStrings>>();
 
-        Assert.Equal("group", filterGroup.GetAttribute("role"));
-        Assert.Equal(loc[nameof(Dashboard.Resources.ControlsStrings.PageToolbarLandmark)].Value, filterGroup.GetAttribute("aria-label"));
-    }
-
-    [Theory]
-    [InlineData(false, true, "vertical")]
-    [InlineData(true, true, "vertical")]
-    [InlineData(false, false, "horizontal")]
-    [InlineData(true, false, "horizontal")]
-    public void ResourceTabs_OrientationRespondsToUltraLowWidth(bool isDesktop, bool isUltraLowWidth, string expectedOrientation)
-    {
-        var viewport = new ViewportInformation(IsDesktop: isDesktop, IsUltraLowHeight: false, IsUltraLowWidth: isUltraLowWidth);
-        var initialResources = new List<ResourceViewModel>
-        {
-            CreateResource(
-                "Resource1",
-                "Type1",
-                "Running",
-                ImmutableArray.Create(new HealthReportViewModel("Null", null, "Description1", null))),
-        };
-        var dashboardClient = new TestDashboardClient(isEnabled: true, initialResources: initialResources, resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>);
-        ResourceSetupHelpers.SetupResourcesPage(
-            this,
-            viewport,
-            dashboardClient);
-
-        var cut = Render<Components.Pages.Resources>(builder =>
-        {
-            builder.AddCascadingValue(viewport);
-        });
-
-        var tabs = cut.FindComponent<FluentTabs>();
-        Assert.Equal(expectedOrientation, tabs.Instance.Orientation?.ToString().ToLowerInvariant());
-        Assert.All(cut.FindAll("fluent-tab"), tab => Assert.False(tab.HasAttribute("fixed")));
-    }
-
-    [Fact]
-    public async Task MobileParametersTab_UpdatesUrlWithoutOpeningFilterPanel()
-    {
-        var viewport = new ViewportInformation(IsDesktop: false, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        ResourceSetupHelpers.SetupResourcesPage(this, viewport);
-
-        var cut = Render<Components.Pages.Resources>(builder => builder.AddCascadingValue(viewport));
-        var layout = cut.FindComponent<AspirePageContentLayout>().Instance;
-        var tabs = cut.FindComponent<FluentTabs>().Instance;
-        var parametersTab = cut.FindComponents<FluentTab>().Single(tab => tab.Instance.Id == "tab-Parameters");
-
-        Assert.False(layout.IsToolbarPanelOpen);
-
-        await cut.InvokeAsync(() => tabs.ActiveTabChanged.InvokeAsync(parametersTab.Instance));
-
-        Assert.EndsWith("/?view=Parameters", Services.GetRequiredService<NavigationManager>().Uri, StringComparison.Ordinal);
-        Assert.Empty(layout.DialogCloseListeners);
-    }
-
-    [Fact]
-    public async Task MobileParametersTab_DoesNotNavigateAfterCircuitDisconnects()
-    {
-        var viewport = new ViewportInformation(IsDesktop: false, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        var sessionStorage = new TestSessionStorage
-        {
-            OnSetAsync = (_, _) => throw new JSDisconnectedException("The circuit disconnected.")
-        };
-        ResourceSetupHelpers.SetupResourcesPage(this, viewport, sessionStorage: sessionStorage);
-
-        var cut = Render<Components.Pages.Resources>(builder => builder.AddCascadingValue(viewport));
-        var tabs = cut.FindComponent<FluentTabs>().Instance;
-        var parametersTab = cut.FindComponents<FluentTab>().Single(tab => tab.Instance.Id == "tab-Parameters");
-        var navigation = Services.GetRequiredService<NavigationManager>();
-        var initialUri = navigation.Uri;
-
-        await cut.InvokeAsync(() => tabs.ActiveTabChanged.InvokeAsync(parametersTab.Instance));
-
-        Assert.Equal(initialUri, navigation.Uri);
-    }
-
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task MobileToolbar_PendingViewChangeOnlyNavigatesWhenToolbarCloses(bool navigateAway, bool dispose)
-    {
-        var viewport = new ViewportInformation(IsDesktop: false, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        ResourceSetupHelpers.SetupResourcesPage(this, viewport);
-        FluentUISetupHelpers.SetupFluentDialogProvider(this);
-        var provider = Render<DashboardDialogProvider>(builder => builder.AddCascadingValue(viewport));
-        var cut = Render<Components.Pages.Resources>(builder => builder.AddCascadingValue(viewport));
-        var layout = cut.FindComponent<AspirePageContentLayout>().Instance;
-        var tabs = cut.FindComponent<FluentTabs>().Instance;
-        var parametersTab = cut.FindComponents<FluentTab>().Single(tab => tab.Instance.Id == "tab-Parameters");
-        var navigation = Services.GetRequiredService<NavigationManager>();
-        var initialUri = navigation.Uri;
-
-        var opening = cut.InvokeAsync(layout.OpenMobileToolbarAsync);
-        var dialog = provider.WaitForComponent<FluentDialog>();
-        await provider.InvokeAsync(() => dialog.Find($"#{dialog.Instance.Id}").TriggerEvent("ondialogbeforetoggle", new DialogToggleEventArgs
-        {
-            Id = dialog.Instance.Id,
-            Type = "beforetoggle",
-            OldState = "closed",
-            NewState = "open"
-        }));
-        await opening;
-        Assert.True(layout.IsToolbarPanelOpen);
-
-        await cut.InvokeAsync(() => tabs.ActiveTabChanged.InvokeAsync(parametersTab.Instance));
-        Assert.Equal(initialUri, navigation.Uri);
-        Assert.Single(layout.DialogCloseListeners);
-
-        if (dispose)
-        {
-            await DisposeComponentsAsync();
-            Assert.Equal(initialUri, navigation.Uri);
-        }
-        else if (navigateAway)
-        {
-            await cut.InvokeAsync(() => navigation.NavigateTo("/traces"));
-            provider.WaitForAssertion(() => Assert.False(layout.IsToolbarPanelOpen));
-            Assert.EndsWith("/traces", navigation.Uri, StringComparison.Ordinal);
-        }
-        else
-        {
-            await cut.InvokeAsync(layout.CloseMobileToolbarAsync);
-            Assert.EndsWith("/?view=Parameters", navigation.Uri, StringComparison.Ordinal);
-        }
-
-        Assert.Empty(layout.DialogCloseListeners);
+        Assert.Equal(loc[nameof(Dashboard.Resources.ControlsStrings.PageToolbarLandmark)].Value, header.GetAttribute("aria-label"));
+        var toolbar = header.QuerySelector(".main-toolbar");
+        Assert.NotNull(toolbar);
+        Assert.Equal("toolbar", toolbar.GetAttribute("role"));
+        Assert.NotNull(toolbar.QuerySelector("#resourceFilterButton"));
     }
 
     [Fact]
@@ -910,12 +977,14 @@ public partial class ResourcesTests : DashboardTestContext
         var dashboardClient = new TestDashboardClient(isEnabled: true, initialResources: initialResources,
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>);
         ResourceSetupHelpers.SetupResourcesPage(this, viewport, dashboardClient);
+        SetupResourceGraphModule();
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.GraphUrl());
 
         var sessionStorage = (TestSessionStorage)Services.GetRequiredService<ISessionStorage>();
         // Simulate existing filters in session storage
         sessionStorage.OnGetAsync = key =>
         {
-            if (key is BrowserStorageKeys.ResourcesPageState)
+            if (key is BrowserStorageKeys.GraphPageState)
             {
                 return (true,
                     new Components.Pages.Resources.ResourcesPageState
@@ -936,7 +1005,7 @@ public partial class ResourcesTests : DashboardTestContext
         // Act and assert
         var cut = Render<Components.Pages.Resources>(builder => { builder.AddCascadingValue(viewport); });
 
-        Assert.Collection(cut.Instance.PageViewModel.ResourceTypesToVisibility.OrderBy(kvp => kvp.Key),
+        Assert.Collection(cut.Instance.PageViewModel.Filters.ResourceTypesToVisibility.OrderBy(kvp => kvp.Key),
             kvp =>
             {
                 Assert.Equal("Type1", kvp.Key);
@@ -947,7 +1016,7 @@ public partial class ResourcesTests : DashboardTestContext
                 Assert.Equal("Type2", kvp.Key);
                 Assert.False(kvp.Value);
             });
-        Assert.Collection(cut.Instance.PageViewModel.ResourceStatesToVisibility.OrderBy(kvp => kvp.Key),
+        Assert.Collection(cut.Instance.PageViewModel.Filters.ResourceStatesToVisibility.OrderBy(kvp => kvp.Key),
             kvp =>
             {
                 Assert.Equal("Finished", kvp.Key);
@@ -960,7 +1029,7 @@ public partial class ResourcesTests : DashboardTestContext
             });
 
         // Unhealthy not included because it's not present in any resource
-        Assert.Collection(cut.Instance.PageViewModel.ResourceHealthStatusesToVisibility.OrderBy(kvp => kvp.Key),
+        Assert.Collection(cut.Instance.PageViewModel.Filters.ResourceHealthStatusesToVisibility.OrderBy(kvp => kvp.Key),
             kvp =>
             {
                 Assert.Equal(string.Empty, kvp.Key);
@@ -1007,6 +1076,8 @@ public partial class ResourcesTests : DashboardTestContext
         var dashboardClient = new TestDashboardClient(isEnabled: true, initialResources: initialResources, resourceChannelProvider: () => channel);
 
         ResourceSetupHelpers.SetupResourcesPage(this, viewport, dashboardClient);
+        SetupResourceGraphModule();
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.GraphUrl());
 
         var cut = Render<Components.Pages.Resources>(builder =>
         {
@@ -1234,7 +1305,7 @@ public partial class ResourcesTests : DashboardTestContext
         cut.Instance.PageViewModel.SelectedViewKind = Components.Pages.Resources.ResourceViewKind.Parameters;
         
         // Set the parameter type filter to false (which would normally hide parameters)
-        cut.Instance.PageViewModel.ResourceTypesToVisibility[KnownResourceTypes.Parameter] = false;
+        cut.Instance.PageViewModel.Filters.ResourceTypesToVisibility[KnownResourceTypes.Parameter] = false;
         cut.Render();
 
         // Assert - Parameters view should still show all parameters, ignoring the resource type filter
@@ -1520,5 +1591,11 @@ public partial class ResourcesTests : DashboardTestContext
         Assert.NotEqual(default, collapsedResourceNamesCall);
         Assert.True(collapsedResourceNamesCall.ConnectionCompleted,
             "CollapsedResourceNames was fetched before the dashboard client was connected");
+    }
+
+    private void SetupResourceGraphModule()
+    {
+        var resourceGraphModule = JSInterop.SetupModule("/js/app-resourcegraph.js");
+        resourceGraphModule.Mode = JSRuntimeMode.Loose;
     }
 }

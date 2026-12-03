@@ -86,6 +86,28 @@ public class TrayPanelTests
             target => Assert.True(target.HitBounds.IsEmpty || panel.Viewport.Contains(target.HitBounds)));
     }
 
+    [Fact]
+    public void MaxHeightBelowMinimumRowHeightKeepsAppHostsAndFooterAccessible()
+    {
+        var state = TrayPanelSamples.Many();
+        var panel = new TrayPanel(state, TrayPanelPalette.Light) { MaxHeight = 116 };
+        var scene = panel.Scene;
+        var bounds = new PanelRect(0, 0, scene.Width, scene.Height);
+        var footer = scene.Targets.Where(target => target.Kind is PanelTargetKind.Documentation or PanelTargetKind.Settings or PanelTargetKind.Quit).ToList();
+
+        Assert.Equal(116, panel.MaxHeight);
+        Assert.Equal(116, scene.Height);
+        Assert.True(panel.Viewport.Height > 0);
+        Assert.Equal(3, footer.Count);
+        Assert.All(footer, target => Assert.True(bounds.Contains(target.HitBounds)));
+        foreach (var host in state.AppHosts)
+        {
+            panel.Focus(Target(panel, PanelTargetKind.Row, host).Key);
+
+            Assert.False(Target(panel, PanelTargetKind.Row, host).HitBounds.IsEmpty);
+        }
+    }
+
     [Theory]
     [MemberData(nameof(SampleNames))]
     public void SiblingTargetsDoNotOverlapAndButtonsSitInsideTheirRow(string name)
@@ -104,16 +126,34 @@ public class TrayPanelTests
         }
     }
 
-    [Theory]
-    [MemberData(nameof(SampleNames))]
-    public void RowTextNeverRunsUnderTheReservedButtons(string name)
+    [Fact]
+    public void RowTextUsesFullWidthUntilActionsAppear()
     {
-        var scene = CreatePanel(name, TrayPanelPalette.Light).Scene;
-        var buttons = scene.Targets.Where(target => target.Kind is PanelTargetKind.Dashboard or PanelTargetKind.Stop
-            or PanelTargetKind.Start or PanelTargetKind.More).Select(target => target.Bounds).ToList();
-        var texts = scene.Commands.OfType<TextCommand>().ToList();
+        var state = TrayPanelSamples.Typical();
+        var panel = new TrayPanel(state, TrayPanelPalette.Light);
+        foreach (var host in new[] { state.AppHosts[0], state.AppHosts[3] })
+        {
+            var row = Target(panel, PanelTargetKind.Row, host);
+            var (detail, _) = TrayPanel.GetRowDetail(host, live: true, showPid: false);
 
-        Assert.All(texts, text => Assert.DoesNotContain(buttons, button => button.IntersectsWith(text.Bounds)));
+            var nameText = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == host.DisplayName);
+            var detailText = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == detail);
+            Assert.Equal(TrayPanel.Width - TrayPanel.EdgeMargin - TrayPanel.TextLeft, nameText.Bounds.Width);
+            Assert.Equal(TrayPanel.Width - TrayPanel.EdgeMargin - TrayPanel.TextLeft, detailText.Bounds.Width);
+
+            Assert.True(panel.PointerMoved(row.HitBounds.X + 10, row.HitBounds.CenterY).Redraw);
+
+            nameText = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == host.DisplayName);
+            detailText = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == detail);
+            var buttons = panel.Scene.Targets.Where(target => target.Key.Host == host.Id
+                && target.Kind is PanelTargetKind.Dashboard or PanelTargetKind.Stop or PanelTargetKind.Start or PanelTargetKind.More)
+                .Select(target => target.Bounds).ToList();
+            Assert.All([nameText, detailText], text => Assert.DoesNotContain(buttons, button => button.IntersectsWith(text.Bounds)));
+
+            Assert.True(panel.PointerLeft().Redraw);
+            nameText = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == host.DisplayName);
+            Assert.Equal(TrayPanel.Width - TrayPanel.EdgeMargin - TrayPanel.TextLeft, nameText.Bounds.Width);
+        }
     }
 
     [Theory]
@@ -483,6 +523,70 @@ public class TrayPanelTests
     }
 
     [Fact]
+    public void ClickingScrollbarTrackPagesTheList()
+    {
+        var panel = new TrayPanel(TrayPanelSamples.Many(), TrayPanelPalette.Light) { MaxHeight = 480 };
+        var x = TrayPanel.Width - 5;
+        var y = panel.Viewport.Bottom - 10;
+
+        panel.PointerDown(x, y);
+        var response = panel.PointerUp(x, y);
+
+        Assert.True(panel.ScrollOffset > 0);
+        Assert.Null(response.Action);
+    }
+
+    [Fact]
+    public void ClickingScrollbarTrackWorksWhenContentJustExceedsViewport()
+    {
+        var panel = new TrayPanel(TrayPanelSamples.Many(count: 8), TrayPanelPalette.Light) { MaxHeight = 568 };
+        var x = TrayPanel.Width - 5;
+        var y = panel.Viewport.Bottom - 5;
+
+        panel.PointerDown(x, y);
+        var response = panel.PointerUp(x, y);
+
+        Assert.Equal(480, panel.Viewport.Height);
+        Assert.Equal(4, panel.ScrollOffset);
+        Assert.Null(response.Action);
+    }
+
+    [Fact]
+    public void DraggingScrollbarThumbScrollsTheList()
+    {
+        var panel = new TrayPanel(TrayPanelSamples.Many(), TrayPanelPalette.Light) { MaxHeight = 480 };
+        var x = TrayPanel.Width - 5;
+        var thumbY = panel.Viewport.Y + 8;
+        var trackBottom = panel.Viewport.Bottom - 5;
+
+        panel.PointerDown(x, thumbY);
+        var moved = panel.PointerMoved(x, trackBottom);
+        var response = panel.PointerUp(x, trackBottom);
+
+        Assert.True(moved.Redraw);
+        Assert.True(panel.ScrollOffset > 0);
+        Assert.Null(response.Action);
+    }
+
+    [Fact]
+    public void StateUpdatesAreDeferredWhileDraggingTheScrollbar()
+    {
+        var state = TrayPanelSamples.Many();
+        var panel = new TrayPanel(state, TrayPanelPalette.Light) { MaxHeight = 480 };
+        var x = TrayPanel.Width - 5;
+        var thumbY = panel.Viewport.Y + 8;
+
+        panel.PointerDown(x, thumbY);
+        var next = TrayPanelSamples.Empty();
+        Assert.False(panel.Update(next));
+        Assert.Same(state, panel.State);
+
+        panel.PointerUp(x, thumbY);
+
+        Assert.Same(next, panel.State);
+    }
+
+    [Fact]
     public void RowsScrolledOutOfViewCannotBeClicked()
     {
         var state = TrayPanelSamples.Many();
@@ -824,6 +928,8 @@ public class TrayPanelTests
         Assert.Equal(($"Needs attention · {location} · PID 48213", false), TrayPanel.GetRowDetail(host, live: true, showPid: true));
         Assert.Equal(($"Status unavailable · {location}", false), TrayPanel.GetRowDetail(host, live: false, showPid: false));
         Assert.Equal(("Boom.", true), TrayPanel.GetRowDetail(host with { Error = "Boom." }, live: true, showPid: false));
+        Assert.Equal(($"No resources · {location}", false),
+            TrayPanel.GetRowDetail(host with { Health = AppHostHealth.NoResources }, live: true, showPid: false));
 
         var scene = new TrayPanel(TrayPanelSamples.Errors(), TrayPanelPalette.Light).Scene;
         Assert.Contains(scene.Commands.OfType<TextCommand>(), text => text.Text == $"Unhealthy · {location} · PID 48213");
@@ -834,6 +940,7 @@ public class TrayPanelTests
     [InlineData(true, false, false, (int)AppHostHealth.Warning, (int)PanelStatusGlyph.Warning)]
     [InlineData(true, false, false, (int)AppHostHealth.Unhealthy, (int)PanelStatusGlyph.Unhealthy)]
     [InlineData(true, false, false, (int)AppHostHealth.Unknown, (int)PanelStatusGlyph.Unknown)]
+    [InlineData(true, false, false, (int)AppHostHealth.NoResources, (int)PanelStatusGlyph.Unknown)]
     [InlineData(false, false, false, (int)AppHostHealth.Healthy, (int)PanelStatusGlyph.Unknown)]
     [InlineData(true, true, false, (int)AppHostHealth.Healthy, (int)PanelStatusGlyph.Busy)]
     [InlineData(true, false, true, (int)AppHostHealth.Healthy, (int)PanelStatusGlyph.Warning)]
@@ -850,6 +957,108 @@ public class TrayPanelTests
         Assert.Equal(PanelStatusGlyph.Stopped, TrayPanel.GetStatusGlyph(TrayPanelSamples.Offline("/src/A/A.cs"), live: true));
         Assert.Equal(PanelStatusGlyph.Busy, TrayPanel.GetStatusGlyph(TrayPanelSamples.Offline("/src/A/A.cs", starting: true), live: true));
         Assert.Equal(PanelStatusGlyph.Warning, TrayPanel.GetStatusGlyph(TrayPanelSamples.Offline("/src/A/A.cs", error: "No."), live: true));
+    }
+
+    [Theory]
+    [MemberData(nameof(SampleNames))]
+    public void EverySingleLineTextStartsOnAColumnAndSitsOnItsLine(string name)
+    {
+        var scene = CreatePanel(name, TrayPanelPalette.Light).Scene;
+        double[] columns = [TrayPanel.EdgeMargin, TrayPanel.TextLeft, TrayPanel.NestedTextLeft];
+        foreach (var text in scene.Commands.OfType<TextCommand>().Where(text => text.MaxLines == 1))
+        {
+            // Leading text starts on a column, except the header status, which follows the
+            // title on its baseline.
+            if (text.Alignment == PanelTextAlignment.Leading && text.ExplicitBaseline is null)
+            {
+                Assert.True(columns.Contains(text.Bounds.X), $"{name}: \"{text.Text}\" starts at {text.Bounds.X}, not on a column");
+            }
+            // Its capitals are centered on the line it belongs to, or it shares that line's baseline.
+            var capMiddle = text.Baseline - PanelFonts.CapHeight(text.Font) / 2;
+            var lines = scene.Guides.Where(guide => guide.Bounds.Contains(text.Bounds.CenterX, text.Bounds.CenterY)).ToList();
+            Assert.True(lines.Any(guide => guide.Kind == PanelGuideKind.Center && Math.Abs(guide.Position - capMiddle) < 0.01
+                    || guide.Kind == PanelGuideKind.Baseline && Math.Abs(guide.Position - text.Baseline) < 0.01),
+                $"{name}: \"{text.Text}\" has its capitals centered at {capMiddle:F2}, on none of the lines {string.Join(", ", lines.Where(l => l.Kind != PanelGuideKind.Column).Select(l => $"{l.Label} {l.Position}"))}");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(SampleNames))]
+    public void IconButtonsAndGlyphsSitOnTheLeadingAndTrailingColumns(string name)
+    {
+        var scene = CreatePanel(name, TrayPanelPalette.Dark).Scene;
+        // Trailing buttons are 28 DIPs wide with a 2-DIP gap: centers at 330, 300 and 270.
+        double[] trailing = [TrayPanel.TrailingCenter, TrayPanel.TrailingCenter - 30, TrayPanel.TrailingCenter - 60];
+        var centers = scene.Guides.Where(guide => guide.Kind == PanelGuideKind.Center).ToList();
+        foreach (var button in scene.Targets.Where(target => target.Kind is PanelTargetKind.Dashboard or PanelTargetKind.Stop
+            or PanelTargetKind.Start or PanelTargetKind.More or PanelTargetKind.Settings or PanelTargetKind.Documentation
+            or PanelTargetKind.Quit or PanelTargetKind.Back).Where(target => !target.HitBounds.IsEmpty))
+        {
+            Assert.Equal(TrayPanel.ButtonSize, button.Bounds.Width);
+            if (button.Kind == PanelTargetKind.Back)
+            {
+                Assert.Equal(TrayPanel.LeadingCenter, button.Bounds.CenterX);
+            }
+            else
+            {
+                Assert.Contains(button.Bounds.CenterX, trailing);
+            }
+            Assert.True(centers.Any(guide => guide.Bounds.Contains(button.Bounds.CenterX, button.Bounds.CenterY) && guide.Position == button.Bounds.CenterY),
+                $"{name}: {button.Key} is centered at y {button.Bounds.CenterY}, on no line");
+        }
+        foreach (var box in scene.Guides.Where(guide => guide.Kind == PanelGuideKind.Box))
+        {
+            if (box.Label is "footer icon" or "row button icon" or "recent chevron")
+            {
+                Assert.Contains(box.Bounds.CenterX, trailing);
+            }
+            else if (box.Label == "open-in app icon")
+            {
+                // Nested applications draw their own icon on the text column; the guide must be where it is drawn.
+                Assert.Contains(scene.Commands.OfType<AppIconCommand>(), icon => icon.Bounds == box.Bounds);
+                Assert.Equal(TrayPanel.TextLeft, box.Bounds.X);
+            }
+            else if (box.Label != "empty art")
+            {
+                Assert.Equal(TrayPanel.LeadingCenter, box.Bounds.CenterX);
+            }
+        }
+        // Row highlights and cards share the row inset on both sides.
+        Assert.All(scene.Targets.Where(target => target.Kind is PanelTargetKind.Row or PanelTargetKind.LaunchAtSignIn),
+            row => Assert.True(row.Bounds.X == TrayPanel.RowInset && row.Bounds.Right == TrayPanel.Width - TrayPanel.RowInset, $"{name}: {row.Key} at {row.Bounds}"));
+    }
+
+    [Fact]
+    public void OpenInApplicationGuidesSitOnTheirDrawnIcons()
+    {
+        var scene = CreatePanel("actions-open-in", TrayPanelPalette.Light).Scene;
+        var icons = scene.Commands.OfType<AppIconCommand>().Select(icon => icon.Bounds).ToList();
+        var guides = scene.Guides.Where(guide => guide.Label == "open-in app icon").Select(guide => guide.Bounds).ToList();
+
+        Assert.NotEmpty(icons);
+        Assert.Equal(icons, guides);
+        Assert.All(scene.Guides.Where(guide => guide.Label == "action icon"), guide => Assert.Equal(TrayPanel.LeadingCenter, guide.Bounds.CenterX));
+    }
+
+    [Fact]
+    public void LogoTitleAndStatusShareTheHeaderLine()
+    {
+        var scene = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light).Scene;
+        var logo = scene.Commands.OfType<LogoCommand>().Single();
+        var title = scene.Commands.OfType<TextCommand>().Single(text => text.Text == "Aspire");
+        var status = scene.Commands.OfType<TextCommand>().Single(text => text.ExplicitBaseline is not null);
+        var dot = scene.Commands.OfType<FillPathCommand>().Single(fill => fill.Path.GetControlBounds() is { Width: 8, Height: 8 } bounds
+            && bounds.CenterY < TrayPanel.HeaderHeight);
+
+        // The logo and the title's capitals are centered on the bar, like the footer's icons.
+        Assert.Equal(TrayPanel.HeaderHeight / 2, logo.Bounds.CenterY);
+        Assert.Equal(TrayPanel.HeaderHeight / 2, title.Baseline - PanelFonts.CapHeight(PanelFontRole.Title) / 2);
+        Assert.Equal(TrayPanel.LeadingCenter, logo.Bounds.CenterX);
+        Assert.Equal(TrayPanel.TextLeft, title.Bounds.X);
+        // The smaller status shares the title's baseline, and the dot is centered on its capitals.
+        Assert.Equal(title.Baseline, status.Baseline);
+        Assert.Equal(status.Baseline - PanelFonts.CapHeight(PanelFontRole.Body) / 2, dot.Path.GetControlBounds().CenterY, 3);
+        Assert.Equal(TrayPanel.Width - TrayPanel.EdgeMargin, status.Bounds.Right);
     }
 
     [Theory]
@@ -910,6 +1119,33 @@ public class TrayPanelTests
         Assert.Contains(withNotice.Scene.Commands.OfType<TextCommand>(), text => text.Text.StartsWith("Unable to save", StringComparison.Ordinal));
         Assert.True(withNotice.Viewport.Y > without.Viewport.Y);
         Assert.Equal(TrayPanel.HeaderHeight, without.Viewport.Y);
+    }
+
+    [Theory]
+    [InlineData(160, true)]
+    [InlineData(138, false)]
+    [InlineData(116, false)]
+    [InlineData(100, false)]
+    public void ConstrainedHeightPrioritizesListOverNotice(double maxHeight, bool noticeVisible)
+    {
+        var state = TrayPanelSamples.Errors() with
+        {
+            Notice = "A sufficiently long notice that normally wraps to multiple lines."
+        };
+        var panel = new TrayPanel(state, TrayPanelPalette.Light) { MaxHeight = maxHeight };
+        var scene = panel.Scene;
+        var footerTop = scene.Height - TrayPanel.FooterHeight;
+        var notice = scene.Accessibility.SingleOrDefault(element => element.Key.Label == "notice");
+
+        Assert.Equal(maxHeight, scene.Height);
+        Assert.Equal(noticeVisible, notice is not null);
+        if (notice is not null)
+        {
+            Assert.True(notice.Bounds.Bottom <= footerTop);
+            var noticeText = scene.Commands.OfType<TextCommand>().Single(text => text.Text == state.Notice);
+            Assert.Equal(1, noticeText.MaxLines);
+            Assert.True(noticeText.Bounds.Bottom <= footerTop);
+        }
     }
 
     [Theory]
@@ -1179,6 +1415,10 @@ public class TrayPanelTests
                 var path = Path.Combine(directory, $"{name}-{palette.Name}.svg");
                 File.WriteAllText(path, TrayPanelSvgRenderer.Render(panel.Scene, logo, margin: 24));
                 written.Add(path);
+                // The same preview with the alignment grid drawn over it.
+                var guides = Path.Combine(directory, $"{name}-{palette.Name}-guides.svg");
+                File.WriteAllText(guides, TrayPanelSvgRenderer.Render(panel.Scene, logo, margin: 24, guides: true));
+                written.Add(guides);
             }
         }
 
@@ -1309,7 +1549,7 @@ public class TrayPanelTests
         Assert.Equal("Stop", Target(panel, PanelTargetKind.Stop, running).Tooltip);
         Assert.Equal("Start", Target(panel, PanelTargetKind.Start, stopped).Tooltip);
         Assert.Equal("More actions", Target(panel, PanelTargetKind.More, running).Tooltip);
-        Assert.Equal(["Settings", "Documentation", "Quit the tray. AppHosts keep running."],
+        Assert.Equal(["Settings", "Documentation", "Quit"],
             panel.Scene.Targets.TakeLast(3).Select(target => target.Tooltip));
         Assert.All(panel.Scene.Targets.Where(target => target.Kind is PanelTargetKind.Row or PanelTargetKind.ToggleRecent or PanelTargetKind.ClearRecent),
             target => Assert.Null(target.Tooltip));
@@ -1321,17 +1561,15 @@ public class TrayPanelTests
         Assert.Equal("Close settings", panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.Settings).Tooltip);
     }
 
-    [Theory]
-    [InlineData("Quit")]
-    [InlineData("Exit")]
-    public void QuitSaysItClosesOnlyTheTray(string verb)
+    [Fact]
+    public void QuitUsesTheSameLabelForItsNameDescriptionAndTooltip()
     {
-        var panel = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light) { QuitVerb = verb };
+        var panel = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light);
         var quit = panel.Scene.Accessibility.Single(element => element.Target?.Kind == PanelTargetKind.Quit);
 
-        Assert.Equal(verb, quit.Name);
-        Assert.Equal($"{verb} the tray. AppHosts keep running.", quit.Description);
-        Assert.Equal($"{verb} the tray. AppHosts keep running.", quit.Target!.Tooltip);
+        Assert.Equal("Quit", quit.Name);
+        Assert.Equal("Quit", quit.Description);
+        Assert.Equal("Quit", quit.Target!.Tooltip);
         Assert.Equal(PanelActionKind.Quit, panel.Invoke(quit.Target.Key).Action?.Kind);
     }
 

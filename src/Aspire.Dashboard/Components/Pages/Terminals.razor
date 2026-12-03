@@ -1,5 +1,6 @@
 @page "/terminals"
 @page "/terminals/resource/{resourceName}"
+@layout ResourcesLayout
 
 @using Aspire.Dashboard.Resources
 
@@ -8,6 +9,33 @@
                      ResourceName="@nameof(TerminalStrings.TerminalsPageTitle)" Loc="@Loc"/>
 </PageTitle>
 
+@{
+    RenderFragment<ResourceViewModel> terminalView = resource => @<TerminalView ResourceName="@resource.Name" ShowOpenInWindow="true"
+        AutoFit="@resource.ShouldAutoFitTerminal()"
+        WindowResourceName="@GetResourceName(PageViewModel.SelectedResource)"
+        ResourceIcon="@ResourceIconHelpers.GetIconForResource(IconResolver, resource, IconSize.Size16)" />;
+}
+
+@if (ResourcesLayout is not null)
+{
+    <div class="resource-terminal-page">
+        @if (GetSelectedResource() is { } resource && resource.HasTerminal())
+        {
+            @terminalView(resource)
+        }
+        else if (_resources is not null && !_redirected)
+        {
+            <div class="aspire-empty-content aspire-page-empty-content" role="status">
+                <div class="aspire-empty-message">
+                    <FluentIcon Icon="Icons.Regular.Size20.WindowConsole" Width="24px" Color="Color.Primary" aria-hidden="true" />
+                    @Loc[nameof(TerminalStrings.TerminalsSelectAResource)]
+                </div>
+            </div>
+        }
+    </div>
+}
+else
+{
 <div class="page-content-container">
     <AspirePageContentLayout @ref="_contentLayout" AddNewlineOnToolbar="true"
                              MainContentStyle="margin-top: 10px;"
@@ -30,7 +58,7 @@
                 @foreach (var command in _highlightedCommands)
                 {
                     <FluentButton Appearance="ButtonAppearance.Default" Class="highlighted-command toolbar-button"
-                                  Title="@(!string.IsNullOrEmpty(command.GetDisplayDescription()) ? command.GetDisplayDescription() : command.GetDisplayName())"
+                                  data-tooltip="@(!string.IsNullOrEmpty(command.GetDisplayDescription()) ? command.GetDisplayDescription() : command.GetDisplayName())"
                                   Disabled="@(command.State == CommandViewModelState.Disabled || DashboardCommandExecutor.IsExecuting(selectedResource.Name, command.Name))"
                                   OnClick="@(() => ExecuteResourceCommandAsync(command))">
                         <FluentIcon Value="@IconResolver.ResolveHighlightedCommandIcon(command.IconName, command.IconVariant)" Width="16px" Color="Color.Primary" />
@@ -65,10 +93,7 @@
         <MainSection>
             @if (GetSelectedResource() is { } resource && resource.HasTerminal())
             {
-                <TerminalView ResourceName="@resource.Name" ShowOpenInWindow="true"
-                              AutoFit="@resource.ShouldAutoFitTerminal()"
-                              WindowResourceName="@GetResourceName(PageViewModel.SelectedResource)"
-                              ResourceIcon="@ResourceIconHelpers.GetIconForResource(IconResolver, resource, IconSize.Size16)" />
+                @terminalView(resource)
             }
             else if (_resources is not null && !_redirected)
             {
@@ -87,3 +112,4 @@
         </MainSection>
     </AspirePageContentLayout>
 </div>
+}

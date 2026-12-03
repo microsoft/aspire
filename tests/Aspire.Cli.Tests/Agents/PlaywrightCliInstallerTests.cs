@@ -12,8 +12,9 @@ using Semver;
 
 namespace Aspire.Cli.Tests.Agents;
 
-public class PlaywrightCliInstallerTests
+public class PlaywrightCliInstallerTests(ITestOutputHelper output) : IDisposable
 {
+    private readonly AgentConfigurationTestContext _context = new(output);
     private static readonly IReadOnlySet<string> s_emptySkillDirs = new HashSet<string>();
 
     private static string CreateTestRepoRoot()
@@ -49,7 +50,7 @@ public class PlaywrightCliInstallerTests
                 InstallSkillsResult = true,
                 OnInstallSkills = stagingRoot =>
                 {
-                    var directory = Path.Combine(stagingRoot, PlaywrightCliInstaller.s_primarySkillBaseDirectory, PlaywrightCliInstaller.PlaywrightCliSkillName);
+                    var directory = Path.Combine(stagingRoot, FakePlaywrightCliRunner.SkillBaseDirectory, PlaywrightCliInstaller.PlaywrightCliSkillName);
                     Directory.CreateDirectory(Path.Combine(directory, "references"));
                     File.WriteAllText(Path.Combine(directory, "SKILL.md"), "generated skill");
                     File.WriteAllText(Path.Combine(directory, "references", "commands.md"), "generated commands");
@@ -61,8 +62,8 @@ public class PlaywrightCliInstallerTests
                     }
                 }
             };
-            var installer = new PlaywrightCliInstaller(npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(),
-                new ConfigurationBuilder().Build(), NullLogger<PlaywrightCliInstaller>.Instance);
+            var installer = new PlaywrightCliInstaller(_context.Clients, npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(),
+                new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage(), NullLogger<PlaywrightCliInstaller>.Instance);
             var sharedDirectory = Path.Combine(root.FullName, scope, ".agents", "skills");
             var destinations = new HashSet<string>
             {
@@ -71,10 +72,11 @@ public class PlaywrightCliInstallerTests
                 Path.Combine(root.FullName, scope, ".claude", "skills")
             };
 
-            var (status, message) = await installer.InstallSelectedAsync(destinations, CancellationToken.None);
+            var (status, message, installedSkillDirectories) = await installer.InstallSelectedAsync(destinations, CancellationToken.None);
 
             Assert.Equal(PlaywrightInstallStatus.Installed, status);
             Assert.Null(message);
+            Assert.Equal(destinations.Order(StringComparer.Ordinal), installedSkillDirectories.Order(StringComparer.Ordinal));
             Assert.Equal(1, npmRunner.PackCallCount);
             Assert.Equal(1, playwrightRunner.InstallSkillsCallCount);
             Assert.True(npmRunner.InstallGlobalCalled);
@@ -102,14 +104,15 @@ public class PlaywrightCliInstallerTests
             var version = SemVersion.Parse("0.1.3", SemVersionStyles.Strict);
             var npmRunner = new TestNpmRunner { ResolveResult = new NpmPackageInfo { Version = version } };
             var playwrightRunner = new TestPlaywrightCliRunner { InstalledVersion = version, InstallSkillsResult = false };
-            var installer = new PlaywrightCliInstaller(npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(),
-                new ConfigurationBuilder().Build(), NullLogger<PlaywrightCliInstaller>.Instance);
+            var installer = new PlaywrightCliInstaller(_context.Clients, npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(),
+                new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage(), NullLogger<PlaywrightCliInstaller>.Instance);
 
-            var (status, message) = await installer.InstallSelectedAsync(
+            var (status, message, installedSkillDirectories) = await installer.InstallSelectedAsync(
                 new HashSet<string> { Path.Combine(root.FullName, ".agents", "skills") }, CancellationToken.None);
 
             Assert.Equal(PlaywrightInstallStatus.Failed, status);
             Assert.NotNull(message);
+            Assert.Empty(installedSkillDirectories);
             Assert.NotNull(playwrightRunner.InstallSkillsWorkingDirectory);
             Assert.False(Directory.Exists(playwrightRunner.InstallSkillsWorkingDirectory));
             Assert.Empty(root.GetFileSystemInfos());
@@ -139,10 +142,10 @@ public class PlaywrightCliInstallerTests
             var version = SemVersion.Parse("0.1.3", SemVersionStyles.Strict);
             var npmRunner = new TestNpmRunner { ResolveResult = new NpmPackageInfo { Version = version } };
             var playwrightRunner = new TestPlaywrightCliRunner { InstalledVersion = version, InstallSkillsResult = true };
-            var installer = new PlaywrightCliInstaller(npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(),
-                new ConfigurationBuilder().Build(), NullLogger<PlaywrightCliInstaller>.Instance);
+            var installer = new PlaywrightCliInstaller(_context.Clients, npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(),
+                new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage(), NullLogger<PlaywrightCliInstaller>.Instance);
 
-            var (status, message) = await installer.InstallSelectedAsync(selectedDirectories, CancellationToken.None);
+            var (status, message, installedSkillDirectories) = await installer.InstallSelectedAsync(selectedDirectories, CancellationToken.None);
 
             Assert.Equal(successfulDestination ? PlaywrightInstallStatus.InstalledWithWarnings : PlaywrightInstallStatus.Failed, status);
             Assert.Equal(successfulDestination
@@ -151,7 +154,12 @@ public class PlaywrightCliInstallerTests
             Assert.Equal("existing file", await File.ReadAllTextAsync(blockedPath));
             if (successfulDestination)
             {
+                Assert.Equal(destination, Assert.Single(installedSkillDirectories));
                 Assert.Equal("# Playwright CLI Skill", await File.ReadAllTextAsync(Path.Combine(destination, PlaywrightCliInstaller.PlaywrightCliSkillName, "SKILL.md")));
+            }
+            else
+            {
+                Assert.Empty(installedSkillDirectories);
             }
             Assert.NotNull(playwrightRunner.InstallSkillsWorkingDirectory);
             Assert.False(Directory.Exists(playwrightRunner.InstallSkillsWorkingDirectory));
@@ -176,14 +184,15 @@ public class PlaywrightCliInstallerTests
                 InstallSkillsResult = true,
                 OnInstallSkills = _ => { }
             };
-            var installer = new PlaywrightCliInstaller(npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(),
-                new ConfigurationBuilder().Build(), NullLogger<PlaywrightCliInstaller>.Instance);
+            var installer = new PlaywrightCliInstaller(_context.Clients, npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(),
+                new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage(), NullLogger<PlaywrightCliInstaller>.Instance);
 
-            var (status, message) = await installer.InstallSelectedAsync(
+            var (status, message, installedSkillDirectories) = await installer.InstallSelectedAsync(
                 new HashSet<string> { Path.Combine(root.FullName, "skills") }, CancellationToken.None);
 
             Assert.Equal(PlaywrightInstallStatus.Failed, status);
             Assert.Equal(AgentCommandStrings.PlaywrightCliInstaller_FailedToGenerateSkillFiles, message);
+            Assert.Empty(installedSkillDirectories);
             Assert.Empty(root.GetFileSystemInfos());
             Assert.NotNull(playwrightRunner.InstallSkillsWorkingDirectory);
             Assert.False(Directory.Exists(playwrightRunner.InstallSkillsWorkingDirectory));
@@ -212,7 +221,7 @@ public class PlaywrightCliInstallerTests
                 OnInstallSkills = directory =>
                 {
                     stagingRoot = directory;
-                    var skillDirectory = Path.Combine(directory, PlaywrightCliInstaller.s_primarySkillBaseDirectory, PlaywrightCliInstaller.PlaywrightCliSkillName);
+                    var skillDirectory = Path.Combine(directory, FakePlaywrightCliRunner.SkillBaseDirectory, PlaywrightCliInstaller.PlaywrightCliSkillName);
                     Directory.CreateDirectory(skillDirectory);
                     var skillFile = Path.Combine(skillDirectory, "SKILL.md");
                     File.WriteAllText(skillFile, "# Playwright CLI Skill");
@@ -221,11 +230,11 @@ public class PlaywrightCliInstallerTests
                     File.SetAttributes(readOnlyFile, FileAttributes.ReadOnly);
                 }
             };
-            var installer = new PlaywrightCliInstaller(npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(),
-                new ConfigurationBuilder().Build(), NullLogger<PlaywrightCliInstaller>.Instance);
+            var installer = new PlaywrightCliInstaller(_context.Clients, npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(),
+                new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage(), NullLogger<PlaywrightCliInstaller>.Instance);
             var destination = Path.Combine(root.FullName, "skills");
 
-            var (status, message) = await installer.InstallSelectedAsync(new HashSet<string> { destination }, CancellationToken.None);
+            var (status, message, _) = await installer.InstallSelectedAsync(new HashSet<string> { destination }, CancellationToken.None);
 
             Assert.Equal(PlaywrightInstallStatus.Installed, status);
             Assert.Null(message);
@@ -260,9 +269,9 @@ public class PlaywrightCliInstallerTests
                 ResolveResult = null
             };
             var playwrightRunner = new TestPlaywrightCliRunner();
-            var installer = new PlaywrightCliInstaller(npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), NullLogger<PlaywrightCliInstaller>.Instance);
+            var installer = new PlaywrightCliInstaller(_context.Clients, npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage(), NullLogger<PlaywrightCliInstaller>.Instance);
 
-            var (status, message) = await installer.InstallAsync(tempDir, s_emptySkillDirs, CancellationToken.None);
+            var (status, message, _) = await installer.InstallAsync(tempDir, s_emptySkillDirs, CancellationToken.None);
 
             Assert.Equal(PlaywrightInstallStatus.Failed, status);
             Assert.NotNull(message);
@@ -293,11 +302,12 @@ public class PlaywrightCliInstallerTests
                 InstalledVersion = version,
                 InstallSkillsResult = true
             };
-            var installer = new PlaywrightCliInstaller(npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), NullLogger<PlaywrightCliInstaller>.Instance);
+            var installer = new PlaywrightCliInstaller(_context.Clients, npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage(), NullLogger<PlaywrightCliInstaller>.Instance);
 
-            var (status, _) = await installer.InstallAsync(tempDir, s_emptySkillDirs, CancellationToken.None);
+            var (status, _, installedSkillDirectories) = await installer.InstallAsync(tempDir, s_emptySkillDirs, CancellationToken.None);
 
             Assert.Equal(PlaywrightInstallStatus.Installed, status);
+            Assert.Empty(installedSkillDirectories);
             Assert.True(playwrightRunner.InstallSkillsCalled);
             Assert.False(npmRunner.PackCalled);
             Assert.False(npmRunner.InstallGlobalCalled);
@@ -329,7 +339,7 @@ public class PlaywrightCliInstallerTests
                 InstalledVersion = version,
                 InstallSkillsResult = true
             };
-            var installer = new PlaywrightCliInstaller(npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), NullLogger<PlaywrightCliInstaller>.Instance);
+            var installer = new PlaywrightCliInstaller(_context.Clients, npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage(), NullLogger<PlaywrightCliInstaller>.Instance);
 
             await installer.InstallAsync(tempDir, s_emptySkillDirs, CancellationToken.None);
 
@@ -363,9 +373,9 @@ public class PlaywrightCliInstallerTests
                 InstalledVersion = installedVersion,
                 InstallSkillsResult = true
             };
-            var installer = new PlaywrightCliInstaller(npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), NullLogger<PlaywrightCliInstaller>.Instance);
+            var installer = new PlaywrightCliInstaller(_context.Clients, npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage(), NullLogger<PlaywrightCliInstaller>.Instance);
 
-            var (status, _) = await installer.InstallAsync(tempDir, s_emptySkillDirs, CancellationToken.None);
+            var (status, _, _) = await installer.InstallAsync(tempDir, s_emptySkillDirs, CancellationToken.None);
 
             Assert.Equal(PlaywrightInstallStatus.Installed, status);
             Assert.True(playwrightRunner.InstallSkillsCalled);
@@ -394,9 +404,9 @@ public class PlaywrightCliInstallerTests
                 PackResult = null
             };
             var playwrightRunner = new TestPlaywrightCliRunner();
-            var installer = new PlaywrightCliInstaller(npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), NullLogger<PlaywrightCliInstaller>.Instance);
+            var installer = new PlaywrightCliInstaller(_context.Clients, npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage(), NullLogger<PlaywrightCliInstaller>.Instance);
 
-            var (status, message) = await installer.InstallAsync(tempDir, s_emptySkillDirs, CancellationToken.None);
+            var (status, message, _) = await installer.InstallAsync(tempDir, s_emptySkillDirs, CancellationToken.None);
 
             Assert.Equal(PlaywrightInstallStatus.Failed, status);
             Assert.NotNull(message);
@@ -433,12 +443,12 @@ public class PlaywrightCliInstallerTests
             {
                 InstallSkillsResult = true
             };
-            var installer = new PlaywrightCliInstaller(npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), NullLogger<PlaywrightCliInstaller>.Instance);
+            var installer = new PlaywrightCliInstaller(_context.Clients, npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage(), NullLogger<PlaywrightCliInstaller>.Instance);
 
             var repoRoot = CreateTestRepoRoot();
             try
             {
-                var (status, _) = await installer.InstallAsync(repoRoot, s_emptySkillDirs, CancellationToken.None);
+                var (status, _, _) = await installer.InstallAsync(repoRoot, s_emptySkillDirs, CancellationToken.None);
 
                 Assert.Equal(PlaywrightInstallStatus.Installed, status);
                 Assert.True(npmRunner.InstallGlobalCalled);
@@ -478,12 +488,12 @@ public class PlaywrightCliInstallerTests
             };
             var provenanceChecker = new TestNpmProvenanceChecker();
             var playwrightRunner = new TestPlaywrightCliRunner { InstallSkillsResult = true };
-            var installer = new PlaywrightCliInstaller(npmRunner, provenanceChecker, playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), NullLogger<PlaywrightCliInstaller>.Instance);
+            var installer = new PlaywrightCliInstaller(_context.Clients, npmRunner, provenanceChecker, playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage(), NullLogger<PlaywrightCliInstaller>.Instance);
             var repoRoot = CreateTestRepoRoot();
 
             try
             {
-                var (status, _) = await installer.InstallAsync(repoRoot, s_emptySkillDirs, CancellationToken.None);
+                var (status, _, _) = await installer.InstallAsync(repoRoot, s_emptySkillDirs, CancellationToken.None);
 
                 Assert.Equal(PlaywrightInstallStatus.Installed, status);
                 Assert.Equal(expectedIntegrity, provenanceChecker.CapturedSriIntegrity);
@@ -521,12 +531,12 @@ public class PlaywrightCliInstallerTests
                 InstallGlobalResult = false
             };
             var playwrightRunner = new TestPlaywrightCliRunner();
-            var installer = new PlaywrightCliInstaller(npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), NullLogger<PlaywrightCliInstaller>.Instance);
+            var installer = new PlaywrightCliInstaller(_context.Clients, npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage(), NullLogger<PlaywrightCliInstaller>.Instance);
 
             var repoRoot = CreateTestRepoRoot();
             try
             {
-                var (status, message) = await installer.InstallAsync(repoRoot, s_emptySkillDirs, CancellationToken.None);
+                var (status, message, _) = await installer.InstallAsync(repoRoot, s_emptySkillDirs, CancellationToken.None);
 
                 Assert.Equal(PlaywrightInstallStatus.Failed, status);
                 Assert.NotNull(message);
@@ -569,12 +579,12 @@ public class PlaywrightCliInstallerTests
                 InstalledVersion = installedVersion,
                 InstallSkillsResult = true
             };
-            var installer = new PlaywrightCliInstaller(npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), NullLogger<PlaywrightCliInstaller>.Instance);
+            var installer = new PlaywrightCliInstaller(_context.Clients, npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage(), NullLogger<PlaywrightCliInstaller>.Instance);
 
             var repoRoot = CreateTestRepoRoot();
             try
             {
-                var (status, _) = await installer.InstallAsync(repoRoot, s_emptySkillDirs, CancellationToken.None);
+                var (status, _, _) = await installer.InstallAsync(repoRoot, s_emptySkillDirs, CancellationToken.None);
 
                 Assert.Equal(PlaywrightInstallStatus.Installed, status);
                 Assert.True(npmRunner.PackCalled);
@@ -630,7 +640,7 @@ public class PlaywrightCliInstallerTests
             };
             var provenanceChecker = new TestNpmProvenanceChecker();
             var playwrightRunner = new TestPlaywrightCliRunner();
-            var installer = new PlaywrightCliInstaller(npmRunner, provenanceChecker, playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), NullLogger<PlaywrightCliInstaller>.Instance);
+            var installer = new PlaywrightCliInstaller(_context.Clients, npmRunner, provenanceChecker, playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage(), NullLogger<PlaywrightCliInstaller>.Instance);
 
             await installer.InstallAsync(tempDir, s_emptySkillDirs, CancellationToken.None);
 
@@ -668,9 +678,9 @@ public class PlaywrightCliInstallerTests
             };
             var provenanceChecker = new TestNpmProvenanceChecker { ProvenanceOutcome = ProvenanceVerificationOutcome.SourceRepositoryMismatch };
             var playwrightRunner = new TestPlaywrightCliRunner();
-            var installer = new PlaywrightCliInstaller(npmRunner, provenanceChecker, playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), NullLogger<PlaywrightCliInstaller>.Instance);
+            var installer = new PlaywrightCliInstaller(_context.Clients, npmRunner, provenanceChecker, playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage(), NullLogger<PlaywrightCliInstaller>.Instance);
 
-            var (status, message) = await installer.InstallAsync(tempDir, s_emptySkillDirs, CancellationToken.None);
+            var (status, message, _) = await installer.InstallAsync(tempDir, s_emptySkillDirs, CancellationToken.None);
 
             Assert.Equal(PlaywrightInstallStatus.Failed, status);
             Assert.NotNull(message);
@@ -711,12 +721,12 @@ public class PlaywrightCliInstallerTests
                     [PlaywrightCliInstaller.DisablePackageValidationKey] = "true"
                 })
                 .Build();
-            var installer = new PlaywrightCliInstaller(npmRunner, provenanceChecker, playwrightRunner, new TestInteractionService(), configuration, NullLogger<PlaywrightCliInstaller>.Instance);
+            var installer = new PlaywrightCliInstaller(_context.Clients, npmRunner, provenanceChecker, playwrightRunner, new TestInteractionService(), configuration, new Aspire.Shared.TemporaryStorage(), NullLogger<PlaywrightCliInstaller>.Instance);
 
             var repoRoot = CreateTestRepoRoot();
             try
             {
-                var (status, _) = await installer.InstallAsync(repoRoot, s_emptySkillDirs, CancellationToken.None);
+                var (status, _, _) = await installer.InstallAsync(repoRoot, s_emptySkillDirs, CancellationToken.None);
 
                 Assert.Equal(PlaywrightInstallStatus.Installed, status);
                 Assert.False(provenanceChecker.ProvenanceCalled);
@@ -756,7 +766,7 @@ public class PlaywrightCliInstallerTests
                     [PlaywrightCliInstaller.VersionOverrideKey] = "0.2.0"
                 })
                 .Build();
-            var installer = new PlaywrightCliInstaller(npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), configuration, NullLogger<PlaywrightCliInstaller>.Instance);
+            var installer = new PlaywrightCliInstaller(_context.Clients, npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), configuration, new Aspire.Shared.TemporaryStorage(), NullLogger<PlaywrightCliInstaller>.Instance);
 
             // PackAsync returns null by default — we only care about the resolved range
             await installer.InstallAsync(tempDir, s_emptySkillDirs, CancellationToken.None);
@@ -795,9 +805,9 @@ public class PlaywrightCliInstallerTests
                     [PlaywrightCliInstaller.VersionOverrideKey] = invalidVersion
                 })
                 .Build();
-            var installer = new PlaywrightCliInstaller(npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), configuration, NullLogger<PlaywrightCliInstaller>.Instance);
+            var installer = new PlaywrightCliInstaller(_context.Clients, npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), configuration, new Aspire.Shared.TemporaryStorage(), NullLogger<PlaywrightCliInstaller>.Instance);
 
-            var (status, message) = await installer.InstallAsync(tempDir, s_emptySkillDirs, CancellationToken.None);
+            var (status, message, _) = await installer.InstallAsync(tempDir, s_emptySkillDirs, CancellationToken.None);
 
             Assert.Equal(PlaywrightInstallStatus.Failed, status);
             Assert.NotNull(message);
@@ -826,7 +836,7 @@ public class PlaywrightCliInstallerTests
                 ResolveResult = new NpmPackageInfo { Version = version }
             };
             var playwrightRunner = new TestPlaywrightCliRunner();
-            var installer = new PlaywrightCliInstaller(npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), NullLogger<PlaywrightCliInstaller>.Instance);
+            var installer = new PlaywrightCliInstaller(_context.Clients, npmRunner, new TestNpmProvenanceChecker(), playwrightRunner, new TestInteractionService(), new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage(), NullLogger<PlaywrightCliInstaller>.Instance);
 
             // PackAsync returns null by default — we only care about the resolved range
             await installer.InstallAsync(tempDir, s_emptySkillDirs, CancellationToken.None);
@@ -871,8 +881,10 @@ public class PlaywrightCliInstallerTests
             };
 
             var installer = new PlaywrightCliInstaller(
+                _context.Clients,
                 npmRunner, new TestNpmProvenanceChecker(), playwrightRunner,
                 new TestInteractionService(), new ConfigurationBuilder().Build(),
+                new Aspire.Shared.TemporaryStorage(),
                 NullLogger<PlaywrightCliInstaller>.Instance);
 
             var selectedDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -880,8 +892,11 @@ public class PlaywrightCliInstallerTests
                 Path.Combine(".claude", "skills"),
                 Path.Combine(".agents", "skills")
             };
-            await installer.InstallAsync(tempDir, selectedDirs, CancellationToken.None);
+            var (status, message, installedSkillDirectories) = await installer.InstallAsync(tempDir, selectedDirs, CancellationToken.None);
 
+            Assert.Equal(PlaywrightInstallStatus.Installed, status);
+            Assert.Null(message);
+            Assert.Equal(selectedDirs.Order(StringComparer.Ordinal), installedSkillDirectories.Order(StringComparer.Ordinal));
             Assert.Equal(
                 [
                     Path.Combine(".agents", "skills", "playwright-cli", "SKILL.md"),
@@ -967,8 +982,10 @@ public class PlaywrightCliInstallerTests
             };
 
             var installer = new PlaywrightCliInstaller(
+                _context.Clients,
                 npmRunner, new TestNpmProvenanceChecker(), playwrightRunner,
                 new TestInteractionService(), new ConfigurationBuilder().Build(),
+                new Aspire.Shared.TemporaryStorage(),
                 NullLogger<PlaywrightCliInstaller>.Instance);
 
             // Only select Standard (.agents/skills)
@@ -1018,8 +1035,10 @@ public class PlaywrightCliInstallerTests
             };
 
             var installer = new PlaywrightCliInstaller(
+                _context.Clients,
                 npmRunner, new TestNpmProvenanceChecker(), playwrightRunner,
                 new TestInteractionService(), new ConfigurationBuilder().Build(),
+                new Aspire.Shared.TemporaryStorage(),
                 NullLogger<PlaywrightCliInstaller>.Instance);
 
             // Only select Standard — .claude/skills is NOT selected
@@ -1068,8 +1087,10 @@ public class PlaywrightCliInstallerTests
             };
 
             var installer = new PlaywrightCliInstaller(
+                _context.Clients,
                 npmRunner, new TestNpmProvenanceChecker(), playwrightRunner,
                 new TestInteractionService(), new ConfigurationBuilder().Build(),
+                new Aspire.Shared.TemporaryStorage(),
                 NullLogger<PlaywrightCliInstaller>.Instance);
 
             var selectedDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -1225,6 +1246,8 @@ public class PlaywrightCliInstallerTests
         }
     }
 
+    public void Dispose() => _context.Dispose();
+
     private sealed class TestNpmRunner : INpmRunner
     {
         public bool IsAvailable => true;
@@ -1309,7 +1332,7 @@ public class PlaywrightCliInstallerTests
             }
             else if (InstallSkillsResult)
             {
-                var directory = Path.Combine(workingDirectory, PlaywrightCliInstaller.s_primarySkillBaseDirectory, PlaywrightCliInstaller.PlaywrightCliSkillName);
+                var directory = Path.Combine(workingDirectory, FakePlaywrightCliRunner.SkillBaseDirectory, PlaywrightCliInstaller.PlaywrightCliSkillName);
                 Directory.CreateDirectory(directory);
                 File.WriteAllText(Path.Combine(directory, "SKILL.md"), "# Playwright CLI Skill");
             }

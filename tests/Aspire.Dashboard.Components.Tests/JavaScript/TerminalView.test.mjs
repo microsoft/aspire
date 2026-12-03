@@ -121,10 +121,15 @@ beforeEach(() => {
             append(style) { this.styles.push(style.textContent); },
         };
         const client = {
-            element: { parentElement: element, shadowRoot: shadow, dataset: {}, style: {}, contains: value => value === client.element },
+            element: {
+                parentElement: element, shadowRoot: shadow, dataset: {}, style: {}, attributes: new Set(),
+                contains: value => value === client.element,
+                toggleAttribute(name, force) { force ? this.attributes.add(name) : this.attributes.delete(name); return !!force; },
+            },
             connected: true,
             peer: { id: "browser-1", primaryId: "cli-1", isPrimary: false },
             geometry: { columns: 100, rows: 30 },
+            layout: { content: { width: 800, height: 600 } },
             sizing: { ...options.sizing },
             readOnly: options.readOnly,
             readOnlyCalls: [],
@@ -137,7 +142,6 @@ beforeEach(() => {
             focusCalls: 0,
             selection: { status: "none" },
             selectionClears: 0,
-            selectionRefreshes: 0,
             disposed: false,
             dispose() { this.disposed = true; },
             requestPrimary() { this.primaryRequests++; },
@@ -165,7 +169,6 @@ beforeEach(() => {
                 this.selection = { status: "pending", ranges: [], canExtend: false };
                 options.onSelectionChange(this.selection);
             },
-            refreshSelectionUI() { this.selectionRefreshes++; },
         };
         const attempt = {
             element, options, client,
@@ -267,8 +270,10 @@ function mount({ visible = true, dotNetRef, options = {} } = {}) {
         focus() { document.activeElement = this; },
     }));
     const footer = Object.assign(new EventTarget(), {
+        getClientRects: () => [{}],
         querySelector: () => null,
         querySelectorAll: () => footerControls,
+        contains: element => element === footer || footerControls.includes(element),
         focus() { document.activeElement = this; },
     });
     const viewId = options.viewId ?? `view-${++serial}`;
@@ -301,7 +306,7 @@ function retry() {
     return delay;
 }
 
-test("pointer focus styling ends on keyboard input without changing terminal focus", async () => {
+test("pointer focus styling ends on keyboard navigation outside the terminal without changing focus", async () => {
     const { element } = mount();
     const { client } = attempts[0];
     attempts[0].resolve();
@@ -312,8 +317,8 @@ test("pointer focus styling ends on keyboard input without changing terminal foc
     assert.equal(client.element.dataset.aspirePointerInput, "true");
     assert.equal(pointer.defaultPrevented, false);
 
-    const keyboard = new Event("keydown", { cancelable: true });
-    element.dispatchEvent(keyboard);
+    const keyboard = Object.assign(new Event("keydown", { cancelable: true }), { key: "Tab" });
+    window.dispatchEvent(keyboard);
     assert.equal(client.element.dataset.aspirePointerInput, undefined);
     assert.equal(keyboard.defaultPrevented, false);
     assert.equal(client.focusCalls, focusCalls);
@@ -333,7 +338,7 @@ test("pointer focus listeners follow replacement clients and are removed on disp
     assert.equal(replacement.element.dataset.aspirePointerInput, "true");
 
     terminal.disposeTerminal(id);
-    element.dispatchEvent(new Event("keydown"));
+    window.dispatchEvent(new Event("keydown"));
     assert.equal(replacement.element.dataset.aspirePointerInput, "true");
 });
 
@@ -1171,34 +1176,19 @@ test("inactive dock panes wait for activation without stealing tab focus or remo
 test("hidden and read-only terminals do not take focus", async () => {
     const hidden = mount();
     hidden.element.visibility = "hidden";
-    const readOnly = mount({ options: { readOnly: true } });
+    mount({ options: { readOnly: true } });
     attempts[0].resolve();
     attempts[1].resolve();
     await settle();
     assert.equal(attempts[0].client.focusCalls, 0);
     assert.equal(attempts[1].client.focusCalls, 0);
-    terminal.refreshLayout(readOnly.id);
+    observers[1].callback();
     assert.equal(attempts[1].client.focusCalls, 0);
 
     hidden.element.visibility = "visible";
-    terminal.refreshLayout(hidden.id);
+    observers[0].callback();
     assert.equal(attempts[0].client.focusCalls, 1);
     assert.equal(attempts.length, 2);
-});
-
-test("returning to the terminal view restores focus without replacing its client", async () => {
-    const { id, element } = mount();
-    attempts[0].resolve();
-    await settle();
-    element.clientWidth = 0;
-    document.activeElement = { tagName: "BUTTON" };
-    terminal.refreshLayout(id);
-    assert.equal(attempts[0].client.focusCalls, 1);
-    element.clientWidth = 800;
-    terminal.refreshLayout(id);
-    assert.equal(document.activeElement, attempts[0].client.element);
-    assert.equal(attempts[0].client.focusCalls, 2);
-    assert.equal(attempts.length, 1);
 });
 
 test("missing WebGPU and ordinary HTTP leave renderer selection to the package", async () => {
@@ -1221,22 +1211,21 @@ test("missing WebGPU and ordinary HTTP leave renderer selection to the package",
 });
 
 test("hidden initial mounts wait for visibility without consuming the first-frame timeout", async () => {
-    const { id, element } = mount({ visible: false });
+    const { element } = mount({ visible: false });
     assert.equal(attempts.length, 0);
     element.clientWidth = 800;
     element.clientHeight = 600;
-    terminal.refreshLayout(id);
+    observers[0].callback();
     assert.equal(attempts.length, 1);
     observers[0].callback();
     assert.equal(attempts.length, 1);
     attempts[0].resolve();
     await settle();
     element.clientWidth = 0;
-    terminal.refreshLayout(id);
+    observers[0].callback();
     element.clientWidth = 800;
-    terminal.refreshLayout(id);
+    observers[0].callback();
     assert.equal(attempts.length, 1);
-    assert.equal(attempts[0].client.selectionRefreshes, 1);
     assert.equal(attempts[0].client.primaryRequests, 0);
     assert.deepEqual(attempts[0].client.sizingCalls, []);
 });
@@ -1765,6 +1754,18 @@ test("F6 focuses the footer and Shift+F6 focuses the preceding dashboard control
     assert.equal(document.activeElement, footer, "The footer itself remains reachable before controls enable");
 });
 
+test("F6 leaves focus to the browser when the footer is hidden", async () => {
+    const { footer } = mount();
+    footer.getClientRects = () => [];
+    attempts[0].resolve();
+    await settle();
+    const { client, options } = attempts[0];
+
+    client.focus();
+    assert.equal(options.onInput({ type: "key", key: "F6" }), "browser");
+    assert.equal(document.activeElement, client.element);
+});
+
 test("disposing unregisters the footer focus listener", async () => {
     const { id, footer } = mount();
     attempts[0].resolve();
@@ -1774,6 +1775,25 @@ test("disposing unregisters the footer focus listener", async () => {
     footer.dispatchEvent(event);
     assert.equal(event.defaultPrevented, false);
     assert.equal(attempts[0].client.focusCalls, 1);
+});
+
+test("container resize does not steal focus from footer controls", async () => {
+    const { element, footerControls } = mount({ options: { autoFit: true } });
+    const { client } = attempts[0];
+    attempts[0].resolve();
+    await settle();
+    attempts[0].role(true);
+    const focusCalls = client.focusCalls;
+    const sizingCalls = client.sizingCalls.length;
+    for (const control of footerControls) {
+        control.focus();
+        element.clientWidth += 10;
+        observers[0].callback();
+        await settle();
+        assert.equal(document.activeElement, control);
+    }
+    assert.equal(client.focusCalls, focusCalls);
+    assert.equal(client.sizingCalls.length, sizingCalls);
 });
 
 test("font preference follows its surface across remounts but not another surface", async () => {
@@ -1845,6 +1865,20 @@ test("font stepper states use package bounds instead of the former xterm range",
     assert.equal(state.canIncreaseFontSize, false);
 });
 
+test("the toolbar follows rendered font metrics when a follower is expanded or resized", async () => {
+    const { id } = mount();
+    const attempt = attempts[0];
+    attempt.client.geometry = { columns: 80, rows: 24, cellWidth: 10, cellHeight: 20 };
+    attempt.resolve();
+    await settle();
+    for (const [cellHeight, fontPx] of [[16.25, 13], [40, 32], [10, 8]]) {
+        attempt.options.onLayoutChange({ cellWidth: cellHeight / 2, cellHeight });
+        assert.equal(terminal.getToolbarState(id).fontPx, fontPx);
+    }
+    assert.equal(attempt.client.primaryRequests, 0, "Metric notifications must not take sizing ownership");
+    assert.deepEqual(attempt.client.sizingCalls, []);
+});
+
 test("container-sized surfaces retain the font stepper but reject fixed presets", async () => {
     const { id } = mount({ options: { chromeless: true, showDimensions: false } });
     attempts[0].resolve();
@@ -1886,6 +1920,23 @@ test("opening an auto-fit surface takes primary once and preserves font size acr
         { mode: "auto", fontSize: 18 },
     ]);
     assert.equal(attempts.length, 1);
+});
+
+test("auto-fit waits for Hex1b to measure the terminal after the first frame", async () => {
+    const { id } = mount({ options: { autoFit: true } });
+    const attempt = attempts[0];
+    attempt.client.layout = { content: { width: 0, height: 0 } };
+    attempt.resolve();
+    await settle();
+    assert.equal(attempt.client.primaryRequests, 0);
+
+    attempt.client.layout = { content: { width: 800, height: 600 } };
+    attempt.options.onLayoutChange(attempt.client.layout);
+    attempt.options.onLayoutChange(attempt.client.layout);
+    assert.equal(attempt.client.primaryRequests, 1);
+    attempt.role(true);
+    assert.deepEqual(attempt.client.sizingCalls, [{ mode: "auto", fontSize: 13 }]);
+    assert.equal(terminal.getToolbarState(id).isPrimary, true);
 });
 
 test("endpoint rebinding applies fixed sizing before mount even without a later policy update", async () => {
@@ -2048,7 +2099,7 @@ test("a quiet retained connection stays mounted until the user closes its view",
     const { id } = mount();
     attempts[0].resolve();
     await settle();
-    terminal.refreshLayout(id);
+    observers[0].callback();
     await settle();
     assert.equal(attempts[0].client.disposed, false);
     assert.equal(attempts[0].options.signal.aborted, false);
@@ -2091,7 +2142,7 @@ test("authoritative close before the first frame retains the view without retry 
     assert.equal(terminal.getTerminalSnapshot(element).ended, true);
     assert.equal(terminal.getToolbarState(id).error, null);
     assert.equal(timers.size, 0);
-    terminal.refreshLayout(id);
+    observers[0].callback();
     terminal.reconnectTerminal(id, attempts[0].options.url);
     assert.equal(attempts.length, 1);
     assert.notEqual(terminal.getTerminalSnapshot(element), null);
@@ -2599,7 +2650,7 @@ test("frontend manifest, lockfile, minified bundle and backend use the exact pai
     const lockfile = JSON.parse(await readFile(new URL("package-lock.json", dashboard), "utf8"));
     const bundle = await readFile(new URL("dist/index.min.js", assets), "utf8");
     const version = manifest.dependencies["@hex1b/web-terminal"];
-    assert.equal(version, "0.173.0");
+    assert.equal(version, "0.176.0");
     assert.equal(bundle.split(/\r?\n/, 1)[0], `// @hex1b/web-terminal ${version}; minified with Terser. See ../LICENSE.`);
     assert.equal(lockfile.packages[""].dependencies["@hex1b/web-terminal"], version);
     assert.equal(lockfile.packages["node_modules/@hex1b/web-terminal"].version, version);
@@ -2609,7 +2660,7 @@ test("frontend manifest, lockfile, minified bundle and backend use the exact pai
     assert.equal(mcp.servers.hex1b.args[0], `Hex1b.McpServer@${version}`);
 
     // Central package rows have the form:
-    //   <PackageVersion Include="Hex1b" Version="0.173.0" />
+    //   <PackageVersion Include="Hex1b" Version="0.176.0" />
     // Match each exact Include value;
     // whitespace, attribute order and either XML quote style are allowed.
     const packages = await readFile(new URL("../../Directory.Packages.props", dashboard), "utf8");

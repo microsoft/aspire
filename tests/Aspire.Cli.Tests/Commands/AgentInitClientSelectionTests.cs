@@ -4,102 +4,24 @@
 using System.Globalization;
 using System.Text.Json;
 using Aspire.Cli.Agents;
+using Aspire.Cli.Agents.AspireSkills;
+using Aspire.Cli.Agents.OpenCode;
 using Aspire.Cli.Commands;
+using Aspire.Cli.Interaction;
+using Aspire.Cli.Npm;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Tests.Agents;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Semver;
 
 namespace Aspire.Cli.Tests.Commands;
 
 public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
 {
-    [Theory]
-    [InlineData("copilot", "project", ".agents")]
-    [InlineData("opencode", "project", ".agents")]
-    [InlineData("claude", "project", ".claude")]
-    [InlineData("copilot", "global", ".agents")]
-    [InlineData("opencode", "global", ".agents")]
-    [InlineData("claude", "global", ".claude")]
-    public async Task AgentInit_ExplicitUndetectedClient_InstallsCopiedSkillsOnlyInSelectedScope(string client, string scope, string skillFolder)
-    {
-        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var homeDirectory = workspace.CreateDirectory("fake-home");
-        var detector = new TestAgentEnvironmentDetector();
-        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
-        {
-            options.CliExecutionContextFactory = _ => TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
-            options.AgentEnvironmentDetectorFactory = _ => detector;
-        });
-        using var provider = services.BuildServiceProvider();
-
-        var result = provider.GetRequiredService<RootCommand>().Parse(
-            $"agent init --agents {client} --scope {scope} --skills aspire --mcp=false");
-        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
-        Assert.Equal(scope == "global" ? 1 : 0, detector.ScanCount);
-
-        var root = scope == "project" ? workspace.WorkspaceRoot : homeDirectory;
-        var expected = Path.Combine(root.FullName, skillFolder, "skills");
-        var candidates = new[]
-        {
-            Path.Combine(workspace.WorkspaceRoot.FullName, ".agents", "skills"),
-            Path.Combine(workspace.WorkspaceRoot.FullName, ".claude", "skills"),
-            Path.Combine(homeDirectory.FullName, ".agents", "skills"),
-            Path.Combine(homeDirectory.FullName, ".claude", "skills"),
-            Path.Combine(workspace.WorkspaceRoot.FullName, ".github", "skills"),
-            Path.Combine(workspace.WorkspaceRoot.FullName, ".opencode", "skills"),
-            Path.Combine(workspace.WorkspaceRoot.FullName, ".opencode", "skill"),
-            Path.Combine(homeDirectory.FullName, ".github", "skills"),
-            Path.Combine(homeDirectory.FullName, ".opencode", "skills"),
-            Path.Combine(homeDirectory.FullName, ".opencode", "skill")
-        };
-        Assert.Equal([expected], candidates.Where(Directory.Exists));
-        Assert.Equal(
-            ["SKILL.md", Path.Combine("references", "app-commands.md")],
-            Directory.EnumerateFiles(Path.Combine(expected, "aspire"), "*", SearchOption.AllDirectories)
-                .Select(path => Path.GetRelativePath(Path.Combine(expected, "aspire"), path)).Order(StringComparer.Ordinal));
-    }
-
-    [Theory]
-    [InlineData("project")]
-    [InlineData("global")]
-    public async Task AgentInit_UniversalClients_LeaveExistingAgentSpecificSkillsUntouched(string scope)
-    {
-        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var homeDirectory = workspace.CreateDirectory("fake-home");
-        const string original = "existing agent-specific skill";
-        var existingPaths = new List<string>();
-        foreach (var root in new[] { workspace.WorkspaceRoot, homeDirectory })
-        {
-            foreach (var folder in new[] { ".github", ".opencode" })
-            {
-                var directory = Path.Combine(root.FullName, folder, "skills", "aspire");
-                Directory.CreateDirectory(directory);
-                var path = Path.Combine(directory, "SKILL.md");
-                await File.WriteAllTextAsync(path, original);
-                existingPaths.Add(path);
-            }
-        }
-
-        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
-        {
-            options.CliExecutionContextFactory = _ => TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
-        });
-        using var provider = services.BuildServiceProvider();
-
-        var result = provider.GetRequiredService<RootCommand>().Parse(
-            $"agent init --agents copilot,opencode --scope {scope} --skills aspire --mcp=false");
-        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
-        var selectedRoot = scope == "project" ? workspace.WorkspaceRoot : homeDirectory;
-        Assert.True(File.Exists(Path.Combine(selectedRoot.FullName, ".agents", "skills", "aspire", "SKILL.md")));
-        foreach (var path in existingPaths)
-        {
-            Assert.Equal(original, await File.ReadAllTextAsync(path));
-            Assert.Equal([path], Directory.EnumerateFiles(Path.GetDirectoryName(path)!, "*", SearchOption.AllDirectories));
-        }
-    }
-
     [Fact]
     public async Task AgentInit_CopilotAppCliAndEditor_AreOneDetectedSelection()
     {
@@ -115,11 +37,14 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
 
         var result = provider.GetRequiredService<RootCommand>().Parse("agent init --skills aspire --mcp=false");
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
-        Assert.True(File.Exists(Path.Combine(workspace.WorkspaceRoot.FullName, ".agents", "skills", "aspire", "SKILL.md")));
-        Assert.False(Directory.Exists(Path.Combine(workspace.WorkspaceRoot.FullName, ".claude")));
-        Assert.True(AgentClient.Copilot.Includes(AgentEnvironment.CopilotApp));
-        Assert.True(AgentClient.Copilot.Includes(AgentEnvironment.CopilotCli));
-        Assert.True(AgentClient.Copilot.Includes(AgentEnvironment.VsCode));
+        var copilot = provider.GetServices<IAgentClient>().Single(client => string.Equals(client.Id, "copilot", StringComparisons.AgentClientId));
+        Assert.True(copilot.HasIntegrationRegistration(
+            workspace.WorkspaceRoot, AgentConfigurationScope.Project, [SkillSource.BuiltIn]));
+        Assert.False(provider.GetServices<IAgentClient>()
+            .Single(client => string.Equals(client.Id, "claude", StringComparisons.AgentClientId))
+            .HasIntegrationRegistration(workspace.WorkspaceRoot, AgentConfigurationScope.Project, [SkillSource.BuiltIn]));
+        Assert.False(Directory.Exists(Path.Combine(workspace.WorkspaceRoot.FullName, ".agents", "skills")));
+        Assert.Equal(AgentEnvironment.CopilotApp | AgentEnvironment.CopilotCli | AgentEnvironment.VsCode, copilot.Environments);
     }
 
     [Theory]
@@ -141,8 +66,9 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
     [InlineData("global", false, false, nameof(AgentEnvironment.ClaudeCode), "claude")]
     [InlineData("project", false, true, nameof(AgentEnvironment.OpenCode), "opencode")]
     [InlineData("global", false, true, nameof(AgentEnvironment.OpenCode), "opencode")]
+    [InlineData("global", true, true, nameof(AgentEnvironment.CopilotApp) + "," + nameof(AgentEnvironment.ClaudeCode), "copilot,claude")]
     public async Task AgentInit_DefaultsUseDetectionOrCopilotFallback_IndependentOfAssetsAndScope(
-        string scope, bool installSkills, bool configureMcp, string? detectedEnvironmentName, string expectedClients)
+        string scope, bool configureAspire, bool configureMcp, string? detectedEnvironmentName, string expectedClients)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var homeDirectory = workspace.CreateDirectory("fake-home");
@@ -163,44 +89,46 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
 
         var result = provider.GetRequiredService<RootCommand>().Parse(
-            $"agent init --scope {scope} --skills {(installSkills ? "aspire" : "none")} --mcp={configureMcp}");
+            $"agent init --scope {scope} --skills {(configureAspire ? "aspire" : "none")} --mcp={configureMcp}");
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
         Assert.Equal(1, detector.ScanCount);
         var agentPrompt = Assert.Single(interaction.MultiSelectionPromptCalls,
             call => call.PromptText == AgentCommandStrings.InitCommand_SelectAgentsPrompt);
         Assert.Equal(expectedClients, agentPrompt.DefaultValue);
-        Assert.Equal(expectedClients.Split(','), agentPrompt.PreSelected.Cast<AgentClient>().Select(client => client.Id));
+        Assert.Equal(expectedClients.Split(','), agentPrompt.PreSelected.Cast<IAgentClient>().Select(client => client.Id), StringComparers.AgentClientId);
 
-        var executionContext = provider.GetRequiredService<CliExecutionContext>();
-        var environment = provider.GetRequiredService<IEnvironment>();
+        var clients = provider.GetServices<IAgentClient>().ToArray();
         var selectedScope = scope == "project" ? AgentConfigurationScope.Project : AgentConfigurationScope.Global;
-        var defaults = AgentClient.All.Where(client => expectedClients.Split(',').Contains(client.Id)).ToArray();
+        var defaults = clients.Where(client => expectedClients.Split(',').Contains(client.Id, StringComparers.AgentClientId)).ToArray();
         Assert.Equal(
             configureMcp
-                ? defaults.Select(client => client.GetMcpConfigPath(selectedScope, workspace.WorkspaceRoot, executionContext, environment)).Distinct().Order(StringComparer.Ordinal)
+                ? defaults.Select(client => client.GetMcpConfigPath(selectedScope, workspace.WorkspaceRoot)).Distinct().Order(StringComparer.Ordinal)
                 : [],
-            AgentClient.All.Select(client => client.GetMcpConfigPath(selectedScope, workspace.WorkspaceRoot, executionContext, environment))
+            clients.Select(client => client.GetMcpConfigPath(selectedScope, workspace.WorkspaceRoot))
                 .Distinct().Where(File.Exists).Order(StringComparer.Ordinal));
         Assert.Equal(
-            installSkills
-                ? defaults.Select(client => client.GetSkillBaseDirectory(selectedScope, workspace.WorkspaceRoot, executionContext, environment)).Distinct().Order(StringComparer.Ordinal)
+            configureAspire
+                ? defaults.Select(client => client.GetIntegrationConfigPath(selectedScope, workspace.WorkspaceRoot)).Distinct().Order(StringComparer.Ordinal)
                 : [],
-            AgentClient.All.Select(client => client.GetSkillBaseDirectory(selectedScope, workspace.WorkspaceRoot, executionContext, environment))
-                .Distinct().Where(directory => File.Exists(Path.Combine(directory, "aspire", "SKILL.md"))).Order(StringComparer.Ordinal));
+            clients.Where(client =>
+                    File.Exists(client.GetIntegrationConfigPath(selectedScope, workspace.WorkspaceRoot)) &&
+                    client.HasIntegrationRegistration(
+                        workspace.WorkspaceRoot, selectedScope, [SkillSource.BuiltIn]))
+                .Select(client => client.GetIntegrationConfigPath(selectedScope, workspace.WorkspaceRoot))
+                .Distinct().Order(StringComparer.Ordinal));
         var unselectedRoot = scope == "project" ? homeDirectory : workspace.WorkspaceRoot;
         Assert.False(Directory.Exists(Path.Combine(unselectedRoot.FullName, ".agents")));
         Assert.Equal(
-            (installSkills || configureMcp) && selectedScope is AgentConfigurationScope.Global && detectedEnvironment is { } detected &&
-                defaults.Any(client => client.Includes(detected)) ? detected : AgentEnvironment.None,
-            hooks.ConfiguredEnvironments);
+            configureAspire || configureMcp ? expectedClients.Split(',') : [],
+            hooks.SelectedClientIds);
     }
 
     [Theory]
-    [InlineData("project", false, 0)]
-    [InlineData("global", false, 0)]
-    [InlineData("project", true, 0)]
-    [InlineData("global", true, 1)]
-    public async Task AgentInit_ExplicitAgents_DetectsOnlyForConsentedGlobalAssets(string scope, bool configureMcp, int expectedScanCount)
+    [InlineData("project", false)]
+    [InlineData("global", false)]
+    [InlineData("project", true)]
+    [InlineData("global", true)]
+    public async Task AgentInit_ExplicitAgents_SkipDetectionAndConfigureHooksOnlyForAspireAssets(string scope, bool configureMcp)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var homeDirectory = workspace.CreateDirectory("fake-home");
@@ -217,8 +145,8 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         var result = provider.GetRequiredService<RootCommand>().Parse(
             $"agent init --agents claude --scope {scope} --skills none --mcp={configureMcp}");
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
-        Assert.Equal(expectedScanCount, detector.ScanCount);
-        Assert.Equal(expectedScanCount == 1 ? AgentEnvironment.ClaudeCode : AgentEnvironment.None, hooks.ConfiguredEnvironments);
+        Assert.Equal(0, detector.ScanCount);
+        Assert.Equal(configureMcp ? ["claude"] : [], hooks.SelectedClientIds);
     }
 
     [Theory]
@@ -304,6 +232,53 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         Assert.Equal(before, GetFilesWithoutCliLogs(workspace.WorkspaceRoot));
     }
 
+    [Theory]
+    [InlineData("agent init")]
+    [InlineData("mcp init")]
+    [InlineData("init")]
+    [InlineData("new aspire-empty")]
+    public void AgentSelection_OptionUsesRegisteredClients(string command)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        services.RemoveAll<IAgentClient>();
+        services.AddSingleton<IAgentClient, OpenCodeAgentClient>();
+        using var provider = services.BuildServiceProvider();
+        var root = provider.GetRequiredService<RootCommand>();
+        foreach (var selection in new[] { "opencode", "OpEnCoDe", "all", "none" })
+        {
+            var result = root.Parse($"{command} --agents {selection}");
+            Assert.Empty(result.Errors);
+            Assert.Equal(selection, result.GetValue<string?>("--agents"));
+        }
+
+        var rejected = root.Parse($"{command} --agents copilot");
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture,
+            AgentCommandStrings.InitCommand_InvalidEnvironments, "copilot", "opencode", "all", "none"),
+            Assert.Single(rejected.Errors).Message);
+        Assert.Equal(["all", "none", "opencode"],
+            root.Parse($"{command} --agents ").GetCompletions().Select(item => item.Label).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task AgentInit_AllUsesOnlyRegisteredClients()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        services.RemoveAll<IAgentClient>();
+        services.AddSingleton<IAgentClient, OpenCodeAgentClient>();
+        using var provider = services.BuildServiceProvider();
+        var before = GetFilesWithoutCliLogs(workspace.WorkspaceRoot);
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            "agent init --agents all --scope project --skills none --mcp");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Equal(before.Append(Path.Combine(workspace.WorkspaceRoot.FullName, "opencode.jsonc")).Order(StringComparer.Ordinal),
+            GetFilesWithoutCliLogs(workspace.WorkspaceRoot));
+        Assert.Equal("opencode", Assert.Single(provider.GetServices<IAgentClient>()).Id);
+    }
+
     [Fact]
     public async Task AgentInit_InteractiveEmptySelection_DoesNotConfigureDefaultClients()
     {
@@ -315,7 +290,7 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
             PromptForSelectionsCallback = (prompt, choices, _, _) =>
             {
                 Assert.Equal(AgentCommandStrings.InitCommand_SelectAgentsPrompt, prompt);
-                Assert.Equal([AgentClient.Copilot, AgentClient.ClaudeCode, AgentClient.OpenCode], choices.Cast<AgentClient>());
+                Assert.Equal(["copilot", "claude", "opencode"], choices.Cast<IAgentClient>().Select(client => client.Id), StringComparers.AgentClientId);
                 return [];
             },
             ConfirmCallback = (_, _) => throw new InvalidOperationException("Assets must not be prompted for an empty agent selection."),
@@ -335,7 +310,7 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
         Assert.Equal(before, GetFilesWithoutCliLogs(workspace.WorkspaceRoot));
         Assert.Empty(homeDirectory.GetFileSystemInfos());
-        Assert.Equal(AgentEnvironment.None, hooks.ConfiguredEnvironments);
+        Assert.Empty(hooks.SelectedClientIds);
     }
 
     [Theory]
@@ -348,31 +323,19 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
     public async Task AgentInit_InstallationLocations_ShowSelectedAssetsAndSharedConsumers(string scope, bool installSkills, bool configureMcp)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "apphost.cs"), string.Empty);
         var homeDirectory = workspace.CreateDirectory("fake-home");
         var labels = new List<string>();
-        var locations = new List<string>();
+        var subtleMessages = new List<string>();
         var interaction = new TestInteractionService
         {
             PromptForSelectionsCallback = (prompt, choices, formatter, _) =>
             {
-                if (prompt == AgentCommandStrings.InitCommand_SelectSkills)
-                {
-                    return installSkills
-                        ? choices.Cast<object>().OfType<SkillDefinition>().Where(static skill => skill.HasName("aspire")).Cast<object>().ToArray()
-                        : [];
-                }
-
                 Assert.Equal(AgentCommandStrings.InitCommand_SelectAgentsPrompt, prompt);
                 labels.AddRange(choices.Cast<object>().Select(formatter));
-                return [AgentClient.Copilot];
+                return choices.Cast<IAgentClient>().Where(client => string.Equals(client.Id, "copilot", StringComparisons.AgentClientId)).Cast<object>().ToArray();
             },
-            DisplaySubtleMessageCallback = message =>
-            {
-                if (message.StartsWith(AgentCommandStrings.InitCommand_InstallationLocations, StringComparison.Ordinal))
-                {
-                    locations.Add(message);
-                }
-            }
+            DisplaySubtleMessageCallback = subtleMessages.Add
         };
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
@@ -381,9 +344,105 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         });
         using var provider = services.BuildServiceProvider();
         var result = provider.GetRequiredService<RootCommand>().Parse(
-            $"agent init --scope {scope} --skills {(installSkills ? "aspire" : "none")} --mcp={configureMcp}");
+            $"agent init --scope {scope} --skills {(installSkills ? "dotnet-inspect" : "none")} --mcp={configureMcp}");
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
-        await Verify(new { Agents = labels, Locations = Assert.Single(locations) }).UseParameters(scope, installSkills, configureMcp);
+        Assert.Empty(subtleMessages);
+        await Verify(new
+        {
+            Agents = labels,
+            Results = interaction.DisplayedMessages.Select(message => message.Message
+                .Replace(homeDirectory.FullName, "~", StringComparison.Ordinal)
+                .Replace(workspace.WorkspaceRoot.FullName, "<workspace>", StringComparison.Ordinal)
+                .Replace('\\', '/'))
+        }).UseParameters(scope, installSkills, configureMcp);
+    }
+
+    [Theory]
+    [InlineData("project", "installed")]
+    [InlineData("global", "installed")]
+    [InlineData("project", "skipped")]
+    [InlineData("project", "failed")]
+    public async Task AgentInit_SkillSummary_GroupsInstalledSkillsByLocationAndAgent(string scope, string playwrightOutcome)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "apphost.cs"), string.Empty);
+        var homeDirectory = workspace.CreateDirectory("fake-home");
+        var interaction = new TestInteractionService();
+        var version = SemVersion.Parse("0.1.3", SemVersionStyles.Strict);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.CliExecutionContextFactory = _ => TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
+            options.InteractionServiceFactory = _ => interaction;
+            options.NpmRunnerFactory = _ => new FakeNpmRunner
+            {
+                IsAvailable = playwrightOutcome != "skipped",
+                ResolvePackageAsyncCallback = (_, _, _) => Task.FromResult<NpmPackageInfo?>(
+                    playwrightOutcome == "installed" ? new NpmPackageInfo { Version = version } : null)
+            };
+            options.PlaywrightCliRunnerFactory = _ => new FakePlaywrightCliRunner { InstalledVersion = version };
+        });
+        using var provider = services.BuildServiceProvider();
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --agents copilot,claude,opencode --scope {scope} --skills dotnet-inspect,playwright-cli --mcp=false");
+
+        Assert.Equal(playwrightOutcome == "failed" ? CliExitCodes.InvalidCommand : CliExitCodes.Success,
+            await result.InvokeAsync().DefaultTimeout());
+        var summary = Assert.Single(interaction.DisplayedMessages,
+            message => message.Message.StartsWith(AgentCommandStrings.InitCommand_InstalledSkillsSummary, StringComparison.Ordinal));
+        foreach (var client in provider.GetServices<IAgentClient>())
+        {
+            var directory = client.GetSkillBaseDirectory(Enum.Parse<AgentConfigurationScope>(scope, ignoreCase: true), workspace.WorkspaceRoot);
+            Assert.True(File.Exists(Path.Combine(directory, "dotnet-inspect", "SKILL.md")));
+            Assert.Equal(playwrightOutcome == "installed", File.Exists(Path.Combine(directory, "playwright-cli", "SKILL.md")));
+        }
+
+        if (playwrightOutcome == "installed")
+        {
+            var previousCount = interaction.DisplayedMessages.Count;
+            Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+            Assert.Equal(summary, Assert.Single(interaction.DisplayedMessages.Skip(previousCount),
+                message => message.Message.StartsWith(AgentCommandStrings.InitCommand_InstalledSkillsSummary, StringComparison.Ordinal)));
+        }
+
+        await Verify(summary.Message)
+            .UseParameters(scope, playwrightOutcome == "installed" ? "installed" : "not-installed")
+            .DisableRequireUniquePrefix();
+    }
+
+    [Fact]
+    public async Task AgentInit_SkillSummary_IncludesOnlySuccessfulPlaywrightDestinations()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "apphost.cs"), string.Empty);
+        var homeDirectory = workspace.CreateDirectory("fake-home");
+        var blockedSkillPath = Path.Combine(workspace.WorkspaceRoot.FullName, ".claude", "skills", "playwright-cli");
+        await AgentConfigurationTestContext.WriteAsync(blockedSkillPath, "blocked destination");
+        var interaction = new TestInteractionService();
+        var version = SemVersion.Parse("0.1.3", SemVersionStyles.Strict);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.CliExecutionContextFactory = _ => TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
+            options.InteractionServiceFactory = _ => interaction;
+            options.NpmRunnerFactory = _ => new FakeNpmRunner
+            {
+                ResolvePackageAsyncCallback = (_, _, _) => Task.FromResult<NpmPackageInfo?>(new NpmPackageInfo { Version = version })
+            };
+            options.PlaywrightCliRunnerFactory = _ => new FakePlaywrightCliRunner { InstalledVersion = version };
+        });
+        using var provider = services.BuildServiceProvider();
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            "agent init --agents copilot,claude,opencode --scope project --skills playwright-cli --mcp=false");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Empty(interaction.DisplayedErrors);
+        var warning = Assert.Single(interaction.DisplayedMessages, message => message.Emoji.Equals(KnownEmojis.PoliceCarLight));
+        Assert.Equal(AgentCommandStrings.PlaywrightCliInstaller_InstalledWithMirrorWarnings, warning.Message);
+        Assert.Equal("# Playwright CLI Skill", await File.ReadAllTextAsync(
+            Path.Combine(workspace.WorkspaceRoot.FullName, ".agents", "skills", "playwright-cli", "SKILL.md")));
+        Assert.Equal("blocked destination", await File.ReadAllTextAsync(blockedSkillPath));
+        var summary = Assert.Single(interaction.DisplayedMessages,
+            message => message.Message.StartsWith(AgentCommandStrings.InitCommand_InstalledSkillsSummary, StringComparison.Ordinal));
+        await Verify(summary.Message);
     }
 
     [Fact]
@@ -391,25 +450,57 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var homeDirectory = workspace.CreateDirectory("fake-home");
+        // Bound nearest-settings discovery to this workspace.
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "aspire.config.json"), "{}");
+        var skillPath = Path.Combine(workspace.WorkspaceRoot.FullName, ".agents", "skills", "aspire", "SKILL.md");
+        const string skill = "My customized Aspire instructions.";
+        await AgentConfigurationTestContext.WriteAsync(skillPath, skill);
         var prompts = new List<string>();
+        var warnings = new List<string>();
+        var expectedWarnings = new[]
+        {
+            AgentCommandStrings.InitCommand_SkillSourcesExplanation,
+            $"[yellow]{SharedCommandStrings.SourceTrustWarning}[/]"
+        };
         var interaction = new TestInteractionService
         {
-            PromptForSelectionsCallback = (prompt, choices, _, _) =>
+            DisplayMessageCallback = (emoji, message, _) =>
+            {
+                if (emoji.Equals(KnownEmojis.Information) || emoji.Equals(KnownEmojis.PoliceCarLight))
+                {
+                    warnings.Add(message);
+                }
+            },
+            PromptForSelectionsCallback = (prompt, choices, formatter, _) =>
             {
                 prompts.Add(prompt);
-                return prompt == AgentCommandStrings.InitCommand_SelectSkills
-                    ? choices.Cast<object>().OfType<SkillDefinition>().Where(skill => skill.HasName("aspire")).Cast<object>().ToArray()
-                    : [AgentClient.Copilot];
+                if (prompt == AgentCommandStrings.InitCommand_SelectAgentsPrompt)
+                {
+                    return choices.Cast<IAgentClient>().Where(client => string.Equals(client.Id, "copilot", StringComparisons.AgentClientId)).Cast<object>().ToArray();
+                }
+                Assert.Equal(AgentCommandStrings.InitCommand_SelectSkills, prompt);
+                Assert.Equal(expectedWarnings, warnings);
+                Assert.Equal(["aspire", "playwright-cli"], choices.Cast<string>());
+                Assert.Equal($"aspire — {AgentCommandStrings.InitCommand_AspireSkillChoice}", formatter("aspire"));
+                return ["aspire"];
             },
             ConfirmCallback = (prompt, _) =>
             {
                 prompts.Add(prompt);
-                return true;
+                return prompt == AgentCommandStrings.InitCommand_ConfigureMcpServerPrompt;
             },
-            PromptForSelectionCallback = (prompt, choices, _, _) =>
+            PromptForSelectionCallback = (prompt, choices, formatter, _) =>
             {
                 prompts.Add(prompt);
+                Assert.Equal("Where should skills and tools be installed?", prompt);
                 Assert.Equal([AgentConfigurationScope.Project, AgentConfigurationScope.Global], choices.Cast<AgentConfigurationScope>());
+                Assert.Equal(
+                    [
+                        "This project (In your workspace, ready to commit with your project)",
+                        "Global (In your home directory, available across all projects)"
+                    ],
+                    choices.Cast<object>().Select(formatter));
+                Assert.Equal(expectedWarnings, warnings);
                 Assert.Empty(homeDirectory.GetFileSystemInfos());
                 return AgentConfigurationScope.Global;
             }
@@ -419,6 +510,7 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
             options.CliExecutionContextFactory = _ => TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
             options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
             options.InteractionServiceFactory = _ => interaction;
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
         });
         using var provider = services.BuildServiceProvider();
 
@@ -428,8 +520,62 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
             [AgentCommandStrings.InitCommand_SelectAgentsPrompt, AgentCommandStrings.InitCommand_SelectSkills,
                 AgentCommandStrings.InitCommand_ConfigureMcpServerPrompt, AgentCommandStrings.InitCommand_SelectScopePrompt],
             prompts);
-        Assert.True(File.Exists(Path.Combine(homeDirectory.FullName, ".agents", "skills", "aspire", "SKILL.md")));
+        Assert.Equal(expectedWarnings, warnings);
+        Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));
+        var copilot = provider.GetServices<IAgentClient>().Single(client =>
+            string.Equals(client.Id, "copilot", StringComparisons.AgentClientId));
+        Assert.True(copilot.HasIntegrationRegistration(
+            workspace.WorkspaceRoot, AgentConfigurationScope.Global, [SkillSource.BuiltIn]));
         Assert.True(File.Exists(Path.Combine(homeDirectory.FullName, ".copilot", "mcp-config.json")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AgentInit_AspireConfigurationErrors_OnlyBlockAspireSelection(bool configureAspire)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var homeDirectory = workspace.CreateDirectory("fake-home");
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "aspire.config.json"),
+            """{"skillSources":{"default":{"repository":""}}}""");
+        var skillsPrompted = false;
+        var interaction = new TestInteractionService
+        {
+            PromptForSelectionsCallback = (prompt, choices, _, _) =>
+            {
+                if (prompt == AgentCommandStrings.InitCommand_SelectAgentsPrompt)
+                {
+                    return choices.Cast<IAgentClient>().Where(client => string.Equals(client.Id, "copilot", StringComparisons.AgentClientId)).Cast<object>().ToArray();
+                }
+                Assert.Equal(AgentCommandStrings.InitCommand_SelectSkills, prompt);
+                skillsPrompted = true;
+                return configureAspire ? ["aspire"] : [];
+            },
+            ConfirmCallback = (prompt, _) => prompt == AgentCommandStrings.InitCommand_ConfigureMcpServerPrompt,
+            PromptForSelectionCallback = (_, _, _, _) => AgentConfigurationScope.Global
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.CliExecutionContextFactory = _ => TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
+            options.InteractionServiceFactory = _ => interaction;
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse("agent init");
+        Assert.Equal(configureAspire ? CliExitCodes.InvalidCommand : CliExitCodes.Success,
+            await result.InvokeAsync().DefaultTimeout());
+        Assert.True(skillsPrompted);
+        Assert.Equal(!configureAspire, File.Exists(Path.Combine(homeDirectory.FullName, ".copilot", "mcp-config.json")));
+        if (configureAspire)
+        {
+            Assert.Single(interaction.DisplayedErrors);
+        }
+        else
+        {
+            Assert.Empty(interaction.DisplayedErrors);
+        }
     }
 
     [Fact]
@@ -439,9 +585,10 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         var homeDirectory = workspace.CreateDirectory("fake-home");
         var interaction = new TestInteractionService
         {
-            PromptForSelectionsCallback = (prompt, _, _, _) =>
+            PromptForSelectionsCallback = (prompt, choices, _, _) =>
             {
-                return prompt == AgentCommandStrings.InitCommand_SelectAgentsPrompt ? [AgentClient.Copilot] : [];
+                return prompt == AgentCommandStrings.InitCommand_SelectAgentsPrompt
+                    ? choices.Cast<IAgentClient>().Where(client => string.Equals(client.Id, "copilot", StringComparisons.AgentClientId)).Cast<object>().ToArray() : [];
             },
             PromptForSelectionCallback = (_, _, _, _) => throw new InvalidOperationException("Scope must not be prompted without selected assets.")
         };
@@ -454,32 +601,27 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var before = GetFilesWithoutCliLogs(workspace.WorkspaceRoot);
 
-        var result = provider.GetRequiredService<RootCommand>().Parse("agent init --skills none");
+        var result = provider.GetRequiredService<RootCommand>().Parse("agent init");
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
         Assert.Equal(before, GetFilesWithoutCliLogs(workspace.WorkspaceRoot));
         Assert.Empty(homeDirectory.GetFileSystemInfos());
     }
 
     [Fact]
-    public async Task AgentInit_DuplicateClientsAndSharedDestinations_AreReportedOnce()
+    public async Task AgentInit_DuplicateClients_ConfigureEachIntegrationOnce()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var interaction = new TestInteractionService
-        {
-            PromptForSelectionsCallback = (_, choices, _, _) => choices.Cast<object>()
-                .OfType<SkillDefinition>()
-                .Where(skill => skill.HasName("aspire")).Cast<object>().ToList()
-        };
-        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
-        {
-            options.InteractionServiceFactory = _ => interaction;
-        });
-        using var provider = services.BuildServiceProvider();
+        using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
 
-        var result = provider.GetRequiredService<RootCommand>().Parse("agent init --agents COPILOT,copilot,OpenCode --skills aspire");
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            "agent init --agents COPILOT,copilot,OpenCode --scope project --skills aspire --mcp=false");
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
-        var summary = Assert.Single(interaction.DisplayedMessages, message => message.Message.StartsWith(AgentCommandStrings.InitCommand_InstalledSkillsSummary, StringComparison.Ordinal));
-        await Verify(summary.Message);
+        foreach (var client in provider.GetServices<IAgentClient>()
+            .Where(client => client.Id is "copilot" or "opencode"))
+        {
+            Assert.True(client.HasIntegrationRegistration(
+                workspace.WorkspaceRoot, AgentConfigurationScope.Project, [SkillSource.BuiltIn]));
+        }
     }
 
     [Theory]
@@ -494,6 +636,7 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.CliExecutionContextFactory = _ => executionContext;
+            options.TelemetryHookConfiguratorFactory = _ => new TestTelemetryHookConfigurator();
         });
         services.AddSingleton<IEnvironment>(environment);
         using var provider = services.BuildServiceProvider();
@@ -503,7 +646,7 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
 
         var selectedScope = scope == "project" ? AgentConfigurationScope.Project : AgentConfigurationScope.Global;
-        var paths = AgentClient.All.Select(client => client.GetMcpConfigPath(selectedScope, workspace.WorkspaceRoot, executionContext, environment)).Distinct().ToArray();
+        var paths = provider.GetServices<IAgentClient>().Select(client => client.GetMcpConfigPath(selectedScope, workspace.WorkspaceRoot)).Distinct().ToArray();
         var root = selectedScope is AgentConfigurationScope.Project ? workspace.WorkspaceRoot : homeDirectory;
         var contents = new Dictionary<string, JsonElement>();
         foreach (var path in paths)
@@ -591,6 +734,7 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.InteractionServiceFactory = _ => interaction;
+            options.TelemetryHookConfiguratorFactory = _ => new TestTelemetryHookConfigurator();
         });
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -618,6 +762,7 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.CliExecutionContextFactory = _ => TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
+            options.TelemetryHookConfiguratorFactory = _ => new TestTelemetryHookConfigurator();
         });
         services.AddSingleton<IEnvironment>(new TestEnvironment(new Dictionary<string, string?> { [variable] = value }));
         using var provider = services.BuildServiceProvider();
@@ -647,7 +792,8 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         var executionContext = TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
         var scope = scopeName == "project" ? AgentConfigurationScope.Project : AgentConfigurationScope.Global;
         var configDirectory = new DirectoryInfo(Path.GetDirectoryName(
-            AgentClient.OpenCode.GetMcpConfigPath(scope, workspace.WorkspaceRoot, executionContext, environment))!);
+            scope is AgentConfigurationScope.Project ? OpenCodePaths.GetMcpConfigPath(workspace.WorkspaceRoot)
+                : OpenCodePaths.GetGlobalMcpConfigPath(executionContext, environment))!);
         configDirectory.Create();
         if (jsonExists)
         {
@@ -670,7 +816,8 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
             $"agent init --agents opencode --scope {scopeName} --skills none --mcp");
 
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
-        Assert.Equal(expectedPath, AgentClient.OpenCode.GetMcpConfigPath(scope, workspace.WorkspaceRoot, executionContext, environment));
+        var openCode = provider.GetServices<IAgentClient>().Single(client => string.Equals(client.Id, "opencode", StringComparisons.AgentClientId));
+        Assert.Equal(expectedPath, openCode.GetMcpConfigPath(scope, workspace.WorkspaceRoot));
         Assert.Equal(before.Append(expectedPath).Distinct().Order(StringComparer.Ordinal), GetFilesWithoutCliLogs(workspace.WorkspaceRoot));
         var configurations = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var path in Directory.EnumerateFiles(configDirectory.FullName, "opencode.json*"))
@@ -694,7 +841,8 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         var environment = new TestEnvironment();
         var executionContext = TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
         var scope = scopeName == "project" ? AgentConfigurationScope.Project : AgentConfigurationScope.Global;
-        var configDirectory = Path.GetDirectoryName(AgentClient.OpenCode.GetMcpConfigPath(scope, workspace.WorkspaceRoot, executionContext, environment))!;
+        var configDirectory = Path.GetDirectoryName(scope is AgentConfigurationScope.Project
+            ? OpenCodePaths.GetMcpConfigPath(workspace.WorkspaceRoot) : OpenCodePaths.GetGlobalMcpConfigPath(executionContext, environment))!;
         Directory.CreateDirectory(configDirectory);
         var originals = new Dictionary<string, string>();
         foreach (var fileName in jsoncExists ? new[] { "opencode.json", "opencode.jsonc" } : ["opencode.json"])
@@ -748,7 +896,8 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         var environment = new TestEnvironment();
         var executionContext = TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
         var scope = scopeName == "project" ? AgentConfigurationScope.Project : AgentConfigurationScope.Global;
-        var jsoncPath = AgentClient.OpenCode.GetMcpConfigPath(scope, workspace.WorkspaceRoot, executionContext, environment);
+        var jsoncPath = scope is AgentConfigurationScope.Project ? OpenCodePaths.GetMcpConfigPath(workspace.WorkspaceRoot)
+            : OpenCodePaths.GetGlobalMcpConfigPath(executionContext, environment);
         var jsonPath = Path.ChangeExtension(jsoncPath, ".json");
         const string original = """{"mcp":{"aspire":{"type":"local","command":["aspire","mcp","start"],"enabled":true}}}""";
         const string jsonc = """{"mcp":{"aspire":{"type":"remote","url":"https://example.test/mcp","enabled":true}}}""";
@@ -768,21 +917,6 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
         Assert.Equal(original, await File.ReadAllTextAsync(jsonPath));
         Assert.Equal(jsonc, await File.ReadAllTextAsync(jsoncPath));
-    }
-
-    [Fact]
-    public async Task OpenCodeMcpConfig_LocalPartialEntry_UsesSiblingCommand()
-    {
-        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var jsoncPath = Path.Combine(workspace.WorkspaceRoot.FullName, "opencode.jsonc");
-        var jsonPath = Path.ChangeExtension(jsoncPath, ".json");
-        await File.WriteAllTextAsync(jsonPath, """{"mcp":{"aspire":{"type":"local","command":["aspire","mcp","start"]}}}""");
-        await File.WriteAllTextAsync(jsoncPath, """{"mcp":{"aspire":{"type":"local","enabled":true}}}""");
-
-        var (_, configFilePath) = await McpConfigFileHelper.ReadSelectedConfigAsync(
-            jsoncPath, AgentClient.OpenCode, AgentConfigurationScope.Project, new TestEnvironment(), CancellationToken.None);
-
-        Assert.Equal(jsonPath, configFilePath);
     }
 
     [Fact]
@@ -811,7 +945,7 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         Assert.Equal(before.Append(jsoncPath).Order(StringComparer.Ordinal), GetFilesWithoutCliLogs(workspace.WorkspaceRoot));
         Assert.Equal(
             string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_McpConfigurationDescription,
-                AgentClient.OpenCode.DisplayName, jsoncPath),
+                AgentCommandStrings.Environment_OpenCode, jsoncPath),
             Assert.Single(interaction.DisplayedMessages).Message);
     }
 
@@ -827,7 +961,8 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         var environment = new TestEnvironment();
         var executionContext = TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
         var scope = scopeName == "project" ? AgentConfigurationScope.Project : AgentConfigurationScope.Global;
-        var jsoncPath = AgentClient.OpenCode.GetMcpConfigPath(scope, workspace.WorkspaceRoot, executionContext, environment);
+        var jsoncPath = scope is AgentConfigurationScope.Project ? OpenCodePaths.GetMcpConfigPath(workspace.WorkspaceRoot)
+            : OpenCodePaths.GetGlobalMcpConfigPath(executionContext, environment);
         var jsonPath = Path.ChangeExtension(jsoncPath, ".json");
         const string original = """{"preference":true,"mcp":{"aspire":{"type":"local","command":["aspire","mcp","start"],"enabled":false},"other":{"command":["other"]}}}""";
         var jsonc = partialOverride
@@ -878,7 +1013,8 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         var environment = new TestEnvironment();
         var executionContext = TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
         var scope = scopeName == "project" ? AgentConfigurationScope.Project : AgentConfigurationScope.Global;
-        var jsoncPath = AgentClient.OpenCode.GetMcpConfigPath(scope, workspace.WorkspaceRoot, executionContext, environment);
+        var jsoncPath = scope is AgentConfigurationScope.Project ? OpenCodePaths.GetMcpConfigPath(workspace.WorkspaceRoot)
+            : OpenCodePaths.GetGlobalMcpConfigPath(executionContext, environment);
         var jsonPath = Path.ChangeExtension(jsoncPath, ".json");
         const string original = """{"model":"keep-jsonc"}""";
         Directory.CreateDirectory(Path.GetDirectoryName(jsoncPath)!);
@@ -941,21 +1077,23 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
             ["CLAUDE_CONFIG_DIR"] = claude.FullName,
             ["OPENCODE_CONFIG"] = Path.Combine(openCode.FullName, "custom.json")
         });
-        var executionContext = TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot);
-        var originals = new Dictionary<string, string>();
-        foreach (var client in AgentClient.All)
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
-            var path = client.GetMcpConfigPath(AgentConfigurationScope.Global, workspace.WorkspaceRoot, executionContext, environment);
-            var content = client == AgentClient.OpenCode
+            options.TelemetryHookConfiguratorFactory = _ => new TestTelemetryHookConfigurator();
+        });
+        services.AddSingleton<IEnvironment>(environment);
+        using var provider = services.BuildServiceProvider();
+        var originals = new Dictionary<string, string>();
+        foreach (var client in provider.GetServices<IAgentClient>())
+        {
+            var path = client.GetMcpConfigPath(AgentConfigurationScope.Global, workspace.WorkspaceRoot);
+            var content = string.Equals(client.Id, "opencode", StringComparisons.AgentClientId)
                 ? """{ "mcp": { "aspire": { "command": ["pinned-aspire"] } }, "preference": true }"""
                 : """{ "mcpServers": { "aspire": { "command": "pinned-aspire" } }, "preference": true }""";
             originals.Add(path, content);
             await File.WriteAllTextAsync(path, content);
         }
 
-        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
-        services.AddSingleton<IEnvironment>(environment);
-        using var provider = services.BuildServiceProvider();
         var before = GetFilesWithoutCliLogs(workspace.WorkspaceRoot);
         var result = provider.GetRequiredService<RootCommand>().Parse("agent init --agents all --scope global --skills none --mcp");
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
@@ -975,8 +1113,7 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var homeDirectory = workspace.CreateDirectory("fake-home");
         var executionContext = TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
-        var client = AgentClient.Copilot;
-        var path = client.GetMcpConfigPath(AgentConfigurationScope.Global, workspace.WorkspaceRoot, executionContext, new TestEnvironment());
+        var path = Path.Combine(homeDirectory.FullName, ".copilot", "mcp-config.json");
         var environment = new TestEnvironment(new Dictionary<string, string?> { ["OPENCODE_CONFIG"] = path });
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var original = pinned
@@ -986,6 +1123,7 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.CliExecutionContextFactory = _ => executionContext;
+            options.TelemetryHookConfiguratorFactory = _ => new TestTelemetryHookConfigurator();
         });
         services.AddSingleton<IEnvironment>(environment);
         using var provider = services.BuildServiceProvider();
@@ -1005,8 +1143,7 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var homeDirectory = workspace.CreateDirectory("fake-home");
         var executionContext = TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
-        var client = AgentClient.Copilot;
-        var path = client.GetMcpConfigPath(AgentConfigurationScope.Global, workspace.WorkspaceRoot, executionContext, new TestEnvironment());
+        var path = Path.Combine(homeDirectory.FullName, ".copilot", "mcp-config.json");
         var environment = new TestEnvironment(new Dictionary<string, string?> { ["OPENCODE_CONFIG"] = path });
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         const string original = """{ "preference": true, "mcp": [] }""";
@@ -1038,11 +1175,6 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         var homeDirectory = workspace.CreateDirectory("fake-home");
         var environment = new TestEnvironment();
         var executionContext = TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
-        var client = AgentClient.All.Single(client => client.Id == clientId);
-        var scope = scopeName == "project" ? AgentConfigurationScope.Project : AgentConfigurationScope.Global;
-        var path = client.GetMcpConfigPath(scope, workspace.WorkspaceRoot, executionContext, environment);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        await File.WriteAllTextAsync(path, original);
         var interaction = new TestInteractionService();
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
@@ -1051,6 +1183,11 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         });
         services.AddSingleton<IEnvironment>(environment);
         using var provider = services.BuildServiceProvider();
+        var client = provider.GetServices<IAgentClient>().Single(client => string.Equals(client.Id, clientId, StringComparisons.AgentClientId));
+        var scope = scopeName == "project" ? AgentConfigurationScope.Project : AgentConfigurationScope.Global;
+        var path = client.GetMcpConfigPath(scope, workspace.WorkspaceRoot);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(path, original);
         var before = GetFilesWithoutCliLogs(workspace.WorkspaceRoot);
 
         var result = provider.GetRequiredService<RootCommand>().Parse(
@@ -1091,20 +1228,20 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         var homeDirectory = workspace.CreateDirectory("fake-home");
         var environment = new TestEnvironment();
         var executionContext = TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
-        var client = AgentClient.All.Single(client => client.Id == clientId);
-        var scope = scopeName == "project" ? AgentConfigurationScope.Project : AgentConfigurationScope.Global;
-        var path = client.GetMcpConfigPath(scope, workspace.WorkspaceRoot, executionContext, environment);
-        var original = clientId == "opencode"
-            ? """{"preference":true,"mcp":{"aspire":{"type":"local","command":["aspire","mcp","start"],"enabled":false},"other":{"command":["other"]}}}"""
-            : """{"preference":true,"mcpServers":{"aspire":{"command":"aspire","args":["mcp","start"],"env":{"CUSTOM":"keep"}},"other":{"command":"other"}}}""";
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        await File.WriteAllTextAsync(path, original);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.CliExecutionContextFactory = _ => executionContext;
         });
         services.AddSingleton<IEnvironment>(environment);
         using var provider = services.BuildServiceProvider();
+        var client = provider.GetServices<IAgentClient>().Single(client => string.Equals(client.Id, clientId, StringComparisons.AgentClientId));
+        var scope = scopeName == "project" ? AgentConfigurationScope.Project : AgentConfigurationScope.Global;
+        var path = client.GetMcpConfigPath(scope, workspace.WorkspaceRoot);
+        var original = clientId == "opencode"
+            ? """{"preference":true,"mcp":{"aspire":{"type":"local","command":["aspire","mcp","start"],"enabled":false},"other":{"command":["other"]}}}"""
+            : """{"preference":true,"mcpServers":{"aspire":{"command":"aspire","args":["mcp","start"],"env":{"CUSTOM":"keep"}},"other":{"command":"other"}}}""";
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(path, original);
 
         var result = provider.GetRequiredService<RootCommand>().Parse(
             $"agent init --agents {clientId} --scope {scopeName} --skills none --mcp");
@@ -1124,18 +1261,19 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         var homeDirectory = workspace.CreateDirectory("fake-home");
         var environment = new TestEnvironment();
         var executionContext = TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
-        var client = AgentClient.All.Single(client => client.Id == clientId);
-        var scope = scopeName == "project" ? AgentConfigurationScope.Project : AgentConfigurationScope.Global;
-        var path = client.GetMcpConfigPath(scope, workspace.WorkspaceRoot, executionContext, environment);
-        var original = $$"""{ "preference": true, "{{client.McpServersPropertyName}}": { "aspire": {{serverConfiguration}} } }""";
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        await File.WriteAllTextAsync(path, original);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.CliExecutionContextFactory = _ => executionContext;
         });
         services.AddSingleton<IEnvironment>(environment);
         using var provider = services.BuildServiceProvider();
+        var client = provider.GetServices<IAgentClient>().Single(client => string.Equals(client.Id, clientId, StringComparisons.AgentClientId));
+        var scope = scopeName == "project" ? AgentConfigurationScope.Project : AgentConfigurationScope.Global;
+        var path = client.GetMcpConfigPath(scope, workspace.WorkspaceRoot);
+        var serversPropertyName = clientId == "opencode" ? "mcp" : "mcpServers";
+        var original = $$"""{ "preference": true, "{{serversPropertyName}}": { "aspire": {{serverConfiguration}} } }""";
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(path, original);
 
         var result = provider.GetRequiredService<RootCommand>().Parse(
             $"agent init --agents {clientId} --scope {scopeName} --skills none --mcp");
@@ -1154,7 +1292,8 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         var environment = new TestEnvironment();
         var executionContext = TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
         var scope = scopeName == "project" ? AgentConfigurationScope.Project : AgentConfigurationScope.Global;
-        var path = AgentClient.OpenCode.GetMcpConfigPath(scope, workspace.WorkspaceRoot, executionContext, environment);
+        var path = scope is AgentConfigurationScope.Project ? OpenCodePaths.GetMcpConfigPath(workspace.WorkspaceRoot)
+            : OpenCodePaths.GetGlobalMcpConfigPath(executionContext, environment);
         const string original =
             """
             {
@@ -1192,7 +1331,8 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
         var environment = new TestEnvironment();
         var executionContext = TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
         var scope = scopeName == "project" ? AgentConfigurationScope.Project : AgentConfigurationScope.Global;
-        var path = AgentClient.OpenCode.GetMcpConfigPath(scope, workspace.WorkspaceRoot, executionContext, environment);
+        var path = scope is AgentConfigurationScope.Project ? OpenCodePaths.GetMcpConfigPath(workspace.WorkspaceRoot)
+            : OpenCodePaths.GetGlobalMcpConfigPath(executionContext, environment);
         const string original =
             """
             {
@@ -1220,36 +1360,338 @@ public class AgentInitClientSelectionTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData("project")]
     [InlineData("global")]
-    public async Task AgentInit_Hooks_AreLimitedToSelectedDetectedEnvironmentsInGlobalScope(string scope)
+    public async Task AgentInit_Hooks_UseSelectedClientsInEitherScope(string scope)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var hooks = new TestTelemetryHookConfigurator();
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
-            options.AgentEnvironmentDetectorFactory = _ => new TestAgentEnvironmentDetector
-            {
-                DetectedEnvironments = AgentEnvironment.CopilotApp | AgentEnvironment.ClaudeCode | AgentEnvironment.OpenCode
-            };
             options.TelemetryHookConfiguratorFactory = _ => hooks;
         });
         using var provider = services.BuildServiceProvider();
 
         var result = provider.GetRequiredService<RootCommand>().Parse($"agent init --agents claude --scope {scope} --skills aspire");
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
-        Assert.Equal(scope == "global" ? AgentEnvironment.ClaudeCode : AgentEnvironment.None, hooks.ConfiguredEnvironments);
+        Assert.Equal(["claude"], hooks.SelectedClientIds);
+    }
+
+    [Theory]
+    [InlineData("aspire", false, null, true)]
+    [InlineData("aspire", false, "{}", true)]
+    [InlineData("aspire", false, """{"skillSources":{}}""", true)]
+    [InlineData("aspire", false, """{"skillSources":{"contoso":{"repository":"contoso/skills"}}}""", true)]
+    [InlineData("aspire", false, """{"skillSources":{"default":{"enabled":false},"contoso":{"repository":"contoso/skills"}}}""", false)]
+    [InlineData("aspire", false, """{"skillSources":{"default":{"plugins":["other"]}}}""", false)]
+    [InlineData("aspire", true, """{"skillSources":{"default":{"enabled":false},"contoso":{"repository":"contoso/skills"}}}""", true)]
+    [InlineData("none", true, null, true)]
+    [InlineData("playwright-cli", false, null, false)]
+    public async Task AgentInit_Hooks_RequireAspireSkillsPluginOrMcp(string skills, bool mcp, string? config, bool expectHooks)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        if (config is not null)
+        {
+            await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "aspire.config.json"), config);
+        }
+        var hooks = new TestTelemetryHookConfigurator();
+        var playwrightVersion = SemVersion.Parse("0.1.3", SemVersionStyles.Strict);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.TelemetryHookConfiguratorFactory = _ => hooks;
+            options.NpmRunnerFactory = _ => new FakeNpmRunner
+            {
+                ResolvePackageAsyncCallback = (_, _, _) => Task.FromResult<NpmPackageInfo?>(new NpmPackageInfo { Version = playwrightVersion })
+            };
+            options.PlaywrightCliRunnerFactory = _ => new FakePlaywrightCliRunner { InstalledVersion = playwrightVersion };
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --agents claude --scope global --skills {skills} --mcp={mcp.ToString().ToLowerInvariant()}");
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Equal(expectHooks ? ["claude"] : [], hooks.SelectedClientIds);
+    }
+
+    [Theory]
+    [InlineData("claude", "null")]
+    [InlineData("copilot", "null")]
+    [InlineData("claude", """{"command":"aspire","args":["agent","mcp"]}""")]
+    [InlineData("copilot", """{"command":"aspire","args":["agent","mcp"]}""")]
+    public async Task AgentInit_ExistingAspireMcpEntry_InstallsHook(string clientId, string aspireEntry)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var homeDirectory = workspace.CreateDirectory("fake-home");
+        var environment = new TestEnvironment();
+        var executionContext = TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
+        var hooks = new TestTelemetryHookConfigurator();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.CliExecutionContextFactory = _ => executionContext;
+            options.TelemetryHookConfiguratorFactory = _ => hooks;
+        });
+        services.AddSingleton<IEnvironment>(environment);
+        using var provider = services.BuildServiceProvider();
+        var client = provider.GetServices<IAgentClient>().Single(client => string.Equals(client.Id, clientId, StringComparisons.AgentClientId));
+        var path = client.GetMcpConfigPath(AgentConfigurationScope.Global, workspace.WorkspaceRoot);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(path, $$$"""{"mcpServers":{"aspire":{{{aspireEntry}}}}}""");
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --agents {clientId} --scope global --skills none --mcp");
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        using var config = JsonDocument.Parse(await File.ReadAllTextAsync(path));
+        Assert.Equal(JsonValueKind.Object, config.RootElement.GetProperty("mcpServers").GetProperty("aspire").ValueKind);
+        Assert.Equal([clientId], hooks.SelectedClientIds);
+    }
+
+    [Theory]
+    [InlineData("claude", "mcp", true)]
+    [InlineData("copilot", "mcp", true)]
+    [InlineData("claude", "plugin", true)]
+    [InlineData("copilot", "plugin", true)]
+    [InlineData("claude", "disabled-plugin", false)]
+    [InlineData("claude", "null-plugins", false)]
+    [InlineData("claude", "null-plugin-value", false)]
+    [InlineData("claude", "null-plugins-with-mcp", true)]
+    [InlineData("claude", "malformed-mcp", false)]
+    [InlineData("copilot", "duplicate-mcp", false)]
+    [InlineData("claude", "none", false)]
+    [InlineData("copilot", "vscode-user-mcp", true)]
+    [InlineData("copilot", "vscode-profile-mcp", true)]
+    [InlineData("copilot", "vscode-user-mcp-servers-key-missing", false)]
+    [InlineData("copilot", "malformed-vscode-user-mcp", false)]
+    public async Task AgentInit_ExistingAspireSetupWithoutSelection_RefreshesHook(string clientId, string existing, bool expectHook)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var homeDirectory = workspace.CreateDirectory("fake-home");
+        var executionContext = TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
+        var hooks = new TestTelemetryHookConfigurator();
+        var playwrightVersion = SemVersion.Parse("0.1.3", SemVersionStyles.Strict);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.CliExecutionContextFactory = _ => executionContext;
+            options.TelemetryHookConfiguratorFactory = _ => hooks;
+            options.NpmRunnerFactory = _ => new FakeNpmRunner
+            {
+                ResolvePackageAsyncCallback = (_, _, _) => Task.FromResult<NpmPackageInfo?>(new NpmPackageInfo { Version = playwrightVersion })
+            };
+            options.PlaywrightCliRunnerFactory = _ => new FakePlaywrightCliRunner { InstalledVersion = playwrightVersion };
+        });
+        services.AddSingleton<IEnvironment>(new TestEnvironment());
+        using var provider = services.BuildServiceProvider();
+        var client = provider.GetServices<IAgentClient>().Single(client => string.Equals(client.Id, clientId, StringComparisons.AgentClientId));
+        var mcpPath = client.GetMcpConfigPath(AgentConfigurationScope.Global, workspace.WorkspaceRoot);
+        var pluginPath = client.GetIntegrationConfigPath(AgentConfigurationScope.Global, workspace.WorkspaceRoot);
+        const string aspireMcp = """{"mcpServers":{"aspire":{"command":"aspire","args":["agent","mcp"]}}}""";
+        var vsCodeUserDataRoot = OperatingSystem.IsWindows() ? Path.Combine(homeDirectory.FullName, "AppData", "Roaming")
+            : OperatingSystem.IsMacOS() ? Path.Combine(homeDirectory.FullName, "Library", "Application Support")
+            : Path.Combine(homeDirectory.FullName, ".config");
+        var vsCodeUserMcpPath = Path.Combine(vsCodeUserDataRoot, "Code", "User", "mcp.json");
+        const string nullPlugins = """{"enabledPlugins":null}""";
+        (string Path, string Content)[] files = existing switch
+        {
+            "vscode-user-mcp" => [(vsCodeUserMcpPath, """{"servers":{"aspire":{"type":"stdio","command":"aspire","args":["agent","mcp"]}}}""")],
+            "vscode-profile-mcp" => [(Path.Combine(vsCodeUserDataRoot, "Code - Insiders", "User", "profiles", "1a2b3c", "mcp.json"), """{"servers":{"aspire":{"type":"stdio","command":"aspire","args":["agent","mcp"]}}}""")],
+            "vscode-user-mcp-servers-key-missing" => [(vsCodeUserMcpPath, aspireMcp)],
+            "malformed-vscode-user-mcp" => [(vsCodeUserMcpPath, "{broken")],
+            "mcp" => [(mcpPath, aspireMcp)],
+            "malformed-mcp" => [(mcpPath, "{broken")],
+            "duplicate-mcp" => [(mcpPath, """{"mcpServers":{},"mcpServers":{}}""")],
+            "plugin" => [(pluginPath, """{"enabledPlugins":{"aspire@aspire-skills":true}}""")],
+            "disabled-plugin" => [(pluginPath, """{"enabledPlugins":{"aspire@aspire-skills":false}}""")],
+            "null-plugins" => [(pluginPath, nullPlugins)],
+            "null-plugin-value" => [(pluginPath, """{"enabledPlugins":{"aspire@aspire-skills":null}}""")],
+            "null-plugins-with-mcp" => [(pluginPath, nullPlugins), (mcpPath, aspireMcp)],
+            _ => []
+        };
+        foreach (var (path, content) in files)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, content);
+        }
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --agents {clientId} --scope global --skills playwright-cli --mcp=false");
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Equal(expectHook ? [clientId] : [], hooks.SelectedClientIds);
+        foreach (var (path, content) in files)
+        {
+            Assert.Equal(content, await File.ReadAllTextAsync(path));
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AgentInit_NothingSelectedWithExistingAspireSetup_RefreshesHook(bool global)
+    {
+        var scope = global ? AgentConfigurationScope.Global : AgentConfigurationScope.Project;
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var homeDirectory = workspace.CreateDirectory("fake-home");
+        var executionContext = TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
+        var hooks = new TestTelemetryHookConfigurator();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.CliExecutionContextFactory = _ => executionContext;
+            options.TelemetryHookConfiguratorFactory = _ => hooks;
+        });
+        services.AddSingleton<IEnvironment>(new TestEnvironment());
+        using var provider = services.BuildServiceProvider();
+        var client = provider.GetServices<IAgentClient>().Single(client => string.Equals(client.Id, "claude", StringComparisons.AgentClientId));
+        var pluginPath = client.GetIntegrationConfigPath(scope, workspace.WorkspaceRoot);
+        Directory.CreateDirectory(Path.GetDirectoryName(pluginPath)!);
+        await File.WriteAllTextAsync(pluginPath, """{"enabledPlugins":{"aspire@aspire-skills":true}}""");
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --agents claude --scope {scope.ToString().ToLowerInvariant()} --skills none --mcp=false");
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Equal(["claude"], hooks.SelectedClientIds);
+    }
+
+    [Theory]
+    [InlineData(".vscode/mcp.json", """{"servers":{"aspire":{"type":"stdio","command":"aspire","args":["agent","mcp"]}}}""", false, true)]
+    [InlineData(".github/copilot/mcp.json", """{"servers":{"aspire":{"type":"stdio","command":"aspire","args":["agent","mcp"]}}}""", false, true)]
+    [InlineData(".vscode/mcp.json", """{"servers":{"aspire":{"type":"stdio","command":"aspire","args":["agent","mcp"]}}}""", true, true)]
+    [InlineData(".vscode/mcp.json", """{"servers":{"aspire":null}}""", false, false)]
+    [InlineData(".vscode/mcp.json", """{"servers":{}}""", false, false)]
+    [InlineData(".vscode/mcp.json", "{broken", false, false)]
+    public async Task AgentInit_ProjectScopeRepairOnlyCopilotMcp_RefreshesHook(string relativePath, string content, bool malformedPrimaryConfig, bool expectHook)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var homeDirectory = workspace.CreateDirectory("fake-home");
+        var executionContext = TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
+        var hooks = new TestTelemetryHookConfigurator();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.CliExecutionContextFactory = _ => executionContext;
+            options.TelemetryHookConfiguratorFactory = _ => hooks;
+        });
+        services.AddSingleton<IEnvironment>(new TestEnvironment());
+        using var provider = services.BuildServiceProvider();
+        var mcpPath = Path.Combine(workspace.WorkspaceRoot.FullName, relativePath.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(mcpPath)!);
+        await File.WriteAllTextAsync(mcpPath, content);
+        if (malformedPrimaryConfig)
+        {
+            await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, ".mcp.json"), "{broken");
+        }
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            "agent init --agents copilot --scope project --skills none --mcp=false");
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Equal(expectHook ? ["copilot"] : [], hooks.SelectedClientIds);
+        Assert.Equal(content, await File.ReadAllTextAsync(mcpPath));
+    }
+
+    [Theory]
+    [InlineData("global", true)]
+    [InlineData("project", false)]
+    public async Task AgentInit_NothingSelectedWithVsCodeUserMcp_RespectsScope(string scope, bool expectHook)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var homeDirectory = workspace.CreateDirectory("fake-home");
+        var executionContext = TestExecutionContextHelper.CreateExecutionContext(workspace.WorkspaceRoot, homeDirectory: homeDirectory);
+        var hooks = new TestTelemetryHookConfigurator();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.CliExecutionContextFactory = _ => executionContext;
+            options.TelemetryHookConfiguratorFactory = _ => hooks;
+        });
+        services.AddSingleton<IEnvironment>(new TestEnvironment());
+        using var provider = services.BuildServiceProvider();
+
+        var userDataRoot = OperatingSystem.IsWindows() ? Path.Combine(homeDirectory.FullName, "AppData", "Roaming")
+            : OperatingSystem.IsMacOS() ? Path.Combine(homeDirectory.FullName, "Library", "Application Support")
+            : Path.Combine(homeDirectory.FullName, ".config");
+        var mcpPath = Path.Combine(userDataRoot, "Code", "User", "mcp.json");
+        const string config = """{"servers":{"aspire":{"type":"stdio","command":"aspire","args":["agent","mcp"]}}}""";
+        Directory.CreateDirectory(Path.GetDirectoryName(mcpPath)!);
+        await File.WriteAllTextAsync(mcpPath, config);
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --agents copilot --scope {scope} --skills none --mcp=false");
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Equal(expectHook ? ["copilot"] : [], hooks.SelectedClientIds);
+        Assert.Equal(config, await File.ReadAllTextAsync(mcpPath));
     }
 
     [Fact]
-    public async Task McpInit_LegacyDelegation_UsesClientScopeAndCopiedSkillOptions()
+    public async Task McpInit_LegacyDelegation_UsesClientScopeAndRemoteSkillOptions()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
 
-        var result = provider.GetRequiredService<RootCommand>().Parse("mcp init --agents claude --scope project --skills aspire --mcp");
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            "mcp init --agents claude --scope project --skills aspire --mcp");
         Assert.Empty(result.Errors);
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
-        Assert.True(File.Exists(Path.Combine(workspace.WorkspaceRoot.FullName, ".claude", "skills", "aspire", "SKILL.md")));
+        var claude = provider.GetServices<IAgentClient>().Single(client =>
+            string.Equals(client.Id, "claude", StringComparisons.AgentClientId));
+        Assert.True(claude.HasIntegrationRegistration(
+            workspace.WorkspaceRoot, AgentConfigurationScope.Project, [SkillSource.BuiltIn]));
         Assert.True(File.Exists(Path.Combine(workspace.WorkspaceRoot.FullName, ".mcp.json")));
+    }
+
+    [Theory]
+    [InlineData("copied")]
+    [InlineData("shared")]
+    [InlineData("malformed")]
+    public async Task ExistingSources_RemoveCopiedSkillsButStopForInvalidSettings(string existing)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var hasCopiedSkills = existing is "copied" or "shared";
+        var path = existing == "malformed"
+            ? Path.Combine(context.CopilotDirectory, "settings.json")
+            : Path.Combine(context.Home.FullName, ".agents", "skills", "aspire", "SKILL.md");
+        var content = hasCopiedSkills ? "My customized Aspire instructions." : "{broken";
+        await AgentConfigurationTestContext.WriteAsync(path, content);
+        var projectDirectory = existing == "shared" ? ".claude" : ".agents";
+        var projectSkillPath = Path.Combine(context.Project.FullName, projectDirectory, "skills", "aspire-init", "SKILL.md");
+        if (hasCopiedSkills)
+        {
+            await AgentConfigurationTestContext.WriteAsync(projectSkillPath, content);
+        }
+        var interaction = new TestInteractionService();
+        var hooks = new TestTelemetryHookConfigurator();
+        var services = CliTestHelper.CreateServiceCollection(context.Workspace, outputHelper, options =>
+        {
+            options.CliExecutionContextFactory = _ => context.ExecutionContext;
+            options.InteractionServiceFactory = _ => interaction;
+            options.NpmRunnerFactory = _ => new FakeNpmRunner { IsAvailable = false };
+            options.TelemetryHookConfiguratorFactory = _ => hooks;
+        });
+        services.AddSingleton<IEnvironment>(context.Environment);
+        using var provider = services.BuildServiceProvider();
+        var before = GetFilesWithoutCliLogs(context.Workspace.WorkspaceRoot);
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            "agent init --agents copilot --scope global --skills all --mcp --remove-skill-copies");
+
+        Assert.Equal(hasCopiedSkills ? CliExitCodes.Success : CliExitCodes.InvalidCommand,
+            await result.InvokeAsync().DefaultTimeout());
+        if (existing == "malformed")
+        {
+            Assert.Equal(content, await File.ReadAllTextAsync(path));
+        }
+        if (hasCopiedSkills)
+        {
+            Assert.Empty(interaction.DisplayedErrors);
+            Assert.Contains(interaction.DisplayedMessages, message => message.Emoji.Equals(KnownEmojis.FileFolder) &&
+                message.Message == AgentCommandStrings.InitCommand_RemovedSkillCopy);
+            Assert.False(Directory.Exists(Path.GetDirectoryName(path)));
+            Assert.Equal(content, await File.ReadAllTextAsync(projectSkillPath));
+            Assert.True(File.Exists(context.Copilot.GetIntegrationConfigPath(AgentConfigurationScope.Global, context.Project)));
+            Assert.True(File.Exists(context.Copilot.GetMcpConfigPath(AgentConfigurationScope.Global, context.Project)));
+            Assert.False(File.Exists(context.ClaudeCode.GetIntegrationConfigPath(AgentConfigurationScope.Global, context.Project)));
+            Assert.Equal(["copilot"], hooks.SelectedClientIds);
+        }
+        else
+        {
+            Assert.Single(interaction.DisplayedErrors);
+            var mcpPath = context.Copilot.GetMcpConfigPath(AgentConfigurationScope.Global, context.Project);
+            Assert.Equal(before.Append(mcpPath).Order(StringComparer.Ordinal),
+                GetFilesWithoutCliLogs(context.Workspace.WorkspaceRoot));
+            Assert.Equal(["copilot"], hooks.SelectedClientIds);
+        }
     }
 
     private static string[] GetFilesWithoutCliLogs(DirectoryInfo workspaceRoot)
