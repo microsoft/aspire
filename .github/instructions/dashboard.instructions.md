@@ -4,6 +4,13 @@ applyTo: "src/Aspire.Dashboard/**/*.{cs,razor,js}"
 
 # Dashboard agent instructions
 
+## Application code, not a library
+
+- The dashboard is an application, not a reusable library. Its public C# types and members are implementation details, not a supported public API.
+- Do not flag breaking changes to those types or members, or require compatibility overloads or deprecation shims.
+- XML documentation is optional for application types and members, regardless of accessibility. Do not flag missing XML documentation or require it when adding or changing code; this overrides the shared XML documentation requirements.
+- Continue reviewing compatibility of user-visible behavior and external contracts, such as dashboard endpoints and protocols.
+
 ## Reviewing
 
 - Dashboard subscription/watch callbacks can run concurrently; protect shared mutable state with locking or concurrent collections.
@@ -65,5 +72,5 @@ applyTo: "src/Aspire.Dashboard/**/*.{cs,razor,js}"
 	```
 
 - Use the exact running AppHost path when multiple AppHosts exist. Rebuild stops the dashboard, builds, and restarts it; the browser briefly disconnects. Check the rebuild command's exit status and build output **before** waiting for health. Then fetch the current dashboard URL, reload or revisit it in Playwright, and assert the specific new behavior. Do not interpret an old page still showing the pre-edit markup as success.
-- The dashboard UI also offers **Rebuild** in the `aspire-dashboard` resource's **Actions** menu. That resource is hidden by default: enable **View options > Show hidden resources** first. UI-triggered rebuild is asynchronous; a simultaneous `aspire wait` can see the temporary Stopped state and fail before the build completes. Wait for the action/build to finish (or check the `aspire-dashboard-rebuilder` state and exit code with `aspire describe --include-hidden`), then wait for dashboard health and verify in Playwright. The CLI command is preferable for agents because it reports build failure and completion directly. If a build fails or the new UI is absent, inspect `aspire logs aspire-dashboard --apphost <apphost-path> --tail 80 --non-interactive` rather than repeatedly restarting the whole AppHost.
+- The dashboard UI also offers **Rebuild** in the `aspire-dashboard` resource's **Actions** menu. That resource is hidden by default: enable **Show hidden resources** in the resource list's filter first. UI-triggered rebuild is asynchronous; a simultaneous `aspire wait` can see the temporary Stopped state and fail before the build completes. Wait for the action/build to finish (or check the `aspire-dashboard-rebuilder` state and exit code with `aspire describe --include-hidden`), then wait for dashboard health and verify in Playwright. The CLI command is preferable for agents because it reports build failure and completion directly. If a build fails or the new UI is absent, inspect `aspire logs aspire-dashboard --apphost <apphost-path> --tail 80 --non-interactive` rather than repeatedly restarting the whole AppHost.
 - The built-in dashboard executable is not a project resource and does not expose this Rebuild command. If the AppHost, `Aspire.Hosting`, or **any other project** changed, restart the AppHost through the normal lifecycle workflow instead of only rebuilding the dashboard; the running AppHost will not load those changes from a dashboard rebuild.

@@ -19,6 +19,8 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     private int _lastGetResourceSnapshotsIncludeHidden = -1;
     private int _disposeCallCount;
 
+    public string Hash { get; set; } = "test-hash";
+
     private IAppHostSocket _socket = new TestAppHostSocket("/tmp/test.sock");
 
     public IAppHostSocket Socket
@@ -38,6 +40,7 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     public bool SupportsV3 { get; set; }
     public bool SupportsTerminalsV1 { get; set; } = true;
     public bool SupportsResourceSnapshotVersionsV1 { get; set; }
+    public bool SupportsStopResourceCleanupV1 { get; set; } = true;
 
     /// <summary>
     /// Gets or sets the resource snapshots to return from GetResourceSnapshotsAsync and WatchResourceSnapshotsAsync.
@@ -54,6 +57,7 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     /// Gets or sets the AppHost info response to return from GetAppHostInfoV2Async.
     /// </summary>
     public GetAppHostInfoResponse? AppHostInfoResponse { get; set; }
+    public Func<CancellationToken, Task<GetAppHostInfoResponse?>>? GetAppHostInfoV2Handler { get; set; }
 
     public WaitForAppHostReadyResponse? WaitForAppHostReadyResponse { get; set; }
     public Func<CancellationToken, Task<WaitForAppHostReadyResponse?>>? WaitForAppHostReadyHandler { get; set; }
@@ -71,6 +75,14 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     private int _stopAppHostCallCount;
     public int StopAppHostCallCount => Volatile.Read(ref _stopAppHostCallCount);
     public Func<CancellationToken, Task<bool>>? StopAppHostHandler { get; set; }
+
+    private int _stopAppHostAndWaitForResourceCleanupCallCount;
+    public int StopAppHostAndWaitForResourceCleanupCallCount => Volatile.Read(ref _stopAppHostAndWaitForResourceCleanupCallCount);
+
+    /// <summary>
+    /// Gets or sets the handler for StopAppHostAndWaitForResourceCleanupAsync. By default the teardown is confirmed.
+    /// </summary>
+    public Func<CancellationToken, Task<bool>>? StopAppHostAndWaitForResourceCleanupHandler { get; set; }
 
     /// <summary>
     /// Gets or sets the function to call when CallResourceMcpToolAsync is invoked.
@@ -125,12 +137,16 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
 
     public Task<DashboardUrlsState?> GetDashboardUrlsAsync(CancellationToken cancellationToken = default)
     {
+        Interlocked.Increment(ref _dashboardInfoRequestCount);
         return GetDashboardUrlsHandler?.Invoke(cancellationToken) ?? Task.FromResult(DashboardUrlsState);
     }
 
     public Task<GetAppHostInfoResponse?> GetAppHostInfoV2Async(CancellationToken cancellationToken = default)
     {
-        _ = cancellationToken;
+        if (GetAppHostInfoV2Handler is not null)
+        {
+            return GetAppHostInfoV2Handler(cancellationToken);
+        }
 
         if (AppHostInfoResponse is not null)
         {
@@ -293,6 +309,12 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
         return StopAppHostHandler?.Invoke(cancellationToken) ?? Task.FromResult(StopAppHostResult);
     }
 
+    public Task<bool> StopAppHostAndWaitForResourceCleanupAsync(CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref _stopAppHostAndWaitForResourceCleanupCallCount);
+        return StopAppHostAndWaitForResourceCleanupHandler?.Invoke(cancellationToken) ?? Task.FromResult(true);
+    }
+
     /// <summary>
     /// Gets or sets the result to return from ExecuteResourceCommandAsync.
     /// </summary>
@@ -321,6 +343,9 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     /// </summary>
     public WaitForResourceResponse WaitForResourceResult { get; set; } = new WaitForResourceResponse { Success = true, State = "Running" };
 
+    /// <summary>
+    /// Gets or sets the function invoked by WaitForResourceAsync.
+    /// </summary>
     public Func<string, string, int, CancellationToken, Task<WaitForResourceResponse>>? WaitForResourceHandler { get; set; }
 
     public Task<WaitForResourceResponse> WaitForResourceAsync(
@@ -355,13 +380,49 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     }
 
     /// <summary>
-    /// Gets or sets the dashboard info response to return from GetDashboardInfoV2Async.
+    /// Gets or sets the dashboard info response to return from GetDashboardInfoV2Async. When it is null, the response is
+    /// built from <see cref="DashboardUrlsState"/>, as the real backchannel does for an AppHost without the v2 API.
     /// </summary>
     public GetDashboardInfoResponse? DashboardInfoResponse { get; set; }
 
-    public Task<GetDashboardInfoResponse?> GetDashboardInfoV2Async(CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Gets or sets a handler that replaces GetDashboardInfoV2Async, for example to simulate an AppHost that never replies.
+    /// </summary>
+    public Func<CancellationToken, Task<GetDashboardInfoResponse?>>? GetDashboardInfoV2Handler { get; set; }
+
+    /// <summary>
+    /// Gets the number of times GetDashboardInfoV2Async or GetDashboardUrlsAsync was called.
+    /// </summary>
+    public int DashboardInfoRequestCount => _dashboardInfoRequestCount;
+    private int _dashboardInfoRequestCount;
+
+    public async Task<GetDashboardInfoResponse?> GetDashboardInfoV2Async(CancellationToken cancellationToken = default)
     {
-        return Task.FromResult(DashboardInfoResponse);
+        Interlocked.Increment(ref _dashboardInfoRequestCount);
+        if (GetDashboardInfoV2Handler is not null)
+        {
+            return await GetDashboardInfoV2Handler(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (DashboardInfoResponse is not null)
+        {
+            return DashboardInfoResponse;
+        }
+
+        // Mirror AppHostAuxiliaryBackchannel's v1 fallback: build the response from the dashboard URLs, without the
+        // API URL and token that only the v2 API provides.
+        var urlsState = await (GetDashboardUrlsHandler?.Invoke(cancellationToken) ?? Task.FromResult(DashboardUrlsState)).ConfigureAwait(false);
+        if (urlsState is null)
+        {
+            return null;
+        }
+
+        string?[] urls = [urlsState.BaseUrlWithLoginToken, urlsState.CodespacesUrlWithLoginToken];
+        return new GetDashboardInfoResponse
+        {
+            DashboardUrls = [.. urls.OfType<string>().Where(url => url.Length > 0)],
+            IsHealthy = urlsState.DashboardHealthy
+        };
     }
 
     /// <summary>

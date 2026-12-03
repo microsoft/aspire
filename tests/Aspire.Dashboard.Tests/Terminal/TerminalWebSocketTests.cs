@@ -707,7 +707,7 @@ public class TerminalWebSocketTests(ITestOutputHelper output)
             while (!frame.EndOfMessage);
         }
 
-        await host.EndTerminalAsync(includeHmpExit);
+        await host.EndTerminalAsync(includeHmpExit, timeout.Token);
         await host.WaitForEndedObservedAsync(timeout.Token);
         await session.Ended.WaitAsync(timeout.Token);
         var close = await ReadCloseAsync(browser, timeout.Token);
@@ -716,6 +716,43 @@ public class TerminalWebSocketTests(ITestOutputHelper output)
         await browser.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Received", timeout.Token);
         await host.WaitForAttachmentsReleasedAsync(timeout.Token);
         Assert.Equal(1, host.DisposedAttachments);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task BrowserView_DrainsFinalOutputAndGraphicsBeforeDisconnect(bool useGrpc, bool slowProducerDelivery)
+    {
+        await using var host = new TerminalTestHost(output, requireAuthentication: false, useGrpc);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await host.StartAsync(timeout.Token);
+        using var browser = await host.ConnectBrowserAsync(timeout.Token);
+        // Hold the initial acknowledgement so final output must coalesce behind it.
+        var initial = await ReadFrameAsync(browser, timeout.Token);
+        if (slowProducerDelivery)
+        {
+            // The producer applies output before its HMP write pump delivers it, and disposing
+            // the producer discards undelivered output. Widen that window deterministically.
+            host.ProducerOutputDelay = TimeSpan.FromMilliseconds(500);
+        }
+        host.Workload.Write(string.Join("\r\n", Enumerable.Range(0, 35).Select(i => $"Retained output {i:D2}")) +
+            "\r\nfinal line\r\ncompleted\u001b]2;Final screen\u0007" +
+            "\u001b_Ga=T,f=32,t=d,s=1,v=1,i=7300,q=2;/wAA/w==\u001b\\");
+        await host.WaitForProducerTextAsync("completed", timeout.Token);
+        await host.EndTerminalAsync(includeHmpExit: true, timeout.Token);
+
+        await SendAsync(browser, $$"""{"type":"ack","revision":{{initial.GetProperty("revision").GetUInt32()}}}""", timeout.Token);
+        var final = await ReadUntilAsync(browser, frame => frame.GetProperty("title").GetString() == "Final screen", timeout.Token);
+        Assert.Single(final.GetProperty("placements").EnumerateArray());
+        var image = Assert.Single(final.GetProperty("images").EnumerateArray());
+        Assert.Equal(4, image.GetProperty("byteLength").GetInt32());
+        Assert.Equal(37, final.GetProperty("history").GetProperty("totalRows").GetInt32());
+        var close = await ReadCloseAsync(browser, timeout.Token);
+        Assert.Equal(useGrpc ? (WebSocketCloseStatus)4000 : WebSocketCloseStatus.EndpointUnavailable, close.CloseStatus);
+        await browser.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Received", timeout.Token);
+        await host.WaitForAttachmentsReleasedAsync(timeout.Token);
     }
 
     [Theory]
@@ -747,6 +784,29 @@ public class TerminalWebSocketTests(ITestOutputHelper output)
         await browser.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Received", timeout.Token);
         await host.WaitForAttachmentsReleasedAsync(timeout.Token);
         Assert.Equal(useGrpc ? 1 : 0, host.DisposedAttachments);
+    }
+
+    [Fact]
+    public async Task BrowserView_DelayedCloseReplyCompletesCloseHandshake()
+    {
+        await using var host = new TerminalTestHost(output, requireAuthentication: false);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await host.StartAsync(timeout.Token);
+        using var session = host.CreateViewSession(readOnly: false);
+        using var browser = await host.ConnectBrowserAsync(session, timeout.Token);
+        await ReadUntilAsync(browser, _ => true, timeout.Token);
+
+        await host.Presentation.DisposeAsync();
+        var closed = await ReadCloseAsync(browser, timeout.Token);
+        Assert.Equal(WebSocketCloseStatus.EndpointUnavailable, closed.CloseStatus);
+
+        // Model a browser (or a loaded test machine) whose Close reply arrives after the
+        // 2 second drain/send grace but within the close handshake timeout. The dashboard
+        // must not reset the connection under the in-flight reply.
+        await Task.Delay(TimeSpan.FromSeconds(3), timeout.Token);
+        await browser.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Received", timeout.Token);
+        Assert.Equal(WebSocketState.Closed, browser.State);
+        await host.WaitForAttachmentsReleasedAsync(timeout.Token);
     }
 
     private static async Task<string?> ReadFirstLogicalLineAsync(WebSocket socket, int requestId, CancellationToken cancellationToken)
@@ -803,31 +863,36 @@ public class TerminalWebSocketTests(ITestOutputHelper output)
 
     private static async Task<JsonElement> ReadUntilAsync(WebSocket socket, Func<JsonElement, bool> predicate, CancellationToken cancellationToken)
     {
-        var buffer = new byte[64 * 1024];
         while (true)
         {
-            using var message = new MemoryStream();
-            WebSocketReceiveResult result;
-            do
-            {
-                result = await socket.ReceiveAsync(buffer, cancellationToken);
-                Assert.Equal(WebSocketMessageType.Binary, result.MessageType);
-                message.Write(buffer, 0, result.Count);
-            }
-            while (!result.EndOfMessage);
-
-            // HWT1: four-byte magic, little-endian JSON byte length, JSON metadata,
-            // then binary cell/image sections. Inspect only metadata in these transport tests.
-            var bytes = message.ToArray();
-            Assert.Equal("HWT1", Encoding.ASCII.GetString(bytes, 0, 4));
-            var length = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4));
-            using var document = JsonDocument.Parse(bytes.AsMemory(8, length));
-            var frame = document.RootElement;
+            var frame = await ReadFrameAsync(socket, cancellationToken);
             await SendAsync(socket, $$"""{"type":"ack","revision":{{frame.GetProperty("revision").GetUInt32()}}}""", cancellationToken);
             if (predicate(frame))
             {
-                return frame.Clone();
+                return frame;
             }
         }
+    }
+
+    private static async Task<JsonElement> ReadFrameAsync(WebSocket socket, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[64 * 1024];
+        using var message = new MemoryStream();
+        WebSocketReceiveResult result;
+        do
+        {
+            result = await socket.ReceiveAsync(buffer, cancellationToken);
+            Assert.Equal(WebSocketMessageType.Binary, result.MessageType);
+            message.Write(buffer, 0, result.Count);
+        }
+        while (!result.EndOfMessage);
+
+        // HWT1: four-byte magic, little-endian JSON byte length, JSON metadata,
+        // then binary cell/image sections. Inspect only metadata in these transport tests.
+        var bytes = message.ToArray();
+        Assert.Equal("HWT1", Encoding.ASCII.GetString(bytes, 0, 4));
+        var length = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4));
+        using var document = JsonDocument.Parse(bytes.AsMemory(8, length));
+        return document.RootElement.Clone();
     }
 }
