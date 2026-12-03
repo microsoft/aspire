@@ -1156,6 +1156,31 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ProjectPublishedAsDockerfileUsesContainerEndpointPort()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+        builder.AddAzureContainerAppEnvironment("env");
+
+#pragma warning disable CS0618 // Exercise legacy project-to-container publishing.
+        builder.AddProject("api", "api.csproj", options => options.ExcludeLaunchProfile = true)
+#pragma warning restore CS0618
+            .WithHttpEndpoint(port: 5000, name: "admin")
+            .PublishAsDockerFile();
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var container = Assert.Single(model.GetContainerResources());
+        var target = container.GetDeploymentTargetAnnotation();
+        var resource = Assert.IsAssignableFrom<AzureProvisioningResource>(target?.DeploymentTarget);
+        var (manifest, bicep) = await GetManifestWithBicep(resource);
+
+        await Verify(manifest.ToString(), "json")
+            .AppendContentAsFile(bicep, "bicep");
+    }
+
+    [Fact]
     public async Task RoleAssignmentsWithAsExisting()
     {
         var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);

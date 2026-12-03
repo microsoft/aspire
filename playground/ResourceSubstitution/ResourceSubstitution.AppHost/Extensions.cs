@@ -2,8 +2,11 @@
 #pragma warning disable ASPIRECERTIFICATES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIRECONTAINERRUNTIME001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIREDOTNETTOOL // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+#pragma warning disable ASPIREEXTENSION001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIREPROJECTS001 // WithProjectDefaults is experimental. Suppress this diagnostic to proceed.
 
+using System.IO.Hashing;
+using System.Text;
 using Aspire.Hosting.Publishing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -93,7 +96,7 @@ public static class Extensions
         var appHostName = appBuilder.AppHostAssembly!.GetName().Name!.ToLowerInvariant();
         return new ContainerImageAnnotation
         {
-            Image = $"aspire/{appHostName}/{GetSanitizedProjectName(projectPath)}",
+            Image = $"aspire/{appHostName}/{GetProjectIdentity(appBuilder, projectPath)}",
             Tag = "aspire-image-build",
             Registry = "" // Use local registry
         };
@@ -106,7 +109,7 @@ public static class Extensions
     // instead of each getting its own, so the project is only ever published once, not once per consumer.
     private static IResourceBuilder<ExecutableResource> GetOrAddContainerPublisher(IDistributedApplicationBuilder appBuilder, string projectPath, ContainerImageAnnotation image)
     {
-        var publisherName = $"{GetSanitizedProjectName(projectPath)}-publisher";
+        var publisherName = $"{GetProjectIdentity(appBuilder, projectPath)}-publisher";
         if (appBuilder.TryCreateResourceBuilder<ExecutableResource>(publisherName, out var existing))
         {
             return existing;
@@ -149,8 +152,16 @@ public static class Extensions
         return builder.WaitForCompletion(imagePublisher);
     }
 
-    private static string GetSanitizedProjectName(string projectPath) =>
-        Path.GetFileNameWithoutExtension(projectPath).Replace('.', '-').ToLowerInvariant();
+    private static string GetProjectIdentity(IDistributedApplicationBuilder appBuilder, string projectPath)
+    {
+        // Resolve relative paths against the publisher's working directory. Normalize Windows casing so
+        // alternate spellings of the same path share a publisher, while same-named projects remain distinct.
+        var fullPath = Path.GetFullPath(projectPath, appBuilder.AppHostDirectory);
+        var identityPath = OperatingSystem.IsWindows() ? fullPath.ToUpperInvariant() : fullPath;
+        var hash = Convert.ToHexString(XxHash3.Hash(Encoding.UTF8.GetBytes(identityPath))).ToLowerInvariant();
+        var name = Path.GetFileNameWithoutExtension(fullPath).Replace('.', '-').ToLowerInvariant();
+        return $"{name}-{hash}";
+    }
 
     // ExecutableLaunchRecipeAnnotation is internal to Aspire.Hosting, so it can't be referenced by name from this
     // project. Aspire.Hosting.Dcp.ExecutableCreator requires that a resource carry at most one such annotation
@@ -245,6 +256,13 @@ public static class Extensions
             if (builder.Resource.TryGetLastAnnotation<ContainerImageAnnotation>(out var containerImageAnnotation))
             {
                 builder.Resource.Annotations.Remove(containerImageAnnotation);
+            }
+
+            // Project defaults install an IDE launch callback that requires the metadata removed above.
+            // The replacement tool has no project launch configuration and must use its normal process path.
+            foreach (var annotation in builder.Resource.Annotations.OfType<SupportsDebuggingAnnotation>().ToArray())
+            {
+                builder.Resource.Annotations.Remove(annotation);
             }
 
             builder.Resource.RemoveExecutableLaunchRecipeAnnotations();
