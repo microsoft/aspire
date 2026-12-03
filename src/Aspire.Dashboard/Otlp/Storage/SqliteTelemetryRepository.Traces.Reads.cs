@@ -20,7 +20,7 @@ public sealed partial class SqliteTelemetryRepository
         // Keep the count, selected trace IDs, and their spans in one snapshot so eviction
         // cannot remove a selected trace between queries.
         using var transaction = connection.BeginTransaction(deferred: true);
-        var query = BuildTraceQuery(context);
+        var query = BuildTraceQuery(connection, transaction, context);
         var aggregate = connection.QuerySingle<TraceAggregateRecord>($"""
             SELECT COUNT(*) AS TotalItemCount, COALESCE(MAX(t.duration_ticks), 0) AS MaxDurationTicks
             {query.FromAndWhere};
@@ -42,7 +42,7 @@ public sealed partial class SqliteTelemetryRepository
         foreach (var batch in records.Chunk(MaxTraceBatchSize))
         {
             var tracesById = MaterializeTraces(connection, batch.Select(record => record.TraceId).ToArray(), transaction);
-            traces.AddRange(batch.Select(record => tracesById[record.TraceId]));
+            traces.AddRange(batch.Select(record => tracesById.GetValueOrDefault(record.TraceId)).OfType<OtlpTrace>());
         }
         return new GetTracesResponse
         {
@@ -60,7 +60,7 @@ public sealed partial class SqliteTelemetryRepository
     {
         using var connection = _database.OpenConnection();
         using var interrupt = connection.RegisterInterrupt(cancellationToken);
-        var query = BuildTraceQuery(context);
+        var query = BuildTraceQuery(connection, transaction: null, context);
         query.Parameters.Add("StartIndex", Math.Max(context.StartIndex, 0));
         query.Parameters.Add("Count", Math.Max(context.Count, 0));
         query.Parameters.Add("LatestItemCount", Math.Max(context.LatestItemCount ?? int.MaxValue, 0));
@@ -142,7 +142,7 @@ public sealed partial class SqliteTelemetryRepository
         var firstRecord = records[0];
         var summaries = records
             .Where(record => record.TraceId is not null)
-            .GroupBy(record => record.TraceId!, StringComparer.Ordinal)
+            .GroupBy(record => record.TraceId!, StringComparers.OtlpTraceId)
             .Select(group =>
             {
                 var trace = group.First();
@@ -180,28 +180,14 @@ public sealed partial class SqliteTelemetryRepository
             new(resourceName, instanceId, uninstrumentedPeer, _otlpContext);
     }
 
-    private static TraceQuery BuildTraceQuery(GetTracesRequest context)
+    private TraceQuery BuildTraceQuery(SqliteConnection connection, SqliteTransaction? transaction, GetTracesRequest context)
     {
         var sql = new StringBuilder("FROM telemetry_traces t WHERE 1 = 1");
         var parameters = new DynamicParameters();
-        if (context.ResourceKeys.Count > 0)
+        var resourceIds = GetResourceIdSqlList(context.ResourceKeys);
+        if (resourceIds is not null)
         {
-            var resourcePredicates = new List<string>(context.ResourceKeys.Count);
-            for (var index = 0; index < context.ResourceKeys.Count; index++)
-            {
-                var key = context.ResourceKeys[index];
-                parameters.Add($"ResourceName{index}", key.Name);
-                var resourcePredicate = $"r.resource_name = @ResourceName{index} COLLATE NOCASE";
-                if (key.InstanceId is not null)
-                {
-                    parameters.Add($"InstanceId{index}", key.InstanceId);
-                    resourcePredicate += $" AND r.instance_id = @InstanceId{index} COLLATE NOCASE";
-                }
-                resourcePredicates.Add($"({resourcePredicate})");
-            }
-            sql.Append(" AND EXISTS (SELECT 1 FROM telemetry_trace_resources tr JOIN telemetry_resources r ON r.resource_id = tr.resource_id WHERE tr.trace_id = t.trace_id AND tr.total_spans > 0 AND (");
-            sql.AppendJoin(" OR ", resourcePredicates);
-            sql.Append("))");
+            sql.Append(CultureInfo.InvariantCulture, $" AND EXISTS (SELECT 1 FROM telemetry_trace_resources tr WHERE tr.trace_id = t.trace_id AND tr.total_spans > 0 AND tr.resource_id IN {resourceIds})");
         }
         if (!string.IsNullOrWhiteSpace(context.TraceNameFilterText))
         {
@@ -210,6 +196,9 @@ public sealed partial class SqliteTelemetryRepository
         }
 
         var positivePredicates = new List<string>();
+        var timestampBoundCount = 0;
+        var hasTimestampLowerBound = false;
+        var hasTimestampUpperBound = false;
         var filterIndex = 0;
         foreach (var filter in context.Filters.Where(filter => filter.Enabled))
         {
@@ -239,9 +228,46 @@ public sealed partial class SqliteTelemetryRepository
             else
             {
                 positivePredicates.Add(BuildSpanFieldPredicate(fieldFilter, parameters, filterIndex++, invertNegative: false));
+                if (fieldFilter.Field == KnownTraceFields.TimestampField)
+                {
+                    switch (fieldFilter.Condition)
+                    {
+                        case FilterCondition.GreaterThan:
+                        case FilterCondition.GreaterThanOrEqual:
+                            hasTimestampLowerBound = true;
+                            timestampBoundCount++;
+                            break;
+                        case FilterCondition.LessThan:
+                        case FilterCondition.LessThanOrEqual:
+                            hasTimestampUpperBound = true;
+                            timestampBoundCount++;
+                            break;
+                    }
+                }
             }
         }
-        if (positivePredicates.Count > 0)
+        if (hasTimestampLowerBound && hasTimestampUpperBound && timestampBoundCount == positivePredicates.Count)
+        {
+            // "All resources" can also arrive as explicit keys. Check coverage using resource metadata so that
+            // only a selection that excludes trace sources takes the trace-first path.
+            var excludesTraceSources = resourceIds is not null && connection.QuerySingle<bool>($"""
+                SELECT EXISTS (SELECT 1 FROM telemetry_resources r WHERE r.has_traces = 1 AND r.resource_id NOT IN {resourceIds});
+                """, parameters, transaction);
+            if (excludesTraceSources)
+            {
+                // After filtering traces by resource, seek the time range by trace ID. The matching span
+                // can come from any resource on the trace, not just from the selection.
+                sql.Append(" AND EXISTS (SELECT 1 FROM telemetry_spans s WHERE s.trace_id = t.trace_id AND ");
+            }
+            else
+            {
+                // For broad searches, seek by resource ID and time range before looking up the matching traces.
+                sql.Append(" AND t.trace_id IN (SELECT s.trace_id FROM telemetry_spans s WHERE s.resource_id IN (SELECT resource_id FROM telemetry_resources) AND ");
+            }
+            sql.AppendJoin(" AND ", positivePredicates);
+            sql.Append(')');
+        }
+        else if (positivePredicates.Count > 0)
         {
             sql.Append(" AND EXISTS (SELECT 1 FROM telemetry_spans s JOIN telemetry_resources r ON r.resource_id = s.resource_id JOIN telemetry_scopes sc ON sc.scope_id = s.scope_id JOIN telemetry_span_kinds sk ON sk.kind = s.kind JOIN telemetry_span_statuses ss ON ss.status = s.status LEFT JOIN telemetry_resources pr ON pr.resource_id = s.uninstrumented_peer_resource_id WHERE s.trace_id = t.trace_id AND ");
             sql.AppendJoin(" AND ", positivePredicates);
@@ -343,6 +369,11 @@ public sealed partial class SqliteTelemetryRepository
                 _ => filter.Condition
             }
             : filter.Condition;
+        if (filter.Field == KnownTraceFields.TimestampField)
+        {
+            return BuildTimestampFilterPredicate("s.start_time_ticks", condition, filter.Value, parameters, parameterName);
+        }
+
         parameters.Add(
             parameterName,
             condition is FilterCondition.Contains or FilterCondition.NotContains
@@ -358,18 +389,8 @@ public sealed partial class SqliteTelemetryRepository
             KnownTraceFields.KindField => "sk.kind_name",
             KnownTraceFields.StatusField => "ss.status_name",
             KnownSourceFields.NameField => "sc.scope_name",
-            KnownTraceFields.TimestampField => "s.start_time_ticks / 10000",
             _ => null
         };
-        if (filter.Field == KnownTraceFields.TimestampField)
-        {
-            if (!DateTime.TryParse(filter.Value, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeLocal, out var date))
-            {
-                return "0 = 1";
-            }
-            parameters.Add(parameterName, date.ToUniversalTime().Ticks / TimeSpan.TicksPerMillisecond);
-            return BuildNumericPredicate(expression!, condition, parameterName);
-        }
         if (expression is not null)
         {
             return BuildStringPredicate(expression, condition, parameterName);
@@ -388,7 +409,12 @@ public sealed partial class SqliteTelemetryRepository
 
         var attributePredicate = BuildStringPredicate("a.attribute_value", condition, parameterName);
         parameters.Add($"TraceField{filterIndex}", filter.Field);
-        return $"EXISTS (SELECT 1 FROM telemetry_span_attributes a WHERE a.trace_id = s.trace_id AND a.span_id = s.span_id AND a.attribute_key = @TraceField{filterIndex} COLLATE NOCASE AND {attributePredicate})";
+        // Unary + prevents SQLite from using attribute_key to choose an index, so this
+        // correlated subquery looks up attributes by (trace_id, span_id) instead.
+        // Otherwise, LIKE '%...%' can scan all attributes with the same key for every
+        // span, making filtering quadratic in the span count.
+        // See https://www.sqlite.org/optoverview.html#disqualifying_where_clause_terms_using_unary_
+        return $"EXISTS (SELECT 1 FROM telemetry_span_attributes a WHERE a.trace_id = s.trace_id AND a.span_id = s.span_id AND +a.attribute_key = @TraceField{filterIndex} COLLATE NOCASE AND {attributePredicate})";
     }
 
     private GetSpansResponse GetSpansFromDatabase(GetSpansRequest context, CancellationToken cancellationToken)
@@ -400,7 +426,10 @@ public sealed partial class SqliteTelemetryRepository
         using var transaction = connection.BeginTransaction(deferred: true);
         var query = BuildSpanQuery(context);
         var totalCount = connection.QuerySingle<int>($"SELECT COUNT(*) {query.FromAndWhere};", query.Parameters, transaction);
-        query.Parameters.Add("StartIndex", Math.Max(context.StartIndex, 0));
+        var hiddenItemCount = context.LatestItemCount is { } latestItemCount
+            ? Math.Max(totalCount - Math.Max(latestItemCount, 0), 0)
+            : 0;
+        query.Parameters.Add("StartIndex", (long)Math.Max(context.StartIndex, 0) + hiddenItemCount);
         query.Parameters.Add("Count", Math.Max(context.Count, 0));
         var identities = connection.Query<SpanIdentityRecord>($"""
             SELECT s.trace_id AS TraceId, s.span_id AS SpanId
@@ -408,8 +437,8 @@ public sealed partial class SqliteTelemetryRepository
             ORDER BY t.first_span_timestamp_ticks, t.trace_id, s.start_time_ticks, s.span_id
             LIMIT @Count OFFSET @StartIndex;
             """, query.Parameters, transaction).AsList();
-        var traces = identities.Select(identity => identity.TraceId).Distinct(StringComparer.Ordinal)
-            .ToDictionary(traceId => traceId, traceId => MaterializeTrace(connection, traceId, transaction)!, StringComparer.Ordinal);
+        var traces = identities.Select(identity => identity.TraceId).Distinct(StringComparers.OtlpTraceId)
+            .ToDictionary(traceId => traceId, traceId => MaterializeTrace(connection, traceId, transaction)!, StringComparers.OtlpTraceId);
         return new GetSpansResponse
         {
             PagedResult = new PagedResult<OtlpSpan>
@@ -465,6 +494,7 @@ public sealed partial class SqliteTelemetryRepository
             )
             SELECT
                 a.TotalItemCount,
+                p.trace_id AS TraceId,
                 p.resource_id AS ResourceId,
                 p.name AS Name,
                 p.start_time_ticks AS StartTimeTicks,
@@ -485,26 +515,36 @@ public sealed partial class SqliteTelemetryRepository
             ORDER BY p.start_time_ticks DESC;
             """, query.Parameters).AsList();
 
+        var items = new List<RequestSpanSummary>(records.Count);
+        foreach (var record in records)
+        {
+            // A resource can be deleted after the rows are read, invalidating its cached metadata.
+            if (record.ResourceId is not { } resourceId || GetCachedResource(resourceId) is not { } resource)
+            {
+                continue;
+            }
+
+            items.Add(new RequestSpanSummary
+            {
+                Resource = resource,
+                TraceId = record.TraceId!,
+                Name = record.Name!,
+                StartTime = new DateTime(record.StartTimeTicks!.Value, DateTimeKind.Utc),
+                Duration = TimeSpan.FromTicks(record.EndTimeTicks!.Value - record.StartTimeTicks.Value),
+                Status = (OtlpSpanStatusCode)record.Status!.Value,
+                HttpRoute = record.HttpRoute,
+                HttpMethod = record.HttpMethod
+            });
+        }
+
         return new GetRequestSpansResponse
         {
             TotalItemCount = records[0].TotalItemCount,
-            Items = records
-                .Where(record => record.ResourceId is not null)
-                .Select(record => new RequestSpanSummary
-                {
-                    Resource = GetCachedResource(record.ResourceId!.Value)!,
-                    Name = record.Name!,
-                    StartTime = new DateTime(record.StartTimeTicks!.Value, DateTimeKind.Utc),
-                    Duration = TimeSpan.FromTicks(record.EndTimeTicks!.Value - record.StartTimeTicks.Value),
-                    Status = (OtlpSpanStatusCode)record.Status!.Value,
-                    HttpRoute = record.HttpRoute,
-                    HttpMethod = record.HttpMethod
-                })
-                .ToList()
+            Items = items
         };
     }
 
-    private static TraceQuery BuildSpanQuery(GetSpansRequest context)
+    private TraceQuery BuildSpanQuery(GetSpansRequest context)
     {
         var sql = new StringBuilder("""
             FROM telemetry_spans s
@@ -530,26 +570,10 @@ public sealed partial class SqliteTelemetryRepository
             sql.AppendJoin(" OR ", identityPredicates);
             sql.Append(')');
         }
-        if (context.ResourceKeys.Count > 0)
+        if (GetResourceIdSqlList(context.ResourceKeys) is { } resourceIds)
         {
-            var predicates = new List<string>(context.ResourceKeys.Count);
-            for (var index = 0; index < context.ResourceKeys.Count; index++)
-            {
-                var key = context.ResourceKeys[index];
-                parameters.Add($"SpanResourceName{index}", key.Name);
-                var source = $"r.resource_name = @SpanResourceName{index} COLLATE NOCASE";
-                var peer = $"pr.resource_name = @SpanResourceName{index} COLLATE NOCASE";
-                if (key.InstanceId is not null)
-                {
-                    parameters.Add($"SpanInstanceId{index}", key.InstanceId);
-                    source += $" AND r.instance_id = @SpanInstanceId{index} COLLATE NOCASE";
-                    peer += $" AND pr.instance_id = @SpanInstanceId{index} COLLATE NOCASE";
-                }
-                predicates.Add($"(({source}) OR ({peer}))");
-            }
-            sql.Append(" AND (");
-            sql.AppendJoin(" OR ", predicates);
-            sql.Append(')');
+            // A span matches a resource when the resource sent it or is its uninstrumented peer.
+            sql.Append(CultureInfo.InvariantCulture, $" AND (s.resource_id IN {resourceIds} OR s.uninstrumented_peer_resource_id IN {resourceIds})");
         }
         if (!string.IsNullOrEmpty(context.TraceId))
         {
@@ -818,7 +842,7 @@ public sealed partial class SqliteTelemetryRepository
             """, new { TraceIds = traceIds }, transaction).AsList();
         if (records.Count == 0)
         {
-            return new Dictionary<string, OtlpTrace>(StringComparer.Ordinal);
+            return new Dictionary<string, OtlpTrace>(StringComparers.OtlpTraceId);
         }
 
         var spanAttributes = connection.Query<TraceOwnedAttributeRecord>("""
@@ -871,15 +895,22 @@ public sealed partial class SqliteTelemetryRepository
         var outgoingLinks = linkRecords.ToLookup(record => (record.SourceTraceId, record.SourceSpanId));
         var incomingLinks = linkRecords.ToLookup(record => (record.TraceId, record.SpanId));
 
-        var traces = new Dictionary<string, OtlpTrace>(StringComparer.Ordinal);
-        foreach (var traceRecords in records.GroupBy(record => record.TraceId, StringComparer.Ordinal))
+        var traces = new Dictionary<string, OtlpTrace>(StringComparers.OtlpTraceId);
+        foreach (var traceRecords in records.GroupBy(record => record.TraceId, StringComparers.OtlpTraceId))
         {
             var traceId = traceRecords.Key;
             var firstRecord = traceRecords.First();
             var trace = new OtlpTrace(Convert.FromHexString(traceId), new DateTime(firstRecord.LastUpdatedTimestampTicks, DateTimeKind.Utc));
+            var complete = true;
             foreach (var record in traceRecords)
             {
-                var (_, view, scope) = GetCachedTelemetryMetadata(record.ResourceId, record.ResourceViewId, record.ScopeId, CachedTelemetryType.Traces);
+                // A resource can be deleted after the rows are read, invalidating its cached metadata. Deleting a
+                // resource's telemetry removes whole traces, so skip the trace rather than return it with missing spans.
+                if (GetCachedTelemetryMetadata(record.ResourceId, record.ResourceViewId, record.ScopeId, CachedTelemetryType.Traces) is not (_, var view, var scope))
+                {
+                    complete = false;
+                    break;
+                }
 
                 var modelSpan = new OtlpSpan(view, trace, scope)
                 {
@@ -910,7 +941,10 @@ public sealed partial class SqliteTelemetryRepository
                 }));
                 trace.AddSpan(modelSpan, skipLastUpdatedDate: true);
             }
-            traces.Add(traceId, trace);
+            if (complete)
+            {
+                traces.Add(traceId, trace);
+            }
         }
         return traces;
 
@@ -972,6 +1006,7 @@ public sealed partial class SqliteTelemetryRepository
     internal sealed class RequestSpanRecord
     {
         public required int TotalItemCount { get; init; }
+        public string? TraceId { get; init; }
         public long? ResourceId { get; init; }
         public string? Name { get; init; }
         public long? StartTimeTicks { get; init; }
