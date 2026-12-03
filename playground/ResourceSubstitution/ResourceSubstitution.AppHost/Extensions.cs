@@ -4,6 +4,7 @@
 #pragma warning disable ASPIREDOTNETTOOL // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIREEXTENSION001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIREPROJECTS001 // WithProjectDefaults is experimental. Suppress this diagnostic to proceed.
+#pragma warning disable CS0618 // RunAsTool uses the legacy AddDotnetTool/DotnetToolAnnotation APIs that GetResourceType still classifies.
 
 using System.IO.Hashing;
 using System.Text;

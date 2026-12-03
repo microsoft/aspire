@@ -2039,6 +2039,7 @@ public static class ResourceExtensions
         }
     }
 
+#pragma warning disable ASPIREDOTNETTOOL, ASPIRETOOLRESOURCE001, CS0618 // Preserve legacy classification alongside experimental tool resources.
     /// <summary>
     /// Gets the resource type string for the specified resource.
     /// </summary>
@@ -2047,9 +2048,9 @@ public static class ResourceExtensions
     /// (e.g. the ResourceSubstitution playground's RunAsProject/RunAsContainer/RunAsTool) can attach project,
     /// container, or tool annotations to a resource whose concrete type doesn't match. Precedence (container, then
     /// project, then tool, then plain executable) matches GetProjectAnnotatedResources/
-    /// GetExecutableAnnotatedResources so a resource is classified the same way it was created.
+    /// GetExecutableAnnotatedResources so a resource is classified the same way it was created. Executable
+    /// resources that implement <see cref="IToolResource"/> are always classified as tools.
     /// </remarks>
-#pragma warning disable ASPIREDOTNETTOOL // DotnetToolAnnotation is experimental
     internal static string GetResourceType(this IResource resource)
     {
         if (resource is ContainerExecutableResource)
@@ -2060,6 +2061,11 @@ public static class ResourceExtensions
         if (resource.IsContainer())
         {
             return KnownResourceTypes.Container;
+        }
+
+        if (resource is ExecutableResource and IToolResource)
+        {
+            return KnownResourceTypes.Tool;
         }
 
         if (resource.TryGetProjectAnnotation(out _))
@@ -2089,5 +2095,5 @@ public static class ResourceExtensions
             _ => resource.GetType().Name
         };
     }
-#pragma warning restore ASPIREDOTNETTOOL
+#pragma warning restore ASPIREDOTNETTOOL, ASPIRETOOLRESOURCE001, CS0618
 }
