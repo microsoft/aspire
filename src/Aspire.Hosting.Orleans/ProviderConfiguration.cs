@@ -12,7 +12,6 @@ internal sealed class ProviderConfiguration(string providerType, string? service
 {
     private const string AdoNetProviderType = "AdoNet";
     private readonly string _providerType = ValidateProviderType(providerType);
-    private readonly IReadOnlyDictionary<string, string>? _options = ValidateOptions(providerType, options);
 
     private static string GetProviderType(IResourceBuilder<IResourceWithConnectionString> resourceBuilder, out IReadOnlyDictionary<string, string>? options)
     {
@@ -34,21 +33,6 @@ internal sealed class ProviderConfiguration(string providerType, string? service
         }
 
         return providerType;
-    }
-
-    private static IReadOnlyDictionary<string, string>? ValidateOptions(string providerType, IReadOnlyDictionary<string, string>? options)
-    {
-        if (providerType.Equals(AdoNetProviderType, StringComparison.Ordinal))
-        {
-            if (options is null || !options.TryGetValue("Invariant", out var invariant))
-            {
-                throw new InvalidOperationException("Orleans ADO.NET providers require an invariant. Configure it by calling WithOrleansAdoNetInvariant on the resource builder.");
-            }
-
-            ArgumentException.ThrowIfNullOrWhiteSpace(invariant, nameof(invariant));
-        }
-
-        return options;
     }
 
     private static string ValidateProviderType(string providerType)
@@ -91,9 +75,9 @@ internal sealed class ProviderConfiguration(string providerType, string? service
             resourceBuilder.WithEnvironment($"Orleans__{envVarPrefix}__{key}", serviceKey);
         }
 
-        if (_options is not null)
+        if (options is not null)
         {
-            foreach (var option in _options)
+            foreach (var option in options)
             {
                 resourceBuilder.WithEnvironment($"Orleans__{envVarPrefix}__{option.Key}", option.Value);
             }
@@ -102,6 +86,13 @@ internal sealed class ProviderConfiguration(string providerType, string? service
         if (resource is not null)
         {
             resourceBuilder.WithReference(resource);
+            if (_providerType.Equals(AdoNetProviderType, StringComparison.Ordinal) &&
+                resource.Resource.ConnectionStringEnvironmentVariable is not null)
+            {
+                // Orleans resolves ConnectionName through GetConnectionString, even when
+                // the resource also injects its connection string under a custom name.
+                resourceBuilder.WithEnvironment($"ConnectionStrings__{serviceKey}", resource);
+            }
         }
     }
 }

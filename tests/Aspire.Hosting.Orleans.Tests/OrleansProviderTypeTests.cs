@@ -61,8 +61,8 @@ public class OrleansProviderTypeTests
         {
             ConnectionString = "connectionString"
         })
-            .WithOrleansProviderType("AdoNet")
-            .WithOrleansProviderType("Redis");
+            .WithOrleansProviderType("Redis")
+            .WithOrleansProviderType("AdoNet");
 
         var orleans = builder.AddOrleans("orleans")
             .WithClustering(provider);
@@ -72,7 +72,7 @@ public class OrleansProviderTypeTests
 
         var config = await TestUtils.GetEnvironmentVariablesAsync(silo.Resource, builder);
 
-        Assert.Equal("Redis", config["Orleans__Clustering__ProviderType"]);
+        Assert.Equal("AdoNet", config["Orleans__Clustering__ProviderType"]);
     }
 
     [Fact]

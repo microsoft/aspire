@@ -389,6 +389,12 @@ public static class OrleansServiceExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerType);
 
+        if (builder.Resource.TryGetLastAnnotation<OrleansProviderTypeAnnotation>(out var annotation) &&
+            annotation.ProviderType.Equals(providerType, StringComparison.Ordinal))
+        {
+            return builder;
+        }
+
         return builder.WithAnnotation(new OrleansProviderTypeAnnotation(providerType), ResourceAnnotationMutationBehavior.Replace);
     }
 
@@ -400,6 +406,8 @@ public static class OrleansServiceExtensions
     /// <returns>The resource builder.</returns>
     /// <remarks>
     /// This method sets the Orleans provider type to "AdoNet", a call to <see cref="WithOrleansProviderType{T}(IResourceBuilder{T}, string)"/> isn't required.
+    /// Selecting the same provider type again preserves the invariant. The invariant can also be supplied
+    /// in the consuming application's configuration without calling this method.
     /// </remarks>
     /// <example>
     /// Configure a Postgres database resource as the provider for Orleans Clustering and Reminders:

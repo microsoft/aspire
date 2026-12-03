@@ -8,15 +8,26 @@ namespace Aspire.Hosting.Orleans.Tests;
 
 public class OrleansAdoNetInvariantTests
 {
-    [Fact]
-    public async Task WithOrleansAdoNetInvariantSetsInvariant()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WithOrleansAdoNetInvariantSetsInvariantRegardlessOfProviderTypeCallOrder(bool setProviderTypeLast)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
 
         var provider = builder.AddResource(new TestProviderResource("provider")
         {
             ConnectionString = "connectionString"
-        }).WithOrleansAdoNetInvariant("Npgsql");
+        });
+
+        if (setProviderTypeLast)
+        {
+            provider.WithOrleansAdoNetInvariant("Npgsql").WithOrleansProviderType("AdoNet");
+        }
+        else
+        {
+            provider.WithOrleansProviderType("AdoNet").WithOrleansAdoNetInvariant("Npgsql");
+        }
 
         var orleans = builder.AddOrleans("orleans")
             .WithClustering(provider);
@@ -26,7 +37,8 @@ public class OrleansAdoNetInvariantTests
 
         var config = await TestUtils.GetEnvironmentVariablesAsync(silo.Resource, builder);
 
-        Assert.True(config.ContainsKey("Orleans__Clustering__Invariant"));
+        Assert.Equal("Npgsql", config["Orleans__Clustering__Invariant"]);
+        Assert.Equal("AdoNet", config["Orleans__Clustering__ProviderType"]);
     }
 
     [Fact]
@@ -132,7 +144,7 @@ public class OrleansAdoNetInvariantTests
     }
 
     [Fact]
-    public void AdoNetProviderWithoutInvariantThrows()
+    public async Task AdoNetProviderWithoutInvariantAllowsApplicationConfiguration()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
 
@@ -142,15 +154,41 @@ public class OrleansAdoNetInvariantTests
         })
             .WithOrleansProviderType("AdoNet");
 
-        var action = () =>
+        var orleans = builder.AddOrleans("orleans")
+            .WithClustering(provider);
+
+        var silo = builder.AddContainer("silo", "image")
+            .WithReference(orleans);
+
+        var config = await TestUtils.GetEnvironmentVariablesAsync(silo.Resource, builder);
+
+        Assert.Equal("AdoNet", config["Orleans__Clustering__ProviderType"]);
+        Assert.Equal("provider", config["Orleans__Clustering__ConnectionName"]);
+        Assert.False(config.ContainsKey("Orleans__Clustering__Invariant"));
+    }
+
+    [Fact]
+    public async Task AdoNetProviderWithCustomEnvironmentVariableAlsoSuppliesOrleansConnectionString()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        builder.Configuration["ConnectionStrings:db"] = "connectionString";
+
+        var provider = builder.AddConnectionString("db", environmentVariableName: "DB_CONN")
+            .WithOrleansAdoNetInvariant("Npgsql");
+        var orleans = builder.AddOrleans("orleans")
+            .WithClustering(provider);
+        var silo = builder.AddContainer("silo", "image")
+            .WithReference(orleans);
+
+        var config = await TestUtils.GetEnvironmentVariablesAsync(silo.Resource, builder);
+
+        Assert.Equal("db", config["Orleans__Clustering__ConnectionName"]);
+        foreach (var name in new[] { "DB_CONN", "ConnectionStrings__db" })
         {
-            var orleans = builder.AddOrleans("orleans")
-                .WithClustering(provider);
-
-            var silo = builder.AddContainer("silo", "image")
-                .WithReference(orleans);
-        };
-
-        Assert.Throws<InvalidOperationException>(action);
+            var reference = Assert.IsType<ConnectionStringReference>(config[name]);
+            Assert.Same(provider.Resource, reference.Resource);
+            Assert.Equal("connectionString", await ((IValueProvider)reference).GetValueAsync(default));
+            Assert.Equal("{db.connectionString}", ((IManifestExpressionProvider)reference).ValueExpression);
+        }
     }
 }
