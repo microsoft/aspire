@@ -2,10 +2,13 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREBROWSERLOGS001 // Type is for evaluation purposes only
+#pragma warning disable ASPIRECOMPUTE002
 
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Aspire.Hosting.Azure;
+using Aspire.Hosting.Azure.AppContainers;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.RemoteHost;
 using Aspire.TypeSystem;
@@ -23,6 +26,14 @@ public class AtsTypeScriptCodeGeneratorTests
     public void Language_ReturnsTypeScript()
     {
         Assert.Equal("TypeScript", _generator.Language);
+    }
+
+    [Fact]
+    public async Task GenerateDistributedApplication_WithoutManagedBootstrap()
+    {
+        var context = new AtsContext { Capabilities = [], HandleTypes = [], DtoTypes = [], EnumTypes = [] };
+        var files = _generator.GenerateDistributedApplication(context, includeManagedBootstrap: false);
+        await Verify(files["aspire.mts"].TrimEnd(), extension: "ts").UseFileName("AtsWithoutManagedBootstrap");
     }
 
     [Fact]
@@ -60,6 +71,7 @@ public class AtsTypeScriptCodeGeneratorTests
         // would have to be regenerated on every change to the source resource.
         Assert.Equal(EmbeddedResources.Read("base.mts"), files["base.mts"]);
         Assert.Equal(EmbeddedResources.Read("transport.mts"), files["transport.mts"]);
+        Assert.Equal(EmbeddedResources.Read("integration-host.mts"), files["integration-host.mts"]);
     }
 
     [Fact]
@@ -225,6 +237,109 @@ public class AtsTypeScriptCodeGeneratorTests
 
         Assert.Contains("withSuppressedSummary()", aspireTs);
         Assert.DoesNotContain("Description fallback should not be emitted.", aspireTs);
+    }
+
+    [Fact]
+    public void GenerateDistributedApplication_WithExperimentalCapability_EmitsExperimentalMetadata()
+    {
+        var context = CreateContextFromTestAssembly();
+        var capability = CreateDistributedApplicationBuilderCapability(
+            context,
+            methodName: "withExperimentalFeature",
+            description: null,
+            documentation: new AtsDocumentationInfo { Summary = "Configures an experimental feature." },
+            isExperimental: true);
+        context = WithAdditionalCapabilities(context, capability);
+
+        var aspireTs = _generator.GenerateDistributedApplication(context)["aspire.mts"];
+        Assert.Contains(
+            "     * @experimental\n     */\n    withExperimentalFeature(",
+            aspireTs.ReplaceLineEndings("\n"),
+            StringComparison.Ordinal);
+
+        var model = ProjectApi(context, "Aspire.Hosting");
+        var member = Assert.Single(
+            model.Modules.SelectMany(static module => module.Items)
+                .SelectMany(static item => item.Members),
+            static member => member.Name == "withExperimentalFeature");
+        Assert.True(member.IsExperimental);
+
+        using var document = System.Text.Json.JsonDocument.Parse(TypeScriptApiExportWriter.WriteToJson(model));
+        var exportedMember = Assert.Single(
+            document.RootElement.GetProperty("modules")[0].GetProperty("items")
+                .EnumerateArray()
+                .Where(static item => item.TryGetProperty("members", out _))
+                .SelectMany(static item => item.GetProperty("members").EnumerateArray()),
+            static member => member.GetProperty("name").GetString() == "withExperimentalFeature");
+        Assert.True(exportedMember.GetProperty("experimental").GetBoolean());
+    }
+
+    [Fact]
+    public async Task GenerateDistributedApplication_WithExperimentalProperty_EmitsExperimentalMetadata()
+    {
+        var targetType = new AtsTypeRef
+        {
+            TypeId = $"{ApiExportPackageName}/PropertyContext",
+            Category = AtsTypeCategory.Handle
+        };
+        var stringType = new AtsTypeRef
+        {
+            TypeId = AtsConstants.String,
+            Category = AtsTypeCategory.Primitive
+        };
+        var context = CreateApiContext(
+            new AtsCapabilityInfo
+            {
+                CapabilityId = $"{ApiExportPackageName}/PropertyContext.name",
+                MethodName = "name",
+                OwningTypeName = "PropertyContext",
+                Parameters = [],
+                ReturnType = stringType,
+                TargetTypeId = targetType.TypeId,
+                TargetType = targetType,
+                CapabilityKind = AtsCapabilityKind.PropertyGetter,
+                IsExperimental = true
+            },
+            new AtsCapabilityInfo
+            {
+                CapabilityId = $"{ApiExportPackageName}/PropertyContext.setName",
+                MethodName = "setName",
+                OwningTypeName = "PropertyContext",
+                Parameters = [new AtsParameterInfo { Name = "value", Type = stringType }],
+                ReturnType = targetType,
+                TargetTypeId = targetType.TypeId,
+                TargetType = targetType,
+                CapabilityKind = AtsCapabilityKind.PropertySetter,
+                IsExperimental = true
+            });
+
+        var model = ProjectApi(context, ApiExportPackageName);
+        var member = Assert.Single(
+            model.Modules.SelectMany(static module => module.Items).SelectMany(static item => item.Members),
+            static member => member.Name == "name");
+        Assert.Equal(TypeScriptApiItemKind.Property, member.Kind);
+        Assert.True(member.IsExperimental);
+
+        using var document = System.Text.Json.JsonDocument.Parse(TypeScriptApiExportWriter.WriteToJson(model));
+        var exportedMember = Assert.Single(
+            document.RootElement.GetProperty("modules")[0].GetProperty("items").EnumerateArray()
+                .Where(static item => item.TryGetProperty("members", out _))
+                .SelectMany(static item => item.GetProperty("members").EnumerateArray()),
+            static member => member.GetProperty("name").GetString() == "name");
+        Assert.True(exportedMember.GetProperty("experimental").GetBoolean());
+
+        var source = _generator.GenerateDistributedApplication(context)["aspire.mts"].ReplaceLineEndings("\n");
+        var interfaceStart = source.IndexOf("export interface PropertyContext {", StringComparison.Ordinal);
+        Assert.True(interfaceStart >= 0);
+        // The property has nested accessors, so find the interface's unindented closing brace.
+        var interfaceEnd = source.IndexOf("\n}", interfaceStart, StringComparison.Ordinal);
+        Assert.True(interfaceEnd >= 0);
+
+        await Verify(new
+        {
+            Source = source[interfaceStart..(interfaceEnd + 2)],
+            Api = exportedMember.GetRawText()
+        }).UseFileName("AtsExperimentalProperty");
     }
 
     [Fact]
@@ -491,9 +606,8 @@ public class AtsTypeScriptCodeGeneratorTests
         // The public fluent method must return TestDatabaseResourcePromise, not TestRedisResourcePromise.
         Assert.Matches(@"addTestChildDatabase\([^)]*\):\s*TestDatabaseResourcePromise", aspireTs);
 
-        // Verify the thenable class also uses the child type's promise class.
-        // In TestRedisResourcePromise, addTestChildDatabase should return TestDatabaseResourcePromise.
-        Assert.Contains("new TestDatabaseResourcePromiseImpl(this._promise.then(obj => obj.addTestChildDatabase(", aspireTs);
+        // The compact transition table must wrap this factory with the child promise implementation.
+        Assert.Contains("[\"addTestChildDatabase\"]: () => TestDatabaseResourcePromiseImpl", aspireTs);
     }
 
     [Fact]
@@ -521,6 +635,25 @@ public class AtsTypeScriptCodeGeneratorTests
     }
 
     [Fact]
+    public void Scanner_HostingAssembly_BrowserUrlReferences()
+    {
+        var capabilities = ScanCapabilitiesFromHostingAssembly();
+
+        var endpointOrigins = Assert.Single(capabilities, c =>
+            c.CapabilityId == "Aspire.Hosting.ApplicationModel/EndpointReference.browserOrigins");
+        Assert.Equal("browserOrigins", endpointOrigins.MethodName);
+        Assert.Equal("Aspire.Hosting/Aspire.Hosting.ApplicationModel.EndpointReferenceExpression", endpointOrigins.ReturnType.TypeId);
+        Assert.IsType<EndpointReferenceExpression>(
+            new ContainerResource("frontend").GetEndpoint("https").BrowserOrigins);
+        var primaryOrigin = Assert.Single(capabilities, c =>
+            c.CapabilityId == "Aspire.Hosting.ApplicationModel/EndpointReference.primaryBrowserOrigin");
+        Assert.Equal("primaryBrowserOrigin", primaryOrigin.MethodName);
+        Assert.Equal(endpointOrigins.ReturnType.TypeId, primaryOrigin.ReturnType.TypeId);
+        Assert.IsType<EndpointReferenceExpression>(
+            new ContainerResource("frontend").GetEndpoint("https").PrimaryBrowserOrigin);
+    }
+
+    [Fact]
     public async Task Scanner_HostingAssembly_AddContainerCapability()
     {
         // Verify the addContainer capability from the real Aspire.Hosting assembly
@@ -530,6 +663,60 @@ public class AtsTypeScriptCodeGeneratorTests
         Assert.NotNull(addContainer);
 
         await Verify(addContainer).UseFileName("HostingAddContainerCapability");
+    }
+
+    [Fact]
+    public void Scanner_HostingAssembly_ParameterResourceValueManagementCapabilities()
+    {
+        var capabilities = ScanCapabilitiesFromHostingAssembly();
+
+        var setValue = Assert.Single(capabilities, c => c.CapabilityId == "Aspire.Hosting.ApplicationModel/ParameterResource.setValueAsync");
+        Assert.Equal(AtsCapabilityKind.InstanceMethod, setValue.CapabilityKind);
+        Assert.Equal("setValueAsync", setValue.MethodName);
+        Assert.Equal("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ParameterResource", setValue.TargetTypeId);
+        Assert.Equal(AtsConstants.Void, setValue.ReturnType.TypeId);
+        Assert.NotEqual(true, setValue.ReturnType.IsNullable);
+
+        var valueParameter = Assert.Single(setValue.Parameters, p => p.Name == "value");
+        Assert.True(valueParameter.IsOptional);
+        // Reference-type parameter nullability is not surfaced in the ATS model. This parameter
+        // is still omittable because it has a C# default (= null), which IsOptional captures above.
+        Assert.False(valueParameter.IsNullable);
+        Assert.NotNull(valueParameter.Type);
+        Assert.Equal("string", valueParameter.Type.TypeId);
+        // AtsTypeRef.IsNullable is bool? and is left unset (null) for non-nullable types; assert it is not true.
+        Assert.NotEqual(true, valueParameter.Type.IsNullable);
+
+        var tryGetCurrentValue = Assert.Single(capabilities, c => c.CapabilityId == "Aspire.Hosting.ApplicationModel/ParameterResource.tryGetCurrentValue");
+        Assert.Equal(AtsCapabilityKind.InstanceMethod, tryGetCurrentValue.CapabilityKind);
+        Assert.Equal("tryGetCurrentValue", tryGetCurrentValue.MethodName);
+        Assert.Equal("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ParameterResource", tryGetCurrentValue.TargetTypeId);
+        Assert.DoesNotContain(tryGetCurrentValue.Parameters, p => p.Name != "context");
+        Assert.NotNull(tryGetCurrentValue.ReturnType);
+        Assert.Equal("string", tryGetCurrentValue.ReturnType.TypeId);
+        Assert.True(tryGetCurrentValue.ReturnType.IsNullable);
+    }
+
+    [Theory]
+    [InlineData("getNullableString", "string", true)]
+    [InlineData("getNullableStringTaskAsync", "string", true)]
+    [InlineData("getNullableStringValueTaskAsync", "string", true)]
+    [InlineData("getString", "string", false)]
+    [InlineData("getStringTaskAsync", "string", false)]
+    [InlineData("getStringValueTaskAsync", "string", false)]
+    [InlineData("getNullableInt", "number", true)]
+    [InlineData("getNullableIntTaskAsync", "number", true)]
+    [InlineData("getNullableIntValueTaskAsync", "number", true)]
+    [InlineData("getInt", "number", false)]
+    [InlineData("getIntTaskAsync", "number", false)]
+    [InlineData("getIntValueTaskAsync", "number", false)]
+    [InlineData("getStaticNullableStringAsync", "string", true)]
+    public void Scanner_MethodReturnTypes_PreserveNullability(string methodName, string typeId, bool nullable)
+    {
+        var capability = Assert.Single(ScanCapabilitiesFromTestAssembly(), c => c.MethodName == methodName);
+
+        Assert.Equal(typeId, capability.ReturnType.TypeId);
+        Assert.Equal(nullable, capability.ReturnType.IsNullable == true);
     }
 
     [Fact]
@@ -775,11 +962,65 @@ public class AtsTypeScriptCodeGeneratorTests
     }
 
     [Fact]
+    public void Generate_NullableNumericArrayElements_AreGrouped()
+    {
+        var nullableNumberType = new AtsTypeRef
+        {
+            TypeId = AtsConstants.Number,
+            Category = AtsTypeCategory.Primitive,
+            IsNullable = true
+        };
+        var nullableNumberArrayType = new AtsTypeRef
+        {
+            TypeId = $"{AtsConstants.Number}[]",
+            Category = AtsTypeCategory.Array,
+            ElementType = nullableNumberType
+        };
+        var capability = CreateVoidEntryPointCapability(
+            "inspectNullableNumberArray",
+            new AtsParameterInfo
+            {
+                Name = "values",
+                Type = nullableNumberArrayType
+            });
+        var nullableNumberArrayDto = new AtsDtoTypeInfo
+        {
+            TypeId = "Aspire.Hosting.CodeGeneration.TypeScript.Tests/NullableNumberArrayDto",
+            Name = "NullableNumberArrayDto",
+            Properties =
+            [
+                new AtsDtoPropertyInfo
+                {
+                    Name = "Values",
+                    Type = nullableNumberArrayType
+                }
+            ]
+        };
+        var scannedContext = CreateContextFromTestAssembly();
+        var atsContext = new AtsContext
+        {
+            Capabilities = [.. scannedContext.Capabilities, capability],
+            HandleTypes = scannedContext.HandleTypes,
+            DtoTypes = [.. scannedContext.DtoTypes, nullableNumberArrayDto],
+            EnumTypes = scannedContext.EnumTypes,
+            ExportedValues = scannedContext.ExportedValues,
+            Diagnostics = scannedContext.Diagnostics
+        };
+
+        var files = _generator.GenerateDistributedApplication(atsContext);
+        var aspireTs = files["aspire.mts"];
+
+        Assert.Contains(
+            "export async function inspectNullableNumberArray(client: AspireClientRpc, values: (number | null)[]): Promise<void>",
+            aspireTs);
+        Assert.Contains("values?: (number | null)[];", aspireTs);
+        Assert.DoesNotContain("number | null[]", aspireTs);
+    }
+
+    [Fact]
     public void MapInputUnionTypeToTypeScript_ThrowsOnEmptyUnion()
     {
-        var method = typeof(AtsTypeScriptCodeGenerator).GetMethod("MapInputUnionTypeToTypeScript", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(method);
-
+        var projector = new TypeScriptApiProjector(CreateContextFromTestAssembly());
         var typeRef = new AtsTypeRef
         {
             TypeId = "test/EmptyUnion",
@@ -787,9 +1028,64 @@ public class AtsTypeScriptCodeGeneratorTests
             UnionTypes = [],
         };
 
-        var ex = Assert.Throws<TargetInvocationException>(() => method.Invoke(_generator, [typeRef]));
-        Assert.IsType<InvalidOperationException>(ex.InnerException);
-        Assert.Equal("Union input types must define at least one member type.", ex.InnerException.Message);
+        var ex = Assert.Throws<InvalidOperationException>(() => projector.MapInputUnionTypeToTypeScript(typeRef));
+        Assert.Equal("Union input types must define at least one member type.", ex.Message);
+    }
+
+    [Fact]
+    public void GenerateCallbackTypeSignature_MapsCollectionsAsJsonData()
+    {
+        var projector = new TypeScriptApiProjector(CreateContextFromTestAssembly());
+
+        var stringType = new AtsTypeRef
+        {
+            TypeId = "string",
+            Category = AtsTypeCategory.Primitive
+        };
+        var listType = new AtsTypeRef
+        {
+            TypeId = "list",
+            Category = AtsTypeCategory.List,
+            ElementType = stringType
+        };
+        var dictionaryType = new AtsTypeRef
+        {
+            TypeId = "dictionary",
+            Category = AtsTypeCategory.Dict,
+            KeyType = stringType,
+            ValueType = stringType
+        };
+
+        Assert.Equal("() => Promise<string[]>", projector.GenerateCallbackTypeSignature([], listType));
+        Assert.Equal("() => Promise<Record<string, string>>", projector.GenerateCallbackTypeSignature([], dictionaryType));
+    }
+
+    [Fact]
+    public void GenerateCallbackTypeSignature_MapsNestedNullableCollectionsAsJsonData()
+    {
+        var projector = new TypeScriptApiProjector(CreateContextFromTestAssembly());
+        var nullableNumber = new AtsTypeRef
+        {
+            TypeId = AtsConstants.Number,
+            Category = AtsTypeCategory.Primitive,
+            IsNullable = true
+        };
+        var returnType = new AtsTypeRef
+        {
+            TypeId = "dictionary",
+            Category = AtsTypeCategory.Dict,
+            KeyType = new AtsTypeRef { TypeId = AtsConstants.String, Category = AtsTypeCategory.Primitive },
+            ValueType = new AtsTypeRef
+            {
+                TypeId = "list",
+                Category = AtsTypeCategory.List,
+                ElementType = nullableNumber
+            }
+        };
+
+        Assert.Equal(
+            "() => Promise<Record<string, (number | null)[]>>",
+            projector.GenerateCallbackTypeSignature([], returnType));
     }
 
     [Fact]
@@ -932,10 +1228,43 @@ public class AtsTypeScriptCodeGeneratorTests
 
         Assert.NotNull(withVolume);
         Assert.Equal("resource", withVolume.TargetParameterName);
+        Assert.Equal("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource", withVolume.TargetTypeId);
+        Assert.False(withVolume.TargetType?.IsInterface);
 
-        // Verify correct parameter order: target comes first (required), then name (optional)
-        Assert.Equal("target", withVolume.Parameters[0].Name);
-        Assert.Equal("name", withVolume.Parameters[1].Name);
+        // Preserve the exported parameter list exactly. The Rust generator emits optional capability
+        // parameters positionally and Rust has no overloading, so appending a parameter here would be
+        // a source-breaking change for existing Rust AppHosts. A container always receives `target` as
+        // its effective volume path, so the C# `env` convenience parameter is intentionally not
+        // exported: polyglot callers use withEnvironment(env, target) for the same result.
+        Assert.Equal(
+            ["target", "name", "isReadOnly"],
+            withVolume.Parameters.Select(parameter => parameter.Name));
+
+        var withProjectVolume = Assert.Single(
+            capabilities,
+            capability => capability.CapabilityId == "Aspire.Hosting/withProjectVolume");
+        Assert.Equal("withVolume", withProjectVolume.MethodName);
+        Assert.Equal("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ProjectResource", withProjectVolume.TargetTypeId);
+        Assert.False(withProjectVolume.TargetType?.IsInterface);
+
+        // Projects and executables compute their run-mode path in the host, so `name` and `env` are
+        // required rather than optional. Modelling them as optional would generate polyglot APIs that
+        // type-check but always fail at runtime.
+        Assert.Equal(
+            ["target", "name", "env", "isReadOnly"],
+            withProjectVolume.Parameters.Select(parameter => parameter.Name));
+        Assert.False(withProjectVolume.Parameters[1].IsOptional);
+        Assert.False(withProjectVolume.Parameters[2].IsOptional);
+
+        var withExecutableVolume = Assert.Single(
+            capabilities,
+            capability => capability.CapabilityId == "Aspire.Hosting/withExecutableVolume");
+        Assert.Equal("withVolume", withExecutableVolume.MethodName);
+        Assert.Equal("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ExecutableResource", withExecutableVolume.TargetTypeId);
+        Assert.False(withExecutableVolume.TargetType?.IsInterface);
+        Assert.Equal(
+            ["target", "name", "env", "isReadOnly"],
+            withExecutableVolume.Parameters.Select(parameter => parameter.Name));
 
         // Note: withBindMount still uses "builder" - it hasn't been moved to CoreExports yet
         var withBindMount = capabilities
@@ -950,6 +1279,228 @@ public class AtsTypeScriptCodeGeneratorTests
 
         Assert.NotNull(withCommand);
         Assert.Equal("builder", withCommand.TargetParameterName);
+    }
+
+    [Fact]
+    public async Task Generate_AksNodePools_ExposeConfigurationCallbacks()
+    {
+        const string packageName = "Aspire.Hosting.Azure.Kubernetes";
+        var scanResult = AtsCapabilityScanner.ScanAssemblies(
+        [
+            typeof(DistributedApplication).Assembly,
+            typeof(global::Aspire.Hosting.Kubernetes.KubernetesNodePoolResource).Assembly,
+            typeof(global::Aspire.Hosting.Azure.Kubernetes.AksNodePoolConfig).Assembly
+        ]);
+
+        var addNodePool = Assert.Single(scanResult.Capabilities, c => c.CapabilityId == $"{packageName}/addNodePool");
+        var withSystemNodePool = Assert.Single(scanResult.Capabilities, c => c.CapabilityId == $"{packageName}/withSystemNodePool");
+        Assert.True(addNodePool.Parameters[^1].IsCallback);
+        Assert.True(withSystemNodePool.Parameters[^1].IsCallback);
+        Assert.True(addNodePool.RunSyncOnBackgroundThread);
+        Assert.True(withSystemNodePool.RunSyncOnBackgroundThread);
+        Assert.Single(scanResult.DtoTypes, dto => dto.ClrType == typeof(global::Aspire.Hosting.Azure.Kubernetes.AksNodePoolConfig));
+        Assert.Equal(AtsTypeCategory.Dto, addNodePool.Parameters[^1].CallbackParameters![0].Type.Category);
+        Assert.Equal(AtsTypeCategory.Dto, withSystemNodePool.Parameters[^1].CallbackParameters![0].Type.Category);
+
+        var context = scanResult.ToAtsContext();
+        var model = ProjectApi(context, packageName);
+        var members = model.Modules.SelectMany(module => module.Items).SelectMany(item => item.Members);
+        var config = Assert.Single(model.Declarations, declaration => declaration.Content.StartsWith("export interface AksNodePoolConfig {", StringComparison.Ordinal));
+
+        await Verify(new
+        {
+            Config = config.Content,
+            AddNodePool = members.Where(member => member.CapabilityId == addNodePool.CapabilityId).Select(member => member.Declaration).Distinct().ToArray(),
+            WithSystemNodePool = members.Where(member => member.CapabilityId == withSystemNodePool.CapabilityId).Select(member => member.Declaration).Distinct().ToArray()
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Generate_RadiusWithContainerImage_PreservesConcreteFluentMethods(bool includeDotnet)
+    {
+        const string capabilityId = "Aspire.Hosting.Radius/withContainerImage";
+        var assemblies = new List<Assembly> { typeof(DistributedApplication).Assembly, typeof(RadiusExtensions).Assembly };
+        var resourceTypes = new List<Type> { typeof(ProjectResource), typeof(CSharpAppResource) };
+        if (includeDotnet)
+        {
+            assemblies.Add(typeof(DotnetProjectHostingExtensions).Assembly);
+            resourceTypes.Add(typeof(global::Aspire.Hosting.Dotnet.DotnetProjectResource));
+        }
+
+        var result = AtsCapabilityScanner.ScanAssemblies(assemblies);
+        var capability = Assert.Single(result.Capabilities,
+            c => c.CapabilityId.StartsWith("Aspire.Hosting.Radius/", StringComparison.Ordinal) &&
+                c.MethodName == "withContainerImage");
+
+        Assert.Equal(capabilityId, capability.CapabilityId);
+        Assert.Equal(GetAtsTypeId(typeof(IDotnetProgramResource)), capability.TargetTypeId);
+        Assert.Equal(capability.TargetTypeId, capability.ReturnType.TypeId);
+        Assert.True(capability.ReturnsBuilder);
+        Assert.True(capability.IsExperimental);
+        var image = Assert.Single(capability.Parameters);
+        Assert.Equal("image", image.Name);
+        Assert.Equal(AtsConstants.String, image.Type?.TypeId);
+        Assert.False(image.IsOptional);
+        Assert.Equal(
+            resourceTypes.Select(GetAtsTypeId).Order(StringComparer.Ordinal),
+            capability.ExpandedTargetTypes.Select(t => t.TypeId).Order(StringComparer.Ordinal));
+        var diagnostic = Assert.Single(result.Diagnostics, d => d.Message.Contains(capabilityId, StringComparison.Ordinal));
+        Assert.Equal(AtsDiagnosticSeverity.Info, diagnostic.Severity);
+
+        var code = _generator.GenerateDistributedApplication(result.ToAtsContext())["aspire.mts"].ReplaceLineEndings("\n");
+        var declarations = new List<string>();
+        foreach (var resourceType in resourceTypes)
+        {
+            foreach (var suffix in new[] { "", "Promise" })
+            {
+                var name = resourceType.Name + suffix;
+                // Generated declarations have the shape:
+                // export interface ProjectResourcePromise extends PromiseLike<ProjectResource> { ... }
+                var declaration = Regex.Match(code, $@"^export interface {name}(?: extends [^\n]+)? \{{.*?^\}}",
+                    RegexOptions.Multiline | RegexOptions.Singleline);
+                Assert.True(declaration.Success, $"Missing generated interface {name}.");
+                var method = Assert.Single(declaration.Value.Split('\n'),
+                    line => line.TrimStart().StartsWith("withContainerImage(", StringComparison.Ordinal));
+                Assert.Equal($"    withContainerImage(image: string): {resourceType.Name}Promise;", method);
+                declarations.Add($"interface {name} {{\n{method}\n}}");
+            }
+
+            var implementation = Regex.Match(code, $@"^class {resourceType.Name}Impl\b.*?^\}}",
+                RegexOptions.Multiline | RegexOptions.Singleline);
+            Assert.True(implementation.Success, $"Missing generated implementation for {resourceType.Name}.");
+            var invocation = Regex.Match(implementation.Value, @"^    private async _withContainerImageInternal\(.*?^    \}",
+                RegexOptions.Multiline | RegexOptions.Singleline);
+            Assert.True(invocation.Success, $"Missing generated image invocation for {resourceType.Name}.");
+            var dispatchCall = Assert.Single(invocation.Value.Split('\n'),
+                line => line.TrimStart().StartsWith("'Aspire.Hosting.Radius/", StringComparison.Ordinal));
+            Assert.Equal($"'{capabilityId}',", dispatchCall.Trim());
+            declarations.Add(invocation.Value);
+        }
+
+        await Verify(string.Join("\n\n", declarations), "ts").UseParameters(includeDotnet);
+    }
+
+    [Fact]
+    public void Generate_KubernetesPersistentVolumeMount_UsesOptionsObject()
+    {
+        var scanResult = AtsCapabilityScanner.ScanAssemblies(
+        [
+            typeof(DistributedApplication).Assembly,
+            typeof(global::Aspire.Hosting.Kubernetes.KubernetesPersistentVolumeResource).Assembly
+        ]);
+        var files = _generator.GenerateDistributedApplication(scanResult.ToAtsContext());
+        var generatedCode = files["aspire.mts"];
+
+        Assert.Contains("export interface WithKubernetesPersistentVolumeMountOptions", generatedCode);
+        Assert.Contains("isReadOnly?: boolean;", generatedCode);
+        Assert.Contains("env?: string;", generatedCode);
+        Assert.Contains(
+            generatedCode.Split('\n'),
+            line => line.Contains(
+                "withKubernetesPersistentVolumeMount(",
+                StringComparison.Ordinal) &&
+                line.Contains(
+                    "options?: WithKubernetesPersistentVolumeMountOptions",
+                    StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Generate_KubernetesPersistentVolume_WithPersistentVolumeNameExposesCapability()
+    {
+        var scanResult = AtsCapabilityScanner.ScanAssemblies(
+        [
+            typeof(DistributedApplication).Assembly,
+            typeof(global::Aspire.Hosting.Kubernetes.KubernetesPersistentVolumeResource).Assembly
+        ]);
+        var files = _generator.GenerateDistributedApplication(scanResult.ToAtsContext());
+        var generatedCode = files["aspire.mts"];
+
+        var capability = Assert.Single(
+            scanResult.Capabilities,
+            c => c.CapabilityId == "Aspire.Hosting.Kubernetes/withPersistentVolumeName");
+        Assert.Equal("withPersistentVolumeName", capability.MethodName);
+        Assert.Equal("string", capability.Parameters.Single().Type?.TypeId);
+
+        Assert.Contains(
+            generatedCode.Split('\n'),
+            line => line.Contains("withPersistentVolumeName(", StringComparison.Ordinal) &&
+                line.Contains("persistentVolumeName: string", StringComparison.Ordinal));
+
+        var withoutStorageClassCapability = Assert.Single(
+            scanResult.Capabilities,
+            c => c.CapabilityId == "Aspire.Hosting.Kubernetes/withoutStorageClass");
+        Assert.Equal("withoutStorageClass", withoutStorageClassCapability.MethodName);
+        Assert.Empty(withoutStorageClassCapability.Parameters);
+
+        Assert.Contains(
+            generatedCode.Split('\n'),
+            line => line.Contains("withoutStorageClass()", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Generate_KubernetesPersistentVolume_WithConfigurationExposesBoundedClaimModel()
+    {
+        var scanResult = AtsCapabilityScanner.ScanAssemblies(
+        [
+            typeof(DistributedApplication).Assembly,
+            typeof(global::Aspire.Hosting.Kubernetes.KubernetesPersistentVolumeResource).Assembly
+        ]);
+        var capability = Assert.Single(scanResult.Capabilities,
+            c => c.CapabilityId == "Aspire.Hosting.Kubernetes/withConfiguration");
+        var configure = Assert.Single(capability.Parameters);
+        Assert.False(configure.IsOptional);
+        Assert.NotNull(configure.CallbackParameters);
+        var claimParameter = Assert.Single(configure.CallbackParameters);
+        Assert.Equal(
+            AtsTypeMapping.DeriveTypeId(typeof(global::Aspire.Hosting.Kubernetes.Resources.PersistentVolumeClaim)),
+            claimParameter.Type?.TypeId);
+
+        AssertProperties<global::Aspire.Hosting.Kubernetes.Resources.PersistentVolumeClaim>(
+            ["metadata", "setMetadata", "setSpec", "spec"]);
+        AssertProperties<global::Aspire.Hosting.Kubernetes.Resources.ObjectMetaV1>(
+            ["annotations", "labels", "setLabels"]);
+        AssertProperties<global::Aspire.Hosting.Kubernetes.Resources.PersistentVolumeClaimSpecV1>(
+            ["accessModes", "resources", "setResources", "setStorageClassName", "setVolumeMode", "setVolumeName", "storageClassName", "volumeMode", "volumeName"]);
+        AssertProperties<global::Aspire.Hosting.Kubernetes.Resources.VolumeResourceRequirementsV1>(
+            ["requests"]);
+
+        var defaultSpec = new global::Aspire.Hosting.Kubernetes.Resources.PersistentVolumeClaimSpecV1();
+        Assert.Null(defaultSpec.VolumeMode);
+        Assert.Null(defaultSpec.VolumeName);
+        foreach (var setter in new[] { "setStorageClassName", "setVolumeMode", "setVolumeName" })
+        {
+            var propertySetter = Assert.Single(scanResult.Capabilities,
+                c => c.CapabilityId == $"Aspire.Hosting.Kubernetes.Resources/PersistentVolumeClaimSpecV1.{setter}");
+            Assert.True(Assert.Single(propertySetter.Parameters, p => p.Name == "value").Type?.IsNullable);
+        }
+
+        var generatedCode = _generator.GenerateDistributedApplication(scanResult.ToAtsContext())["aspire.mts"];
+        var volumeInterface = Regex.Match(generatedCode, @"^export interface KubernetesPersistentVolumeResource \{.*?^\}",
+            RegexOptions.Multiline | RegexOptions.Singleline);
+        var callback = Regex.Match(volumeInterface.Value, @"^\s+withConfiguration\(.*$", RegexOptions.Multiline);
+        Assert.True(callback.Success);
+        var declarations = new List<string> { callback.Value.Trim() };
+        foreach (var name in new[] { "PersistentVolumeClaim", "ObjectMetaV1", "PersistentVolumeClaimSpecV1", "VolumeResourceRequirementsV1" })
+        {
+            var match = Regex.Match(generatedCode, $@"^export interface {name} \{{.*?^\}}",
+                RegexOptions.Multiline | RegexOptions.Singleline);
+            Assert.True(match.Success, $"Missing generated interface for {name}.");
+            declarations.Add(match.Value);
+        }
+
+        await Verify(string.Join("\n\n", declarations), "ts");
+
+        void AssertProperties<T>(string[] expected)
+        {
+            var typeId = AtsTypeMapping.DeriveTypeId(typeof(T));
+            Assert.Equal(expected,
+                scanResult.Capabilities
+                    .Where(c => c.TargetTypeId == typeId)
+                    .Select(c => c.MethodName)
+                    .Order(StringComparer.Ordinal));
+        }
     }
 
     // ===== 2-Pass Scanning / Cross-Assembly Expansion Tests =====
@@ -1028,7 +1579,7 @@ public class AtsTypeScriptCodeGeneratorTests
             "export interface TestMarkerResourcePromise extends PromiseLike<TestMarkerResource>",
             aspireTs);
         Assert.Contains(
-            "class TestMarkerResourcePromiseImpl implements TestMarkerResourcePromise",
+            "const TestMarkerResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestMarkerResource, TestMarkerResourcePromise>",
             aspireTs);
     }
 
@@ -1099,7 +1650,7 @@ public class AtsTypeScriptCodeGeneratorTests
             "export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>"));
         Assert.Equal(1, CountOccurrences(
             aspireTs,
-            "class TestVaultResourcePromiseImpl implements TestVaultResourcePromise"));
+            "const TestVaultResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestVaultResource, TestVaultResourcePromise>"));
         var returnedAliasTypeId = fixtureCapabilities
             .Single(capability => capability.CapabilityId == "Aspire.Hosting.CodeGeneration.TypeScript.Tests/addTestVault")
             .ReturnType!.TypeId;
@@ -1225,14 +1776,21 @@ public class AtsTypeScriptCodeGeneratorTests
             $"Generated aspire.mts references Promise wrapper type(s) that are never declared: {string.Join(", ", dangling)}");
     }
 
-    // Declarations: "export interface FooPromise extends ...", "class FooPromiseImpl implements ...".
+    // Declarations: "export interface FooPromise extends ..." and
+    // "const FooPromiseImpl = $aspireCreateFluentPromiseClass(...)".
     private static readonly Regex s_promiseDeclarationPattern =
-        new(@"\b(?:interface|class|type)\s+(\w*Promise(?:Impl)?)\b", RegexOptions.Compiled);
+        new(@"\b(?:interface|class|type|const)\s+(\w*Promise(?:Impl)?)\b", RegexOptions.Compiled);
 
     // Uses of a wrapper type name: return types, "new FooPromiseImpl(", type arguments. Anchored on
     // a leading capital so "PromiseLike", bare "Promise" and "trackPromise" are not matched.
     private static readonly Regex s_promiseReferencePattern =
         new(@"\b[A-Z]\w*Promise(?:Impl)?\b", RegexOptions.Compiled);
+
+    private static readonly Regex s_apiDeclarationPattern =
+        new(@"\b(?:interface|enum|type)\s+([A-Z]\w*)\b", RegexOptions.Compiled);
+
+    private static readonly Regex s_apiTypeReferencePattern =
+        new(@"\b[A-Z]\w*\b", RegexOptions.Compiled);
 
     /// <summary>
     /// Removes line and block comments from generated TypeScript. Deliberately simple: generated
@@ -1356,6 +1914,35 @@ public class AtsTypeScriptCodeGeneratorTests
         new(@"invokeCapability<(\w+)>\([^;]*?\);\s*return new (\w+)\(", RegexOptions.Compiled);
 
     [Fact]
+    public void Scanner_WithTesting_ExportsSingleOptionalRuntimeCollector()
+    {
+#pragma warning disable ASPIRETESTING001 // Validates the experimental runtime testing callback contract.
+        var scanResult = AtsCapabilityScanner.ScanAssemblies([typeof(DistributedApplication).Assembly]);
+        var capability = Assert.Single(scanResult.Capabilities, capability => capability.CapabilityId == "Aspire.Hosting/withTesting");
+        Assert.False(capability.RunSyncOnBackgroundThread);
+        Assert.True(capability.IsExperimental);
+        var callback = Assert.Single(capability.Parameters);
+        Assert.True(callback.IsOptional);
+        Assert.True(callback.IsCallback);
+        Assert.Equal(AtsConstants.Void, callback.CallbackReturnType?.TypeId);
+        AssertCallbackParameterTypes(capability, "callback", typeof(ResourceTestingContext));
+        Assert.Equal(typeof(Func<ResourceTestingContext, Task>),
+            typeof(TestResourceBuilderExtensions).GetMethod(nameof(TestResourceBuilderExtensions.WithTesting))!.GetParameters()[1].ParameterType);
+        var wait = Assert.Single(scanResult.Capabilities, capability =>
+            capability.CapabilityId == "Aspire.Hosting.ApplicationModel/waitForCompletionAsync");
+        var cancellation = Assert.Single(wait.Parameters, parameter => parameter.Name == "cancellationToken");
+        Assert.True(cancellation.IsOptional);
+        Assert.Equal(AtsConstants.CancellationToken, cancellation.Type?.TypeId);
+        var testingContext = Assert.Single(scanResult.Capabilities, capability =>
+            capability.CapabilityId == "Aspire.Hosting.ApplicationModel/ResourceTestingContext.testingContext");
+        Assert.Equal(AtsCapabilityKind.PropertyGetter, testingContext.CapabilityKind);
+        Assert.Equal("Aspire.Hosting/Aspire.Hosting.ApplicationModel.TestingContext", testingContext.ReturnType?.TypeId);
+        var outcome = Assert.Single(scanResult.EnumTypes, type => type.Name == nameof(TestOutcome));
+        Assert.Equal(["Failed", "Passed", "Skipped", "Inconclusive", "Error", "TimedOut", "Cancelled"], outcome.Values);
+#pragma warning restore ASPIRETESTING001
+    }
+
+    [Fact]
     public async Task TwoPassScanning_GeneratesWithEnvironmentOnTestRedisBuilder()
     {
         // End-to-end test: verify that withEnvironment appears on TestRedisResourceBuilder
@@ -1436,6 +2023,21 @@ public class AtsTypeScriptCodeGeneratorTests
     }
 
     [Fact]
+    public void GenerateDistributedApplication_WithAzureContainerAppExpress_EmitsTypeScriptMethod()
+    {
+        var result = AtsCapabilityScanner.ScanAssemblies(LoadAzureAssemblies());
+
+        var capability = Assert.Single(result.Capabilities, c => c.CapabilityId == "Aspire.Hosting.Azure.AppContainers/asExpress");
+        Assert.Equal(GetAtsTypeId(typeof(AzureContainerAppEnvironmentResource)), capability.TargetTypeId);
+        Assert.True(capability.ReturnsBuilder);
+        Assert.Empty(capability.Parameters);
+
+        var files = _generator.GenerateDistributedApplication(result.ToAtsContext());
+
+        Assert.Contains("asExpress(): AzureContainerAppEnvironmentResourcePromise;", files["aspire.mts"]);
+    }
+
+    [Fact]
     public void Scanner_AzureExistingResourceScopes_ExposeTypeScriptCapabilities()
     {
         var capabilities = ScanCapabilitiesFromAzureAssemblies();
@@ -1468,6 +2070,29 @@ public class AtsTypeScriptCodeGeneratorTests
         Assert.Contains("runAsExistingInTenant", aspireTs);
         Assert.Contains("publishAsExistingInTenant", aspireTs);
         Assert.Contains("asExistingInTenant", aspireTs);
+    }
+
+    [Fact]
+    public async Task GenerateDistributedApplication_InternalLoadBalancerUsesNetworkCapability()
+    {
+#pragma warning disable ASPIREAZURE003
+        var result = AtsCapabilityScanner.ScanAssemblies(
+            [.. LoadAzureAssemblies(), typeof(AzureInternalLoadBalancerExtensions).Assembly]);
+        var capability = Assert.Single(result.Capabilities,
+            c => c.CapabilityId == "Aspire.Hosting.Azure.Network/withNetworkInternalLoadBalancer");
+        Assert.Equal("withInternalLoadBalancer", capability.MethodName);
+        Assert.Equal(GetAtsTypeId(typeof(IAzureInternalIngressResource)), capability.TargetTypeId);
+#pragma warning restore ASPIREAZURE003
+
+        var files = _generator.GenerateDistributedApplication(result.ToAtsContext());
+        // Exercise Windows line endings even when this test runs on Linux.
+        var generatedCode = files["aspire.mts"].ReplaceLineEndings("\r\n");
+        // Split without retaining CR characters: a final CR becomes an extra newline in Verify on Windows.
+        var lines = generatedCode.ReplaceLineEndings("\n").Split('\n')
+            .Where(line => line.Contains("withInternalLoadBalancer", StringComparison.Ordinal) ||
+                line.Contains("withNetworkInternalLoadBalancer", StringComparison.Ordinal));
+
+        await Verify(string.Join('\n', lines), "ts");
     }
 
     private static List<AtsCapabilityInfo> ScanCapabilitiesFromTestAssembly()
@@ -1527,7 +2152,8 @@ public class AtsTypeScriptCodeGeneratorTests
         AtsContext context,
         string methodName,
         string? description,
-        AtsDocumentationInfo documentation)
+        AtsDocumentationInfo documentation,
+        bool isExperimental = false)
     {
         var addTestRedis = context.Capabilities.First(c => c.CapabilityId == "Aspire.Hosting.CodeGeneration.TypeScript.Tests/addTestRedis");
 
@@ -1537,6 +2163,7 @@ public class AtsTypeScriptCodeGeneratorTests
             MethodName = methodName,
             Description = description,
             Documentation = documentation,
+            IsExperimental = isExperimental,
             Parameters = [],
             ReturnType = new AtsTypeRef
             {
@@ -1851,8 +2478,9 @@ public class AtsTypeScriptCodeGeneratorTests
         var code = GenerateTwoPassCode();
 
         // TestResourceContext has ExposeMethods=true - gets Promise wrapper
-        Assert.Contains("class TestResourceContextPromiseImpl implements TestResourceContextPromise", code);
-        Assert.Contains("implements TestResourceContextPromise", code);
+        Assert.Contains(
+            "const TestResourceContextPromiseImpl = $aspireCreateFluentPromiseClass<TestResourceContext, TestResourceContextPromise>",
+            code);
     }
 
     [Fact]
@@ -1979,6 +2607,86 @@ public class AtsTypeScriptCodeGeneratorTests
     }
 
     // ===== DTO Generation Tests =====
+
+    [Fact]
+    public async Task Generate_LegacyAddProject_RetainsDeprecatedBuilderMethod()
+    {
+        var context = AtsCapabilityScanner.ScanAssemblies(
+            [typeof(DistributedApplication).Assembly, typeof(DotnetProjectHostingExtensions).Assembly]).ToAtsContext();
+        var capability = Assert.Single(context.Capabilities, capability => capability.CapabilityId == "Aspire.Hosting/addProject");
+
+        Assert.True(capability.IsObsolete);
+        Assert.False(capability.IsExperimental);
+        Assert.Equal("Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.", capability.ObsoleteMessage);
+        Assert.Equal("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ProjectResource", capability.ReturnType.TypeId);
+        Assert.Equal(["name", "projectPath", "launchProfileOrOptions"], capability.Parameters.Select(parameter => parameter.Name));
+        Assert.True(capability.Parameters[^1].IsOptional);
+
+        var code = _generator.GenerateDistributedApplication(context)["aspire.mts"];
+        var lines = code.Split('\n');
+        var methodIndex = Array.FindIndex(lines, line => line.TrimStart().StartsWith("addProject(", StringComparison.Ordinal));
+        Assert.True(methodIndex >= 0);
+        var commentIndex = Array.FindLastIndex(lines, methodIndex, line => line.Trim() == "/**");
+        Assert.True(commentIndex >= 0);
+
+        await Verify(string.Join('\n', lines[commentIndex..(methodIndex + 1)]).Trim(), extension: "ts");
+    }
+
+    [Fact]
+    public async Task Generate_DotnetProjectOptions_UsesDtoWithoutChangingLegacyOptions()
+    {
+        var context = AtsCapabilityScanner.ScanAssemblies(
+            [typeof(DistributedApplication).Assembly, typeof(DotnetProjectHostingExtensions).Assembly]).ToAtsContext();
+        var addDotnetProject = Assert.Single(context.Capabilities, capability => capability.CapabilityId == "Aspire.Hosting.Dotnet/addDotnetProject");
+        var options = Assert.Single(addDotnetProject.Parameters, parameter => parameter.Name == "options");
+
+        Assert.NotNull(options.Type);
+        Assert.Equal(AtsTypeCategory.Dto, options.Type.Category);
+        Assert.Equal("Aspire.Hosting.Dotnet/Aspire.Hosting.Dotnet.DotnetProjectOptions", options.Type.TypeId);
+        var dto = Assert.Single(context.DtoTypes, dto => dto.TypeId == options.Type.TypeId);
+        Assert.Equal(
+            ["ExcludeKestrelEndpoints", "ExcludeLaunchProfile", "LaunchProfileName"],
+            dto.Properties.Select(property => property.Name).Order(StringComparer.Ordinal));
+        Assert.All(dto.Properties, property => Assert.True(property.IsOptional));
+
+        var legacyTypeId = AtsTypeMapping.DeriveTypeId(typeof(ProjectResourceOptions));
+        Assert.Single(context.HandleTypes, type => type.AtsTypeId == legacyTypeId);
+        var addCSharpApp = Assert.Single(context.Capabilities, capability => capability.CapabilityId == "Aspire.Hosting/addCSharpApp");
+        Assert.True(addCSharpApp.IsObsolete);
+        Assert.False(addCSharpApp.IsExperimental);
+        Assert.Equal("Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.", addCSharpApp.ObsoleteMessage);
+        var legacyOptions = Assert.Single(addCSharpApp.Parameters, parameter => parameter.Name == "options");
+        Assert.NotNull(legacyOptions.Type);
+        Assert.Equal(AtsTypeCategory.Handle, legacyOptions.Type.Category);
+        Assert.Equal(legacyTypeId, legacyOptions.Type.TypeId);
+
+        var code = _generator.GenerateDistributedApplication(context)["aspire.mts"];
+        var builderMethods = code.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(line => line.EndsWith(';') &&
+                (line.StartsWith("addDotnetProject(", StringComparison.Ordinal) ||
+                 line.StartsWith("addCSharpApp(", StringComparison.Ordinal) ||
+                 line.StartsWith("addProject(", StringComparison.Ordinal)))
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(3, builderMethods.Length);
+
+        await Verify(new
+        {
+            ProjectV2Options = GetInterface("DotnetProjectOptions"),
+            LegacyOptions = GetInterface(nameof(ProjectResourceOptions)),
+            LegacyAddOptions = GetInterface("AddProjectOptions"),
+            BuilderMethods = builderMethods
+        });
+
+        string GetInterface(string name)
+        {
+            var match = Regex.Match(code, $@"^export interface {Regex.Escape(name)} \{{.*?^\}}", RegexOptions.Multiline | RegexOptions.Singleline);
+            Assert.True(match.Success, $"Generated interface '{name}' was not found.");
+
+            return match.Value;
+        }
+    }
 
     [Fact]
     public void Scanner_AspireDtoType_IsDiscovered()
@@ -2292,5 +3000,671 @@ public class AtsTypeScriptCodeGeneratorTests
                && !id.Contains("ViteApp", StringComparison.Ordinal));
         Assert.Contains(expandedTypeIds, id => id.Contains(nameof(JavaScript.NodeAppResource), StringComparison.Ordinal));
         Assert.Contains(expandedTypeIds, id => id.Contains(nameof(JavaScript.ViteAppResource), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void DenoPublicApis_AreStable()
+    {
+        var denoMethods = typeof(JavaScriptHostingExtensions)
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(method => method.Name == nameof(JavaScriptHostingExtensions.AddDenoApp) ||
+                method.Name.StartsWith("WithDeno", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.NotEmpty(denoMethods);
+        Assert.Contains(denoMethods, method => method.Name == nameof(JavaScriptHostingExtensions.AddDenoApp));
+        Assert.Contains(denoMethods, method => method.Name.StartsWith("WithDeno", StringComparison.Ordinal));
+
+        Assert.All(denoMethods, method => Assert.Empty(method.GetCustomAttributes<ExperimentalAttribute>()));
+
+        foreach (var type in new[]
+        {
+            typeof(Aspire.Hosting.JavaScript.DenoAppResource),
+            typeof(Aspire.Hosting.JavaScript.DenoInspectMode),
+            typeof(Aspire.Hosting.JavaScript.DenoNodeModulesDirMode),
+            typeof(Aspire.Hosting.JavaScript.DenoPermissionKind),
+        })
+        {
+            Assert.Empty(type.GetCustomAttributes<ExperimentalAttribute>());
+        }
+
+        var result = AtsCapabilityScanner.ScanAssemblies(
+            [typeof(DistributedApplication).Assembly, typeof(Aspire.Hosting.JavaScript.DenoAppResource).Assembly]);
+        var denoCapabilities = result.Capabilities
+            .Where(capability => capability.CapabilityId == "Aspire.Hosting.JavaScript/addDenoApp" ||
+                capability.CapabilityId.StartsWith("Aspire.Hosting.JavaScript/withDeno", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(denoMethods.Count, denoCapabilities.Count);
+        Assert.All(denoCapabilities, capability => Assert.False(capability.IsExperimental));
+    }
+
+    private const string ApiExportPackageName = "Aspire.Hosting.CodeGeneration.TypeScript.Tests";
+    private const string ApiExportPackageVersion = "13.5.0";
+
+    [Fact]
+    public async Task ApiExportWriterProducesFocusedCanonicalJson()
+    {
+        var model = new TypeScriptApiModel
+        {
+            SchemaVersion = 1,
+            Language = "typescript",
+            Generator = new TypeScriptApiGeneratorIdentity("Aspire.Hosting.CodeGeneration.TypeScript", "13.5.0"),
+            Package = new TypeScriptApiPackageIdentity("Aspire.Hosting.Contoso", "1.2.3"),
+            Modules =
+            [
+                new TypeScriptApiModule
+                {
+                    Name = "index",
+                    Items =
+                    [
+                        new TypeScriptApiItem
+                        {
+                            Id = "interface:ContosoResource",
+                            TypeId = "Aspire.Hosting.Contoso/ContosoResource",
+                            Kind = TypeScriptApiItemKind.Interface,
+                            Name = "ContosoResource",
+                            Declaration = "export interface ContosoResource",
+                            OwningAssemblyName = "Aspire.Hosting.Contoso",
+                            Summary = "A Contoso resource.",
+                            Members =
+                            [
+                                new TypeScriptApiMember
+                                {
+                                    Id = "member:ContosoResource.configure",
+                                    Kind = TypeScriptApiItemKind.Method,
+                                    Name = "configure",
+                                    Declaration = "configure(enabled?: boolean): Promise<void>",
+                                    CapabilityId = "Aspire.Hosting.Contoso/configure",
+                                    OwningAssemblyName = "Aspire.Hosting.Contoso",
+                                    Parameters =
+                                    [
+                                        new TypeScriptApiParameter
+                                        {
+                                            Name = "enabled",
+                                            DeclaredType = "boolean",
+                                            IsOptional = true,
+                                            Summary = "Whether configuration is enabled."
+                                        }
+                                    ],
+                                    ReturnType = "Promise<void>"
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ],
+            Declarations =
+            [
+                new TypeScriptApiDeclaration
+                {
+                    Id = "interface:ContosoResource",
+                    Content = "export interface ContosoResource {\r\n    configure(enabled?: boolean): Promise<void>;\r\n}",
+                    OwningAssemblyName = "Aspire.Hosting.Contoso"
+                }
+            ]
+        };
+
+        var json = TypeScriptApiExportWriter.WriteToJson(model, indented: true);
+
+        await Verify(json, extension: "json")
+            .UseFileName("AtsTypeScriptCodeGeneratorTests.FocusedApiExport");
+    }
+
+    [Fact]
+    public void ApiExportIncludesCodeGeneratorIdentity()
+    {
+        var model = ProjectApi(CreateEntryPointContext(ApiExportPackageName), ApiExportPackageName);
+        using var document = System.Text.Json.JsonDocument.Parse(TypeScriptApiExportWriter.WriteToJson(model));
+        var generator = document.RootElement.GetProperty("generator");
+        var assembly = typeof(AtsTypeScriptCodeGenerator).Assembly;
+
+        Assert.Equal(assembly.GetName().Name, generator.GetProperty("name").GetString());
+        Assert.Equal(
+            assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion,
+            generator.GetProperty("version").GetString());
+    }
+
+    [Fact]
+    public void ApiExportIncludesExportedValuesWithGeneratedDeclaration()
+    {
+        var context = CreateContextFromTestAssembly();
+        var generatedSource = _generator.GenerateDistributedApplication(context)["aspire.mts"];
+        using var document = System.Text.Json.JsonDocument.Parse(
+            TypeScriptApiExportWriter.WriteToJson(ProjectApi(context, ApiExportPackageName)));
+        var items = document.RootElement.GetProperty("modules")[0].GetProperty("items").EnumerateArray();
+        var testConfigs = Assert.Single(
+            items,
+            item => item.GetProperty("name").GetString() == "TestConfigs");
+
+        Assert.Equal("namespace", testConfigs.GetProperty("kind").GetString());
+        Assert.Equal("export namespace TestConfigs", testConfigs.GetProperty("declaration").GetString());
+        var defaultConfig = Assert.Single(
+            testConfigs.GetProperty("members").EnumerateArray(),
+            member => member.GetProperty("name").GetString() == "Default");
+        const string expectedDeclaration =
+            "export const Default = { name: \"default\", port: 6379, enabled: true, optionalField: \"cache\" } as TestConfigDto";
+        Assert.Equal("constant", defaultConfig.GetProperty("kind").GetString());
+        Assert.Equal(expectedDeclaration, defaultConfig.GetProperty("declaration").GetString());
+        Assert.Equal("The default test configuration.", defaultConfig.GetProperty("summary").GetString());
+        Assert.Contains($"{expectedDeclaration};", generatedSource, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ApiExportPromiseDeclarationContainsOnlySourcePromiseMembers()
+    {
+        var targetType = new AtsTypeRef
+        {
+            TypeId = $"{ApiExportPackageName}/PromiseContext",
+            Category = AtsTypeCategory.Handle
+        };
+        var stringType = new AtsTypeRef
+        {
+            TypeId = AtsConstants.String,
+            Category = AtsTypeCategory.Primitive
+        };
+        var voidType = new AtsTypeRef
+        {
+            TypeId = AtsConstants.Void,
+            Category = AtsTypeCategory.Primitive
+        };
+        var context = CreateApiContext(
+            new AtsCapabilityInfo
+            {
+                CapabilityId = $"{ApiExportPackageName}/PromiseContext.readOnly.get",
+                MethodName = "readOnly",
+                OwningTypeName = "PromiseContext",
+                Parameters = [],
+                ReturnType = stringType,
+                TargetTypeId = targetType.TypeId,
+                TargetType = targetType,
+                ExpandedTargetTypes = [],
+                CapabilityKind = AtsCapabilityKind.PropertyGetter
+            },
+            new AtsCapabilityInfo
+            {
+                CapabilityId = $"{ApiExportPackageName}/PromiseContext.mutable.get",
+                MethodName = "mutable",
+                OwningTypeName = "PromiseContext",
+                Parameters = [],
+                ReturnType = stringType,
+                TargetTypeId = targetType.TypeId,
+                TargetType = targetType,
+                ExpandedTargetTypes = [],
+                CapabilityKind = AtsCapabilityKind.PropertyGetter
+            },
+            new AtsCapabilityInfo
+            {
+                CapabilityId = $"{ApiExportPackageName}/PromiseContext.mutable.set",
+                MethodName = "setMutable",
+                OwningTypeName = "PromiseContext",
+                Parameters = [new AtsParameterInfo { Name = "value", Type = stringType }],
+                ReturnType = voidType,
+                TargetTypeId = targetType.TypeId,
+                TargetType = targetType,
+                ExpandedTargetTypes = [],
+                CapabilityKind = AtsCapabilityKind.PropertySetter
+            },
+            new AtsCapabilityInfo
+            {
+                CapabilityId = $"{ApiExportPackageName}/PromiseContext.run",
+                MethodName = "run",
+                OwningTypeName = "PromiseContext",
+                Parameters = [],
+                ReturnType = voidType,
+                TargetTypeId = targetType.TypeId,
+                TargetType = targetType,
+                ExpandedTargetTypes = [],
+                CapabilityKind = AtsCapabilityKind.InstanceMethod
+            });
+
+        var declaration = Assert.Single(
+            ProjectApi(context, ApiExportPackageName).Declarations,
+            declaration => declaration.Content.StartsWith(
+                "export interface PromiseContextPromise ",
+                StringComparison.Ordinal));
+        var expectedDeclaration = """
+            export interface PromiseContextPromise extends PromiseLike<PromiseContext> {
+                readOnly(): Promise<string>;
+                run(): PromiseContextPromise;
+            }
+            """.ReplaceLineEndings("\n");
+
+        Assert.Equal(expectedDeclaration, declaration.Content);
+        Assert.Contains(
+            expectedDeclaration,
+            _generator.GenerateDistributedApplication(context)["aspire.mts"].ReplaceLineEndings("\n"),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ApiReferenceExporterRequiresAndHonorsCancellation()
+    {
+        var method = typeof(IApiReferenceExporter).GetMethod(nameof(IApiReferenceExporter.ExportApi));
+
+        Assert.NotNull(method);
+        Assert.Collection(
+            method.GetParameters(),
+            parameter => Assert.Equal(typeof(AtsContext), parameter.ParameterType),
+            parameter => Assert.Equal(typeof(ApiReferenceExportOptions), parameter.ParameterType),
+            parameter =>
+            {
+                Assert.Equal(typeof(CancellationToken), parameter.ParameterType);
+                Assert.False(parameter.HasDefaultValue);
+            });
+
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        var context = new AtsContext
+        {
+            Capabilities = null!,
+            HandleTypes = [],
+            DtoTypes = [],
+            EnumTypes = []
+        };
+
+        IApiReferenceExporter exporter = new AtsTypeScriptApiReferenceExporter();
+        Assert.Throws<OperationCanceledException>(() => exporter.ExportApi(
+            context,
+            new ApiReferenceExportOptions(
+                ApiExportPackageName,
+                ApiExportPackageVersion,
+                [ApiExportPackageName]),
+            cancellation.Token));
+    }
+
+    [Fact]
+    public void ApiReferenceExportOptionsCopiesExportingAssemblyNames()
+    {
+        var exportingAssemblyNames = new List<string> { ApiExportPackageName };
+        var options = new ApiReferenceExportOptions(
+            ApiExportPackageName,
+            ApiExportPackageVersion,
+            exportingAssemblyNames);
+
+        exportingAssemblyNames.Clear();
+
+        Assert.Equal(ApiExportPackageName, Assert.Single(options.ExportingAssemblyNames));
+    }
+
+    [Fact]
+    public void ApiReferenceExportOptionsExposesReadOnlyExportingAssemblyNames()
+    {
+        var options = new ApiReferenceExportOptions(
+            ApiExportPackageName,
+            ApiExportPackageVersion,
+            [ApiExportPackageName]);
+        var exportingAssemblyNames = Assert.IsAssignableFrom<IList<string>>(options.ExportingAssemblyNames);
+
+        Assert.Throws<NotSupportedException>(() => exportingAssemblyNames[0] = "Changed");
+    }
+
+    [Fact]
+    public void ApiReferenceExportOptionsRequiresAnExportingAssembly()
+    {
+        Assert.Throws<ArgumentException>(() => new ApiReferenceExportOptions(
+            ApiExportPackageName,
+            ApiExportPackageVersion,
+            []));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void ApiReferenceExportOptionsRequiresValidExportingAssemblyNames(string? exportingAssemblyName)
+    {
+        Assert.Throws<ArgumentException>(() => new ApiReferenceExportOptions(
+            ApiExportPackageName,
+            ApiExportPackageVersion,
+            [exportingAssemblyName!]));
+    }
+
+    [Fact]
+    public void ApiExportEntrypointIdsIncludeTheOwningAssembly()
+    {
+        const string firstPackage = "Aspire.Hosting.Contoso.EntryPoints";
+        const string secondPackage = "Aspire.Hosting.Fabrikam.EntryPoints";
+
+        var firstModel = ProjectApi(CreateEntryPointContext(firstPackage), firstPackage);
+        var first = Assert.Single(firstModel.Modules.SelectMany(module => module.Items));
+        var second = Assert.Single(ProjectApi(CreateEntryPointContext(secondPackage), secondPackage)
+            .Modules.SelectMany(module => module.Items));
+
+        Assert.Equal($"entrypoint:{firstPackage}:startThing", first.Id);
+        Assert.Equal($"entrypoint:{secondPackage}:startThing", second.Id);
+        Assert.NotEqual(first.Id, second.Id);
+        Assert.Equal(
+            "function startThing(client: AspireClientRpc, name: string, retries?: number): Promise<void>",
+            first.Declaration);
+        var declaration = Assert.Single(
+            firstModel.Declarations,
+            declaration => declaration.Id == $"{firstPackage}:entrypoint:startThing");
+        Assert.Equal(
+            "export declare function startThing(client: AspireClientRpc, name: string, retries?: number): Promise<void>;",
+            declaration.Content);
+
+        var generatedSource = new AtsTypeScriptCodeGenerator()
+            .GenerateDistributedApplication(CreateEntryPointContext(firstPackage))["aspire.mts"];
+        Assert.Contains($"export async {first.Declaration} {{", generatedSource, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ApiExportKeepsPackageLocalOptionsNamesAndCombinedGenerationIsDeterministic()
+    {
+        const string eventHubsPackage = "Aspire.Hosting.Azure.EventHubs";
+        const string serviceBusPackage = "Aspire.Hosting.Azure.ServiceBus";
+        var eventHubsCapability = CreateRunAsEmulatorCapability(
+            eventHubsPackage,
+            "DistributedApplicationBuilder",
+            new AtsTypeRef
+            {
+                TypeId = $"{eventHubsPackage}/AzureEventHubsEmulatorResource",
+                Category = AtsTypeCategory.Handle
+            });
+        var serviceBusCapability = CreateRunAsEmulatorCapability(
+            serviceBusPackage,
+            "DistributedApplicationBuilder",
+            new AtsTypeRef
+            {
+                TypeId = $"{serviceBusPackage}/AzureServiceBusEmulatorResource",
+                Category = AtsTypeCategory.Handle
+            });
+
+        var eventHubsModel = ProjectApi(CreateApiContext(eventHubsCapability), eventHubsPackage);
+        var serviceBusModel = ProjectApi(CreateApiContext(serviceBusCapability), serviceBusPackage);
+        var eventHubsOptions = Assert.Single(
+            eventHubsModel.Declarations,
+            declaration => declaration.Content.StartsWith("export interface RunAsEmulatorOptions ", StringComparison.Ordinal));
+        var serviceBusOptions = Assert.Single(
+            serviceBusModel.Declarations,
+            declaration => declaration.Content.StartsWith("export interface RunAsEmulatorOptions ", StringComparison.Ordinal));
+
+        Assert.Equal(
+            (eventHubsPackage, ApiExportPackageVersion, $"{eventHubsPackage}:options:RunAsEmulatorOptions"),
+            (eventHubsModel.Package.Name, eventHubsModel.Package.Version, eventHubsOptions.Id));
+        Assert.Equal(
+            (serviceBusPackage, ApiExportPackageVersion, $"{serviceBusPackage}:options:RunAsEmulatorOptions"),
+            (serviceBusModel.Package.Name, serviceBusModel.Package.Version, serviceBusOptions.Id));
+        Assert.Equal(
+            """
+            export interface RunAsEmulatorOptions {
+                configure?: (emulator: AzureEventHubsEmulatorResourceHandle) => Promise<void>;
+            }
+            """.ReplaceLineEndings("\n"),
+            eventHubsOptions.Content);
+        Assert.Equal(
+            """
+            export interface RunAsEmulatorOptions {
+                configure?: (emulator: AzureServiceBusEmulatorResourceHandle) => Promise<void>;
+            }
+            """.ReplaceLineEndings("\n"),
+            serviceBusOptions.Content);
+        Assert.NotEqual(eventHubsOptions.Content, serviceBusOptions.Content);
+        AssertApiDeclarationsAreSelfContained(eventHubsModel);
+        AssertApiDeclarationsAreSelfContained(serviceBusModel);
+        Assert.Contains(
+            "runAsEmulator(options?: RunAsEmulatorOptions)",
+            Assert.Single(
+                eventHubsModel.Modules.SelectMany(module => module.Items).SelectMany(item => item.Members),
+                member => member.CapabilityId == eventHubsCapability.CapabilityId).Declaration,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "runAsEmulator(options?: RunAsEmulatorOptions)",
+            Assert.Single(
+                serviceBusModel.Modules.SelectMany(module => module.Items).SelectMany(item => item.Members),
+                member => member.CapabilityId == serviceBusCapability.CapabilityId).Declaration,
+            StringComparison.Ordinal);
+
+        var forwardContext = CreateApiContext(eventHubsCapability, serviceBusCapability);
+        var reverseContext = CreateApiContext(serviceBusCapability, eventHubsCapability);
+        var forwardSource = _generator.GenerateDistributedApplication(forwardContext)["aspire.mts"];
+        var reverseSource = _generator.GenerateDistributedApplication(reverseContext)["aspire.mts"];
+        Assert.Equal(forwardSource, reverseSource);
+
+        var combinedPackage = new TypeScriptApiPackageIdentity("Aspire.Hosting.Combined", ApiExportPackageVersion);
+        var combinedAssemblies = new[] { eventHubsPackage, serviceBusPackage };
+        var forwardModel = new TypeScriptApiProjector(forwardContext)
+            .BuildApiModel(combinedPackage, combinedAssemblies, CancellationToken.None);
+        var reverseModel = new TypeScriptApiProjector(reverseContext)
+            .BuildApiModel(combinedPackage, combinedAssemblies, CancellationToken.None);
+        Assert.Equal(
+            TypeScriptApiExportWriter.WriteToJson(forwardModel),
+            TypeScriptApiExportWriter.WriteToJson(reverseModel));
+
+        var methodsByCapability = forwardModel.Modules
+            .SelectMany(module => module.Items)
+            .SelectMany(item => item.Members)
+            .Where(member => member.CapabilityId is not null)
+            .ToDictionary(member => member.CapabilityId!, StringComparer.Ordinal);
+        Assert.Contains(
+            "options?: RunAsEmulatorOptions",
+            methodsByCapability[eventHubsCapability.CapabilityId].Declaration,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "options?: RunAsEmulator1Options",
+            methodsByCapability[serviceBusCapability.CapabilityId].Declaration,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ApiExportExplicitInterfaceMemberNameMatchesItsDeclaration()
+    {
+        const string targetTypeId = ApiExportPackageName + "/Contoso.WidgetContext";
+        var targetType = new AtsTypeRef
+        {
+            TypeId = targetTypeId,
+            Category = AtsTypeCategory.Handle
+        };
+        var context = new AtsContext
+        {
+            Capabilities =
+            [
+                new AtsCapabilityInfo
+                {
+                    CapabilityId = ApiExportPackageName + "/IWidget.configure",
+                    MethodName = "IWidget.configure",
+                    OwningTypeName = "WidgetContext",
+                    Parameters = [],
+                    ReturnType = new AtsTypeRef
+                    {
+                        TypeId = AtsConstants.Void,
+                        Category = AtsTypeCategory.Primitive
+                    },
+                    TargetTypeId = targetTypeId,
+                    TargetType = targetType,
+                    ExpandedTargetTypes = [],
+                    CapabilityKind = AtsCapabilityKind.InstanceMethod
+                }
+            ],
+            HandleTypes = [],
+            DtoTypes = [],
+            EnumTypes = [],
+            ExportedValues = [],
+            Diagnostics = []
+        };
+
+        var member = Assert.Single(ProjectApi(context, ApiExportPackageName)
+            .Modules.SelectMany(module => module.Items)
+            .SelectMany(item => item.Members));
+
+        Assert.Equal("configure", member.Name);
+        Assert.StartsWith($"{member.Name}(", member.Declaration, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ApiExportUsesGeneratedSignaturesAndSeparatesReferencedTypes()
+    {
+        var context = CreateContextFromBothAssemblies();
+        var model = ProjectApi(context, ApiExportPackageName);
+        var generatedSource = new AtsTypeScriptCodeGenerator()
+            .GenerateDistributedApplication(context)["aspire.mts"];
+        var items = model.Modules.SelectMany(module => module.Items).ToList();
+
+        Assert.NotEmpty(items);
+        Assert.All(
+            items.Where(item => item.Kind != TypeScriptApiItemKind.Augmentation),
+            item => Assert.Equal(ApiExportPackageName, item.OwningAssemblyName));
+        Assert.All(
+            items.SelectMany(item => item.Members).Where(member => member.Kind == TypeScriptApiItemKind.Method),
+            member => Assert.Contains(member.Declaration, generatedSource, StringComparison.Ordinal));
+
+        var itemIds = items.Select(item => item.Id).ToList();
+        Assert.Equal(itemIds.Count, itemIds.Distinct(StringComparer.Ordinal).Count());
+        Assert.Contains(
+            model.Declarations,
+            declaration => declaration.OwningAssemblyName == "Aspire.Hosting");
+        Assert.All(
+            model.Declarations,
+            declaration => Assert.DoesNotContain('\r', declaration.Content));
+    }
+
+    private static TypeScriptApiModel ProjectApi(AtsContext context, string packageName)
+        => new TypeScriptApiProjector(context).BuildApiModel(
+            new TypeScriptApiPackageIdentity(packageName, ApiExportPackageVersion),
+            [packageName],
+            CancellationToken.None);
+
+    private static void AssertApiDeclarationsAreSelfContained(TypeScriptApiModel model)
+    {
+        var completeSource = string.Join("\n", model.Declarations.Select(declaration => declaration.Content));
+        var declared = s_apiDeclarationPattern.Matches(completeSource)
+            .Select(match => match.Groups[1].Value)
+            .ToHashSet(StringComparer.Ordinal);
+
+        // The runtime declaration is a fixed compiler baseline. Scan every package-produced fragment
+        // after removing comments and branded-handle string literals so only TypeScript names remain.
+        var packageSource = string.Join(
+            "\n",
+            model.Declarations
+                .Where(declaration => declaration.Id != "aspire:runtime:base")
+                .Select(declaration => declaration.Content));
+        var referenced = s_apiTypeReferencePattern.Matches(StripCommentsAndStringLiterals(packageSource))
+            .Select(match => match.Value)
+            .ToHashSet(StringComparer.Ordinal);
+
+        Assert.NotEmpty(declared);
+        Assert.NotEmpty(referenced);
+        referenced.ExceptWith(declared);
+        referenced.ExceptWith(["Promise", "PromiseLike"]);
+        Assert.True(
+            referenced.Count == 0,
+            $"Package '{model.Package.Name}' declarations reference type(s) that are never declared: " +
+            string.Join(", ", referenced.Order(StringComparer.Ordinal)));
+    }
+
+    private static AtsContext CreateApiContext(params AtsCapabilityInfo[] capabilities)
+        => new()
+        {
+            Capabilities = capabilities,
+            HandleTypes = [],
+            DtoTypes = [],
+            EnumTypes = [],
+            ExportedValues = [],
+            Diagnostics = []
+        };
+
+    private static AtsCapabilityInfo CreateRunAsEmulatorCapability(
+        string packageName,
+        string targetTypeName,
+        AtsTypeRef callbackPayloadType)
+    {
+        var targetType = new AtsTypeRef
+        {
+            TypeId = $"Aspire.Hosting/{targetTypeName}",
+            Category = AtsTypeCategory.Handle
+        };
+
+        return new AtsCapabilityInfo
+        {
+            CapabilityId = $"{packageName}/runAsEmulator",
+            MethodName = "runAsEmulator",
+            Parameters =
+            [
+                new AtsParameterInfo
+                {
+                    Name = "configure",
+                    Type = new AtsTypeRef
+                    {
+                        TypeId = "callback",
+                        Category = AtsTypeCategory.Callback
+                    },
+                    IsOptional = true,
+                    IsCallback = true,
+                    CallbackParameters =
+                    [
+                        new AtsCallbackParameterInfo
+                        {
+                            Name = "emulator",
+                            Type = callbackPayloadType
+                        }
+                    ],
+                    CallbackReturnType = new AtsTypeRef
+                    {
+                        TypeId = AtsConstants.Void,
+                        Category = AtsTypeCategory.Primitive
+                    }
+                }
+            ],
+            ReturnType = new AtsTypeRef
+            {
+                TypeId = AtsConstants.Void,
+                Category = AtsTypeCategory.Primitive
+            },
+            TargetTypeId = targetType.TypeId,
+            TargetType = targetType,
+            ExpandedTargetTypes = [],
+            CapabilityKind = AtsCapabilityKind.InstanceMethod
+        };
+    }
+
+    private static AtsContext CreateEntryPointContext(string packageName)
+    {
+        return new AtsContext
+        {
+            Capabilities =
+            [
+                new AtsCapabilityInfo
+                {
+                    CapabilityId = $"{packageName}/startThing",
+                    MethodName = "startThing",
+                    Parameters =
+                    [
+                        new AtsParameterInfo
+                        {
+                            Name = "name",
+                            Type = new AtsTypeRef
+                            {
+                                TypeId = AtsConstants.String,
+                                Category = AtsTypeCategory.Primitive
+                            }
+                        },
+                        new AtsParameterInfo
+                        {
+                            Name = "retries",
+                            Type = new AtsTypeRef
+                            {
+                                TypeId = AtsConstants.Number,
+                                Category = AtsTypeCategory.Primitive
+                            },
+                            IsOptional = true
+                        }
+                    ],
+                    ReturnType = new AtsTypeRef
+                    {
+                        TypeId = AtsConstants.Void,
+                        Category = AtsTypeCategory.Primitive
+                    },
+                    ExpandedTargetTypes = [],
+                    CapabilityKind = AtsCapabilityKind.Method
+                }
+            ],
+            HandleTypes = [],
+            DtoTypes = [],
+            EnumTypes = [],
+            ExportedValues = [],
+            Diagnostics = []
+        };
     }
 }

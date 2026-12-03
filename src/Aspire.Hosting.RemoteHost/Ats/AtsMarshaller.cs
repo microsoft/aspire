@@ -48,6 +48,7 @@ internal sealed class AtsMarshaller
     {
         public string? CapabilityId { get; init; }
         public string? ParameterName { get; init; }
+        public TimeSpan? CallbackTimeout { get; init; }
     }
 
     // NOTE: ReferenceHandler.IgnoreCycles prevents JsonException when serializing DTOs
@@ -60,7 +61,11 @@ internal sealed class AtsMarshaller
     {
         PropertyNameCaseInsensitive = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        Converters = { new JsonStringEnumConverter() },
+        Converters =
+        {
+            new JsonStringEnumConverter(),
+            new TimeSpanMillisecondsJsonConverter()
+        },
         ReferenceHandler = ReferenceHandler.IgnoreCycles,
         TypeInfoResolver = new DefaultJsonTypeInfoResolver()
     };
@@ -157,8 +162,28 @@ internal sealed class AtsMarshaller
             AtsTypeCategory.Array => SerializeArray(value, typeRef.ElementType),
             AtsTypeCategory.List => _handles.Marshal(value, typeRef.TypeId),
             AtsTypeCategory.Dict => _handles.Marshal(value, typeRef.TypeId),
+            AtsTypeCategory.Union => MarshalUnion(value, typeRef),
             _ => throw new InvalidOperationException($"Unknown type category: {typeRef.Category}")
         };
+    }
+
+    private JsonNode? MarshalUnion(object value, AtsTypeRef typeRef)
+    {
+        // Union properties can return either a literal or a handle (for example a Bicep
+        // expression). Marshal the matching declared member so handles retain their type IDs.
+        if (typeRef.UnionTypes is { } members)
+        {
+            foreach (var member in members)
+            {
+                if (member.ClrType?.IsInstanceOfType(value) == true)
+                {
+                    return MarshalToJson(value, member);
+                }
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"Value of type '{value.GetType()}' does not match any member of union '{typeRef.TypeId}'.");
     }
 
     /// <summary>
@@ -315,7 +340,7 @@ internal sealed class AtsMarshaller
 
         try
         {
-            var proxy = _callbackProxyFactory.Value.CreateProxy(callbackId, callbackType);
+            var proxy = _callbackProxyFactory.Value.CreateProxy(callbackId, callbackType, context.CallbackTimeout);
             return proxy ?? throw CapabilityException.InvalidArgument(
                 context.CapabilityId ?? "unknown",
                 context.ParameterName ?? "unknown",
@@ -1006,7 +1031,15 @@ internal sealed class AtsMarshaller
 
             try
             {
-                prop.Set(target, jsonValue.Deserialize(prop.PropertyType, s_jsonOptions));
+                var typeCode = Type.GetTypeCode(Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType);
+                // Java and Rust encode integral ATS numbers as 200.0. System.Text.Json rejects
+                // that spelling for CLR integers, so use the same checked conversion as parameters.
+                var value = jsonValue is JsonValue primitive && primitive.GetValueKind() == JsonValueKind.Number &&
+                    typeCode is TypeCode.SByte or TypeCode.Byte or TypeCode.Int16 or TypeCode.UInt16 or
+                        TypeCode.Int32 or TypeCode.UInt32 or TypeCode.Int64 or TypeCode.UInt64
+                    ? ConvertPrimitive(primitive, prop.PropertyType)
+                    : jsonValue.Deserialize(prop.PropertyType, s_jsonOptions);
+                prop.Set(target, value);
             }
             catch (NotSupportedException)
             {
