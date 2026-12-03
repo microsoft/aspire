@@ -84,6 +84,84 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
         Assert.True(new FileInfo(archivePath).Length > 0);
     }
 
+    [Theory]
+    [RequiresFeature(TestFeature.ContainerImageBuild)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task CanBuildMultiPlatformArchiveFromFileBasedCSharpApp(bool withBuildEnvironment, bool withProjectRuntimeIdentifiers)
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        var appPath = Path.Combine(workspace.WorkspaceRoot.FullName, "app.cs");
+        // Project-defined singular RIDs take precedence over the plural lists unless publishing clears them.
+        var runtimeIdentifierDirectives = withProjectRuntimeIdentifiers
+            ? """
+              #:property RuntimeIdentifier=linux-x64
+              #:property ContainerRuntimeIdentifier=linux-x64
+
+              """
+            : string.Empty;
+        await File.WriteAllTextAsync(appPath, $"""
+            #:property PublishAot=false
+            {runtimeIdentifierDirectives}
+            Console.WriteLine("file app");
+            """);
+        var archivePath = Path.Combine(workspace.WorkspaceRoot.FullName, "app.tar");
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        builder.Services.AddLogging(logging => logging.AddXunit(output));
+#pragma warning disable CS0618 // Verify publishing compatibility for legacy CSharpApp resources.
+        var resource = builder.AddCSharpApp("file-app", appPath, options => options.ExcludeLaunchProfile = true)
+            .WithContainerBuildOptions(context =>
+            {
+                context.Destination = ContainerImageDestination.Archive;
+                context.ImageFormat = ContainerImageFormat.Oci;
+                context.OutputPath = archivePath;
+                context.TargetPlatform = ContainerTargetPlatform.AllLinux;
+            });
+#pragma warning restore CS0618
+        if (withBuildEnvironment)
+        {
+            // A build environment passes properties through a response file, which the file-based app CLI parses itself.
+            resource.WithDotnetProgramBuildEnvironment(context =>
+            {
+                context.EnvironmentVariables["AspireBuildEnvironmentProbe"] = "value with spaces";
+                return Task.CompletedTask;
+            });
+        }
+        using var app = builder.Build();
+        var imageBuilder = app.Services.GetRequiredService<IResourceContainerImageManager>();
+
+        await imageBuilder.BuildImageAsync(resource.Resource, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["linux/amd64", "linux/arm64"], ReadOciArchivePlatforms(archivePath).Order());
+    }
+
+    private static List<string> ReadOciArchivePlatforms(string archivePath)
+    {
+        var platforms = new List<string>();
+        var pending = new Queue<string>(["index.json"]);
+        while (pending.TryDequeue(out var indexEntryName))
+        {
+            using var index = JsonDocument.Parse(TestContainerImageArchive.ReadEntryText(archivePath, indexEntryName));
+            foreach (var manifest in index.RootElement.GetProperty("manifests").EnumerateArray())
+            {
+                if (manifest.GetProperty("mediaType").GetString() == "application/vnd.oci.image.index.v1+json")
+                {
+                    pending.Enqueue("blobs/" + manifest.GetProperty("digest").GetString()!.Replace(':', '/'));
+                }
+                else if (manifest.TryGetProperty("platform", out var platform))
+                {
+                    // A single-platform image can record an empty platform, so keep it in the result for the assertion.
+                    var os = platform.TryGetProperty("os", out var osElement) ? osElement.GetString() : null;
+                    var architecture = platform.TryGetProperty("architecture", out var architectureElement) ? architectureElement.GetString() : null;
+                    platforms.Add($"{os}/{architecture}");
+                }
+            }
+        }
+
+        return platforms;
+    }
+
     [Fact]
     [RequiresFeature(TestFeature.ContainerRuntime | TestFeature.ContainerImageBuild)]
     public async Task CanBuildImageFromProjectResourceWithCustomBaseImage()
@@ -283,6 +361,7 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
 
         using var cts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
         var imageBuilder = app.Services.GetRequiredService<IResourceContainerImageManager>();
+        await SkipIfRuntimeCannotWriteArchivesAsync(app, cts.Token);
         await imageBuilder.BuildImageAsync(container.Resource, cts.Token);
 
         // Validate that BuildImageAsync succeeded by checking the log output
@@ -327,6 +406,7 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
 
         using var cts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
         var imageBuilder = app.Services.GetRequiredService<IResourceContainerImageManager>();
+        await SkipIfRuntimeCannotWriteArchivesAsync(app, cts.Token);
         await imageBuilder.BuildImageAsync(container.Resource, cts.Token);
 
         // Validate that BuildImageAsync succeeded by checking the log output
@@ -341,6 +421,61 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
             log.Message.Contains("Failed to build container image"));
 
         AssertImageArchiveWasWritten(container.Resource, tempOutputPath);
+    }
+
+    [Fact]
+    [RequiresFeature(TestFeature.ContainerRuntime | TestFeature.ContainerImageBuild)]
+    public async Task CanBuildImageFromDockerfileResource_ToArchiveFileWithLocalImageOverride()
+    {
+        using var builder = TestDistributedApplicationBuilder.CreateWithTestContainerRegistry(output);
+
+        builder.Services.AddLogging(logging =>
+        {
+            logging.AddXunit(output);
+        });
+
+        using var tempDockerfileContext = await DockerfileUtils.CreateTemporaryDockerfileAsync(output);
+        using var workspace = TemporaryWorkspace.Create(output);
+        var archivePath = Path.Combine(workspace.WorkspaceRoot.FullName, "Images", "worker.tar");
+        var container = builder.AddDockerfile("worker", tempDockerfileContext.ContextPath, tempDockerfileContext.DockerfilePath)
+            .WithContainerBuildOptions(ctx =>
+            {
+                ctx.Destination = ContainerImageDestination.Archive;
+                ctx.ImageFormat = ContainerImageFormat.Oci;
+                ctx.OutputPath = archivePath;
+                ctx.LocalImageName = "archived-worker";
+                ctx.LocalImageTag = "v1";
+            });
+
+        using var app = builder.Build();
+
+        using var cts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
+        var imageBuilder = app.Services.GetRequiredService<IResourceContainerImageManager>();
+        await SkipIfRuntimeCannotWriteArchivesAsync(app, cts.Token);
+        await imageBuilder.BuildImageAsync(container.Resource, cts.Token);
+
+        IValueProvider imageReference = new ContainerImageReference(container.Resource);
+        var reportedPath = await imageReference.GetValueAsync(
+            new ValueProviderContext { ExecutionContext = app.Services.GetRequiredService<DistributedApplicationExecutionContext>() },
+            cts.Token);
+        Assert.Equal(archivePath, reportedPath);
+        Assert.True(File.Exists(archivePath), $"Expected an image archive at '{archivePath}'.");
+
+        // Runtimes record the reference differently: BuildKit's OCI exporter writes the tag ("v1") with the
+        // full name in io.containerd.image.name, while Podman writes a qualified name such as
+        // "localhost/archived-worker:v1". Both identify the overridden name and tag, not the generated ones.
+        using var index = JsonDocument.Parse(TestContainerImageArchive.ReadEntryText(archivePath, "index.json"));
+        var annotations = Assert.Single(index.RootElement.GetProperty("manifests").EnumerateArray()).GetProperty("annotations");
+        var refName = annotations.GetProperty("org.opencontainers.image.ref.name").GetString();
+        var fullName = annotations.TryGetProperty("io.containerd.image.name", out var containerdName)
+            ? containerdName.GetString()
+            : refName;
+        Assert.True(
+            refName is "v1" or "archived-worker:v1" || refName!.EndsWith("/archived-worker:v1", StringComparison.Ordinal),
+            $"Unexpected org.opencontainers.image.ref.name '{refName}'.");
+        Assert.True(
+            fullName is "archived-worker:v1" || fullName!.EndsWith("/archived-worker:v1", StringComparison.Ordinal),
+            $"Unexpected image name '{fullName}'.");
     }
 
     [Theory]
@@ -654,6 +789,259 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
         Assert.Equal(Path.GetFullPath(tempContextPath), Path.GetFullPath(buildCall.contextPath));
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task BuildImageAsync_DockerfileArchive_WritesPathReportedByContainerImageReference(bool fileOutputPath, bool overrideLocalImage)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+
+        var fakeContainerRuntime = new FakeContainerRuntime();
+        builder.Services.AddFakeContainerRuntime(fakeContainerRuntime);
+
+        using var tempDockerfileContext = await DockerfileUtils.CreateTemporaryDockerfileAsync(output);
+        using var workspace = TemporaryWorkspace.Create(output);
+        var outputPath = fileOutputPath
+            ? Path.Combine(workspace.WorkspaceRoot.FullName, "Images", "worker.tar")
+            : Path.Combine(workspace.WorkspaceRoot.FullName, "Images");
+        var container = builder.AddDockerfile("worker", tempDockerfileContext.ContextPath, tempDockerfileContext.DockerfilePath)
+            .WithContainerBuildOptions(ctx =>
+            {
+                ctx.Destination = ContainerImageDestination.Archive;
+                ctx.ImageFormat = ContainerImageFormat.Oci;
+                ctx.OutputPath = outputPath;
+                if (overrideLocalImage)
+                {
+                    ctx.LocalImageName = "team/worker";
+                    ctx.LocalImageTag = "v1";
+                }
+            });
+
+        using var app = builder.Build();
+
+        using var cts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
+        var imageManager = app.Services.GetRequiredService<IResourceContainerImageManager>();
+        await imageManager.BuildImageAsync(container.Resource, cts.Token);
+
+        var generatedTag = container.Resource.Annotations.OfType<DockerfileBuildAnnotation>().Single().ImageTag;
+        var options = Assert.Single(fakeContainerRuntime.BuildImageCalls).options!;
+        Assert.Equal(overrideLocalImage ? "team/worker" : "worker", options.ImageName);
+        Assert.Equal(overrideLocalImage ? "v1" : generatedTag, options.Tag);
+        Assert.Equal(outputPath, options.OutputPath);
+
+        var expectedArchivePath = fileOutputPath
+            ? outputPath
+            : Path.Combine(outputPath, overrideLocalImage ? "team-worker-v1.tar" : $"worker-{generatedTag}.tar");
+
+        // Docker and Podman derive the archive they write from the build options' image reference.
+        Assert.Equal(
+            expectedArchivePath,
+            ResourceExtensions.GetContainerImageArchivePath(options.OutputPath!, $"{options.ImageName}:{options.Tag}"));
+        Assert.True(Directory.Exists(Path.GetDirectoryName(expectedArchivePath)));
+        Assert.False(Directory.Exists(expectedArchivePath));
+
+        IValueProvider imageReference = new ContainerImageReference(container.Resource);
+        var reportedPath = await imageReference.GetValueAsync(
+            new ValueProviderContext { ExecutionContext = app.Services.GetRequiredService<DistributedApplicationExecutionContext>() },
+            cts.Token);
+        Assert.Equal(expectedArchivePath, reportedPath);
+    }
+
+    [Fact]
+    public async Task BuildImageAsync_DockerfileWithoutOutputPath_KeepsContainerImageName()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+
+        var fakeContainerRuntime = new FakeContainerRuntime();
+        builder.Services.AddFakeContainerRuntime(fakeContainerRuntime);
+
+        using var tempDockerfileContext = await DockerfileUtils.CreateTemporaryDockerfileAsync(output);
+        var container = builder.AddDockerfile("worker", tempDockerfileContext.ContextPath, tempDockerfileContext.DockerfilePath)
+            .WithContainerBuildOptions(ctx =>
+            {
+                ctx.LocalImageName = "custom";
+                ctx.LocalImageTag = "v1";
+            });
+
+        using var app = builder.Build();
+
+        using var cts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
+        var imageManager = app.Services.GetRequiredService<IResourceContainerImageManager>();
+        await imageManager.BuildImageAsync(container.Resource, cts.Token);
+
+        // Push and deployment look the image up by the resource's container image name, so a build that
+        // loads the image into the runtime must keep that name.
+        Assert.True(container.Resource.TryGetContainerImageName(out var containerImageName));
+        var options = Assert.Single(fakeContainerRuntime.BuildImageCalls).options!;
+        Assert.Equal(containerImageName, $"{options.ImageName}:{options.Tag}");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BuildImageAsync_DockerfileWithRegistryPortImage_KeepsRegistryInImageName(bool writeArchive)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+
+        var fakeContainerRuntime = new FakeContainerRuntime();
+        builder.Services.AddFakeContainerRuntime(fakeContainerRuntime);
+
+        using var tempDockerfileContext = await DockerfileUtils.CreateTemporaryDockerfileAsync(output);
+        using var workspace = TemporaryWorkspace.Create(output);
+        var outputPath = Path.Combine(workspace.WorkspaceRoot.FullName, "Images");
+        var container = builder.AddDockerfile("worker", tempDockerfileContext.ContextPath, tempDockerfileContext.DockerfilePath)
+            .WithImage("localhost:5000/team/worker", "v2");
+        if (writeArchive)
+        {
+            container.WithContainerBuildOptions(ctx =>
+            {
+                ctx.Destination = ContainerImageDestination.Archive;
+                ctx.OutputPath = outputPath;
+            });
+        }
+
+        using var app = builder.Build();
+
+        using var cts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
+        var imageManager = app.Services.GetRequiredService<IResourceContainerImageManager>();
+        await imageManager.BuildImageAsync(container.Resource, cts.Token);
+
+        // The registry port's ':' must not be mistaken for the tag separator.
+        var options = Assert.Single(fakeContainerRuntime.BuildImageCalls).options!;
+        Assert.Equal("localhost:5000/team/worker", options.ImageName);
+        Assert.Equal("v2", options.Tag);
+
+        if (writeArchive)
+        {
+            IValueProvider imageReference = new ContainerImageReference(container.Resource);
+            var reportedPath = await imageReference.GetValueAsync(
+                new ValueProviderContext { ExecutionContext = app.Services.GetRequiredService<DistributedApplicationExecutionContext>() },
+                cts.Token);
+            Assert.Equal(Path.Combine(outputPath, "localhost-5000-team-worker-v2.tar"), reportedPath);
+        }
+    }
+
+    [Theory]
+    [InlineData("worker.tar.gz", true)]
+    [InlineData("worker.TGZ", true)]
+    [InlineData("worker.tar", false)]
+    [InlineData("archives", false)]
+    public async Task BuildImageAsync_DockerfileArchiveWithCompressedExtension_WarnsThatItIsUncompressed(string path, bool expectWarning)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+        builder.Services.AddLogging(logging => logging.AddFakeLogging());
+
+        var fakeContainerRuntime = new FakeContainerRuntime();
+        builder.Services.AddFakeContainerRuntime(fakeContainerRuntime);
+
+        using var tempDockerfileContext = await DockerfileUtils.CreateTemporaryDockerfileAsync(output);
+        using var workspace = TemporaryWorkspace.Create(output);
+        var outputPath = Path.Combine(workspace.WorkspaceRoot.FullName, path);
+        var container = builder.AddDockerfile("worker", tempDockerfileContext.ContextPath, tempDockerfileContext.DockerfilePath)
+            .WithContainerBuildOptions(ctx =>
+            {
+                ctx.Destination = ContainerImageDestination.Archive;
+                ctx.OutputPath = outputPath;
+            });
+
+        using var app = builder.Build();
+
+        using var cts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
+        var imageManager = app.Services.GetRequiredService<IResourceContainerImageManager>();
+        await imageManager.BuildImageAsync(container.Resource, cts.Token);
+
+        var warnings = app.Services.GetFakeLogCollector().GetSnapshot()
+            .Where(static record => record.Level == LogLevel.Warning)
+            .Select(static record => record.Message)
+            .ToArray();
+        if (expectWarning)
+        {
+            Assert.Equal(
+                [$"The container image archive for resource worker is written to {outputPath} as an uncompressed tar file. Use a .tar extension to match its format."],
+                warnings);
+        }
+        else
+        {
+            Assert.Empty(warnings);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task BuildImageAsync_DockerfileArchiveWithoutOutputPath_ThrowsBeforeBuilding(string? outputPath)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+
+        var fakeContainerRuntime = new FakeContainerRuntime();
+        builder.Services.AddFakeContainerRuntime(fakeContainerRuntime);
+
+        using var tempDockerfileContext = await DockerfileUtils.CreateTemporaryDockerfileAsync(output);
+        var container = builder.AddDockerfile("worker", tempDockerfileContext.ContextPath, tempDockerfileContext.DockerfilePath)
+            .WithContainerBuildOptions(ctx =>
+            {
+                ctx.Destination = ContainerImageDestination.Archive;
+                ctx.OutputPath = outputPath;
+            });
+
+        using var app = builder.Build();
+
+        using var cts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
+        var imageManager = app.Services.GetRequiredService<IResourceContainerImageManager>();
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => imageManager.BuildImageAsync(container.Resource, cts.Token));
+
+        Assert.Equal(
+            "Resource 'worker' has Destination set to Archive but OutputPath is not configured. Please set the OutputPath in the container build options.",
+            exception.Message);
+        Assert.False(fakeContainerRuntime.WasBuildImageCalled);
+    }
+
+    [Fact]
+    public async Task BuildImageAsync_DockerfileArchiveWithoutDefaultCallback_KeepsDockerfileImageIdentity()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+
+        var fakeContainerRuntime = new FakeContainerRuntime();
+        builder.Services.AddFakeContainerRuntime(fakeContainerRuntime);
+
+        using var tempDockerfileContext = await DockerfileUtils.CreateTemporaryDockerfileAsync(output);
+        using var workspace = TemporaryWorkspace.Create(output);
+        var outputPath = Path.Combine(workspace.WorkspaceRoot.FullName, "Images");
+
+        // A Dockerfile annotation added directly has no default build options callback, and this callback
+        // only configures archive output, so nothing sets LocalImageName or LocalImageTag.
+        var container = builder.AddResource(new ContainerResource("worker"))
+            .WithAnnotation(new DockerfileBuildAnnotation(tempDockerfileContext.ContextPath, tempDockerfileContext.DockerfilePath, stage: null)
+            {
+                ImageName = "custom-image",
+                ImageTag = "v1.0.0"
+            })
+            .WithContainerBuildOptions(ctx =>
+            {
+                ctx.Destination = ContainerImageDestination.Archive;
+                ctx.OutputPath = outputPath;
+            });
+
+        using var app = builder.Build();
+
+        using var cts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
+        var imageManager = app.Services.GetRequiredService<IResourceContainerImageManager>();
+        await imageManager.BuildImageAsync(container.Resource, cts.Token);
+
+        var options = Assert.Single(fakeContainerRuntime.BuildImageCalls).options!;
+        Assert.Equal("custom-image", options.ImageName);
+        Assert.Equal("v1.0.0", options.Tag);
+
+        IValueProvider imageReference = new ContainerImageReference(container.Resource);
+        var reportedPath = await imageReference.GetValueAsync(
+            new ValueProviderContext { ExecutionContext = app.Services.GetRequiredService<DistributedApplicationExecutionContext>() },
+            cts.Token);
+        Assert.Equal(Path.Combine(outputPath, "custom-image-v1.0.0.tar"), reportedPath);
+    }
+
     [Fact]
     public async Task BuildImageAsync_ThrowsInvalidOperationException_WhenDockerRuntimeNotAvailable()
     {
@@ -950,7 +1338,8 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
         await imageBuilder.BuildImageAsync(resource.Resource);
 
         Assert.True(File.Exists(archivePath));
-        Assert.Equal<byte>([0x1f, 0x8b], File.ReadAllBytes(archivePath)[..2]);
+        // Like the .NET SDK, the archive is an uncompressed tar even though its name ends in ".tar.gz".
+        Assert.Equal("ustar"u8.ToArray(), File.ReadAllBytes(archivePath)[257..262]);
         Assert.Equal([$"{imageName}:{imageTag}"], TestContainerImageArchive.ReadDockerImageReferences(archivePath));
         Assert.Equal("archive", TestContainerImageArchive.ReadLayerContents(archivePath));
         IValueProvider imageReference = new ContainerImageReference(resource.Resource);
@@ -983,7 +1372,7 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task BuildImageAsync_FailedArchiveCompressionPreservesExistingArchive()
+    public async Task BuildImageAsync_FailedArchivePublishPreservesExistingArchive()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
         using var workspace = TemporaryWorkspace.Create(output);
@@ -1202,35 +1591,70 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
 
         await imageBuilder.BuildImageAsync(resource.Resource, TestContext.Current.CancellationToken);
 
-        const string runtimeIdentifiersArgument = "--property:RuntimeIdentifiers=linux-x64%3Blinux-arm64";
-        const string containerRuntimeIdentifiersArgument = "--property:ContainerRuntimeIdentifiers=linux-x64%3Blinux-arm64";
+        // MSBuild splits unquoted property switches on ';', but the .NET CLI parses them for file-based apps
+        // and keeps quotes literally, so each path needs a different list form.
+        var runtimeIdentifierList = fileBased ? "linux-x64;linux-arm64" : "\"linux-x64;linux-arm64\"";
+        var runtimeIdentifiersArgument = $"--property:RuntimeIdentifiers={runtimeIdentifierList}";
+        var containerRuntimeIdentifiersArgument = $"--property:ContainerRuntimeIdentifiers={runtimeIdentifierList}";
+        string[] targetPlatformArguments =
+        [
+            "--property:RuntimeIdentifier=", "--property:ContainerRuntimeIdentifier=",
+            runtimeIdentifiersArgument, containerRuntimeIdentifiersArgument
+        ];
         Assert.Collection(
             processRunner.ProcessSpecs,
             publish => Assert.Equal(
                 [
                     "publish", projectPath, "--configuration", "Release", "/t:PublishContainer",
                     "--property:ContainerRepository=program", "--property:ContainerImageTag=latest",
-                    "--property:LocalRegistry=Docker", runtimeIdentifiersArgument, containerRuntimeIdentifiersArgument
+                    "--property:LocalRegistry=Docker", .. targetPlatformArguments
                 ],
                 publish.ArgumentList),
             query => Assert.Equal(
                 [
                     fileBased ? "build" : "msbuild", projectPath, "-p:Configuration=Release",
                     "-getProperty:ContainerWorkingDirectory", "-v:q",
-                    runtimeIdentifiersArgument, containerRuntimeIdentifiersArgument
+                    .. targetPlatformArguments
                 ],
                 query.ArgumentList));
 
-        // A fake runner cannot detect MSBuild splitting a single argv entry on ';'.
-        // Round-trip each command's emitted properties through a project with no SDK or restore.
-        var probePath = Path.Combine(workspace.WorkspaceRoot.FullName, "properties.proj");
-        await File.WriteAllTextAsync(probePath, """
+        // A fake runner cannot detect the CLI or MSBuild splitting a single argv entry on ';'.
+        // Round-trip each command's emitted properties through the same command-line parser as the real build.
+        // The SDK expands RID lists into items, so an escaped ';' must not turn the list into one RID.
+        // Project-defined singular RIDs must be cleared because the SDK prefers them over the lists.
+        const string probeContent = """
             <Project>
+              <PropertyGroup>
+                <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+                <ContainerRuntimeIdentifier>linux-x64</ContainerRuntimeIdentifier>
+              </PropertyGroup>
               <PropertyGroup>
                 <ContainerWorkingDirectory Condition="'$(RuntimeIdentifiers)' == 'linux-x64;linux-arm64' and '$(ContainerRuntimeIdentifiers)' == 'linux-x64;linux-arm64'">/release-app</ContainerWorkingDirectory>
               </PropertyGroup>
+              <ItemGroup>
+                <ProbeRuntimeIdentifier Include="$(RuntimeIdentifiers)" />
+                <ProbeContainerRuntimeIdentifier Include="$(ContainerRuntimeIdentifiers)" />
+              </ItemGroup>
             </Project>
-            """, TestContext.Current.CancellationToken);
+            """;
+        string[] probeCommand;
+        if (fileBased)
+        {
+            // "dotnet build app.cs" evaluates the virtual project, which imports Directory.Build.props.
+            await File.WriteAllTextAsync(projectPath, "Console.WriteLine();", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(
+                Path.Combine(workspace.WorkspaceRoot.FullName, "Directory.Build.props"),
+                probeContent,
+                TestContext.Current.CancellationToken);
+            probeCommand = ["build", projectPath];
+        }
+        else
+        {
+            // Use a project with no SDK or restore.
+            var probePath = Path.Combine(workspace.WorkspaceRoot.FullName, "properties.proj");
+            await File.WriteAllTextAsync(probePath, probeContent, TestContext.Current.CancellationToken);
+            probeCommand = ["msbuild", probePath];
+        }
 
         foreach (var command in processRunner.ProcessSpecs)
         {
@@ -1240,8 +1664,9 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
             {
                 ArgumentList =
                 [
-                    "msbuild", probePath, "-nologo",
-                    "-getProperty:RuntimeIdentifiers,ContainerRuntimeIdentifiers,ContainerWorkingDirectory",
+                    .. probeCommand, "-nologo",
+                    "-getProperty:RuntimeIdentifier,ContainerRuntimeIdentifier,RuntimeIdentifiers,ContainerRuntimeIdentifiers,ContainerWorkingDirectory",
+                    "-getItem:ProbeRuntimeIdentifier,ProbeContainerRuntimeIdentifier",
                     .. propertyArguments
                 ],
                 WorkingDirectory = workspace.WorkspaceRoot.FullName,
@@ -1254,9 +1679,18 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
                 Assert.Equal(0, result.ExitCode);
                 using var document = JsonDocument.Parse(string.Join(Environment.NewLine, result.ProcessOutput));
                 var properties = document.RootElement.GetProperty("Properties");
+                Assert.Equal(string.Empty, properties.GetProperty("RuntimeIdentifier").GetString());
+                Assert.Equal(string.Empty, properties.GetProperty("ContainerRuntimeIdentifier").GetString());
                 Assert.Equal("linux-x64;linux-arm64", properties.GetProperty("RuntimeIdentifiers").GetString());
                 Assert.Equal("linux-x64;linux-arm64", properties.GetProperty("ContainerRuntimeIdentifiers").GetString());
                 Assert.Equal("/release-app", properties.GetProperty("ContainerWorkingDirectory").GetString());
+                var items = document.RootElement.GetProperty("Items");
+                foreach (var itemType in new[] { "ProbeRuntimeIdentifier", "ProbeContainerRuntimeIdentifier" })
+                {
+                    Assert.Equal(
+                        ["linux-x64", "linux-arm64"],
+                        items.GetProperty(itemType).EnumerateArray().Select(static item => item.GetProperty("Identity").GetString()));
+                }
             }
         }
     }
@@ -1601,46 +2035,46 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void BuildSecretsStringFormatsEnvSecretCorrectly()
+    public void BuildSecretsFormatsEnvSecretCorrectly()
     {
         var secrets = new Dictionary<string, BuildImageSecretValue>
         {
             ["MY_SECRET"] = new BuildImageSecretValue("secret-value", BuildImageSecretType.Environment)
         };
 
-        var result = ContainerRuntimeBase<DockerContainerRuntime>.BuildSecretsString(secrets);
+        var result = ContainerRuntimeBase<DockerContainerRuntime>.BuildSecrets(secrets, useCsv: true);
 
-        Assert.Equal(" --secret \"id=MY_SECRET,type=env,env=MY_SECRET\"", result);
+        Assert.Equal(["--secret", "id=MY_SECRET,type=env,env=MY_SECRET"], result);
     }
 
     [Fact]
-    public void BuildSecretsStringFormatsFileSecretCorrectly()
+    public void BuildSecretsFormatsFileSecretCorrectly()
     {
         var secrets = new Dictionary<string, BuildImageSecretValue>
         {
             ["npmrc"] = new BuildImageSecretValue("/path/to/.npmrc", BuildImageSecretType.File)
         };
 
-        var result = ContainerRuntimeBase<DockerContainerRuntime>.BuildSecretsString(secrets);
+        var result = ContainerRuntimeBase<DockerContainerRuntime>.BuildSecrets(secrets, useCsv: true);
 
-        Assert.Equal(" --secret \"id=npmrc,type=file,src=/path/to/.npmrc\"", result);
+        Assert.Equal(["--secret", "id=npmrc,type=file,src=/path/to/.npmrc"], result);
     }
 
     [Fact]
-    public void BuildSecretsStringFormatsNullEnvSecretWithRequireValue()
+    public void BuildSecretsFormatsNullEnvSecretWithRequireValue()
     {
         var secrets = new Dictionary<string, BuildImageSecretValue>
         {
             ["MY_SECRET"] = new BuildImageSecretValue(null, BuildImageSecretType.Environment)
         };
 
-        var result = ContainerRuntimeBase<DockerContainerRuntime>.BuildSecretsString(secrets, requireValue: true);
+        var result = ContainerRuntimeBase<DockerContainerRuntime>.BuildSecrets(secrets, useCsv: false, requireValue: true);
 
-        Assert.Equal(" --secret \"id=MY_SECRET,type=env\"", result);
+        Assert.Equal(["--secret", "id=MY_SECRET,type=env"], result);
     }
 
     [Fact]
-    public void BuildSecretsStringFormatsMixedSecretTypes()
+    public void BuildSecretsFormatsMixedSecretTypes()
     {
         var secrets = new Dictionary<string, BuildImageSecretValue>
         {
@@ -1648,9 +2082,9 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
             ["npmrc"] = new BuildImageSecretValue("/app/.npmrc", BuildImageSecretType.File)
         };
 
-        var result = ContainerRuntimeBase<DockerContainerRuntime>.BuildSecretsString(secrets);
+        var result = ContainerRuntimeBase<DockerContainerRuntime>.BuildSecrets(secrets, useCsv: true);
 
-        Assert.Equal(" --secret \"id=ENV_TOKEN,type=env,env=ENV_TOKEN\" --secret \"id=npmrc,type=file,src=/app/.npmrc\"", result);
+        Assert.Equal(["--secret", "id=ENV_TOKEN,type=env,env=ENV_TOKEN", "--secret", "id=npmrc,type=file,src=/app/.npmrc"], result);
     }
 
     [Fact]
@@ -1823,6 +2257,84 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
         Assert.Equal("mycontainer", context.LocalImageName);
         Assert.NotNull(context.LocalImageTag);
         Assert.Null(context.TargetPlatform);
+    }
+
+    [Fact]
+    public async Task DockerfileResource_BuildOptionsBeforeWithDockerfile_KeepsLocalImageOverride()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+
+        using var tempDockerfileContext = await DockerfileUtils.CreateTemporaryDockerfileAsync(output);
+
+        // Callbacks run in registration order, so this callback runs before WithDockerfile's default.
+        var container = builder.AddContainer("worker", "worker-image")
+            .WithContainerBuildOptions(ctx =>
+            {
+                ctx.LocalImageName = "custom";
+                ctx.LocalImageTag = "v1";
+            })
+            .WithDockerfile(tempDockerfileContext.ContextPath, tempDockerfileContext.DockerfilePath);
+
+        using var app = builder.Build();
+
+        var logger = app.Services.GetRequiredService<ILogger<ResourceContainerImageBuilderTests>>();
+        var context = await container.Resource.ProcessContainerBuildOptionsCallbackAsync(
+            app.Services,
+            logger,
+            cancellationToken: CancellationToken.None);
+
+        Assert.Equal("custom", context.LocalImageName);
+        Assert.Equal("v1", context.LocalImageTag);
+    }
+
+    [Fact]
+    public async Task ExecutableResource_BuildOptionsBeforePublishAsDockerFile_KeepsLocalImageOverride()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+
+        using var tempDockerfileContext = await DockerfileUtils.CreateTemporaryDockerfileAsync(output);
+        builder.AddExecutable("worker", "node", tempDockerfileContext.ContextPath)
+            .WithContainerBuildOptions(ctx => ctx.LocalImageTag = "v1")
+            .PublishAsDockerFile();
+
+        using var app = builder.Build();
+
+        var container = Assert.Single(app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<ContainerResource>());
+        var logger = app.Services.GetRequiredService<ILogger<ResourceContainerImageBuilderTests>>();
+        var context = await container.ProcessContainerBuildOptionsCallbackAsync(
+            app.Services,
+            logger,
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>(),
+            CancellationToken.None);
+
+        // The default still fills in the name the Dockerfile build uses, but keeps the caller's tag.
+        Assert.Equal("worker", context.LocalImageName);
+        Assert.Equal("v1", context.LocalImageTag);
+    }
+
+    [Fact]
+    public async Task DockerfileResource_WithImageOverride_DefaultMatchesBuiltImage()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+
+        using var tempDockerfileContext = await DockerfileUtils.CreateTemporaryDockerfileAsync(output);
+        var container = builder.AddDockerfile("mycontainer", tempDockerfileContext.ContextPath, tempDockerfileContext.DockerfilePath)
+            .WithImage("team/custom", "v2");
+
+        using var app = builder.Build();
+
+        var logger = app.Services.GetRequiredService<ILogger<ResourceContainerImageBuilderTests>>();
+        var context = await container.Resource.ProcessContainerBuildOptionsCallbackAsync(
+            app.Services,
+            logger,
+            cancellationToken: CancellationToken.None);
+
+        // WithImage clears the DockerfileBuildAnnotation's generated name and tag, so the build tags the
+        // container image instead. The default must report that image, not the resource name and "latest".
+        Assert.True(container.Resource.TryGetContainerImageName(out var builtImageName));
+        Assert.Equal("team/custom:v2", builtImageName);
+        Assert.Equal("team/custom", context.LocalImageName);
+        Assert.Equal("v2", context.LocalImageTag);
     }
 
     [Fact]
@@ -2190,6 +2702,22 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
         Assert.NotEqual(-1, newlineIndex);
         Assert.Equal($"{containerRuntime.Name} build failed with exit code {ex.ExitCode}.", ex.Message[..newlineIndex]);
         Assert.Equal(ex.GetFormattedOutput(), ex.Message[(newlineIndex + Environment.NewLine.Length)..]);
+    }
+
+    /// <summary>
+    /// Skips a test that writes a Dockerfile image archive when the selected runtime cannot write one.
+    /// </summary>
+    /// <remarks>
+    /// The <see cref="TestFeature.ContainerRuntime"/> and <see cref="TestFeature.ContainerImageBuild"/> features
+    /// only check that Docker or Podman is on PATH. A developer machine can still select WSLc (through
+    /// ASPIRE_CONTAINER_RUNTIME or auto-detection), and WSLc rejects Dockerfile archive output by design.
+    /// </remarks>
+    private static async Task SkipIfRuntimeCannotWriteArchivesAsync(DistributedApplication app, CancellationToken cancellationToken)
+    {
+        var containerRuntime = await app.Services.GetRequiredService<IContainerRuntimeResolver>().ResolveAsync(cancellationToken);
+        Assert.SkipWhen(
+            containerRuntime is WslcContainerRuntime,
+            "The selected WSLc container runtime does not support Dockerfile image archive output. Use Docker or Podman.");
     }
 
     /// <summary>

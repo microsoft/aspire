@@ -32,11 +32,16 @@ public partial class KeyboardShortcutsHelp
             ]),
             new(Loc[nameof(Resources.Dialogs.HelpDialogCategoryTelemetry)],
             [
-                new KeyboardShortcut(AspireKeyboardShortcut.GoToTelemetrySources, ["o"], Loc[nameof(Resources.Dialogs.HelpDialogGoToTelemetrySources)]),
                 new KeyboardShortcut(AspireKeyboardShortcut.GoToConsoleLogs, ["c"], Loc[nameof(Resources.Dialogs.HelpDialogGoToConsoleLogs)]),
                 new KeyboardShortcut(AspireKeyboardShortcut.GoToStructuredLogs, ["s"], Loc[nameof(Resources.Dialogs.HelpDialogGoToStructuredLogs)]),
                 new KeyboardShortcut(AspireKeyboardShortcut.GoToTraces, ["t"], Loc[nameof(Resources.Dialogs.HelpDialogGoToTraces)]),
                 new KeyboardShortcut(AspireKeyboardShortcut.GoToMetrics, ["m"], Loc[nameof(Resources.Dialogs.HelpDialogGoToMetrics)]),
+            ]),
+            new(Loc[nameof(Resources.Dialogs.HelpDialogCategoryResourceGraph)],
+            [
+                // Handled by the graph rather than ShortcutManager, so it has no shortcut of its own. It's available wherever
+                // the graph is, which is what GoToGraph's availability says.
+                new KeyboardShortcut(AspireKeyboardShortcut.GoToGraph, ["o"], Loc[nameof(Resources.Dialogs.HelpDialogPlayGame)]),
             ]),
             new(Loc[nameof(Resources.Dialogs.HelpDialogCategoryPanels)],
             [
