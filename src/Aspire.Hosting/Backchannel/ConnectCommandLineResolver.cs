@@ -4,9 +4,11 @@
 #pragma warning disable ASPIRECONNECT001 // Snapshot publishing consumes the experimental connect command annotation.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Dashboard.Model;
+using Aspire.Hosting.Utils;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
@@ -118,13 +120,12 @@ internal static partial class ConnectCommandLineResolver
             }
 
             var context = new ValueProviderContext { Network = KnownNetworkIdentifiers.LocalhostNetwork };
-            if (await FindShellUnsafeEndpointValueAsync(annotation.Command, context, cancellationToken).ConfigureAwait(false) is { } unsafeValue)
+            (command, var unsafeValue) = await RenderAsync(annotation.Command, context, cancellationToken).ConfigureAwait(false);
+            if (unsafeValue is not null)
             {
                 logger.LogDebug("Connect command for resource '{ResourceName}' is not shown: endpoint value '{Value}' contains characters a shell would interpret.", resource.Name, unsafeValue);
                 return null;
             }
-
-            command = await annotation.Command.GetValueAsync(context, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -193,46 +194,63 @@ internal static partial class ConnectCommandLineResolver
         => value.Replace("'", "'\\''", StringComparison.Ordinal);
 
     /// <summary>
-    /// Returns the first endpoint value in <paramref name="valueProvider"/> that is not safe to write unquoted into a
-    /// shell command line, or <see langword="null"/> when all are safe.
+    /// Renders a command, or returns the first endpoint value that is not safe to write unquoted into a shell command
+    /// line as <c>UnsafeValue</c>.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// An endpoint can be reallocated at any time, so each value is read once and the string that was checked is the
+    /// string that is written. Checking the values and then calling <see cref="ReferenceExpression.GetValueAsync(ValueProviderContext, CancellationToken)"/>
+    /// would read them again and could write a value that was never checked.
+    /// </para>
+    /// <para>
     /// Runs after <see cref="CanResolveWithoutSecrets"/>, so the expression contains only built-in reference
-    /// expressions and the resource's own allocated endpoints, and resolving them does not wait.
+    /// expressions and the resource's own allocated endpoints, and resolving them does not wait. Keep the formatting in
+    /// step with <see cref="ReferenceExpression.GetValueAsync(ValueProviderContext, CancellationToken)"/>.
+    /// </para>
     /// </remarks>
-    private static async Task<string?> FindShellUnsafeEndpointValueAsync(object? valueProvider, ValueProviderContext context, CancellationToken cancellationToken)
+    private static async Task<(string? Value, string? UnsafeValue)> RenderAsync(IValueProvider valueProvider, ValueProviderContext context, CancellationToken cancellationToken)
     {
-        switch (valueProvider)
+        if (valueProvider is not ReferenceExpression expression)
         {
-            case ReferenceExpression { IsConditional: true } conditional:
-                return await FindShellUnsafeEndpointValueAsync(conditional.Condition, context, cancellationToken).ConfigureAwait(false) ??
-                    await FindShellUnsafeEndpointValueAsync(conditional.WhenTrue, context, cancellationToken).ConfigureAwait(false) ??
-                    await FindShellUnsafeEndpointValueAsync(conditional.WhenFalse, context, cancellationToken).ConfigureAwait(false);
-
-            case ReferenceExpression expression:
-                foreach (var provider in expression.ValueProviders)
-                {
-                    if (await FindShellUnsafeEndpointValueAsync(provider, context, cancellationToken).ConfigureAwait(false) is { } unsafeValue)
-                    {
-                        return unsafeValue;
-                    }
-                }
-
-                return null;
-
-            case EndpointReference or EndpointReferenceExpression:
-                var value = await ((IValueProvider)valueProvider).GetValueAsync(context, cancellationToken).ConfigureAwait(false);
-                return value is null || ShellSafeEndpointValueRegex().IsMatch(value) ? null : value;
-
-            default:
-                return null;
+            var endpointValue = await valueProvider.GetValueAsync(context, cancellationToken).ConfigureAwait(false);
+            return endpointValue is null || ShellSafeEndpointValueRegex().IsMatch(endpointValue) ? (endpointValue, null) : (null, endpointValue);
         }
+
+        if (expression.IsConditional)
+        {
+            // The condition only selects a branch and is never written into the command, so its value is not checked.
+            var condition = await expression.Condition!.GetValueAsync(context, cancellationToken).ConfigureAwait(false);
+            var branch = string.Equals(condition, expression.MatchValue, StringComparison.OrdinalIgnoreCase) ? expression.WhenTrue! : expression.WhenFalse!;
+            return await RenderAsync(branch, context, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (expression.Format.Length == 0)
+        {
+            return (null, null);
+        }
+
+        var values = new object?[expression.ValueProviders.Count];
+        for (var i = 0; i < values.Length; i++)
+        {
+            var (value, unsafeValue) = await RenderAsync(expression.ValueProviders[i], context, cancellationToken).ConfigureAwait(false);
+            if (unsafeValue is not null)
+            {
+                return (null, unsafeValue);
+            }
+
+            values[i] = value is not null && expression.StringFormats[i] is { } format
+                ? FormattingHelpers.FormatValue(value, format)
+                : value;
+        }
+
+        return (string.Format(CultureInfo.InvariantCulture, expression.Format, values), null);
     }
 
     internal static bool CanResolveWithoutSecrets(object? valueProvider, IResource owner, [NotNullWhen(false)] out string? reason)
     {
         // ReferenceExpression and EndpointReferenceExpression are not sealed. Match the exact built-in types: the
-        // command is later resolved by dispatching to each value provider, and a subclass could resolve to something
+        // command is later rendered by dispatching to each value provider, and a subclass could resolve to something
         // other than the endpoint value validated here, or wait on something else. EndpointReference is sealed.
         switch (valueProvider)
         {

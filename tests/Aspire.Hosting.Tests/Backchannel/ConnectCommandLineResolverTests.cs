@@ -318,6 +318,57 @@ public class ConnectCommandLineResolverTests
     }
 
     [Theory]
+    [InlineData(ConnectCommandLineLocation.Host)]
+    [InlineData(ConnectCommandLineLocation.Container)]
+    public async Task NeverShowsAnUncheckedEndpointValueWhenTheEndpointIsReallocated(ConnectCommandLineLocation location)
+    {
+        // Reallocate the endpoint continuously while resolving, so that some changes land between any two reads of it.
+        // Each result must come from the value that was checked: the safe host, or no command at all. The allowed value
+        // types have no hook to change an allocation at an exact point, so this cannot be a single deterministic step,
+        // but it can only fail when an unchecked value is shown.
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("db", "image")
+            .WithEndpoint(targetPort: 5432, name: "tcp")
+            .WithEndpoint("tcp", e => e.AllocatedEndpoint = new(e, "localhost", 15432));
+        var endpoint = container.Resource.Annotations.OfType<EndpointAnnotation>().Single();
+        container.WithConnectCommandLine(
+            "client",
+            location,
+            ReferenceExpression.Create($"exec client --host {container.GetEndpoint("tcp").Property(EndpointProperty.Host)}"));
+        var expected = (await ResolveAsync(container.Resource, "db-abcdefgh", "docker"))?.Command;
+        Assert.NotNull(expected);
+
+        var safe = new AllocatedEndpoint(endpoint, "localhost", 15432);
+        var notSafe = new AllocatedEndpoint(endpoint, "localhost$(touch x)", 15432);
+        using var stop = new CancellationTokenSource();
+        var reallocate = Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                endpoint.AllocatedEndpoint = notSafe;
+                endpoint.AllocatedEndpoint = safe;
+            }
+        });
+
+        try
+        {
+            for (var i = 0; i < 50_000; i++)
+            {
+                var connect = await ResolveAsync(container.Resource, "db-abcdefgh", "docker");
+                if (connect is not null)
+                {
+                    Assert.Equal(expected, connect.Command);
+                }
+            }
+        }
+        finally
+        {
+            stop.Cancel();
+            await reallocate.DefaultTimeout();
+        }
+    }
+
+    [Theory]
     [InlineData("localhost")]
     [InlineData("127.0.0.1")]
     [InlineData("[::1]")]
