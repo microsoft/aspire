@@ -2943,6 +2943,11 @@ public class AtsTypeScriptCodeGeneratorTests
         Assert.Contains("withVolume(target: string, options?: WithVolumeOptions): ContainerResourcePromise;", code);
         Assert.Contains("withVolume(target: string, name: string, env: string, options?: WithProjectVolumeOptions): ProjectResourcePromise;", code);
         Assert.Contains("withVolume(target: string, name: string, env: string, options?: WithExecutableVolumeOptions): ExecutableResourcePromise;", code);
+        Assert.Contains("withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): ProjectResourcePromise;", code);
+        Assert.Contains("withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): ExecutableResourcePromise;", code);
+        Assert.Contains("@deprecated Use the capability-specific options interface. This overload is retained for source compatibility; unsupported options are ignored.", code);
+        Assert.Contains("options?: WithProjectVolumeOptions | WithVolumeOptions", code);
+        Assert.Contains("options?: WithExecutableVolumeOptions | WithVolumeOptions", code);
 
         Assert.Equal(["name", "isReadOnly"], GetInterfaceMemberNames(code, "WithVolumeOptions"));
         Assert.Equal(["isReadOnly"], GetInterfaceMemberNames(code, "WithProjectVolumeOptions"));
@@ -3471,7 +3476,11 @@ public class AtsTypeScriptCodeGeneratorTests
             .SelectMany(module => module.Items)
             .SelectMany(item => item.Members)
             .Where(member => member.CapabilityId is not null)
-            .ToDictionary(member => member.CapabilityId!, StringComparer.Ordinal);
+            .GroupBy(member => member.CapabilityId!, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => group.Single(member => !member.Id.EndsWith(":compat", StringComparison.Ordinal)),
+                StringComparer.Ordinal);
         Assert.Contains(
             "options?: RunAsEmulatorOptions",
             methodsByCapability[eventHubsCapability.CapabilityId].Declaration,

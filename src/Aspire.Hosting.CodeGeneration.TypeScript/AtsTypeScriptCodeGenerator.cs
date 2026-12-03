@@ -884,6 +884,8 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
             {
                 WriteLine($"    {capability.MethodName}({signature.ParameterList}): {_projector.GetBuilderPromiseInterfaceForMethod(builder, capability)};");
             }
+
+            WriteCompatibilityMethodOverload(builder, capability, signature.ReturnType);
         }
 
         WriteLine("}");
@@ -938,6 +940,8 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
             {
                 WriteLine($"    {capability.MethodName}({signature.ParameterList}): {_projector.GetBuilderPromiseInterfaceForMethod(builder, capability)};");
             }
+
+            WriteCompatibilityMethodOverload(builder, capability, signature.ReturnType);
         }
 
         WriteLine("}");
@@ -963,7 +967,27 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
             var returnType = _projector.MapTypeRefToTypeScript(capability.ReturnType);
             WriteLine($"    {signature.MethodName}({signature.ParameterList}): Promise<{returnType}>;");
         }
+
+        WriteCompatibilityMethodOverload(model, capability, signature.ReturnType);
     }
+
+    private void WriteCompatibilityMethodOverload(BuilderModel? builder, AtsCapabilityInfo capability, string returnType)
+    {
+        if (_projector.ResolveCompatibilityMethodSignature(builder, capability) is not { } signature)
+        {
+            return;
+        }
+
+        WriteLine("    /**");
+        WriteLine("     * @deprecated Use the capability-specific options interface. This overload is retained for source compatibility; unsupported options are ignored.");
+        WriteLine("     */");
+        WriteLine($"    {signature.MethodName}({signature.ParameterList}): {returnType};");
+    }
+
+    private string GetImplementationOptionsTypeName(AtsCapabilityInfo capability, string optionsTypeName)
+        => _projector.ResolveCompatibilityOptionsInterfaceName(capability) is { } compatibilityOptionsTypeName
+            ? $"{optionsTypeName} | {compatibilityOptionsTypeName}"
+            : optionsTypeName;
 
     private void GenerateTypeClassInterface(BuilderModel model)
     {
@@ -1114,7 +1138,9 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
         var (requiredParams, optionalParams) = TypeScriptApiProjector.SeparateParameters(userParams);
         var hasOptionals = optionalParams.Count > 0;
         var hasDirectOptionsParameter = TypeScriptApiProjector.TryGetDirectOptionsParameter(optionalParams, out var directOptionsParam);
-        var optionsTypeName = hasDirectOptionsParameter ? _projector.MapParameterToTypeScript(directOptionsParam!) : _projector.ResolveOptionsInterfaceName(capability);
+        var optionsTypeName = GetImplementationOptionsTypeName(
+            capability,
+            hasDirectOptionsParameter ? _projector.MapParameterToTypeScript(directOptionsParam!) : _projector.ResolveOptionsInterfaceName(capability));
         var publicOptionsParamName = TypeScriptApiProjector.GetImplementationOptionsParameterName(userParams, hasOptionals, hasDirectOptionsParameter);
 
         // Build parameter list for public method
@@ -2649,7 +2675,9 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
         var (requiredParams, optionalParams) = TypeScriptApiProjector.SeparateParameters(userParams);
         var hasOptionals = optionalParams.Count > 0;
         var hasDirectOptionsParameter = TypeScriptApiProjector.TryGetDirectOptionsParameter(optionalParams, out var directOptionsParam);
-        var optionsInterfaceName = hasDirectOptionsParameter ? _projector.MapParameterToTypeScript(directOptionsParam!) : _projector.ResolveOptionsInterfaceName(method);
+        var optionsInterfaceName = GetImplementationOptionsTypeName(
+            method,
+            hasDirectOptionsParameter ? _projector.MapParameterToTypeScript(directOptionsParam!) : _projector.ResolveOptionsInterfaceName(method));
         var publicOptionsParamName = TypeScriptApiProjector.GetImplementationOptionsParameterName(userParams, hasOptionals, hasDirectOptionsParameter);
 
         // Build parameter list using options pattern
@@ -2764,7 +2792,9 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
         var (requiredParams, optionalParams) = TypeScriptApiProjector.SeparateParameters(userParams);
         var hasOptionals = optionalParams.Count > 0;
         var hasDirectOptionsParameter = TypeScriptApiProjector.TryGetDirectOptionsParameter(optionalParams, out var directOptionsParam);
-        var optionsInterfaceName = hasDirectOptionsParameter ? _projector.MapParameterToTypeScript(directOptionsParam!) : _projector.ResolveOptionsInterfaceName(capability);
+        var optionsInterfaceName = GetImplementationOptionsTypeName(
+            capability,
+            hasDirectOptionsParameter ? _projector.MapParameterToTypeScript(directOptionsParam!) : _projector.ResolveOptionsInterfaceName(capability));
         var publicOptionsParamName = TypeScriptApiProjector.GetImplementationOptionsParameterName(userParams, hasOptionals, hasDirectOptionsParameter);
 
         // Build parameter list using options pattern
@@ -2882,7 +2912,9 @@ internal sealed class AtsTypeScriptCodeGenerator : ICodeGenerator
         var (requiredParams, optionalParams) = TypeScriptApiProjector.SeparateParameters(userParams);
         var hasOptionals = optionalParams.Count > 0;
         var hasDirectOptionsParameter = TypeScriptApiProjector.TryGetDirectOptionsParameter(optionalParams, out var directOptionsParam);
-        var optionsInterfaceName = hasDirectOptionsParameter ? _projector.MapParameterToTypeScript(directOptionsParam!) : _projector.ResolveOptionsInterfaceName(capability);
+        var optionsInterfaceName = GetImplementationOptionsTypeName(
+            capability,
+            hasDirectOptionsParameter ? _projector.MapParameterToTypeScript(directOptionsParam!) : _projector.ResolveOptionsInterfaceName(capability));
         var publicOptionsParamName = TypeScriptApiProjector.GetImplementationOptionsParameterName(userParams, hasOptionals, hasDirectOptionsParameter);
 
         // Build parameter list for public method
