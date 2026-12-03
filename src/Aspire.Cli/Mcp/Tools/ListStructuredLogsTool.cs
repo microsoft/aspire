@@ -6,7 +6,6 @@ using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Utils;
-using Aspire.Otlp.Serialization;
 using Aspire.Shared.ConsoleLogs;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
@@ -78,15 +77,14 @@ internal sealed class ListStructuredLogsTool(IDashboardInfoProvider dashboardInf
 
             // Resolve resource name to specific instances (handles replicas)
             var resources = await TelemetryCommandHelpers.GetAllResourcesAsync(client, apiBaseUrl, cancellationToken).ConfigureAwait(false);
+            var excludedNames = auxiliaryBackchannelMonitor is not null
+                ? await McpToolHelpers.GetExcludedResourceNamesAsync(auxiliaryBackchannelMonitor, cancellationToken).ConfigureAwait(false)
+                : [];
 
             // If a specific resource was requested, check if it's excluded from MCP.
-            if (!string.IsNullOrEmpty(resourceName) && auxiliaryBackchannelMonitor is not null)
+            if (!string.IsNullOrEmpty(resourceName) && McpToolHelpers.CheckResourceExcluded(excludedNames, resourceName) is { } excludedResult)
             {
-                var excludedResult = await McpToolHelpers.CheckResourceExcludedAsync(auxiliaryBackchannelMonitor, resourceName, cancellationToken).ConfigureAwait(false);
-                if (excludedResult is not null)
-                {
-                    return excludedResult;
-                }
+                return excludedResult;
             }
 
             // If a resource was specified but not found, return error
@@ -99,33 +97,32 @@ internal sealed class ListStructuredLogsTool(IDashboardInfoProvider dashboardInf
                 };
             }
 
-            // Fetch all logs from the API. Limiting of returned telemetry to the MCP caller happens later.
-            var url = DashboardUrls.TelemetryLogsApiUrl(apiBaseUrl, resolvedResources, severity: severity, limit: TelemetryCommandHelpers.MaxTelemetryLimit, search: search);
+            // Without a requested resource, query only the resources that are not excluded from MCP, so the
+            // dashboard applies the limit to the logs that can be returned.
+            var query = McpToolHelpers.GetTelemetryListQuery(resolvedResources, resources, excludedNames, limit);
 
-            logger.LogDebug(
-                "Fetching structured logs from {Url}",
-                McpToolHelpers.SanitizeDashboardRequestUrl(url));
-
-            var response = await client.GetAsync(url, cancellationToken).ConfigureAwait(false);
-            TelemetryCommandHelpers.EnsureTelemetryApiResponse(response);
-
-            var apiResponse = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryApiResponse, cancellationToken).ConfigureAwait(false);
-            var resourceLogs = apiResponse?.Data?.ResourceLogs;
-
-            // Filter out logs from resources that are excluded from MCP.
-            if (resourceLogs is not null && string.IsNullOrEmpty(resourceName) && auxiliaryBackchannelMonitor is not null)
-            {
-                var excludedNames = await McpToolHelpers.GetExcludedResourceNamesAsync(auxiliaryBackchannelMonitor, cancellationToken).ConfigureAwait(false);
-                if (excludedNames.Count > 0)
-                {
-                    resourceLogs = resourceLogs
-                        .Where(rl => rl.Resource?.GetServiceName() is not { } name || !excludedNames.Contains(name))
-                        .ToArray();
-                }
-            }
+            // Only the requested number of the latest logs is fetched. The response size budget is applied below, and
+            // the API's total count of matching logs reports how many were not returned.
+            var (resourceLogs, totalCount) = await McpToolHelpers.GetTelemetryListAsync(
+                client,
+                query,
+                "structured logs",
+                (queryResources, queryLimit) => DashboardUrls.TelemetryLogsApiUrl(apiBaseUrl, queryResources, severity: severity, limit: queryLimit, search: search),
+                data => data?.ResourceLogs,
+                // The query already left out excluded resources. Filter the response as well so logs from an excluded
+                // resource are never returned, for example from a resource that first sent telemetry after the
+                // resources were listed, when the query had no resource filter.
+                logs => logs is not null && string.IsNullOrEmpty(resourceName) && excludedNames.Count > 0
+                    ? logs.Where(rl => rl.Resource?.GetServiceName() is not { } name || !excludedNames.Contains(name)).ToArray()
+                    : logs,
+                // Every log of a removed resource is removed with it, so counting the resources detects a removed log.
+                logs => logs?.Count ?? 0,
+                logger,
+                cancellationToken).ConfigureAwait(false);
 
             var (logsData, limitMessage) = SharedAIHelpers.GetStructuredLogsJson(
                 resourceLogs,
+                totalCount,
                 limit,
                 SharedAIHelpers.CompactListTokenLength,
                 boundEntryFields: true,
