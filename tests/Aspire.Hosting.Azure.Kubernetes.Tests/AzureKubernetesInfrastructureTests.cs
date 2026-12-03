@@ -68,7 +68,7 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         await using var app = builder.Build();
         await ExecuteBeforeStartHooksAsync(app, default);
 
-        Assert.Same(identity.Resource, Assert.Single(aks.Resource.WorkloadIdentities).Value);
+        Assert.Same(identity.Resource, Assert.Single(aks.Resource.WorkloadIdentities).Value.IdentityResource);
         var manifest = await AzureManifestUtils.GetManifestWithBicep(aks.Resource);
         await Verify(manifest.BicepText, extension: "bicep");
     }
