@@ -784,6 +784,7 @@ public class BaseCommandTests(ITestOutputHelper outputHelper)
     [InlineData("run --isol=true", "--isol", "--isolated")]
     [InlineData("start --isol", "--isol", "--isolated")]
     [InlineData("run --no-bui", "--no-bui", "--no-build")]
+    [InlineData("run --de", "--de", "--detach")]
     public async Task BaseCommand_UnknownOptionPrefixBeforeDoubleDash_ReturnsErrorWithSuggestion(string args, string badOption, string correctOption)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -805,8 +806,8 @@ public class BaseCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("run --de", "run")]
-    [InlineData("run --de -- --other-arg", "run")]
+    [InlineData("run --no", "run")]
+    [InlineData("run --no -- --other-arg", "run")]
     public async Task BaseCommand_AmbiguousOptionPrefixBeforeDoubleDash_ReturnsError(string args, string commandName)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -837,6 +838,9 @@ public class BaseCommandTests(ITestOutputHelper outputHelper)
     [InlineData("run --custom-arg value", new[] { "--custom-arg", "value" })]
     [InlineData("run -x", new[] { "-x" })]
     [InlineData("run --environment Staging", new[] { "--environment", "Staging" })]
+    [InlineData("run --debu", new[] { "--debu" })]
+    [InlineData("run --cli", new[] { "--cli" })]
+    [InlineData("run --proje", new[] { "--proje" })]
     public async Task BaseCommand_AppHostArgs_ArePassedThroughWithoutError(string args, string[] expectedUnmatchedTokens)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

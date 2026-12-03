@@ -346,12 +346,13 @@ internal static class ParseResultHelper
         // recursive parent options. The dictionary maps case-insensitive option name
         // to its canonical (correctly-cased) form.
         var knownOptions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        CollectOptionNames(command.Options, includeOnlyRecursive: false, knownOptions);
+        var visiblePrimaryOptionNames = new List<string>();
+        CollectOptionNames(command.Options, includeOnlyRecursive: false, knownOptions, visiblePrimaryOptionNames);
 
         var current = parseResult.CommandResult.Parent;
         while (current is System.CommandLine.Parsing.CommandResult parentCommandResult)
         {
-            CollectOptionNames(parentCommandResult.Command.Options, includeOnlyRecursive: true, knownOptions);
+            CollectOptionNames(parentCommandResult.Command.Options, includeOnlyRecursive: true, knownOptions, visiblePrimaryOptionNames);
             current = parentCommandResult.Parent;
         }
 
@@ -391,7 +392,7 @@ internal static class ParseResultHelper
             {
                 // Reject only likely typos: a prefix of a known option, e.g. "--isol" -> "--isolated".
                 // Other unknown options (e.g. "--environment Staging") are still forwarded to the AppHost.
-                var prefixMatches = knownOptions.Values
+                var prefixMatches = visiblePrimaryOptionNames
                     .Where(name => name.StartsWith("--", StringComparison.Ordinal) && name.StartsWith(optionName, StringComparison.OrdinalIgnoreCase))
                     .Distinct(StringComparer.Ordinal)
                     .Take(2)
@@ -436,7 +437,7 @@ internal static class ParseResultHelper
         return null;
     }
 
-    private static void CollectOptionNames(IList<Option> options, bool includeOnlyRecursive, Dictionary<string, string> knownOptions)
+    private static void CollectOptionNames(IList<Option> options, bool includeOnlyRecursive, Dictionary<string, string> knownOptions, List<string> visiblePrimaryOptionNames)
     {
         foreach (var option in options)
         {
@@ -447,6 +448,11 @@ internal static class ParseResultHelper
 
             // TryAdd so the first (closest in hierarchy) definition wins.
             knownOptions.TryAdd(option.Name, option.Name);
+            if (!option.Hidden)
+            {
+                visiblePrimaryOptionNames.Add(option.Name);
+            }
+
             foreach (var alias in option.Aliases)
             {
                 knownOptions.TryAdd(alias, alias);
