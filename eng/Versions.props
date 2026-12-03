@@ -129,7 +129,9 @@
     <MicrosoftExtensionsCachingMemoryVersion>11.0.0</MicrosoftExtensionsCachingMemoryVersion>
     <MicrosoftExtensionsConfigurationBinderVersion>11.0.0</MicrosoftExtensionsConfigurationBinderVersion>
     <MicrosoftExtensionsConfigurationEnvironmentVariablesVersion>11.0.0</MicrosoftExtensionsConfigurationEnvironmentVariablesVersion>
+    <MicrosoftExtensionsDependencyInjectionAbstractionsVersion>11.0.0</MicrosoftExtensionsDependencyInjectionAbstractionsVersion>
     <MicrosoftExtensionsFileSystemGlobbingVersion>11.0.0</MicrosoftExtensionsFileSystemGlobbingVersion>
+    <MicrosoftExtensionsLoggingAbstractionsVersion>11.0.0</MicrosoftExtensionsLoggingAbstractionsVersion>
     <MicrosoftExtensionsLoggingVersion>11.0.0</MicrosoftExtensionsLoggingVersion>
     <MicrosoftExtensionsHttpVersion>11.0.0</MicrosoftExtensionsHttpVersion>
     <SystemFormatsAsn1Version>11.0.0</SystemFormatsAsn1Version>

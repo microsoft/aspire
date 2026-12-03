@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>$(DefaultTargetFramework)</TargetFramework>
+    <UsesNpgsqlEntityFrameworkCore>true</UsesNpgsqlEntityFrameworkCore>
     <UserSecretsId>16965dbf-c1f8-4682-b7d8-e250ac520544</UserSecretsId>
     <LangVersion>preview</LangVersion>
     <ContainerRepository>catalog-service</ContainerRepository>

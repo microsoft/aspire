@@ -16,8 +16,9 @@ The popup includes search; filter and grouping buttons are available only in the
 
 ## Grouping resources
 
-Use **Group resources**, beside **Filters** in the resources pane, to group
-the list by **Tags**, **Resource type**, or **State**. **None** restores the default nested resource list.
+Use **View options**, beside **Filters** in the resources pane, to group
+the list by **Tags**, **Resource type**, or **State** under **Group by**. **None** restores the default nested resource list,
+and the menu's **Child resources** section then expands or collapses every nested resource at once.
 Click a group name to select its items together, or click its chevron to expand or collapse it.
 This also works for sections like **Parameters** when grouping is set to **None**.
 Ctrl-click (Cmd-click on macOS) a selected group to remove its items from the selection. Removing the last
@@ -61,6 +62,11 @@ When all resources are selected, **Select all** has a filled accent background i
 highlighting every row. Selecting individual resources restores their row highlights and clears
 the button highlight; the all-resources scope and filters are unchanged.
 
+In the modern dashboard's **All resources** view, Console Logs, Metrics, Structured Logs, and Traces exclude hidden resources unless
+**View options > Show hidden resources** is enabled. The **Overview > Graph** view also follows this setting.
+Direct Console Logs links to individual resources work regardless of this setting.
+A trace that includes a visible resource still shows all its spans, including spans from hidden resources.
+
 ## Closing detail pages
 
 Use the **Close view** (X) button at the top right of a detail page to return to its parent,
@@ -76,6 +82,8 @@ On desktop, closing a detail page shows the resource list across the full canvas
 opens its details and restores the normal sidebar width. There is no separate full-canvas toggle;
 the normal sidebar can still be collapsed, reopened and resized.
 Sidebar transitions use brief, eased motion and honor the system's reduced-motion preference.
+Opening the collapsed sidebar picker scrolls the list just enough to show the first selected row
+in list order, if it is present. Focus stays in the picker search box.
 All main-tab content panels have a close button, including the all-resources overview and unscoped
 console logs, terminals, structured logs, traces and metrics. **Select all** reopens the current tab's
 content from the full-canvas list; on Overview, this shows the all-resources summary.

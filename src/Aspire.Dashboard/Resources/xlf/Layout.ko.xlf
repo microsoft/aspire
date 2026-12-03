@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="BrowserStorageSaveFailed">
         <source>Couldn't save the change. Check that browser storage is available and try again.</source>
-        <target state="new">Couldn't save the change. Check that browser storage is available and try again.</target>
+        <target state="translated">변경 내용을 저장할 수 없습니다. 브라우저 저장소를 사용할 수 있는지 확인하고 다시 시도하세요.</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardRunMenuAccessibleLabel">
@@ -339,38 +339,43 @@
       </trans-unit>
       <trans-unit id="ResourcePaneActivityFailedSingleTooltip">
         <source>{0} failed trace in the last {1} minutes</source>
-        <target state="new">{0} failed trace in the last {1} minutes</target>
+        <target state="translated">지난 {1}분 동안 실패한 추적 {0}개</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneActivityFailedTooltip">
         <source>{0} failed traces in the last {1} minutes</source>
-        <target state="new">{0} failed traces in the last {1} minutes</target>
+        <target state="translated">지난 {1}분 동안 실패한 추적 {0}개</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneActivityIncomingSingleTooltip">
         <source>{0} incoming trace in the last {1} minutes</source>
-        <target state="new">{0} incoming trace in the last {1} minutes</target>
+        <target state="translated">지난 {1}분 동안 수신된 추적 {0}개</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneActivityIncomingTooltip">
         <source>{0} incoming traces in the last {1} minutes</source>
-        <target state="new">{0} incoming traces in the last {1} minutes</target>
+        <target state="translated">지난 {1}분 동안 수신된 추적 {0}개</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneActivityP95Tooltip">
         <source>P95 latency: {0} in the last {1} minutes</source>
-        <target state="new">P95 latency: {0} in the last {1} minutes</target>
+        <target state="translated">P95 지연 시간: 지난 {1}분 동안 {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneActivitySampledP95Tooltip">
         <source>Sample p95 latency: {0} in the last {1} minutes</source>
-        <target state="new">Sample p95 latency: {0} in the last {1} minutes</target>
+        <target state="translated">샘플 p95 지연 시간: 지난 {1}분 동안 {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneChildOf">
         <source>Child of {0}</source>
         <target state="translated">{0}의 자식</target>
         <note>{0} is the parent resource name. This is hierarchy, not a dependency.</note>
+      </trans-unit>
+      <trans-unit id="ResourcePaneChildResources">
+        <source>Child resources</source>
+        <target state="new">Child resources</target>
+        <note />
       </trans-unit>
       <trans-unit id="ResourcePaneClose">
         <source>Hide resource list</source>
@@ -418,8 +423,8 @@
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGrouping">
-        <source>Group resources</source>
-        <target state="translated">리소스 그룹화</target>
+        <source>Group by</source>
+        <target state="needs-review-translation">리소스 그룹화</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGroupingNone">
@@ -545,41 +550,6 @@
       <trans-unit id="ResourcePaneResourceActions">
         <source>Actions for {0}</source>
         <target state="translated">{0}에 대한 작업</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionAddHint">
-        <source>Add/remove</source>
-        <target state="translated">추가/제거</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionCommandChord">
-        <source>⌘ + click</source>
-        <target state="translated">⌘+클릭</target>
-        <note>Resource selection gesture, displayed in a keycap. The symbol refers to the macOS Command key.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionCommandDescription">
-        <source>To add or remove a resource, hold Command while clicking. To select a range, hold Shift while clicking.</source>
-        <target state="translated">리소스를 추가하거나 제거하려면 Command 키를 누른 상태에서 클릭합니다. 범위를 선택하려면 Shift 키를 누른 상태에서 클릭하세요.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionControlChord">
-        <source>Ctrl + click</source>
-        <target state="translated">Ctrl+클릭</target>
-        <note>Resource selection gesture, displayed in a keycap.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionControlDescription">
-        <source>To add or remove a resource, hold Control while clicking. To select a range, hold Shift while clicking.</source>
-        <target state="translated">리소스를 추가하거나 제거하려면 Control을 누른 상태에서 클릭하세요. 범위를 선택하려면 Shift 키를 누른 상태에서 클릭하세요.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionRangeChord">
-        <source>Shift + click</source>
-        <target state="translated">Shift+클릭</target>
-        <note>Resource range selection gesture, displayed in a keycap.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionRangeHint">
-        <source>Select range</source>
-        <target state="translated">범위 선택</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneTagGroupLabel">

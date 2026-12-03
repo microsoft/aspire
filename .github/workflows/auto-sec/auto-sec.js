@@ -3609,11 +3609,18 @@ function checkPatchUploadSafety(patchText) {
 async function runAgentOutputScrub({ core, github = null, context = null, fs = require('node:fs'), env = process.env, workDir = '/tmp/gh-aw', readBaseTexts = null }) {
     try {
         return await scrubAgentOutputs({ core, github, context, fs, env, workDir, readBaseTexts });
-    } catch {
+    } catch (error) {
         // File, Git, and API errors can include private paths or data. Report a fixed reason;
         // do not authorize publication even if some earlier cleanup operations succeeded.
+        // Node's `code` and `syscall` come from fixed sets (for example `EACCES rmdir`) and
+        // carry no path or data, so they are kept to make failures diagnosable.
+        // https://nodejs.org/api/errors.html#class-systemerror
+        const detail = [
+            /^E[A-Z0-9]{1,30}$/.test(error?.code ?? '') ? error.code : null,
+            /^[a-z_]{1,30}$/.test(error?.syscall ?? '') ? error.syscall : null,
+        ].filter(Boolean).join(' ');
         const violations = [{ source: 'filesystem', reason: 'io-error' }];
-        core.setFailed('auto-sec agent output scrub failed: filesystem io-error');
+        core.setFailed(`auto-sec agent output scrub failed: filesystem io-error${detail ? ` (${detail})` : ''}`);
         return { kept: 0, dropped: 0, violations };
     }
 }

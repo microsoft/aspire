@@ -576,7 +576,17 @@
     opacity: 0.45;
 }
 
-.home-chart-bar:hover rect {
+.home-chart-bar {
+    cursor: pointer;
+}
+
+.home-chart-bar:is(:hover, :focus-visible) rect.ok {
+    opacity: 1;
+}
+
+.home-chart-bar:is(:hover, :focus-visible) rect.error,
+.home-chart-bar:is(:hover, :focus-visible) + .home-chart-bar rect.error {
+    fill: color-mix(in srgb, var(--error) 80%, var(--colorNeutralForeground1));
     opacity: 1;
 }
 
