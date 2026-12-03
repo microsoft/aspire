@@ -339,6 +339,7 @@ internal sealed class AddCommand : BaseCommand
             // the fallback only found one candidate; otherwise `aspire add kube` can silently add
             // the lone fuzzy match without asking the interactive user to confirm it.
             var promptForSingleFuzzyPackage = packageMatchKind == ProfilingTelemetry.Values.AddPackageMatchKindFuzzy;
+            var discoverySearchIncomplete = searchLimitReached || failedSources.Count > 0;
 
             // If we didn't match any, show a complete list. If we matched one, and it's
             // an exact match, then we still prompt, but it will only prompt for
@@ -352,6 +353,7 @@ internal sealed class AddCommand : BaseCommand
                     version,
                     configuredChannel,
                     source,
+                    discoverySearchIncomplete,
                     cancellationToken,
                     promptForSinglePackage: true),
                 1 when packageMatchKind == ProfilingTelemetry.Values.AddPackageMatchKindExact
@@ -363,6 +365,7 @@ internal sealed class AddCommand : BaseCommand
                     version,
                     configuredChannel,
                     source,
+                    discoverySearchIncomplete,
                     cancellationToken,
                     promptForSingleFuzzyPackage)
             };
@@ -717,6 +720,7 @@ internal sealed class AddCommand : BaseCommand
         string? preferredVersion,
         string? configuredChannel,
         string? source,
+        bool discoverySearchIncomplete,
         CancellationToken cancellationToken,
         bool promptForSinglePackage = false)
     {
@@ -768,9 +772,15 @@ internal sealed class AddCommand : BaseCommand
             }
 
             // The version may exist in a source that failed or in results past the search limit, so only
-            // a complete search proves the requested version doesn't exist.
-            if (allVersions.LimitReached || allVersions.FailedSources.Count > 0)
+            // a complete search proves the requested version doesn't exist. The version lookup only queries
+            // channels that returned this package during discovery, so a channel that failed or was
+            // truncated during discovery is never retried here and could still host the version. That
+            // gap doesn't apply when the user picked a source group, because the lookup is then
+            // intentionally limited to that feed.
+            var versionSearchIncomplete = allVersions.LimitReached || allVersions.FailedSources.Count > 0;
+            if (versionSearchIncomplete || (discoverySearchIncomplete && selectedSource is null))
             {
+                // Discovery already warned about its own failures, so only the version lookup's are added here.
                 if (allVersions.LimitReached)
                 {
                     InteractionService.DisplayNuGetSearchLimitWarning();
@@ -856,6 +866,7 @@ internal sealed class AddCommand : BaseCommand
         string? preferredVersion,
         string? configuredChannel,
         string? source,
+        bool discoverySearchIncomplete,
         CancellationToken cancellationToken,
         bool promptForSinglePackage = false)
     {
@@ -870,6 +881,7 @@ internal sealed class AddCommand : BaseCommand
             preferredVersion,
             configuredChannel,
             source,
+            discoverySearchIncomplete,
             cancellationToken,
             promptForSinglePackage);
     }

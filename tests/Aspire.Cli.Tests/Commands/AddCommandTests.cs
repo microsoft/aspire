@@ -5534,14 +5534,18 @@ public class AddCommandFuzzySearchTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AddCommand_NonInteractive_RequestedVersionNotFound_IsRecordedOnlyWhenSearchIsIncomplete(bool sourceFailed)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    // Discovery failed on one feed, but the version lookup only queries the channel that returned the package
+    // and reports a complete search. The version may still exist on the feed that failed during discovery.
+    [InlineData(true, false)]
+    public async Task AddCommand_NonInteractive_RequestedVersionNotFound_IsRecordedOnlyWhenSearchIsIncomplete(bool discoveryFailed, bool versionLookupFailed)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var cache = new FakeNuGetPackageCache
         {
-            VersionSearchFailedSources = sourceFailed ? ["private-feed"] : [],
+            SearchFailedSources = discoveryFailed ? ["discovery-feed"] : [],
+            VersionSearchFailedSources = versionLookupFailed ? ["private-feed"] : [],
             GetPackagesAsyncCallback = (_, _, _, _, _, _, _) => Task.FromResult<IEnumerable<NuGetPackage>>(
                 [new() { Id = "Acme.Hosting.Redis", Version = "1.0.0", Source = "https://example.test/team" }]),
             GetPackageVersionsAsyncCallback = (_, id, _, _, _, _) => Task.FromResult<IEnumerable<NuGetPackage>>(
@@ -5549,18 +5553,20 @@ public class AddCommandFuzzySearchTests(ITestOutputHelper outputHelper)
         };
         var (exitCode, interactionService, telemetrySink) = await RunNonInteractiveIntegrationSourceAddAsync(workspace, cache, "Acme.Hosting.Redis --version 9.9.9");
 
+        var searchIncomplete = discoveryFailed || versionLookupFailed;
         var expectedError = string.Format(
             CultureInfo.CurrentCulture,
-            sourceFailed ? AddCommandStrings.SpecifiedVersionSearchIncomplete : AddCommandStrings.SpecifiedVersionNotFoundForPackage,
+            searchIncomplete ? AddCommandStrings.SpecifiedVersionSearchIncomplete : AddCommandStrings.SpecifiedVersionNotFoundForPackage,
             "Acme.Hosting.Redis",
             "9.9.9");
         Assert.Equal(CliExitCodes.FailedToAddPackage, exitCode);
         Assert.Equal([expectedError], interactionService.DisplayedErrors);
-        Assert.Equal(sourceFailed ? [expectedError] : [], TestTelemetryHelper.GetRecordedErrors(telemetrySink));
-        // The failed source is explained so the user knows the version might exist there.
+        Assert.Equal(searchIncomplete ? [expectedError] : [], TestTelemetryHelper.GetRecordedErrors(telemetrySink));
+        // Each failed source is explained once so the user knows the version might exist there.
+        string[] expectedFailedSources = [.. discoveryFailed ? ["discovery-feed"] : Array.Empty<string>(), .. versionLookupFailed ? ["private-feed"] : Array.Empty<string>()];
         Assert.Equal(
-            sourceFailed ? ["[yellow]Failed to search NuGet source 'private-feed'. Some integrations may be missing. Check the source configuration and authentication. See the CLI logs for details.[/]"] : [],
-            interactionService.DisplayedMessages.Select(message => message.Message).Where(message => message.Contains("private-feed", StringComparison.Ordinal)));
+            expectedFailedSources.Select(feed => $"[yellow]Failed to search NuGet source '{feed}'. Some integrations may be missing. Check the source configuration and authentication. See the CLI logs for details.[/]"),
+            interactionService.DisplayedMessages.Select(message => message.Message).Where(message => message.Contains("Failed to search NuGet source", StringComparison.Ordinal)));
     }
 
     private async Task<(int ExitCode, TestInteractionService InteractionService, TestSink TelemetrySink)> RunNonInteractiveIntegrationSourceAddAsync(
