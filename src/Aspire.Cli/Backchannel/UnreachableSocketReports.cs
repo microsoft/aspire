@@ -103,7 +103,8 @@ internal static class UnreachableSocketReports
         {
             // Skip names that can't be a marker hash without opening them, so an unrelated file such as a FIFO
             // can't block the scan.
-            if (marker.Name.Length != MarkerFileNameLength || !marker.Name.All(char.IsAsciiHexDigitLower))
+            if (marker.Name.Length != MarkerFileNameLength
+                || !marker.Name.All(static c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
             {
                 continue;
             }
