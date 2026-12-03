@@ -20,6 +20,7 @@ public class AppHostSelectionTests(ITestOutputHelper outputHelper)
     [InlineData("restore")]
     [InlineData("run")]
     [InlineData("test")]
+    [InlineData("publish")]
     public async Task WithMultipleAppHostsAndPickerUnavailable_ReturnsMissingRequiredArgument(string command)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
