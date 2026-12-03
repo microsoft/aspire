@@ -150,6 +150,10 @@
   <data name="HeaderState" xml:space="preserve">
     <value>State</value>
   </data>
+  <data name="StateWithExitCode" xml:space="preserve">
+    <value>{0} (exit code: {1})</value>
+    <comment>{0} is the resource state; {1} is the process exit code.</comment>
+  </data>
   <data name="HeaderHealth" xml:space="preserve">
     <value>Health</value>
   </data>
@@ -158,5 +162,12 @@
   </data>
   <data name="HeaderURLs" xml:space="preserve">
     <value>URLs</value>
+  </data>
+  <data name="NoTelemetryReceived" xml:space="preserve">
+    <value>OpenTelemetry export is configured, but no telemetry has been received from: {0}</value>
+    <comment>{0} is a comma-separated list of resource names.</comment>
+  </data>
+  <data name="NoTelemetryReceivedHint" xml:space="preserve">
+    <value>The OTEL_* settings only take effect when the app registers an OpenTelemetry SDK. For Node.js apps, install @opentelemetry/auto-instrumentations-node and start the app with --require @opentelemetry/auto-instrumentations-node/register. An idle app may also have nothing to report yet.</value>
   </data>
 </root>
