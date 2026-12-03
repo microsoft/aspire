@@ -28,6 +28,7 @@ public interface ITelemetryRepository : IDisposable
     OtlpResource? GetResourceByCompositeName(string compositeName);
     OtlpResource? GetResource(ResourceKey key);
     List<OtlpResource> GetResources(ResourceKey key, bool includeUninstrumentedPeers = false);
+    Dictionary<ResourceKey, ResourceSignalAvailability> GetResourceSignalAvailability();
     Dictionary<ResourceKey, int> GetResourceUnviewedErrorLogsCount();
     void MarkViewedErrorLogs(ResourceKey? key);
 
@@ -38,6 +39,7 @@ public interface ITelemetryRepository : IDisposable
 
     Task<PagedResult<OtlpLogEntry>> GetLogsAsync(GetLogsContext context, CancellationToken cancellationToken);
     Task<PagedResult<LogSummary>> GetLogSummariesAsync(GetLogsContext context, CancellationToken cancellationToken);
+    Task<OverviewLogs> GetOverviewLogsAsync(List<ResourceKey> resourceKeys, int recentCount, bool errorsOnly, CancellationToken cancellationToken);
     OtlpLogEntry? GetLog(long logId);
     Task<List<OtlpLogEntry>> GetLogsForSpanAsync(string traceId, string spanId, CancellationToken cancellationToken);
     Task<List<OtlpLogEntry>> GetLogsForTraceAsync(string traceId, CancellationToken cancellationToken);
@@ -46,6 +48,12 @@ public interface ITelemetryRepository : IDisposable
     Task<GetTracesResponse> GetTracesAsync(GetTracesRequest context, CancellationToken cancellationToken);
     Task<GetTraceSummariesResponse> GetTraceSummariesAsync(GetTracesRequest context, CancellationToken cancellationToken);
     Task<GetSpansResponse> GetSpansAsync(GetSpansRequest context, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gets the incoming request spans of a time window with only the fields activity summaries use, without
+    /// materializing their traces.
+    /// </summary>
+    Task<GetRequestSpansResponse> GetRequestSpansAsync(GetRequestSpansRequest request, CancellationToken cancellationToken);
     Task<Dictionary<string, int>> GetTraceFieldValuesAsync(string attributeName, CancellationToken cancellationToken);
     Task<Dictionary<string, int>> GetLogsFieldValuesAsync(string attributeName, CancellationToken cancellationToken);
     bool HasUpdatedTrace(OtlpTrace trace);

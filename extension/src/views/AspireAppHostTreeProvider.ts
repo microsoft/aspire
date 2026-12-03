@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { AspireTerminalProvider, ShellArg, shellArg } from '../utils/AspireTerminalProvider';
@@ -18,11 +19,22 @@ import {
     appHostPathInvalid,
     appHostSourceNotFound,
     appHostSourceOpenFailed,
+    resourceSourceNotFound,
+    resourceSourceOpenFailed,
+    resourceSourceOutsideWorkspace,
     logFileOpenFailed,
     logFilePathInvalid,
+    attachingDebugger,
+    attachDebuggerAlreadyDebugging,
+    attachDebuggerUnavailable,
+    attachDebuggerResourceNotFound,
+    attachDebuggerWorkspaceNotTrusted,
+    attachDebuggerExtensionsRequired,
+    attachDebuggerDeclined,
     dashboardUrlNotFound,
     dashboardUrlUnsupported,
     errorMessage,
+    openExtensionsLabel,
 } from '../loc/strings';
 import { stripResourceSuffix } from '../utils/urlSchemes';
 import {
@@ -41,13 +53,16 @@ import { createResourceCommandArgumentLoader } from './ResourceCommandArgumentsL
 import { executeResourceCommand as executeResourceCommandWithUi, getErrorMessage, type ResourceCommandExecutionOutcome } from './resourceCommandExecution';
 import { AppHostLaunchService } from '../services/AppHostLaunchService';
 import { isSameFileSystemEntry } from '../utils/appHostDiscovery';
+import { bindCurrentAppHostTarget } from '../utils/appHostIdentity';
 import { extensionLogOutputChannel } from '../utils/logging';
 import { pipelineInteractionCapability, pipelineStepListJsonCapability, terminalInstanceSelectionCapability } from '../types/configInfo';
 import { isAppHostSourceFile, isProjectFile } from '../utils/paths/comparison';
 import { isCommandCancellation } from '../utils/telemetry';
+import type { ResourceDebugger } from '../debugger/resourceDebugContracts';
 import { isWebDashboardUrl } from '../debugger/session/dashboardLauncher';
 import {
     getParentResourceName,
+    getResourceSourcePaths,
     getTerminalReplicaIndex,
     getVisibleCommands,
     getVisibleResourceUrls,
@@ -107,6 +122,11 @@ interface AppHostRenderState {
     readonly actions: AppHostActionAvailability | undefined;
 }
 
+interface AttachDebuggerHandledFailure {
+    success: false;
+    errorKind: 'ResourceNotFound' | 'ResourceNotAttachable';
+}
+
 function isSamePath(left: string, right: string): boolean {
     return isSameFileSystemEntry(left, right);
 }
@@ -145,6 +165,7 @@ export class AspireAppHostTreeProvider implements vscode.TreeDataProvider<TreeEl
 
     private readonly _dataSubscription: vscode.Disposable;
     private readonly _launchingSubscription: vscode.Disposable;
+    private readonly _resourceDebugSessionSubscription: vscode.Disposable | undefined;
     private readonly _operationSubscription: vscode.Disposable;
     private readonly _cliPathConfigurationSubscription: vscode.Disposable;
     private readonly _cliPathResolverSubscription: vscode.Disposable;
@@ -163,6 +184,7 @@ export class AspireAppHostTreeProvider implements vscode.TreeDataProvider<TreeEl
     private _contentProviderRegistration: vscode.Disposable | undefined;
     private readonly _appHostSourceContents = new Map<string, string>();
     private _treeView: vscode.TreeView<TreeElement> | undefined;
+    private readonly _resourceDebugService: ResourceDebugger;
     private _treeViewVisibilitySubscription: vscode.Disposable | undefined;
 
     private _documentCloseSubscription: vscode.Disposable | undefined;
@@ -171,11 +193,13 @@ export class AspireAppHostTreeProvider implements vscode.TreeDataProvider<TreeEl
         private readonly _repository: AppHostDataRepository,
         private readonly _terminalProvider: AspireTerminalProvider,
         private readonly _launchService: AppHostLaunchService,
+        resourceDebugService: ResourceDebugger,
         private readonly _secretWarningState?: vscode.Memento,
         private readonly _clipboard: Clipboard = vscode.env.clipboard,
         private readonly _configInfoProvider: ConfigInfoProvider = new ConfigInfoProvider(_terminalProvider),
         private readonly _cliRunner: AppHostCliRunner = new AppHostCliRunner(_terminalProvider),
     ) {
+        this._resourceDebugService = resourceDebugService;
         this._dataSubscription = this._repository.onDidChangeData(() => {
             this._clearLaunchingPathsForRunningAppHosts();
             this._clearStoppingPathsForStoppedAppHosts();
@@ -185,6 +209,9 @@ export class AspireAppHostTreeProvider implements vscode.TreeDataProvider<TreeEl
 
         // When the launch service's launching state changes, refresh the tree.
         this._launchingSubscription = this._launchService.onDidChangeLaunchingState(() => {
+            this._onDidChangeTreeData.fire();
+        });
+        this._resourceDebugSessionSubscription = this._resourceDebugService.onDidChangeDebugSessions?.(() => {
             this._onDidChangeTreeData.fire();
         });
 
@@ -259,6 +286,7 @@ export class AspireAppHostTreeProvider implements vscode.TreeDataProvider<TreeEl
         this._disposed = true;
         this._dataSubscription.dispose();
         this._launchingSubscription.dispose();
+        this._resourceDebugSessionSubscription?.dispose();
         this._operationSubscription.dispose();
         this._cliPathConfigurationSubscription.dispose();
         this._cliPathResolverSubscription.dispose();
@@ -913,7 +941,13 @@ export class AspireAppHostTreeProvider implements vscode.TreeDataProvider<TreeEl
             const topLevel = element.resources.filter(r => !getParentResourceName(r));
             for (const resource of sortResources(topLevel)) {
                 const hasChildren = element.resources.some(r => getParentResourceName(r) === resource.name);
-                items.push(new ResourceItem(resource, null, hasChildren, element.resources, element.appHostPath));
+                items.push(new ResourceItem(
+                    resource,
+                    element.appHost?.appHostPid ?? null,
+                    hasChildren,
+                    element.resources,
+                    element.appHostPath,
+                    this._resourceDebugService.canAttachToResource(resource)));
             }
             return items;
         }
@@ -966,7 +1000,7 @@ export class AspireAppHostTreeProvider implements vscode.TreeDataProvider<TreeEl
             }
 
             if (appHost.resources && appHost.resources.length > 0) {
-                items.push(new ResourcesGroupItem(appHost.resources, appHost.appHostPid));
+                items.push(new ResourcesGroupItem(appHost.resources, appHost.appHostPid, appHost.appHostPath));
             }
 
             return items;
@@ -976,7 +1010,13 @@ export class AspireAppHostTreeProvider implements vscode.TreeDataProvider<TreeEl
             const topLevel = element.resources.filter(r => !getParentResourceName(r));
             return sortResources(topLevel).map(r => {
                 const hasChildren = element.resources.some(c => getParentResourceName(c) === r.name);
-                return new ResourceItem(r, element.appHostPid, hasChildren, element.resources);
+                return new ResourceItem(
+                    r,
+                    element.appHostPid,
+                    hasChildren,
+                    element.resources,
+                    element.appHostPath,
+                    this._resourceDebugService.canAttachToResource(r));
             });
         }
 
@@ -1002,7 +1042,13 @@ export class AspireAppHostTreeProvider implements vscode.TreeDataProvider<TreeEl
         const children = allResources.filter(r => getParentResourceName(r) === element.resource.name);
         for (const child of sortResources(children)) {
             const hasChildren = allResources.some(r => getParentResourceName(r) === child.name);
-            items.push(new ResourceItem(child, element.appHostPid, hasChildren, allResources, element.appHostPath));
+            items.push(new ResourceItem(
+                child,
+                element.appHostPid,
+                hasChildren,
+                allResources,
+                element.appHostPath,
+                this._resourceDebugService.canAttachToResource(child)));
         }
 
         const urls = getVisibleResourceUrls(element.resource);
@@ -1457,13 +1503,61 @@ export class AspireAppHostTreeProvider implements vscode.TreeDataProvider<TreeEl
 
         const sourcePath = resolveAppHostSourcePath(appHostPath);
         try {
-            // Open the resolved source path directly so TypeScript AppHosts open their
-            // file as-is, while C# AppHosts route through the .csproj special case above.
-            const document = await vscode.workspace.openTextDocument(vscode.Uri.file(sourcePath));
-            await vscode.window.showTextDocument(document, { preview: false });
+            await this._openSourceFile(vscode.Uri.file(sourcePath));
         } catch {
             vscode.window.showWarningMessage(appHostSourceOpenFailed(sourcePath));
         }
+    }
+
+    async openResourceSource(element?: ResourceItem): Promise<void> {
+        if (!element) {
+            vscode.window.showWarningMessage(resourceSourceNotFound);
+            return;
+        }
+
+        const sourcePaths = getResourceSourcePaths(element.resource, element.appHostPath);
+        if (sourcePaths.length === 0) {
+            vscode.window.showWarningMessage(resourceSourceNotFound);
+            return;
+        }
+
+        let sourcePath = sourcePaths[0];
+        try {
+            for (const [index, candidate] of sourcePaths.entries()) {
+                sourcePath = candidate;
+                let sourceStat: fs.Stats;
+                try {
+                    sourceStat = await fs.promises.stat(sourcePath);
+                } catch (error) {
+                    const isMissing = error instanceof Error && 'code' in error
+                        && (error.code === 'ENOENT' || error.code === 'ENOTDIR');
+                    if (isMissing && index < sourcePaths.length - 1) {
+                        continue;
+                    }
+                    throw error;
+                }
+
+                const sourceUri = vscode.Uri.file(sourcePath);
+                if (sourceStat.isDirectory()) {
+                    if (!vscode.workspace.getWorkspaceFolder(sourceUri)) {
+                        vscode.window.showWarningMessage(resourceSourceOutsideWorkspace(sourcePath));
+                        return;
+                    }
+                    await vscode.commands.executeCommand('revealInExplorer', sourceUri);
+                } else {
+                    await this._openSourceFile(sourceUri);
+                }
+                return;
+            }
+        } catch (error) {
+            extensionLogOutputChannel.warn(`Unable to open resource source '${sourcePath}': ${getErrorMessage(error)}`);
+            vscode.window.showWarningMessage(resourceSourceOpenFailed(sourcePath));
+        }
+    }
+
+    private async _openSourceFile(sourceUri: vscode.Uri): Promise<void> {
+        const document = await vscode.workspace.openTextDocument(sourceUri);
+        await vscode.window.showTextDocument(document, { preview: false });
     }
 
     async stopResource(element: ResourceItem): Promise<ResourceCommandExecutionOutcome | void> {
@@ -1476,6 +1570,83 @@ export class AspireAppHostTreeProvider implements vscode.TreeDataProvider<TreeEl
 
     async restartResource(element: ResourceItem): Promise<ResourceCommandExecutionOutcome | void> {
         return await this._runResourceCommand(element, 'restart');
+    }
+
+    async attachDebuggerToResource(element: ResourceItem): Promise<AttachDebuggerHandledFailure | void> {
+        if (!vscode.workspace.isTrusted) {
+            vscode.window.showWarningMessage(attachDebuggerWorkspaceNotTrusted);
+            return { success: false, errorKind: 'ResourceNotAttachable' };
+        }
+
+        return await vscode.window.withProgress({
+            location: vscode.ProgressLocation.Notification,
+            title: attachingDebugger(element.resource.displayName ?? element.resource.name),
+            cancellable: true,
+        }, async (_progress, cancellationToken) =>
+            await this._attachDebuggerToResource(element, cancellationToken));
+    }
+
+    private async _attachDebuggerToResource(
+        element: ResourceItem,
+        cancellationToken: vscode.CancellationToken,
+    ): Promise<AttachDebuggerHandledFailure | void> {
+        // The tree captures the owning AppHost when it renders a resource so an attach never
+        // chooses a same-named resource from another AppHost based on a mutable PID lookup.
+        const ownerAppHostPath = element.appHostPath;
+        if (!ownerAppHostPath) {
+            vscode.window.showWarningMessage(attachDebuggerResourceNotFound);
+            return { success: false, errorKind: 'ResourceNotFound' };
+        }
+
+        const result = await this._resourceDebugService.debug({
+            source: 'tree',
+            strategy: 'attach',
+            appHost: {
+                ...bindCurrentAppHostTarget(ownerAppHostPath),
+                absolutePath: ownerAppHostPath,
+                displayPath: vscode.workspace.asRelativePath(ownerAppHostPath),
+                appHostPid: element.appHostPid ?? undefined,
+            },
+            resourceName: element.resource.name,
+            cancellationToken,
+        });
+        switch (result.outcome) {
+            case 'started':
+            case 'cancelled':
+                return;
+            case 'alreadyDebugging':
+                vscode.window.showInformationMessage(attachDebuggerAlreadyDebugging(element.resource.displayName ?? element.resource.name));
+                return;
+            case 'appHostNotFound':
+            case 'resourceNotFound':
+                vscode.window.showWarningMessage(attachDebuggerResourceNotFound);
+                return { success: false, errorKind: 'ResourceNotFound' };
+            case 'debuggerExtensionMissing':
+                const installMessage = result.debuggerExtensions.length === 1
+                    ? result.debuggerExtensions[0].installMessage
+                    : undefined;
+                const recovery = await vscode.window.showWarningMessage(
+                    installMessage ?? attachDebuggerExtensionsRequired(
+                        result.debuggerExtensions.map(extension => extension.label).join(', ')),
+                    openExtensionsLabel);
+                if (recovery === openExtensionsLabel) {
+                    await vscode.commands.executeCommand('workbench.extensions.search',
+                        result.debuggerExtensions.map(extension => `@id:${extension.id}`).join(' '));
+                }
+                return { success: false, errorKind: 'ResourceNotAttachable' };
+            case 'resourceNotRunning':
+            case 'unsupportedResource':
+                vscode.window.showWarningMessage(attachDebuggerUnavailable);
+                return { success: false, errorKind: 'ResourceNotAttachable' };
+            case 'error':
+                if (result.errorKind === 'debuggerStartDeclined') {
+                    vscode.window.showWarningMessage(attachDebuggerDeclined(element.resource.displayName ?? element.resource.name));
+                    return { success: false, errorKind: 'ResourceNotAttachable' };
+                }
+
+                vscode.window.showWarningMessage(attachDebuggerUnavailable);
+                return { success: false, errorKind: 'ResourceNotAttachable' };
+        }
     }
 
     async viewResourceLogs(element: ResourceItem): Promise<void> {
