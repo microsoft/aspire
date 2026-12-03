@@ -2,20 +2,28 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Dashboard.Configuration;
+using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Http;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Telemetry;
+using Aspire.Dashboard.Tests.Shared;
 using Aspire.Hosting;
 using Aspire.Otlp.Serialization;
+using Aspire.Shared;
+using Aspire.Shared.Telemetry;
 using Google.Protobuf;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.SignalR.Protocol;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.EnvironmentVariables;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,6 +41,93 @@ namespace Aspire.Dashboard.Tests.Integration;
 
 public class StartupTests(ITestOutputHelper testOutputHelper)
 {
+    [Theory]
+    [InlineData("*")]
+    [InlineData("+")]
+    [InlineData("0.0.0.0")]
+    [InlineData("[::]")]
+    [InlineData("localhost")]
+    public void ResolvedEndpointInfo_WildcardAddressesUseLocalhost(string host)
+    {
+        var endpoint = new ResolvedEndpointInfo(
+            Microsoft.AspNetCore.Http.BindingAddress.Parse($"http://{host}:0"),
+            new IPEndPoint(IPAddress.IPv6Any, 4317),
+            IsHttps: false);
+
+        Assert.Equal("http://localhost:4317", endpoint.GetResolvedAddress(replaceIPAnyWithLocalhost: true));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task OtlpEndpointInfo_OnlyExposesEnabledResolvedEndpoints(bool grpc, bool http)
+    {
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(testOutputHelper,
+            additionalConfiguration: data =>
+            {
+                data[DashboardConfigNames.DashboardOtlpGrpcUrlName.ConfigKey] = grpc ? "http://0.0.0.0:0" : string.Empty;
+                data[DashboardConfigNames.DashboardOtlpHttpUrlName.ConfigKey] = http ? "http://0.0.0.0:0" : string.Empty;
+            },
+            preConfigureBuilder: IntegrationTestHelpers.BindWildcardEndpointsToLoopback);
+
+        await app.StartAsync().DefaultTimeout();
+
+        var endpoints = app.Services.GetRequiredService<OtlpEndpointInfo>();
+        Assert.Equal(grpc ? app.OtlpServiceGrpcEndPointAccessor().GetResolvedAddress(replaceIPAnyWithLocalhost: true) : null, endpoints.GrpcAddress);
+        Assert.Equal(http ? app.OtlpServiceHttpEndPointAccessor().GetResolvedAddress(replaceIPAnyWithLocalhost: true) : null, endpoints.HttpAddress);
+        foreach (var address in new[] { endpoints.GrpcAddress, endpoints.HttpAddress }.OfType<string>())
+        {
+            var uri = new Uri(address);
+            Assert.Equal("localhost", uri.Host);
+            Assert.True(uri.Port > 0);
+        }
+    }
+
+    [Fact]
+    public async Task BlazorReceiveLimit_AccommodatesLargeSavedCustomizations()
+    {
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(testOutputHelper);
+        await app.StartAsync().DefaultTimeout();
+
+        var endpoint = Assert.Single(app.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>(), e => e.RoutePattern.RawText == "/_blazor");
+        var hubType = endpoint.Metadata.GetRequiredMetadata<HubMetadata>().HubType;
+        var hubOptions = (IOptions<HubOptions>)app.Services.GetRequiredService(
+            typeof(IOptions<>).MakeGenericType(typeof(HubOptions<>).MakeGenericType(hubType)));
+        var receiveLimit = Assert.IsType<long>(hubOptions.Value.MaximumReceiveMessageSize);
+        Assert.Equal(64 * 1024, receiveLimit);
+
+        var browser = new InMemoryBrowserLocalStorage();
+        var pins = Enumerable.Range(0, 50)
+            .Select(i => new MetricPin(new string('r', 62) + i.ToString("D2", CultureInfo.InvariantCulture),
+                new string('m', 128), new string('i', 255))).ToList();
+        await browser.Storage.SetAsync("pins", pins);
+
+        var groupKeys = Enumerable.Range(0, 50).Select(i => new string((char)('\u4e00' + i), 50)).ToArray();
+        var moves = Enumerable.Range(1, 48)
+            .Select(i => new RelativeOrderMove(groupKeys[i], groupKeys[i - 1], groupKeys[i + 1], PreferNext: true)).ToList();
+        await browser.Storage.SetAsync("groups", new Dictionary<string, List<RelativeOrderMove>> { ["Tags"] = moves });
+
+        var protocol = Assert.Single(app.Services.GetServices<IHubProtocol>(), p => p.Name == "blazorpack");
+        foreach (var protectedValue in browser.Items.Values)
+        {
+            // A successful browser JS interop response carries [handle, succeeded, result] as JSON inside the hub message.
+            // https://github.com/dotnet/aspnetcore/blob/v11.0.0/src/Components/Web.JS/src/Platform/Circuits/CircuitManager.ts
+            var resultJson = $"[1,true,{JsonSerializer.Serialize(protectedValue)}]";
+            var message = new InvocationMessage("EndInvokeJSFromDotNet", [1L, true, resultJson]);
+            var messageSize = protocol.GetMessageBytes(message).Length;
+            Assert.InRange(messageSize, 32 * 1024 + 1, receiveLimit);
+        }
+
+        // A local storage snapshot response fills its budget with the JSON array of values, so a full response must
+        // fit too. The closing bracket replaces the last value's separating comma counted by the budget.
+        var snapshotValues = JsonSerializer.Serialize(new[] { new string('s', InMemoryBrowserLocalStorage.MaxSnapshotResponseBytes - 3) });
+        var snapshotMessage = new InvocationMessage("EndInvokeJSFromDotNet", [1L, true, $"[1,true,{snapshotValues}]"]);
+        Assert.InRange(protocol.GetMessageBytes(snapshotMessage).Length, InMemoryBrowserLocalStorage.MaxSnapshotResponseBytes, receiveLimit);
+    }
+
     [Fact]
     public async Task Startup_HttpJsonWithoutReflection_UsesGeneratedMetadata()
     {
@@ -147,40 +242,34 @@ public class StartupTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    public async Task EndPointAccessors_AppStarted_IPv4OrIPv6()
+    public async Task EndPointAccessors_WildcardUrls_ReportAssignedPorts()
     {
-        // Arrange
         await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(testOutputHelper,
             additionalConfiguration: data =>
             {
                 data[DashboardConfigNames.DashboardFrontendUrlName.ConfigKey] = "https://+:0;http://+:0";
                 data[DashboardConfigNames.DashboardOtlpGrpcUrlName.ConfigKey] = "http://+:0";
                 data[DashboardConfigNames.DashboardOtlpHttpUrlName.ConfigKey] = "http://+:0";
-            });
+            },
+            preConfigureBuilder: IntegrationTestHelpers.BindWildcardEndpointsToLoopback);
 
-        // Act
         await app.StartAsync().DefaultTimeout();
 
-        // Assert,
         Assert.Collection(app.FrontendEndPointsAccessor,
-            a =>
-            {
-                Assert.True(a().IsHttps);
-                AssertDynamicIPEndpoint(a);
-                AssertIPv4OrIPv6Endpoint(a);
-            },
-            a =>
-            {
-                Assert.False(a().IsHttps);
-                AssertDynamicIPEndpoint(a);
-                AssertIPv4OrIPv6Endpoint(a);
-            });
+            a => AssertEndpoint(a(), isHttps: true),
+            a => AssertEndpoint(a(), isHttps: false));
 
-        AssertDynamicIPEndpoint(app.OtlpServiceGrpcEndPointAccessor);
-        AssertIPv4OrIPv6Endpoint(app.OtlpServiceGrpcEndPointAccessor);
+        AssertEndpoint(app.OtlpServiceGrpcEndPointAccessor(), isHttps: false);
+        AssertEndpoint(app.OtlpServiceHttpEndPointAccessor(), isHttps: false);
 
-        AssertDynamicIPEndpoint(app.OtlpServiceHttpEndPointAccessor);
-        AssertIPv4OrIPv6Endpoint(app.OtlpServiceGrpcEndPointAccessor);
+        static void AssertEndpoint(ResolvedEndpointInfo endpoint, bool isHttps)
+        {
+            Assert.Equal(isHttps, endpoint.IsHttps);
+            // Port assignment must preserve the configured wildcard host even though the test socket is loopback-only.
+            Assert.Equal("+", endpoint.BindingAddress.Host);
+            Assert.Equal(IPAddress.Loopback, endpoint.EndPoint.Address);
+            Assert.True(endpoint.EndPoint.Port > 0);
+        }
     }
 
     [Fact]
@@ -369,7 +458,7 @@ public class StartupTests(ITestOutputHelper testOutputHelper)
         await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(testOutputHelper,
             additionalConfiguration: initialData =>
             {
-                initialData[DashboardTelemetryService.TelemetryOptOutConfigKey] = "false";
+                initialData[KnownConfigNames.DashboardTelemetryOptOut] = "false";
                 initialData[DashboardConfigNames.Legacy.DebugSessionPortName.ConfigKey] = "not-a-port";
                 initialData[DashboardConfigNames.Legacy.DebugSessionServerCertificateName.ConfigKey] = "not base64";
                 initialData[DashboardConfigNames.Legacy.DebugSessionTokenName.ConfigKey] = "token!";
@@ -1121,6 +1210,121 @@ public class StartupTests(ITestOutputHelper testOutputHelper)
         Assert.Empty(Directory.GetDirectories(runsDirectory));
     }
 
+    [Theory]
+    [InlineData(KnownDashboardLaunchContexts.AppHost)]
+    [InlineData(KnownDashboardLaunchContexts.Cli)]
+    public async Task Startup_LauncherEnvironmentVariable_RecordsLaunchContext(string launchContext)
+    {
+        using var fixture = new DashboardTelemetryFixture();
+        // Use the launchers' shared key with the real environment provider. A unique
+        // prefix isolates the variable without changing its configuration binding.
+        var prefix = $"DashboardStartupTest_{Guid.NewGuid():N}_";
+        var variableName = prefix + DashboardConfigNames.DashboardLaunchContextName.EnvVarName;
+        Environment.SetEnvironmentVariable(variableName, launchContext);
+        try
+        {
+            await using var app = new DashboardWebApplication(preConfigureBuilder: builder =>
+            {
+                RemoveEnvironmentVariableSources(builder);
+                builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    [KnownConfigNames.DashboardTelemetryOptOut] = "true",
+                    [DashboardConfigNames.DashboardFrontendUrlName.ConfigKey] = "http://127.0.0.1:0",
+                    [DashboardConfigNames.DashboardOtlpGrpcUrlName.ConfigKey] = "http://127.0.0.1:0",
+                    [DashboardConfigNames.DashboardOtlpAuthModeName.ConfigKey] = nameof(OtlpAuthMode.Unsecured),
+                    [DashboardConfigNames.DashboardFrontendAuthModeName.ConfigKey] = nameof(FrontendAuthMode.Unsecured)
+                });
+                builder.Configuration.AddEnvironmentVariables(prefix);
+                builder.Services.AddSingleton(fixture.Telemetry);
+            });
+
+            await app.StartAsync().DefaultTimeout();
+            await app.StopAsync().DefaultTimeout();
+
+            Assert.True(fixture.LogChannel.Reader.TryRead(out var log));
+            Assert.Equal(TelemetryEventKeys.Startup, log.Message);
+            var attributes = log.Attributes.ToDictionary(p => p.Key, p => p.Value);
+            Assert.Equal(launchContext, attributes[TelemetryPropertyKeys.StartupLaunchContext]);
+            Assert.Equal(true, attributes[TelemetryPropertyKeys.StartupSuccess]);
+            Assert.Equal(launchContext, app.DashboardOptionsMonitor.CurrentValue.LaunchContext);
+            Assert.False(fixture.LogChannel.Reader.TryPeek(out _));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variableName, null);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, DashboardPersistenceMode.Run, "run", null)]
+    [InlineData(false, DashboardPersistenceMode.Resume, "resume", null)]
+    [InlineData(false, (DashboardPersistenceMode)999, "unknown", null)]
+    [InlineData(false, DashboardPersistenceMode.None, "unknown", "invalid")]
+    [InlineData(false, DashboardPersistenceMode.None, "unknown", "999")]
+    [InlineData(false, DashboardPersistenceMode.Resume, "unknown", "invalid")]
+    [InlineData(true, DashboardPersistenceMode.Run, "resume", "ReSuMe")]
+    public async Task Startup_RecordsLaunchContextAndPersistenceModeFromOptions(
+        bool validOptions, DashboardPersistenceMode persistenceMode, string expectedPersistenceMode, string? environmentPersistenceMode)
+    {
+        using var fixture = new DashboardTelemetryFixture();
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(
+            testOutputHelper,
+            additionalConfiguration: data =>
+            {
+                data[DashboardConfigNames.DashboardLaunchContextName.ConfigKey] = " CLI ";
+                data[DashboardConfigNames.DashboardPersistenceModeName.ConfigKey] = persistenceMode.ToString();
+                data[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName] = environmentPersistenceMode;
+                data[DashboardConfigNames.DashboardDataDirectoryName.ConfigKey] = workspace.Path;
+                if (!validOptions && Enum.IsDefined(persistenceMode) && environmentPersistenceMode is null)
+                {
+                    data[DashboardConfigNames.DashboardFrontendUrlName.ConfigKey] = null;
+                }
+            },
+            preConfigureBuilder: builder => builder.Services.AddSingleton(fixture.Telemetry));
+
+        if (validOptions)
+        {
+            Assert.Equal(" CLI ", app.DashboardOptionsMonitor.CurrentValue.LaunchContext);
+            await app.StartAsync().DefaultTimeout();
+            await app.StopAsync().DefaultTimeout();
+        }
+        else
+        {
+            var exception = Assert.Throws<OptionsValidationException>(() => app.DashboardOptionsMonitor.CurrentValue);
+            if (environmentPersistenceMode is not null)
+            {
+                Assert.Equal(
+                    $"Failed to parse dashboard persistence mode '{environmentPersistenceMode}'. Possible values: None, Run, Resume.",
+                    Assert.Single(exception.Failures));
+            }
+            else if (!Enum.IsDefined(persistenceMode))
+            {
+                Assert.Equal($"Unexpected dashboard persistence mode: {persistenceMode}", Assert.Single(exception.Failures));
+            }
+
+            var exitCode = await app.RunAsync(CancellationToken.None).DefaultTimeout();
+            Assert.Equal(DashboardWebApplication.ExitCodeValidationFailure, exitCode);
+        }
+
+        Assert.True(fixture.LogChannel.Reader.TryRead(out var log));
+        Assert.Equal(TelemetryEventKeys.Startup, log.Message);
+        var attributes = log.Attributes.ToDictionary(p => p.Key, p => p.Value);
+        Assert.Equal(KnownDashboardLaunchContexts.Cli, attributes[TelemetryPropertyKeys.StartupLaunchContext]);
+        Assert.Equal(expectedPersistenceMode, attributes[TelemetryPropertyKeys.StartupPersistenceMode]);
+        Assert.Equal("local",
+            Assert.IsType<string>(attributes[TelemetryPropertyKeys.DeploymentEnvironmentName]));
+        Assert.Equal(OperatingSystemTelemetry.GetOsName(), attributes[TelemetryPropertyKeys.OsName]);
+        Assert.Equal(OperatingSystemTelemetry.GetOsType(), attributes[TelemetryPropertyKeys.OsType]);
+        Assert.Equal(Environment.OSVersion.Version.ToString(), attributes[TelemetryPropertyKeys.OsVersion]);
+        Assert.Equal(validOptions, attributes[TelemetryPropertyKeys.StartupSuccess]);
+        if (!validOptions)
+        {
+            Assert.Equal(KnownDashboardStartupFailureReasons.ConfigurationValidation, attributes[TelemetryPropertyKeys.ErrorType]);
+        }
+        Assert.False(fixture.LogChannel.Reader.TryPeek(out _));
+    }
+
     [Fact]
     public async Task Run_ValidationFailure_ReturnsExitCodeValidationFailure()
     {
@@ -1136,6 +1340,19 @@ public class StartupTests(ITestOutputHelper testOutputHelper)
         Assert.Equal(DashboardWebApplication.ExitCodeValidationFailure, exitCode);
     }
 
+    [Fact]
+    public void GetStartupFailureReason_CanceledStartup_ReturnsCanceled()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        var reason = DashboardWebApplication.GetStartupFailureReason(
+            new OperationCanceledException(cts.Token),
+            cts.Token);
+
+        Assert.Equal(KnownDashboardStartupFailureReasons.Canceled, reason);
+    }
+
     private static void RemoveEnvironmentVariableSources(WebApplicationBuilder builder)
     {
         var sources = ((IConfigurationBuilder)builder.Configuration).Sources;
@@ -1146,13 +1363,6 @@ public class StartupTests(ITestOutputHelper testOutputHelper)
                 sources.Remove(item);
             }
         }
-    }
-
-    private static void AssertIPv4OrIPv6Endpoint(Func<ResolvedEndpointInfo> endPointAccessor)
-    {
-        // Check that the address is IPv4 or IPv6 any.
-        var ipEndPoint = endPointAccessor().EndPoint;
-        Assert.True(ipEndPoint.Address.Equals(IPAddress.Any) || ipEndPoint.Address.Equals(IPAddress.IPv6Any), "Endpoint address should be IPv4 or IPv6.");
     }
 
     private static void AssertDynamicIPEndpoint(Func<ResolvedEndpointInfo> endPointAccessor)

@@ -8,10 +8,93 @@ The dashboard shows:
 - Live console logs of resources.
 - Live telemetry, such as structured logs, traces and metrics.
 
+When the resource list is collapsed, click the resource name or **All resources** in the toolbar to open
+the list below it. Selecting a resource closes the popup without expanding the sidebar.
+Shift-click and Ctrl-click (Cmd-click on macOS) keep the popup open for multi-selection, including on resource groups.
+Selecting **Select all** (or **All sources** in a standalone dashboard) always closes the popup.
+The popup includes search; filter and grouping buttons are available only in the sidebar or mobile drawer.
+
+## Grouping resources
+
+Use **View options**, beside **Filters** in the resources pane, to group
+the list by **Tags**, **Resource type**, or **State** under **Group by**. **None** restores the default nested resource list,
+and the menu's **Child resources** section then expands or collapses every nested resource at once.
+Click a group name to select its items together, or click its chevron to expand or collapse it.
+This also works for sections like **Parameters** when grouping is set to **None**.
+Ctrl-click (Cmd-click on macOS) a selected group to remove its items from the selection. Removing the last
+selected items returns to **All resources** in Overview without restoring the previous selection.
+Shift-click a row to select the visible range from the last selected item, including expanded **Parameters** rows.
+Grouping adds no extra indentation; nested resources still indent under their parent in **None**.
+Search matches group names as well as resources, and the grouping preference is remembered across navigation and reloads.
+Tag grouping replaces the separate Tags navigation entry; resources with multiple tags appear under each tag,
+with untagged resources initially listed last. Telemetry sources keep their ungrouped list.
+The **...** menu on a group header lists commands for that group's resources. Telemetry sources do not
+have an actions menu. Parameter commands are available on individual parameter rows, not as bulk actions.
+
+When search and filters are clear, drag a group's header handle to move the entire group, or focus its
+handle and press **Alt+Up** or **Alt+Down**. Group moves are saved per grouping mode in protected browser local storage.
+New groups follow the default sort. A saved move places the group on the chosen side of the original drop
+target, using the other neighbor from the drop position if the target is missing.
+
+With grouping set to **None** and no search or filters active, drag a resource's reorder handle to move it
+before or after a sibling. Alternatively, focus the handle and press **Alt+Up** or **Alt+Down**.
+Children stay under their parent. The ungrouped pane uses AppHost display priority for its default sort,
+including for resources discovered after the dashboard opens. Resources with a priority of zero or no
+priority are sorted by type and name. Grouped views do not use display priority.
+Only custom moves are saved in protected browser local storage. The dashboard applies them to the current default order,
+so new resources are still sorted normally. A move places the resource on the chosen side of the original
+drop target. If the target is missing or no longer a sibling, the move falls back to the other neighbor
+from the drop position. If the dashboard can no longer decrypt saved moves, it uses the default order.
+Routine key rotation does not reset saved moves as long as the keys that protected them remain available.
+Persistent containers show a pin after their state and resource type.
+
+Resource rows are muted when they do not apply to the current tab or have not sent that type of
+telemetry. A visible **No logs**, **No traces**, **No metrics**, or **Not applicable** badge identifies the
+reason without relying on color. Hover or focus the row for a fuller explanation of what is unsupported
+or which telemetry is currently missing, and what selecting the resource will open. Muted rows remain selectable with the mouse
+or keyboard; opening a telemetry view without data shows its existing empty state. Availability
+updates as telemetry arrives, is cleared, or leaves the retention window, without changing the selection. If a selected resource
+sends its first telemetry after its view is opened, that view stays scoped to the selected resource.
+Trace availability includes client spans targeting a resource, even if that resource reports only
+logs or metrics rather than spans of its own.
+
+When all resources are selected, **Select all** has a filled accent background instead of
+highlighting every row. Selecting individual resources restores their row highlights and clears
+the button highlight; the all-resources scope and filters are unchanged.
+
+In the modern dashboard's **All resources** view, Console Logs, Metrics, Structured Logs, and Traces exclude hidden resources unless
+**View options > Show hidden resources** is enabled. The **Overview > Graph** view also follows this setting.
+Direct Console Logs links to individual resources work regardless of this setting.
+A trace that includes a visible resource still shows all its spans, including spans from hidden resources.
+
+## Closing detail pages
+
+Use the **Close view** (X) button at the top right of a detail page to return to its parent,
+not the previous browser history entry. Resource and parameter details return to the resource overview.
+Resource-scoped console logs, structured logs, traces and metrics return to the corresponding
+unscoped view. Resource terminal views return to the resource overview.
+Trace details return to the traces list with its resource selection and filters retained.
+Meter and instrument detail routes return to their parent metrics view.
+The same navigation works after opening a detail link directly or in a new tab; it does not stop resources
+or close their terminal sessions.
+
+On desktop, closing a detail page shows the resource list across the full canvas. Selecting a resource
+opens its details and restores the normal sidebar width. There is no separate full-canvas toggle;
+the normal sidebar can still be collapsed, reopened and resized.
+Sidebar transitions use brief, eased motion and honor the system's reduced-motion preference.
+Opening the collapsed sidebar picker scrolls the list just enough to show the first selected row
+in list order, if it is present. Focus stays in the picker search box.
+All main-tab content panels have a close button, including the all-resources overview and unscoped
+console logs, terminals, structured logs, traces and metrics. **Select all** reopens the current tab's
+content from the full-canvas list; on Overview, this shows the all-resources summary.
+On layouts that use the resource dropdown (768px wide or narrower), use that dropdown instead of X
+to open the resource drawer. Its filters and footer stay outside the scrolling resource list.
+
 ## Exporting the resource graph
 
 In **Resources > Graph**, select **Export as Mermaid** in the graph controls to open a dialog showing the generated
-Mermaid source. Use **Copy to clipboard** to copy the source or **Download** to save it as `resources.mmd`.
+Mermaid source. In the dialog footer, use **Copy to clipboard** to copy the source or **Download** to save it as `resources.mmd`.
+Long lines wrap by default. Select **Disable word wrap** in the dialog header to view them on a single line.
 The diagram includes the currently visible resources and their connections, respecting search, resource filters,
 and the **Show hidden resources** setting. Parameters are not included. Resource labels match the dashboard graph,
 including replica names; resource values, endpoints, and other configuration are not exported.
@@ -47,11 +130,31 @@ How you configure the dashboard depends on whether it's started by the Aspire Ap
 
 To export the dashboard's own traces, set `OTEL_EXPORTER_OTLP_ENDPOINT`. Exported traces use `aspire-dashboard` as the default `service.name`. Override it with `OTEL_SERVICE_NAME` or `service.name` in `OTEL_RESOURCE_ATTRIBUTES`, using environment variables, command line arguments, or JSON configuration. `OTEL_SERVICE_NAME` takes precedence when both settings specify a service name. The dashboard does not generate a `service.instance.id`, but preserves one supplied in `OTEL_RESOURCE_ATTRIBUTES`.
 
+### Tooltips in dashboard controls
+
+Use `data-tooltip` for text-only tooltips instead of HTML `title` or a Fluent control's `Title` parameter.
+The dashboard's shared provider displays the text using the Fluent UI tooltip component on hover or keyboard focus.
+Keep accessible names such as `aria-label` separate from tooltip text. Use `FluentTooltip` only for bounded UI,
+such as navigation, menus, cards, filters, and page headers. Repeated trace, log, metric, and resource items
+must use the shared provider rather than creating a tooltip component per item, including for overflow badges.
+Use `AspireTemplateColumn` and `AspirePropertyColumn` for grid columns so cell tooltips share the same behavior.
+For select option templates, add a hidden element with `data-tooltip-option` containing the tooltip text; this preserves
+the Fluent option's pointer-selection behavior.
+
 ### Aspire AppHost
 
 The AppHost automatically configures the dashboard, but you can override values if needed. The recommended way to configure the dashboard from the Aspire AppHost is by adding environment variables to the _launchSettings.json_ file. The `:` delimiter must be replaced with double underscore (`__`) in environment variable names. For example, `Dashboard:TelemetryLimits:MaxLogCount` is `DASHBOARD__TELEMETRYLIMITS__MAXLOGCOUNT` as an environment variable.
 
 ### Standalone dashboard
+
+Services that send OpenTelemetry data but aren't part of the AppHost model are telemetry sources. With an AppHost,
+they're listed under **Resources** in a **Telemetry sources** section after the app's resources, and the resource type
+filter can hide them. Without an AppHost, the **Telemetry sources** navigation icon opens a sidebar that lists only
+telemetry sources. The standalone dashboard opens on the **Overview** of all sources: how many sources there are and the telemetry they
+send, live activity, insights, and recent problems. Select a telemetry source to view its overview, with the resource
+attributes it reports and a summary of its logs, traces, and metrics, or select one or more sources to view their logs,
+traces, and metrics. Select **All sources** for the telemetry of every telemetry-only source. AppHost-only views and
+actions, such as resource configuration, console logs, parameters, terminals, and the resource graph, are not shown.
 
 There are many ways to provide configuration:
 
@@ -83,7 +186,7 @@ Example JSON configuration file:
 | `ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS`<br/>Default: `false` | Configures the dashboard to not use authentication and accept anonymous access. This is a shortcut to configuring `Dashboard:Frontend:AuthMode`, `Dashboard:Otlp:AuthMode`, and `Dashboard:Api:AuthMode` to `Unsecured`. See [Dashboard security considerations](https://aspire.dev/dashboard/security-considerations/#anonymous-access) for the security implications. |
 | `ASPIRE_DASHBOARD_CONFIG_FILE_PATH`<br/>Default: `null` | The path for an optional JSON configuration file. If the dashboard is run in a Docker container, this is the path to the configuration file in a mounted volume. |
 | `ASPIRE_DASHBOARD_FILE_CONFIG_DIRECTORY`<br/>Default: `null` | The directory where the dashboard looks for key-per-file configuration. This value is optional. |
-| `ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL`<br/>Default: `null` | The gRPC endpoint to which the dashboard connects for its data. If this value is unspecified, the dashboard shows telemetry data but no resource list or console logs. This is a shortcut to `Dashboard:ResourceServiceClient:Url`. |
+| `ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL`<br/>Default: `null` | The gRPC endpoint to which the dashboard connects for its app model data. If this value is unspecified, the resource list is populated from telemetry and console logs are unavailable. This is a shortcut to `Dashboard:ResourceServiceClient:Url`. |
 
 ### Frontend
 
@@ -226,9 +329,13 @@ The software may collect information about you and your use of the software and 
 
 Aspire dashboard usage and error telemetry uses Azure Monitor directly, independently of an IDE debug session, with a dashboard-specific Application Insights destination. This reporting path includes dashboards launched by the CLI, standalone dashboards, and deployed dashboards. To opt out for all users accessing the dashboard, set the `ASPIRE_DASHBOARD_TELEMETRY_OPTOUT` environment variable to `true` (or `1`) in the AppHost or dashboard process. IDE telemetry settings do not control this direct reporting.
 
+Startup telemetry records the startup result, duration, failure type, launch context, and configured persistence mode. Configure the context with `Dashboard:LaunchContext` or the `DASHBOARD__LAUNCHCONTEXT` environment variable. AppHost and CLI launchers set `apphost` and `cli`, respectively; container deployments can set `container`. Context values are trimmed and matched case-insensitively, and missing or unrecognized values are reported as `unknown`. Persistence mode is configured by `Dashboard:Data:PersistenceMode` or `ASPIRE_DASHBOARD_PERSISTENCE_MODE` and reported as `none`, `run`, or `resume`; invalid text and undefined values are reported as `unknown`.
+
+All product events and operations include dashboard version/build information, `deployment.environment.name` (`ci` or `local`), `os.name`, `os.type`, `os.version`, a hashed MAC address, and a persisted device ID when available. These values use the same detection and machine-information providers as the CLI. CI detection checks known CI process environment variables without reporting their values. Microsoft-internal detection also reuses the CLI's OS/account and GitHub-membership probes and cached results. It reports `aspire.dashboard.is_microsoft_internal` and the detection source when available; detected Microsoft-internal alias and domain are included only outside CI. Credentials and raw MAC addresses are not reported. Metadata detection is skipped when dashboard telemetry is opted out.
+
 Product log and trace providers use the OpenTelemetry resource name `aspire-dashboard`, which supplies their Azure cloud role. Diagnostic OTLP tracing also defaults to `aspire-dashboard` and retains its separate configured resource identity.
 
-Product telemetry uses separate providers from diagnostic OTLP tracing and does not export application logs, traces, or metrics received by the dashboard. Usage and sanitized error events are Information-level structured logs in the product event category from an isolated logger factory owned by the hosted telemetry manager and configured through shared telemetry helpers. This pipeline contains only Azure Monitor product export, with no scope export. Ordinary logs are excluded by logger-factory isolation, not by product-specific category or level filters on the logger provider or batch processor. Application logging configuration cannot disable product events or enable export of ordinary logs. Product events do not reach application file/console providers, while ordinary dashboard/framework logs are retained locally. Usage and error events create no spans or activity events, and logs use only ambient trace/span correlation. Commands remain activity-based. Reporting includes dashboard version/build information, bounded component and command metadata, and exception types/runtime versions. Reported properties are scalar values; strings are truncated to at most 1,024 characters, and collections are excluded. Exception messages, stack traces, raw browser user agents, resource names, unknown property keys, and PII-classified properties are excluded. Handled errors and unhandled Blazor circuit errors are recorded as sanitized logs independently of trace sampling; no fallback activity is created when there is no ambient activity.
+Product telemetry uses separate providers from diagnostic OTLP tracing and does not export application logs, traces, or metrics received by the dashboard. Usage and sanitized error events are Information-level structured logs in the product event category from an isolated logger factory owned by the hosted telemetry manager and configured through shared telemetry helpers. This pipeline contains only Azure Monitor product export, with no scope export. Ordinary logs are excluded by logger-factory isolation, not by product-specific category or level filters on the logger provider or batch processor. Application logging configuration cannot disable product events or enable export of ordinary logs. Product events do not reach application file/console providers, while ordinary dashboard/framework logs are retained locally. Usage and error events create no spans or activity events, and logs use only ambient trace/span correlation. Commands remain activity-based. Reporting includes the default metadata above, bounded component and command metadata, and exception types/runtime versions. Reported properties are scalar values; strings are truncated to at most 1,024 characters, and collections are excluded. Exception messages, stack traces, raw browser user agents, resource names, unknown property keys, and PII-classified properties are excluded. Handled errors and unhandled Blazor circuit errors are recorded as sanitized logs independently of trace sampling; no fallback activity is created when there is no ambient activity.
 
 Telemetry enablement is resolved once from configuration. For backwards compatibility, the legacy AppHost-forwarded `Dashboard:DebugSession:TelemetryOptOut` setting (`DASHBOARD__DEBUGSESSION__TELEMETRYOPTOUT`) is still honored; either it or the direct opt-out setting disables reporting. The obsolete debug-session transport settings are ignored. Instrumentation is independent of provider lifecycle: a hosted telemetry manager attempts to initialize the reported providers before requests are served. Its shared telemetry provider owns both Azure Monitor signals, flushes and shuts them down concurrently, and disposes the trace provider and isolated logging services without affecting the application logger factory. Exporter or storage initialization failures are logged locally and do not prevent the dashboard from starting.
 

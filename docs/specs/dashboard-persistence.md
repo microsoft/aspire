@@ -52,12 +52,59 @@ docker run --rm -d \
     --env ASPIRE_DASHBOARD_APPLICATION_NAME=my-app \
     --env ASPIRE_DASHBOARD_DATA_DIRECTORY=/dashboard-data \
     --env ASPIRE_DASHBOARD_PERSISTENCE_MODE=Resume \
-    mcr.microsoft.com/dotnet/aspire-dashboard:latest
+    mcr.microsoft.com/aspire/dashboard:latest
 ```
 
 Restart the container with the same volume, application name, data directory, and persistence mode to continue using the existing database. The Dashboard can remain running through idle periods, and its data remains available after stop and restart, subject to the configured telemetry retention limits.
 
 The AppHost console-log protocol does not identify the AppHost generation that produced a line. Resume prioritizes preserving logs from later AppHost generations, whose line numbers restart at 1. If the Dashboard restarts while the same AppHost remains running, console logs replayed by that AppHost can therefore be persisted again.
+
+### AppHost resource traits and dashboard customizations
+
+Resources can declare non-sensitive metadata as immutable name/value traits. Repeated
+names add multiple values:
+
+```csharp
+builder.AddProject<Projects.Api>("api")
+    .WithTags("Backend", "API")
+    .WithTrait("Owner", "Finance")
+    .WithTrait("Owner", "Platform")
+    .WithDisplayOrder(10);
+```
+
+`WithTags` accepts a single tag or multiple tags using `params ReadOnlySpan<string>`,
+avoiding a temporary argument array in C#. Polyglot SDKs accept an array of tags.
+It uses the reserved trait `Aspire_Tag`, which is not dashboard-specific: it also
+appears as the `resource.trait.Aspire_Tag` property in `aspire describe --format json`.
+These tags participate in dashboard tag grouping but cannot be removed in the
+dashboard. User-added tags, metric pins, and drag-and-drop moves are saved per
+application in protected browser local storage, not in the run database. Old
+plaintext preferences aren't migrated, and saved preferences are unavailable if
+the Dashboard loses access to the keys used to protect them. Each application can
+save up to 50 tag assignments (one per resource and tag) and 50 metric pins (one
+per resource and instrument). Pins without matching telemetry and assignments for
+removed resources or tags now declared by the AppHost still count toward these
+limits. The dashboard has no way to clear those entries.
+
+`WithDisplayOrder` stores its own annotation rather than a trait, and is transported
+as the `resource.displayOrder` resource property; repeated calls replace the previous
+value. The new dashboard resource pane uses it only when **View options** >
+**Group by** is set to **None**. Higher values appear first; unspecified values count as 0. Ties
+at 0 sort by type and name; other ties sort by name. Late arrivals follow the same
+rules.
+
+The Dashboard saves only explicit moves and replays them over the default order.
+A move uses its drop target when possible and falls back to the other neighbor.
+The Dashboard rejects a resource move if the moved resource or its drop target
+shares a saved key with another resource, even under a different parent. It
+keeps the latest move per item and any earlier moves needed as anchors for other
+moves. It saves up to 50 resource moves and 50 group moves across grouping modes.
+
+Traits are transported as list-valued resource properties named `resource.trait.<name>`,
+including in recorded snapshots. Trait names are case-sensitive; dashboard tags are
+deduplicated case-insensitively. Tags must have at most 50 characters and use single
+spaces between words. Trait values are visible to dashboard and tooling consumers
+and must not contain secrets.
 
 ## Goals
 
@@ -125,7 +172,7 @@ The Dashboard creates the directory with `Directory.CreateTempSubdirectory`, rem
         └── run.json
 ```
 
-All applications store run directories directly beneath the shared `runs` directory. Run IDs use the UTC start time in `yyyyMMddTHHmmssfffZ` format. Each run directory contains an empty file named with the application storage key. Discovery checks for this marker before opening `run.json`, avoiding metadata reads for other applications. `run.json` contains:
+All applications store run directories directly beneath the shared `runs` directory. Run IDs use the UTC start time in `yyyyMMddTHHmmssfffZ` format. A Dashboard claims a run ID by taking its run lock and then creating a new run directory. If another Dashboard holds that lock or the directory already exists, such as when two AppHosts start in the same millisecond, the start time advances by one millisecond and the claim is retried. Each run directory contains an empty file named with the application storage key. Discovery checks for this marker before opening `run.json`, avoiding metadata reads for other applications. `run.json` contains:
 
 - schema version
 - run ID
@@ -241,6 +288,12 @@ Cumulative bucket layouts must remain stable within an aggregation. Charts combi
 
 Indexes support instrument lookup, dimension matching, time-window queries, retention, and exemplar lookup.
 
+Repeated metric values extend the latest point's end time without inserting a new point. The single time-window index is ordered by dimension, a persisted 60-second end-time bucket, interval start, and point ID. Repeats update the indexed bucket only when their exact end time crosses a bucket boundary, reducing index writes and the resulting WAL/checkpoint work. An expression index over the exact end time would still be maintained on every repeat, even when its computed bucket is unchanged.
+
+Time buckets only prefilter candidate points. Queries still compare exact interval bounds, and exemplar window queries explicitly use the time-window index before loading points and exemplars. Latest-time queries seek the highest bucket in each dimension and take the maximum exact end time within it; point insertion order does not determine the latest timestamp.
+
+Every export still commits its exact timestamps and counts before ingestion completes. Transaction boundaries, checkpoint policy, and retention are unchanged. Bucket crossings still re-key the index, and new points still maintain it. Coarser index ordering can trade some full-history read and append/retention performance for lower repeat-ingestion cost; it does not eliminate all SQLite write work or change timestamp precision.
+
 ## Repository behavior
 
 `DashboardDataSourcePool` owns the current writable database and pools selected historical databases across Blazor circuits. `DashboardDataSource` is scoped to a circuit and exposes the resource and telemetry repositories for that circuit's selected run.
@@ -307,6 +360,8 @@ The oldest logs, traces, and metric points are removed when their limits are exc
 
 The `AddHistogramMetricsAtCapacity` benchmark in [TelemetryRepositoryMetricsBenchmarks](../../benchmarks/Aspire.Dashboard.Benchmarks/TelemetryRepositoryMetricsBenchmarks.cs) measures steady-state ingestion with one or five dimensions already at the default retention limit. Each invocation adds one cumulative histogram point per dimension with four replayed exemplars, exercising eviction and cascading exemplar deletes. Payload construction and history population are outside the measured operation.
 
+The `AddRepeatedMetrics` benchmark in [TelemetryRepositoryMetricRepeatsBenchmarks](../../benchmarks/Aspire.Dashboard.Benchmarks/TelemetryRepositoryMetricRepeatsBenchmarks.cs) measures unchanged numeric values across 1,000 dimensions, with 100 or 4,600 stored points per dimension. Each invocation extends the latest points by one second through ten exports of 100 dimensions, exercising time-index updates and commits without new points or retention deletes. History population and payload construction are outside the measured operation.
+
 Console logs are persisted only after their stream is viewed or exported. The frontend keeps up to `Dashboard:Frontend:MaxConsoleLogCount` entries in memory, which defaults to 100,000. The same limit applies across all console logs in the database, with the oldest entries removed when the limit is exceeded. Historical runs can therefore omit uncaptured logs.
 
 ### Database file size
@@ -347,7 +402,8 @@ SQL values are parameterized. Schema SQL is compiled into the Dashboard assembly
 
 ## Failure behavior
 
-- A lock collision fails startup instead of allowing two writers to share a run database.
+- A run ID collision advances the run ID to the next millisecond instead of allowing two writers to share a run database.
+- A resume-mode lock collision fails startup instead of allowing two writers to share an application database.
 - An invalid persistence mode fails Dashboard option validation and lists the accepted values.
 - Incomplete or unreadable historical metadata is ignored during discovery.
 - A historical run that disappears between discovery and selection leaves the previous run selected.
