@@ -164,7 +164,11 @@ internal sealed class ResourceCommand : BaseCommand
 
         if (parseMode == CommandArgumentParseMode.PromptForMissing && commandArguments is JsonObject promptedArguments)
         {
-            await PromptForMissingCommandArgumentsAsync(connection, resourceName, commandName, command!.ArgumentInputs, promptedArguments, cancellationToken).ConfigureAwait(false);
+            var promptError = await PromptForMissingCommandArgumentsAsync(connection, resourceName, commandName, command!.ArgumentInputs, promptedArguments, cancellationToken).ConfigureAwait(false);
+            if (promptError is not null)
+            {
+                return CommandResult.Failure(CliExitCodes.InvalidCommand, promptError);
+            }
         }
 
         if (loadArguments)
@@ -198,7 +202,7 @@ internal sealed class ResourceCommand : BaseCommand
             cancellationToken));
     }
 
-    private async Task PromptForMissingCommandArgumentsAsync(
+    private async Task<string?> PromptForMissingCommandArgumentsAsync(
         IAppHostAuxiliaryBackchannel connection,
         string resourceName,
         string commandName,
@@ -231,9 +235,14 @@ internal sealed class ResourceCommand : BaseCommand
                     continue;
                 }
 
+                if (!InputPromptHelper.TryParseInputType(input.InputType, out var inputType))
+                {
+                    return $"Unsupported input type: {input.InputType}";
+                }
+
                 pendingInputs.RemoveAt(i--);
 
-                var value = await PromptForCommandArgumentAsync(input, cancellationToken).ConfigureAwait(false);
+                var value = await PromptForCommandArgumentAsync(input, inputType, cancellationToken).ConfigureAwait(false);
                 if (value is not null)
                 {
                     arguments[input.Name] = value;
@@ -242,6 +251,8 @@ internal sealed class ResourceCommand : BaseCommand
             }
         }
         while (argumentsChanged && pendingInputs.Count > 0);
+
+        return null;
     }
 
     private static List<ResourceSnapshotCommandArgument> OrderByDependencies(ResourceSnapshotCommandArgument[] argumentInputs)
@@ -310,20 +321,23 @@ internal sealed class ResourceCommand : BaseCommand
         return response.ArgumentInputs?.FirstOrDefault(loaded => string.Equals(loaded.Name, input.Name, StringComparisons.InteractionInputName)) ?? input;
     }
 
-    private async Task<string?> PromptForCommandArgumentAsync(ResourceSnapshotCommandArgument input, CancellationToken cancellationToken)
+    private async Task<string?> PromptForCommandArgumentAsync(ResourceSnapshotCommandArgument input, InputType inputType, CancellationToken cancellationToken)
     {
         var promptText = $"{(input.Label ?? input.Name).EscapeMarkup()}:";
 
-        if (IsBooleanInput(input))
+        if (inputType == InputType.Boolean)
         {
-            var confirmed = await InteractionService.PromptConfirmAsync(
+            return await InputPromptHelper.PromptAsync(
+                InteractionService,
+                InputType.Boolean,
                 promptText,
-                PromptBinding.CreateDefault(bool.TryParse(input.Value, out var defaultValue) && defaultValue),
+                input.Value,
+                input.Required,
+                validator: null,
                 cancellationToken).ConfigureAwait(false);
-            return confirmed.ToString().ToLowerInvariant();
         }
 
-        if (string.Equals(input.InputType, "Choice", StringComparison.OrdinalIgnoreCase))
+        if (inputType == InputType.Choice)
         {
             if (input.Options is { Count: > 0 } options)
             {
@@ -337,19 +351,21 @@ internal sealed class ResourceCommand : BaseCommand
             }
         }
 
-        Func<string, ValidationResult>? validator = IsNumberInput(input)
+        Func<string, ValidationResult>? validator = inputType == InputType.Number
             ? static value => string.IsNullOrWhiteSpace(value) || double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _)
                 ? ValidationResult.Success()
                 : ValidationResult.Error(ResourceCommandStrings.InvalidNumberInput)
             : null;
-
-        var value = await InteractionService.PromptForStringAsync(
+        // Resource commands pass file values as text; deployment uploads use a separate backchannel.
+        var promptInputType = inputType is InputType.Choice or InputType.File ? InputType.Text : inputType;
+        var value = await InputPromptHelper.PromptAsync(
+            InteractionService,
+            promptInputType,
             promptText,
+            input.Value,
+            input.Required,
             validator,
-            isSecret: string.Equals(input.InputType, "SecretText", StringComparison.OrdinalIgnoreCase),
-            required: input.Required,
-            binding: PromptBinding.CreateDefault(input.Value),
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+            cancellationToken).ConfigureAwait(false);
 
         // An empty answer to an optional text prompt leaves the input unset, matching an omitted option.
         return string.IsNullOrEmpty(value) ? null : value;
@@ -392,11 +408,14 @@ internal sealed class ResourceCommand : BaseCommand
 
         if (selected.Kind == CommandArgumentChoiceKind.Custom)
         {
-            var customValue = await InteractionService.PromptForStringAsync(
+            var customValue = await InputPromptHelper.PromptAsync(
+                InteractionService,
+                InputType.Text,
                 promptText,
-                required: input.Required,
-                binding: PromptBinding.CreateDefault(input.Value),
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+                input.Value,
+                input.Required,
+                validator: null,
+                cancellationToken).ConfigureAwait(false);
             return string.IsNullOrEmpty(customValue) ? null : customValue;
         }
 
@@ -509,6 +528,13 @@ internal sealed class ResourceCommand : BaseCommand
 
         foreach (var argument in argumentInputs)
         {
+            if (parseMode != CommandArgumentParseMode.LoadArguments &&
+                argument.DynamicLoading is null &&
+                !InputPromptHelper.TryParseInputType(argument.InputType, out _))
+            {
+                return (arguments, $"Unsupported input type: {argument.InputType}");
+            }
+
             var option = CreateCommandArgumentOption(argument, parseMode);
             options.Add(argument, option);
             parserCommand.Options.Add(option);
@@ -700,12 +726,12 @@ internal sealed class ResourceCommand : BaseCommand
 
     private static bool IsBooleanInput(ResourceSnapshotCommandArgument argument)
     {
-        return string.Equals(argument.InputType, "Boolean", StringComparison.OrdinalIgnoreCase);
+        return InputPromptHelper.TryParseInputType(argument.InputType, out var inputType) && inputType == InputType.Boolean;
     }
 
     private static bool IsNumberInput(ResourceSnapshotCommandArgument argument)
     {
-        return string.Equals(argument.InputType, "Number", StringComparison.OrdinalIgnoreCase);
+        return InputPromptHelper.TryParseInputType(argument.InputType, out var inputType) && inputType == InputType.Number;
     }
 
     private static bool IsOptionLikeToken(string value)

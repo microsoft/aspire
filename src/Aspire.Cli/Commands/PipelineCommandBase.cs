@@ -1191,9 +1191,7 @@ internal abstract class PipelineCommandBase : BaseCommand
 
     private async Task<string?> HandleSingleInputAsync(PublishingPromptInput input, string promptText, IAppHostCliBackchannel backchannel, string interactionId, CancellationToken cancellationToken)
     {
-        // The wire format uses hyphens (e.g. "secret-text") but the enum uses PascalCase (SecretText).
-        var normalizedType = input.InputType.Replace("-", "", StringComparison.Ordinal);
-        if (!Enum.TryParse<InputType>(normalizedType, ignoreCase: true, out var inputType))
+        if (!InputPromptHelper.TryParseInputType(input.InputType, out var inputType))
         {
             throw new InvalidOperationException($"Unsupported input type: {input.InputType}");
         }
@@ -1209,24 +1207,16 @@ internal abstract class PipelineCommandBase : BaseCommand
 
         var result = inputType switch
         {
-            InputType.Text => await InteractionService.PromptForStringAsync(
+            InputType.Text or InputType.SecretText or InputType.Boolean or InputType.Number => await InputPromptHelper.PromptAsync(
+                InteractionService,
+                inputType,
                 promptText,
-                binding: PromptBinding.CreateDefault(input.Value),
-                required: input.Required,
-                cancellationToken: cancellationToken),
-
-            InputType.SecretText => await InteractionService.PromptForStringAsync(
-                promptText,
-                binding: PromptBinding.CreateDefault(input.Value),
-                isSecret: true,
-                required: input.Required,
-                cancellationToken: cancellationToken),
+                input.Value,
+                input.Required,
+                inputType == InputType.Number ? ValidateNumberInput : null,
+                cancellationToken),
 
             InputType.Choice => await HandleSelectInputAsync(input, promptText, cancellationToken),
-
-            InputType.Boolean => (await InteractionService.PromptConfirmAsync(promptText, binding: PromptBinding.CreateDefault(ParseBooleanValue(input.Value)), cancellationToken: cancellationToken)).ToString().ToLowerInvariant(),
-
-            InputType.Number => await HandleNumberInputAsync(input, promptText, cancellationToken),
 
             InputType.File => await HandleFileInputAsync(input, promptText, backchannel, interactionId, cancellationToken),
 
@@ -1240,7 +1230,8 @@ internal abstract class PipelineCommandBase : BaseCommand
     {
         if (input.Options is null || input.Options.Count == 0)
         {
-            return await InteractionService.PromptForStringAsync(promptText, binding: PromptBinding.CreateDefault(input.Value), required: input.Required, cancellationToken: cancellationToken);
+            return await InputPromptHelper.PromptAsync(
+                InteractionService, InputType.Text, promptText, input.Value, input.Required, validator: null, cancellationToken);
         }
 
         // If AllowCustomChoice is enabled then add an "Other" option to the list.
@@ -1262,7 +1253,8 @@ internal abstract class PipelineCommandBase : BaseCommand
 
         if (value == CustomChoiceValue)
         {
-            return await InteractionService.PromptForStringAsync(promptText, binding: PromptBinding.CreateDefault(input.Value), required: input.Required, cancellationToken: cancellationToken);
+            return await InputPromptHelper.PromptAsync(
+                InteractionService, InputType.Text, promptText, input.Value, input.Required, validator: null, cancellationToken);
         }
 
         AnsiConsole.MarkupLine($"{promptText} {displayText.EscapeMarkup()}");
@@ -1270,24 +1262,14 @@ internal abstract class PipelineCommandBase : BaseCommand
         return value;
     }
 
-    private async Task<string?> HandleNumberInputAsync(PublishingPromptInput input, string promptText, CancellationToken cancellationToken)
+    private static ValidationResult ValidateNumberInput(string value)
     {
-        static ValidationResult Validator(string value)
+        if (!string.IsNullOrWhiteSpace(value) && !double.TryParse(value, out _))
         {
-            if (!string.IsNullOrWhiteSpace(value) && !double.TryParse(value, out _))
-            {
-                return ValidationResult.Error("Please enter a valid number.");
-            }
-
-            return ValidationResult.Success();
+            return ValidationResult.Error("Please enter a valid number.");
         }
 
-        return await InteractionService.PromptForStringAsync(
-            promptText,
-            binding: PromptBinding.CreateDefault(input.Value),
-            validator: Validator,
-            required: input.Required,
-            cancellationToken: cancellationToken);
+        return ValidationResult.Success();
     }
 
     private async Task<string?> HandleFileInputAsync(PublishingPromptInput input, string promptText, IAppHostCliBackchannel backchannel, string interactionId, CancellationToken cancellationToken)
@@ -1412,11 +1394,6 @@ internal abstract class PipelineCommandBase : BaseCommand
         }
 
         return JsonSerializer.Serialize(fileRefs.ToArray(), BackchannelJsonSerializerContext.Default.FileReferenceDtoArray);
-    }
-
-    private static bool ParseBooleanValue(string? value)
-    {
-        return bool.TryParse(value, out var result) && result;
     }
 
     private static (LogLevel Level, string Prefix) ParseLogLevel(string? logLevel) => logLevel?.ToUpperInvariant() switch
