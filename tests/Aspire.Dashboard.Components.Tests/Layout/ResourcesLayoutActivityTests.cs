@@ -355,9 +355,13 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         clock.UtcNow += TimeSpan.FromSeconds(30);
         await AdvanceTimersAsync(TimeSpan.FromSeconds(30));
         Assert.Equal(beforeHidden, Volatile.Read(ref calls));
-        await cut.InvokeAsync(() => cut.Instance.SetPaneActivityVisible(true));
+        await cut.InvokeAsync(() =>
+        {
+            cut.Instance.SetPaneActivityVisible(true);
+            // A late telemetry notification can replace the resume task with a refresh waiting on fake time.
+            return cut.Instance.PaneActivityRefreshTask.WaitAsync(TimeSpan.FromSeconds(10));
+        });
         WaitForInsightCount(2);
-        await cut.Instance.PaneActivityRefreshTask.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(beforeHidden + 1, Volatile.Read(ref calls));
         var url = new Uri(new Uri("http://localhost"), cut.Find(".resource-row-insight-requests").GetAttribute("href"));
         var filters = TelemetryFilterFormatter.DeserializeFiltersFromString(QueryHelpers.ParseQuery(url.Query)["filters"].ToString());

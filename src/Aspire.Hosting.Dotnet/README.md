@@ -64,6 +64,13 @@ after their direct build; uncoordinated file-based launches use `--no-cache` ins
 the coordinated output, matching project-based resources. Use the Rebuild command after source changes to
 rebuild and restart the resource.
 
+On Windows, coordinated builds and rebuilds can reuse MSBuild workers within an AppHost run. Aspire gives each
+DCP run its own MSBuild handshake salt, so these builds normally cannot reuse workers from another run or an
+external build. This avoids builds connecting to workers that DCP is terminating at the end of a previous run,
+but it can increase warm-start time. Node reuse is not disabled. The handshake salt is an MSBuild implementation
+detail, not a security boundary. On Linux and macOS, MSBuild workers outlive DCP, so Aspire leaves the handshake
+salt unchanged; workers are shared with other builds and can be stopped with `dotnet build-server shutdown --msbuild`.
+
 Legacy project-only IDE sessions keep the existing file-app launch path. File apps wait for the final
 coordinated project prebuild, preventing overlap with that prebuild, but separate file apps are not mutually
 serialized and can still race when sharing `#:project` outputs. In capability-less Visual Studio sessions,
@@ -179,6 +186,13 @@ Use `WithBuildEnvironment` when an environment variable must affect MSBuild eval
 builds instead of a shared traversal build. Build environment variables are not added to the launched process;
 configure the same variable with `WithEnvironment` as well when it is needed at runtime. The same build-only
 values are applied when the project is published through the .NET SDK container targets.
+On Windows, Aspire composes the configured or inherited `MSBUILDNODEHANDSHAKESALT` value with the current
+run's salt only in the coordinated build or rebuild process environment. The build and Aspire's query of the
+built project's launch properties both receive the original value as an MSBuild global property, so
+`$(MSBUILDNODEHANDSHAKESALT)` evaluates to that value in both and ignores a value assigned in the project or its
+imports. IDE launches and file-based app launches (`dotnet run --file --no-build`) don't receive this property for
+an inherited salt and use a project-assigned value instead, so don't assign `MSBUILDNODEHANDSHAKESALT` in a
+project whose output paths depend on it.
 
 IDE debugging with `WithBuildEnvironment` requires a launcher that advertises
 `project-with-external-build.v1` and consumes the coordinated build context. Aspire rejects legacy
@@ -378,11 +392,13 @@ for example, `team/program` is written to `team-program.tar`. Prefer an explicit
 output consumed by other tools.
 
 Archives are always written as uncompressed tar files, matching the .NET SDK. A `.tar.gz` or `.tgz` filename
-does not compress the archive, and Aspire logs a warning when one is configured. The filename, location, and
+does not compress the archive, and Aspire logs a warning when one is configured. This also applies to
+Dockerfile/container-runtime publishing. The filename, location, and
 format are the same whether or not `PublishWithContainerFiles` layers files into the image.
 
 These conventions are based on the .NET SDK's, but Aspire chooses the directory filename itself.
-Dockerfile/container-runtime publishing has its own output conventions. See the [SDK archive publishing documentation](https://learn.microsoft.com/dotnet/core/containers/sdk-publish#publish-net-app-to-a-tarball).
+Dockerfile/container-runtime publishing uses the same explicit-filename rule, but a directory receives
+`<LocalImageName>-<LocalImageTag>.tar`. See the [SDK archive publishing documentation](https://learn.microsoft.com/dotnet/core/containers/sdk-publish#publish-net-app-to-a-tarball).
 
 ### Other publishing options
 

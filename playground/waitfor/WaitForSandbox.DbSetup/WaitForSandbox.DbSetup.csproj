@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>$(DefaultTargetFramework)</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UsesNpgsqlEntityFrameworkCore>true</UsesNpgsqlEntityFrameworkCore>
     <Nullable>enable</Nullable>
   </PropertyGroup>
 

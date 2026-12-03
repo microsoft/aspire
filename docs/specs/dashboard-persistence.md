@@ -88,8 +88,8 @@ limits. The dashboard has no way to clear those entries.
 
 `WithDisplayOrder` stores its own annotation rather than a trait, and is transported
 as the `resource.displayOrder` resource property; repeated calls replace the previous
-value. The new dashboard resource pane uses it only when **Group resources** is
-set to **None**. Higher values appear first; unspecified values count as 0. Ties
+value. The new dashboard resource pane uses it only when **View options** >
+**Group by** is set to **None**. Higher values appear first; unspecified values count as 0. Ties
 at 0 sort by type and name; other ties sort by name. Late arrivals follow the same
 rules.
 

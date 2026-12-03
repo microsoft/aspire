@@ -24,7 +24,7 @@
       </trans-unit>
       <trans-unit id="HomeActivityBucketErrorTraceHint">
         <source>View traces with error spans that started in this interval.</source>
-        <target state="new">View traces with error spans that started in this interval.</target>
+        <target state="translated">この間隔に開始されたエラー スパンを含むトレースを表示します。</target>
         <note />
       </trans-unit>
       <trans-unit id="HomeActivityBucketTooltip">
@@ -202,6 +202,11 @@
         <target state="translated">エラーは記録されていません</target>
         <note />
       </trans-unit>
+      <trans-unit id="HomeNoTelemetry">
+        <source>No telemetry</source>
+        <target state="new">No telemetry</target>
+        <note>Headline of the overview of a dashboard without an app host, before any telemetry source has sent telemetry.</note>
+      </trans-unit>
       <trans-unit id="HomeNotStartedLabel">
         <source>Not started</source>
         <target state="translated">開始されていません</target>
@@ -360,11 +365,6 @@
       <trans-unit id="ParametersAllValuesSet">
         <source>All values are set</source>
         <target state="translated">すべての値が設定されています</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ParametersPageTitle">
-        <source>Parameters</source>
-        <target state="translated">パラメーター</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceActionCommandsText">
@@ -1041,6 +1041,16 @@
         <source>URLs</source>
         <target state="translated">URL</target>
         <note />
+      </trans-unit>
+      <trans-unit id="TelemetrySourceOverviewAttributesTitle">
+        <source>Resource attributes</source>
+        <target state="new">Resource attributes</target>
+        <note>Title of the card listing the OpenTelemetry resource attributes a telemetry source reports.</note>
+      </trans-unit>
+      <trans-unit id="TelemetrySourceOverviewType">
+        <source>Telemetry source</source>
+        <target state="new">Telemetry source</target>
+        <note>The type shown on the overview of a resource that sends telemetry without being part of the app model.</note>
       </trans-unit>
       <trans-unit id="TotalItemsFooterParametersPluralText">
         <source>Showing &lt;strong&gt;{0} parameters&lt;/strong&gt;</source>
