@@ -3,7 +3,6 @@
 
 #pragma warning disable ASPIRECOMPUTE002 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIREPROJECTS001 // ProjectLaunchDefaultsAnnotation is experimental.
-#pragma warning disable ASPIRECONNECTIONSTRINGS001 // Connection-string reference metadata is experimental.
 
 using System.Globalization;
 using System.Net.Sockets;
@@ -421,7 +420,9 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
                 object value;
                 try
                 {
-                    value = await ProcessValueAsync(environmentContext, executionContext, context.Args[i]).ConfigureAwait(false);
+                    // Args are rendered inline in the pod spec, so resolve them as embedded values. Parameters
+                    // become Helm values expressions (and are allocated into values.yaml) instead of HelmValue objects.
+                    value = await ProcessValueAsync(environmentContext, executionContext, context.Args[i], embedded: true).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -430,14 +431,28 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
                     continue;
                 }
 
-                if (value is not string str)
+                string? str = value switch
+                {
+                    string s => s,
+                    HelmValue { ParameterSource: not null, Expression: { } expression } => expression,
+                    HelmValue { Expression: null, ValueString: { } literal } => literal,
+                    _ => null
+                };
+
+                if (str is null)
                 {
                     errors.Add(new NotSupportedException(
                         $"Command line argument {i} on resource '{resource.Name}' must be a string, but was '{value.GetType().Name}'."));
                     continue;
                 }
 
-                Commands.Add(new(str));
+                // Helm substitutes values without YAML escaping, so quote the complete argument after evaluation.
+                if (str.ContainsHelmExpression())
+                {
+                    str = str.ToQuotedHelmTemplateExpression();
+                }
+
+                Commands.Add(str);
             }
         }
     }
@@ -707,11 +722,11 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
 
                 if (expr is { Format: "{0}", ValueProviders.Count: 1 })
                 {
-                    var inner = await ProcessValueAsync(context, executionContext, expr.ValueProviders[0], embedded).ConfigureAwait(false);
-                    // When embedded in a larger format string, convert to string for interpolation.
-                    // When at the top level, preserve the original object (e.g., HelmValue with ValuesKey)
-                    // so ProcessEnvironmentHelmExpression handles it correctly.
-                    return embedded ? inner?.ToString() ?? string.Empty : inner;
+                    // Preserve the original object (e.g., HelmValue with ValuesKey) so callers can validate it:
+                    // ProcessEnvironmentHelmExpression needs it at the top level, and container args must reject
+                    // unsupported providers instead of emitting their placeholder. Embedded callers that
+                    // interpolate the value stringify it themselves.
+                    return await ProcessValueAsync(context, executionContext, expr.ValueProviders[0], embedded).ConfigureAwait(false);
                 }
 
                 var args = new object[expr.ValueProviders.Count];

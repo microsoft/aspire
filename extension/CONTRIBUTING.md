@@ -56,6 +56,12 @@ Candidate discovery and default selection are separate. Successful `aspire ls` r
 
 Status and resource watchers run while the Aspire panel or an AppHost editor is visible, an AppHost run/debug session or attached resource debugger is active, or an explicit consumer needs data. Background tabs alone do not keep polling alive. Active watchers keep the configured polling interval and refresh when monitoring resumes.
 
+One-shot CLI commands complete after their stdout and stderr pipes close, not when the direct
+process exits. Windows can deliver final output chunks after exit; resolving earlier can truncate
+JSON snapshots or omit diagnostics needed for compatibility retries. Configured command timeouts
+and caller cancellation still bound the wait if a descendant keeps a pipe open. Disabling the
+timeout removes that deadline; it does not change cancellation support.
+
 ## Building the full repository (extension + CLI)
 
 Run `build.ps1` (Windows) or `build.sh` (Mac/Linux) from the repository root to compile the CLI, install extension dependencies, and localize. Use this when debugging the extension and CLI together. See [docs/contributing.md](/docs/contributing.md) and [docs/machine-requirements.md](/docs/machine-requirements.md) for the .NET prerequisites.
@@ -112,6 +118,8 @@ corepack yarn unit-test --run out/test/configInfoProvider.test.js --run out/test
 Editor-assistance regressions live in `editorAssistanceTools.test.ts`; shared ordinal name matching is covered by `strings.test.ts` and `launchProfiles.test.ts`. Model-facing resource sources must reject the same unsafe Unicode categories as metadata, including leading and trailing controls before trimming container images. Keep their separate length limits: 256 Unicode scalar values for sources and 128 UTF-16 code units for metadata. `dotnetDebugger.test.ts` covers both emitted process errors and synchronous Node argument-validation errors.
 
 Multi-root lifecycle tests must round-trip returned `appHostPath` selectors through subsequent operations. MCP registration tests must cover ownership changes between nested workspace folders while preserving labels and definitions for unaffected pins.
+
+Resource source navigation uses path-bearing metadata, not the display-only `resource.source`. `project.path` takes precedence over `resource.sourcePath`, which hosting publishes for language application directories even when terminal or persistent execution disables debugging. For older hosts without that property, a nonempty `resource.launchConfigurationType` selects `executable.workDir` instead of the runtime/launcher `executable.path`. Regression fixtures must include existing absolute launchers, such as Python's interpreter and Java's Windows `cmd.exe`, so they cannot pass through a missing-file fallback.
 
 Start/stop confirmations expire against monotonic time. Expiry regressions must vary wall time independently, checking just before and exactly at the deadline for both tools.
 
