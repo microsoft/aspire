@@ -21,7 +21,7 @@ using Microsoft.Extensions.Logging.Testing;
 namespace Aspire.Hosting.Tests.Orchestrator;
 
 [Trait("Partition", "3")]
-public class ParameterProcessorTests
+public class ParameterProcessorTests(ITestOutputHelper outputHelper)
 {
     [Fact]
     public async Task InitializeParametersAsync_WithValidParameters_SetsRunningState()
@@ -1842,6 +1842,108 @@ public class ParameterProcessorTests
         Assert.Equal("form-value", await secondParameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
         Assert.False(stateManager.State.TryGetPropertyValue(firstParameter.ConfigurationKey, out _));
         Assert.Equal("form-value", stateManager.State[secondParameter.ConfigurationKey]?.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, null)]
+    public async Task InitializeParametersAsync_PublishesSavedToUserSecretsProperty(bool hasSavedState, bool userSecretsAvailable, bool? expected)
+    {
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var deploymentStateManager = new CapturingMockDeploymentStateManager();
+        var parameter = CreateParameterResource("testParam", "testValue");
+        if (hasSavedState)
+        {
+            var section = await deploymentStateManager.AcquireSectionAsync(parameter.ConfigurationKey).DefaultTimeout();
+            section.SetValue("testValue");
+            await deploymentStateManager.SaveSectionAsync(section).DefaultTimeout();
+        }
+        var parameterProcessor = CreateParameterProcessor(
+            notificationService: notificationService,
+            deploymentStateManager: deploymentStateManager,
+            userSecretsManager: new MockUserSecretsManager(isAvailable: userSecretsAvailable));
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+        Assert.Equal(expected, GetSavedToUserSecretsProperty(notificationService, parameter));
+    }
+
+    [Fact]
+    public async Task SaveParameterToUserSecrets_KeepsGeneratedDefaultSavedAtStartup()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var userSecretsManager = CreateUserSecretsManager(workspace.WorkspaceRoot);
+        var parameterProcessor = CreateParameterProcessor(
+            notificationService: notificationService,
+            deploymentStateManager: new UserSecretsDeploymentStateManager(NullLogger<UserSecretsDeploymentStateManager>.Instance, userSecretsManager),
+            userSecretsManager: userSecretsManager);
+        var generatedParameter = new ParameterResource("generatedParam", parameterDefault => parameterDefault!.GetDefaultValue(), secret: true)
+        {
+            Default = new UserSecretsParameterDefault("TestApp", "generatedParam", new GenerateParameterDefault(), userSecretsManager)
+        };
+        var otherParameter = CreateParameterResource("otherParam", "initialValue");
+
+        await parameterProcessor.InitializeParametersAsync([generatedParameter, otherParameter]).DefaultTimeout();
+        var generatedValue = await generatedParameter.GetValueAsync(CancellationToken.None).DefaultTimeout();
+        Assert.True(GetSavedToUserSecretsProperty(notificationService, generatedParameter));
+        Assert.False(GetSavedToUserSecretsProperty(notificationService, otherParameter));
+
+        await parameterProcessor.SetParameterCoreAsync(otherParameter, CreateSetParameterArguments("savedValue", saveToUserSecrets: "true"), CancellationToken.None).DefaultTimeout();
+
+        var secrets = JsonNode.Parse(File.ReadAllText(userSecretsManager.FilePath))!.AsObject();
+        Assert.Equal(generatedValue, secrets["Parameters:generatedParam"]?.GetValue<string>());
+        Assert.Equal("savedValue", secrets["Parameters:otherParam"]?.GetValue<string>());
+        Assert.True(GetSavedToUserSecretsProperty(notificationService, otherParameter));
+    }
+
+    private static IUserSecretsManager CreateUserSecretsManager(DirectoryInfo directory)
+    {
+        var factory = new UserSecrets.UserSecretsManagerFactory(new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage()));
+        return factory.GetOrCreate(Path.Combine(directory.FullName, "secrets.json"));
+    }
+
+    [Fact]
+    public async Task SavedToUserSecretsProperty_UpdatedWhenValueSavedAndDeleted()
+    {
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var parameterProcessor = CreateParameterProcessor(
+            notificationService: notificationService,
+            deploymentStateManager: new CapturingMockDeploymentStateManager(),
+            userSecretsManager: new MockUserSecretsManager());
+        var parameter = CreateParameterResource("testParam", "initialValue");
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+        Assert.False(GetSavedToUserSecretsProperty(notificationService, parameter));
+
+        await parameterProcessor.SetParameterCoreAsync(parameter, CreateSetParameterArguments("unsavedValue"), CancellationToken.None).DefaultTimeout();
+        Assert.False(GetSavedToUserSecretsProperty(notificationService, parameter));
+
+        await parameterProcessor.SetParameterCoreAsync(parameter, CreateSetParameterArguments("savedValue", saveToUserSecrets: "true"), CancellationToken.None).DefaultTimeout();
+        Assert.True(GetSavedToUserSecretsProperty(notificationService, parameter));
+
+        // Clearing the value without deleting it from user secrets leaves the saved value in place.
+        await parameterProcessor.DeleteParameterCoreAsync(parameter, CreateDeleteParameterArguments(), CancellationToken.None).DefaultTimeout();
+        Assert.True(GetSavedToUserSecretsProperty(notificationService, parameter));
+
+        await parameterProcessor.DeleteParameterCoreAsync(parameter, CreateDeleteParameterArguments(deleteFromUserSecrets: "true"), CancellationToken.None).DefaultTimeout();
+        Assert.False(GetSavedToUserSecretsProperty(notificationService, parameter));
+    }
+
+    private static bool? GetSavedToUserSecretsProperty(ResourceNotificationService notificationService, ParameterResource parameter)
+    {
+        Assert.True(notificationService.TryGetCurrentState(parameter.Name, out var resourceEvent));
+        var property = resourceEvent.Snapshot.Properties.SingleOrDefault(p => p.Name == KnownProperties.Parameter.SavedToUserSecrets);
+        if (property is null)
+        {
+            return null;
+        }
+
+        Assert.Equal(MessageStrings.ResourcePropertyParameterSavedToUserSecretsDisplayName, property.DisplayName);
+        Assert.True(property.IsHighlighted);
+        Assert.Equal(1, property.SortOrder);
+        return Assert.IsType<bool>(property.Value);
     }
 
     private static InteractionInputCollection CreateSetParameterArguments(string? value, string? saveToUserSecrets = null)

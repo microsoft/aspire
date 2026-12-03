@@ -531,6 +531,16 @@ public class ParameterResource : Resource, IExpressionValue
         };
     }
 
+    internal static ResourcePropertySnapshot CreateSavedToUserSecretsSnapshotProperty(bool isSaved)
+    {
+        return new(KnownProperties.Parameter.SavedToUserSecrets, isSaved)
+        {
+            DisplayName = ResourcePropertyParameterSavedToUserSecretsDisplayName,
+            IsHighlighted = true,
+            SortOrder = 1
+        };
+    }
+
     /// <summary>
     /// Gets the value of the parameter asynchronously, waiting if necessary for the value to be set.
     /// </summary>
