@@ -4647,6 +4647,73 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task AddCommand_PackageIdMatchTakesPrecedenceOverFriendlyNameMatch(bool filterPolyglot, bool packageIdMatchIsPolyglotCompatible)
+    {
+        // 'Redis' is the full ID of one package and, case-insensitively, the friendly name of
+        // Aspire.Hosting.Redis. The package ID match must win, even though official packages sort first.
+        string? addedPackageId = null;
+        var testInteractionService = new TestInteractionService();
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.ts"));
+        File.WriteAllText(appHostFile.FullName, string.Empty);
+
+        var implicitCache = new FakeNuGetPackageCache
+        {
+            GetIntegrationPackagesAsyncCallback = (_, _, _, _) => Task.FromResult<IEnumerable<NuGetPackage>>(
+                [CreatePackage("Aspire.Hosting.Redis", "1.0.0"), CreatePackage("Redis", "1.0.0")]),
+            GetPackagesAsyncCallback = (_, query, _, _, _, _, _) => Task.FromResult<IEnumerable<NuGetPackage>>(
+                query == "tags:polyglot"
+                    ? [CreatePackage("Aspire.Hosting.Redis", "1.0.0"), .. packageIdMatchIsPolyglotCompatible ? [CreatePackage("Redis", "1.0.0")] : Array.Empty<NuGetPackage>()]
+                    : [])
+        };
+
+        var tsFactory = new TestTypeScriptStarterProjectFactory((_, _, _) => Task.FromResult(true));
+        tsFactory.Project.AddPackageAsyncCallback = (context, _) =>
+        {
+            addedPackageId = context.PackageId;
+            return Task.FromResult(true);
+        };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.EnabledFeatures = filterPolyglot ? [KnownFeatures.PolyglotIntegrationFilterEnabled] : [];
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+            options.InteractionServiceFactory = _ => testInteractionService;
+            options.PackagingServiceFactory = _ => new TestPackagingService
+            {
+                GetChannelsAsyncCallback = _ => Task.FromResult<IEnumerable<PackageChannel>>([
+                    PackageChannel.CreateImplicitChannel(implicitCache, new TestFeatures(), NullLogger.Instance)
+                ])
+            };
+        });
+        services.AddSingleton<IAppHostProjectFactory>(tsFactory);
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<AddCommand>();
+        var result = command.Parse($"add Redis --apphost \"{appHostFile.FullName}\"");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        if (packageIdMatchIsPolyglotCompatible)
+        {
+            Assert.Equal(0, exitCode);
+            Assert.Equal("Redis", addedPackageId);
+        }
+        else
+        {
+            Assert.Equal(CliExitCodes.FailedToAddPackage, exitCode);
+            Assert.Null(addedPackageId);
+            Assert.Equal(
+                [string.Format(CultureInfo.CurrentCulture, AddCommandStrings.IntegrationNotPolyglotCompatible, "Redis", KnownLanguageId.TypeScript)],
+                testInteractionService.DisplayedErrors);
+        }
+    }
+
+    [Theory]
     [InlineData("redis", "Aspire.Hosting.Redis", "Aspire.Hosting.Redis", null, true)]
     [InlineData("Aspire.Hosting.Redis", "Aspire.Hosting.Redis", "Aspire.Hosting.Redis", null, true)]
     [InlineData("CommunityToolkit.Aspire.Hosting.Redis", "CommunityToolkit.Aspire.Hosting.Redis", "CommunityToolkit.Aspire.Hosting.Redis", null, true)]

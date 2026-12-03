@@ -263,14 +263,11 @@ internal sealed class AddCommand : BaseCommand
 
             if (applyPolyglotFilter)
             {
-                bool MatchesIntegrationName((string FriendlyName, NuGetPackage Package, PackageChannel Channel) p)
-                    => IsExactIntegrationMatch(p, integrationName);
+                var exactMatches = GetExactIntegrationMatches(packagesWithShortName, integrationName);
 
                 // If the user named a specific integration that exists but is not polyglot-compatible, give a
                 // precise, actionable error rather than silently dropping it and fuzzy-matching something else.
-                if (integrationName is not null
-                    && packagesWithShortName.Any(p => MatchesIntegrationName(p) && !polyglotCompatibleIds.Contains(p.Package.Id))
-                    && !packagesWithShortName.Any(p => MatchesIntegrationName(p) && polyglotCompatibleIds.Contains(p.Package.Id)))
+                if (exactMatches.Count > 0 && !exactMatches.Any(p => polyglotCompatibleIds.Contains(p.Package.Id)))
                 {
                     var notCompatibleMessage = string.Format(CultureInfo.CurrentCulture, AddCommandStrings.IntegrationNotPolyglotCompatible, integrationName, project.LanguageId);
                     return AddCommandFailure(CliExitCodes.FailedToAddPackage, notCompatibleMessage);
@@ -293,9 +290,7 @@ internal sealed class AddCommand : BaseCommand
                 }
             }
 
-            var filteredPackagesWithShortName = packagesWithShortName
-                .Where(p => IsExactIntegrationMatch(p, integrationName))
-                .ToList();
+            var filteredPackagesWithShortName = GetExactIntegrationMatches(packagesWithShortName, integrationName);
             var packageMatchKind = filteredPackagesWithShortName.Count > 0
                 ? ProfilingTelemetry.Values.AddPackageMatchKindExact
                 : ProfilingTelemetry.Values.AddPackageMatchKindNone;
@@ -891,11 +886,31 @@ internal sealed class AddCommand : BaseCommand
         string? SourceOverride);
 
     // Package IDs are case-insensitive, and friendly names are generated in lowercase, so a selector
-    // such as 'Redis' should match the 'redis' integration.
-    private static bool IsExactIntegrationMatch((string FriendlyName, NuGetPackage Package, PackageChannel Channel) package, string? integrationName)
-        => integrationName is not null &&
-            (string.Equals(package.FriendlyName, integrationName, StringComparison.OrdinalIgnoreCase) ||
-             string.Equals(package.Package.Id, integrationName, StringComparisons.NuGetPackageId));
+    // such as 'Redis' should match the 'redis' integration. A full package ID match takes precedence
+    // over friendly-name matches: package ID 'Redis' and Aspire.Hosting.Redis (friendly name 'redis')
+    // both match 'Redis', and without this precedence the official-package sort would silently pick
+    // Aspire.Hosting.Redis over the package the user named exactly.
+    private static List<(string FriendlyName, NuGetPackage Package, PackageChannel Channel)> GetExactIntegrationMatches(
+        IReadOnlyList<(string FriendlyName, NuGetPackage Package, PackageChannel Channel)> packages,
+        string? integrationName)
+    {
+        if (integrationName is null)
+        {
+            return [];
+        }
+
+        var packageIdMatches = packages
+            .Where(p => string.Equals(p.Package.Id, integrationName, StringComparisons.NuGetPackageId))
+            .ToList();
+        if (packageIdMatches.Count > 0)
+        {
+            return packageIdMatches;
+        }
+
+        return packages
+            .Where(p => string.Equals(p.FriendlyName, integrationName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
 
     // Thrown when the user's input doesn't match complete search results. Unlike EmptyChoicesException,
     // which also covers empty or failed searches, this is a validation outcome that isn't recorded as an error.
