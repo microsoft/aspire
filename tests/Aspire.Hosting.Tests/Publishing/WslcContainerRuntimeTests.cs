@@ -213,18 +213,23 @@ public class WslcContainerRuntimeTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task DockerfilePublishing_RejectsArchiveDestinationWithoutOutputPath()
+    public async Task DockerfilePublishing_RejectsArchiveDestination()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
         using var workspace = TemporaryWorkspace.Create(output);
         var runner = new TestProcessRunner();
         builder.Services.AddSingleton<IProcessRunner>(runner);
         builder.Services.Configure<DcpOptions>(options => options.ContainerRuntime = "wslc");
+
+        // A configured OutputPath gets past the runtime-independent "Archive requires OutputPath"
+        // validation, so this exercises WSLc's own rejection of Dockerfile archive output.
+        var outputPath = Path.Combine(workspace.WorkspaceRoot.FullName, "archives");
         var resource = builder.AddDockerfile("program", workspace.WorkspaceRoot.FullName)
             .WithContainerBuildOptions(options =>
             {
                 options.TargetPlatform = null;
                 options.Destination = ContainerImageDestination.Archive;
+                options.OutputPath = outputPath;
             });
         using var app = builder.Build();
         var manager = app.Services.GetRequiredService<IResourceContainerImageManager>();

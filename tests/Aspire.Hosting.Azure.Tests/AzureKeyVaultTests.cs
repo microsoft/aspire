@@ -1,10 +1,13 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Azure.Provisioning;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Azure.Provisioning;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.Azure.Tests;
@@ -86,6 +89,80 @@ public class AzureKeyVaultTests(ITestOutputHelper testOutputHelper)
 
         Assert.Equal("MY_SECRET", pubishKvp.Key);
         Assert.Equal("{myKeyVault.secrets.mySecret}", pubishKvp.Value);
+    }
+
+    [Fact]
+    public async Task KeyVaultSecretReferenceWaitsForVaultAndOwnerProvisioning()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        var kv = builder.AddAzureKeyVault("myKeyVault");
+        var owner = builder.AddAzureInfrastructure("owner", _ => { });
+        kv.Resource.ProvisioningTaskCompletionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        owner.Resource.ProvisioningTaskCompletionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var secretReference = kv.Resource.GetSecret("mySecret");
+        secretReference.SecretOwner = owner.Resource;
+
+        // Expression values resolve concurrently, so the secret is read while the vault URI is still
+        // waiting for provisioning and before the secret resolver has been configured.
+        var expression = ReferenceExpression.Create($"{kv.Resource.VaultUri};{secretReference}");
+        var valueTask = expression.GetValueAsync(CancellationToken.None).AsTask();
+        Assert.False(valueTask.IsCompleted);
+
+        kv.Resource.Outputs["vaultUri"] = "https://myKeyVault.vault.azure.net/";
+        kv.Resource.SecretResolver = (s, ct) => Task.FromResult<string?>("my secret value");
+        kv.Resource.ProvisioningTaskCompletionSource.SetResult();
+
+        // Start after vault provisioning so pending vault continuations cannot hide a missing owner wait.
+        var secretValueTask = secretReference.GetValueAsync(CancellationToken.None).AsTask();
+        Assert.False(secretValueTask.IsCompleted);
+
+        owner.Resource.ProvisioningTaskCompletionSource.SetResult();
+
+        Assert.Equal("my secret value", await secretValueTask.DefaultTimeout());
+        Assert.Equal("https://myKeyVault.vault.azure.net/;my secret value", await valueTask.DefaultTimeout());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AddSecret_CannotReadFromItsOwnVaultDuringProvisioning(bool useSecretResource)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var kv = builder.AddAzureKeyVault("myKeyVault");
+        var sourceValue = builder.AddParameter("source-value", "value", secret: true);
+        var source = kv.AddSecret("source-key", sourceValue);
+        IAzureKeyVaultSecretReference reference = useSecretResource ? source.Resource : kv.GetSecret("source-key");
+        kv.AddSecret("derived-key", ReferenceExpression.Create($"prefix-{reference}"));
+        kv.Resource.ProvisioningTaskCompletionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = kv.Resource.GetBicepTemplateString();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            BicepUtilities.SetParametersAsync(new JsonObject(), kv.Resource, builder.ExecutionContext, skipKnownValues: true, cancellationToken: cts.Token)).DefaultTimeout();
+
+        Assert.Contains("Cannot read secret 'source-key' from Key Vault 'myKeyVault' while provisioning 'myKeyVault'", exception.Message);
+        Assert.False(kv.Resource.ProvisioningTaskCompletionSource.Task.IsCompleted);
+    }
+
+    [Fact]
+    public async Task KeyVaultSecretReference_CannotWaitForItsOwnerWhileResolvingOwnerParameters()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var kv = builder.AddAzureKeyVault("myKeyVault");
+        var owner = builder.AddAzureInfrastructure("owner", _ => { });
+        kv.Resource.ProvisioningTaskCompletionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        owner.Resource.ProvisioningTaskCompletionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reference = kv.GetSecret("source-key");
+        reference.SecretOwner = owner.Resource;
+        owner.Resource.Parameters["value"] = reference;
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            BicepUtilities.SetParametersAsync(new JsonObject(), owner.Resource, builder.ExecutionContext, cancellationToken: cts.Token)).DefaultTimeout();
+
+        Assert.Contains("Cannot read secret 'source-key' from Key Vault 'myKeyVault' while provisioning 'owner'", exception.Message);
     }
 
     [Fact]
@@ -463,7 +540,7 @@ public class AzureKeyVaultTests(ITestOutputHelper testOutputHelper)
         keyVault.Resource.Annotations.Add(new ConnectionStringRedirectAnnotation(redirectTarget));
 
         var connectionString = keyVault.Resource.ConnectionStringExpression;
-        var connectionStringValue = await keyVault.Resource.GetConnectionStringAsync(default);
+        var connectionStringValue = await keyVault.Resource.GetConnectionStringAsync(new ValueProviderContext(), TestContext.Current.CancellationToken);
 
         Assert.Equal(redirectTarget.ConnectionStringExpression.ValueExpression, connectionString.ValueExpression);
         Assert.Equal("https://redirected-vault.vault.azure.net", connectionStringValue);
@@ -492,7 +569,7 @@ public class AzureKeyVaultTests(ITestOutputHelper testOutputHelper)
         // Add ConnectionStringRedirectAnnotation - this should take precedence
         keyVault.Resource.Annotations.Add(new ConnectionStringRedirectAnnotation(redirectTarget));
 
-        var connectionStringValue = await keyVault.Resource.GetConnectionStringAsync(default);
+        var connectionStringValue = await keyVault.Resource.GetConnectionStringAsync();
 
         // The redirect annotation should take precedence over emulator
         Assert.Equal("https://redirected-vault.vault.azure.net", connectionStringValue);

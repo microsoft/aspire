@@ -13,6 +13,7 @@ using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Internal;
 using Aspire.Hosting.Utils;
 using Aspire.Shared;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.Publishing;
@@ -272,26 +273,24 @@ internal sealed class ResourceContainerImageManager(
         IResource resource,
         CancellationToken cancellationToken)
     {
-        var options = new ResolvedContainerBuildOptions
-        {
-            LocalImageName = resource.Name,
-            LocalImageTag = "latest"
-        };
-
         var context = await resource.ProcessContainerBuildOptionsCallbackAsync(
             serviceProvider,
             logger,
             executionContext,
             cancellationToken).ConfigureAwait(false);
 
-        options.OutputPath = context.OutputPath;
-        options.ImageFormat = context.ImageFormat;
-        options.TargetPlatform = context.TargetPlatform;
-        options.Destination = context.Destination;
-        options.LocalImageName = context.LocalImageName ?? options.LocalImageName;
-        options.LocalImageTag = context.LocalImageTag ?? options.LocalImageTag;
-
-        return options;
+        var (localImageName, localImageTag) = context.GetLocalImageNameAndTag();
+        return new ResolvedContainerBuildOptions
+        {
+            // Docker and Podman treat an empty output path as "no archive", so normalize it to unset here and
+            // let every consumer use a single null check.
+            OutputPath = string.IsNullOrEmpty(context.OutputPath) ? null : context.OutputPath,
+            ImageFormat = context.ImageFormat,
+            TargetPlatform = context.TargetPlatform,
+            Destination = context.Destination,
+            LocalImageName = localImageName,
+            LocalImageTag = localImageTag
+        };
     }
 
     public async Task BuildImagesAsync(IEnumerable<IResource> resources, CancellationToken cancellationToken = default)
@@ -382,6 +381,7 @@ internal sealed class ResourceContainerImageManager(
         logger.LogInformation("Building container image for resource {ResourceName}", resource.Name);
 
         var options = await ResolveContainerBuildOptionsAsync(resource, cancellationToken).ConfigureAwait(false);
+        ThrowIfArchiveHasNoOutputPath(resource, options);
 
         if (ResourceRequiresContainerRuntime(resource, options))
         {
@@ -400,9 +400,20 @@ internal sealed class ResourceContainerImageManager(
 
         if (resource.TryGetLastAnnotation<DockerfileBuildAnnotation>(out var dockerfileBuildAnnotation))
         {
-            if (!resource.TryGetContainerImageName(out var imageName))
+            if (!resource.TryGetContainerImageName(out var imageReference))
             {
                 throw new InvalidOperationException($"The container image name for resource '{resource.Name}' could not be determined.");
+            }
+
+            var (imageName, imageTag) = ResourceExtensions.SplitContainerImageNameAndTag(imageReference);
+            if (!string.IsNullOrEmpty(options.OutputPath))
+            {
+                // An archive build exports the image to a file instead of loading it for push or deployment,
+                // so the caller's local name and tag can drive --tag, the archive file name and the archive's
+                // image reference. Builds that load the image keep the resource's container image name because
+                // push, local registry tagging and deployment targets look the image up by that name.
+                imageName = options.LocalImageName;
+                imageTag = options.LocalImageTag;
             }
 
             // This is a container resource so we'll use the container runtime to build the image
@@ -410,6 +421,7 @@ internal sealed class ResourceContainerImageManager(
                 resource,
                 dockerfileBuildAnnotation,
                 imageName,
+                imageTag,
                 options,
                 cancellationToken).ConfigureAwait(false);
             return;
@@ -432,12 +444,13 @@ internal sealed class ResourceContainerImageManager(
     {
         logger.LogInformation("Building container image for resource {ResourceName}", resource.Name);
         var options = await ResolveContainerBuildOptionsAsync(resource, cancellationToken).ConfigureAwait(false);
-        if (options.Destination == ContainerImageDestination.Archive &&
-            string.IsNullOrEmpty(options.OutputPath))
+        ThrowIfArchiveHasNoOutputPath(resource, options);
+
+        if (!string.IsNullOrEmpty(options.OutputPath))
         {
-            throw new InvalidOperationException(
-                $"Resource '{resource.Name}' has Destination set to Archive but OutputPath is not configured. " +
-                "Please set the OutputPath in the container build options.");
+            WarnIfCompressedArchiveExtension(
+                resource,
+                DotnetProgramPublishing.GetArchiveOutputPath(options.OutputPath, options.LocalImageName));
         }
 
         var hasContainerFiles = resource.TryGetAnnotationsOfType<ContainerFilesDestinationAnnotation>(out _);
@@ -603,7 +616,11 @@ internal sealed class ResourceContainerImageManager(
 
         if (!string.IsNullOrEmpty(options.OutputPath))
         {
-            arguments.Add(MsBuildResponseFileFactory.CreatePropertyArgument("ContainerArchiveOutputPath", options.OutputPath));
+            // Resolve directories to an explicit file so the SDK writes exactly the archive that the
+            // layering path and ContainerImageReference use, instead of its own "<repository>.tar.gz".
+            arguments.Add(MsBuildResponseFileFactory.CreatePropertyArgument(
+                "ContainerArchiveOutputPath",
+                DotnetProgramPublishing.GetArchiveOutputPath(options.OutputPath, options.LocalImageName)));
         }
 
         if (options.ImageFormat is not null)
@@ -617,7 +634,7 @@ internal sealed class ResourceContainerImageManager(
             arguments.Add(MsBuildResponseFileFactory.CreatePropertyArgument("ContainerImageFormat", format));
         }
 
-        AddTargetPlatformArguments(arguments, options.TargetPlatform);
+        AddTargetPlatformArguments(arguments, options.TargetPlatform, projectMetadata.IsFileBasedApp);
 
         if (resource.TryGetLastAnnotation<DockerfileBaseImageAnnotation>(out var baseImageAnnotation) &&
             baseImageAnnotation.RuntimeImage is string baseImage)
@@ -744,8 +761,7 @@ internal sealed class ResourceContainerImageManager(
             IReadOnlyList<DotnetProgramBuildEnvironmentCallbackAnnotation> callbacks,
             CancellationToken cancellationToken)
     {
-        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        var unresolvedEnvironment = new Dictionary<string, object>(comparer);
+        var unresolvedEnvironment = new Dictionary<string, object>(StringComparers.CurrentOSEnvironmentVariableName);
 
         if (callbacks.Count > 0)
         {
@@ -766,7 +782,7 @@ internal sealed class ResourceContainerImageManager(
             }
         }
 
-        var environment = new Dictionary<string, string>(unresolvedEnvironment.Count, comparer);
+        var environment = new Dictionary<string, string>(unresolvedEnvironment.Count, StringComparers.CurrentOSEnvironmentVariableName);
         foreach (var (name, value) in unresolvedEnvironment)
         {
             if (value is not string stringValue)
@@ -783,7 +799,8 @@ internal sealed class ResourceContainerImageManager(
 
         var responseFile = await MsBuildResponseFileFactory.CreateAsync(
             environment,
-            logger,
+            projectMetadata.IsFileBasedApp,
+            serviceProvider.GetRequiredService<IFileSystemService>().TempDirectory,
             cancellationToken).ConfigureAwait(false);
         var workingDirectory = projectMetadata.BuildWorkingDirectory ??
             Path.GetDirectoryName(projectMetadata.ProjectPath);
@@ -825,7 +842,7 @@ internal sealed class ResourceContainerImageManager(
                     "-getProperty:ContainerWorkingDirectory",
                     "-v:q"
                 };
-            AddTargetPlatformArguments(arguments, options.TargetPlatform);
+            AddTargetPlatformArguments(arguments, options.TargetPlatform, projectMetadata.IsFileBasedApp);
             if (buildContext.ResponseFile is not null)
             {
                 arguments.Add(buildContext.ResponseFile.Argument);
@@ -890,7 +907,8 @@ internal sealed class ResourceContainerImageManager(
 
     private static void AddTargetPlatformArguments(
             List<string> arguments,
-            ContainerTargetPlatform? targetPlatform)
+            ContainerTargetPlatform? targetPlatform,
+            bool isFileBasedApp)
     {
         if (targetPlatform is null)
         {
@@ -900,11 +918,26 @@ internal sealed class ResourceContainerImageManager(
         var runtimeIdentifiers = targetPlatform.Value.ToMSBuildRuntimeIdentifierString();
         if (runtimeIdentifiers.Contains(';'))
         {
-            // ArgumentList preserves "linux-x64;linux-arm64" as one argument, but MSBuild still
-            // splits property switches on ';'. Escape the value for that second parsing layer.
-            // https://github.com/dotnet/msbuild/issues/471
-            arguments.Add(MsBuildResponseFileFactory.CreatePropertyArgument("RuntimeIdentifiers", runtimeIdentifiers));
-            arguments.Add(MsBuildResponseFileFactory.CreatePropertyArgument("ContainerRuntimeIdentifiers", runtimeIdentifiers));
+            // The SDK prefers singular RIDs and can derive the container RID from RuntimeIdentifier.
+            // Clear both so inherited or project defaults cannot turn an explicit multi-platform build into a single image.
+            arguments.Add(MsBuildResponseFileFactory.CreatePropertyArgument("RuntimeIdentifier", string.Empty));
+            arguments.Add(MsBuildResponseFileFactory.CreatePropertyArgument("ContainerRuntimeIdentifier", string.Empty));
+            var runtimeIdentifierList = runtimeIdentifiers.Split(';');
+            if (isFileBasedApp)
+            {
+                // "dotnet publish app.cs" passes property switches to the virtual project as global properties
+                // without MSBuild's switch parser, so quoting the list fails with NETSDK1083 for '"linux-x64'.
+                arguments.Add(MsBuildResponseFileFactory.CreateFileBasedAppListPropertyArgument("RuntimeIdentifiers", runtimeIdentifierList));
+                arguments.Add(MsBuildResponseFileFactory.CreateFileBasedAppListPropertyArgument("ContainerRuntimeIdentifiers", runtimeIdentifierList));
+            }
+            else
+            {
+                // ArgumentList preserves "linux-x64;linux-arm64" as one argument, but MSBuild still
+                // splits property switches on ';' (https://github.com/dotnet/msbuild/issues/471).
+                // Percent-escaping the separator would make the SDK see one RID, so quote the list instead.
+                arguments.Add(MsBuildResponseFileFactory.CreateListPropertyArgument("RuntimeIdentifiers", runtimeIdentifierList));
+                arguments.Add(MsBuildResponseFileFactory.CreateListPropertyArgument("ContainerRuntimeIdentifiers", runtimeIdentifierList));
+            }
         }
         else
         {
@@ -968,7 +1001,34 @@ internal sealed class ResourceContainerImageManager(
         return null;
     }
 
-    private async Task BuildContainerImageFromDockerfileAsync(IResource resource, DockerfileBuildAnnotation dockerfileBuildAnnotation, string imageName, ResolvedContainerBuildOptions options, CancellationToken cancellationToken)
+    private static void ThrowIfArchiveHasNoOutputPath(IResource resource, ResolvedContainerBuildOptions options)
+    {
+        // The publish pipeline validates this too, but BuildImageAsync can be called directly. Without this
+        // check, an archive build with no output path would succeed without writing an archive.
+        if (options.Destination == ContainerImageDestination.Archive && options.OutputPath is null)
+        {
+            throw new InvalidOperationException(
+                $"Resource '{resource.Name}' has Destination set to Archive but OutputPath is not configured. " +
+                "Please set the OutputPath in the container build options.");
+        }
+    }
+
+    private void WarnIfCompressedArchiveExtension(IResource resource, string archivePath)
+    {
+        // Container image archives are uncompressed tars on every publishing path, matching the .NET SDK and
+        // Docker/Podman. A ".gz" name most likely means the caller expects gzip, and consumers such as
+        // `oras cp --from-oci-layout` read the file as a plain tar, so call out the mismatch.
+        if (DotnetProgramPublishing.HasCompressedArchiveExtension(archivePath))
+        {
+            logger.LogWarning(
+                "The container image archive for resource {ResourceName} is written to {ArchivePath} as an uncompressed tar file. " +
+                "Use a .tar extension to match its format.",
+                resource.Name,
+                archivePath);
+        }
+    }
+
+    private async Task BuildContainerImageFromDockerfileAsync(IResource resource, DockerfileBuildAnnotation dockerfileBuildAnnotation, string imageName, string? imageTag, ResolvedContainerBuildOptions options, CancellationToken cancellationToken)
     {
         var containerRuntime = await GetContainerRuntimeAsync(cancellationToken).ConfigureAwait(false);
         logger.LogInformation("Building image: {ResourceName}", resource.Name);
@@ -995,21 +1055,19 @@ internal sealed class ResourceContainerImageManager(
             resolvedBuildSecrets[buildSecret.Key] = new BuildImageSecretValue(resolvedValue, secretType);
         }
 
-        // ensure outputPath is created if specified since docker/podman won't create it for us
+        // Docker and Podman won't create the archive's directory. OutputPath can name the archive file
+        // itself, so create the directory that contains the resolved archive rather than OutputPath.
         if (options.OutputPath is { } outputPath)
         {
-            Directory.CreateDirectory(outputPath);
+            var archivePath = Path.GetFullPath(ResourceExtensions.GetContainerImageArchivePath(outputPath, imageName, imageTag));
+            Directory.CreateDirectory(Path.GetDirectoryName(archivePath)!);
+            WarnIfCompressedArchiveExtension(resource, archivePath);
         }
-
-        // Parse image name and tag
-        var imageNameParts = imageName.Split(':', 2);
-        var imageNameOnly = imageNameParts[0];
-        var imageTag = imageNameParts.Length > 1 ? imageNameParts[1] : null;
 
         // Create a ContainerImageBuildOptions for the container runtime
         var containerBuildOptions = new ContainerImageBuildOptions
         {
-            ImageName = imageNameOnly,
+            ImageName = imageName,
             Tag = imageTag,
             Destination = options.Destination,
             OutputPath = options.OutputPath,
