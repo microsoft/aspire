@@ -228,6 +228,8 @@ internal sealed class UpdateCommand : BaseCommand
     {
         if (parseResult.GetValue(s_configSourceOption))
         {
+            ConfigSources.EnsureEnabled();
+
             var requestedFile = parseResult.GetValue(s_appHostOption);
             if (requestedFile is not null && !requestedFile.Exists && !Directory.Exists(requestedFile.FullName))
             {
@@ -960,7 +962,7 @@ internal sealed class UpdateCommand : BaseCommand
 
         var exeName = _environment.IsWindows() ? "aspire.exe" : "aspire";
         var targetExePath = Path.Combine(installDir, exeName);
-        var tempExtractDir = _temporaryStorage.CreateTempSubdirectory("aspire-cli-extract").FullName;
+        var tempExtractDir = _temporaryStorage.CreateTempSubdirectory("extract-").FullName;
 
         try
         {

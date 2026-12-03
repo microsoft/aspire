@@ -119,7 +119,7 @@ public class ChildProcessTests(ProcessTestFixture fixture)
         using var readiness = new ProcessTestReadiness();
         await using var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("wait", readiness.Name), new ChildProcessOptions());
         await process.StartAsync(TestContext.Current.CancellationToken);
-        var identity = await readiness.ReadRuntimeAsync();
+        var identity = await readiness.ReadTargetAsync();
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
@@ -135,7 +135,7 @@ public class ChildProcessTests(ProcessTestFixture fixture)
         using var readiness = new ProcessTestReadiness();
         await using var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("wait", readiness.Name), new ChildProcessOptions());
         await process.StartAsync(TestContext.Current.CancellationToken);
-        var identity = await readiness.ReadRuntimeAsync();
+        var identity = await readiness.ReadTargetAsync();
         using var observedProcess = Process.GetProcessById(identity.ProcessId);
 
         await process.DisposeAsync();
@@ -143,6 +143,43 @@ public class ChildProcessTests(ProcessTestFixture fixture)
         await observedProcess.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30));
         Assert.True(observedProcess.HasExited);
         await process.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task OwnedTree_DisposalRacingRootExitObserverPreservesCommandStatus()
+    {
+        // ProcessScope observes root exit while its owner disposes on a disconnect
+        // (https://github.com/microsoft/aspire/issues/21940). Neither path may lose the
+        // reported status or fail cleanup because the other is using the completion file.
+        await Task.WhenAll(Enumerable.Range(0, 16).Select(async _ =>
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                await using var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("argv"),
+                    new ChildProcessOptions
+                    {
+                        Lifetime = ChildProcessLifetime.OwnedTree,
+                        TemporaryStorage = TestTemporaryStorage.Create(),
+                        CreateSupervisorStartInfo = fixture.CreateSupervisorStartInfo
+                    });
+                await process.StartAsync(TestContext.Current.CancellationToken);
+                var rootExit = process.WaitForRootExitAsync(CancellationToken.None);
+                try
+                {
+                    using var supervisor = Process.GetProcessById(process.ProcessId);
+                    await supervisor.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30));
+                }
+                catch (ArgumentException)
+                {
+                    // The root-exit observer already reaped the supervisor.
+                }
+
+                // Dispose explicitly, while the observer may still be reading the completion report.
+                await process.DisposeAsync();
+
+                Assert.Equal(0, await rootExit.WaitAsync(TimeSpan.FromSeconds(30)));
+            }
+        }));
     }
 
     [Theory]
@@ -303,7 +340,7 @@ public class ChildProcessTests(ProcessTestFixture fixture)
             }));
         var process = lifetime.Instance;
         await process.StartAsync(TestContext.Current.CancellationToken);
-        ProcessTestIdentity[] identities = ownedTree ? await readiness.ReadTreeAsync() : [await readiness.ReadRuntimeAsync()];
+        ProcessTestIdentity[] identities = ownedTree ? await readiness.ReadTreeAsync() : [await readiness.ReadTargetAsync()];
         cancellation.Cancel();
         var shutdown = dispose
             ? process.DisposeAsync().AsTask()
@@ -367,7 +404,7 @@ public class ChildProcessTests(ProcessTestFixture fixture)
                 }
             });
         await process.StartAsync(TestContext.Current.CancellationToken);
-        var identity = await readiness.ReadRuntimeAsync();
+        var identity = await readiness.ReadTargetAsync();
         cancellation.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => process.WaitForExitAsync(cancellation.Token))
@@ -470,7 +507,7 @@ public class ChildProcessTests(ProcessTestFixture fixture)
                 RequestGracefulShutdownAsync = (_, _) => Task.CompletedTask
             });
         await process.StartAsync(TestContext.Current.CancellationToken);
-        var identity = await readiness.ReadRuntimeAsync();
+        var identity = await readiness.ReadTargetAsync();
         cancellation.Cancel();
 
         var exception = await Assert.ThrowsAsync<AggregateException>(() => process.WaitForExitAsync(cancellation.Token));

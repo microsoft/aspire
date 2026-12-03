@@ -133,7 +133,25 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to View traces with spans that started in this interval. Some traces may not include a request counted in this bar..
+        ///   Looks up a localized string similar to Some traces may not include a request counted in this bar..
+        /// </summary>
+        public static string HomeActivityBucketTraceCaveat {
+            get {
+                return ResourceManager.GetString("HomeActivityBucketTraceCaveat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to View traces with error spans that started in this interval..
+        /// </summary>
+        public static string HomeActivityBucketErrorTraceHint {
+            get {
+                return ResourceManager.GetString("HomeActivityBucketErrorTraceHint", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to View traces with spans that started in this interval..
         /// </summary>
         public static string HomeActivityBucketTraceHint {
             get {
@@ -1222,7 +1240,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Open console.
+        ///   Looks up a localized string similar to Expand console logs.
         /// </summary>
         public static string ResourceOverviewOpenConsole {
             get {

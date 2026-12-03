@@ -43,12 +43,6 @@ public partial class FoundryModel
         public static readonly FoundryModel ClaudeHaiku45 = new() { Name = "claude-haiku-4-5", Version = "2", Format = "Anthropic" };
 
         /// <summary>
-        /// Claude Haiku 5.5 is the fastest and most efficient model in the Claude 5.5 family, built for high-volume, latency-sensitive work. It is Anthropic's most capable Haiku yet, and a step up over Haiku 4.5 on coding and agent tasks.
-        /// </summary>
-        [AspireValue("FoundryModels")]
-        public static readonly FoundryModel ClaudeHaiku55 = new() { Name = "claude-haiku-5-5", Version = "2", Format = "Anthropic" };
-
-        /// <summary>
         /// Claude Mythos 5 (gated) is a new class of intelligence for cybersecurity, coding, and long-running agents. Only available as a gated research preview with access prioritized for defensive cybersecurity use cases
         /// </summary>
         [AspireValue("FoundryModels")]
