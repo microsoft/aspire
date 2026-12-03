@@ -1020,6 +1020,57 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task PrepareDeploymentTargets_ReportsReferencedResourceFailureOnce()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var environment = builder.AddKubernetesEnvironment("env").WithDashboard(false);
+        var consumer = builder.AddContainer("consumer", "nginx");
+        var dependency = builder.AddContainer("dependency", "nginx")
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithBindMount("./data", "/data");
+        consumer.WithEnvironment("TARGET", dependency.GetEndpoint("http"))
+            .WithEnvironment(context => context.EnvironmentVariables["INVALID"] = new[] { "invalid" });
+        using var app = builder.Build();
+        var steps = await PipelineStepTestHelpers.CreateStepsAsync(app.Services, environment.Resource);
+        var prepare = Assert.Single(steps, step => step.Name == "prepare-deployment-targets-env");
+
+        var error = await Assert.ThrowsAsync<AggregateException>(() => PipelineStepTestHelpers.RunStepAsync(app.Services, prepare));
+
+        Assert.Equal(2, error.InnerExceptions.Count);
+        Assert.Contains(error.InnerExceptions, ex => ex.Message.Contains("Resource 'dependency' has bind mounts", StringComparison.Ordinal));
+        Assert.Contains(error.InnerExceptions, ex => ex.Message.Contains("environment variable 'INVALID' on resource 'consumer'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task PrepareDeploymentTargets_RetryAfterReferencedResourceFailure()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var environment = builder.AddKubernetesEnvironment("env").WithDashboard(false);
+        var consumer = builder.AddContainer("consumer", "nginx");
+        var dependency = builder.AddContainer("dependency", "nginx")
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithBindMount("./data", "/data");
+        consumer.WithEnvironment("TARGET", dependency.GetEndpoint("http"));
+        using var app = builder.Build();
+        var steps = await PipelineStepTestHelpers.CreateStepsAsync(app.Services, environment.Resource);
+        var prepare = Assert.Single(steps, step => step.Name == "prepare-deployment-targets-env");
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => PipelineStepTestHelpers.RunStepAsync(app.Services, prepare));
+        Assert.Contains("Resource 'dependency' has bind mounts", error.Message);
+        Assert.Empty(consumer.Resource.Annotations.OfType<DeploymentTargetAnnotation>());
+        Assert.Empty(dependency.Resource.Annotations.OfType<DeploymentTargetAnnotation>());
+
+        dependency.Resource.Annotations.Remove(Assert.Single(dependency.Resource.Annotations.OfType<ContainerMountAnnotation>()));
+        await PipelineStepTestHelpers.RunStepAsync(app.Services, prepare);
+
+        var consumerTarget = Assert.IsType<KubernetesResource>(consumer.Resource.GetDeploymentTargetAnnotation()!.DeploymentTarget);
+        var dependencyTarget = Assert.IsType<KubernetesResource>(dependency.Resource.GetDeploymentTargetAnnotation()!.DeploymentTarget);
+        Assert.NotNull(consumerTarget.Workload);
+        Assert.NotNull(dependencyTarget.Workload);
+        Assert.True(consumerTarget.EnvironmentVariables.ContainsKey("TARGET"));
+    }
+
+    [Fact]
     public void PublishAsync_AdditionalResourceWithSameNameAsGeneratedResourceDoesNotOverwriteTemplate()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);

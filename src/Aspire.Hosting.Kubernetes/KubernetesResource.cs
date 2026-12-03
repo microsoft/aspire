@@ -424,6 +424,11 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
                     // become Helm values expressions (and are allocated into values.yaml) instead of HelmValue objects.
                     value = await ProcessValueAsync(environmentContext, executionContext, context.Args[i], embedded: true).ConfigureAwait(false);
                 }
+                catch (KubernetesEnvironmentContext.ResourceProcessingException)
+                {
+                    // The environment records the referenced resource's failure under its own name.
+                    continue;
+                }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     errors.Add(new InvalidOperationException(
@@ -495,6 +500,11 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
                     {
                         value = await ProcessValueAsync(environmentContext, executionContext, environmentVariable.Value).ConfigureAwait(false);
                     }
+                }
+                catch (KubernetesEnvironmentContext.ResourceProcessingException)
+                {
+                    // The environment records the referenced resource's failure under its own name.
+                    continue;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

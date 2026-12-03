@@ -442,18 +442,23 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
         var containerRegistry = GetContainerRegistry(this, appModel);
         var targetComputeEnvironment = OwningComputeEnvironment ?? this;
 
+        KubernetesAspireDashboardResource? pendingDashboard = null;
+        KubernetesResource? dashboardService = null;
+
         // Create a Kubernetes resource for the dashboard if enabled
         if (DashboardEnabled && Dashboard?.Resource is KubernetesAspireDashboardResource dashboard &&
             !dashboard.Annotations.OfType<DeploymentTargetAnnotation>().Any(a => a.ComputeEnvironment == targetComputeEnvironment))
         {
-            var dashboardService = await environmentContext.CreateKubernetesResourceAsync(dashboard, executionContext, cancellationToken).ConfigureAwait(false);
-            dashboardService.AddPrintSummaryStep();
-
-            dashboard.Annotations.Add(new DeploymentTargetAnnotation(dashboardService)
+            try
             {
-                ComputeEnvironment = targetComputeEnvironment,
-                ContainerRegistry = containerRegistry
-            });
+                dashboardService = await environmentContext.CreateKubernetesResourceAsync(dashboard, executionContext, cancellationToken).ConfigureAwait(false);
+                pendingDashboard = dashboard;
+            }
+            catch (KubernetesEnvironmentContext.ResourceProcessingException)
+            {
+                KubernetesResource.ThrowIfErrors(environmentContext.Errors, "The Kubernetes publisher could not process the dashboard.");
+                throw;
+            }
         }
 
         // Build deployment target lookup for endpoint resolution.
@@ -462,6 +467,7 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
         // resolve correctly.
         var deploymentTargets = new Dictionary<IResource, KubernetesResource>(new ResourceNameComparer());
         var pendingResources = new List<(IResource Resource, IComputeEnvironmentResource ComputeEnvironment)>();
+        var otlpCallbacks = new List<(IResource Resource, EnvironmentCallbackAnnotation Callback)>();
 
         foreach (var r in appModel.GetComputeResources())
         {
@@ -501,7 +507,10 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
             // Configure OTLP for resources if dashboard is enabled
             if (DashboardEnabled && Dashboard?.Resource is KubernetesAspireDashboardResource dashboardResource)
             {
-                ConfigureOtlp(r, dashboardResource);
+                if (ConfigureOtlp(r, dashboardResource) is { } callback)
+                {
+                    otlpCallbacks.Add((r, callback));
+                }
             }
 
             pendingResources.Add((r, computeEnvForAnnotation));
@@ -510,35 +519,58 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
         // Create the Kubernetes resources only after every resource has its OTLP configuration.
         // Creating a resource eagerly creates the resources it references, so configuring OTLP
         // in the same loop would miss resources that are referenced before they are visited.
-        var errors = new List<Exception>();
-        foreach (var (r, computeEnvForAnnotation) in pendingResources)
+        var preparedResources = new List<(IResource Resource, IComputeEnvironmentResource ComputeEnvironment, KubernetesResource Target)>();
+        try
         {
-            // Create a Kubernetes compute resource for the resource
-            KubernetesResource serviceResource;
-            try
+            foreach (var (r, computeEnvForAnnotation) in pendingResources)
             {
-                serviceResource = await environmentContext.CreateKubernetesResourceAsync(r, executionContext, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                // Keep processing the remaining resources so every unsupported setting is reported together.
-                errors.Add(ex);
-                continue;
+                KubernetesResource serviceResource;
+                try
+                {
+                    serviceResource = await environmentContext.CreateKubernetesResourceAsync(r, executionContext, cancellationToken).ConfigureAwait(false);
+                }
+                catch (KubernetesEnvironmentContext.ResourceProcessingException)
+                {
+                    // Keep processing the remaining resources so every unsupported setting is reported together.
+                    continue;
+                }
+
+                preparedResources.Add((r, computeEnvForAnnotation, serviceResource));
             }
 
+            KubernetesResource.ThrowIfErrors(environmentContext.Errors, $"The Kubernetes publisher could not process {environmentContext.Errors.Count} resources.");
+        }
+        catch
+        {
+            // A retry must not accumulate the OTLP callbacks added during the failed attempt.
+            foreach (var (resource, callback) in otlpCallbacks)
+            {
+                resource.Annotations.Remove(callback);
+            }
+            throw;
+        }
+
+        if (pendingDashboard is not null && dashboardService is not null)
+        {
+            dashboardService.AddPrintSummaryStep();
+            pendingDashboard.Annotations.Add(new DeploymentTargetAnnotation(dashboardService)
+            {
+                ComputeEnvironment = targetComputeEnvironment,
+                ContainerRegistry = containerRegistry
+            });
+        }
+
+        // Do not attach any targets until all resources have succeeded; a failed preparation can be retried.
+        foreach (var (r, computeEnvForAnnotation, serviceResource) in preparedResources)
+        {
             serviceResource.AddPrintSummaryStep();
-
-            // Add deployment target annotation to the resource.
             r.Annotations.Add(new DeploymentTargetAnnotation(serviceResource)
             {
                 ComputeEnvironment = computeEnvForAnnotation,
                 ContainerRegistry = containerRegistry
             });
-
             deploymentTargets[r] = serviceResource;
         }
-
-        KubernetesResource.ThrowIfErrors(errors, $"The Kubernetes publisher could not process {errors.Count} resources.");
 
         // Process Ingress resources
         await ProcessIngressResources(appModel, deploymentTargets, logger, context.CancellationToken).ConfigureAwait(false);
@@ -570,7 +602,7 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
         return null;
     }
 
-    private static void ConfigureOtlp(IResource resource, KubernetesAspireDashboardResource dashboard)
+    private static EnvironmentCallbackAnnotation? ConfigureOtlp(IResource resource, KubernetesAspireDashboardResource dashboard)
     {
         var otlpExporter = GetEffectiveOtlpExporterAnnotation(resource);
 
@@ -584,15 +616,19 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
                 _ => (dashboard.OtlpGrpcEndpoint, "grpc"),
             };
 
-            resourceWithEnv.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
+            var callback = new EnvironmentCallbackAnnotation(context =>
             {
                 context.EnvironmentVariables[KnownOtelConfigNames.ExporterOtlpEndpoint] = otlpEndpoint;
                 context.EnvironmentVariables[KnownOtelConfigNames.ExporterOtlpProtocol] = protocol;
                 context.EnvironmentVariables[KnownOtelConfigNames.ServiceName] = resource.Name;
                 ApplyActivationEnvironmentVariables(resource, context.EnvironmentVariables);
                 return Task.CompletedTask;
-            }));
+            });
+            resourceWithEnv.Annotations.Add(callback);
+            return callback;
         }
+
+        return null;
     }
 
     private static void ApplyActivationEnvironmentVariables(
