@@ -175,7 +175,8 @@ public partial class GridValue
             DialogService = DialogService,
             ValueDescription = ValueDescription,
             Value = ValueToVisualize ?? Value ?? string.Empty,
-            ContainsSecret = IsMasked || ContainsSecret,
+            // IsMasked only means something when masking is enabled. Callers can leave it set for values that aren't sensitive.
+            ContainsSecret = (EnableMasking && IsMasked) || ContainsSecret,
             InitialFormat = TextVisualizerFormat
         });
     }

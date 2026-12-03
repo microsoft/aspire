@@ -15,6 +15,7 @@ expansion, or wildcard expansion. Malformed quoting fails the step. It uses the
 Python installation supplied by the GitHub-hosted runner (`python` on Windows,
 `python3` on Linux/macOS); callers must pass the resulting arrays without
 evaluating them as shell source.
+Changes to the parser trigger both the quarantine and outerloop PR workflows.
 
 On Windows, invoke `eng/build.ps1` through `pwsh -NoProfile -File` and call the
 SDK's `dotnet.exe` resolved by `InitializeDotNetCli` in `eng/common/tools.ps1`.
