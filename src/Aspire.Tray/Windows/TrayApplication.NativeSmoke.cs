@@ -427,8 +427,9 @@ internal sealed unsafe partial class TrayApplication
             "The native tray icon does not represent discovery and active AppHosts.");
         // Connecting and unavailable deliberately share the dimmed logo; the tooltip tells them apart.
         NativeSmokeHarness.Require(Enum.GetValues<TrayIconStatus>().Select(_artwork!.TrayIcon).Distinct().Count() == 4
+            && _artwork.TrayIcon(TrayIconStatus.Starting) == _artwork.TrayIcon(TrayIconStatus.Attention)
             && _artwork.TrayIcon(TrayIconStatus.Connecting) == _artwork.TrayIcon(TrayIconStatus.Unavailable),
-            "Idle, running, attention, and dimmed need distinct notification icons.");
+            "Idle, running, starting/attention, and dimmed need distinct notification icons.");
         var panel = EnsurePanelForSmoke();
         var rows = panel.Scene.Targets.Where(target => target.Kind == PanelTargetKind.Row && target.Key.Section != PanelSection.Recent).ToList();
         NativeSmokeHarness.Require(rows.Select(row => row.Host!.Id).SequenceEqual(
@@ -450,8 +451,8 @@ internal sealed unsafe partial class TrayApplication
             && NativeMethods.SendMessage(_panelTooltip, 0x040D, 0, 0) == _panelTooltips.Count, // TTM_GETTOOLCOUNT
             "Every visible icon button must have exactly one native tooltip.");
         NativeSmokeHarness.Require(panel.Scene.Accessibility.Single(element => element.Target?.Kind == PanelTargetKind.Quit) is
-            { Name: "Exit", Description: "Exit the tray. AppHosts keep running.", Target.Tooltip: "Exit the tray. AppHosts keep running." },
-            "The Exit button must say it closes only the tray.");
+            { Name: "Quit", Description: "Quit", Target.Tooltip: "Quit" },
+            "The Quit button must use the same label for its name, description, and tooltip.");
     }
 
     private void RequireSmoke()

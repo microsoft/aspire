@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <_AspireAppHostPackageVersion Condition="'$(_AspireAppHostPackageVersion)' == ''">@VERSION@</_AspireAppHostPackageVersion>
-    <!-- The .NET SDK workload check requires a version >= 9 for package-only AppHosts.
+    <!-- Preserve the default for projects that import only these targets or opt in after package props.
          Do not hide a missing SDK version when the obsolete SDK marker is present. -->
     <AspireHostingSDKVersion Condition="'$(IsAspireHost)' == 'true' and '$(AspireHostingSDKVersion)' == '' and '$(_UsingAspireAppHostSdk)' != 'true'">$(_AspireAppHostPackageVersion)</AspireHostingSDKVersion>
   </PropertyGroup>
@@ -490,6 +490,8 @@ namespace Projects%3B
   </Target>
 
   <PropertyGroup>
+    <!-- MTP test executables must keep their native entry point instead of delegating to the Aspire CLI. -->
+    <_AspireCliRunHookSuppressed Condition="'$(IsTestingPlatformApplication)' == 'true'">true</_AspireCliRunHookSuppressed>
     <_AspireCliRunHookSuppressed Condition="'$(_AspireSuppressCliRunHook)' == 'true' or '$(_AspireSuppressCliRunHook)' == '1'">true</_AspireCliRunHookSuppressed>
     <_AspireCliRunHookSuppressed Condition="'$(ASPIRE_SUPPRESS_CLI_RUN_HOOK)' == 'true' or '$(ASPIRE_SUPPRESS_CLI_RUN_HOOK)' == '1'">true</_AspireCliRunHookSuppressed>
     <_AspireMinimumCliVersion>13.5.0</_AspireMinimumCliVersion>

@@ -62,7 +62,22 @@ public partial class ResourcePaneFilter
     [Parameter, EditorRequired]
     public required EventCallback OnChanged { get; set; }
 
-    private bool IsFiltered => Groups().Any(group => group.Values.Values.Any(isVisible => !isVisible) || HidesTrailingOption(group));
+    /// <summary>
+    /// Gets or sets whether resources marked hidden are listed. Unlike the groups' values, the default is off.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public required bool ShowHiddenResources { get; set; }
+
+    [Parameter, EditorRequired]
+    public required EventCallback<bool> ShowHiddenResourcesChanged { get; set; }
+
+    /// <summary>
+    /// Gets or sets how many resources are marked hidden, whether or not they are shown.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public required Func<int> GetHiddenResourceCount { get; set; }
+
+    private bool IsFiltered => ShowHiddenResources || Groups().Any(group => group.Values.Values.Any(isVisible => !isVisible) || HidesTrailingOption(group));
 
     private static bool HidesTrailingOption(FilterGroup group) => group.TrailingOptions?.Any(option => !option.IsVisible()) == true;
 
@@ -132,11 +147,22 @@ public partial class ResourcePaneFilter
         await OnChanged.InvokeAsync();
     }
 
+    private async Task SetShowHiddenResourcesAsync(bool value)
+    {
+        await ShowHiddenResourcesChanged.InvokeAsync(value);
+        await OnChanged.InvokeAsync();
+    }
+
     private async Task ResetAsync()
     {
         foreach (var group in Groups())
         {
             await SetGroupAsync(group, isVisible: true);
+        }
+
+        if (ShowHiddenResources)
+        {
+            await ShowHiddenResourcesChanged.InvokeAsync(false);
         }
 
         await OnChanged.InvokeAsync();

@@ -28,7 +28,7 @@ internal sealed class NativeSmokeHarness
     };
     private readonly CancellationTokenSource _shutdown = new();
     private readonly TrayController _controller;
-    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("aspire-tray-smoke-");
+    private readonly DirectoryInfo _directory = new Aspire.Shared.TemporaryStorage().CreateTempSubdirectory("aspire-tray-smoke-");
     private readonly AppHostInfo _savedHost;
     private MacTrayApplication _application = null!;
     private TrayController? _discovery;
@@ -130,7 +130,7 @@ internal sealed class NativeSmokeHarness
         {
             DiscoveryState.Connecting => "Connecting to discovery",
             DiscoveryState.Live when !state.HasActiveAppHosts => "No AppHosts running",
-            DiscoveryState.Live => TrayIconStatusRules.Get(state) == TrayIconStatus.Attention ? "AppHosts need attention" : "AppHosts running",
+            DiscoveryState.Live => TrayIconStatusRules.Describe(TrayIconStatusRules.Get(state)),
             _ => "Discovery unavailable"
         };
         Require(panel.AccessibilityLabel == $"Aspire, {connectionDescription}, {state.Status}",

@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRECERTIFICATES001
-#pragma warning disable ASPIRECONTAINERSHELLEXECUTION001
 
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -17,6 +16,7 @@ using k8s;
 using k8s.Autorest;
 using k8s.Models;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Polly;
@@ -291,11 +291,25 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
         }
     }
 
-    public async Task StopAsync(CancellationToken cancellationToken)
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        return StopCoreAsync(_options.Value.WaitForResourceCleanup, cancellationToken);
+    }
+
+    public Task<bool> StopAndWaitForResourceCleanupAsync(CancellationToken cancellationToken)
+    {
+        return StopCoreAsync(waitForResourceCleanup: true, cancellationToken);
+    }
+
+    /// <returns>
+    /// <see langword="true"/> when DCP confirmed that the application resources were cleaned up before this method returned.
+    /// </returns>
+    private async Task<bool> StopCoreAsync(bool waitForResourceCleanup, CancellationToken cancellationToken)
     {
         if (Interlocked.CompareExchange(ref _stopped, 1, 0) != 0)
         {
-            return; // Already stopped/stop in progress.
+            // Already stopped/stop in progress. That stop may not wait for resource cleanup, so it cannot be confirmed here.
+            return false;
         }
 
         _shutdownCancellation.Cancel();
@@ -313,11 +327,15 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
             _logger.LogDebug(ex, "One or more monitoring tasks terminated with an error.");
         }
 
+        var resourcesCleanedUp = false;
         try
         {
-            if (_options.Value.WaitForResourceCleanup)
+            if (waitForResourceCleanup)
             {
+                // DCP reports cleanup failures itself, through its logs, which reach the AppHost through the DCP
+                // log stream.
                 await _kubernetesService.CleanupResourcesAsync(cancellationToken).ConfigureAwait(false);
+                resourcesCleanedUp = true;
             }
 
             // The app orchestrator (represented by kubernetesService here) will perform a resource cleanup
@@ -336,6 +354,8 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
         {
             _logger.LogDebug(ex, "Application orchestrator could not be stopped programmatically.");
         }
+
+        return resourcesCleanedUp;
     }
 
     public async ValueTask DisposeAsync()
@@ -1014,17 +1034,10 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
                 await _executorEvents.PublishAsync(new OnResourceFailedToStartContext(cancellationToken, resourceType, er.ModelResource, er.DcpResource.Metadata.Name)).ConfigureAwait(false);
             }
         }
-
-        static bool IsDelayedStart(CustomResource resource)
-        {
-            return resource switch
-            {
-                Container { Spec.Start: false } => true,
-                Executable { Spec.Start: false } => true,
-                _ => false
-            };
-        }
     }
+
+    private static bool IsDelayedStart(CustomResource resource) =>
+        resource is Container { Spec.Start: false } or Executable { Spec.Start: false };
 
     /// <summary>
     /// Gets information about the resource's DCP instance. ReplicaInstancesAnnotation is added in BeforeStartEvent.
@@ -1164,7 +1177,20 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
             _logger.LogDebug("Starting {ResourceType} '{ResourceName}'.", appResource.DcpResourceKind, resourceReference.DcpResourceName);
 
             // No concurrent start/stop operations on the same resource. Must wait for initialization to complete.
-            await appResource.Initialized.WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (!appResource.Initialized.IsCompleted &&
+                IsDelayedStart(appResource.DcpResource) &&
+                resourceReference.ModelResource.GetLifetimeType() == Lifetime.Persistent)
+            {
+                // Persistent resources can be waiting for parameters while DCP registers them without starting them.
+                var notifications = _executionContext.Services.GetRequiredService<ResourceNotificationService>();
+                await notifications.WaitForInitializationOnManualStartAsync(
+                    resourceReference.ModelResource, resourceReference.DcpResourceName, appResource.Initialized, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await appResource.Initialized.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             using var _ = await ConcurrencyUtils.AcquireAllAsync([appResource.SerializedOpSemaphore], cancellationToken).ConfigureAwait(false);
 
             // For resources that need delete/recreate startup, raise the starting event after deletion. This is required because
@@ -1173,12 +1199,14 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
             {
                 // We need to handle explicit start persistent resources specially on first launch as they may already be running, so we need to register them with DCP to discover their status.
                 case RenderedModelResource<Container> { DcpResource.Spec.Start: false } cr when !DcpModelUtilities.ShouldDeferCreateForExplicitStart(cr.ModelResource, cr.DcpResource.Spec.Start):
+                    await PublishStartingStateAsync().ConfigureAwait(false);
                     await PublishConnectionStringAvailableEventAsync(cr.ModelResource, cancellationToken).ConfigureAwait(false);
                     await _executorEvents.PublishAsync(new OnResourceStartingContext(cancellationToken, resourceType, cr.ModelResource, cr.DcpResourceName)).ConfigureAwait(false);
                     await PatchDcpObjectAsync(cr.DcpResource, static c => c.Spec.Start = true, cancellationToken).ConfigureAwait(false);
                     break;
 
                 case RenderedModelResource<Executable> { DcpResource.Spec.Start: false } er when !DcpModelUtilities.ShouldDeferCreateForExplicitStart(er.ModelResource, er.DcpResource.Spec.Start):
+                    await PublishStartingStateAsync().ConfigureAwait(false);
                     await PublishConnectionStringAvailableEventAsync(er.ModelResource, cancellationToken).ConfigureAwait(false);
                     await _executorEvents.PublishAsync(new OnResourceStartingContext(cancellationToken, resourceType, er.ModelResource, er.DcpResourceName)).ConfigureAwait(false);
                     await PatchDcpObjectAsync(er.DcpResource, static e => e.Spec.Start = true, cancellationToken).ConfigureAwait(false);
@@ -1190,6 +1218,7 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
                     // Ensure we explicitly start the container even if original container was created in "delay-start" mode.
                     cr.DcpResource.Spec.Start = true;
 
+                    await PublishStartingStateAsync().ConfigureAwait(false);
                     await PublishConnectionStringAvailableEventAsync(resourceReference.ModelResource, cancellationToken).ConfigureAwait(false);
                     await _executorEvents.PublishAsync(new OnResourceStartingContext(cancellationToken, resourceType, resourceReference.ModelResource, resourceReference.DcpResourceName)).ConfigureAwait(false);
                     var containerEndpointContext = await _containerNetworkEndpointContextSource.Task.ConfigureAwait(false);
@@ -1202,6 +1231,7 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
                     // Ensure we explicitly start the executable even if original executable was created in "delay-start" mode.
                     er.DcpResource.Spec.Start = true;
 
+                    await PublishStartingStateAsync().ConfigureAwait(false);
                     await PublishConnectionStringAvailableEventAsync(resourceReference.ModelResource, cancellationToken).ConfigureAwait(false);
                     await _executorEvents.PublishAsync(new OnResourceStartingContext(cancellationToken, resourceType, resourceReference.ModelResource, resourceReference.DcpResourceName)).ConfigureAwait(false);
                     var executableEndpointContext = await _containerNetworkEndpointContextSource.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -1225,6 +1255,20 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
 
             await _executorEvents.PublishAsync(new OnResourceFailedToStartContext(cancellationToken, resourceType, resourceReference.ModelResource, resourceReference.DcpResourceName, ex.Message)).ConfigureAwait(false);
             throw;
+        }
+
+        Task PublishStartingStateAsync()
+        {
+            // Mark only this instance active before connection-string callbacks can block on parameters.
+            // Keep OnResourceStartingContext later so BeforeResourceStartedEvent ordering is unchanged.
+            return _executorEvents.PublishAsync(new OnResourceChangedContext(
+                cancellationToken,
+                resourceType,
+                resourceReference.ModelResource,
+                resourceReference.DcpResourceName,
+                new ResourceStatus(KnownResourceStates.Starting, null, null),
+                PreviousState: null,
+                UpdateSnapshot: static snapshot => snapshot with { State = KnownResourceStates.Starting }));
         }
     }
 
