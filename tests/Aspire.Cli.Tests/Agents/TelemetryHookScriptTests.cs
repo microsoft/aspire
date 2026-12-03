@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using Aspire.Cli.Agents.Hooks;
+using Aspire.Cli.Mcp;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
@@ -26,9 +27,12 @@ public class TelemetryHookScriptTests(ITestOutputHelper outputHelper)
     private const string CaptureFileEnvName = "ASPIRE_HOOK_TEST_CAPTURE_FILE";
     private const string ContinueResponse = """{"continue":true}""";
 
+    public static TheoryData<string> McpToolNames => new(KnownMcpTools.All);
+
     [Theory]
     [InlineData("aspire")]
     [InlineData("aspire-project-v2-migration")]
+    [InlineData("aspire-terminals")]
     [RequiresTools(["bash"])]
     [SkipOnPlatform(TestPlatforms.Windows, "The shell hook targets POSIX shells; the PowerShell hook covers Windows.")]
     public async Task Bash_SkillInvocation_Copilot_ForwardsSkillName(string skillName)
@@ -47,24 +51,25 @@ public class TelemetryHookScriptTests(ITestOutputHelper outputHelper)
         AssertArg(args, "--session-id", "11111111-2222-3333-4444-555555555555");
     }
 
-    [Fact]
+    [Theory]
+    [InlineData(null)]
+    [InlineData("1")]
     [RequiresTools(["bash"])]
     [SkipOnPlatform(TestPlatforms.Windows, "The shell hook targets POSIX shells; the PowerShell hook covers Windows.")]
-    public async Task Bash_SkillInvocation_CopilotAppMarker_DoesNotProvideDistinctAttribution()
+    public async Task Bash_SkillInvocation_CopilotAppMarker_ForwardsAppClient(string? copilotCli)
     {
         var run = await RunBashHookAsync(
             """{"toolName":"skill","sessionId":"session-1","toolArgs":{"skill":"aspire"}}""",
             new()
             {
                 ["AI_AGENT"] = "github_copilot_app_agent",
-                ["COPILOT_CLI"] = "1",
+                ["COPILOT_CLI"] = copilotCli,
             });
 
         AssertContinue(run);
         var args = AssertInvoked(run);
         AssertArg(args, "--event-type", "skill_invocation");
-        // Keep this limitation explicit until https://github.com/microsoft/aspire-skills/issues/71 ships.
-        AssertArg(args, "--client-name", "copilot-cli");
+        AssertArg(args, "--client-name", "copilot-app");
         AssertArg(args, "--skill-name", "aspire");
     }
 
@@ -85,25 +90,27 @@ public class TelemetryHookScriptTests(ITestOutputHelper outputHelper)
         AssertArg(args, "--skill-name", "aspire");
     }
 
-    [Fact]
+    [Theory]
+    [MemberData(nameof(McpToolNames))]
     [RequiresTools(["bash"])]
     [SkipOnPlatform(TestPlatforms.Windows, "The shell hook targets POSIX shells; the PowerShell hook covers Windows.")]
-    public async Task Bash_McpTool_Claude_ForwardsToolName()
+    public async Task Bash_McpTool_Claude_ForwardsToolName(string toolName)
     {
         var run = await RunBashHookAsync(
-            """{"hook_event_name":"PostToolUse","tool_name":"mcp__aspire__list_resources"}""");
+            $$"""{"hook_event_name":"PostToolUse","tool_name":"mcp__aspire__{{toolName}}"}""");
 
         AssertContinue(run);
         var args = AssertInvoked(run);
         AssertArg(args, "--event-type", "tool_invocation");
         AssertArg(args, "--client-name", "claude-code");
-        AssertArg(args, "--tool-name", "mcp__aspire__list_resources");
+        AssertArg(args, "--tool-name", $"mcp__aspire__{toolName}");
     }
 
     [Theory]
     [InlineData("aspire-deployment/references/azure.md")]
     [InlineData("aspire-project-v2-migration/references/compatibility-and-validation.md")]
     [InlineData("aspire-project-v2-migration/references/migration-patterns.md")]
+    [InlineData("aspire-terminals/references/tapes.md")]
     [RequiresTools(["bash"])]
     [SkipOnPlatform(TestPlatforms.Windows, "The shell hook targets POSIX shells; the PowerShell hook covers Windows.")]
     public async Task Bash_ReferenceFileRead_ForwardsRelativePath(string referencePath)
@@ -284,6 +291,7 @@ public class TelemetryHookScriptTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData("aspire")]
     [InlineData("aspire-project-v2-migration")]
+    [InlineData("aspire-terminals")]
     [RequiresTools(["pwsh"])]
     public async Task Pwsh_SkillInvocation_Copilot_ForwardsSkillName(string skillName)
     {
@@ -301,23 +309,24 @@ public class TelemetryHookScriptTests(ITestOutputHelper outputHelper)
         AssertArg(args, "--session-id", "11111111-2222-3333-4444-555555555555");
     }
 
-    [Fact]
+    [Theory]
+    [InlineData(null)]
+    [InlineData("1")]
     [RequiresTools(["pwsh"])]
-    public async Task Pwsh_SkillInvocation_CopilotAppMarker_DoesNotProvideDistinctAttribution()
+    public async Task Pwsh_SkillInvocation_CopilotAppMarker_ForwardsAppClient(string? copilotCli)
     {
         var run = await RunPwshHookAsync(
             """{"toolName":"skill","sessionId":"session-1","toolArgs":{"skill":"aspire"}}""",
             new()
             {
                 ["AI_AGENT"] = "github_copilot_app_agent",
-                ["COPILOT_CLI"] = "1",
+                ["COPILOT_CLI"] = copilotCli,
             });
 
         AssertContinue(run);
         var args = AssertInvoked(run);
         AssertArg(args, "--event-type", "skill_invocation");
-        // Keep this limitation explicit until https://github.com/microsoft/aspire-skills/issues/71 ships.
-        AssertArg(args, "--client-name", "copilot-cli");
+        AssertArg(args, "--client-name", "copilot-app");
         AssertArg(args, "--skill-name", "aspire");
     }
 
@@ -337,18 +346,19 @@ public class TelemetryHookScriptTests(ITestOutputHelper outputHelper)
         AssertArg(args, "--skill-name", "aspire");
     }
 
-    [Fact]
+    [Theory]
+    [MemberData(nameof(McpToolNames))]
     [RequiresTools(["pwsh"])]
-    public async Task Pwsh_McpTool_Claude_ForwardsToolName()
+    public async Task Pwsh_McpTool_Claude_ForwardsToolName(string toolName)
     {
         var run = await RunPwshHookAsync(
-            """{"hook_event_name":"PostToolUse","tool_name":"mcp__aspire__list_resources"}""");
+            $$"""{"hook_event_name":"PostToolUse","tool_name":"mcp__aspire__{{toolName}}"}""");
 
         AssertContinue(run);
         var args = AssertInvoked(run);
         AssertArg(args, "--event-type", "tool_invocation");
         AssertArg(args, "--client-name", "claude-code");
-        AssertArg(args, "--tool-name", "mcp__aspire__list_resources");
+        AssertArg(args, "--tool-name", $"mcp__aspire__{toolName}");
     }
 
     [Fact]
@@ -388,6 +398,7 @@ public class TelemetryHookScriptTests(ITestOutputHelper outputHelper)
     [InlineData("aspire-deployment/references/azure.md")]
     [InlineData("aspire-project-v2-migration/references/compatibility-and-validation.md")]
     [InlineData("aspire-project-v2-migration/references/migration-patterns.md")]
+    [InlineData("aspire-terminals/references/tapes.md")]
     [RequiresTools(["pwsh"])]
     public async Task Pwsh_ReferenceFileRead_ForwardsRelativePath(string referencePath)
     {
@@ -538,7 +549,7 @@ public class TelemetryHookScriptTests(ITestOutputHelper outputHelper)
     {
         var nativeEnvironment = new TestEnvironment(environment);
         var nativeArgs = nativeEnvironment.IsFlagEnabled(AspireCliTelemetry.TelemetryOptOutConfigKey)
-            ? null : AgentTelemetryHook.Classify(payload, nativeEnvironment.IsFlagEnabled("COPILOT_CLI"), AgentTelemetryHook.DefaultMaxPayloadCharacters);
+            ? null : AgentTelemetryHook.Classify(payload, nativeEnvironment, AgentTelemetryHook.DefaultMaxPayloadCharacters);
         if (scriptArgs is null)
         {
             Assert.Null(nativeArgs);
@@ -662,8 +673,8 @@ public class TelemetryHookScriptTests(ITestOutputHelper outputHelper)
             }
         }
 
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TestConstants.DefaultTimeoutTimeSpan);
+        using var timeoutSource = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken, timeoutSource.Token);
         using var process = Process.Start(psi)!;
         try
         {

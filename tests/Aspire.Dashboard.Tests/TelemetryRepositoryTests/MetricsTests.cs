@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Dashboard.Components;
+using Aspire.Dashboard.Components.Controls.Chart;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Model.MetricValues;
@@ -18,6 +19,399 @@ namespace Aspire.Dashboard.Tests.TelemetryRepositoryTests;
 public abstract class MetricsTests : TelemetryRepositoryTestBase
 {
     private static readonly DateTime s_testTime = new(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RepeatedDeltaNumbers_KeepTheirTimes(bool omitStartTime)
+    {
+        using var repositoryContext = await CreateRepositoryAsync();
+        var start = s_testTime.AddMinutes(1);
+        var sum = new Sum { AggregationTemporality = AggregationTemporality.Delta, IsMonotonic = true };
+        for (var i = 1; i <= 100; i++)
+        {
+            sum.DataPoints.Add(new NumberDataPoint
+            {
+                AsInt = 5,
+                StartTimeUnixNano = omitStartTime ? 0 : DateTimeToUnixNanoseconds(start.AddSeconds((i - 1) * 10)),
+                TimeUnixNano = DateTimeToUnixNanoseconds(start.AddSeconds(i * 10))
+            });
+        }
+
+        var addContext = new AddContext();
+        await repositoryContext.Repository.AsWriter().AddMetricsAsync(addContext, new RepeatedField<ResourceMetrics>()
+        {
+            new ResourceMetrics
+            {
+                Resource = CreateResource(),
+                ScopeMetrics =
+                {
+                    new ScopeMetrics
+                    {
+                        Scope = CreateScope(name: "test-meter"),
+                        Metrics = { new Metric { Name = "test", Unit = "widget", Sum = sum } }
+                    }
+                }
+            }
+        });
+        Assert.Equal(0, addContext.FailureCount);
+
+        var resource = Assert.Single(repositoryContext.Repository.GetResources());
+        var windowEnd = start.AddSeconds(1000);
+        var instrument = await repositoryContext.Repository.GetInstrumentAsync(new GetInstrumentRequest
+        {
+            ResourceKey = resource.ResourceKey,
+            MeterName = "test-meter",
+            InstrumentName = "test",
+            StartTime = windowEnd.AddSeconds(-400),
+            EndTime = windowEnd,
+            DataPointInterval = TimeSpan.FromSeconds(1)
+        }, CancellationToken.None);
+        Assert.NotNull(instrument);
+
+        var calculator = new ChartDataCalculator(pointCount: 10, duration: TimeSpan.FromSeconds(300));
+        var increases = calculator.CalculateCounterIncreaseValues(instrument.Dimensions, new DateTimeOffset(windowEnd, TimeSpan.Zero), OtlpAggregationTemporality.Delta);
+
+        // Each 30 second interval has three exports of 5, without dips or spikes. The last point is past the window's end.
+        Assert.Equal([.. Enumerable.Repeat<double?>(15, 11), null], increases);
+    }
+
+    [Fact]
+    public async Task GetInstrumentAsync_Rollup_LargeDeltaSumDoesNotOverflow()
+    {
+        // Together these exceed long.MaxValue, and SQLite's integer SUM throws when that happens.
+        var instrument = await GetRolledUpDeltaInstrumentAsync(4611686018427387904, 4611686018427387904);
+
+        var value = Assert.IsType<MetricValue<double>>(Assert.Single(Assert.Single(instrument.Dimensions).Values));
+        Assert.Equal(9223372036854775808d, value.Value);
+    }
+
+    [Fact]
+    public async Task GetInstrumentAsync_Rollup_LargeOpposingDeltasDoNotOverflow()
+    {
+        var instrument = await GetRolledUpDeltaInstrumentAsync(long.MinValue, long.MinValue, long.MaxValue);
+
+        var value = Assert.IsType<MetricValue<double>>(Assert.Single(Assert.Single(instrument.Dimensions).Values));
+        Assert.Equal(-9223372036854775808d, value.Value);
+    }
+
+    [Fact]
+    public async Task GetInstrumentAsync_Rollup_DoubleDeltaSumBeyondDoubleRangeStaysFinite()
+    {
+        var start = s_testTime.AddMinutes(1);
+        var points = new[] { 1e308, 1e308 }.Select((value, i) => new NumberDataPoint
+        {
+            AsDouble = value,
+            StartTimeUnixNano = DateTimeToUnixNanoseconds(start.AddSeconds(i)),
+            TimeUnixNano = DateTimeToUnixNanoseconds(start.AddSeconds(i + 1))
+        });
+
+        // SQLite's SUM of these is infinity.
+        var instrument = await GetDeltaInstrumentAsync(points, start, start.AddMinutes(1), TimeSpan.FromMinutes(1), includeExemplars: false);
+
+        var value = Assert.IsType<MetricValue<double>>(Assert.Single(Assert.Single(instrument.Dimensions).Values));
+        Assert.Equal(double.MaxValue, value.Value);
+    }
+
+    [Fact]
+    public async Task GetInstrumentAsync_Rollup_DeltaSumInRangeStaysExact()
+    {
+        // Above 2^53, where a double can't represent this sum exactly.
+        var instrument = await GetRolledUpDeltaInstrumentAsync(9007199254740993, 9007199254740993);
+
+        var value = Assert.IsType<MetricValue<long>>(Assert.Single(Assert.Single(instrument.Dimensions).Values));
+        Assert.Equal(18014398509481986, value.Value);
+    }
+
+    private async Task<OtlpInstrumentData> GetRolledUpDeltaInstrumentAsync(params long[] values)
+    {
+        var start = s_testTime.AddMinutes(1);
+        var points = values.Select((value, i) => new NumberDataPoint
+        {
+            AsInt = value,
+            StartTimeUnixNano = DateTimeToUnixNanoseconds(start.AddSeconds(i)),
+            TimeUnixNano = DateTimeToUnixNanoseconds(start.AddSeconds(i + 1))
+        });
+
+        return await GetDeltaInstrumentAsync(points, start, start.AddMinutes(1), TimeSpan.FromMinutes(1), includeExemplars: false);
+    }
+
+    private async Task<OtlpInstrumentData> GetDeltaInstrumentAsync(IEnumerable<NumberDataPoint> points, DateTime startTime, DateTime endTime, TimeSpan dataPointInterval, bool includeExemplars)
+    {
+        using var repositoryContext = await CreateRepositoryAsync();
+        var sum = new Sum { AggregationTemporality = AggregationTemporality.Delta, IsMonotonic = true };
+        sum.DataPoints.AddRange(points);
+
+        var addContext = new AddContext();
+        await repositoryContext.Repository.AsWriter().AddMetricsAsync(addContext, new RepeatedField<ResourceMetrics>()
+        {
+            new ResourceMetrics
+            {
+                Resource = CreateResource(),
+                ScopeMetrics =
+                {
+                    new ScopeMetrics
+                    {
+                        Scope = CreateScope(name: "test-meter"),
+                        Metrics = { new Metric { Name = "test", Unit = "widget", Sum = sum } }
+                    }
+                }
+            }
+        });
+        Assert.Equal(0, addContext.FailureCount);
+
+        var resource = Assert.Single(repositoryContext.Repository.GetResources());
+        var instrument = await repositoryContext.Repository.GetInstrumentAsync(new GetInstrumentRequest
+        {
+            ResourceKey = resource.ResourceKey,
+            MeterName = "test-meter",
+            InstrumentName = "test",
+            StartTime = startTime,
+            EndTime = endTime,
+            DataPointInterval = dataPointInterval,
+            IncludeExemplars = includeExemplars
+        }, CancellationToken.None);
+        Assert.NotNull(instrument);
+
+        return instrument;
+    }
+
+    private static NumberDataPoint CreateDeltaPoint(long value, DateTime start, DateTime end) => new()
+    {
+        AsInt = value,
+        StartTimeUnixNano = DateTimeToUnixNanoseconds(start),
+        TimeUnixNano = DateTimeToUnixNanoseconds(end)
+    };
+
+    [Fact]
+    public async Task GetInstrumentAsync_Rollup_ExcludesDeltasObservedAfterWindow()
+    {
+        var start = s_testTime.AddMinutes(1);
+        var windowEnd = start.AddMilliseconds(15_500);
+
+        // A paused chart's window ends at 15.5s. An export after it must not join the rollup of the exports in it.
+        var instrument = await GetDeltaInstrumentAsync(
+            [
+                CreateDeltaPoint(4, start.AddMilliseconds(15_000), start.AddMilliseconds(15_200)),
+                CreateDeltaPoint(6, start.AddMilliseconds(15_200), start.AddMilliseconds(15_400)),
+                CreateDeltaPoint(99, start.AddMilliseconds(15_400), start.AddMilliseconds(15_600))
+            ],
+            start, windowEnd, TimeSpan.FromSeconds(1), includeExemplars: false);
+
+        Assert.True(ChartDataCalculator.TryCalculateDeltaPoint(instrument.Dimensions, new DateTimeOffset(start, TimeSpan.Zero), new DateTimeOffset(windowEnd, TimeSpan.Zero), out var total));
+        Assert.Equal(10, total);
+    }
+
+    [Fact]
+    public async Task GetInstrumentAsync_Rollup_OutOfOrderDeltaIsSelectedByItsEnd()
+    {
+        var start = s_testTime.AddMinutes(1);
+        var late = CreateDeltaPoint(4, start, start.AddSeconds(10));
+        late.Exemplars.Add(CreateExemplar(start.AddSeconds(10), 4));
+
+        // The export at 10s arrives after the one at 20s, so its stored start is the 20s export's end: [20s, 10s].
+        // A paused chart's window ending at 15s still has it.
+        var instrument = await GetDeltaInstrumentAsync(
+            [
+                CreateDeltaPoint(6, start.AddSeconds(10), start.AddSeconds(20)),
+                late
+            ],
+            start, start.AddSeconds(15), TimeSpan.FromSeconds(1), includeExemplars: true);
+
+        var value = Assert.IsType<MetricValue<long>>(Assert.Single(Assert.Single(instrument.Dimensions).Values));
+        Assert.Equal(4, value.Value);
+        Assert.Equal(DateTimeToUnixNanoseconds(start.AddSeconds(10)), value.EndTimeUnixNano);
+        Assert.Equal(DateTimeToUnixNanoseconds(start.AddSeconds(10)), Assert.Single(value.Exemplars).TimeUnixNano);
+    }
+
+    [Fact]
+    public async Task GetInstrumentAsync_OutOfOrderEqualDeltasSharingAStoredStart_AreAllKept()
+    {
+        var start = s_testTime.AddMinutes(1);
+        var windowEnd = start.AddSeconds(30);
+
+        // A delta's stored start is the previous export's end, so these exports are stored as [10s, 20s], [20s, 10s]
+        // and [10s, 30s]. The first and last share a start but are different observations.
+        var instrument = await GetDeltaInstrumentAsync(
+            [
+                CreateDeltaPoint(5, start.AddSeconds(10), start.AddSeconds(20)),
+                CreateDeltaPoint(5, start, start.AddSeconds(10)),
+                CreateDeltaPoint(5, start.AddSeconds(20), start.AddSeconds(30))
+            ],
+            start, windowEnd, TimeSpan.FromSeconds(1), includeExemplars: false);
+
+        Assert.True(ChartDataCalculator.TryCalculateDeltaPoint(instrument.Dimensions, new DateTimeOffset(start, TimeSpan.Zero), new DateTimeOffset(windowEnd, TimeSpan.Zero), out var total));
+        Assert.Equal(15, total);
+    }
+
+    [Fact]
+    public async Task GetInstrumentAsync_Rollup_SparseDeltaStaysInItsInterval()
+    {
+        var start = s_testTime.AddMinutes(1);
+        var windowEnd = start.AddSeconds(180);
+
+        // The second export's stored start is the first one's end, two minutes before it was observed.
+        var instrument = await GetDeltaInstrumentAsync(
+            [
+                CreateDeltaPoint(4, start, start.AddSeconds(10)),
+                CreateDeltaPoint(6, start.AddSeconds(170), start.AddSeconds(180))
+            ],
+            start, windowEnd, TimeSpan.FromMinutes(1), includeExemplars: false);
+
+        var calculator = new ChartDataCalculator(pointCount: 3, duration: TimeSpan.FromSeconds(180));
+        var increases = calculator.CalculateCounterIncreaseValues(instrument.Dimensions, new DateTimeOffset(windowEnd, TimeSpan.Zero), OtlpAggregationTemporality.Delta);
+
+        Assert.Equal([null, 4, null, 6, null], increases);
+    }
+
+    [Fact]
+    public async Task GetInstrumentAsync_Rollup_DeltaOnBoundaryStaysInItsChartInterval()
+    {
+        var start = s_testTime.AddMinutes(1);
+        var windowEnd = start.AddSeconds(180);
+
+        // Chart intervals include their end, so the export at 120s belongs to (60s, 120s] and the one at 130s to
+        // (120s, 180s], even though both are in the 120s minute.
+        var instrument = await GetDeltaInstrumentAsync(
+            [
+                CreateDeltaPoint(4, start.AddSeconds(110), start.AddSeconds(120)),
+                CreateDeltaPoint(6, start.AddSeconds(120), start.AddSeconds(130))
+            ],
+            start, windowEnd, TimeSpan.FromMinutes(1), includeExemplars: false);
+
+        var calculator = new ChartDataCalculator(pointCount: 2, duration: TimeSpan.FromSeconds(120));
+        var increases = calculator.CalculateCounterIncreaseValues(instrument.Dimensions, new DateTimeOffset(windowEnd, TimeSpan.Zero), OtlpAggregationTemporality.Delta);
+
+        Assert.Equal([null, 4, 6, null], increases);
+    }
+
+    [Fact]
+    public async Task GetInstrumentAsync_Rollup_PromotedIntegerSumKeepsItsExemplars()
+    {
+        var start = s_testTime.AddMinutes(1);
+        var withExemplar = CreateDeltaPoint(4611686018427387904, start, start.AddSeconds(1));
+        withExemplar.Exemplars.Add(CreateExemplar(start.AddSeconds(1), 1));
+
+        // The integer sum is too large for an integer and is returned as a double, next to the double rollup.
+        var instrument = await GetDeltaInstrumentAsync(
+            [
+                withExemplar,
+                CreateDeltaPoint(4611686018427387904, start.AddSeconds(1), start.AddSeconds(2)),
+                new NumberDataPoint { AsDouble = 1.5, StartTimeUnixNano = DateTimeToUnixNanoseconds(start.AddSeconds(2)), TimeUnixNano = DateTimeToUnixNanoseconds(start.AddSeconds(3)) }
+            ],
+            start, start.AddMinutes(1), TimeSpan.FromMinutes(1), includeExemplars: true);
+
+        var values = Assert.Single(instrument.Dimensions).Values;
+        Assert.Equal(2, values.Count);
+        var promoted = Assert.Single(values, value => value is MetricValue<double> { Value: > 1e18 });
+        Assert.Single(promoted.Exemplars);
+        Assert.Empty(Assert.Single(values, value => value is MetricValue<double> { Value: 1.5 }).Exemplars);
+    }
+
+    [Fact]
+    public async Task GetInstrumentAsync_Rollup_KeepsDeltaChangeNearItsTime()
+    {
+        using var repositoryContext = await CreateRepositoryAsync();
+        var start = s_testTime.AddMinutes(1);
+        var sum = new Sum { AggregationTemporality = AggregationTemporality.Delta, IsMonotonic = true };
+        for (var seconds = 10; seconds <= 180; seconds += 10)
+        {
+            sum.DataPoints.Add(new NumberDataPoint
+            {
+                AsInt = seconds == 10 ? 4 : 0,
+                StartTimeUnixNano = DateTimeToUnixNanoseconds(start.AddSeconds(seconds - 10)),
+                TimeUnixNano = DateTimeToUnixNanoseconds(start.AddSeconds(seconds))
+            });
+        }
+
+        var addContext = new AddContext();
+        await repositoryContext.Repository.AsWriter().AddMetricsAsync(addContext, new RepeatedField<ResourceMetrics>()
+        {
+            new ResourceMetrics
+            {
+                Resource = CreateResource(),
+                ScopeMetrics =
+                {
+                    new ScopeMetrics
+                    {
+                        Scope = CreateScope(name: "test-meter"),
+                        Metrics = { new Metric { Name = "test", Unit = "widget", Sum = sum } }
+                    }
+                }
+            }
+        });
+        Assert.Equal(0, addContext.FailureCount);
+
+        var resource = Assert.Single(repositoryContext.Repository.GetResources());
+        var windowEnd = start.AddSeconds(180);
+        var instrument = await repositoryContext.Repository.GetInstrumentAsync(new GetInstrumentRequest
+        {
+            ResourceKey = resource.ResourceKey,
+            MeterName = "test-meter",
+            InstrumentName = "test",
+            StartTime = start,
+            EndTime = windowEnd,
+            DataPointInterval = TimeSpan.FromMinutes(1)
+        }, CancellationToken.None);
+        Assert.NotNull(instrument);
+
+        var calculator = new ChartDataCalculator(pointCount: 3, duration: TimeSpan.FromSeconds(180));
+        var increases = calculator.CalculateCounterIncreaseValues(instrument.Dimensions, new DateTimeOffset(windowEnd, TimeSpan.Zero), OtlpAggregationTemporality.Delta);
+
+        // The change is in the first minute, the rollup it belongs to, rather than moved to the end of the zeros after it.
+        Assert.Equal([null, 4, 0, 0, null], increases);
+    }
+
+    [Fact]
+    public async Task GetInstrumentAsync_Rollup_SumsDeltaNumbersAndKeepsRowsBounded()
+    {
+        using var repositoryContext = await CreateRepositoryAsync();
+        var start = s_testTime.AddMinutes(1);
+        var sum = new Sum { AggregationTemporality = AggregationTemporality.Delta, IsMonotonic = true };
+        foreach (var (seconds, value) in new[] { (1, 4), (2, 6), (3, 5) })
+        {
+            sum.DataPoints.Add(new NumberDataPoint
+            {
+                AsInt = value,
+                StartTimeUnixNano = DateTimeToUnixNanoseconds(start.AddSeconds(seconds - 1)),
+                TimeUnixNano = DateTimeToUnixNanoseconds(start.AddSeconds(seconds))
+            });
+        }
+
+        var addContext = new AddContext();
+        await repositoryContext.Repository.AsWriter().AddMetricsAsync(addContext, new RepeatedField<ResourceMetrics>()
+        {
+            new ResourceMetrics
+            {
+                Resource = CreateResource(),
+                ScopeMetrics =
+                {
+                    new ScopeMetrics
+                    {
+                        Scope = CreateScope(name: "test-meter"),
+                        Metrics = { new Metric { Name = "test", Unit = "widget", Sum = sum } }
+                    }
+                }
+            }
+        });
+        Assert.Equal(0, addContext.FailureCount);
+
+        var resource = Assert.Single(repositoryContext.Repository.GetResources());
+        var instrument = await repositoryContext.Repository.GetInstrumentAsync(new GetInstrumentRequest
+        {
+            ResourceKey = resource.ResourceKey,
+            MeterName = "test-meter",
+            InstrumentName = "test",
+            StartTime = start,
+            EndTime = start.AddMinutes(1),
+            DataPointInterval = TimeSpan.FromMinutes(1)
+        }, CancellationToken.None);
+
+        Assert.NotNull(instrument);
+        Assert.Single(Assert.Single(instrument.Dimensions).Values);
+        Assert.True(ChartDataCalculator.TryCalculateDeltaPoint(instrument.Dimensions, new DateTimeOffset(start, TimeSpan.Zero), new DateTimeOffset(start.AddMinutes(1), TimeSpan.Zero), out var total));
+        Assert.Equal(15, total);
+    }
 
     [Fact]
     public async Task AddMetrics()
@@ -1658,25 +2052,33 @@ public abstract class MetricsTests : TelemetryRepositoryTestBase
         const int previousKnownAttributeValuesPerKeyLimit = 10_000;
         var dimensionCountPerView = (previousKnownAttributeValuesPerKeyLimit / 2) + 1;
         using var repositoryContext = await CreateRepositoryAsync();
+        var timestamp = DateTimeToUnixNanoseconds(s_testTime);
         var resourceMetrics = Enumerable.Range(0, 2)
-            .Select(viewIndex => new ResourceMetrics
+            .Select(viewIndex =>
             {
-                Resource = CreateResource(instanceId: $"instance-{viewIndex}"),
-                ScopeMetrics =
+                // A single metric per view still crosses the old merged limit, without validating
+                // the same instrument thousands of times for separately wrapped points.
+                var metric = CreateSumMetric("test", s_testTime);
+                metric.Sum.DataPoints.Clear();
+                for (var dimensionIndex = 0; dimensionIndex < dimensionCountPerView; dimensionIndex++)
                 {
-                    new ScopeMetrics
+                    metric.Sum.DataPoints.Add(new NumberDataPoint
                     {
-                        Scope = CreateScope(name: "test-meter"),
-                        Metrics =
+                        AsInt = 1,
+                        StartTimeUnixNano = timestamp,
+                        TimeUnixNano = timestamp,
+                        Attributes =
                         {
-                            Enumerable.Range(0, dimensionCountPerView)
-                                .Select(dimensionIndex => CreateSumMetric(
-                                    metricName: "test",
-                                    startTime: s_testTime,
-                                    attributes: [KeyValuePair.Create("key", $"value-{viewIndex}-{dimensionIndex:D5}")]))
+                            new KeyValue { Key = "key", Value = new AnyValue { StringValue = $"value-{viewIndex}-{dimensionIndex:D5}" } }
                         }
-                    }
+                    });
                 }
+
+                return new ResourceMetrics
+                {
+                    Resource = CreateResource(instanceId: $"instance-{viewIndex}"),
+                    ScopeMetrics = { new ScopeMetrics { Scope = CreateScope(name: "test-meter"), Metrics = { metric } } }
+                };
             });
         var addContext = new AddContext();
         await repositoryContext.Repository.AsWriter().AddMetricsAsync(addContext, new RepeatedField<ResourceMetrics> { resourceMetrics });
@@ -1700,6 +2102,184 @@ public abstract class MetricsTests : TelemetryRepositoryTestBase
 public sealed class SqliteMetricsTests : MetricsTests
 {
     private static readonly DateTime s_queryTestTime = new(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    [Theory]
+    [InlineData(59_999_999_900L, 60_000_000_100L, false)]
+    [InlineData(59_999_999_900L, 60_000_000_100L, true)]
+    [InlineData(60_100_000_000L, 60_900_000_000L, false)]
+    [InlineData(60_100_000_000L, 60_900_000_000L, true)]
+    [InlineData(60_000_000_100L, 59_999_999_900L, false)]
+    [InlineData(60_000_000_100L, 59_999_999_900L, true)]
+    public async Task Numeric_Repeats_PreserveExactTimesAcrossTimeBucketsAfterReopening(long firstEnd, long secondEnd, bool rollup)
+    {
+        using var context = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var exemplar = CreateExemplar(s_queryTestTime.AddSeconds(59), 1);
+        var metric = CreateSumMetric("test", s_queryTestTime.AddSeconds(59), value: 42, exemplars: [exemplar]);
+        var point = metric.Sum.DataPoints[0];
+        point.TimeUnixNano = checked((ulong)firstEnd);
+        var addContext = new AddContext();
+        await context.Repository.AddMetricsAsync(addContext, [CreateResourceMetrics(metric)]);
+        using (var writer = await SqliteRepositoryTestHelpers.CreateTelemetryRepositoryAsync(context.Database.DatabasePath))
+        {
+            point.TimeUnixNano = checked((ulong)secondEnd);
+            await writer.Repository.AddMetricsAsync(addContext, [CreateResourceMetrics(metric)]);
+        }
+        Assert.Equal(2, addContext.SuccessCount);
+        Assert.Equal(0, addContext.FailureCount);
+
+        using (var connection = context.Database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT end_time_unix_nano, end_time_bucket, repeat_count FROM telemetry_metric_points;";
+            using var reader = command.ExecuteReader();
+            Assert.True(reader.Read());
+            Assert.Equal(secondEnd, reader.GetInt64(0));
+            Assert.Equal(secondEnd / SqliteTelemetryRepository.MetricTimeBucketWidthUnixNano, reader.GetInt64(1));
+            Assert.Equal(2, reader.GetInt64(2));
+            Assert.False(reader.Read());
+        }
+
+        using var readOnly = await SqliteRepositoryTestHelpers.CreateTelemetryRepositoryAsync(context.Database.DatabasePath, readOnly: true);
+        var request = new GetInstrumentRequest
+        {
+            ResourceKey = CreateResource().GetResourceKey(),
+            MeterName = "test-meter",
+            InstrumentName = "test",
+            StartTime = s_queryTestTime.AddSeconds(59),
+            EndTime = s_queryTestTime.AddSeconds(61),
+            DataPointInterval = rollup ? TimeSpan.FromSeconds(1) : null
+        };
+        var instrument = await readOnly.Repository.GetInstrumentAsync(request, CancellationToken.None);
+        Assert.NotNull(instrument);
+        var value = Assert.IsType<MetricValue<long>>(Assert.Single(Assert.Single(instrument.Dimensions).Values));
+        Assert.Equal(42, value.Value);
+        Assert.Equal(2UL, value.Count);
+        Assert.Equal(s_queryTestTime.AddTicks(secondEnd / 100), value.End);
+        Assert.Equal(exemplar.TimeUnixNano, Assert.Single(value.Exemplars).TimeUnixNano);
+        Assert.Equal(value.End, readOnly.Repository.GetInstrumentLatestEndTime(request.ResourceKey, request.MeterName, request.InstrumentName));
+
+        // A bucket match must not include intervals whose exact end precedes the window.
+        var after = await readOnly.Repository.GetInstrumentAsync(new GetInstrumentRequest
+        {
+            ResourceKey = request.ResourceKey,
+            MeterName = request.MeterName,
+            InstrumentName = request.InstrumentName,
+            StartTime = value.End.AddTicks(1),
+            EndTime = request.EndTime,
+            DataPointInterval = request.DataPointInterval
+        }, CancellationToken.None);
+        Assert.NotNull(after);
+        Assert.All(after.Dimensions, dimension => Assert.Empty(dimension.Values));
+    }
+
+    [Theory]
+    [InlineData(60_000_000_100L, 61_000_000_100L)]
+    [InlineData(60_000_000_100L, 59_999_999_900L)]
+    [InlineData(59_999_999_950L, 60_000_000_100L)]
+    public async Task Numeric_RepeatsInOneExport_CompareOriginalTimeBucket(long intermediateEnd, long finalEnd)
+    {
+        using var context = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var metric = CreateSumMetric("test", s_queryTestTime, value: 42);
+        var point = metric.Sum.DataPoints[0];
+        point.TimeUnixNano = 59_999_999_900;
+        var addContext = new AddContext();
+        await context.Repository.AddMetricsAsync(addContext, [CreateResourceMetrics(metric)]);
+        point.TimeUnixNano = checked((ulong)intermediateEnd);
+        var last = point.Clone();
+        last.TimeUnixNano = checked((ulong)finalEnd);
+        metric.Sum.DataPoints.Add(last);
+        await context.Repository.AddMetricsAsync(addContext, [CreateResourceMetrics(metric)]);
+        Assert.Equal(3, addContext.SuccessCount);
+        Assert.Equal(0, addContext.FailureCount);
+
+        using var connection = context.Database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT end_time_unix_nano, end_time_bucket, repeat_count FROM telemetry_metric_points;";
+        using var reader = command.ExecuteReader();
+        Assert.True(reader.Read());
+        Assert.Equal(finalEnd, reader.GetInt64(0));
+        Assert.Equal(finalEnd / SqliteTelemetryRepository.MetricTimeBucketWidthUnixNano, reader.GetInt64(1));
+        Assert.Equal(3, reader.GetInt64(2));
+        Assert.False(reader.Read());
+    }
+
+    [Theory]
+    [InlineData(120_100_000_000L)]
+    [InlineData(60_000_000_000L)]
+    public async Task Numeric_LatestEndTime_UsesMaximumTimeNotNewestPoint(long lastEnd)
+    {
+        using var context = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var metric = CreateSumMetric("test", s_queryTestTime, value: 42);
+        var point = metric.Sum.DataPoints[0];
+        point.TimeUnixNano = 120_900_000_000;
+        var addContext = new AddContext();
+        await context.Repository.AddMetricsAsync(addContext, [CreateResourceMetrics(metric)]);
+        point.AsInt = 43;
+        point.TimeUnixNano = checked((ulong)lastEnd);
+        await context.Repository.AddMetricsAsync(addContext, [CreateResourceMetrics(metric)]);
+        Assert.Equal(2, addContext.SuccessCount);
+        Assert.Equal(0, addContext.FailureCount);
+
+        using var readOnly = await SqliteRepositoryTestHelpers.CreateTelemetryRepositoryAsync(context.Database.DatabasePath, readOnly: true);
+        Assert.Equal(
+            s_queryTestTime.AddMilliseconds(120_900),
+            readOnly.Repository.GetInstrumentLatestEndTime(CreateResource().GetResourceKey(), "test-meter", "test"));
+    }
+
+    [Fact]
+    public async Task Numeric_MixedRepeatBatches_AssignTimeBucketOnlyForCrossings()
+    {
+        using var context = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var metric = new Metric { Name = "test", Sum = new Sum { AggregationTemporality = AggregationTemporality.Cumulative } };
+        for (var index = 0; index < 202; index++)
+        {
+            metric.Sum.DataPoints.Add(new NumberDataPoint
+            {
+                StartTimeUnixNano = 59_000_000_000,
+                TimeUnixNano = index < 101 ? 59_900_000_000UL : 60_100_000_000UL,
+                AsInt = 42,
+                Attributes = { new KeyValue { Key = "dimension", Value = new AnyValue { IntValue = index } } }
+            });
+        }
+        var addContext = new AddContext();
+        await context.Repository.AddMetricsAsync(addContext, [CreateResourceMetrics(metric)]);
+
+        using var connection = context.Database.OpenConnection();
+        using var command = connection.CreateCommand();
+        // UPDATE OF fires whenever the column is assigned, even if its value does not change.
+        command.CommandText = """
+            CREATE TABLE metric_bucket_updates(point_id INTEGER NOT NULL);
+            CREATE TRIGGER record_metric_bucket_update AFTER UPDATE OF end_time_bucket ON telemetry_metric_points
+            BEGIN
+                INSERT INTO metric_bucket_updates(point_id) VALUES (NEW.point_id);
+            END;
+            """;
+        command.ExecuteNonQuery();
+        foreach (var point in metric.Sum.DataPoints)
+        {
+            point.TimeUnixNano = 60_900_000_000;
+        }
+        await context.Repository.AddMetricsAsync(addContext, [CreateResourceMetrics(metric)]);
+        Assert.Equal(404, addContext.SuccessCount);
+        Assert.Equal(0, addContext.FailureCount);
+
+        command.CommandText = """
+            SELECT COUNT(*), MIN(end_time_unix_nano), MAX(end_time_unix_nano),
+                   MIN(end_time_bucket), MAX(end_time_bucket), SUM(repeat_count),
+                   (SELECT COUNT(*) FROM metric_bucket_updates)
+            FROM telemetry_metric_points;
+            """;
+        using var reader = command.ExecuteReader();
+        Assert.True(reader.Read());
+        Assert.Equal(202, reader.GetInt64(0));
+        Assert.Equal(60_900_000_000, reader.GetInt64(1));
+        Assert.Equal(60_900_000_000, reader.GetInt64(2));
+        Assert.Equal(1, reader.GetInt64(3));
+        Assert.Equal(1, reader.GetInt64(4));
+        Assert.Equal(404, reader.GetInt64(5));
+        Assert.Equal(101, reader.GetInt64(6));
+        Assert.False(reader.Read());
+    }
 
     [Theory]
     [InlineData(false, false)]

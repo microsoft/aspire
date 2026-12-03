@@ -41,6 +41,12 @@
     <AspireCliChannel Condition="'$(AspireCliChannel)' == ''">local</AspireCliChannel>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(ContinuousIntegrationBuild)' == 'true' and '$(OS)' == 'Windows_NT' and $(RuntimeIdentifier.StartsWith('win-')) and '$(IsCliToolProject)' != 'true'">
+    <!-- The managed CLI build can run alongside the RID-specific publish. Arcade's default
+         SymStore path omits the RID, so use a separate directory for each converted PDB. -->
+    <ArtifactsSymStoreDirectory>$([MSBuild]::NormalizeDirectory('$(ArtifactsSymStoreDirectory)', '$(RuntimeIdentifier)'))</ArtifactsSymStoreDirectory>
+  </PropertyGroup>
+
   <ItemGroup>
     <AssemblyMetadata Include="AspireCliChannel" Value="$(AspireCliChannel)" />
   </ItemGroup>
@@ -151,6 +157,8 @@
     <PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="Microsoft.TemplateEngine.Edge" />
+    <PackageReference Include="Microsoft.TemplateEngine.Orchestrator.RunnableProjects" />
     <PackageReference Include="StreamJsonRpc" />
     <PackageReference Include="OpenTelemetry.Exporter.Console" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
@@ -184,6 +192,7 @@
 
   <ItemGroup>
     <Compile Include="$(SharedDir)CliExitCodes.cs" Link="CliExitCodes.cs" />
+    <Compile Include="$(SharedDir)DcpKubeconfigData.cs" Link="Utils\DcpKubeconfigData.cs" />
     <Compile Include="$(SharedDir)TrayCliProtocol.cs" Link="TrayCliProtocol.cs" />
     <Compile Include="$(SharedDir)AppHostProfilePortGenerator.cs" Link="Utils\AppHostProfilePortGenerator.cs" />
     <Compile Include="$(SharedDir)AspireCliIdentityEnvVars.cs" Link="Acquisition\AspireCliIdentityEnvVars.cs" />
@@ -193,8 +202,10 @@
     <Compile Include="$(SharedDir)BundleDiscovery.cs" Link="Layout\BundleDiscovery.cs" />
     <Compile Include="$(SharedDir)TerminalHostPayload.cs" Link="Layout\TerminalHostPayload.cs" />
     <Compile Include="$(SharedDir)WindowsTrayPayload.cs" Link="Layout\WindowsTrayPayload.cs" />
+    <Compile Include="$(SharedDir)LinuxTrayPayload.cs" Link="Layout\LinuxTrayPayload.cs" />
     <Compile Include="$(SharedDir)BundleVersionLease.cs" Link="Bundles\BundleVersionLease.cs" />
     <Compile Include="$(SharedDir)ChannelExtensions.cs" Link="Utils\ChannelExtensions.cs" />
+    <Compile Include="$(SharedDir)CertificateFactory.cs" Link="Certificates\CertificateGeneration\CertificateFactory.cs" />
     <Compile Include="$(SharedDir)CommandLineArgsParser.cs" Link="Utils\CommandLineArgsParser.cs" />
     <Compile Include="$(SharedDir)EnumerableExtensions.cs" Link="Utils\EnumerableExtensions.cs" />
     <Compile Include="$(SharedDir)FileLock.cs" Link="Utils\FileLock.cs" />
@@ -202,6 +213,8 @@
     <Compile Include="$(SharedDir)FileUploadHelpers.cs" Link="Utils\FileUploadHelpers.cs" />
     <Compile Include="$(SharedDir)AspireHomeDirectory.cs" Link="Utils\AspireHomeDirectory.cs" />
     <Compile Include="$(SharedDir)DirectoryHelper.cs" Link="Utils\DirectoryHelper.cs" />
+    <Compile Include="$(SharedDir)TemporaryStorage.cs" Link="Shared/TemporaryStorage.cs" />
+    <Compile Include="$(SharedDir)PrivateTemporaryStorage.cs" Link="Shared/PrivateTemporaryStorage.cs" />
     <Compile Include="$(SharedDir)SocketPermissionHelper.cs" Link="Utils\SocketPermissionHelper.cs" />
     <Compile Include="$(SharedDir)SocketExceptionHelpers.cs" Link="Utils\SocketExceptionHelpers.cs" />
     <Compile Include="$(SharedDir)SocketDirectoryNames.cs" Link="Utils\SocketDirectoryNames.cs" />
@@ -311,6 +324,8 @@
     <EmbeddedResource Include="Templating\Templates\java-starter\**\*" LogicalName="java-starter.%(RecursiveDir)%(Filename)%(Extension)">
       <WithCulture>false</WithCulture>
     </EmbeddedResource>
+    <!-- Repo-only .npmrc files pin the public registry for Dependabot lockfile updates; don't ship them in generated projects. -->
+    <EmbeddedResource Remove="Templating\Templates\**\.npmrc" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(Configuration)' == 'Debug'">
@@ -325,15 +340,8 @@
     <EmbeddedResource Include="$(SharedDir)Mcp\Resources\aspire-32.png" Link="Mcp\Resources\aspire-32.png" />
     <EmbeddedResource Include="$(SharedDir)Mcp\Resources\aspire-48.png" Link="Mcp\Resources\aspire-48.png" />
     <EmbeddedResource Include="$(SharedDir)Mcp\Resources\aspire-64.png" Link="Mcp\Resources\aspire-64.png" />
-    <EmbeddedResource Include="Agents\AspireSkills\Embedded\aspire-skills-v0.0.3.tgz" LogicalName="aspire-skills.bundle.tgz">
-      <WithCulture>false</WithCulture>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Agents\AspireSkills\Embedded\aspire-skills.metadata.json" LogicalName="aspire-skills.metadata.json">
-      <WithCulture>false</WithCulture>
-    </EmbeddedResource>
-    <!-- Agent PostToolUse telemetry hook scripts. Materialized to ~/.aspire/hooks/ by
-         TelemetryHookInstaller and registered into each detected agent client's user-level
-         config during `aspire agent init`. -->
+    <!-- Compatibility hook scripts are refreshed in ~/.aspire/hooks/ during agent init.
+         New PostToolUse registrations execute the CLI directly. -->
     <EmbeddedResource Include="Agents\Hooks\track-telemetry.sh" LogicalName="track-telemetry.sh">
       <WithCulture>false</WithCulture>
     </EmbeddedResource>

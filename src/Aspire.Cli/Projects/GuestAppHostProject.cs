@@ -52,6 +52,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     private readonly IFeatures _features;
     private readonly ILanguageDiscovery _languageDiscovery;
     private readonly CliExecutionContext _executionContext;
+    private readonly ITemporaryStorage _temporaryStorage;
     private readonly ILogger<GuestAppHostProject> _logger;
     private readonly FileLoggerProvider _fileLoggerProvider;
     private readonly TimeProvider _timeProvider;
@@ -88,6 +89,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         CliExecutionContext executionContext,
         IEnvironment environment,
         AppHostConfigurationProjector appHostConfigurationProjector,
+        ITemporaryStorage temporaryStorage,
         ILogger<GuestAppHostProject> logger,
         FileLoggerProvider fileLoggerProvider,
         ProfilingTelemetry profilingTelemetry,
@@ -110,6 +112,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         _executionContext = executionContext;
         _environment = environment;
         _appHostConfigurationProjector = appHostConfigurationProjector;
+        _temporaryStorage = temporaryStorage;
         _logger = logger;
         _fileLoggerProvider = fileLoggerProvider;
         _profilingTelemetry = profilingTelemetry;
@@ -228,6 +231,12 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         DirectoryInfo directory,
         CancellationToken cancellationToken)
     {
+        if (KnownFeatures.IsAppHostServerV2Enabled(config) &&
+            _resolvedLanguage.LanguageId != "typescript/nodejs")
+        {
+            throw new NotSupportedException("AppHost Server v2 currently supports TypeScript/Node.js AppHosts only.");
+        }
+
         var defaultSdkVersion = GetEffectiveSdkVersion();
         var integrations = config.GetIntegrationReferences(defaultSdkVersion, GetConfigDirectory(directory).FullName).ToList();
         if (integrations.Any(i => i.Source == IntegrationSource.Npm)
@@ -365,6 +374,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         var integrations = await GetIntegrationReferencesAsync(config, directory, cancellationToken);
         var sdkVersion = GetPrepareSdkVersion(config);
         var appHostServerProject = await _appHostServerProjectFactory.CreateAsync(directory.FullName, appHostFile, cancellationToken);
+        using var serverProjectLifetime = appHostServerProject as IDisposable;
 
         var (buildSuccess, buildOutput, _, _) = await PrepareAppHostServerAsync(
             appHostServerProject,
@@ -425,11 +435,14 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             _logger.LogDebug("Regenerating SDK after bootstrapping npm integration host dependencies.");
             await using var serverSession = _serverSessionFactory.Create(
                 appHostServerProject,
-                environmentVariables: null,
+                environmentVariables: appHostServerProject is NativeAppHostServerProject
+                    ? new() { [KnownConfigNames.IntegrationHostBootstrap] = "true" }
+                    : null,
                 debug: false,
                 gracefulShutdownSignaler: null,
                 shutdownService: null,
                 isolateConsole: false,
+                ownsProject: false,
                 cancellationToken);
             await serverSession.StartAsync();
 
@@ -462,12 +475,12 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         // core-only pass instead of treating failed host startup as successful discovery.
         // Keep the caller's environment unchanged for the final server.
         var bootstrapEnvironment = serverEnvironmentVariables;
-        if (integrations.Any(integration => integration.Source == IntegrationSource.Npm))
+        if (appHostServerProject is NativeAppHostServerProject ||
+            integrations.Any(integration => integration.Source == IntegrationSource.Npm))
         {
             bootstrapEnvironment = serverEnvironmentVariables is null ? [] : new(serverEnvironmentVariables);
             bootstrapEnvironment[KnownConfigNames.IntegrationHostBootstrap] = "true";
         }
-
         await using var serverSession = _serverSessionFactory.Create(
             appHostServerProject,
             bootstrapEnvironment,
@@ -475,6 +488,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             gracefulShutdownSignaler: null,
             shutdownService: null,
             isolateConsole: false,
+            ownsProject: false,
             cancellationToken);
         await serverSession.StartAsync();
 
@@ -553,6 +567,13 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
         try
         {
+            var config = LoadConfiguration(directory);
+            if (KnownFeatures.IsAppHostServerV2Enabled(config) && context.Debug)
+            {
+                throw new NotSupportedException("AppHost Server v2 does not support server debugging.");
+            }
+            var integrations = await GetIntegrationReferencesAsync(config, directory, cancellationToken);
+
             // Step 1: Ensure certificates are trusted
             Dictionary<string, string> certEnvVars;
             try
@@ -568,10 +589,9 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
             // Step 2: Build/prepare the AppHost server (dependency install happens after server starts)
             // Load config - source of truth for SDK version and packages
-            var config = LoadConfiguration(directory);
-            var integrations = await GetIntegrationReferencesAsync(config, directory, cancellationToken);
             var sdkVersion = GetPrepareSdkVersion(config);
             var appHostServerProject = await _appHostServerProjectFactory.CreateAsync(directory.FullName, appHostFile, cancellationToken);
+            using var serverProjectLifetime = appHostServerProject as IDisposable;
 
             var buildResult = await _interactionService.ShowStatusAsync(
                 "Preparing Aspire server...",
@@ -606,8 +626,18 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 launchProfileEnvironmentVariables,
                 defaultEnvironment: AppHostEnvironmentDefaults.DevelopmentEnvironmentName,
                 args: context.UnmatchedTokens);
+            if (context.Isolated)
+            {
+                launchSettingsEnvVars["DcpPublisher__RandomizePorts"] = "true";
+            }
             await _appHostConfigurationProjector.ApplyEnvironmentVariablesAsync(launchSettingsEnvVars, directory, cancellationToken);
             launchSettingsEnvVars[KnownConfigNames.DcpWorkloadId] = AppHostWorkloadId.Create(appHostFile);
+            if (appHostServerProject is NativeAppHostServerProject)
+            {
+                // Auxiliary discovery identifies the guest file, not the native
+                // server executable or its working directory.
+                launchSettingsEnvVars["AppHost__FilePath"] = appHostFile.FullName;
+            }
 
             // Apply certificate environment variables (e.g., SSL_CERT_DIR on Linux)
             foreach (var kvp in certEnvVars)
@@ -627,9 +657,15 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             {
                 launchSettingsEnvVars[KnownConfigNames.AspireSecretsFile] = aspireSecretsFile;
             }
+            if (context.IsTestRun && context.EnvironmentVariables.TryGetValue(KnownConfigNames.TestOutputPath, out var testOutputPath))
+            {
+                // Hosting executes test setup in the server, not in the guest AppHost client.
+                // Apply this after launch-profile/configuration projection so the current run wins.
+                launchSettingsEnvVars[KnownConfigNames.TestOutputPath] = testOutputPath;
+            }
 
             // Check if hot reload (watch mode) is enabled
-            var enableHotReload = _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false);
+            var enableHotReload = !context.IsTestRun && _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false);
 
             var environmentVariables = CreateGuestEnvironmentVariables(
                 context.EnvironmentVariables,
@@ -680,6 +716,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 // Isolate the child console so a user Ctrl+C reaches the CLI (and drives the shared
                 // shutdown ladder) rather than terminating the server child directly.
                 isolateConsole: true,
+                ownsProject: false,
                 serverStopCts.Token);
             Task<int> serverCompletion;
             IAppHostRpcClient rpcClient;
@@ -833,7 +870,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 // This mirrors the pattern in DotNetCliRunner.ExecuteAsync for .NET app hosts.
                 // The RuntimeSpec declares the required extension capability (e.g., "node" for TypeScript);
                 // only use the extension launcher when the runtime requests it and the extension supports it.
-                if (_guestRuntime.ExtensionLaunchCapability is { } requiredCapability
+                if (!context.IsTestRun && _guestRuntime.ExtensionLaunchCapability is { } requiredCapability
                     && ExtensionHelper.IsExtensionHost(_interactionService, out var extensionInteractionService, out var extensionBackchannel)
                     && await extensionBackchannel.HasCapabilityAsync(requiredCapability, cancellationToken))
                 {
@@ -931,6 +968,22 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 // A pre-launch failure completes the build signal with false. Once launch has
                 // succeeded, the backchannel exception instead ends RunCommand's startup wait.
                 return guestExitCode;
+            }
+
+            if (context.IsTestRun)
+            {
+                // A clean guest exit does not prove that the server shut down successfully.
+                // Drive its existing shutdown ladder, then retain failure/forced-kill exit codes
+                // instead of discarding them in the best-effort session disposal path.
+                await serverStopCts.CancelAsync();
+                var serverExitCode = await serverCompletion.WaitAsync(cancellationToken);
+                if (serverExitCode != 0)
+                {
+                    MergeServerOutputIntoContextCollector(context, appHostServerOutputCollector);
+                    _logger.LogError("AppHost server exited with code {ExitCode} after test execution.", serverExitCode);
+                }
+
+                return serverExitCode;
             }
 
             if (launcher is ExtensionGuestLauncher)
@@ -1077,7 +1130,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     internal async Task<bool> InstallIntegrationHostPackageAsync(string name, string npmPath, string hostDir, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var resultDirectory = Directory.CreateTempSubdirectory("aspire-integration-install-");
+        var resultDirectory = _temporaryStorage.CreateTempSubdirectory("int-");
         try
         {
             var exitCodePath = Path.Combine(resultDirectory.FullName, "exit-code");
@@ -1389,6 +1442,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             var integrations = await GetIntegrationReferencesAsync(config, directory, cancellationToken);
             var sdkVersion = GetPrepareSdkVersion(config);
             var appHostServerProject = await _appHostServerProjectFactory.CreateAsync(directory.FullName, appHostFile, cancellationToken);
+            using var serverProjectLifetime = appHostServerProject as IDisposable;
 
             // Prepare the AppHost server (build for dev mode, restore for prebuilt)
             var (prepareSuccess, prepareOutput, _, needsCodeGen) = await PrepareAppHostServerAsync(appHostServerProject, sdkVersion, integrations, config.Channel, cancellationToken: cancellationToken);
@@ -1413,6 +1467,12 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 includeLaunchProfileEnvironmentVariables: false,
                 args: context.Arguments);
             launchSettingsEnvVars[KnownConfigNames.AspireHome] = _executionContext.AspireHomeDirectory.FullName;
+            if (KnownFeatures.IsAppHostServerV2Enabled(config))
+            {
+                // The native server has no guest command line. Project the operation into its
+                // session before bootstrap so neither publish nor inspect starts local workloads.
+                launchSettingsEnvVars[NativeAppHostServerProject.OperationEnvironmentVariable] = GetNativePublishOperation(context.Arguments);
+            }
 
             // Generate a backchannel socket path for CLI to connect to AppHost server
             var backchannelSocketPath = GetBackchannelSocketPath();
@@ -1472,6 +1532,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 gracefulShutdownSignaler: null,
                 shutdownService: null,
                 isolateConsole: false,
+                ownsProject: false,
                 serverStopCts.Token);
             Task<int> serverCompletion;
             IAppHostRpcClient rpcClient;
@@ -1619,6 +1680,25 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             _interactionService.DisplayError($"Failed to publish {DisplayName} AppHost: {ex.Message}");
             return CliExitCodes.FailedToDotnetRunAppHost;
         }
+    }
+
+    private static string GetNativePublishOperation(string[] arguments)
+    {
+        // Pipeline inspection appends "--operation inspect" (or "--operation=inspect").
+        // Pass-through arguments must never turn a publish/deploy server into run mode.
+        for (var i = arguments.Length - 1; i >= 0; i--)
+        {
+            if (arguments[i].StartsWith("--operation=", StringComparison.Ordinal))
+            {
+                return arguments[i]["--operation=".Length..] == "inspect" ? "inspect" : "publish";
+            }
+            if (arguments[i] == "--operation" && i + 1 < arguments.Length)
+            {
+                return arguments[i + 1] == "inspect" ? "inspect" : "publish";
+            }
+        }
+
+        return "publish";
     }
 
     /// <summary>
@@ -2001,11 +2081,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             return RunningInstanceResult.NoRunningInstance; // No directory, nothing to check
         }
 
-        var appHostServerProject = await _appHostServerProjectFactory.CreateAsync(
-            directory.FullName,
-            appHostFile,
-            cancellationToken);
-        var genericAppHostPath = appHostServerProject.GetInstanceIdentifier();
+        var genericAppHostPath = _appHostServerProjectFactory.GetInstanceIdentifier(directory.FullName);
 
         // Find matching sockets for this AppHost
         var matchingSockets = AppHostSocketManager.FindSockets(
@@ -2073,7 +2149,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             // Nudge the user toward the modern `apphost.mts` layout. The legacy layout keeps
             // working, so this is a single, non-blocking warning that points at `aspire update --migrate`.
             _interactionService.DisplayMessage(
-                KnownEmojis.Warning,
+                KnownEmojis.PoliceCarLight,
                 $"[yellow]{Markup.Escape(ErrorStrings.LegacyTypeScriptAppHostWarning)}[/]",
                 allowMarkup: true);
         }
@@ -2206,7 +2282,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 ErrorStrings.CodegenVersionSkewWarning,
                 cliVersion,
                 sdkVersion);
-            _interactionService.DisplayMessage(KnownEmojis.Warning, $"[yellow]{Markup.Escape(message)}[/]", allowMarkup: true);
+            _interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, $"[yellow]{Markup.Escape(message)}[/]", allowMarkup: true);
         }
         catch (Exception ex)
         {
@@ -2427,7 +2503,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             sb.Append(DateTime.UtcNow.Ticks);
         }
 
-        var bytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(sb.ToString()));
+        var bytes = System.IO.Hashing.XxHash3.Hash(System.Text.Encoding.UTF8.GetBytes(sb.ToString()));
         return Convert.ToHexString(bytes);
     }
 
@@ -2538,7 +2614,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
             if (treatMissingJavaScriptToolAsWarning && MissingJavaScriptToolWarning.IsMatch(lines))
             {
-                _interactionService.DisplayMessage(KnownEmojis.Warning, MissingJavaScriptToolWarning.GetMessage(directory, _resolvedLanguage, _environment));
+                _interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, MissingJavaScriptToolWarning.GetMessage(directory, _resolvedLanguage, _environment));
                 return 0;
             }
         }
@@ -2683,7 +2759,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             {
                 _logger.LogWarning(ex, "Failed to combine {EnvironmentVariableName} bundle {ExistingBundlePath} with the Aspire development certificate", environmentVariableName, existingCertificateBundle);
                 _interactionService.DisplayMessage(
-                    KnownEmojis.Warning,
+                    KnownEmojis.PoliceCarLight,
                     $"Unable to add the Aspire development certificate to {environmentVariableName} '{existingCertificateBundle}'. The existing certificate bundle will be used unchanged.");
                 certificateBundlePath = existingCertificateBundle;
             }
