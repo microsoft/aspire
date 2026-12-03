@@ -142,6 +142,9 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     [CascadingParameter]
     public ResourcesLayout? ResourcesLayout { get; set; }
 
+    [CascadingParameter(Name = nameof(ResourcesLayout.ShowHiddenResources))]
+    public bool? LayoutShowHiddenResources { get; set; }
+
     [Parameter]
     public string? ResourceName { get; set; }
 
@@ -219,7 +222,11 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             await SubscribeAsync(isAllSelected, selectedResourceName);
         });
 
-        var consoleSettingsResult = await LocalStorage.GetUnprotectedAsync<ConsoleLogConsoleSettings>(BrowserStorageKeys.ConsoleLogConsoleSettings);
+        var consoleSettingsTask = LocalStorage.GetUnprotectedAsync<ConsoleLogConsoleSettings>(BrowserStorageKeys.ConsoleLogConsoleSettings);
+        var showHiddenResourcesTask = SessionStorage.GetAsync<bool>(BrowserStorageKeys.ResourcesShowHiddenResources);
+        var consoleLogsManagerTask = ConsoleLogsManager.EnsureInitializedAsync();
+
+        var consoleSettingsResult = await consoleSettingsTask;
         if (consoleSettingsResult.Value is { } consoleSettings)
         {
             _showTimestamp = consoleSettings.ShowTimestamp;
@@ -227,13 +234,13 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             _noWrapLogs = consoleSettings.NoWrapLogs;
         }
 
-        var showHiddenResources = await SessionStorage.GetAsync<bool>(BrowserStorageKeys.ResourcesShowHiddenResources);
+        var showHiddenResources = await showHiddenResourcesTask;
         if (showHiddenResources.Success)
         {
             _showHiddenResources = showHiddenResources.Value;
         }
 
-        await ConsoleLogsManager.EnsureInitializedAsync();
+        await consoleLogsManagerTask;
 
         var loadingTcs = new TaskCompletionSource();
 
@@ -432,7 +439,11 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     private SelectViewModel<ResourceTypeDetails> GetSelectedOption()
     {
         Debug.Assert(_resources is not null);
-        return _resources.GetResource(Logger, ResourceName, canSelectGrouping: true, fallbackViewModel: GetFallbackOption());
+        // The visibility filter applies to the picker, not to an explicit link.
+        var options = ResourceName is not null && !_showHiddenResources
+            ? ResourceSelectHelpers.CreateOptions(_resourceByName, Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsUnknownState)], showHiddenResources: true)
+            : _resources;
+        return options.GetResource(Logger, ResourceName, canSelectGrouping: true, fallbackViewModel: GetFallbackOption());
     }
 
     // A page about one resource never falls back to every resource's logs: when the resource isn't known, for example
@@ -455,6 +466,8 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
     private bool IsMissingResourceSelected() => _missingResource is not null && PageViewModel.SelectedResource == _missingResource;
 
+    private bool IsTelemetryOnlySourceSelected => ResourcesLayout?.SelectedTelemetryOnlyResource is not null;
+
     private void SetStatus(ConsoleLogsViewModel viewModel, string statusName)
     {
         Logger.LogDebug("Setting status to '{StatusName}'.", statusName);
@@ -464,6 +477,14 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     protected override async Task OnParametersSetAsync()
     {
         Logger.LogDebug("Initializing console logs view model.");
+
+        var showHiddenResources = LayoutShowHiddenResources ?? _showHiddenResources;
+        var visibilityChanged = _showHiddenResources != showHiddenResources;
+        if (visibilityChanged)
+        {
+            _showHiddenResources = showHiddenResources;
+            UpdateResourcesList();
+        }
 
         // In the resources layout, the resource list owns the selection. The page doesn't restore a resource
         // remembered in the session, which could differ from the selection.
@@ -490,7 +511,11 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
         var allResourcesSelection = SelectedResourceNames is { Length: > 1 } && ResourcesLayout is not null ? SelectedResourceNames : null;
 
-        if (isAllSelected != _isSubscribedToAll)
+        if (visibilityChanged && isAllSelected && allResourcesSelection is null)
+        {
+            needsNewSubscription = true;
+        }
+        else if (isAllSelected != _isSubscribedToAll)
         {
             Logger.LogDebug("Switching to or from 'All' mode");
             needsNewSubscription = true;
@@ -641,9 +666,16 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                 EventCallback.Factory.Create<bool>(this, async
                 value =>
                 {
-                    _showHiddenResources = value;
-                    UpdateResourcesList();
-                    UpdateMenuButtons();
+                    if (ResourcesLayout is { } layout)
+                    {
+                        await layout.ShowHiddenResourcesChanged.InvokeAsync(value);
+                    }
+                    else
+                    {
+                        _showHiddenResources = value;
+                        UpdateResourcesList();
+                        await SubscribeAsync(isAllSelected: true, selectedResourceName: null);
+                    }
 
                     await this.RefreshIfMobileAsync(_contentLayout);
                 }));
@@ -656,13 +688,16 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             Icon = new Icons.Regular.Size16.CalendarClock()
         });
 
-        _logsMenuItems.Add(new()
+        // UTC timestamps only apply when timestamps are shown.
+        if (_showTimestamp)
         {
-            OnClick = () => ToggleTimestampAsync(showTimestamp: _showTimestamp, isTimestampUtc: !_isTimestampUtc),
-            Text = Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsTimestampShowUtc)],
-            Icon = _isTimestampUtc ? new Icons.Regular.Size16.CheckboxChecked() : new Icons.Regular.Size16.CheckboxUnchecked(),
-            IsDisabled = !_showTimestamp
-        });
+            _logsMenuItems.Add(new()
+            {
+                OnClick = () => ToggleTimestampAsync(showTimestamp: _showTimestamp, isTimestampUtc: !_isTimestampUtc),
+                Text = Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsTimestampShowUtc)],
+                Icon = _isTimestampUtc ? new Icons.Regular.Size16.CheckboxChecked() : new Icons.Regular.Size16.CheckboxUnchecked(),
+            });
+        }
 
         _logsMenuItems.Add(new()
         {
@@ -895,11 +930,25 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
     private void UpdateResourcesList()
     {
-        _resources = GetConsoleLogResourceSelectViewModels(_resourceByName, _allResource, Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsUnknownState)], _showHiddenResources, out var optionToSelect);
+        var unknownStateText = Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsUnknownState)];
+        if (ResourcesLayout is not null)
+        {
+            // The layout owns selection, and a named route isn't limited by the resource list's visibility.
+            _resources = ResourceSelectHelpers.CreateOptions(_resourceByName, unknownStateText, showHiddenResources: true);
+            return;
+        }
 
+        _resources = GetConsoleLogResourceSelectViewModels(_resourceByName, _allResource, unknownStateText, _showHiddenResources, out var optionToSelect);
         if (optionToSelect is not null)
         {
-            PageViewModel.SelectedResource = optionToSelect;
+            if (ResourcesLayout is not null || _isSubscribedToAll)
+            {
+                _resources = _resources.Insert(0, _allResource);
+            }
+            else
+            {
+                PageViewModel.SelectedResource = optionToSelect;
+            }
         }
     }
 
@@ -1100,11 +1149,8 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         await ConsoleLogsManager.UpdateFiltersAsync(newFilters);
     }
 
-    private string? PauseText => PauseManager.ConsoleLogPauseIntervals.LastOrDefault() is { End: null } pause
-        ? string.Format(
-            CultureInfo.CurrentCulture,
-            Loc[nameof(Dashboard.Resources.ConsoleLogs.PauseInProgressText)],
-            FormatHelpers.FormatTimeWithOptionalDate(TimeProvider, pause.Start))
+    private DateTime? PausedAt => PauseManager.ConsoleLogPauseIntervals.LastOrDefault() is { End: null } pause
+        ? pause.Start
         : null;
 
     private void OnPausedChanged(bool isPaused)

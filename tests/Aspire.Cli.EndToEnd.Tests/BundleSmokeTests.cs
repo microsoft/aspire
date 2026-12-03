@@ -75,9 +75,12 @@ public sealed class BundleSmokeTests(ITestOutputHelper output)
 
         var appHostProject = File.ReadAllText(appHostProjectPath);
         Assert.Contains("<Nullable>enable</Nullable>", appHostProject);
+        // Previously released templates do not declare IsAspireHost.
         Assert.Equal(
             ["OutputType", "TargetFramework", "ImplicitUsings", "Nullable", "UserSecretsId"],
-            XDocument.Parse(appHostProject).Root!.Elements("PropertyGroup").Elements().Select(property => property.Name.LocalName).ToArray());
+            XDocument.Parse(appHostProject).Root!.Elements("PropertyGroup").Elements()
+                .Where(property => property.Name.LocalName != "IsAspireHost")
+                .Select(property => property.Name.LocalName).ToArray());
 
         File.WriteAllText(
             appHostSourcePath,
@@ -233,9 +236,10 @@ public sealed class BundleSmokeTests(ITestOutputHelper output)
 
         var appHostSource = File.ReadAllText(appHostSourcePath);
         var version = CliE2ETestHelpers.GetAppHostVersion(appHostSource);
+        var compatibilityDirective = CliE2ETestHelpers.GetExpectedCliBundleCompatibilityDirective(version);
         var expected = $$"""
             #:package Aspire.Hosting.AppHost@{{version}}
-            #:package Aspire.Hosting.Dotnet@{{version}}
+            #:package Aspire.Hosting.Dotnet@{{version}}{{compatibilityDirective}}
 
             var builder = DistributedApplication.CreateBuilder(args);
 
