@@ -22,9 +22,9 @@ on:
       - 'main'
       - 'release/**'
 
-  # Poll for open pull requests that need labels every 5 minutes
+  # Poll for open pull requests that need labels every 15 minutes
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "*/15 * * * *"
 
   # Allow dispatching the workflow via the Actions UI, specifying ranges of numbers
   # If no pull request numbers are provided, all open pull requests that need labels are processed
@@ -61,9 +61,8 @@ jobs:
       - name: "Checkout label script"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # pull_request_target sources the workflow from the default branch. Use the matching
-          # trusted event SHA so release-targeted pull requests can load this helper too.
-          ref: ${{ github.sha }}
+          # The default checkout uses the trusted event SHA. Passing it explicitly trips
+          # checkout's fork guard when it matches a merged pull request's merge SHA.
           sparse-checkout: .github/workflows/labeler-predict-pulls.js
           sparse-checkout-cone-mode: false
           persist-credentials: false
@@ -91,13 +90,17 @@ jobs:
           GH_REPO: ${{ github.repository }}
           WORKFLOW: ${{ github.workflow }}
         run: |
-          # Scheduled runs use the last successful run's start, with 5 minutes of overlap.
-          # Manual runs and the first scheduled run look at all open pull requests.
+          # A successful run with a skipped poll is not a checkpoint; scan all open PRs
+          # until a poll actually succeeds. Overlap subsequent polls by five minutes.
           search=""
           if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
-            last_run=$(gh run list --workflow "$WORKFLOW" --event schedule --status success --limit 1 --json createdAt --jq '.[0].createdAt // empty')
+            last_run=$(gh run list --workflow "$WORKFLOW" --event schedule --status success --limit 1 --json databaseId,createdAt --jq '.[] | [.databaseId, .createdAt] | @tsv')
             if [ -n "$last_run" ]; then
-              search="updated:>=$(date -u -d "$last_run - 5 minutes" +"%Y-%m-%dT%H:%M:%SZ")"
+              read -r last_run_id last_run_created_at <<< "$last_run"
+              poll_conclusion=$(gh api "repos/$GH_REPO/actions/runs/$last_run_id/jobs" --jq '[.jobs[] | select(.name == "poll-pull-requests") | .conclusion] | first // empty')
+              if [ "$poll_conclusion" = "success" ]; then
+                search="updated:>=$(date -u -d "$last_run_created_at - 5 minutes" +"%Y-%m-%dT%H:%M:%SZ")"
+              fi
             fi
           fi
 
