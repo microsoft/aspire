@@ -198,6 +198,7 @@ export const healthCheckDescription = (status: string) => vscode.l10n.t('Status:
 export const resourceDescriptionHealth = (passed: number, total: number) => vscode.l10n.t('Health: {0}/{1}', passed, total);
 export const resourceDescriptionExitCode = (exitCode: number) => vscode.l10n.t('Exit Code: {0}', exitCode);
 export const parameterValueMissing = vscode.l10n.t('Value missing');
+export const resourceUnresolvedParameters = vscode.l10n.t('Unresolved parameters');
 export const failedToStartDebugSession = vscode.l10n.t('Failed to start debug session.');
 export const failedToGetConfigInfo = (exitCode: number) => vscode.l10n.t('Failed to get Aspire config info (exit code: {0}). Try updating the Aspire CLI with: aspire update', exitCode);
 export const failedToParseConfigInfo = (error: any) => vscode.l10n.t('Failed to parse Aspire config info: {0}. Try updating the Aspire CLI with: aspire update', error);
@@ -301,6 +302,9 @@ export const selectPipelineStep = vscode.l10n.t('Select a pipeline step to execu
 export const noPipelineStepsFound = vscode.l10n.t('No pipeline steps were found.');
 export const appHostSourceNotFound = vscode.l10n.t('Could not determine the AppHost source file to open.');
 export const appHostSourceOpenFailed = (path: string) => vscode.l10n.t('Failed to open AppHost source file: {0}', path);
+export const resourceSourceNotFound = vscode.l10n.t('Could not determine the resource source to open.');
+export const resourceSourceOpenFailed = (sourcePath: string) => vscode.l10n.t('Failed to open resource source: {0}', sourcePath);
+export const resourceSourceOutsideWorkspace = (sourcePath: string) => vscode.l10n.t('Resource source is outside the current workspace: {0}. Add its folder to the workspace to reveal it in Explorer.', sourcePath);
 export const logFilePathInvalid = vscode.l10n.t('Could not determine the AppHost log file to open.');
 export const logFileOpenFailed = (path: string, error: string) => vscode.l10n.t('Failed to open AppHost log file {0}: {1}', path, error);
 export const logFileLabel = vscode.l10n.t('AppHost logs');
@@ -318,6 +322,7 @@ export const codeLensResourceStarting = vscode.l10n.t('$(loading~spin)\u200A Sta
 export const codeLensResourceStopping = vscode.l10n.t('$(loading~spin)\u200A Stopping');
 export const codeLensResourceNotStarted = vscode.l10n.t('$(circle-outline)\u200A Not Started');
 export const codeLensResourceWaiting = vscode.l10n.t('$(loading~spin)\u200A Waiting');
+export const codeLensResourceUnresolvedParameters = vscode.l10n.t('$(warning)\u200A Unresolved parameters');
 export const codeLensResourceStopped = vscode.l10n.t('$(circle-outline)\u200A Stopped');
 export const codeLensResourceStoppedWithExitCode = (exitCode: number) => vscode.l10n.t('$(circle-outline)\u200A Stopped (Exit Code: {0})', exitCode);
 export const codeLensResourceStoppedError = vscode.l10n.t('$(error)\u200A Stopped');
