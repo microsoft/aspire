@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
@@ -147,9 +147,8 @@ public sealed class DashboardWebApplication : IAsyncDisposable
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(Login))]
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(Metrics))]
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(NotFound))]
+    [DynamicDependency(RuntimeActivatedComponentMembers, typeof(Overview))]
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(ParametersRedirect))]
-    [DynamicDependency(RuntimeActivatedComponentMembers, typeof(ResourceOverview))]
-    [DynamicDependency(RuntimeActivatedComponentMembers, typeof(Components.Pages.Resources))]
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(StructuredLogs))]
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(Components.Pages.Terminals))]
     [DynamicDependency(RuntimeActivatedComponentMembers, typeof(TerminalWindow))]
@@ -588,8 +587,8 @@ public sealed class DashboardWebApplication : IAsyncDisposable
         _app.UseAuthentication();
 
         // Authentication must process OIDC callbacks at "/" before the standalone-page redirect.
-        // Redirect browser directly to /structuredlogs if there is no resource service to
-        // avoid immediately navigating in the Blazor app.
+        // Redirect standalone app-model requests to the overview, or to structured logs for the legacy UI.
+        // This is done to avoid immediately navigating in the Blazor app.
         // Only redirect frontend requests. OTLP-only endpoints don't serve the UI, so a redirect there points to a 404.
         _app.Use(async (context, next) =>
         {

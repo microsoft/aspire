@@ -4,6 +4,7 @@
 using System.Net;
 using System.Web;
 using Aspire.Dashboard.Authentication;
+using Aspire.Dashboard.Model;
 using Aspire.Hosting;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -103,7 +104,7 @@ public class FrontendOpenIdConnectAuthTests(ITestOutputHelper testOutputHelper)
         {
             var homeResponse = await client.GetAsync("/").DefaultTimeout();
             Assert.Equal(HttpStatusCode.Redirect, homeResponse.StatusCode);
-            Assert.Equal("/structuredlogs", homeResponse.Headers.Location?.OriginalString);
+            Assert.Equal(TargetLocationInterceptor.OverviewPath, homeResponse.Headers.Location?.OriginalString);
         }
     }
 
