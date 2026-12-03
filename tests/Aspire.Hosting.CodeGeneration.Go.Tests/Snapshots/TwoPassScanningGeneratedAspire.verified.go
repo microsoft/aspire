@@ -3259,11 +3259,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -3507,11 +3502,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithReference adds a reference to another resource
@@ -3794,11 +3784,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -7526,11 +7511,6 @@ type CSharpAppResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) CSharpAppResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -7716,11 +7696,6 @@ type CSharpAppResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) CSharpAppResource
 
 	// WithReference adds a reference to another resource
@@ -8003,11 +7978,6 @@ type CSharpAppResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() CSharpAppResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -12653,11 +12623,6 @@ type ContainerRegistryResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ContainerRegistryResource
 
 	// WithRelationship adds a relationship to another resource using its builder.
@@ -15075,11 +15040,6 @@ type ContainerResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) ContainerResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -15323,11 +15283,6 @@ type ContainerResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ContainerResource
 
 	// WithReference adds a reference to another resource
@@ -15607,11 +15562,6 @@ type ContainerResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() ContainerResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -21455,11 +21405,6 @@ type DotnetToolResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) DotnetToolResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -21645,11 +21590,6 @@ type DotnetToolResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) DotnetToolResource
 
 	// WithReference adds a reference to another resource
@@ -22004,11 +21944,6 @@ type DotnetToolResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() DotnetToolResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -26723,11 +26658,6 @@ type ExecutableResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) ExecutableResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -26913,11 +26843,6 @@ type ExecutableResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ExecutableResource
 
 	// WithReference adds a reference to another resource
@@ -27199,11 +27124,6 @@ type ExecutableResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() ExecutableResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -30507,11 +30427,6 @@ type ExternalServiceResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ExternalServiceResource
 
 	// WithRelationship adds a relationship to another resource using its builder.
@@ -34871,9 +34786,9 @@ type ParameterResource interface {
 	//
 	// Setting a value directly on the resource updates dashboard state after the
 	// resource has been observed by the host. It does not save the value to
-	// deployment state. Required parameters set to nil or an empty string are
-	// faulted with MissingParameterValueException, while optional parameters can be
-	// cleared to nil. Cancellation is checked before assignment. After assignment,
+	// deployment state. Required parameters set to nil are faulted with
+	// MissingParameterValueException, while optional parameters can be cleared to
+	// nil. Cancellation is checked before assignment. After assignment,
 	// cancellation does not roll back the value or prevent the host from
 	// synchronizing dashboard and parameter-resolution state, even if another
 	// observer reports cancellation.
@@ -34917,8 +34832,8 @@ type ParameterResource interface {
 	// This method returns nil for unresolved parameters, parameters with
 	// initialization errors, and optional parameters that resolved without a value.
 	//
-	// Returns: The current parameter value, or nil if the parameter does not
-	// currently have a non-empty value.
+	// Returns: The current value, including an empty string, or nil if no value is
+	// available.
 	TryGetCurrentValue() (*string, error)
 
 	// WithCancellableOperation performs a cancellable operation
@@ -35201,11 +35116,6 @@ type ParameterResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ParameterResource
 
 	// WithRelationship adds a relationship to another resource using its builder.
@@ -38557,11 +38467,6 @@ type ProjectResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) ProjectResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -38747,11 +38652,6 @@ type ProjectResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ProjectResource
 
 	// WithReference adds a reference to another resource
@@ -39034,11 +38934,6 @@ type ProjectResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() ProjectResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -44863,11 +44758,6 @@ type TestDatabaseResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) TestDatabaseResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -45111,11 +45001,6 @@ type TestDatabaseResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) TestDatabaseResource
 
 	// WithReference adds a reference to another resource
@@ -45395,11 +45280,6 @@ type TestDatabaseResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() TestDatabaseResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -49424,11 +49304,6 @@ type TestRedisResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) TestRedisResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -49693,11 +49568,6 @@ type TestRedisResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) TestRedisResource
 
 	// WithPromiseCollisionResources configures a Redis resource with parameter-only
@@ -49997,11 +49867,6 @@ type TestRedisResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() TestRedisResource
 
 	// GetMetadata gets the metadata for the resource

@@ -8,6 +8,9 @@ namespace Aspire.Hosting.ApplicationModel;
 /// </summary>
 public class ValueProviderContext
 {
+    private ValueProviderContext? _parent;
+    private IValueProvider? _resolutionIdentity;
+
     /// <summary>
     /// The execution context for the distributed application.
     /// </summary>
@@ -54,6 +57,28 @@ public class ValueProviderContext
             Network = KnownNetworkIdentifiers.LocalhostNetwork
         };
     }
+
+    /// <summary>
+    /// Creates a child context and rejects values already on the current resolution path.
+    /// </summary>
+    internal ValueProviderContext EnterResolution(IValueProvider provider)
+    {
+        var identity = provider is ConnectionStringReference reference ? reference.ResolutionIdentity : provider;
+        for (ValueProviderContext? ancestor = this; ancestor is not null; ancestor = ancestor._parent)
+        {
+            if (ReferenceEquals(ancestor._resolutionIdentity, identity))
+            {
+                var name = identity is IResource resource ? resource.Name : provider.GetType().Name;
+                throw new InvalidOperationException($"A cycle was encountered while resolving a value from '{name}'.");
+            }
+        }
+
+        // Clone so concurrent siblings have separate paths and derived contexts keep their state.
+        var child = (ValueProviderContext)MemberwiseClone();
+        child._parent = this;
+        child._resolutionIdentity = identity;
+        return child;
+    }
 }
 
 /// <summary>
@@ -76,7 +101,7 @@ public interface IValueProvider
     /// <returns>The resolved value.</returns>
     /// <remarks>
     /// Implementations that resolve other value providers should pass this context through to them,
-    /// preserving caller attribution and network-specific value resolution.
+    /// preserving caller attribution, network-specific value resolution, and cycle detection.
     /// </remarks>
     public ValueTask<string?> GetValueAsync(ValueProviderContext context, CancellationToken cancellationToken = default) =>
         GetValueAsync(cancellationToken);
