@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Collections.Concurrent;
 using System.Data;
 using System.Net;
 using Aspire.TestUtilities;
@@ -93,29 +92,13 @@ public class PostgresFunctionalTests(ITestOutputHelper testOutputHelper)
         var dependent = builder.AddPostgres("dependent").WaitFor(db1);
 
         using var app = builder.Build();
+        var startTask = app.StartAsync();
+        await app.ResourceNotifications.WaitForResourceAsync(postgres.Resource.Name, KnownResourceStates.Running, cts.Token);
 
-        // Collect the server's resource log so database creation errors fail the test directly instead
-        // of only surfacing as a database that never becomes healthy.
-        var serverLogLines = new ConcurrentQueue<LogLine>();
-        using var logWatchCts = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
-        var logWatchTask = Task.Run(async () =>
-        {
-            try
-            {
-                await foreach (var batch in app.Services.GetRequiredService<ResourceLoggerService>().WatchAsync(postgres.Resource.Name).WithCancellation(logWatchCts.Token))
-                {
-                    foreach (var line in batch)
-                    {
-                        serverLogLines.Enqueue(line);
-                    }
-                }
-            }
-            catch (OperationCanceledException) when (logWatchCts.IsCancellationRequested)
-            {
-            }
-        });
+        var creationMessagesTask = WatchFreshCreationMessagesAsync(
+            app.Services.GetRequiredService<ResourceLoggerService>(), postgres.Resource, cts.Token);
 
-        await app.StartAsync().DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
+        await startTask.DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
 
         // Every declared database must be created and become healthy: proof creation survived the restart.
         await app.ResourceNotifications.WaitForResourceHealthyAsync(db1.Resource.Name, cts.Token);
@@ -124,11 +107,14 @@ public class PostgresFunctionalTests(ITestOutputHelper testOutputHelper)
 
         await app.ResourceNotifications.WaitForResourceAsync(dependent.Resource.Name, KnownResourceStates.Running).DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
 
-        logWatchCts.Cancel();
-        await logWatchTask.DefaultTimeout();
-
-        var creationErrors = serverLogLines.Where(l => l.Content.Contains("Failed to create", StringComparison.Ordinal)).Select(l => l.Content).ToList();
-        Assert.Empty(creationErrors);
+        var creationMessages = await creationMessagesTask;
+        Assert.Equal(3, creationMessages.Count);
+        foreach (var name in new[] { "db1", "db2", "db3" })
+        {
+            var message = Assert.Single(creationMessages, line => line.Content.Contains($"'{name}'", StringComparison.Ordinal));
+            Assert.EndsWith($"Database '{name}' created successfully", message.Content);
+            Assert.False(message.IsErrorMessage);
+        }
 
         // Once dependents are released the server is past the initdb restart, so each database must
         // accept a connection on the first attempt. No retry here: a retry would hide a restart.
@@ -142,6 +128,176 @@ public class PostgresFunctionalTests(ITestOutputHelper testOutputHelper)
         }
 
         await app.StopAsync().DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
+    }
+
+    [Fact]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
+    public async Task ConcurrentDatabaseCreation_AlreadyExistsWithoutErrorAndBecomesHealthy()
+    {
+        using var builder = TestDistributedApplicationBuilder.CreateWithTestContainerRegistry(testOutputHelper);
+
+        var healthCheckTcs = new TaskCompletionSource<HealthCheckResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        builder.Services.AddHealthChecks().AddAsyncCheck("creation_gate", () => healthCheckTcs.Task);
+
+        var postgres = builder.AddPostgres("pg")
+            .WithArgs("-c", "log_error_verbosity=verbose")
+            .WithHealthCheck("creation_gate");
+        var db = postgres.AddDatabase("collision-db", "collision_db");
+        var dependent = builder.AddPostgres("dependent").WaitFor(db);
+
+        using var app = builder.Build();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var cancellationToken = timeout.Token;
+        var startTask = app.StartAsync(cancellationToken);
+
+        try
+        {
+            await app.ResourceNotifications.WaitForResourceAsync(postgres.Resource.Name, KnownResourceStates.Running, cancellationToken);
+            var creationMessagesTask = WatchCreationMessagesAsync(app.Services.GetRequiredService<ResourceLoggerService>(), postgres.Resource, cancellationToken);
+
+            var connectionString = new NpgsqlConnectionStringBuilder(
+                await postgres.Resource.ConnectionStringExpression.GetValueAsync(cancellationToken))
+            {
+                Database = "postgres",
+                Pooling = false
+            }.ConnectionString;
+
+            // The container can be running before its final TCP listener is ready.
+            var connectPipeline = new ResiliencePipelineBuilder()
+                .AddRetry(new() { MaxRetryAttempts = 60, Delay = TimeSpan.FromSeconds(1), ShouldHandle = new PredicateBuilder().Handle<NpgsqlException>() })
+                .Build();
+
+            await using var gateConnection = new NpgsqlConnection(connectionString);
+            await connectPipeline.ExecuteAsync(async ct => await gateConnection.OpenAsync(ct), cancellationToken);
+            await using var winnerConnection = new NpgsqlConnection(connectionString);
+            await winnerConnection.OpenAsync(cancellationToken);
+            await using var observerConnection = new NpgsqlConnection(connectionString);
+            await observerConnection.OpenAsync(cancellationToken);
+
+            await using var transaction = await gateConnection.BeginTransactionAsync(cancellationToken);
+            await using (var lockCommand = new NpgsqlCommand("LOCK TABLE pg_catalog.pg_shdepend IN SHARE MODE", gateConnection, transaction))
+            {
+                await lockCommand.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            // PostgreSQL inserts into pg_database before writing pg_shdepend. Holding this lock
+            // pauses the real competing CREATE after its uncommitted name has been indexed.
+            // Aspire's CREATE then passes the name lookup but waits on that transaction's unique
+            // index entry. Releasing the lock commits the winner and produces a real 23505 for
+            // Aspire, independent of scheduler timing.
+            // https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/commands/dbcommands.c
+            await using var winnerCommand = new NpgsqlCommand("CREATE DATABASE collision_db", winnerConnection);
+            var winnerTask = winnerCommand.ExecuteNonQueryAsync(cancellationToken);
+
+            await WaitForPostgresLockAsync(observerConnection, """
+                SELECT EXISTS (
+                    SELECT FROM pg_stat_activity a
+                    JOIN pg_locks l ON l.pid = a.pid
+                    WHERE a.pid = @winner AND l.relation = 'pg_catalog.pg_shdepend'::regclass
+                        AND NOT l.granted AND @gate = ANY(pg_blocking_pids(a.pid))
+                )
+                """, winnerConnection.ProcessID, gateConnection.ProcessID, cancellationToken);
+
+            healthCheckTcs.SetResult(HealthCheckResult.Healthy());
+
+            await WaitForPostgresLockAsync(observerConnection, """
+                SELECT EXISTS (
+                    SELECT FROM pg_stat_activity a
+                    WHERE a.query = 'CREATE DATABASE "collision_db"'
+                        AND a.wait_event = 'transactionid'
+                        AND @winner = ANY(pg_blocking_pids(a.pid))
+                )
+                """, winnerConnection.ProcessID, gateConnection.ProcessID, cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+            await winnerTask;
+            await startTask;
+
+            await app.ResourceNotifications.WaitForResourceHealthyAsync(db.Resource.Name, cancellationToken);
+            await app.ResourceNotifications.WaitForResourceAsync(dependent.Resource.Name, KnownResourceStates.Running, cancellationToken);
+
+            await using var dbConnection = new NpgsqlConnection(await db.Resource.ConnectionStringExpression.GetValueAsync(cancellationToken));
+            await dbConnection.OpenAsync(cancellationToken);
+            await using var command = new NpgsqlCommand("SELECT 1", dbConnection);
+            Assert.Equal(1, await command.ExecuteScalarAsync(cancellationToken));
+
+            var creationMessages = await creationMessagesTask;
+            Assert.Collection(creationMessages,
+                line => Assert.EndsWith("Creating database 'collision_db'", line.Content),
+                line =>
+                {
+                    Assert.EndsWith("Database 'collision_db' already exists", line.Content);
+                    Assert.False(line.IsErrorMessage);
+                });
+
+            await app.StopAsync(cancellationToken);
+        }
+        finally
+        {
+            healthCheckTcs.TrySetResult(HealthCheckResult.Healthy());
+            timeout.Cancel();
+        }
+    }
+
+    private static async Task<List<LogLine>> WatchFreshCreationMessagesAsync(ResourceLoggerService loggerService, IResource resource, CancellationToken cancellationToken)
+    {
+        var messages = new List<LogLine>();
+        await foreach (var batch in loggerService.WatchAsync(resource).WithCancellation(cancellationToken))
+        {
+            messages.AddRange(batch.Where(line =>
+                (line.Content.Contains("Database 'db", StringComparison.Ordinal) &&
+                    (line.Content.Contains("created successfully", StringComparison.Ordinal) ||
+                     line.Content.Contains("already exists", StringComparison.Ordinal))) ||
+                line.Content.Contains("Failed to create database 'db", StringComparison.Ordinal)));
+
+            if (messages.Count >= 3 || messages.Any(line => line.Content.Contains("Failed to create database", StringComparison.Ordinal)))
+            {
+                return messages;
+            }
+        }
+
+        throw new InvalidOperationException("The PostgreSQL log stream ended before database creation completed.");
+    }
+
+    private static async Task<List<LogLine>> WatchCreationMessagesAsync(ResourceLoggerService loggerService, IResource resource, CancellationToken cancellationToken)
+    {
+        var creationMessages = new List<LogLine>();
+        var observedUniqueViolation = false;
+        await foreach (var batch in loggerService.WatchAsync(resource).WithCancellation(cancellationToken))
+        {
+            foreach (var line in batch)
+            {
+                if (line.Content.Contains("Creating database 'collision_db'", StringComparison.Ordinal) ||
+                    line.Content.Contains("Database 'collision_db' already exists", StringComparison.Ordinal) ||
+                    line.Content.Contains("Failed to create database 'collision_db'", StringComparison.Ordinal))
+                {
+                    creationMessages.Add(line);
+                }
+
+                observedUniqueViolation |= line.Content.Contains("23505: duplicate key value violates unique constraint \"pg_database_datname_index\"", StringComparison.Ordinal);
+            }
+
+            // Return on an Aspire error as well, so the unfixed implementation fails promptly.
+            if (creationMessages.Any(line => line.Content.Contains("Failed to create", StringComparison.Ordinal)) ||
+                (observedUniqueViolation && creationMessages.Any(line => line.Content.Contains("already exists", StringComparison.Ordinal))))
+            {
+                return creationMessages;
+            }
+        }
+
+        throw new InvalidOperationException("The PostgreSQL log stream ended before database creation completed.");
+    }
+
+    private static async Task WaitForPostgresLockAsync(NpgsqlConnection connection, string query, int winnerPid, int gatePid, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(query, connection);
+        command.Parameters.AddWithValue("winner", winnerPid);
+        command.Parameters.AddWithValue("gate", gatePid);
+
+        while (!(bool)(await command.ExecuteScalarAsync(cancellationToken))!)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken);
+        }
     }
 
     [Fact]
