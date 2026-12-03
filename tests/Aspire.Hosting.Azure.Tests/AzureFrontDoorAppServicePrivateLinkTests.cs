@@ -1,4 +1,4 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREAZURE003 // Private networking APIs are experimental.
@@ -6,6 +6,7 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.Utils;
+using Microsoft.AspNetCore.InternalTesting;
 using static Aspire.Hosting.Utils.AzureManifestUtils;
 
 namespace Aspire.Hosting.Azure.Tests;
@@ -25,7 +26,7 @@ public class AzureFrontDoorAppServicePrivateLinkTests(ITestOutputHelper testOutp
         frontDoor.WithOrigin(api);
 
         using var app = builder.Build();
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         await Verify(await File.ReadAllTextAsync(Path.Combine(workspace.Path, "main.bicep")), "bicep");
         Assert.True(File.Exists(Path.Combine(workspace.Path, "api", "api.bicep")));

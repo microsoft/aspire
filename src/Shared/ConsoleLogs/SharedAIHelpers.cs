@@ -80,6 +80,10 @@ internal static class SharedAIHelpers
     /// Converts OTLP resource logs to structured logs JSON for AI processing.
     /// </summary>
     /// <param name="resourceLogs">The OTLP resource logs containing log records.</param>
+    /// <param name="totalCount">
+    /// The number of log entries that matched the query, when <paramref name="resourceLogs"/> holds only the latest
+    /// of them; <see langword="null"/> when it holds every match. It sets the count reported as not returned.
+    /// </param>
     /// <param name="limit">The maximum number of log entries to return.</param>
     /// <param name="maximumTokenLength">The estimated token budget for the returned log entries.</param>
     /// <param name="boundEntryFields">
@@ -91,6 +95,7 @@ internal static class SharedAIHelpers
     /// <returns>A tuple containing the JSON string and a limit message.</returns>
     public static (string json, string limitMessage) GetStructuredLogsJson(
         IList<OtlpResourceLogsJson>? resourceLogs,
+        int? totalCount,
         int limit,
         int maximumTokenLength,
         bool boundEntryFields,
@@ -118,7 +123,7 @@ internal static class SharedAIHelpers
 
         var (trimmedItems, limitMessage) = GetLimitFromEndWithSummary(
             logRecords,
-            logRecords.Count,
+            GetTotalCount(totalCount, logRecords.Count),
             limit,
             maximumTokenLength,
             "log entry",
@@ -156,6 +161,10 @@ internal static class SharedAIHelpers
     /// Converts OTLP resource spans to traces JSON for AI processing.
     /// </summary>
     /// <param name="resourceSpans">The OTLP resource spans containing trace data.</param>
+    /// <param name="totalCount">
+    /// The number of traces that matched the query, when <paramref name="resourceSpans"/> holds only the latest
+    /// of them; <see langword="null"/> when it holds every match. It sets the count reported as not returned.
+    /// </param>
     /// <param name="limit">The maximum number of traces to return.</param>
     /// <param name="maximumTokenLength">The estimated token budget for the returned traces.</param>
     /// <param name="getResourceName">Optional function to resolve resource names.</param>
@@ -163,6 +172,7 @@ internal static class SharedAIHelpers
     /// <returns>A tuple containing the JSON string and a limit message.</returns>
     public static (string json, string limitMessage) GetTracesJson(
         IList<OtlpResourceSpansJson>? resourceSpans,
+        int? totalCount,
         int limit,
         int maximumTokenLength,
         Func<IOtlpResource, string> getResourceName,
@@ -173,7 +183,7 @@ internal static class SharedAIHelpers
 
         var (trimmedItems, limitMessage) = GetLimitFromEndWithSummary(
             traces,
-            traces.Count,
+            GetTotalCount(totalCount, traces.Count),
             limit,
             maximumTokenLength,
             "trace",
@@ -192,12 +202,17 @@ internal static class SharedAIHelpers
     /// Each summary names the root span, the slowest span and the first failed span instead of listing every span.
     /// </summary>
     /// <param name="resourceSpans">The OTLP resource spans containing trace data.</param>
+    /// <param name="totalCount">
+    /// The number of traces that matched the query, when <paramref name="resourceSpans"/> holds only the latest
+    /// of them; <see langword="null"/> when it holds every match. It sets the count reported as not returned.
+    /// </param>
     /// <param name="limit">The maximum number of traces to return.</param>
     /// <param name="getResourceName">Function to resolve resource names.</param>
     /// <param name="dashboardBaseUrl">Optional dashboard URL.</param>
     /// <returns>A tuple containing the JSON string and a limit message.</returns>
     public static (string json, string limitMessage) GetTraceSummariesJson(
         IList<OtlpResourceSpansJson>? resourceSpans,
+        int? totalCount,
         int limit,
         Func<IOtlpResource, string> getResourceName,
         string? dashboardBaseUrl = null)
@@ -206,7 +221,7 @@ internal static class SharedAIHelpers
 
         var (trimmedItems, limitMessage) = GetLimitFromEndWithSummary(
             traces,
-            traces.Count,
+            GetTotalCount(totalCount, traces.Count),
             limit,
             CompactListTokenLength,
             "trace",
@@ -1452,6 +1467,19 @@ internal static class SharedAIHelpers
         }
 
         return string.Concat(value.AsSpan(0, maximumLength), TruncatedMarker);
+    }
+
+    /// <summary>
+    /// Gets the number of items that matched a query from the count reported by the query and the items it returned.
+    /// </summary>
+    /// <remarks>
+    /// The returned items are a lower bound: the reported count can be missing (<see langword="null"/>, or 0 when an
+    /// older dashboard or a test response omits <c>totalCount</c>), and new telemetry can arrive between counting and
+    /// reading. The summary must never report a negative number of items not returned.
+    /// </remarks>
+    private static int GetTotalCount(int? totalCount, int returnedCount)
+    {
+        return Math.Max(totalCount ?? 0, returnedCount);
     }
 
     /// <summary>
