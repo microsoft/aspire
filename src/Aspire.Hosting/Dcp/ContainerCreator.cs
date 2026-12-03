@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRECERTIFICATES001
-#pragma warning disable ASPIRECONTAINERSHELLEXECUTION001
 
 using System.Collections.Immutable;
 using System.Net.Sockets;
@@ -345,7 +344,58 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
             }
         }
 
+        if (_options.Value.EnableAspireContainerTunnel)
+        {
+            var dashboardIndex = hostDependencies.FindIndex(dependency =>
+                StringComparers.ResourceName.Equals(dependency.Resource.Name, KnownResourceNames.AspireDashboard));
+            if (dashboardIndex >= 0)
+            {
+                // Telemetry must not implicitly expose the dashboard frontend. Preserve explicit endpoint
+                // references without narrowing the endpoints exposed for ordinary host dependencies.
+                var dashboard = hostDependencies[dashboardIndex];
+                var endpoints = await GetDashboardTunnelEndpointsAsync(resource, dashboard, cancellationToken).ConfigureAwait(false);
+                hostDependencies.RemoveAll(dependency =>
+                    StringComparers.ResourceName.Equals(dependency.Resource.Name, KnownResourceNames.AspireDashboard));
+                if (endpoints.Length > 0)
+                {
+                    hostDependencies.Add(new HostResourceWithEndpoints(dashboard.Resource, endpoints));
+                }
+            }
+        }
+
         return hostDependencies;
+    }
+
+    private async Task<EndpointAnnotation[]> GetDashboardTunnelEndpointsAsync(
+        IResource resource,
+        HostResourceWithEndpoints dashboard,
+        CancellationToken cancellationToken)
+    {
+        // Reuse discovery's cached callbacks without resolving values: the container-network
+        // services needed to resolve endpoint references have not been provisioned yet.
+        var context = new ExecutionConfigurationGathererContext();
+        var resourceLogger = _loggerService.GetLogger(resource);
+        await new EnvironmentVariablesExecutionConfigurationGatherer()
+            .GatherAsync(context, resource, resourceLogger, _executionContext, cancellationToken).ConfigureAwait(false);
+        await new ArgumentsExecutionConfigurationGatherer()
+            .GatherAsync(context, resource, resourceLogger, _executionContext, cancellationToken).ConfigureAwait(false);
+
+        var endpointNames = new HashSet<string>(StringComparers.EndpointAnnotationName)
+        {
+            KnownEndpointNames.OtlpGrpcEndpointName,
+            KnownEndpointNames.OtlpHttpEndpointName
+        };
+        var callerNetwork = resource.GetDefaultResourceNetwork();
+        foreach (var endpoint in context.GetEndpointReferences(_model, callerNetwork))
+        {
+            if (StringComparers.ResourceName.Equals(endpoint.Resource.Name, dashboard.Resource.Name) &&
+                (endpoint.ContextNetworkID ?? callerNetwork) == KnownNetworkIdentifiers.DefaultAspireContainerNetwork)
+            {
+                endpointNames.Add(endpoint.EndpointName);
+            }
+        }
+
+        return dashboard.Endpoints.Where(endpoint => endpointNames.Contains(endpoint.Name)).ToArray();
     }
 
     internal async Task CreateHostDependentContainerAsync(RenderedModelResource<Container> cr, ImmutableArray<HostResourceWithEndpoints> hostDependencies, ContainerNetworkEndpointContext context, IDcpObjectFactory factory, CancellationToken cToken)
@@ -617,13 +667,18 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
             await DockerfileHelper.ExecuteDockerfileFactoryAsync(dockerfileBuildAnnotation, modelContainerResource, executionContext.Services, cancellationToken).ConfigureAwait(false);
 
             var dcpBuildArgs = new List<EnvVar>();
+            // Preserve host-facing resolution for build inputs. Caller attributes parameter waits;
+            // it does not mean these values are consumed on the container's runtime network
+            // (for example, they may be embedded in browser assets). An endpoint reference's
+            // explicitly selected network still takes precedence over this default.
+            var valueContext = ValueProviderContext.ForHost(executionContext, modelContainerResource);
 
             foreach (var buildArgument in dockerfileBuildAnnotation.BuildArguments)
             {
                 var valueString = buildArgument.Value switch
                 {
                     string stringValue => stringValue,
-                    IValueProvider valueProvider => await valueProvider.GetValueAsync(cancellationToken).ConfigureAwait(false),
+                    IValueProvider valueProvider => await valueProvider.GetValueAsync(valueContext, cancellationToken).ConfigureAwait(false),
                     bool boolValue => boolValue ? "true" : "false",
                     null => null,
                     _ => buildArgument.Value.ToString()
@@ -639,7 +694,7 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
                 var valueString = buildSecret.Value switch
                 {
                     FileInfo filePath => filePath.FullName,
-                    IValueProvider valueProvider => await valueProvider.GetValueAsync(cancellationToken).ConfigureAwait(false),
+                    IValueProvider valueProvider => await valueProvider.GetValueAsync(valueContext, cancellationToken).ConfigureAwait(false),
                     _ => throw new InvalidOperationException("Build secret can only be a parameter or a file.")
                 };
 
