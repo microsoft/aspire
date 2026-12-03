@@ -503,7 +503,7 @@ internal sealed class AddCommand : BaseCommand
         catch (ProjectLocatorException ex)
         {
             addActivity.SetError(ex);
-            return HandleProjectLocatorException(ex, InteractionService, Telemetry);
+            return HandleProjectLocatorException(ex);
         }
         catch (OperationCanceledException)
         {

@@ -995,8 +995,7 @@ internal sealed class ProjectLocator(
                         throw new ProjectLocatorException(ErrorStrings.NoProjectFileFound, ProjectLocatorFailureReason.UnsupportedProjects);
                     }
 
-                    logger.LogError("No AppHost project files found in directory {Directory}", directory.FullName);
-                    throw new ProjectLocatorException(ErrorStrings.ProjectFileDoesntExist, ProjectLocatorFailureReason.ProjectFileDoesntExist);
+                    throw new ProjectLocatorException(ErrorStrings.ProjectFileDoesntExist, ProjectLocatorFailureReason.NoProjectFileFoundInDirectory);
                 }
                 else if (appHostProjects.Count == 1)
                 {
@@ -1023,7 +1022,6 @@ internal sealed class ProjectLocator(
                     }
                     else if (multipleAppHostProjectsFoundBehavior is MultipleAppHostProjectsFoundBehavior.Throw)
                     {
-                        logger.LogError("Multiple AppHost project files found in directory {Directory}, throwing exception", directory.FullName);
                         throw new ProjectLocatorException(ErrorStrings.MultipleProjectFilesFound, ProjectLocatorFailureReason.MultipleProjectFilesFound);
                     }
                 }
@@ -1053,12 +1051,12 @@ internal sealed class ProjectLocator(
                 // If the project file is passed, validate it.
                 if (!projectFile.Exists)
                 {
-                    logger.LogError("Project file {ProjectFile} does not exist.", projectFile.FullName);
                     throw new ProjectLocatorException(ErrorStrings.ProjectFileDoesntExist, ProjectLocatorFailureReason.ProjectFileDoesntExist);
                 }
 
                 // Check if any handler can handle this file
                 var handler = projectFactory.TryGetProject(projectFile);
+                var isUnsupported = false;
                 if (handler is not null)
                 {
                     // The handler still may have matched an invalid single file apphost, so validate it before accepting as the selected project file
@@ -1092,6 +1090,8 @@ internal sealed class ProjectLocator(
                         // Deliberately skip CreateSettingsFileAsync: see the explicit-directory path above.
                         return new AppHostProjectSearchResult(projectFile, [projectFile]);
                     }
+
+                    isUnsupported = validationResult.IsUnsupported;
                 }
 
                 // If no handler matched, for .cs files check if we should search the parent directory
@@ -1103,8 +1103,9 @@ internal sealed class ProjectLocator(
                     return await UseOrFindAppHostProjectFileAsync(new FileInfo(parentDirectory.FullName), multipleAppHostProjectsFoundBehavior, createSettingsFile, displayProgress, cancellationToken);
                 }
 
-                // No handler can process this file
-                throw new ProjectLocatorException(ErrorStrings.ProjectFileDoesntExist, ProjectLocatorFailureReason.ProjectFileDoesntExist);
+                throw new ProjectLocatorException(ErrorStrings.ProjectFileDoesntExist, isUnsupported
+                    ? ProjectLocatorFailureReason.UnsupportedProjectFile
+                    : ProjectLocatorFailureReason.ProjectFileNotAppHostProject);
             }
         }
 
@@ -1441,6 +1442,14 @@ internal sealed class ProjectLocator(
 internal class ProjectLocatorException(string message, ProjectLocatorFailureReason failureReason) : System.Exception(message)
 {
     public ProjectLocatorFailureReason FailureReason { get; } = failureReason;
+
+    // Preserve the fallback paths for commands that can proceed without resolving an AppHost.
+    public bool IsAppHostNotFound => FailureReason is
+        ProjectLocatorFailureReason.NoProjectFileFound or
+        ProjectLocatorFailureReason.NoProjectFileFoundInDirectory or
+        ProjectLocatorFailureReason.ProjectFileDoesntExist or
+        ProjectLocatorFailureReason.ProjectFileNotAppHostProject or
+        ProjectLocatorFailureReason.UnsupportedProjectFile;
 }
 
 internal static class ProjectLocatorErrorHelper
@@ -1453,13 +1462,13 @@ internal static class ProjectLocatorErrorHelper
         {
             ProjectLocatorFailureReason.MultipleProjectFilesFound when projectOptionSpecifiedAsDirectory
                 => (CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsMultipleAppHosts),
-            ProjectLocatorFailureReason.ProjectFileDoesntExist or ProjectLocatorFailureReason.NoProjectFileFound when projectOptionSpecifiedAsDirectory
+            ProjectLocatorFailureReason.ProjectFileDoesntExist or ProjectLocatorFailureReason.NoProjectFileFound or ProjectLocatorFailureReason.NoProjectFileFoundInDirectory when projectOptionSpecifiedAsDirectory
                 => (CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts),
             ProjectLocatorFailureReason.UnsupportedProjects
                 => (CliExitCodes.SdkNotInstalled, InteractionServiceStrings.NoSupportedAppHostsFound),
-            ProjectLocatorFailureReason.ProjectFileNotAppHostProject
-                => (CliExitCodes.FailedToFindProject, InteractionServiceStrings.SpecifiedProjectFileNotAppHostProject),
-            ProjectLocatorFailureReason.ProjectFileDoesntExist
+            // These reasons previously shared the missing-path diagnostic. Keep command output stable.
+            ProjectLocatorFailureReason.ProjectFileDoesntExist or ProjectLocatorFailureReason.NoProjectFileFoundInDirectory
+                or ProjectLocatorFailureReason.ProjectFileNotAppHostProject or ProjectLocatorFailureReason.UnsupportedProjectFile
                 => (CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionDoesntExist),
             ProjectLocatorFailureReason.MultipleProjectFilesFound
                 => (CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionNotSpecifiedMultipleAppHostsFound),
@@ -1480,6 +1489,8 @@ internal enum ProjectLocatorFailureReason
     NoProjectFileFound,
     AppHostsMayNotBeBuildable,
     UnsupportedProjects,
+    NoProjectFileFoundInDirectory,
+    UnsupportedProjectFile,
 }
 
 internal record AppHostProjectSearchResult(FileInfo? SelectedProjectFile, List<FileInfo> AllProjectFileCandidates)
