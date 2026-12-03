@@ -912,7 +912,28 @@ internal sealed class ProjectLocator(
 
     public async Task<AppHostProjectSearchResult> UseOrFindAppHostProjectFileAsync(FileInfo? projectFile, MultipleAppHostProjectsFoundBehavior multipleAppHostProjectsFoundBehavior, bool createSettingsFile, bool displayProgress, CancellationToken cancellationToken = default)
     {
-        var result = await UseOrFindAppHostProjectFileCoreAsync(projectFile, multipleAppHostProjectsFoundBehavior, createSettingsFile, displayProgress, cancellationToken);
+        AppHostProjectSearchResult result;
+        try
+        {
+            result = await UseOrFindAppHostProjectFileCoreAsync(projectFile, multipleAppHostProjectsFoundBehavior, createSettingsFile, displayProgress, cancellationToken);
+        }
+        catch (ProjectLocatorException ex)
+        {
+            // Callers turn discovery failures into user-facing messages that omit the searched location,
+            // and some callers (stop, agent mcp, backchannel connection) don't log the failure at all.
+            // Record the location here so every caller keeps it in the local CLI log.
+            if (projectFile is not null)
+            {
+                logger.LogDebug("AppHost discovery failed ({FailureReason}) for specified path {AppHostPath}.", ex.FailureReason, projectFile.FullName);
+            }
+            else
+            {
+                logger.LogDebug("AppHost discovery failed ({FailureReason}) when searching from {WorkingDirectory}.", ex.FailureReason, executionContext.WorkingDirectory.FullName);
+            }
+
+            throw;
+        }
+
         if (result.SelectedProjectFile?.Directory is { } directory)
         {
             configSources.CheckForConfigSourceUpdates(directory, cancellationToken);
@@ -1093,6 +1114,13 @@ internal sealed class ProjectLocator(
 
                     isUnsupported = validationResult.IsUnsupported;
                 }
+                else
+                {
+                    // ILanguageDiscovery hides languages whose experimental feature flag is off, so no
+                    // handler exists for, e.g., apphost.py when Python is disabled. That file is still a
+                    // recognized AppHost format, so classify it as unsupported rather than not an AppHost.
+                    isUnsupported = DefaultLanguageDiscovery.AllLanguages.Any(language => language.MatchesFile(projectFile.Name));
+                }
 
                 // If no handler matched, for .cs files check if we should search the parent directory
                 if (projectFile.Name.Equals("apphost.cs", StringComparison.OrdinalIgnoreCase) && projectFile.Directory is { } parentDirectory)
@@ -1100,7 +1128,8 @@ internal sealed class ProjectLocator(
                     // File exists but is not a valid single-file apphost. Search in the parent directory.
                     // Propagate displayProgress so callers that opted out of progress UI (e.g. the hidden
                     // `extension get-apphosts` flow) do not start emitting progress on this fallback path.
-                    return await UseOrFindAppHostProjectFileAsync(new FileInfo(parentDirectory.FullName), multipleAppHostProjectsFoundBehavior, createSettingsFile, displayProgress, cancellationToken);
+                    // Recurse into the core method so the public wrapper logs a discovery failure once.
+                    return await UseOrFindAppHostProjectFileCoreAsync(new FileInfo(parentDirectory.FullName), multipleAppHostProjectsFoundBehavior, createSettingsFile, displayProgress, cancellationToken);
                 }
 
                 throw new ProjectLocatorException(ErrorStrings.ProjectFileDoesntExist, isUnsupported

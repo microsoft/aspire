@@ -1254,6 +1254,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
     [InlineData("Missing.csproj", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionDoesntExist), "missing_path", new string[] { })]
     [InlineData(".", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionDoesntExist), "no_candidates", new string[] { })]
     [InlineData("WebApp.csproj", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionDoesntExist), "not_an_apphost", new[] { "WebApp.csproj" })]
+    [InlineData("apphost.py", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionDoesntExist), "unsupported_prerequisites", new[] { "apphost.py" })]
     [InlineData(null, CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionNotSpecifiedMultipleAppHostsFound), "selection_required", new[] { "One.AppHost.csproj", "Two.AppHost.csproj" })]
     [InlineData(".", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionNotSpecifiedMultipleAppHostsFound), "selection_required", new[] { "One.AppHost.csproj", "Two.AppHost.csproj" })]
     [InlineData(null, CliExitCodes.SdkNotInstalled, nameof(InteractionServiceStrings.NoSupportedAppHostsFound), "unsupported_prerequisites", new[] { "Unsupported.AppHost.csproj" })]
