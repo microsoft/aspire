@@ -1,0 +1,39 @@
+﻿/* The tree guides that connect a nested row to its parent. Rules for the rest of the row are in
+   ResourcesLayout.razor.css, which also styles the list's other rows (All resources, group headers, telemetry sources). */
+.resource-tree-guide,
+.resource-tree-stem {
+    position: absolute;
+    inset-inline-start: calc(var(--resource-tree-icon-center) + var(--tree-level, 0) * var(--resource-row-depth-step));
+    /* Each segment spans the inter-row gap so the tree stays continuous in every density. */
+    top: calc(-1 * var(--aspire-density-resource-row-gap, 1px));
+    bottom: 0;
+    border-inline-start: 1px dotted var(--colorNeutralStrokeAccessible);
+    pointer-events: none;
+}
+
+.resource-tree-guide.branch:not(.continuing) {
+    bottom: 50%;
+}
+
+.resource-tree-guide.branch::after {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    top: calc(var(--resource-row-height) / 2 + var(--aspire-density-resource-row-gap, 1px));
+    width: calc(var(--resource-row-icon-offset) + var(--resource-row-depth-step) - var(--resource-tree-icon-center));
+    border-top: 1px dotted var(--colorNeutralStrokeAccessible);
+}
+
+.resource-tree-stem {
+    inset-inline-start: calc(var(--resource-tree-icon-center) + var(--resource-row-depth, 0) * var(--resource-row-depth-step));
+    top: calc(50% + var(--resource-row-icon-size) / 2);
+    bottom: calc(-1 * var(--aspire-density-resource-row-gap, 1px));
+}
+
+@media (forced-colors: active) {
+    .resource-tree-guide,
+    .resource-tree-guide.branch::after,
+    .resource-tree-stem {
+        border-color: CanvasText;
+    }
+}

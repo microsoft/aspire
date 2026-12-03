@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
@@ -82,7 +82,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     [Parameter]
     public IReadOnlyList<ResourceKey>? TelemetryResourceKeys { get; set; }
 
-    [CascadingParameter(Name = nameof(ResourcesLayout.ShowHiddenResources))]
+    [CascadingParameter(Name = ResourcesLayoutNames.ShowHiddenResourcesCascadingValueName)]
     public bool ShowHiddenResources { get; set; }
 
     /// <summary>
@@ -147,8 +147,11 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     [CascadingParameter]
     public required ViewportInformation ViewportInformation { get; init; }
 
-    [CascadingParameter]
-    public ResourcesLayout? ResourceLayout { get; set; }
+    /// <summary>
+    /// Selects the resources of a tag group clicked in the graph. Tag groups can't be selected without it.
+    /// </summary>
+    [Parameter]
+    public GraphTagGroupClickHandler? OnTagGroupClick { get; set; }
 
     private ITelemetryRepository TelemetryRepository => DataSource.TelemetryRepository;
     private IReadOnlyList<IconToggleOption<GroupOverview>> OverviewOptions =>
@@ -269,7 +272,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
                     Tooltip: ColumnsLoc[nameof(Dashboard.Resources.Columns.HiddenResourceIconTooltip)].Value),
                 ResourceGraphMapper.GetGameStrings(Loc));
 
-            await _jsModule.InvokeVoidAsync("initializeResourcesGraph", _resourcesInteropReference, graphIcons, ResourceLayout is not null);
+            await _jsModule.InvokeVoidAsync("initializeResourcesGraph", _resourcesInteropReference, graphIcons, OnTagGroupClick is not null);
             _graphInitialized = true;
             await UpdateResourceGraphResourcesAsync();
         }
@@ -823,7 +826,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     /// </summary>
     private HealthBucket GetHealthBucket(ResourceViewModel resource) => NeedsAttention(resource)
         ? HealthBucket.Attention
-        : ResourcesLayout.GetStateClass(resource) switch
+        : resource.GetStateClass() switch
         {
             "state-success" => HealthBucket.Running,
             "state-pending" => HealthBucket.Pending,
@@ -839,7 +842,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
 
     private bool NeedsAttention(ResourceViewModel resource)
     {
-        return ResourcesLayout.GetStateClass(resource) is "state-error" or "state-warning" || GetUnviewedErrorCount(resource) > 0;
+        return resource.GetStateClass() is "state-error" or "state-warning" || GetUnviewedErrorCount(resource) > 0;
     }
 
     private int GetUnviewedErrorCount(ResourceViewModel resource)
@@ -1028,8 +1031,8 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
 
         [JSInvokable]
         public Task SelectTagGroup(string tagName, MouseEventArgs e) =>
-            (summary.ResourceLayout ?? throw new InvalidOperationException("Tag selection requires a resources layout."))
-                .SelectGraphTagGroupAsync(tagName, e, summary.GetResourcesInScope(summary.ShowHiddenResources), summary.ShowHiddenResources);
+            (summary.OnTagGroupClick ?? throw new InvalidOperationException("Tag selection requires a tag group click handler."))
+                (tagName, e, summary.GetResourcesInScope(summary.ShowHiddenResources), summary.ShowHiddenResources);
 
         [JSInvokable]
         public Task ResourceContextMenu(string id, int clientX, int clientY, string? _) =>
@@ -1128,3 +1131,13 @@ internal enum HealthBucket
     NotStarted,
     Unknown
 }
+
+// Kept outside the component for the same reason as the enum above: delegates inherit reflection-based members.
+/// <summary>
+/// Handles a click on a tag group in the resource graph.
+/// </summary>
+/// <param name="tagName">The clicked tag.</param>
+/// <param name="e">The click, whose modifier keys decide how the selection changes.</param>
+/// <param name="graphResources">The resources in the graph.</param>
+/// <param name="showHiddenResources">Whether the graph shows hidden resources.</param>
+public delegate Task GraphTagGroupClickHandler(string tagName, MouseEventArgs e, IEnumerable<ResourceViewModel> graphResources, bool showHiddenResources);

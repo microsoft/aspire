@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Resources;
@@ -25,17 +24,17 @@ public partial class TraceActions : ComponentBase
     public required TraceSummary Summary { get; set; }
 
     /// <summary>
-    /// The resources layout hosting the trace list, if any. It builds the same contextual detail URL as a row click.
+    /// Provided by the page hosting the trace list, if any. It builds the same contextual detail URL as a row click.
     /// </summary>
     [CascadingParameter]
-    public ResourcesLayout? ResourcesLayout { get; set; }
+    public TraceDetailUrlProvider? TraceDetailUrlProvider { get; set; }
 
     private IList<MenuButtonItem> GetMenuItems()
     {
         var menuItems = new List<MenuButtonItem>();
         // Items are built when the menu opens, so the URL reflects the list's current selection and filters.
         TraceMenuBuilder.AddMenuItems(menuItems, Summary,
-            ResourcesLayout?.GetTraceDetailUrl(Summary.TraceId) ?? DashboardUrls.TraceDetailUrl(Summary.TraceId));
+            TraceDetailUrlProvider?.Invoke(Summary.TraceId) ?? DashboardUrls.TraceDetailUrl(Summary.TraceId));
         return menuItems;
     }
 }

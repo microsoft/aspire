@@ -6,17 +6,10 @@
             <FluentIcon Value="@(new Icons.Regular.Size16.Info())" Width="16px" Color="Color.Custom" CustomColor="currentColor" />
         </span>
         <h2 id="overview-status-title">@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewStatusTitle)]</h2>
-        @if (Resource is { } resource && ResourcesLayout is { } layout)
+        @if (Resource is not null && Actions is not null)
         {
             <div class="overview-status-actions">
-                @if (HideCommandButtons)
-                {
-                    @(layout.RenderResourceMenuButton(resource, isRow: false))
-                }
-                else
-                {
-                    @(layout.RenderResourceActions(resource, showLabels: true, row: null))
-                }
+                @Actions
             </div>
         }
     </div>

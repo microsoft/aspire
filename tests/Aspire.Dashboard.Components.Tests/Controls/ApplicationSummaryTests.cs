@@ -50,7 +50,7 @@ public class ApplicationSummaryTests : DashboardTestContext
     {
         Services.Configure<DashboardOptions>(options => options.UI.DisableResourceGraph = !graphEnabled);
         var cut = RenderSummary();
-        var outlet = Render<SectionOutlet>(builder => builder.Add(p => p.SectionName, ResourcesLayout.HeaderActionsSectionName));
+        var outlet = Render<SectionOutlet>(builder => builder.Add(p => p.SectionName, ResourcesLayoutNames.HeaderActionsSectionName));
 
         cut.WaitForAssertion(() => Assert.Equal("1 of 2 resources need attention", cut.Find(".home-hero-headline").TextContent));
         Assert.Single(cut.FindAll(".home-activity"));
@@ -544,7 +544,7 @@ public class ApplicationSummaryTests : DashboardTestContext
         module.Mode = JSRuntimeMode.Loose;
         var graph = Render<ApplicationSummary>(builder => builder
             .AddCascadingValue(viewport)
-            .AddCascadingValue(layout.Instance)
+            .Add(p => p.OnTagGroupClick, layout.Instance.SelectGraphTagGroupAsync)
             .Add(p => p.ResourceNames, scoped ? ["api-1", "worker"] : null));
         await graph.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetGroupOverviewAsync(GroupOverview.Graph));
         graph.WaitForAssertion(() =>
@@ -571,7 +571,7 @@ public class ApplicationSummaryTests : DashboardTestContext
     {
         Services.Configure<DashboardOptions>(options => options.UI.DisableResourceGraph = true);
         var cut = RenderSummary();
-        var outlet = Render<SectionOutlet>(builder => builder.Add(p => p.SectionName, ResourcesLayout.HeaderActionsSectionName));
+        var outlet = Render<SectionOutlet>(builder => builder.Add(p => p.SectionName, ResourcesLayoutNames.HeaderActionsSectionName));
         var preferences = Services.GetRequiredService<DashboardViewPreferences>();
 
         await cut.InvokeAsync(() => preferences.SetGroupOverviewAsync(GroupOverview.Graph));
@@ -592,7 +592,7 @@ public class ApplicationSummaryTests : DashboardTestContext
         var viewport = new ViewportInformation(IsDesktop: isDesktop, IsUltraLowHeight: false, IsUltraLowWidth: !isDesktop);
         JSInterop.SetupModule("/js/app-resourcegraph.js").Mode = JSRuntimeMode.Loose;
         var cut = RenderSummary(viewport, missingParameters);
-        var outlet = Render<SectionOutlet>(builder => builder.Add(p => p.SectionName, ResourcesLayout.HeaderActionsSectionName));
+        var outlet = Render<SectionOutlet>(builder => builder.Add(p => p.SectionName, ResourcesLayoutNames.HeaderActionsSectionName));
         var preferences = Services.GetRequiredService<DashboardViewPreferences>();
 
         // Keep header DOM reads on the dispatcher so a telemetry rerender cannot

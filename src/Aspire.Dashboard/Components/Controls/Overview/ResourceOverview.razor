@@ -51,9 +51,13 @@
 }
 
 <div class="overview-grid" data-resource-subscription="@_subscribedResourceName">
-    <OverviewTagsCard Resource="resource" AvailableTags="@(ResourcesLayout?.AvailableResourceTags ?? [])" />
+    <OverviewTagsCard Resource="resource" AvailableTags="@TagStore.GetAllTags(ResourceByName.Values)" />
 
-    <OverviewStatusCard Resource="resource" HideCommandButtons="false" Style="@cardLayout.Style(OverviewCard.Status)" />
+    <OverviewStatusCard Resource="resource" ResourceByName="ResourceByName" Style="@cardLayout.Style(OverviewCard.Status)">
+        <Actions>
+            <ResourceActionBar Resource="resource" ResourceByName="ResourceByName" ResourceName="@resourceName" View="ResourceActionBarView.Overview" />
+        </Actions>
+    </OverviewStatusCard>
 
     @if (showEndpoints)
     {

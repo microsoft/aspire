@@ -1,0 +1,182 @@
+.resource-title:has(.resource-picker-button) {
+    overflow: visible;
+}
+
+/* The picker takes the title's place and shows the same text, so it keeps the title's font and size: the name
+   doesn't change shape when the resource list is collapsed or opened. */
+.resource-title ::deep .resource-picker-button {
+    max-width: 100%;
+    font: inherit;
+}
+
+.resource-picker-button > [slot="start"] {
+    display: flex;
+    align-items: center;
+    padding-inline-end: 2px;
+}
+
+.resource-picker-button .resource-header-icon {
+    flex: 0 0 20px;
+    width: 20px;
+    height: 20px;
+    border: 0;
+    background: transparent;
+}
+
+.resource-picker-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.resource-header-row {
+    display: flex;
+    align-self: start;
+    align-items: center;
+    gap: var(--aspire-space-2);
+    min-width: 0;
+}
+
+.resource-header-icon {
+    position: relative;
+    display: inline-flex;
+    flex: 0 0 32px;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--aspire-radius-medium);
+    background: var(--resource-brand-soft);
+}
+
+.resource-header-icon.neutral {
+    border: 1px dashed var(--colorNeutralStroke1);
+    background: transparent;
+}
+
+.resource-header-icon.scope {
+    background: transparent;
+}
+
+.resource-header-text {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: var(--aspire-space-3);
+    min-width: 0;
+    min-height: 32px;
+}
+
+.resource-header-title {
+    display: flex;
+    align-items: center;
+    gap: var(--aspire-space-1);
+    min-width: 0;
+}
+
+/* The heading size rather than the title size: when the resource list is collapsed, a picker button takes the
+   title's place and shows the same text, so the two match (see .resource-picker). */
+.resource-title {
+    margin: 0;
+    overflow: hidden;
+    font-family: var(--aspire-font-display);
+    font-size: var(--aspire-font-size-heading);
+    font-weight: var(--aspire-font-weight-semibold);
+    line-height: 24px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.resource-header-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--aspire-space-1) var(--aspire-space-2);
+    min-width: 0;
+    min-height: 20px;
+    margin-top: 2px;
+    color: var(--colorNeutralForeground2);
+    font-size: var(--aspire-font-size-body);
+}
+
+/* Narrow layout: the title is the full-width button that opens the resource list. The breakpoint matches
+   ViewportInformation.MobileCutoffPixelWidth, as in ResourcesLayout.razor.css. */
+@media (max-width: 768px) {
+    .resource-header-icon {
+        display: none;
+    }
+
+    .resource-header-text {
+        display: block;
+        min-height: 0;
+    }
+
+    .resource-header-title {
+        gap: 0;
+    }
+
+    /* The title is the control that opens the resource list. It spans the content width, like the page content
+       below it, and has the outline and chevron of a select so it reads as something to change. The heading's
+       own overflow clipping is lifted so the focus ring isn't cut off. */
+    .resource-title {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: visible;
+    }
+
+    .resource-picker {
+        display: grid;
+        grid-template-columns: 20px minmax(0, 1fr) 16px;
+        align-items: center;
+        column-gap: var(--aspire-space-2);
+        width: 100%;
+        min-height: 36px;
+        padding: 0 10px;
+        border: 1px solid var(--colorNeutralStroke1);
+        border-radius: var(--aspire-control-radius);
+        background: color-mix(in srgb, var(--colorBrandBackground) 5%, var(--aspire-control-background));
+        color: var(--colorNeutralForeground1);
+        /* The title's font and size: the picker shows the same text in the same place. */
+        font: inherit;
+        line-height: 22px;
+        text-align: start;
+        cursor: pointer;
+    }
+
+    .resource-picker-leading-icon,
+    .resource-picker-chevron {
+        display: block;
+        flex: 0 0 auto;
+    }
+
+    .resource-picker-chevron {
+        justify-self: center;
+        color: var(--colorNeutralForeground2);
+        transition: transform .15s ease;
+    }
+
+    .resource-picker[aria-expanded="true"] .resource-picker-chevron {
+        transform: rotate(180deg);
+    }
+
+    .resource-picker:hover {
+        background: var(--aspire-menu-item-hover-background);
+    }
+
+    .resource-picker:active {
+        background: var(--colorNeutralBackground3);
+    }
+
+    .resource-picker:focus-visible {
+        outline: 2px solid var(--colorStrokeFocus2);
+        outline-offset: 1px;
+    }
+
+    .resource-picker-text {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}

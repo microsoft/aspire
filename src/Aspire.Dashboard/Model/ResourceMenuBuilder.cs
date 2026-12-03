@@ -28,6 +28,7 @@ public sealed class ResourceMenuBuilder
     private static readonly Icon s_bracesIcon = new Icons.Regular.Size16.Braces();
     private static readonly Icon s_exportEnvIcon = new Icons.Regular.Size16.DocumentText();
     private static readonly Icon s_tagIcon = new Icons.Regular.Size16.Tag();
+    private static readonly Icon s_openIcon = new Icons.Regular.Size16.Open();
 
     private readonly NavigationManager _navigationManager;
     private readonly DashboardDataSource _dataSource;
@@ -128,6 +129,62 @@ public sealed class ResourceMenuBuilder
         {
             AddUrlMenuItems(menuItems, resource);
         }
+    }
+
+    /// <summary>
+    /// Creates the menu of a resource's actions in the resources layout: its terminal, details, telemetry and commands,
+    /// then links to its endpoints.
+    /// </summary>
+    internal List<MenuButtonItem> CreateResourceActionMenuItems(
+        ResourceViewModel resource,
+        IDictionary<string, ResourceViewModel> resourceByName,
+        EventCallback<CommandViewModel> commandSelected,
+        Func<ResourceViewModel, CommandViewModel, bool> isCommandExecuting)
+    {
+        var items = new List<MenuButtonItem>();
+        if (_dashboardClient.IsEnabled && !_dashboardClient.IsReadOnly && ResourceSelectHelpers.HasUsableTerminal(resource))
+        {
+            items.Add(new MenuButtonItem
+            {
+                Text = _terminalLoc[nameof(TerminalStrings.TerminalTitle)],
+                Icon = s_terminalIcon,
+                OnClick = () =>
+                {
+                    var terminalUrl = DashboardUrls.TerminalsUrl(ResourceViewModel.GetResourceName(resource, resourceByName));
+                    _navigationManager.NavigateTo(ResourceViewStateHelpers.WithCurrentResourceViewState(_navigationManager, terminalUrl));
+                    return Task.CompletedTask;
+                }
+            });
+        }
+
+        AddMenuItems(
+            items,
+            resource,
+            resourceByName,
+            onViewDetails: EventCallback.Empty,
+            commandSelected,
+            isCommandExecuting,
+            showViewDetails: false,
+            showTerminalItem: false,
+            showConsoleLogsItem: false,
+            showUrls: false);
+
+        var endpoints = ResourceUrlHelpers.GetUrls(resource, includeInternalUrls: false, includeNonEndpointUrls: true)
+            .Select(url =>
+            {
+                var address = DashboardUIHelpers.MaskQueryStringValues(url.OriginalUrlString);
+                var text = url.DisplayName is { Length: > 0 } name ? $"{name}: {address}" : address;
+                return url.Url is { } href
+                    ? MenuButtonItem.CreateExternalLink(text, href, s_openIcon, tooltip: address)
+                    : new MenuButtonItem { Text = text, Tooltip = address, IsDisabled = true };
+            }).ToList();
+        if (endpoints.Count > 0)
+        {
+            items.Add(new MenuButtonItem { IsDivider = true });
+            items.AddRange(endpoints);
+        }
+
+        return items;
     }
 
     internal MenuButtonItem CreateViewJsonMenuItem(ResourceViewModel resource, IDictionary<string, ResourceViewModel> resourceByName)

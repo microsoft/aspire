@@ -181,6 +181,7 @@ public class ParameterOverviewTests : DashboardTestContext
         return Render<ParameterOverview>(builder =>
         {
             builder.Add(p => p.Resource, parameter);
+            builder.Add(p => p.ResourceByName, new Dictionary<string, ResourceViewModel> { [parameter.Name] = parameter });
             builder.Add(p => p.OnExecuteCommandAsync, execute ?? ((_, _) => Task.FromResult(true)));
             builder.Add(p => p.OnExecuteCommandWithOptionsAsync, executeWithOptions ?? ((_, _, _) => Task.FromResult(true)));
             builder.Add(p => p.IsCommandExecuting, (_, _) => false);

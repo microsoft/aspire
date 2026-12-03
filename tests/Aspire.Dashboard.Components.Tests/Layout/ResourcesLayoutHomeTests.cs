@@ -5,6 +5,7 @@ using System.Threading.Channels;
 using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
+using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.BrowserStorage;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
@@ -569,7 +570,7 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         };
         var actions = Render<TraceActions>(p => p
             .Add(a => a.Summary, summary)
-            .AddCascadingValue(layout.Instance));
+            .AddCascadingValue<TraceDetailUrlProvider>(layout.Instance.GetTraceDetailUrl));
 
         var viewDetails = Assert.Single(actions.FindComponent<AspireMenuButton>().Instance.ItemsProvider(),
             item => item.Text == Resources.ControlsStrings.ActionViewDetailsText);

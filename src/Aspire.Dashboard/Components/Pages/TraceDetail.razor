@@ -17,7 +17,7 @@
 
 @if (ViewportInformation.IsDesktop && ResourcesLayout is not null && _trace is not null)
 {
-    <StableSectionContent SectionName="@Aspire.Dashboard.Components.Layout.ResourcesLayout.FooterStatusSectionName">
+    <StableSectionContent SectionName="@ResourcesLayoutNames.FooterStatusSectionName">
         @GetTotalItemsFooter()
     </StableSectionContent>
 }

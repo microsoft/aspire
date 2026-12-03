@@ -61,7 +61,7 @@ public class ResourcesNavigationTests
     [InlineData("resources?pane=unknown", null)]
     public void ParsePaneMode_ReturnsModeFromQuery(string path, ResourcePaneMode? expectedMode)
     {
-        Assert.Equal(expectedMode, ResourcesLayout.ParsePaneMode(path));
+        Assert.Equal(expectedMode, ResourceNavigation.ParsePaneMode(path));
     }
 
     [Theory]
@@ -80,7 +80,7 @@ public class ResourcesNavigationTests
     [InlineData("metrics/resource/api", nameof(ResourceTab.Metrics), "api", false)]
     public void ParseLocation_ReturnsTabAndResource(string path, string expectedTab, string? expectedResourceName, bool expectedKeepSelection)
     {
-        var location = ResourcesLayout.ParseLocation(path);
+        var location = ResourceNavigation.ParseLocation(path);
 
         Assert.Equal(Enum.Parse<ResourceTab>(expectedTab), location.Tab);
         Assert.Equal(expectedResourceName, location.RouteResourceName);
@@ -96,7 +96,7 @@ public class ResourcesNavigationTests
     [InlineData("resources/api?resource=", nameof(ResourceTab.Overview), "api", new[] { "api" })]
     public void ParseLocation_ReturnsSelectedResourcesFromQuery(string path, string expectedTab, string? expectedRouteResourceName, string[] expectedSelection)
     {
-        var location = ResourcesLayout.ParseLocation(path);
+        var location = ResourceNavigation.ParseLocation(path);
 
         Assert.Equal(Enum.Parse<ResourceTab>(expectedTab), location.Tab);
         Assert.Equal(expectedRouteResourceName, location.RouteResourceName);
@@ -117,7 +117,7 @@ public class ResourcesNavigationTests
     [InlineData(nameof(ResourceTab.Metrics), null, "/metrics")]
     public void GetTabUrl_ReturnsTabUrl(string tab, string? resourceName, string expectedUrl)
     {
-        Assert.Equal(expectedUrl, ResourcesLayout.GetTabUrl(Enum.Parse<ResourceTab>(tab), resourceName is null ? [] : [resourceName]));
+        Assert.Equal(expectedUrl, ResourceNavigation.GetTabUrl(Enum.Parse<ResourceTab>(tab), resourceName is null ? [] : [resourceName]));
     }
 
     [Theory]
@@ -130,7 +130,7 @@ public class ResourcesNavigationTests
     [InlineData(nameof(ResourceTab.Metrics), null, "/metrics?resource=api&resource=worker")]
     public void GetTabUrl_WithSeveralResources_AddsSelectionToQuery(string tab, string? activeResourceName, string expectedUrl)
     {
-        Assert.Equal(expectedUrl, ResourcesLayout.GetTabUrl(Enum.Parse<ResourceTab>(tab), ["api", "worker"], activeResourceName));
+        Assert.Equal(expectedUrl, ResourceNavigation.GetTabUrl(Enum.Parse<ResourceTab>(tab), ["api", "worker"], activeResourceName));
     }
 
     [Theory]

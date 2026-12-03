@@ -142,7 +142,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     [CascadingParameter]
     public ResourcesLayout? ResourcesLayout { get; set; }
 
-    [CascadingParameter(Name = nameof(ResourcesLayout.ShowHiddenResources))]
+    [CascadingParameter(Name = ResourcesLayoutNames.ShowHiddenResourcesCascadingValueName)]
     public bool? LayoutShowHiddenResources { get; set; }
 
     [Parameter]
@@ -619,7 +619,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     /// are selected in the resource list, only they are displayed.
     /// </summary>
     private bool IsIncludedInAllResources(ResourceViewModel resource) => _allResourcesSelection is { } selection
-        ? ResourcesLayout.IsResourceInSelection(resource, selection)
+        ? ResourceNavigation.IsResourceInSelection(resource, selection)
         : !resource.IsResourceHidden(_showHiddenResources);
 
     private string GetNoLogsMessage() => _consoleLogsWereLoaded

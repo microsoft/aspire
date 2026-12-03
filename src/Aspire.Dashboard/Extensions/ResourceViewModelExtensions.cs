@@ -57,6 +57,23 @@ internal static class ResourceViewModelExtensions
         return resource.IsParameter && resource.KnownState is KnownResourceState.ValueMissing;
     }
 
+    /// <summary>
+    /// Gets the CSS class that colors a resource's state indicator.
+    /// </summary>
+    public static string GetStateClass(this ResourceViewModel resource) =>
+        resource.IsParameter && resource.HasMissingParameterValueState()
+            ? "state-warning"
+            : resource.KnownState switch
+            {
+                KnownResourceState.Running when resource.HealthStatus is Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Unhealthy => "state-warning",
+                KnownResourceState.Running => "state-success",
+                KnownResourceState.UnresolvedParameters => "state-warning",
+                KnownResourceState.FailedToStart or KnownResourceState.RuntimeUnhealthy => "state-error",
+                KnownResourceState.Exited when resource.TryGetExitCode(out var exitCode) && exitCode is not 0 => "state-error",
+                KnownResourceState.Starting or KnownResourceState.Building or KnownResourceState.Waiting or KnownResourceState.Stopping => "state-pending",
+                _ => "state-neutral"
+            };
+
     public static bool IsUnknownState(this ResourceViewModel resource) => resource.KnownState is KnownResourceState.Unknown;
 
     public static bool HasNoState(this ResourceViewModel resource) => string.IsNullOrEmpty(resource.State);

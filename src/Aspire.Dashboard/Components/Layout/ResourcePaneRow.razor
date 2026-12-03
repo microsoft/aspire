@@ -1,0 +1,296 @@
+@namespace Aspire.Dashboard.Components.Layout
+@using Aspire.Dashboard.Resources
+@using Microsoft.AspNetCore.Components.Rendering
+
+@* The two views have their own root class (resource-row-sidebar, resource-row-table), and the stylesheet keys each
+   view's rules to that class. The pieces both share (tree guides and expand toggle, icon, error badge, actions) are
+   rendered by the methods below, so they look and behave the same in both. Each view keys its root element with its
+   own prefix, so switching views replaces the row's element rather than updating one view's markup into the other's. *@
+@if (View == ResourcePaneRowView.Table)
+{
+    RenderTableRow(__builder);
+}
+else
+{
+    RenderSidebarRow(__builder);
+}
+
+@code {
+    private void RenderSidebarRow(RenderTreeBuilder __builder)
+    {
+        var resource = Model.Resource;
+        <div @key="@($"sidebar:{resource.Name}")"
+             class="@GetRowClass("resource-row-sidebar")"
+             data-selection-all="@(Model.IsAllSelected ? "true" : null)"
+             data-resource-name="@resource.Name"
+             data-resource-parent="@Model.ReorderParentName"
+             data-resource-tree-row="@(Model.Row is not null ? "true" : null)"
+             style="@(Depth == 0 ? null : $"--resource-row-depth: {Depth}")">
+            @{ RenderRowLead(__builder); }
+            <a @attributes="@GetRowLinkAttributes()"
+               @onclick="@OnClick"
+               @onclick:preventDefault="true">
+                @{ RenderRowIcon(__builder); }
+                @if (IsCompact)
+                {
+                    @* One line per resource: the name, then aligned columns for type and state, so they line up from
+                       row to row. The state is a dot; its name is in the tooltip and the link's accessible description.
+                       There is no room for the availability badge on one line, so an unavailable row relies on its muted
+                       colors and on the reason in its tooltip and accessible description. *@
+                    <span class="resource-row-text">
+                        @{ RenderRowName(__builder); }
+                        @{ RenderRowHiddenIcon(__builder, compact: true); }
+                    </span>
+                    RenderRowErrorSpacer(__builder);
+                    <span class="resource-row-meta">
+                        @* A parameter's type says nothing its key icon and the Parameters section don't, so it's left
+                           out, which leaves its name the room. *@
+                        @if (!resource.IsParameter)
+                        {
+                            <span class="resource-row-type @(resource.IsPersistentContainer ? "resource-row-type-persistent" : null)" data-tooltip="@Model.TypeLabel">@Model.TypeLabel</span>
+                        }
+                        @{ RenderRowStateDot(__builder); }
+                    </span>
+                }
+                else
+                {
+                    <span class="resource-row-text">
+                        <span class="resource-row-title">
+                            @{ RenderRowName(__builder); }
+                        </span>
+                        <span class="resource-row-sub">
+                            @{ RenderRowHiddenIcon(__builder, compact: false); }
+                            @* The parts have no whitespace between them. Where this line flows as text, so that it ends with
+                               an ellipsis, whitespace would render as spaces on top of their margins. *@
+                            <span class="state-dot @resource.GetStateClass()"></span><span>@Model.StateText</span>
+                            @if (!resource.IsParameter && GetRowTime(resource) is { } sidebarTime)
+                            {
+                                @* The verb and a short age, after the state ("Running · Started 7m ago"). *@
+                                var sidebarTimeTooltip = GetRowTimeTooltip(sidebarTime);
+                                <span class="resource-row-sep" aria-hidden="true">·</span><span class="resource-row-start-time resource-row-sidebar-start">
+                                    <time datetime="@sidebarTime.Time.ToString("O", CultureInfo.InvariantCulture)"
+                                          tabindex="0"
+                                          aria-label="@GetRowTimeDescription(sidebarTime, sidebarTimeTooltip)"
+                                          data-tooltip="@sidebarTimeTooltip"
+                                          data-tooltip-positioning="above">@GetRowTimeText(sidebarTime)</time>
+                                </span>
+                            }
+                        </span>
+                    </span>
+                    RenderRowErrorSpacer(__builder);
+                }
+            </a>
+            @{ RenderRowErrorLink(__builder); }
+            @Actions
+        </div>
+    }
+
+    private void RenderTableRow(RenderTreeBuilder __builder)
+    {
+        var resource = Model.Resource;
+        <div @key="@($"table:{resource.Name}")"
+             class="@GetRowClass("resource-row-table")"
+             data-selection-all="@(Model.IsAllSelected ? "true" : null)"
+             data-resource-name="@resource.Name"
+             data-resource-parent="@Model.ReorderParentName"
+             data-resource-tree-row="@(Model.Row is not null ? "true" : null)"
+             style="@(Depth == 0 ? null : $"--resource-row-depth: {Depth}")">
+            @{ RenderRowLead(__builder); }
+            <a @attributes="@GetRowLinkAttributes()"
+               @onclick="@OnClick"
+               @onclick:preventDefault="true">
+                @{ RenderRowIcon(__builder); }
+                @if (IsCompact)
+                {
+                    @* One line, as in the sidebar: the name, then the type and the state dot right-aligned at the end of
+                       the name column ("frontend      Project ●"), so types and dots line up from row to row and the
+                       dot sits next to the Started column it goes with. The Source column shows only the source. *@
+                    <span class="resource-row-text">
+                        @{ RenderRowName(__builder); }
+                        @{ RenderRowHiddenIcon(__builder, compact: true); }
+                    </span>
+                    RenderRowErrorSpacer(__builder);
+                    <span class="resource-row-meta">
+                        @* A parameter's type says nothing its key icon and the Parameters section don't. *@
+                        @if (!resource.IsParameter)
+                        {
+                            <span class="resource-row-type @(resource.IsPersistentContainer ? "resource-row-type-persistent" : null)" data-tooltip="@Model.TypeLabel">@Model.TypeLabel</span>
+                        }
+                        @{ RenderRowStateDot(__builder); }
+                    </span>
+                }
+                else
+                {
+                    <span class="resource-row-text">
+                        <span class="resource-row-title">
+                            @{ RenderRowName(__builder); }
+                        </span>
+                        <span class="resource-row-sub">
+                            @{ RenderRowHiddenIcon(__builder, compact: false); }
+                            @* The parts have no whitespace between them. Where this line flows as text, so that it ends with
+                               an ellipsis, whitespace would render as spaces on top of their margins. *@
+                            <span class="state-dot @resource.GetStateClass()"></span><span>@Model.StateText</span><span class="resource-row-sep" aria-hidden="true">·</span><span class="resource-row-type @(resource.IsPersistentContainer ? "resource-row-type-persistent" : null)" tabindex="0" data-tooltip="@Model.TypeLabel">@Model.TypeLabel</span>
+                        </span>
+                    </span>
+                    RenderRowErrorSpacer(__builder);
+                }
+            </a>
+            @{ RenderRowErrorLink(__builder); }
+            @* Sibling links, not nested anchors: opening an endpoint must not change the row selection. *@
+            <div class="resource-row-wide-metadata">
+                <span class="resource-row-health">
+                    <span class="resource-row-start-time">
+                        @if (!resource.IsParameter && GetRowTime(resource) is { } rowTime)
+                        {
+                            var rowTimeTooltip = GetRowTimeTooltip(rowTime);
+                            <FluentIcon Value="@(new Icons.Regular.Size12.Clock())" Width="12px" Color="Color.Custom" CustomColor="currentColor" />
+                            <time datetime="@rowTime.Time.ToString("O", CultureInfo.InvariantCulture)"
+                                  tabindex="0"
+                                  aria-label="@GetRowTimeDescription(rowTime, rowTimeTooltip)"
+                                  data-tooltip="@rowTimeTooltip"
+                                  data-tooltip-positioning="above">
+                                @* The verb and a short age ("Started 7m ago"); the tooltip adds the exact time. *@
+                                <span class="resource-row-started-age">@GetRowTimeText(rowTime)</span>
+                            </time>
+                        }
+                        else
+                        {
+                            <span class="empty-data"></span>
+                        }
+                    </span>
+                </span>
+                <div class="resource-row-endpoints @(resource.IsParameter ? "resource-row-parameter-value" : null)">
+                    @if (resource.IsParameter && ParameterValue is not null)
+                    {
+                        @ParameterValue
+                    }
+                    else if (!resource.IsParameter && Model.Urls.Count > 0)
+                    {
+                        @* The resources grid's URLs column shows as many URLs as fit. Links and buttons don't select the row
+                           (see ResourcesLayout.razor.js). *@
+                        <UrlsColumnDisplay Resource="@resource" HasMultipleReplicas="@Model.HasMultipleReplicas" DisplayedUrls="@Model.Urls" UseNeutralOverflowButton="true" MaxRenderedItems="@Model.Urls.Count" />
+                    }
+                    else
+                    {
+                        <span class="empty-data"></span>
+                    }
+                </div>
+                @* The source is independent of the resource type shown in the name column. *@
+                <span class="resource-row-source">
+                    @if (ResourceSourceViewModel.GetSourceViewModel(resource) is { } source)
+                    {
+                        <span class="resource-row-source-value" tabindex="0"
+                              data-tooltip="@source.Tooltip"
+                              data-tooltip-positioning="above"
+                              aria-label="@($"{ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesSourceColumnHeader)]}: {source.Tooltip}")">@source.Value</span>
+                    }
+                    else
+                    {
+                        <span class="empty-data"></span>
+                    }
+                </span>
+            </div>
+            @Insights
+            @Actions
+        </div>
+    }
+
+    // The tree guides that connect a nested row to its parent, and a parent's expand toggle. The toggle comes before the
+    // icon, like a file tree, as a sibling of the row link: a button can't be nested in a link.
+    private void RenderRowLead(RenderTreeBuilder __builder)
+    {
+        if (Model.TreeGuides is { } treeGuides)
+        {
+            for (var level = 0; level < treeGuides.Count; level++)
+            {
+                if (treeGuides[level] || level == treeGuides.Count - 1)
+                {
+                    <span class="resource-tree-guide @(treeGuides[level] ? "continuing" : null) @(level == treeGuides.Count - 1 ? "branch" : null)"
+                          style="@($"--tree-level: {level}")" aria-hidden="true"></span>
+                }
+            }
+            if (Model.Row is { Children.Count: > 0, IsCollapsed: false })
+            {
+                <span class="resource-tree-stem" aria-hidden="true"></span>
+            }
+        }
+        if (Model.Row is { Children.Count: > 0 } row)
+        {
+            <FluentButton Appearance="ButtonAppearance.Transparent"
+                          Class="@($"resource-row-toggle resource-row-toggle-leading {(row.IsCollapsed ? "collapsed" : string.Empty)}")"
+                          IconOnly="true"
+                          aria-label="@ControlsStringsLoc[nameof(ControlsStrings.ToggleNesting)]"
+                          aria-expanded="@((!row.IsCollapsed).ToString().ToLowerInvariant())"
+                          OnClick="@OnToggleCollapse">
+                <FluentIcon Value="@(new Icons.Regular.Size16.ChevronDown())" Color="Color.Default" />
+            </FluentButton>
+        }
+    }
+
+    private void RenderRowIcon(RenderTreeBuilder __builder)
+    {
+        <span class="resource-row-icon">
+            <span class="resource-row-glyph">
+                <FluentIcon Width="16px"
+                            Color="Color.Custom"
+                            CustomColor="@Model.IconColor"
+                            Value="@ResourceIconHelpers.GetIconForResource(IconResolver, Model.Resource, IconSize.Size16)" />
+            </span>
+            <PersistentContainerBadge Resource="@Model.Resource" />
+        </span>
+    }
+
+    private void RenderRowName(RenderTreeBuilder __builder)
+    {
+        <span class="resource-row-name"><FluentHighlighter HighlightedText="@FilterText" Text="@Model.Name" /></span>
+        @if (Model.Row is { Children.Count: > 0, IsCollapsed: true } collapsedRow)
+        {
+            @* A collapsed parent says how many rows it hides. The toggle's aria-expanded tells assistive technologies
+               it's collapsed, so the count is only shown. *@
+            var nestedCount = string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourcePaneNestedCount)], collapsedRow.Children.Count);
+            <span class="resource-row-child-count" data-tooltip="@nestedCount" aria-hidden="true">@collapsedRow.Children.Count</span>
+        }
+    }
+
+    private void RenderRowStateDot(RenderTreeBuilder __builder)
+    {
+        <span class="resource-row-meta-state" data-tooltip="@Model.StateText">
+            <span class="state-dot @Model.Resource.GetStateClass()"></span>
+        </span>
+    }
+
+    private void RenderRowHiddenIcon(RenderTreeBuilder __builder, bool compact)
+    {
+        if (Model.IsHidden)
+        {
+            <FluentIcon Value="@(new Icons.Regular.Size16.EyeOff())"
+                        Class="@(compact ? "resource-row-hidden-icon" : null)"
+                        data-tooltip="@ColumnsLoc[nameof(Columns.HiddenResourceIconTooltip)]"
+                        aria-label="@ColumnsLoc[nameof(Columns.HiddenResourceIconTooltip)]"
+                        Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" />
+        }
+    }
+
+    // Reserves the error badge's width in the row link. The real badge, a sibling link (see RenderRowErrorLink), is
+    // overlaid here.
+    private void RenderRowErrorSpacer(RenderTreeBuilder __builder)
+    {
+        if (Model.ErrorCount > 0)
+        {
+            <span class="error-badge error-badge-spacer" aria-hidden="true">@Model.ErrorCount</span>
+        }
+    }
+
+    // A sibling link, not nested in the row link: opening the error logs must not change the row selection.
+    private void RenderRowErrorLink(RenderTreeBuilder __builder)
+    {
+        if (Model.ErrorCount > 0)
+        {
+            var errorsLabel = string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourcePaneUnviewedErrors)], Model.ErrorCount);
+            <a class="error-badge resource-row-error-link"
+               href="@DashboardUrls.StructuredLogsUrl(Model.Name, logLevel: "error")"
+               aria-label="@errorsLabel"
+               data-tooltip="@errorsLabel">@Model.ErrorCount</a>
+        }
+    }
+}

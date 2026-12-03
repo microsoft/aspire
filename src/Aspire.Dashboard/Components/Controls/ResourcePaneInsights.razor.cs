@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.Otlp;
@@ -18,8 +17,11 @@ public partial class ResourcePaneInsights
 {
     private ResourcePaneActivitySnapshot? _snapshot;
 
+    /// <summary>
+    /// The resource list's activity, which the insights follow as it changes.
+    /// </summary>
     [Parameter, EditorRequired]
-    public required ResourcesLayout Layout { get; set; }
+    public required ResourcePaneActivityStore Activity { get; set; }
 
     [Parameter, EditorRequired]
     public required ResourceKey ResourceKey { get; set; }
@@ -30,13 +32,13 @@ public partial class ResourcePaneInsights
     [Inject]
     public required IStringLocalizer<Resources.Layout> Loc { get; init; }
 
-    protected override void OnInitialized() => Layout.PaneActivityChanged += OnActivityChanged;
+    protected override void OnInitialized() => Activity.Changed += OnActivityChanged;
 
-    protected override void OnParametersSet() => _snapshot = Layout.GetPaneActivitySnapshot(ResourceKey);
+    protected override void OnParametersSet() => _snapshot = Activity.GetSnapshot(ResourceKey);
 
     private void OnActivityChanged()
     {
-        var snapshot = Layout.GetPaneActivitySnapshot(ResourceKey);
+        var snapshot = Activity.GetSnapshot(ResourceKey);
         if (snapshot != _snapshot)
         {
             _snapshot = snapshot;
@@ -69,5 +71,5 @@ public partial class ResourcePaneInsights
         return DashboardUrls.TracesUrl(ResourceKey.GetCompositeName(), filters: TelemetryFilterFormatter.SerializeFiltersToString(filters));
     }
 
-    public void Dispose() => Layout.PaneActivityChanged -= OnActivityChanged;
+    public void Dispose() => Activity.Changed -= OnActivityChanged;
 }

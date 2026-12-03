@@ -2033,7 +2033,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         {
             var link = cut.Find(".resource-header-meta a");
             Assert.Equal("Show api", link.TextContent);
-            Assert.Equal(ResourcesLayout.GetTabUrl(ResourceTab.Console, ["api-new1", "api-new2"]), link.GetAttribute("href"));
+            Assert.Equal(ResourceNavigation.GetTabUrl(ResourceTab.Console, ["api-new1", "api-new2"]), link.GetAttribute("href"));
         });
     }
 
@@ -2057,11 +2057,11 @@ public class ResourcesLayoutTests : DashboardTestContext
         // Each tab links to its page for the selection, so it can be opened in a new browser tab.
         Assert.Equal(
             [
-                ResourcesLayout.GetTabUrl(ResourceTab.Overview, ["api", "worker"]),
-                ResourcesLayout.GetTabUrl(ResourceTab.Console, ["api", "worker"]),
-                ResourcesLayout.GetTabUrl(ResourceTab.StructuredLogs, ["api", "worker"]),
-                ResourcesLayout.GetTabUrl(ResourceTab.Traces, ["api", "worker"]),
-                ResourcesLayout.GetTabUrl(ResourceTab.Metrics, ["api", "worker"])
+                ResourceNavigation.GetTabUrl(ResourceTab.Overview, ["api", "worker"]),
+                ResourceNavigation.GetTabUrl(ResourceTab.Console, ["api", "worker"]),
+                ResourceNavigation.GetTabUrl(ResourceTab.StructuredLogs, ["api", "worker"]),
+                ResourceNavigation.GetTabUrl(ResourceTab.Traces, ["api", "worker"]),
+                ResourceNavigation.GetTabUrl(ResourceTab.Metrics, ["api", "worker"])
             ],
             header.FindAll(".resources-tab-header a.resource-tab").Select(t => t.GetAttribute("href")));
         Assert.Equal(["tab-Console"], header.FindAll(".resources-tab-header a[aria-current='page']").Select(t => t.Id));
@@ -2135,8 +2135,11 @@ public class ResourcesLayoutTests : DashboardTestContext
         preview.Render();
         Assert.Equal(originalStyle, preview.Find("svg").GetAttribute("style"));
 
-        using var overview = Render<FluentStack>(builder => builder.AddChildContent(
-            cut.Instance.RenderResourceActions(resource, showLabels: true, row: null)));
+        using var overview = Render<ResourceActionBar>(builder => builder
+            .Add(component => component.Resource, resource)
+            .Add(component => component.ResourceByName, cut.Instance.ResourceByName)
+            .Add(component => component.ResourceName, resource.Name)
+            .Add(component => component.View, ResourceActionBarView.Overview));
         preview.Render();
         Assert.Equal(originalStyle, preview.Find("svg").GetAttribute("style"));
 
@@ -3088,15 +3091,15 @@ public class ResourcesLayoutTests : DashboardTestContext
             initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("cache")],
             resourceChannelProvider: () => channel));
         var navigation = Services.GetRequiredService<NavigationManager>();
-        navigation.NavigateTo(ResourcesLayout.GetTabUrl(tab, ["api"]));
+        navigation.NavigateTo(ResourceNavigation.GetTabUrl(tab, ["api"]));
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
 
         // Neither resource sends telemetry, which would otherwise send a selection to the overview.
         var cacheLink = cut.Find("[data-resource-name='cache'] .resource-row-link");
-        Assert.Equal(ResourcesLayout.GetTabUrl(tab, ["cache"]), cacheLink.GetAttribute("href"));
+        Assert.Equal(ResourceNavigation.GetTabUrl(tab, ["cache"]), cacheLink.GetAttribute("href"));
         await cut.InvokeAsync(() => cacheLink.Click());
-        Assert.Equal(ResourcesLayout.GetTabUrl(tab, ["cache"]), "/" + navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.Equal(ResourceNavigation.GetTabUrl(tab, ["cache"]), "/" + navigation.ToBaseRelativePath(navigation.Uri));
         cut.Render();
         Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
 
@@ -3107,7 +3110,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal(["cache", "api"], cut.Instance.SelectedResourceNames);
 
         await cut.InvokeAsync(() => cut.Find(".resource-row-all .resource-row-link").Click());
-        Assert.Equal(ResourcesLayout.GetTabUrl(tab, []), "/" + navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.Equal(ResourceNavigation.GetTabUrl(tab, []), "/" + navigation.ToBaseRelativePath(navigation.Uri));
         cut.Render();
         Assert.Empty(cut.Instance.SelectedResourceNames);
     }
@@ -3125,7 +3128,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("parameter", resourceType: KnownResourceTypes.Parameter)],
             resourceChannelProvider: () => channel));
         var navigation = Services.GetRequiredService<NavigationManager>();
-        navigation.NavigateTo(ResourcesLayout.GetTabUrl(tab, ["api"]));
+        navigation.NavigateTo(ResourceNavigation.GetTabUrl(tab, ["api"]));
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
 

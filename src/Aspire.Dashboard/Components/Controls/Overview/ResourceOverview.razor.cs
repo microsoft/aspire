@@ -61,8 +61,14 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
     [Parameter]
     public bool HideEmptyPanels { get; set; }
 
-    [CascadingParameter]
-    public ResourcesLayout? ResourcesLayout { get; set; }
+    /// <summary>
+    /// All resources by their unique name, used to name replicas and to find related resources and tags.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public required IDictionary<string, ResourceViewModel> ResourceByName { get; set; }
+
+    [Inject]
+    public required ResourceTagStore TagStore { get; init; }
 
     [Inject]
     public required DashboardDataSource DataSource { get; init; }
@@ -118,7 +124,7 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
         !DashboardClient.IsReadOnly && ResourceSelectHelpers.HasUsableTerminal(resource);
 
     private string GetTerminalPageUrl(string resourceName) =>
-        ResourcesLayout!.WithCurrentResourceViewState(DashboardUrls.TerminalsUrl(resourceName));
+        ResourceViewStateHelpers.WithCurrentResourceViewState(NavigationManager, DashboardUrls.TerminalsUrl(resourceName));
 
     private Task OnTerminalToolbarStateChangedAsync(TerminalToolbarState state)
     {
@@ -454,16 +460,11 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
         return groups;
     }
 
-    private string GetResourceName(ResourceViewModel resource) => ResourcesLayout?.GetResourceName(resource) ?? resource.Name;
+    private string GetResourceName(ResourceViewModel resource) => ResourceViewModel.GetResourceName(resource, ResourceByName);
 
     private IEnumerable<RelatedResource> GetRelatedResources(ResourceViewModel resource)
     {
-        if (ResourcesLayout is null)
-        {
-            return [];
-        }
-
-        var resources = ResourcesLayout.ResourceByName.Values.Where(r => !r.IsResourceHidden(showHiddenResources: false)).ToList();
+        var resources = ResourceByName.Values.Where(r => !r.IsResourceHidden(showHiddenResources: false)).ToList();
         var related = new Dictionary<string, RelatedResource>(StringComparers.ResourceName);
 
         // Relationships reference other resources by display name, so every replica of the target is related.
@@ -498,7 +499,7 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
     {
         var name = GetResourceName(resource);
         return new RelationshipGraphNode(name, type, isCenter ? null : DashboardUrls.ResourceOverviewUrl(name),
-            IsReplica: ResourcesLayout?.IsReplica(resource) == true);
+            IsReplica: ResourceViewModel.IsReplica(resource, ResourceByName.Values));
     }
 
     private Task ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command)

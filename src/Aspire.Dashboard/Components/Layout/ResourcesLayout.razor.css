@@ -1,5 +1,5 @@
-﻿/* The resource list renders resource rows two ways (see RenderSidebarRow and RenderTableRow): the sidebar's picker
-   rows (.resource-row-sidebar) and the full-page list's table rows (.resource-row-table). A rule for one view's
+﻿/* The resource list renders resource rows two ways (see ResourcePaneRow): the sidebar's picker rows
+   (.resource-row-sidebar) and the full-page list's table rows (.resource-row-table). A rule for one view's
    resource rows keys to that class. Rules that also style the list's other rows, which both views share (All
    resources, group headers, telemetry sources), keep the layout's .pane-full-canvas state instead. */
 .resources-layout {
@@ -129,37 +129,6 @@
     flex-direction: column;
 }
 
-.resource-title:has(.resource-picker-button) {
-    overflow: visible;
-}
-
-/* The picker takes the title's place and shows the same text, so it keeps the title's font and size: the name
-   doesn't change shape when the resource list is collapsed or opened. */
-.resource-title ::deep .resource-picker-button {
-    max-width: 100%;
-    font: inherit;
-}
-
-.resource-picker-button > [slot="start"] {
-    display: flex;
-    align-items: center;
-    padding-inline-end: 2px;
-}
-
-.resource-picker-button .resource-header-icon {
-    flex: 0 0 20px;
-    width: 20px;
-    height: 20px;
-    border: 0;
-    background: transparent;
-}
-
-.resource-picker-text {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 .resources-layout.pane-collapsed .resource-pane-popup {
     visibility: visible;
     pointer-events: auto;
@@ -212,7 +181,7 @@
 }
 
 /* Selecting a resource from the full-page list narrows the pane to the sidebar, and its table rows give way to sidebar
-   rows (see RenderSidebarRow). The rows fade in while the pane narrows, so they don't jump from one layout to the
+   rows (see ResourcePaneRow). The rows fade in while the pane narrows, so they don't jump from one layout to the
    other. The fade fills backwards only, so once it ends it doesn't override a row's own opacity, such as a muted
    unavailable row's. */
 @media (prefers-reduced-motion: no-preference) {
@@ -1085,51 +1054,6 @@
     container-type: inline-size;
 }
 
-.resource-header-row {
-    display: flex;
-    align-self: start;
-    align-items: center;
-    gap: var(--aspire-space-2);
-    min-width: 0;
-}
-
-.resource-header-icon {
-    position: relative;
-    display: inline-flex;
-    flex: 0 0 32px;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    border-radius: var(--aspire-radius-medium);
-    background: var(--resource-brand-soft);
-}
-
-.resource-header-icon.neutral {
-    border: 1px dashed var(--colorNeutralStroke1);
-    background: transparent;
-}
-
-.resource-header-icon.scope {
-    background: transparent;
-}
-
-.resource-header-text {
-    display: flex;
-    flex: 1 1 auto;
-    align-items: center;
-    gap: var(--aspire-space-3);
-    min-width: 0;
-    min-height: 32px;
-}
-
-.resource-header-title {
-    display: flex;
-    align-items: center;
-    gap: var(--aspire-space-1);
-    min-width: 0;
-}
-
 .resource-header-actions {
     display: flex;
     flex: 0 0 auto;
@@ -1143,31 +1067,6 @@
     gap: var(--aspire-space-2);
     min-width: 0;
     margin-left: auto;
-}
-
-/* The heading size rather than the title size: when the resource list is collapsed, a picker button takes the
-   title's place and shows the same text, so the two match (see .resource-picker). */
-.resource-title {
-    margin: 0;
-    overflow: hidden;
-    font-family: var(--aspire-font-display);
-    font-size: var(--aspire-font-size-heading);
-    font-weight: var(--aspire-font-weight-semibold);
-    line-height: 24px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.resource-header-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--aspire-space-1) var(--aspire-space-2);
-    min-width: 0;
-    min-height: 20px;
-    margin-top: 2px;
-    color: var(--colorNeutralForeground2);
-    font-size: var(--aspire-font-size-body);
 }
 
 .resource-header-actions {
@@ -1200,198 +1099,6 @@
     --aspire-dropdown-min-width: 0px;
     width: 8rem;
     min-width: 0;
-}
-
-/* The tab list keeps its tabs at max-content width. Constrain it so tabs that don't fit can be measured and moved
-   to the "..." menu. */
-.resource-tabs-nav ::deep .resources-tab-header {
-    width: max-content;
-    max-width: 100%;
-    min-width: 0;
-    flex: 0 1 auto;
-    overflow: hidden;
-}
-
-/* The tabs are links, styled like the shared tab appearance (.aspire-tab). */
-.resource-tabs-nav ::deep a.resource-tab {
-    display: inline-flex;
-    flex: 0 0 auto;
-    align-items: center;
-    gap: var(--spacingHorizontalXXS);
-    box-sizing: border-box;
-    white-space: nowrap;
-    text-decoration: none;
-    cursor: pointer;
-}
-
-.resource-tabs-nav ::deep a.resource-tab:focus-visible {
-    outline: var(--strokeWidthThick) solid var(--colorStrokeFocus2);
-    outline-offset: -2px;
-}
-
-.resource-tabs-nav ::deep a.resource-tab svg {
-    min-width: 18px;
-    height: 18px;
-    margin-right: var(--spacingHorizontalXS);
-    color: var(--colorBrandForeground1);
-}
-
-.resource-tabs-nav ::deep a.resource-tab fluent-badge {
-    min-width: 20px;
-    margin-inline-start: var(--spacingHorizontalXS);
-    padding: 1px 3px;
-    border: 1px solid transparent;
-    border-radius: var(--aspire-radius-round);
-    font-weight: var(--aspire-font-weight-regular);
-}
-
-/* Tabs that don't fit are hidden from the right by registerTabOverflow and listed in the "..." menu instead. */
-.resource-tabs-nav ::deep a.resource-tab[data-tab-overflow] {
-    display: none;
-}
-
-.resource-tabs-overflow {
-    display: none;
-    flex: 0 0 auto;
-    align-items: center;
-}
-
-.resource-tabs-overflow.has-overflow {
-    display: flex;
-}
-
-.resource-tabs-nav .resource-tabs-overflow ::deep .aspire-menu-button {
-    display: inline-flex;
-}
-
-.resource-tabs-nav .resource-tabs-overflow ::deep .resource-tabs-overflow-button {
-    color: var(--colorNeutralForeground2);
-}
-
-/* The current page's tab is in the menu, so the button takes the active tab's accent. */
-.resource-tabs-overflow.has-active ::deep .resource-tabs-overflow-button {
-    color: var(--colorBrandForeground1);
-}
-
-/* Wraps the tab row in its own layout container so a container query can react to the row's
-   actual available width - which depends on sibling pane/toolbar state, not just viewport width -
-   rather than letting the tab list grow a horizontal scrollbar once labels no longer fit. */
-.resource-tabs-nav {
-    container-type: inline-size;
-    display: flex;
-    flex: 1 1 auto;
-    min-width: 0;
-    /* The tabs are navigation, not text. A drag that starts in the strip's empty space would otherwise select
-       every tab label. */
-    -webkit-user-select: none;
-    user-select: none;
-}
-
-/* The compact tab picker is a single bordered control, like the dropdowns in the toolbar, with the chevron at the end. */
-.resource-tabs-nav ::deep .aspire-menu-button {
-    display: none;
-    align-items: center;
-}
-
-.resource-tabs-nav ::deep .resource-tabs-compact-button {
-    justify-content: flex-start;
-    min-width: 160px;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.resource-tabs-nav ::deep .resource-tabs-compact-button::part(content) {
-    flex: 1 1 auto;
-}
-
-.resource-tabs-nav ::deep .resource-tabs-compact-button > svg[slot="end"] {
-    margin-inline-start: auto;
-}
-
-.resource-tabs-nav ::deep .resource-tabs-compact-button > svg[slot="start"] {
-    width: 18px !important;
-    min-width: 18px;
-    max-width: 18px;
-    height: 18px !important;
-    margin-right: var(--spacingHorizontalXS);
-    color: var(--colorBrandForeground1);
-}
-
-.resource-tabs-nav ::deep .aspire-menu-container fluent-menu-list {
-    width: max-content;
-    min-width: anchor-size(width);
-    gap: var(--aspire-space-1);
-    padding: 3px;
-    border: 1px solid var(--colorNeutralStroke1);
-    border-radius: var(--aspire-control-radius);
-    background-color: var(--colorNeutralBackground1);
-}
-
-.resource-tabs-nav ::deep fluent-menu-item.resource-tab-menu-item {
-    grid-template-columns: minmax(0, 1fr) 32px;
-    width: auto;
-    height: 32px;
-    min-height: 32px;
-    margin: 0;
-    padding: 0 12px;
-    border: 1px solid transparent;
-    border-radius: var(--aspire-control-radius);
-    background-color: transparent;
-    color: var(--colorNeutralForeground2);
-}
-
-.resource-tabs-nav ::deep fluent-menu-item.resource-tab-menu-item::part(content) {
-    grid-column: 1;
-}
-
-.resource-tabs-nav ::deep fluent-menu-item.resource-tab-menu-item > .aspire-menu-item-indicator {
-    grid-column: 2;
-}
-
-.resource-tabs-nav ::deep fluent-menu-item.resource-tab-menu-item[checked] {
-    border-color: var(--colorNeutralStroke1);
-    background-color: var(--colorNeutralBackground3);
-    color: var(--colorNeutralForeground1);
-}
-
-.resource-tabs-nav ::deep fluent-menu-item.resource-tab-menu-item:not(:state(disabled)):hover,
-.resource-tabs-nav ::deep fluent-menu-item.resource-tab-menu-item:not(:state(disabled)):state(active),
-.resource-tabs-nav ::deep fluent-menu-item.resource-tab-menu-item:not(:state(disabled)):focus-visible {
-    background-color: var(--colorNeutralBackground3);
-    color: var(--colorNeutralForeground1);
-}
-
-.resource-tabs-nav ::deep fluent-menu-item.resource-tab-menu-item .aspire-menu-item-label {
-    gap: var(--spacingHorizontalXS);
-}
-
-.resource-tabs-nav ::deep fluent-menu-item.resource-tab-menu-item .aspire-menu-item-label svg {
-    width: 18px !important;
-    min-width: 18px;
-    max-width: 18px;
-    height: 18px !important;
-    color: var(--colorBrandForeground1);
-}
-
-@container (max-width: 200px) {
-    .resource-tabs-nav ::deep .resources-tab-header {
-        display: none;
-    }
-
-    .resource-tabs-nav ::deep .aspire-menu-button {
-        display: inline-flex;
-    }
-
-    .resource-tabs-nav .resource-tabs-overflow.has-overflow {
-        display: none;
-    }
-}
-
-.resource-tabs-nav ::deep .resource-tab-error-count {
-    background: color-mix(in srgb, var(--error) 14%, transparent);
-    color: var(--error);
 }
 
 .resource-tab-body {
@@ -1461,84 +1168,6 @@
     .resource-header-controls {
         grid-column: 2;
         grid-row: 2;
-    }
-
-    .resource-header-icon {
-        display: none;
-    }
-
-    .resource-header-text {
-        display: block;
-        min-height: 0;
-    }
-
-    .resource-header-title {
-        gap: 0;
-    }
-
-    /* The title is the control that opens the resource list. It spans the content width, like the page content
-       below it, and has the outline and chevron of a select so it reads as something to change. The heading's
-       own overflow clipping is lifted so the focus ring isn't cut off. */
-    .resource-title {
-        flex: 1 1 auto;
-        min-width: 0;
-        overflow: visible;
-    }
-
-    .resource-picker {
-        display: grid;
-        grid-template-columns: 20px minmax(0, 1fr) 16px;
-        align-items: center;
-        column-gap: var(--aspire-space-2);
-        width: 100%;
-        min-height: 36px;
-        padding: 0 10px;
-        border: 1px solid var(--colorNeutralStroke1);
-        border-radius: var(--aspire-control-radius);
-        background: color-mix(in srgb, var(--colorBrandBackground) 5%, var(--aspire-control-background));
-        color: var(--colorNeutralForeground1);
-        /* The title's font and size: the picker shows the same text in the same place. */
-        font: inherit;
-        line-height: 22px;
-        text-align: start;
-        cursor: pointer;
-    }
-
-    .resource-picker-leading-icon,
-    .resource-picker-chevron {
-        display: block;
-        flex: 0 0 auto;
-    }
-
-    .resource-picker-chevron {
-        justify-self: center;
-        color: var(--colorNeutralForeground2);
-        transition: transform .15s ease;
-    }
-
-    .resource-picker[aria-expanded="true"] .resource-picker-chevron {
-        transform: rotate(180deg);
-    }
-
-    .resource-picker:hover {
-        background: var(--aspire-menu-item-hover-background);
-    }
-
-    .resource-picker:active {
-        background: var(--colorNeutralBackground3);
-    }
-
-    .resource-picker:focus-visible {
-        outline: 2px solid var(--colorStrokeFocus2);
-        outline-offset: 1px;
-    }
-
-    .resource-picker-text {
-        flex: 1 1 auto;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
     }
 
     .resources-layout.drawer-open .resource-context-header {
@@ -1842,68 +1471,6 @@
         justify-self: start;
         max-width: 100%;
     }
-}
-
-/* A resource's actions: labeled buttons in the overview, icons on the rows of the resource list. */
-.resource-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    align-items: center;
-    gap: var(--aspire-space-1);
-}
-
-.resource-row-actions {
-    display: flex;
-    flex: 0 0 auto;
-    align-items: center;
-    gap: 2px;
-    margin-right: 12px;
-}
-
-.resource-row-actions ::deep .resource-row-action {
-    width: 24px;
-    min-width: 24px;
-    height: 24px;
-    /* Fluent UI buttons default to a 32px minimum, which would make the row taller than the others. */
-    min-height: 24px;
-}
-
-.resource-row-actions ::deep .resource-row-action::part(control) {
-    width: 24px;
-    min-width: 24px;
-    height: 24px;
-    padding: 0;
-}
-
-/* Let container-query disclosure override the native link's default display, just like Fluent buttons. */
-.resource-row-actions > :where(a).resource-row-action {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--aspire-radius-small);
-    color: var(--colorNeutralForeground2);
-    text-decoration: none;
-}
-
-.resource-row-actions > a.resource-row-action:hover {
-    background: var(--colorSubtleBackgroundHover);
-    color: var(--colorNeutralForeground1);
-}
-
-/* Row actions are neutral so brand color is reserved for selection, primary actions and links.
-   The resource's own URL stays brand-colored: opening it is the row's main job. */
-.resource-row-actions > a.resource-row-primary-endpoint {
-    color: var(--colorBrandForeground1);
-}
-
-.resource-row-actions ::deep fluent-button.resource-row-action {
-    --aspire-button-foreground: var(--colorNeutralForeground2);
-    color: var(--colorNeutralForeground2);
-}
-
-.resource-row-actions ::deep fluent-button.resource-row-action:hover {
-    color: var(--colorNeutralForeground1);
 }
 
 /* Override the direct-anchor display rule as well as Fluent button styles when disclosing actions. */
@@ -2313,43 +1880,7 @@
     }
 }
 
-.resource-tree-guide,
-.resource-tree-stem {
-    position: absolute;
-    inset-inline-start: calc(var(--resource-tree-icon-center) + var(--tree-level, 0) * var(--resource-row-depth-step));
-    /* Each segment spans the inter-row gap so the tree stays continuous in every density. */
-    top: calc(-1 * var(--aspire-density-resource-row-gap, 1px));
-    bottom: 0;
-    border-inline-start: 1px dotted var(--colorNeutralStrokeAccessible);
-    pointer-events: none;
-}
-
-.resource-tree-guide.branch:not(.continuing) {
-    bottom: 50%;
-}
-
-.resource-tree-guide.branch::after {
-    content: "";
-    position: absolute;
-    inset-inline-start: 0;
-    top: calc(var(--resource-row-height) / 2 + var(--aspire-density-resource-row-gap, 1px));
-    width: calc(var(--resource-row-icon-offset) + var(--resource-row-depth-step) - var(--resource-tree-icon-center));
-    border-top: 1px dotted var(--colorNeutralStrokeAccessible);
-}
-
-.resource-tree-stem {
-    inset-inline-start: calc(var(--resource-tree-icon-center) + var(--resource-row-depth, 0) * var(--resource-row-depth-step));
-    top: calc(50% + var(--resource-row-icon-size) / 2);
-    bottom: calc(-1 * var(--aspire-density-resource-row-gap, 1px));
-}
-
 @media (forced-colors: active) {
-    .resource-tree-guide,
-    .resource-tree-guide.branch::after,
-    .resource-tree-stem {
-        border-color: CanvasText;
-    }
-
     .resource-row.selected,
     .resource-row:hover,
     .resource-row:focus-within,

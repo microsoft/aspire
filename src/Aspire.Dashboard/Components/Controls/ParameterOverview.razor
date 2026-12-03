@@ -10,7 +10,11 @@
 
 <div class="parameter-overview">
     <div class="parameter-overview-grid">
-        <OverviewStatusCard Resource="Resource" HideCommandButtons="true" />
+        <OverviewStatusCard Resource="Resource" ResourceByName="ResourceByName">
+            <Actions>
+                <ResourceActionsMenuButton Resource="Resource" ResourceByName="ResourceByName" ResourceName="@ResourceViewModel.GetResourceName(Resource, ResourceByName)" />
+            </Actions>
+        </OverviewStatusCard>
 
         <section class="parameter-card parameter-value-card" aria-labelledby="parameter-value-title">
             <div class="parameter-card-header">

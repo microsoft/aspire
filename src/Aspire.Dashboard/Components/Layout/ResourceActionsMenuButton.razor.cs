@@ -1,0 +1,67 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using Aspire.Dashboard.Model;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Localization;
+
+namespace Aspire.Dashboard.Components.Layout;
+
+/// <summary>
+/// A menu button with all of a resource's actions: its terminal, details, telemetry, commands and endpoints.
+/// </summary>
+public partial class ResourceActionsMenuButton : ComponentBase
+{
+    // Created once so the menu button sees an unchanged provider and skips re-rendering.
+    private readonly Func<IList<MenuButtonItem>> _itemsProvider;
+
+    public ResourceActionsMenuButton()
+    {
+        _itemsProvider = GetMenuItems;
+    }
+
+    /// <summary>
+    /// The resource whose actions the menu shows.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public required ResourceViewModel Resource { get; set; }
+
+    /// <summary>
+    /// All resources by their unique name, used to resolve the resource's current state and the names of replicas.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public required IDictionary<string, ResourceViewModel> ResourceByName { get; set; }
+
+    /// <summary>
+    /// The name shown for the resource.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public required string ResourceName { get; set; }
+
+    /// <summary>
+    /// Whether the button is in a resource list row, which uses a compact, transparent button.
+    /// </summary>
+    [Parameter]
+    public bool IsRow { get; set; }
+
+    [Inject]
+    public required ResourceMenuBuilder ResourceMenuBuilder { get; init; }
+
+    [Inject]
+    public required DashboardCommandExecutor DashboardCommandExecutor { get; init; }
+
+    [Inject]
+    public required IStringLocalizer<Resources.Layout> Loc { get; init; }
+
+    private List<MenuButtonItem> GetMenuItems()
+    {
+        // The menu is built when it opens, from the resource's latest state.
+        var resource = ResourceByName.TryGetValue(Resource.Name, out var current) ? current : Resource;
+        return ResourceMenuBuilder.CreateResourceActionMenuItems(
+            resource,
+            ResourceByName,
+            EventCallback.Factory.Create<CommandViewModel>(this, command =>
+                DashboardCommandExecutor.ExecuteResourceActionAsync(resource, command, r => ResourceViewModel.GetResourceName(r, ResourceByName))),
+            (r, command) => DashboardCommandExecutor.IsExecuting(r.Name, command.Name));
+    }
+}

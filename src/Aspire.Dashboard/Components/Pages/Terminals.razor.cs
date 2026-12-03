@@ -121,7 +121,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
 
         if (ResourcesLayout is not null)
         {
-            var location = ResourcesLayout.ParseLocation(NavigationManager.ToBaseRelativePath(NavigationManager.Uri));
+            var location = ResourceNavigation.ParseLocation(NavigationManager.ToBaseRelativePath(NavigationManager.Uri));
             // The outgoing page can receive cascading parameters while the layout already shows the next route.
             // Don't canonicalize its stale resource back into the URL during navigation or browser history changes.
             if (location.Tab != ResourceTab.Terminal ||
@@ -239,7 +239,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
         var resourceName = GetResourceName(FindResource(serializable.SelectedResource));
         var url = DashboardUrls.TerminalsUrl(resourceName);
         return ResourcesLayout is not null && resourceName is not null
-            ? ResourcesLayout.WithCurrentResourceViewState(url)
+            ? ResourceViewStateHelpers.WithCurrentResourceViewState(NavigationManager, url)
             : url;
     }
 

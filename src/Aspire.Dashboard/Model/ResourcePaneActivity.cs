@@ -1,10 +1,34 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Frozen;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
 
 namespace Aspire.Dashboard.Model;
+
+/// <summary>
+/// The latest request activity of each resource in the resource list, and a notification when it changes.
+/// </summary>
+public sealed class ResourcePaneActivityStore
+{
+    internal FrozenDictionary<ResourceKey, ResourcePaneActivitySnapshot> Snapshots { get; private set; } = FrozenDictionary<ResourceKey, ResourcePaneActivitySnapshot>.Empty;
+
+    /// <summary>
+    /// Raised after the snapshots are replaced.
+    /// </summary>
+    public event Action? Changed;
+
+    internal ResourcePaneActivitySnapshot? GetSnapshot(ResourceKey key) => Snapshots.GetValueOrDefault(key);
+
+    internal void Update(FrozenDictionary<ResourceKey, ResourcePaneActivitySnapshot> snapshots)
+    {
+        Snapshots = snapshots;
+        Changed?.Invoke();
+    }
+
+    internal void Clear() => Update(FrozenDictionary<ResourceKey, ResourcePaneActivitySnapshot>.Empty);
+}
 
 internal sealed record ResourcePaneActivitySnapshot(
     ResourcePaneActivity Activity, DateTime WindowStart, DateTime WindowEnd, DateTime Refreshed, bool Sampled);

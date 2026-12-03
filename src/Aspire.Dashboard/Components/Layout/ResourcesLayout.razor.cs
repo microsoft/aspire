@@ -52,6 +52,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private readonly CancellationTokenSource _cts = new();
     private readonly ResourceFilter _filter = new();
     private (ResourceTab Tab, SelectionUrlProvider Provider)? _selectionUrlProvider;
+    // Cascaded to the pages so their trace links keep the selection and the trace list's filters. It's a fixed
+    // cascading value, so it's created once.
+    private TraceDetailUrlProvider? _traceDetailUrlProvider;
+    private TraceDetailUrlProvider TraceDetailUrls => _traceDetailUrlProvider ??= GetTraceDetailUrl;
     private readonly string _tabOverflowRegistrationId = Guid.NewGuid().ToString("N");
     // Registered with the main layout, which lists these views in the narrow layout's navigation menu. It's created
     // once so the layout can tell whether the registered entries are still this layout's when it's disposed.
@@ -237,21 +241,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// Gets the resource name when exactly one resource is selected, otherwise <c>null</c>.
     /// </summary>
     internal string? SelectedResourceName => _selectedResourceNames.Count == 1 ? _selectedResourceNames[0] : null;
-
-    /// <summary>
-    /// The name of the section in the desktop tabs row where tab pages render their filter controls.
-    /// </summary>
-    internal const string TabToolbarSectionName = "resource-tab-toolbar";
-
-    /// <summary>
-    /// The name of the section where the current page renders actions beside the resource title.
-    /// </summary>
-    internal const string HeaderActionsSectionName = "resource-header-actions";
-
-    /// <summary>
-    /// The name of the section where the current page renders status in the desktop workspace footer.
-    /// </summary>
-    internal const string FooterStatusSectionName = "resource-footer-status";
 
     /// <summary>
     /// Gets the app model resource that matches <see cref="SelectedResourceName"/>, if any.
@@ -835,7 +824,11 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 Text = GetResourceName(resource),
                 Icon = ResourceIconHelpers.GetIconForResource(IconResolver, resource, IconSize.Size16)
             },
-            .. GetResourceMenuItems(resource)
+            .. ResourceMenuBuilder.CreateResourceActionMenuItems(
+                resource,
+                _resourceByName,
+                EventCallback.Factory.Create<CommandViewModel>(this, command => ExecuteResourceCommandAsync(resource, command)),
+                (r, command) => DashboardCommandExecutor.IsExecuting(r.Name, command.Name))
         ];
         await menu.OpenAsync(clientX, clientY);
         StateHasChanged();
@@ -856,7 +849,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private void UpdateFromLocation(string location)
     {
         var baseRelativePath = NavigationManager.ToBaseRelativePath(location);
-        var parsedLocation = ParseLocation(baseRelativePath);
+        var parsedLocation = ResourceNavigation.ParseLocation(baseRelativePath);
         var wasAllResources = _hasLocation && _selectedResourceNames.Count == 0;
         _hasLocation = true;
 
@@ -916,10 +909,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         if (_selectedResourceNames.Count == 1 && tab is ResourceTab.Overview or ResourceTab.Terminal &&
             CurrentTab is ResourceTab.Overview or ResourceTab.Terminal)
         {
-            return WithCurrentResourceViewState(GetTabUrl(tab, _selectedResourceNames, RouteResourceName));
+            return ResourceViewStateHelpers.WithCurrentResourceViewState(NavigationManager, ResourceNavigation.GetTabUrl(tab, _selectedResourceNames, RouteResourceName));
         }
 
-        return GetTabUrl(tab, _selectedResourceNames, RouteResourceName);
+        return ResourceNavigation.GetTabUrl(tab, _selectedResourceNames, RouteResourceName);
     }
 
     internal string? DetailParentUrl
@@ -966,7 +959,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             }
             else if (RouteResourceName is not null || CurrentTab == ResourceTab.Overview)
             {
-                parentUrl = GetTabUrl(CurrentTab == ResourceTab.Terminal ? ResourceTab.Overview : CurrentTab, []);
+                parentUrl = ResourceNavigation.GetTabUrl(CurrentTab == ResourceTab.Terminal ? ResourceTab.Overview : CurrentTab, []);
                 query.Remove(DashboardUrls.ResourceSelectionQueryName);
             }
             else
@@ -1020,7 +1013,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return;
         }
 
-        var mode = ParsePaneMode(NavigationManager.ToBaseRelativePath(location)) ?? PaneState.Mode;
+        var mode = ResourceNavigation.ParsePaneMode(NavigationManager.ToBaseRelativePath(location)) ?? PaneState.Mode;
         if (mode == ResourcePaneMode.Tags)
         {
             await SetGroupingAsync(ResourcePaneGrouping.Tags);
@@ -1041,120 +1034,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         {
             // The circuit disconnected while navigating. There is nothing to persist to.
         }
-    }
-
-    /// <summary>
-    /// Gets the resource list mode from a URL such as <c>/resources?pane=tags</c>, or <c>null</c> when the URL
-    /// doesn't specify one.
-    /// </summary>
-    internal static ResourcePaneMode? ParsePaneMode(string baseRelativePath)
-    {
-        var queryIndex = baseRelativePath.IndexOf('?');
-        if (queryIndex < 0)
-        {
-            return null;
-        }
-
-        var query = baseRelativePath[queryIndex..];
-        var fragmentIndex = query.IndexOf('#');
-        if (fragmentIndex >= 0)
-        {
-            query = query[..fragmentIndex];
-        }
-
-        if (!QueryHelpers.ParseQuery(query).TryGetValue(DashboardUrls.ResourcePaneQueryName, out var values))
-        {
-            return null;
-        }
-
-        return values.ToString().ToLowerInvariant() switch
-        {
-            DashboardUrls.ResourcePaneResourcesValue => ResourcePaneMode.Resources,
-            DashboardUrls.ResourcePaneTagsValue => ResourcePaneMode.Tags,
-            _ => null
-        };
-    }
-
-    internal static ResourceLocation ParseLocation(string baseRelativePath)
-    {
-        var path = baseRelativePath;
-        var query = string.Empty;
-        var fragmentIndex = path.IndexOf('#');
-        if (fragmentIndex >= 0)
-        {
-            path = path[..fragmentIndex];
-        }
-        var queryIndex = path.IndexOf('?');
-        if (queryIndex >= 0)
-        {
-            query = path[queryIndex..];
-            path = path[..queryIndex];
-        }
-
-        var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        if (segments.Length == 0)
-        {
-            return new ResourceLocation(ResourceTab.Overview, RouteResourceName: null, SelectedResourceNames: [], KeepSelection: false);
-        }
-
-        // Trace details are addressed by trace id. Keep the previously selected resources so the resource header
-        // and tabs stay stable while drilling into a trace.
-        if (string.Equals(segments[0], DashboardUrls.TracesBasePath, StringComparisons.UrlPath) &&
-            segments.Length > 1 &&
-            string.Equals(segments[1], "detail", StringComparisons.UrlPath))
-        {
-            var names = QueryHelpers.ParseQuery(query).TryGetValue(DashboardUrls.ResourceSelectionQueryName, out var selection)
-                ? selection.OfType<string>().Where(name => !string.IsNullOrEmpty(name)).Distinct(StringComparers.ResourceName).ToList()
-                : [];
-            return new ResourceLocation(ResourceTab.Traces, RouteResourceName: null, SelectedResourceNames: names, KeepSelection: names.Count == 0);
-        }
-
-        var tab = segments[0].ToLowerInvariant() switch
-        {
-            DashboardUrls.ParametersBasePath => ResourceTab.Parameters,
-            DashboardUrls.ConsoleLogBasePath => ResourceTab.Console,
-            DashboardUrls.TerminalsBasePath => ResourceTab.Terminal,
-            DashboardUrls.StructuredLogsBasePath => ResourceTab.StructuredLogs,
-            DashboardUrls.TracesBasePath => ResourceTab.Traces,
-            DashboardUrls.MetricsBasePath => ResourceTab.Metrics,
-            _ => ResourceTab.Overview
-        };
-
-        string? routeResourceName = null;
-        if (tab == ResourceTab.Overview)
-        {
-            // resources/{name}
-            if (segments.Length > 1)
-            {
-                routeResourceName = Uri.UnescapeDataString(segments[1]);
-            }
-        }
-        else if (segments.Length > 2 && string.Equals(segments[1], "resource", StringComparisons.UrlPath))
-        {
-            // {page}/resource/{name}
-            routeResourceName = Uri.UnescapeDataString(segments[2]);
-        }
-
-        // Several selected resources are listed in the query string, for example ?resource=api&resource=worker.
-        var selectedResourceNames = new List<string>();
-        var queryParameters = QueryHelpers.ParseQuery(query);
-        if (queryParameters.TryGetValue(DashboardUrls.ResourceSelectionQueryName, out var queryValues))
-        {
-            foreach (var value in queryValues)
-            {
-                if (!string.IsNullOrEmpty(value) && !selectedResourceNames.Contains(value, StringComparers.ResourceName))
-                {
-                    selectedResourceNames.Add(value);
-                }
-            }
-        }
-
-        if (selectedResourceNames.Count == 0 && routeResourceName is not null)
-        {
-            selectedResourceNames.Add(routeResourceName);
-        }
-
-        return new ResourceLocation(tab, routeResourceName, selectedResourceNames, KeepSelection: false);
     }
 
     private void UpdateSelection()
@@ -1230,7 +1109,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         if (resourceNames.Count > 0)
         {
-            NavigationManager.NavigateTo(GetTabUrl(ResourceTab.Overview, resourceNames), new NavigationOptions { ReplaceHistoryEntry = true });
+            NavigationManager.NavigateTo(ResourceNavigation.GetTabUrl(ResourceTab.Overview, resourceNames), new NavigationOptions { ReplaceHistoryEntry = true });
         }
     }
 
@@ -1909,36 +1788,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private bool IsCompact => ViewPreferences.Density == ResourceListDensity.Compact;
 
-    // The time a row shows, in the sidebar and in the full canvas's health column: when the resource stopped, once it
-    // has, rather than when it started, since "Started 3 h ago" says little about a resource that exited a minute ago.
-    // Older app hosts don't report a stop time, so a stopped resource without one still shows when it started.
-    private (string Label, DateTime Time)? GetRowTime(ResourceViewModel resource) =>
-        resource.IsStopped() && resource.StopTimeStamp is { } stopTimeStamp
-            ? (Loc[nameof(Resources.Layout.ResourceHeaderStopped)], stopTimeStamp)
-            : resource.StartTimeStamp is { } startTimeStamp
-                ? (Loc[nameof(Resources.Layout.ResourceHeaderStarted)], startTimeStamp)
-                : null;
-
-    // The tooltip: only the exact time, for example "2:30:45 PM", since the row already shows the age.
-    private string GetRowTimeTooltip((string Label, DateTime Time) rowTime) => FormatHelpers.FormatTooltipDateTime(TimeProvider, rowTime.Time);
-
-    // The accessible name, for example "Stopped 1m ago (2:30:45 PM)". Unlike the tooltip, it contains the
-    // short age the row shows, so the accessible name includes the visible text (WCAG 2.5.3, label in name:
-    // https://www.w3.org/WAI/WCAG22/Understanding/label-in-name).
-    private string GetRowTimeDescription((string Label, DateTime Time) rowTime, string tooltip) => $"{GetRowTimeText(rowTime)} ({tooltip})";
-
-    // What a row shows: the verb, so a stopped resource doesn't read as running, and a short age ("Started 7m ago").
-    private string GetRowTimeText((string Label, DateTime Time) rowTime)
-    {
-        var age = DashboardUIHelpers.FormatTimeAgo(
-            TimeProvider.GetUtcNow() - new DateTimeOffset(rowTime.Time),
-            Loc,
-            useShortFormat: true,
-            lessThanMinuteText: Loc[nameof(Resources.Layout.ResourceStartedAgeNow)]);
-
-        return $"{rowTime.Label} {age}";
-    }
-
     // Relative ages remain current even when the resource itself has no updates.
     private async Task RefreshAgesPeriodicallyAsync(CancellationToken cancellationToken)
     {
@@ -1956,41 +1805,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
-    }
-
-    private static IEnumerable<CommandViewModel> GetHighlightedCommands(ResourceViewModel resource) => resource.Commands
-        .Where(c => c.IsHighlighted && c.State != CommandViewModelState.Hidden)
-        .Take(DashboardUIHelpers.MaxHighlightedCommands);
-
-    private IEnumerable<CommandViewModel> GetInlineRowCommands(ResourceViewModel resource) =>
-        _isPaneFullCanvas ? GetHighlightedCommands(resource) : GetSidebarCommands(resource);
-
-    private static IEnumerable<CommandViewModel> GetResourceRowCommands(ResourceViewModel resource)
-    {
-        string[] preferred = resource.KnownState switch
-        {
-            KnownResourceState.Running => [CommandViewModel.StopCommand, CommandViewModel.RestartCommand],
-            KnownResourceState.NotStarted or KnownResourceState.Exited or KnownResourceState.Finished or KnownResourceState.FailedToStart =>
-                [CommandViewModel.StartCommand],
-            _ => []
-        };
-        return preferred
-            .SelectMany(name => resource.Commands.Where(c => c.Name == name && c.State != CommandViewModelState.Hidden))
-            .Concat(GetHighlightedCommands(resource))
-            .DistinctBy(c => c.Name)
-            .Take(DashboardUIHelpers.MaxHighlightedCommands);
-    }
-
-    private static IEnumerable<CommandViewModel> GetSidebarCommands(ResourceViewModel resource)
-    {
-        // A custom highlighted command is the resource author's primary action.
-        // Keep both supported custom highlights before considering generic lifecycle shortcuts.
-        var commands = resource.Commands
-            .Where(c => c.IsHighlighted && c.State != CommandViewModelState.Hidden &&
-                c.Name is not (CommandViewModel.StartCommand or CommandViewModel.StopCommand or CommandViewModel.RestartCommand))
-            .Take(DashboardUIHelpers.MaxHighlightedCommands)
-            .ToArray();
-        return commands.Length > 0 ? commands : GetResourceRowCommands(resource).Take(1);
     }
 
     private string? GetParentDescription(ResourceViewModel resource)
@@ -2047,9 +1861,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         return guides;
     }
 
-    private bool IsCommandDisabled(ResourceViewModel resource, CommandViewModel command) =>
-        DashboardClient.IsReadOnly || command.State == CommandViewModelState.Disabled || DashboardCommandExecutor.IsExecuting(resource.Name, command.Name);
-
     private List<MenuButtonItem> GetPaneGroupMenuItems(string groupKey, string groupName, bool isTag) =>
         ResourceMenuBuilder.CreateGroupMenuItems(groupName, $"resource-pane-group-menu-header-{Guid.NewGuid():N}",
             isTag ? new Icons.Regular.Size16.Tag() : null,
@@ -2066,102 +1877,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         _ => GetResourceGroups().Find(group => StringComparer.OrdinalIgnoreCase.Equals(GetGroupKey(group), groupKey))?.Resources ?? []
     };
 
-    private List<MenuButtonItem> GetResourceMenuItems(ResourceViewModel resource)
-    {
-        var items = new List<MenuButtonItem>();
-        if (CanViewResourceTerminal(resource))
-        {
-            items.Add(new MenuButtonItem
-            {
-                Text = TerminalLoc[nameof(TerminalStrings.TerminalTitle)],
-                Icon = new Icons.Regular.Size20.WindowConsole(),
-                OnClick = () =>
-                {
-                    NavigateToResourceTerminal(resource);
-                    return Task.CompletedTask;
-                }
-            });
-        }
-
-        ResourceMenuBuilder.AddMenuItems(
-            items,
-            resource,
-            _resourceByName,
-            onViewDetails: EventCallback.Empty,
-            EventCallback.Factory.Create<CommandViewModel>(this, command => ExecuteResourceCommandAsync(resource, command)),
-            (r, command) => DashboardCommandExecutor.IsExecuting(r.Name, command.Name),
-            showViewDetails: false,
-            showTerminalItem: false,
-            showConsoleLogsItem: false,
-            showUrls: false);
-        var endpoints = GetResourceEndpointMenuItems(resource);
-        if (endpoints.Count > 0)
-        {
-            items.Add(new MenuButtonItem { IsDivider = true });
-            items.AddRange(endpoints);
-        }
-        return items;
-    }
-
-    private static List<MenuButtonItem> GetResourceEndpointMenuItems(ResourceViewModel resource) =>
-        ResourceUrlHelpers.GetUrls(resource, includeInternalUrls: false, includeNonEndpointUrls: true)
-            .Select(url =>
-            {
-                var address = DashboardUIHelpers.MaskQueryStringValues(url.OriginalUrlString);
-                var text = url.DisplayName is { Length: > 0 } name ? $"{name}: {address}" : address;
-                return url.Url is { } href
-                    ? MenuButtonItem.CreateExternalLink(text, href, new Icons.Regular.Size16.Open(), tooltip: address)
-                    : new MenuButtonItem { Text = text, Tooltip = address, IsDisabled = true };
-            }).ToList();
-
     private bool CanViewResourceTerminal(ResourceViewModel resource) =>
         DashboardClient.IsEnabled && !DashboardClient.IsReadOnly && ResourceSelectHelpers.HasUsableTerminal(resource);
 
     private bool HasViewableResourceTerminal => _resourceByName.Values.Any(CanViewResourceTerminal);
 
-    private string GetResourceTerminalUrl(ResourceViewModel resource) =>
-        WithCurrentResourceViewState(DashboardUrls.TerminalsUrl(GetResourceName(resource)));
-
-    internal string WithCurrentResourceViewState(string url)
-    {
-        var location = new Uri(NavigationManager.Uri);
-        var query = HttpUtility.ParseQueryString(location.Query);
-        // The destination path already identifies a single resource. Keep the remaining view state.
-        query.Remove(DashboardUrls.ResourceSelectionQueryName);
-        return url + (query.Count > 0 ? $"?{query}" : string.Empty) + location.Fragment;
-    }
-
-    private void NavigateToResourceTerminal(ResourceViewModel resource)
-    {
-        CloseDrawer();
-        NavigationManager.NavigateTo(GetResourceTerminalUrl(resource));
-    }
-
-    private Task ExecuteResourceCommandAsync(string uniqueResourceName, string commandName)
-    {
-        // The row's handler is shared across renders, so the resource and command are resolved when it runs: the
-        // resource may have been replaced by an update since the handler was created.
-        if (!_resourceByName.TryGetValue(uniqueResourceName, out var resource) ||
-            resource.Commands.FirstOrDefault(c => string.Equals(c.Name, commandName, StringComparisons.CommandName)) is not { } command)
-        {
-            return Task.CompletedTask;
-        }
-
-        return ExecuteResourceCommandAsync(resource, command);
-    }
-
-    private Task ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command)
-    {
-        if (resource.IsParameter &&
-            string.Equals(command.Name, CommandViewModel.SetParameterCommand, StringComparisons.CommandName))
-        {
-            // The parameter editor is on its Overview, so this does nothing when the parameter is already selected.
-            NavigationManager.NavigateTo(DashboardUrls.ResourceOverviewUrl(GetResourceName(resource)));
-            return Task.CompletedTask;
-        }
-
-        return DashboardCommandExecutor.ExecuteAsync(resource, command, GetResourceName);
-    }
+    private Task ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command) =>
+        DashboardCommandExecutor.ExecuteResourceActionAsync(resource, command, GetResourceName);
 
     internal string GetResourceName(ResourceViewModel resource) =>
         IsReplica(resource) ? resource.Name : resource.DisplayName;
@@ -2213,6 +1935,39 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
 
         return handlers;
+    }
+
+    private ResourcePaneRowModel GetPaneRowModel(ResourceViewModel resource, ResourceGridViewModel? row, IReadOnlyList<bool>? treeGuides)
+    {
+        var name = GetResourceName(resource);
+        var isSelected = IsSelected(name);
+        var stateText = ResourceStateViewModel.GetStateViewModel(resource, ColumnsLoc).Text;
+        var errorCount = GetUnviewedErrorCount(resource);
+        var unavailableReason = GetResourceUnavailableReason(resource);
+
+        return new ResourcePaneRowModel
+        {
+            Resource = resource,
+            Row = row,
+            TreeGuides = treeGuides,
+            Name = name,
+            Href = GetRowUrl(name),
+            IsSelected = isSelected,
+            AriaCurrent = GetRowAriaCurrent(isSelected),
+            IsAllSelected = IsAllSelected,
+            StateText = stateText,
+            TypeLabel = GetResourceTypeLabel(resource),
+            AccessibilityDescription = GetResourceAccessibilityDescription(resource, stateText, errorCount, unavailableReason),
+            ErrorCount = errorCount,
+            Urls = ResourceUrlHelpers.GetUrls(resource, includeInternalUrls: false, includeNonEndpointUrls: true),
+            HasMultipleReplicas = HasMultipleReplicas(resource),
+            // The whole row is the drag source, so reordering doesn't need a separate grip.
+            CanReorder = CanReorderResources && !resource.IsParameter,
+            ReorderParentName = GetReorderParentName(resource),
+            UnavailableReason = unavailableReason,
+            IsHidden = resource.IsResourceHidden(showHiddenResources: false),
+            IconColor = GetRowIconColor(name, unavailableReason is not null)
+        };
     }
 
     private EventCallback<MouseEventArgs> GetTelemetryRowClick(string telemetryResourceName)
@@ -2492,6 +2247,68 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private string GetScopeTitle() =>
         Loc[DashboardClient.IsEnabled ? nameof(Resources.Layout.ResourceHeaderAllResources) : nameof(Resources.Layout.TelemetryHeaderAllSources)];
 
+    // The header names what the page is scoped to: the parameters, a resource or telemetry source, a multi-selection, a
+    // resource that wasn't found, or every resource.
+    private HeaderContent GetHeaderContent()
+    {
+        if (CurrentTab == ResourceTab.Parameters)
+        {
+            return new HeaderContent(
+                Loc[nameof(Resources.Layout.NavMenuParametersTab)],
+                new ResourcesLayoutHeaderIcon(new Icons.Regular.Size20.Key(), Color.Default, Class: "neutral"));
+        }
+
+        if (SelectedResource is { } selected)
+        {
+            var selectedName = GetResourceName(selected);
+            return new HeaderContent(
+                selectedName,
+                new ResourcesLayoutHeaderIcon(
+                    ResourceIconHelpers.GetIconForResource(IconResolver, selected, IconSize.Size20),
+                    Color.Custom,
+                    ColorGenerator.Instance.GetColorVariableByKey(selectedName),
+                    Resource: selected));
+        }
+
+        if (SelectedTelemetryOnlyResource is { } telemetryOnly)
+        {
+            return new HeaderContent(
+                telemetryOnly.DisplayName,
+                new ResourcesLayoutHeaderIcon(new Icons.Filled.Size20.DataUsage(), Color.Custom, ColorGenerator.Instance.GetColorVariableByKey(telemetryOnly.DisplayName)));
+        }
+
+        if (IsMultiSelection)
+        {
+            var selectedItemsAreParameters = _selectedItems.All(item => item.Resource is { IsParameter: true });
+            var title = string.Format(
+                CultureInfo.CurrentCulture,
+                Loc[selectedItemsAreParameters
+                    ? nameof(Resources.Layout.ResourceHeaderSelectedParameters)
+                    : nameof(Resources.Layout.ResourceHeaderSelectedResources)],
+                _selectedItems.Count);
+            return new HeaderContent(
+                title,
+                new ResourcesLayoutHeaderIcon(selectedItemsAreParameters ? new Icons.Regular.Size20.Key() : new Icons.Regular.Size20.Stack(), Color.Primary));
+        }
+
+        if (SelectedResourceName is { } missingName && _isLoaded)
+        {
+            var replicas = GetReplacementReplicas(missingName);
+            return new HeaderContent(
+                missingName,
+                new ResourcesLayoutHeaderIcon(new Icons.Regular.Size20.QuestionCircle(), Color.Default, Class: "neutral"),
+                IsNotFound: true,
+                ReplacementHref: replicas.Count > 0 ? ResourceNavigation.GetTabUrl(CurrentTab, replicas.Select(replica => replica.Name).ToList()) : null,
+                ReplacementText: replicas.Count > 0
+                    ? string.Format(CultureInfo.CurrentCulture, Loc[nameof(Resources.Layout.ResourceHeaderShowReplacement)], replicas[0].DisplayName)
+                    : null);
+        }
+
+        return new HeaderContent(
+            GetScopeTitle(),
+            new ResourcesLayoutHeaderIcon(new Icons.Regular.Size20.AppsList(), Color.Default, Class: "scope"));
+    }
+
     // Sets the filter's "Telemetry sources" option (see GetFilterGroups).
     private async Task SetTelemetrySourcesShownAsync(bool shown)
     {
@@ -2556,14 +2373,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             .ToList();
 
     /// <summary>
-    /// Gets a value indicating whether an app model resource is one of the named resources. Names are either the
-    /// resource's unique name or, for resources without replicas, its display name.
-    /// </summary>
-    internal static bool IsResourceInSelection(ResourceViewModel resource, IReadOnlyCollection<string> resourceNames) =>
-        resourceNames.Contains(resource.Name, StringComparers.ResourceName) ||
-        resourceNames.Contains(resource.DisplayName, StringComparers.ResourceName);
-
-    /// <summary>
     /// Adds the current multi-resource selection to a page URL, so changing page state such as filters keeps the
     /// selection. A single selected resource is already part of the page's URL path.
     /// </summary>
@@ -2626,51 +2435,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         return tab == CurrentTab;
     }
 
-    private static string? GetRouteResourceName(IReadOnlyList<string> resourceNames, string? activeResourceName) =>
-        resourceNames.Count switch
-        {
-            0 => null,
-            1 => resourceNames[0],
-            _ => activeResourceName is not null && resourceNames.Contains(activeResourceName, StringComparers.ResourceName) ? activeResourceName : null
-        };
-
-    internal static string GetTabUrl(ResourceTab tab, IReadOnlyList<string> resourceNames, string? activeResourceName = null)
-    {
-        if (resourceNames.Count > 1)
-        {
-            // The metrics page displays one resource's instruments at a time, and keeps the displayed resource in
-            // the URL path.
-            var url = tab switch
-            {
-                ResourceTab.Overview => DashboardUrls.ResourceOverviewUrl(),
-                ResourceTab.Parameters => DashboardUrls.ParametersUrl(),
-                ResourceTab.Console => DashboardUrls.ConsoleLogsUrl(),
-                ResourceTab.Terminal => DashboardUrls.TerminalsUrl(),
-                ResourceTab.StructuredLogs => DashboardUrls.StructuredLogsUrl(),
-                ResourceTab.Traces => DashboardUrls.TracesUrl(),
-                ResourceTab.Metrics => DashboardUrls.MetricsUrl(GetRouteResourceName(resourceNames, activeResourceName)),
-                _ => throw new InvalidOperationException($"Unexpected tab: {tab}")
-            };
-
-            return DashboardUrls.AddResourceSelection(url, resourceNames);
-        }
-
-        var resourceName = resourceNames.Count == 1 ? resourceNames[0] : null;
-        return tab switch
-        {
-            ResourceTab.Overview => DashboardUrls.ResourceOverviewUrl(resourceName),
-            ResourceTab.Parameters => resourceName is null
-                ? DashboardUrls.ParametersUrl()
-                : DashboardUrls.AddResourceSelection(DashboardUrls.ParametersUrl(), [resourceName]),
-            ResourceTab.Console => DashboardUrls.ConsoleLogsUrl(resourceName),
-            ResourceTab.Terminal => DashboardUrls.TerminalsUrl(resourceName),
-            ResourceTab.StructuredLogs => DashboardUrls.StructuredLogsUrl(resourceName),
-            ResourceTab.Traces => DashboardUrls.TracesUrl(resourceName),
-            ResourceTab.Metrics => DashboardUrls.MetricsUrl(resourceName),
-            _ => throw new InvalidOperationException($"Unexpected tab: {tab}")
-        };
-    }
-
     /// <summary>
     /// Gets the URL that selects the given resources on the current tab, falling back to the overview when none of
     /// the resources support the current tab. Terminals stays open when clearing the selection.
@@ -2704,13 +2468,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         if (tab == CurrentTab && _selectionUrlProvider is { } registered && registered.Tab == tab)
         {
-            var resourceName = GetRouteResourceName(resourceNames, RouteResourceName);
+            var resourceName = ResourceNavigation.GetRouteResourceName(resourceNames, RouteResourceName);
             var sameScope = resourceNames.SequenceEqual(_selectedResourceNames, StringComparers.ResourceName);
             var url = registered.Provider(resourceName, resourceNames, sameScope);
             return resourceNames.Count > 1 ? DashboardUrls.AddResourceSelection(url, resourceNames) : url;
         }
 
-        return GetTabUrl(tab, resourceNames, RouteResourceName);
+        return ResourceNavigation.GetTabUrl(tab, resourceNames, RouteResourceName);
     }
 
     /// <summary>
@@ -2829,7 +2593,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         // A direct detail link can also have no resource selection. Preserve the URL only
         // for top-level tab content, not a trace detail or a meter/instrument view.
         var reopenCurrentContent = IsAllSelected &&
-            string.Equals(path.TrimEnd('/'), GetTabUrl(CurrentTab, []).TrimStart('/'), StringComparisons.UrlPath) &&
+            string.Equals(path.TrimEnd('/'), ResourceNavigation.GetTabUrl(CurrentTab, []).TrimStart('/'), StringComparisons.UrlPath) &&
             (CurrentTab != ResourceTab.Metrics || query["meter"] is null && query["instrument"] is null);
         _selectionAnchor = null;
         var wasFullCanvas = _isPaneFullCanvas;
@@ -3018,6 +2782,20 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
     }
 
+    // The strip shows only the visible tabs. A plain click on one is handled by OnTabClickAsync.
+    private List<ResourceTabNavigationItem> GetTabNavigationItems(IEnumerable<TabItem> tabs, ResourceTab? activeTab) =>
+        tabs.Where(tab => tab.IsVisible)
+            .Select(tab => new ResourceTabNavigationItem(
+                GetTabId(tab.Tab),
+                tab.Text,
+                tab.Icon,
+                tab.Href,
+                tab.ErrorCount,
+                tab.IsAvailable,
+                IsActive: tab.Tab == activeTab,
+                EventCallback.Factory.Create<MouseEventArgs>(this, e => OnTabClickAsync(e, tab.Tab))))
+            .ToList();
+
     // Opens a tab chosen from the strip, one of its menus or the narrow layout's navigation menu. It waits for a home
     // navigation in flight, and its URL is worked out when it's chosen: the strip and menus can have been rendered for
     // the selection before home's.
@@ -3101,20 +2879,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
     }
 
-    internal static string GetStateClass(ResourceViewModel resource) =>
-        resource.IsParameter && resource.HasMissingParameterValueState()
-            ? "state-warning"
-            : resource.KnownState switch
-            {
-                KnownResourceState.Running when resource.HealthStatus is Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Unhealthy => "state-warning",
-                KnownResourceState.Running => "state-success",
-                KnownResourceState.UnresolvedParameters => "state-warning",
-                KnownResourceState.FailedToStart or KnownResourceState.RuntimeUnhealthy => "state-error",
-                KnownResourceState.Exited when resource.TryGetExitCode(out var exitCode) && exitCode is not 0 => "state-error",
-                KnownResourceState.Starting or KnownResourceState.Building or KnownResourceState.Waiting or KnownResourceState.Stopping => "state-pending",
-                _ => "state-neutral"
-            };
-
     public async ValueTask DisposeAsync()
     {
         _isDisposed = true;
@@ -3156,8 +2920,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         _selfRef?.Dispose();
     }
 
-    internal sealed record ResourceLocation(ResourceTab Tab, string? RouteResourceName, IReadOnlyList<string> SelectedResourceNames, bool KeepSelection);
-
     /// <summary>
     /// A telemetry source listed in the resource pane.
     /// </summary>
@@ -3183,47 +2945,28 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private sealed record TabItem(ResourceTab Tab, string Text, Icon Icon, bool IsVisible, string Href, int ErrorCount, bool IsAvailable);
 
+    private sealed record HeaderContent(string Title, ResourcesLayoutHeaderIcon Icon, bool IsNotFound = false, string? ReplacementHref = null, string? ReplacementText = null);
+
     /// <summary>
-    /// The event handlers of a resource's row, and of its actions in the resource overview. They're created once per
-    /// resource and reused by every render, so Blazor sees unchanged handlers and skips re-rendering the row's buttons
-    /// and menus. Each handler resolves the current resource by its unique name when it runs. The name a row shows,
-    /// and selects, is its display name unless another resource shares it, and a display name can equal another
-    /// resource's unique name, so it can't be used to find the resource.
+    /// The event handlers of a resource's row. They're created once per resource and reused by every render, so Blazor
+    /// sees unchanged handlers and skips re-rendering the row. Each handler resolves the current resource by its unique
+    /// name when it runs. The name a row shows, and selects, is its display name unless another resource shares it, and
+    /// a display name can equal another resource's unique name, so it can't be used to find the resource.
     /// </summary>
     private sealed class RowHandlers
     {
-        private readonly ResourcesLayout _layout;
-        private readonly string _resourceName;
-        private readonly Dictionary<string, EventCallback<MouseEventArgs>> _commands = new(StringComparers.CommandName);
-
         public RowHandlers(ResourcesLayout layout, string uniqueResourceName)
         {
-            _layout = layout;
-            _resourceName = uniqueResourceName;
             Click = EventCallback.Factory.Create<MouseEventArgs>(layout, e =>
                 layout._resourceByName.TryGetValue(uniqueResourceName, out var resource)
                     ? layout.OnRowClickAsync(e, layout.GetResourceName(resource))
                     : Task.CompletedTask);
             ToggleCollapse = EventCallback.Factory.Create<MouseEventArgs>(layout, () => layout.OnToggleCollapseAsync(uniqueResourceName));
-            MenuItems = () => layout._resourceByName.TryGetValue(uniqueResourceName, out var resource) ? layout.GetResourceMenuItems(resource) : [];
         }
 
         public EventCallback<MouseEventArgs> Click { get; }
 
         public EventCallback<MouseEventArgs> ToggleCollapse { get; }
-
-        public Func<IList<MenuButtonItem>> MenuItems { get; }
-
-        public EventCallback<MouseEventArgs> Command(string commandName)
-        {
-            if (!_commands.TryGetValue(commandName, out var callback))
-            {
-                callback = EventCallback.Factory.Create<MouseEventArgs>(_layout, () => _layout.ExecuteResourceCommandAsync(_resourceName, commandName));
-                _commands[commandName] = callback;
-            }
-
-            return callback;
-        }
     }
 }
 
@@ -3231,17 +2974,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 // which also roots reflection-based members inherited by enums and delegates.
 
 internal delegate string SelectionUrlProvider(string? routeResourceName, IReadOnlyList<string> resourceNames, bool sameScope);
-
-internal enum ResourceTab
-{
-    Overview,
-    Parameters,
-    Console,
-    Terminal,
-    StructuredLogs,
-    Traces,
-    Metrics
-}
 
 internal enum ResourcePaneGrouping
 {

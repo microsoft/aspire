@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Resources;
 using Aspire.Dashboard.Utils;
@@ -38,16 +37,22 @@ public partial class OverviewStatusCard
     [Parameter]
     public string? TelemetrySourceName { get; set; }
 
-    [CascadingParameter]
-    public ResourcesLayout? ResourcesLayout { get; set; }
+    /// <summary>
+    /// All resources by their unique name, used to describe the resource's state and name its replicas.
+    /// </summary>
+    [Parameter]
+    public IDictionary<string, ResourceViewModel>? ResourceByName { get; set; }
 
     [Parameter]
     public string? Style { get; set; }
 
-    [Parameter, EditorRequired]
-    public bool HideCommandButtons { get; set; }
+    /// <summary>
+    /// The resource's actions, shown in the card's header.
+    /// </summary>
+    [Parameter]
+    public RenderFragment? Actions { get; set; }
 
-    private IEnumerable<ResourceViewModel> Resources => ResourcesLayout?.ResourceByName.Values ?? [];
+    private IEnumerable<ResourceViewModel> Resources => ResourceByName?.Values ?? [];
 
     protected override void OnParametersSet()
     {

@@ -69,6 +69,23 @@ public sealed class DashboardCommandExecutor(
         return await ExecuteAsync(resource, command, getResourceName).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Runs a command chosen from a resource's actions. A parameter's set command opens the parameter's overview
+    /// instead, because that's where its editor is.
+    /// </summary>
+    public Task ExecuteResourceActionAsync(ResourceViewModel resource, CommandViewModel command, Func<ResourceViewModel, string> getResourceName)
+    {
+        if (resource.IsParameter &&
+            string.Equals(command.Name, CommandViewModel.SetParameterCommand, StringComparisons.CommandName))
+        {
+            // This does nothing when the parameter's overview is already shown.
+            navigationManager.NavigateTo(DashboardUrls.ResourceOverviewUrl(getResourceName(resource)));
+            return Task.CompletedTask;
+        }
+
+        return ExecuteAsync(resource, command, getResourceName);
+    }
+
     /// <summary>Executes a resource command with confirmation and result notifications.</summary>
     /// <returns>True only when the command completes successfully.</returns>
     public async Task<bool> ExecuteAsync(

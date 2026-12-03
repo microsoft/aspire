@@ -8,7 +8,7 @@
 
 @if (ResourceName is not null && ResourcesLayout is { IsMultiSelection: false } && (Resource is { IsParameter: false } || TelemetrySource is not null))
 {
-    <StableSectionContent SectionName="@Aspire.Dashboard.Components.Layout.ResourcesLayout.HeaderActionsSectionName">
+    <StableSectionContent SectionName="@ResourcesLayoutNames.HeaderActionsSectionName">
         <div class="overview-panel-selector">
             <IconToggleGroup TValue="bool"
                              Label="@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewPanelsLabel)]"
@@ -45,7 +45,8 @@
            sources gets their summary; all resources and mixed selections summarize the app model's resources. *@
         <ApplicationSummary ResourceNames="@(resourceNames.Count > 0 ? resourceNames : null)"
                             TelemetryResourceKeys="@ResourcesLayout.GetSelectionTelemetryKeys(resourceNames)"
-                            IsTelemetrySourceSummary="@(!DashboardClient.IsEnabled || ResourcesLayout.IsTelemetryOnlySelection)" />
+                            IsTelemetrySourceSummary="@(!DashboardClient.IsEnabled || ResourcesLayout.IsTelemetryOnlySelection)"
+                            OnTagGroupClick="@ResourcesLayout.SelectGraphTagGroupAsync" />
     }
     else if (Resource is { IsParameter: true } parameter && parameter.HasMissingParameterValueState())
     {
@@ -61,6 +62,7 @@
             <OverviewTagsCard Resource="resolvedParameter" AvailableTags="@ResourcesLayout.AvailableResourceTags" />
         </div>
         <ParameterOverview Resource="resolvedParameter"
+                           ResourceByName="@ResourcesLayout.ResourceByName"
                            OnExecuteCommandAsync="ExecuteResourceCommandAsync"
                            OnExecuteCommandWithOptionsAsync="ExecuteResourceCommandAsync"
                            IsCommandExecuting="@IsCommandExecuting" />
@@ -71,7 +73,7 @@
     }
     else if (Resource is { } resource)
     {
-        <ResourceOverview Resource="resource" HideEmptyPanels="@_hideEmptyPanels" />
+        <ResourceOverview Resource="resource" ResourceByName="@ResourcesLayout.ResourceByName" HideEmptyPanels="@_hideEmptyPanels" />
     }
     else
     {

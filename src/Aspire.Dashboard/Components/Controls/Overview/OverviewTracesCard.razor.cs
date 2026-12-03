@@ -1,7 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Aspire.Dashboard.Components.Layout;
+using Aspire.Dashboard.Model;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Localization;
 
@@ -41,7 +41,7 @@ public sealed partial class OverviewTracesCard : ComponentBase
 
     // Trace links keep the current selection, so the resource header stays the same while viewing a trace.
     [CascadingParameter]
-    public ResourcesLayout? ResourcesLayout { get; set; }
+    public TraceDetailUrlProvider? TraceDetailUrlProvider { get; set; }
 
     [Inject]
     public required IStringLocalizer<Dashboard.Resources.Resources> Loc { get; init; }

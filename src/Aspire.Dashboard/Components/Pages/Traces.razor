@@ -24,7 +24,7 @@
 
 @if (ViewportInformation.IsDesktop && ResourcesLayout is not null)
 {
-    <StableSectionContent SectionName="@Aspire.Dashboard.Components.Layout.ResourcesLayout.FooterStatusSectionName">
+    <StableSectionContent SectionName="@ResourcesLayoutNames.FooterStatusSectionName">
         @GetTotalItemsFooter()
     </StableSectionContent>
 }
@@ -36,7 +36,7 @@
     }
     @if (toolbarInTabsRow)
     {
-        <StableSectionContent SectionName="@Aspire.Dashboard.Components.Layout.ResourcesLayout.TabToolbarSectionName">
+        <StableSectionContent SectionName="@ResourcesLayoutNames.TabToolbarSectionName">
             <div class="main-toolbar filter-toolbar" role="toolbar" aria-label="@ControlsStringsLoc[nameof(ControlsStrings.PageToolbarLandmark)]">
                 @GetFilterToolbar()
             </div>

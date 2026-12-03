@@ -1,0 +1,44 @@
+@namespace Aspire.Dashboard.Components.Layout
+
+@* When the row no longer has room for every label, the container query swaps the strip for the compact dropdown instead
+   of letting the top navigation grow its own scrollbar. *@
+<div class="resource-tabs-nav">
+    @* The tabs are links, so a middle, Ctrl or Shift click opens a tab in a new browser tab or window. A plain click is
+       handled by the layout instead (see ResourcesLayout.OnTabClickAsync). *@
+    <nav class="resources-tab-header aspire-tab-list" aria-label="@Loc[nameof(Dashboard.Resources.Layout.ResourceTabsLandmark)]">
+        @foreach (var tab in Tabs)
+        {
+            <a @key="tab.Id" id="@tab.Id"
+               href="@tab.Href"
+               class="resource-tab aspire-tab @(tab.IsActive ? "active" : null)"
+               aria-current="@(tab.IsActive ? "page" : null)"
+               data-tooltip="@(tab.IsAvailable ? null : Loc[nameof(Dashboard.Resources.Layout.ResourceTabUnavailable)].Value)"
+               @onclick="@tab.OnClick">
+                <FluentIcon Value="@tab.Icon" Width="18px" Color="Color.Custom" CustomColor="currentColor" />
+                <span>@tab.Text</span>
+                @if (tab.ErrorCount > 0)
+                {
+                    <FluentBadge Class="resource-tab-error-count" Appearance="BadgeAppearance.Tint" Circular="true">@tab.ErrorCount</FluentBadge>
+                }
+            </a>
+        }
+    </nav>
+    @* Tabs that don't fit the row move here, from the right (see registerTabOverflow in ResourcesLayout.razor.js). *@
+    <div class="resource-tabs-overflow @(HasOverflow ? "has-overflow" : null) @(IsActiveTabOverflowed ? "has-active" : null)">
+        <AspireMenuButton ButtonClass="resource-tabs-overflow-button"
+                          Icon="@(new Icons.Regular.Size20.MoreHorizontal())"
+                          IconColor="Color.Custom"
+                          IconCustomColor="currentColor"
+                          ButtonAppearance="ButtonAppearance.Transparent"
+                          ItemsProvider="@OverflowMenuItems"
+                          Title="@Loc[nameof(Dashboard.Resources.Layout.ResourceTabsMore)]" />
+    </div>
+    @* The button already shows the current view, so a tooltip would only cover the controls above it. *@
+    <AspireMenuButton ButtonClass="resource-tabs-compact-button"
+                      Text="@CompactText"
+                      IconStart="@CompactIcon"
+                      ButtonAppearance="ButtonAppearance.Default"
+                      ItemsProvider="@TabMenuItems"
+                      Title="@Loc[nameof(Dashboard.Resources.Layout.ResourceTabsLandmark)]"
+                      data-tooltip="" />
+</div>

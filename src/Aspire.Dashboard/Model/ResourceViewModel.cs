@@ -240,22 +240,25 @@ public sealed class ResourceViewModel
 
     public static string GetResourceName(ResourceViewModel resource, IEnumerable<ResourceViewModel> allResources)
     {
+        // Replicas share a display name, so they need the name with a unique ID to tell them apart.
+        return IsReplica(resource, allResources) ? resource.Name : resource.DisplayName;
+    }
+
+    /// <summary>
+    /// Gets whether another resource shares the resource's display name, which makes them replicas.
+    /// </summary>
+    public static bool IsReplica(ResourceViewModel resource, IEnumerable<ResourceViewModel> allResources)
+    {
         var count = 0;
         foreach (var item in allResources)
         {
-            if (string.Equals(item.DisplayName, resource.DisplayName, StringComparisons.ResourceName))
+            if (string.Equals(item.DisplayName, resource.DisplayName, StringComparisons.ResourceName) && ++count >= 2)
             {
-                count++;
-                if (count >= 2)
-                {
-                    // There are multiple resources with the same display name so they're part of a replica set.
-                    // Need to use the name which has a unique ID to tell them apart.
-                    return resource.Name;
-                }
+                return true;
             }
         }
 
-        return resource.DisplayName;
+        return false;
     }
 
     public static bool TryGetResourceByName(string resourceName, IDictionary<string, ResourceViewModel> resourceByName, [NotNullWhen(true)] out ResourceViewModel? resource)

@@ -1,0 +1,106 @@
+@namespace Aspire.Dashboard.Components.Layout
+@using Microsoft.AspNetCore.Components.Rendering
+
+<div class="resource-header-row">
+    @if (IsDesktop)
+    {
+        <FluentButton Class="resource-pane-toggle-button"
+                      Appearance="ButtonAppearance.Default"
+                      IconOnly="true"
+                      IconStart="@(IsPaneCollapsed ? new Icons.Regular.Size20.PanelLeftExpand() : new Icons.Regular.Size20.PanelLeftContract())"
+                      OnClick="@OnTogglePane"
+                      data-tooltip="@Loc[IsPaneCollapsed ? nameof(Dashboard.Resources.Layout.ResourcePaneExpand) : nameof(Dashboard.Resources.Layout.ResourcePaneCollapse)]"
+                      aria-label="@Loc[IsPaneCollapsed ? nameof(Dashboard.Resources.Layout.ResourcePaneExpand) : nameof(Dashboard.Resources.Layout.ResourcePaneCollapse)]"
+                      aria-expanded="@((!IsPaneCollapsed).ToString().ToLowerInvariant())" />
+    }
+    @if (!IsDesktop || !IsPaneCollapsed)
+    {
+        RenderIcon(__builder, compact: false);
+    }
+    <div class="resource-header-text">
+        <div class="resource-header-title">
+            @{ RenderTitle(__builder); }
+        </div>
+        @if (IsNotFound)
+        {
+            <div class="resource-header-meta">
+                @Loc[nameof(Dashboard.Resources.Layout.ResourceHeaderNotFound)]
+                @if (ReplacementHref is not null)
+                {
+                    <a href="@ReplacementHref">@ReplacementText</a>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    // Keep the heading when its title opens the resource list: a popover on collapsed desktop layouts, or a full-screen
+    // sheet on mobile. The mobile picker uses a raw button for its full-width, start-aligned layout.
+    private void RenderTitle(RenderTreeBuilder __builder)
+    {
+        if (IsDesktop && !IsPaneCollapsed)
+        {
+    <h1 class="resource-title">@Title</h1>
+        }
+        else if (IsDesktop)
+        {
+    <h1 class="resource-title">
+        <FluentButton Id="@PickerButtonId"
+                      Class="resource-picker-button"
+                      Style="anchor-name: --resource-picker"
+                      Appearance="ButtonAppearance.Default"
+                      IconEnd="@(new Icons.Regular.Size16.ChevronDown())"
+                      OnClick="@OnTogglePicker"
+                      aria-haspopup="dialog"
+                      aria-expanded="@(IsPickerOpen ? "true" : "false")"
+                      aria-description="@Loc[nameof(Dashboard.Resources.Layout.ResourcePaneOpen)]">
+            <span slot="start">@((RenderFragment)(builder => RenderIcon(builder, compact: true)))</span>
+            <span class="resource-picker-text">@Title</span>
+        </FluentButton>
+    </h1>
+        }
+        else
+        {
+    <h1 class="resource-title">
+        <button type="button"
+                class="resource-picker resource-pane-open-button"
+                aria-haspopup="dialog"
+                aria-expanded="@(IsDrawerOpen ? "true" : "false")"
+                aria-description="@Loc[nameof(Dashboard.Resources.Layout.ResourcePaneOpen)]"
+                @onclick="@OnOpenDrawer">
+            <FluentIcon Class="resource-picker-leading-icon" Value="@(new Icons.Regular.Size20.TextBulletListLtr())" Width="20px" Color="Color.Primary" />
+            <span class="resource-picker-text">@Title</span>
+            <FluentIcon Class="resource-picker-chevron" Value="@(new Icons.Regular.Size16.ChevronDown())" Width="16px" Color="Color.Custom" CustomColor="currentColor" />
+        </button>
+    </h1>
+        }
+    }
+
+    // The collapsed picker button shows a resource's icon the way the resource list's rows do, so the two match.
+    private void RenderIcon(RenderTreeBuilder __builder, bool compact)
+    {
+        if (compact && Icon.Resource is { } compactResource)
+        {
+            <span class="resource-row-icon">
+                <span class="resource-row-glyph">
+                    <FluentIcon Width="20px"
+                                Color="Color.Custom"
+                                CustomColor="@Icon.CustomColor"
+                                Value="@Icon.Value" />
+                </span>
+                <PersistentContainerBadge Resource="@compactResource" />
+            </span>
+        }
+        else
+        {
+            <span class="@IconClass">
+                <FluentIcon Width="20px" Value="@Icon.Value" Color="@Icon.Color" CustomColor="@Icon.CustomColor" />
+                @if (Icon.Resource is { } resource)
+                {
+                    <PersistentContainerBadge Resource="@resource" />
+                }
+            </span>
+        }
+    }
+}

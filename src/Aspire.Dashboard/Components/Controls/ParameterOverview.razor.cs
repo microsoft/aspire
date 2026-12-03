@@ -25,6 +25,12 @@ public partial class ParameterOverview : ComponentBase
     [Parameter, EditorRequired]
     public required ResourceViewModel Resource { get; set; }
 
+    /// <summary>
+    /// All resources by their unique name, used to resolve the parameter's current state and its name.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public required IDictionary<string, ResourceViewModel> ResourceByName { get; set; }
+
     /// <summary>Runs a command through its regular prompt path. Returns true only when the command succeeds.</summary>
     [Parameter, EditorRequired]
     public required Func<ResourceViewModel, CommandViewModel, Task<bool>> OnExecuteCommandAsync { get; set; }

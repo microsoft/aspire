@@ -58,6 +58,16 @@
     <None Remove="Components\Legacy\**\*" />
   </ItemGroup>
 
+  <!-- ResourcesLayout's markup is split across child components that its stylesheets style together, so they share one
+       CSS isolation scope. See https://learn.microsoft.com/aspnet/core/blazor/components/css-isolation#customize-scope-identifier-format. -->
+  <ItemGroup>
+    <None Update="Components\Layout\ResourcesLayout.razor.css" CssScope="b-resources-layout" />
+    <None Update="Components\Layout\ResourcesLayoutHeader.razor.css" CssScope="b-resources-layout" />
+    <None Update="Components\Layout\ResourcePaneRow.razor.css" CssScope="b-resources-layout" />
+    <None Update="Components\Layout\ResourceTabNavigation.razor.css" CssScope="b-resources-layout" />
+    <None Update="Components\Layout\ResourceActionBar.razor.css" CssScope="b-resources-layout" />
+  </ItemGroup>
+
   <PropertyGroup>
     <UsePublicApiAnalyzers>false</UsePublicApiAnalyzers>
     <EnablePackageValidation>false</EnablePackageValidation>

@@ -1,0 +1,64 @@
+/* A resource's actions: labeled buttons in the overview, icons on the rows of the resource list. The resources
+   layout's stylesheets style the actions with the rows and cards around them, so they share this file's CSS isolation
+   scope (see Aspire.Dashboard.csproj). */
+
+.resource-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--aspire-space-1);
+}
+
+.resource-row-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 2px;
+    margin-right: 12px;
+}
+
+.resource-row-actions ::deep .resource-row-action {
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
+    /* Fluent UI buttons default to a 32px minimum, which would make the row taller than the others. */
+    min-height: 24px;
+}
+
+.resource-row-actions ::deep .resource-row-action::part(control) {
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
+    padding: 0;
+}
+
+/* Let container-query disclosure override the native link's default display, just like Fluent buttons. */
+.resource-row-actions > :where(a).resource-row-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--aspire-radius-small);
+    color: var(--colorNeutralForeground2);
+    text-decoration: none;
+}
+
+.resource-row-actions > a.resource-row-action:hover {
+    background: var(--colorSubtleBackgroundHover);
+    color: var(--colorNeutralForeground1);
+}
+
+/* Row actions are neutral so brand color is reserved for selection, primary actions and links.
+   The resource's own URL stays brand-colored: opening it is the row's main job. */
+.resource-row-actions > a.resource-row-primary-endpoint {
+    color: var(--colorBrandForeground1);
+}
+
+.resource-row-actions ::deep fluent-button.resource-row-action {
+    --aspire-button-foreground: var(--colorNeutralForeground2);
+    color: var(--colorNeutralForeground2);
+}
+
+.resource-row-actions ::deep fluent-button.resource-row-action:hover {
+    color: var(--colorNeutralForeground1);
+}
