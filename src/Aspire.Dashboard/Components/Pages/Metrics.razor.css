@@ -1,16 +1,11 @@
-.metrics-empty-content {
-    height: auto;
-    padding: 58px var(--spacingHorizontalXL) var(--spacingVerticalXL);
-}
-
 ::deep .meter-name-title,
 ::deep .metrics-chart-header h3 {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-family: var(--aspire-font-display);
-    font-size: 16px;
-    font-weight: 600;
+    font-size: var(--aspire-font-size-heading);
+    font-weight: var(--aspire-font-weight-semibold);
     line-height: 22px;
 }
 
@@ -44,7 +39,7 @@
 .toolbar-organize {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--aspire-space-1);
     flex: 0 0 auto;
 }
 
@@ -149,8 +144,8 @@
 
 ::deep .metrics-filters-section h5 {
     font-family: var(--aspire-font-display);
-    font-size: 16px;
-    font-weight: 500;
+    font-size: var(--aspire-font-size-heading);
+    font-weight: var(--aspire-font-weight-semibold);
     line-height: 22px;
 }
 
@@ -188,7 +183,6 @@
     margin-top: var(--spacingVerticalS);
 }
 
-::deep .metric-groups-empty,
 ::deep .metrics-limit-notice {
     padding: var(--spacingVerticalM) var(--spacingHorizontalS);
     color: var(--colorNeutralForeground3);
@@ -208,26 +202,31 @@
     position: relative;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--aspire-space-2);
     min-width: 0;
     height: 32px;
     padding: 0 8px 0 12px;
-    border-radius: 4px;
+    border-radius: var(--aspire-radius-small);
     color: var(--colorNeutralForeground1);
     text-decoration: none;
 }
 
 ::deep .metric-group svg {
     flex: none;
-    color: var(--colorNeutralForeground3);
+    color: var(--colorNeutralForeground2);
 }
 
+::deep .metric-group-all svg,
 ::deep .metric-group.pinned svg {
     color: var(--colorBrandForeground1);
 }
 
-::deep .metric-group:hover,
 ::deep .metric-group.selected {
+    background-color: var(--colorNeutralBackground1);
+}
+
+::deep .metric-group:hover,
+::deep .metric-group.selected:hover {
     background-color: var(--colorNeutralBackground3);
 }
 
@@ -256,20 +255,7 @@
 
 /* Same emphasis as the resource list's "All resources" row, so it reads as the list's overview rather than a meter. */
 ::deep .metric-group-all .metric-group-name {
-    font-weight: 600;
-}
-
-::deep .metric-group-count {
-    flex: none;
-    min-width: 20px;
-    padding: 0 6px;
-    border-radius: 10px;
-    background-color: var(--colorNeutralBackground3);
-    color: var(--colorNeutralForeground2);
-    font-size: var(--type-ramp-minus-1-font-size);
-    line-height: 18px;
-    text-align: center;
-    font-variant-numeric: tabular-nums;
+    font-weight: var(--aspire-font-weight-semibold);
 }
 
 ::deep .fluent-multi-splitter-pane:has(> .metrics-content),
@@ -282,11 +268,8 @@
     height: 100%;
 }
 
-/* Reserve the scrollbar's space even when the content fits, so the content's width (and the pin button's
-   alignment with the toolbar above) doesn't shift when a scrollbar appears. A thinner scrollbar keeps the
-   reserved space small. --scrollbar-size sizes the dashboard's WebKit scrollbars; Firefox already uses thin. */
+/* Keep the card grid's available width stable when filtering removes the scrollbar. */
 ::deep .fluent-multi-splitter-pane:has(> .metrics-content) {
-    --scrollbar-size: 6px;
     scrollbar-gutter: stable;
 }
 
@@ -305,20 +288,20 @@
 
 ::deep .metrics-filter-results-meter {
     margin: 0 0 var(--spacingVerticalS) 0;
-    color: var(--colorNeutralForeground2);
-    font-size: 14px;
-    font-weight: 600;
+    color: var(--colorNeutralForeground1);
+    font-size: var(--aspire-font-size-body);
+    font-weight: var(--aspire-font-weight-semibold);
 }
 
 .metrics-section-toggle {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--aspire-space-2);
     width: 100%;
     min-height: 24px;
     padding: 0 4px;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--aspire-radius-small);
     background: transparent;
     color: inherit;
     font: inherit;
@@ -338,30 +321,22 @@
     outline-offset: 1px;
 }
 
-.metrics-section-count {
-    color: var(--colorNeutralForeground3);
-    font-size: 12px;
-    font-weight: 400;
-}
-
 /* The dotted rule runs to the chevron at the end, so the header reads as one collapsible row. */
 .metrics-section-rule {
     flex: 1 1 auto;
     min-width: 16px;
-    border-top: 2px dotted var(--colorNeutralStroke2);
+    border-top: 2px dotted var(--colorNeutralStroke3);
 }
 
 .metrics-section-toggle ::deep .metrics-section-chevron {
     flex: 0 0 auto;
-    color: var(--colorNeutralForeground3);
+    color: var(--colorNeutralForeground1);
 }
 
 ::deep .metrics-content {
     height: 100%;
     min-height: 0;
-    /* Same left margin as the group list's items, so both panes start their content at the same inset.
-       The right margin plus the 6px scrollbar gutter puts the content's right edge at the toolbar's
-       right edge (12px from the page edge), aligning the chart's pin with the toolbar's action buttons. */
+    /* Same left margin as the group list's items, so both panes start their content at the same inset. */
     margin-left: 12px;
     margin-right: 6px;
 }

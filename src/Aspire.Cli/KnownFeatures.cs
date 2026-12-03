@@ -25,10 +25,12 @@ internal sealed record FeatureMetadata(string Name, string Description, bool Def
 internal static class KnownFeatures
 {
     public static string FeaturePrefix => "features";
+    public static string ConfigSourceEnabled => "configSourceEnabled";
     public static string UpdateNotificationsEnabled => "updateNotificationsEnabled";
     public static string ShowDeprecatedPackages => "showDeprecatedPackages";
     public static string StagingChannelEnabled => "stagingChannelEnabled";
     public static string DefaultWatchEnabled => "defaultWatchEnabled";
+    public static string TestCommandEnabled => "testCommandEnabled";
     public static string ShowAllTemplates => "showAllTemplates";
     public static string ExperimentalPolyglotRust => "experimentalPolyglotRust";
     public static string ExperimentalPolyglotJava => "experimentalPolyglotJava";
@@ -42,9 +44,15 @@ internal static class KnownFeatures
         => config?.Features is { } features && features.TryGetValue(AppHostServerV2, out var enabled) && enabled;
     public static string NuGetSignatureVerificationEnabled => "nugetSignatureVerificationEnabled";
     public static string PolyglotIntegrationFilterEnabled => "polyglotIntegrationFilterEnabled";
+    public static string GitWorktreeIsolationEnabled => "gitWorktreeIsolationEnabled";
 
     private static readonly Dictionary<string, FeatureMetadata> s_featureMetadata = new()
     {
+        [ConfigSourceEnabled] = new(
+            ConfigSourceEnabled,
+            "Enable Git-backed configuration source discovery, template inheritance, update checks, and refresh",
+            DefaultValue: true),
+
         [UpdateNotificationsEnabled] = new(
             UpdateNotificationsEnabled,
             "Check if update notifications are disabled and set version check environment variable",
@@ -63,6 +71,11 @@ internal static class KnownFeatures
         [DefaultWatchEnabled] = new(
             DefaultWatchEnabled,
             "Enable or disable watch mode by default when running Aspire applications for automatic restarts on file changes",
+            DefaultValue: false),
+
+        [TestCommandEnabled] = new(
+            TestCommandEnabled,
+            "Enable or disable the preview 'aspire test' command",
             DefaultValue: false),
 
         [ShowAllTemplates] = new(
@@ -104,6 +117,11 @@ internal static class KnownFeatures
         [PolyglotIntegrationFilterEnabled] = new(
             PolyglotIntegrationFilterEnabled,
             "(Experimental) Restrict 'aspire add', 'aspire integration list', and 'aspire integration search' in non-C# AppHosts to integrations carrying the 'polyglot' NuGet tag. Disabled by default because no remote feed resolves the tag usefully today: Azure DevOps Artifacts feeds ignore 'tags:' query scoping, and nuget.org returns no first-party integrations for it. The filter fails closed, so enabling it against a remote feed hides every integration. Enable it only against a local package source or hive, where the tag is read from the nuspec.",
+            DefaultValue: false),
+
+        [GitWorktreeIsolationEnabled] = new(
+            GitWorktreeIsolationEnabled,
+            "Run AppHosts discovered in linked Git worktrees in isolated mode unless --isolated is explicitly specified",
             DefaultValue: false)
     };
 

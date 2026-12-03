@@ -51,9 +51,15 @@ internal static class DeprecatedPackages
     {
         "Aspire.Azure.AI.Inference",
         "Aspire.Azure.AI.OpenAI",
+        "Aspire.Hosting.Azure.AIFoundry",
         "Aspire.Hosting.Dapr",
         "Aspire.Hosting.GitHub.Models",
-        "Aspire.Hosting.NodeJs"
+        "Aspire.Hosting.NodeJs",
+        "Aspire.MongoDB.Driver.v2",
+        "Aspire.MongoDB.Driver.v3",
+        "Aspire.Pomelo.EntityFrameworkCore.MySql",
+        "Aspire.RabbitMQ.Client.v6",
+        "Aspire.RabbitMQ.Client.v7"
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     public static bool IsDeprecated(string packageId) => s_all.Contains(packageId);
@@ -105,6 +111,7 @@ internal sealed class NuGetPackageCache(
     AspireCliTelemetry telemetry,
     IFeatures features,
     BundleNuGetService nuGetService,
+    INuGetClient nuGetClient,
     ILogger<NuGetPackageCache> logger) : INuGetPackageCache
 {
     public Task<NuGetPackageOperationConfiguration> CreateChannelConfigurationAsync(
@@ -198,6 +205,7 @@ internal sealed class NuGetPackageCache(
                 configuration.ExplicitConfigFile,
                 useCache, // Pass through the useCache parameter
                 new ProcessInvocationOptions { SuppressLogging = true },
+                nuGetClient,
                 cancellationToken
                 );
 
@@ -217,11 +225,7 @@ internal sealed class NuGetPackageCache(
                     collectedPackages.AddRange(result.Packages);
                 }
 
-                // The SDK combines per-feed pages. An aggregate page can be large even
-                // when every feed has returned a short final page.
-                continueFetching = result.Packages?
-                    .GroupBy(package => package.Source)
-                    .Any(page => page.Count() >= NuGetSearchLimits.PageSize) == true;
+                continueFetching = result.HasFullSourcePage;
                 skip += NuGetSearchLimits.PageSize;
             }
         } while (continueFetching && skip <= NuGetSearchLimits.MaxSkip);
@@ -281,6 +285,7 @@ internal sealed class NuGetPackageCache(
                 configuration.ExplicitConfigFile,
                 useCache, // Pass through the useCache parameter
                 new ProcessInvocationOptions { SuppressLogging = true },
+                nuGetClient,
                 cancellationToken
                 );
 
