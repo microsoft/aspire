@@ -2,9 +2,11 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text;
+using Aspire.Dashboard.Components.Controls;
 using Aspire.Dashboard.Components.Pages;
 using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
+using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.Otlp;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
@@ -17,6 +19,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.FluentUI.AspNetCore.Components;
+using OpenTelemetry.Proto.Logs.V1;
 using OpenTelemetry.Proto.Trace.V1;
 using Xunit;
 using static Aspire.Tests.Shared.Telemetry.TelemetryTestHelpers;
@@ -33,6 +36,68 @@ public partial class TraceDetailsTests : DashboardTestContext
     public TraceDetailsTests(ITestOutputHelper testOutputHelper)
     {
         _testOutputHelper = testOutputHelper;
+    }
+
+    [Fact]
+    public async Task Render_ManySpanLogs_ShareOneHiddenPreview()
+    {
+        SetupTraceDetailsServices();
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await repository.AddTracesAsync(new AddContext(),
+        [
+            new ResourceSpans
+            {
+                Resource = CreateResource(),
+                ScopeSpans =
+                {
+                    new ScopeSpans
+                    {
+                        Scope = CreateScope(),
+                        Spans = { CreateSpan(traceId: "1", spanId: "1-1", startTime: s_testTime, endTime: s_testTime.AddMinutes(1)) }
+                    }
+                }
+            }
+        ]);
+        var logs = new ScopeLogs { Scope = CreateScope(name: "test-scope") };
+        logs.LogRecords.Add(Enumerable.Range(0, 501).Select(index =>
+            CreateLogRecord(time: s_testTime.AddMilliseconds(index), traceId: "1", spanId: "1-1",
+                eventName: "Test event", message: "Test <message>\nwith details")));
+        await repository.AddLogsAsync(new AddContext(),
+        [
+            new ResourceLogs { Resource = CreateResource(), ScopeLogs = { logs } }
+        ]);
+
+        var cut = Render<TraceDetail>(builder => builder
+            .Add(p => p.TraceId, Convert.ToHexString(Encoding.UTF8.GetBytes("1")))
+            .AddCascadingValue(viewport));
+
+        // A span can have thousands of logs, so the markers share one hidden preview rather than rendering one each.
+        cut.WaitForAssertion(() => Assert.Equal(501, cut.FindAll(".span-log-entry-button").Count));
+        Assert.Single(cut.FindAll(".log-tooltip"));
+        var preview = cut.Find($"#{SpanLogPreview.ElementId}");
+        Assert.True(preview.HasAttribute("hidden"));
+        Assert.Empty(preview.Children);
+        Assert.All(cut.FindAll(".span-log-entry-button"), button =>
+        {
+            Assert.Equal(SpanLogPreview.ElementId, button.GetAttribute("data-tooltip-content"));
+            Assert.Equal("Log entry details", button.GetAttribute("aria-label"));
+        });
+
+        // Reaching a marker, with the pointer or the keyboard, fills the preview with its entry (see
+        // SpanLogPreviewTests): every marker handles both.
+        Assert.All(cut.FindAll(".span-log-entry-button"), button =>
+        {
+            Assert.True(button.HasAttribute("blazor:onmouseenter"));
+            Assert.True(button.HasAttribute("blazor:onfocus"));
+        });
+
+        Assert.Equal(
+            cut.Find(".resource-name").TextContent.Trim(),
+            cut.Find("[data-tooltip-cell]").GetAttribute("data-tooltip-cell"));
+        // Only the bounded trace header keeps its rich Fluent tooltip.
+        Assert.Single(cut.FindComponents<FluentTooltip>());
     }
 
     [Fact]
@@ -69,19 +134,97 @@ public partial class TraceDetailsTests : DashboardTestContext
 
         // Act
         var traceId = Convert.ToHexString(Encoding.UTF8.GetBytes("1"));
-        var cut = RenderComponent<TraceDetail>(builder =>
+        var cut = Render<TraceDetail>(builder =>
         {
             builder.Add(p => p.TraceId, traceId);
             builder.AddCascadingValue(viewport);
         });
 
         // Assert
-        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindComponent<FluentDataGrid<SpanWaterfallViewModel>>().FindAll(".fluent-data-grid-row").Count));
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.Instance.PageViewModel.SpanWaterfallViewModels?.Count));
+        Assert.Single(cut.FindComponents<FluentDataGrid<SpanWaterfallViewModel>>());
         cut.WaitForAssertion(() => Assert.Equal(1, telemetryRepository.TraceSubscriptionCount));
 
-        DisposeComponents();
+        await DisposeComponentsAsync();
 
         Assert.Equal(0, telemetryRepository.TraceSubscriptionCount);
+    }
+
+    [Fact]
+    public async Task Render_HasLogs_RendersEveryLogMarkerOnEachSpan()
+    {
+        SetupTraceDetailsServices();
+        Render<FluentTooltipProvider>();
+
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+
+        var telemetryRepository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await telemetryRepository.AddTracesAsync(new AddContext(), new RepeatedField<ResourceSpans>
+        {
+            new ResourceSpans
+            {
+                Resource = CreateResource(),
+                ScopeSpans =
+                {
+                    new ScopeSpans
+                    {
+                        Scope = CreateScope(),
+                        Spans =
+                        {
+                            CreateSpan(traceId: "1", spanId: "1-1", startTime: s_testTime.AddMinutes(1), endTime: s_testTime.AddMinutes(10)),
+                            CreateSpan(traceId: "1", spanId: "1-2", startTime: s_testTime.AddMinutes(5), endTime: s_testTime.AddMinutes(10), parentSpanId: "1-1")
+                        }
+                    }
+                }
+            }
+        });
+
+        var scopeLogs = new ScopeLogs { Scope = CreateScope() };
+        foreach (var spanId in new[] { "1-1", "1-2" })
+        {
+            for (var i = 0; i < 501; i++)
+            {
+                scopeLogs.LogRecords.Add(CreateLogRecord(
+                    time: s_testTime.AddMinutes(6).AddMilliseconds(i),
+                    traceId: "1",
+                    spanId: spanId,
+                    eventName: "Event"));
+            }
+        }
+        await telemetryRepository.AddLogsAsync(new AddContext(), new RepeatedField<ResourceLogs>
+        {
+            new ResourceLogs
+            {
+                Resource = CreateResource(),
+                ScopeLogs = { scopeLogs }
+            }
+        });
+
+        var traceId = Convert.ToHexString(Encoding.UTF8.GetBytes("1"));
+        var cut = Render<TraceDetail>(builder =>
+        {
+            builder.Add(p => p.TraceId, traceId);
+            builder.AddCascadingValue(viewport);
+        });
+
+        cut.WaitForAssertion(() =>
+        {
+            var spanContainers = cut.FindAll(".span-button-container");
+            Assert.Equal(2, spanContainers.Count);
+
+            // Shared tooltip metadata does not require limiting the number of log markers per span.
+            Assert.All(spanContainers, container =>
+            {
+                var buttons = container.QuerySelectorAll(".span-log-entry-button");
+                Assert.Equal(501, buttons.Length);
+                Assert.All(buttons, button =>
+                {
+                    Assert.Null(button.GetAttribute("title"));
+                    Assert.NotNull(button.GetAttribute("data-tooltip-content"));
+                });
+            });
+        });
     }
 
     [Fact]
@@ -129,7 +272,7 @@ public partial class TraceDetailsTests : DashboardTestContext
         });
 
         var traceId = Convert.ToHexString(Encoding.UTF8.GetBytes("1"));
-        var cut = RenderComponent<TraceDetail>(builder =>
+        var cut = Render<TraceDetail>(builder =>
         {
             builder.Add(p => p.TraceId, traceId);
             builder.AddCascadingValue(viewport);
@@ -173,7 +316,7 @@ public partial class TraceDetailsTests : DashboardTestContext
         });
 
         var traceId = Convert.ToHexString(Encoding.UTF8.GetBytes("1"));
-        var cut = RenderComponent<TraceDetail>(builder =>
+        var cut = Render<TraceDetail>(builder =>
         {
             builder.Add(p => p.TraceId, traceId);
             builder.AddCascadingValue(viewport);
@@ -192,6 +335,7 @@ public partial class TraceDetailsTests : DashboardTestContext
         Assert.Null(header.GetAttribute("role"));
         Assert.Equal("group", filterGroup.GetAttribute("role"));
         Assert.Equal(controlsLoc[nameof(Dashboard.Resources.ControlsStrings.PageToolbarLandmark)].Value, filterGroup.GetAttribute("aria-label"));
+        Assert.True(filterGroup.ClassList.Contains("filter-toolbar"));
         Assert.Contains(header.Children, element => element.ClassList.Contains("trace-header-details"));
         Assert.Contains(header.Children, element => element.ClassList.Contains("trace-header-filters"));
         cut.WaitForAssertion(() =>
@@ -242,7 +386,7 @@ public partial class TraceDetailsTests : DashboardTestContext
 
         // Act
         var traceId = Convert.ToHexString(Encoding.UTF8.GetBytes("1"));
-        var cut = RenderComponent<TraceDetail>(builder =>
+        var cut = Render<TraceDetail>(builder =>
         {
             builder.Add(p => p.TraceId, traceId);
             builder.AddCascadingValue(viewport);
@@ -258,7 +402,7 @@ public partial class TraceDetailsTests : DashboardTestContext
         }, "Expected rows to be rendered.", logger);
 
         traceId = Convert.ToHexString(Encoding.UTF8.GetBytes("2"));
-        cut.SetParametersAndRender(builder =>
+        cut.Render(builder =>
         {
             builder.Add(p => p.TraceId, traceId);
         });
@@ -310,7 +454,7 @@ public partial class TraceDetailsTests : DashboardTestContext
 
         // Act
         var traceId = Convert.ToHexString(Encoding.UTF8.GetBytes("1"));
-        var cut = RenderComponent<TraceDetail>(builder =>
+        var cut = Render<TraceDetail>(builder =>
         {
             builder.Add(p => p.TraceId, traceId);
             builder.AddCascadingValue(viewport);
@@ -392,7 +536,7 @@ public partial class TraceDetailsTests : DashboardTestContext
 
         // Act
         var traceId = Convert.ToHexString(Encoding.UTF8.GetBytes("1"));
-        var cut = RenderComponent<TraceDetail>(builder =>
+        var cut = Render<TraceDetail>(builder =>
         {
             builder.Add(p => p.TraceId, traceId);
             builder.AddCascadingValue(viewport);
@@ -486,14 +630,14 @@ public partial class TraceDetailsTests : DashboardTestContext
 
         // Act
         var traceId = Convert.ToHexString(Encoding.UTF8.GetBytes("1"));
-        var cut = RenderComponent<TraceDetail>(builder =>
+        var cut = Render<TraceDetail>(builder =>
         {
             builder.Add(p => p.TraceId, traceId);
             builder.AddCascadingValue(viewport);
         });
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Instance.PageViewModel.SpanWaterfallViewModels));
-        var data = await cut.Instance.GetData(new GridItemsProviderRequest<SpanWaterfallViewModel>());
+        var data = await cut.InvokeAsync(() => cut.Instance.GetData(new GridItemsProviderRequest<SpanWaterfallViewModel>()).AsTask());
 
         // Assert
         Assert.Collection(data.Items,
@@ -582,14 +726,14 @@ public partial class TraceDetailsTests : DashboardTestContext
             });
 
         var traceId = Convert.ToHexString(Encoding.UTF8.GetBytes("1"));
-        var cut = RenderComponent<TraceDetail>(builder =>
+        var cut = Render<TraceDetail>(builder =>
         {
             builder.Add(p => p.TraceId, traceId);
             builder.AddCascadingValue(viewport);
         });
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Instance.PageViewModel.SpanWaterfallViewModels));
-        var unfilteredData = await cut.Instance.GetData(new GridItemsProviderRequest<SpanWaterfallViewModel>());
+        var unfilteredData = await cut.InvokeAsync(() => cut.Instance.GetData(new GridItemsProviderRequest<SpanWaterfallViewModel>()).AsTask());
 
         // Duration >= 10ms only matches 1-3. Its parent chain (1-1, 1-2) stays visible
         // as ancestors so the matching span remains navigable in the waterfall, even
@@ -709,14 +853,14 @@ public partial class TraceDetailsTests : DashboardTestContext
             });
 
         var traceId = Convert.ToHexString(Encoding.UTF8.GetBytes("2"));
-        var cut = RenderComponent<TraceDetail>(builder =>
+        var cut = Render<TraceDetail>(builder =>
         {
             builder.Add(p => p.TraceId, traceId);
             builder.AddCascadingValue(viewport);
         });
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Instance.PageViewModel.SpanWaterfallViewModels));
-        var unfilteredData = await cut.Instance.GetData(new GridItemsProviderRequest<SpanWaterfallViewModel>());
+        var unfilteredData = await cut.InvokeAsync(() => cut.Instance.GetData(new GridItemsProviderRequest<SpanWaterfallViewModel>()).AsTask());
 
         var durationMatches = await GetMatchingSpanIdsAsync(
             telemetryRepository,
@@ -783,14 +927,20 @@ public partial class TraceDetailsTests : DashboardTestContext
                 }
             });
 
+        Services.GetRequiredService<PauseManager>().SetTracesPaused(true);
         var traceId = Convert.ToHexString(Encoding.UTF8.GetBytes("1"));
-        var cut = RenderComponent<TraceDetail>(builder =>
+        var cut = Render<TraceDetail>(builder =>
         {
             builder.Add(p => p.TraceId, traceId);
             builder.AddCascadingValue(viewport);
         });
 
-        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".main-grid-expand-button").Count));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(2, cut.FindAll(".main-grid-expand-button").Count);
+            Assert.Equal("Showing 3 spans", cut.Find(".result-count").TextContent.Trim());
+            Assert.Single(cut.FindComponents<PauseWarning>());
+        });
         // Act and assert
 
         // Collapse the middle span
@@ -803,6 +953,7 @@ public partial class TraceDetailsTests : DashboardTestContext
             Assert.Collection(expandContainers,
                 container => Assert.True(container.ClassList.Contains("main-grid-expanded")),
                 container => Assert.True(container.ClassList.Contains("main-grid-collapsed")));
+            Assert.Equal("Showing 2 spans", cut.Find(".result-count").TextContent.Trim());
         });
 
         // Collapse the parent span
@@ -813,6 +964,7 @@ public partial class TraceDetailsTests : DashboardTestContext
             // There should now be one container since the 2nd level element should now be filtered out
             Assert.Collection(expandContainers,
                 container => Assert.True(container.ClassList.Contains("main-grid-collapsed")));
+            Assert.Equal("Showing 1 span", cut.Find(".result-count").TextContent.Trim());
         });
 
         // Expand the parent span, we should now see the same two containers as before
@@ -824,7 +976,16 @@ public partial class TraceDetailsTests : DashboardTestContext
             Assert.Collection(expandContainers,
                 container => Assert.True(container.ClassList.Contains("main-grid-expanded")),
                 container => Assert.True(container.ClassList.Contains("main-grid-collapsed")));
+            Assert.Equal("Showing 2 spans", cut.Find(".result-count").TextContent.Trim());
         });
+
+        await cut.InvokeAsync(async () =>
+        {
+            cut.Instance.PageViewModel.ContextFilterMatches = [];
+            var result = await cut.Instance.GetData(new GridItemsProviderRequest<SpanWaterfallViewModel>());
+            Assert.Equal(0, result.TotalItemCount);
+        });
+        cut.WaitForAssertion(() => Assert.Equal("Showing 0 spans", cut.Find(".result-count").TextContent.Trim()));
     }
 
     [Fact]
@@ -867,7 +1028,7 @@ public partial class TraceDetailsTests : DashboardTestContext
             });
 
         var traceId = Convert.ToHexString(Encoding.UTF8.GetBytes("1"));
-        var cut = RenderComponent<TraceDetail>(builder =>
+        var cut = Render<TraceDetail>(builder =>
         {
             builder.Add(p => p.TraceId, traceId);
             builder.AddCascadingValue(viewport);
@@ -942,7 +1103,7 @@ public partial class TraceDetailsTests : DashboardTestContext
             });
 
         var traceId = Convert.ToHexString(Encoding.UTF8.GetBytes("1"));
-        var cut = RenderComponent<TraceDetail>(builder =>
+        var cut = Render<TraceDetail>(builder =>
         {
             builder.Add(p => p.TraceId, traceId);
             builder.AddCascadingValue(viewport);
@@ -1013,8 +1174,7 @@ public partial class TraceDetailsTests : DashboardTestContext
         FluentUISetupHelpers.SetupFluentToolbar(this);
         FluentUISetupHelpers.SetupFluentMenu(this);
 
-        JSInterop.SetupVoid("initializeContinuousScroll").SetVoidResult();
-        JSInterop.SetupVoid("focusElement", _ => true);
+        JSInterop.SetupVoid("focusElement", _ => true).SetVoidResult();
 
         loggerFactory ??= NullLoggerFactory.Instance;
 

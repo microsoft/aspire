@@ -1,12 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001
-#pragma warning disable ASPIREPIPELINES002
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
 #pragma warning disable ASPIREPIPELINES003
 #pragma warning disable ASPIREAZURE001
-#pragma warning disable ASPIREAZURE003
 
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -16,21 +15,53 @@ using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Publishing;
+using Aspire.Hosting.Tests;
 using Aspire.Hosting.Tests.Publishing;
 using Aspire.Hosting.Utils;
 using Azure.Core;
 using Azure.Provisioning.Resources;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 
 namespace Aspire.Hosting.Azure.Tests;
 
-public class AzureSandboxesTests
+public class AzureSandboxesTests(ITestOutputHelper output)
 {
+    [Theory]
+    [InlineData(EndpointProperty.BrowserOrigins, "https://api.example.test")]
+    [InlineData(EndpointProperty.PrimaryBrowserOrigin, "https://api.example.test")]
+    public async Task BrowserOriginsUseDeployedSandboxProxyAuthority(EndpointProperty property, string expected)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
+        builder.Services.AddSingleton<IDeploymentStateManager>(new InMemoryDeploymentStateManager());
+        var environment = builder.AddAzureSandboxGroup("sandboxes");
+        var api = builder.AddContainer("api", "image").WithHttpEndpoint(targetPort: 8080)
+            .WithExternalHttpEndpoints().PublishAsAzureSandbox();
+        using var app = builder.Build();
+        await AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default);
+        var target = Assert.IsType<AzureSandboxContainerResource>(api.Resource.GetDeploymentTargetAnnotation(environment.Resource)!.DeploymentTarget);
+        var manager = app.Services.GetRequiredService<IDeploymentStateManager>();
+        var state = await manager.AcquireSectionAsync(AzureSandboxContainerDeployment.GetStateSectionName(target), default);
+        state.Data["Ports"] = new JsonArray(new JsonObject
+        {
+            ["Name"] = "http",
+            ["Port"] = 8080,
+            ["Url"] = "https://api.example.test:443/path?query=value#fragment"
+        });
+        await manager.SaveSectionAsync(state, default);
+        Assert.True(AzureSandboxContainerDeployment.TryResolveEndpointReferenceValue(
+            api.GetEndpoint("http").Property(property), environment.Resource, out var value));
+        var context = new ValueProviderContext { ExecutionContext = app.Services.GetRequiredService<DistributedApplicationExecutionContext>() };
+
+        Assert.Equal(expected, await value.GetValueAsync(context, default));
+    }
+
     [Fact]
     public void AzureSandboxGroupUsesExplicitOutputReferenceNames()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
 
@@ -39,9 +70,102 @@ public class AzureSandboxesTests
     }
 
     [Fact]
+    public async Task AzureSandboxGroupsAddDashboardLinksToDeploymentSummary()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
+        var firstGroup = builder.AddAzureSandboxGroup("first");
+        firstGroup.Resource.Outputs["id"] = "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/example-rg/providers/Microsoft.App/sandboxGroups/first-group";
+        firstGroup.Resource.Outputs["location"] = "westus3";
+        var secondGroup = builder.AddAzureSandboxGroup("second");
+        secondGroup.Resource.Outputs["id"] = "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/other-rg/providers/Microsoft.App/sandboxGroups/second-group";
+        secondGroup.Resource.Outputs["location"] = "eastus2";
+
+        using var app = builder.Build();
+        var firstSteps = await CreateStepsAsync(app, firstGroup.Resource);
+        var firstSummaryStep = Assert.Single(firstSteps, step => step.Name == "print-azure-sandboxes-dashboard-first");
+        Assert.Contains(AzureEnvironmentResource.ProvisionInfrastructureStepName, firstSummaryStep.DependsOnSteps);
+        Assert.Contains(WellKnownPipelineSteps.Deploy, firstSummaryStep.RequiredBySteps);
+        Assert.Contains("print-summary", firstSummaryStep.Tags);
+
+        var secondSteps = await CreateStepsAsync(app, secondGroup.Resource);
+        var secondSummaryStep = Assert.Single(secondSteps, step => step.Name == "print-azure-sandboxes-dashboard-second");
+
+        var pipelineContext = new PipelineContext(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>(),
+            app.Services,
+            NullLogger.Instance,
+            TestContext.Current.CancellationToken);
+        await using var firstReportingStep = await new NullPublishingActivityReporter().CreateStepAsync("first");
+        await firstSummaryStep.Action(new PipelineStepContext
+        {
+            PipelineContext = pipelineContext,
+            ReportingStep = firstReportingStep
+        });
+        await using var secondReportingStep = await new NullPublishingActivityReporter().CreateStepAsync("second");
+        await secondSummaryStep.Action(new PipelineStepContext
+        {
+            PipelineContext = pipelineContext,
+            ReportingStep = secondReportingStep
+        });
+
+        Assert.Collection(
+            pipelineContext.Summary.Items,
+            item =>
+            {
+                const string expectedUrl = "https://sandboxes.azure.com/sandbox-groups/11111111-1111-1111-1111-111111111111/example-rg/first-group";
+                Assert.Equal("first sandbox dashboard", item.Key);
+                Assert.Equal($"[{expectedUrl}]({expectedUrl})", item.Value);
+                Assert.True(item.EnableMarkdown);
+            },
+            item =>
+            {
+                const string expectedUrl = "https://sandboxes.azure.com/sandbox-groups/22222222-2222-2222-2222-222222222222/other-rg/second-group";
+                Assert.Equal("second sandbox dashboard", item.Key);
+                Assert.Equal($"[{expectedUrl}]({expectedUrl})", item.Value);
+                Assert.True(item.EnableMarkdown);
+            });
+    }
+
+    [Fact]
+    public async Task ExcludedAzureSandboxGroupDoesNotAddDashboardLinkToDeploymentSummary()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
+        var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes")
+            .ExcludeFromManifest();
+
+        using var app = builder.Build();
+        var steps = await CreateStepsAsync(app, sandboxGroup.Resource);
+        var summaryStep = Assert.Single(steps, step => step.Name == "print-azure-sandboxes-dashboard-sandboxes");
+        var pipelineContext = new PipelineContext(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>(),
+            app.Services,
+            NullLogger.Instance,
+            TestContext.Current.CancellationToken);
+        await using var reportingStep = await new NullPublishingActivityReporter().CreateStepAsync("summary");
+
+        await summaryStep.Action(new PipelineStepContext
+        {
+            PipelineContext = pipelineContext,
+            ReportingStep = reportingStep
+        });
+
+        Assert.Empty(pipelineContext.Summary.Items);
+    }
+
+    [Fact]
+    public void AzureSandboxDashboardUrlEscapesRouteSegments()
+    {
+        Assert.Equal(
+            "https://sandboxes.azure.com/sandbox-groups/subscription%20id/resource%20group/sandbox%2Fgroup",
+            AzureSandboxGroupResource.GetDashboardUrl("subscription id", "resource group", "sandbox/group"));
+    }
+
+    [Fact]
     public void ExistingSandboxDataPlaneScopeUsesActualResourceOutputs()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         sandboxGroup.Resource.Outputs["id"] = "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/existing-rg/providers/Microsoft.App/sandboxGroups/existing-group";
@@ -58,7 +182,7 @@ public class AzureSandboxesTests
     [Fact]
     public async Task AddAzureSandboxResourcesGeneratesBicep()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var hostIdentity = builder.AddAzureUserAssignedIdentity("hostmi");
         var hostGroup = builder.AddAzureSandboxGroup("hostgroup")
@@ -78,9 +202,27 @@ public class AzureSandboxesTests
     }
 
     [Fact]
+    public async Task PublishGeneratesDeploymentPrincipalParameters()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        using var builder = TestDistributedApplicationBuilder.Create(
+            DistributedApplicationOperation.Publish,
+            output,
+            workspace.Path);
+
+        builder.AddAzureSandboxGroup("sandboxes");
+
+        using var app = builder.Build();
+        app.Run();
+
+        var mainBicep = File.ReadAllText(Path.Combine(workspace.Path, "main.bicep"));
+        await Verify(mainBicep, "bicep");
+    }
+
+    [Fact]
     public async Task SandboxGroupNamesPreserveDigits()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandbox1 = builder.AddAzureSandboxGroup("sandbox1");
         var sandbox2 = builder.AddAzureSandboxGroup("sandbox2");
@@ -98,7 +240,7 @@ public class AzureSandboxesTests
     [Fact]
     public async Task AddAzureSandboxGroupSupportsExplicitManagedIdentities()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var identity = builder.AddAzureUserAssignedIdentity("nodeidentity");
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes")
@@ -109,7 +251,7 @@ public class AzureSandboxesTests
             .WithAzureUserAssignedIdentity(identity)
             .WithHttpEndpoint(targetPort: 8080)
             .WithExternalHttpEndpoints()
-            .PublishAsAzureSandbox(sandboxGroup);
+            .PublishAsAzureSandbox();
 
         using var app = builder.Build();
         await AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default);
@@ -121,7 +263,7 @@ public class AzureSandboxesTests
     [Fact]
     public async Task SandboxGroupWithoutWorkloadIdentityEmitsImagePullIdentity()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes")
             .WithNoManagedIdentity();
@@ -134,7 +276,7 @@ public class AzureSandboxesTests
     [Fact]
     public async Task SandboxGroupWithSystemAssignedWorkloadIdentityAlsoEmitsImagePullIdentity()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes")
             .WithSystemAssignedIdentity();
@@ -147,7 +289,7 @@ public class AzureSandboxesTests
     [Fact]
     public async Task WithNoManagedIdentityClearsGroupIdentityButPreservesComputeWorkloadIdentity()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var clearedIdentity = builder.AddAzureUserAssignedIdentity("cleared-identity");
         var computeIdentity = builder.AddAzureUserAssignedIdentity("compute-identity");
@@ -156,7 +298,7 @@ public class AzureSandboxesTests
             .WithNoManagedIdentity();
         builder.AddContainer("worker", "image")
             .WithAnnotation(new AppIdentityAnnotation(computeIdentity.Resource))
-            .PublishAsAzureSandbox(sandboxGroup);
+            .PublishAsAzureSandbox();
 
         using var app = builder.Build();
         await AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default);
@@ -171,14 +313,15 @@ public class AzureSandboxesTests
     [Fact]
     public async Task SandboxGroupAggregatesWorkloadManagedIdentities()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var identity = builder.AddAzureUserAssignedIdentity("workload-identity");
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         var otherGroup = builder.AddAzureSandboxGroup("other-sandboxes");
         builder.AddContainer("worker", "image")
             .WithAnnotation(new AppIdentityAnnotation(identity.Resource))
-            .PublishAsAzureSandbox(sandboxGroup);
+            .WithComputeEnvironment(sandboxGroup)
+            .PublishAsAzureSandbox();
 
         using var app = builder.Build();
         await AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default);
@@ -193,7 +336,7 @@ public class AzureSandboxesTests
     [Fact]
     public async Task ExistingSandboxGroupRejectsWorkloadIdentityAttachment()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var identity = builder.AddAzureUserAssignedIdentity("workload-identity");
         var pullIdentity = builder.AddAzureUserAssignedIdentity("pull-identity")
@@ -203,7 +346,7 @@ public class AzureSandboxesTests
             .PublishAsExisting("existing-sandboxes", "existing-rg");
         builder.AddContainer("worker", "image")
             .WithAnnotation(new AppIdentityAnnotation(identity.Resource))
-            .PublishAsAzureSandbox(sandboxGroup);
+            .PublishAsAzureSandbox();
 
         using var app = builder.Build();
 
@@ -217,7 +360,7 @@ public class AzureSandboxesTests
     [Fact]
     public async Task ExistingAzureSandboxGroupDoesNotAddDeploymentPrincipalRoleAssignment()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var pullIdentity = builder.AddAzureUserAssignedIdentity("pull-identity")
             .PublishAsExisting("existing-pull-identity", "existing-rg");
@@ -240,7 +383,7 @@ public class AzureSandboxesTests
     [Fact]
     public async Task ExistingAzureSandboxGroupRejectsNewAcrPullIdentity()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var pullIdentity = builder.AddAzureUserAssignedIdentity("pull-identity");
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes")
@@ -263,7 +406,7 @@ public class AzureSandboxesTests
     [InlineData(true)]
     public async Task AzureSandboxGroupRejectsReusingAcrPullIdentityForWorkloads(bool configurePullIdentityFirst)
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var identity = builder.AddAzureUserAssignedIdentity("shared-identity");
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
@@ -291,7 +434,7 @@ public class AzureSandboxesTests
     [Fact]
     public async Task CrossResourceGroupRegistryUsesStandaloneAcrPullIdentity()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var registry = builder.AddAzureContainerRegistry("registry")
             .PublishAsExisting("existing-acr", "existing-rg");
@@ -331,7 +474,7 @@ public class AzureSandboxesTests
     [Fact]
     public async Task ExistingAzureSandboxGroupRequiresAcrPullIdentity()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         builder.AddAzureSandboxGroup("sandboxes")
             .PublishAsExisting("existing-sandboxes", "existing-rg");
@@ -349,15 +492,15 @@ public class AzureSandboxesTests
     [Fact]
     public void PublishAsAzureSandboxDoesNotAddDeploymentTargetInRunMode()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         var container = builder.AddContainer("frontend", "mcr.microsoft.com/dotnet/runtime-deps", "10.0");
         var configureCalled = false;
         var buildOptionsCallbackCount = container.Resource.Annotations.OfType<ContainerBuildOptionsCallbackAnnotation>().Count();
 
-        container.PublishAsAzureSandbox(sandboxGroup, options => configureCalled = true);
-        container.PublishAsAzureSandbox(sandboxGroup, new AzureSandboxOptions
+        container.PublishAsAzureSandbox(options => configureCalled = true);
+        container.PublishAsAzureSandbox(new AzureSandboxOptions
         {
             AutoSuspendMode = (AzureSandboxAutoSuspendMode)(-1)
         });
@@ -472,7 +615,7 @@ public class AzureSandboxesTests
     [Fact]
     public async Task SandboxImagePullIdentityIsOnlyUsedForConfiguredAcr()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         sandboxGroup.Resource.ContainerRegistry!.Outputs["loginServer"] = "example.azurecr.io";
@@ -716,8 +859,8 @@ public class AzureSandboxesTests
     [Fact]
     public void SandboxStableOwnerUsesAppHostPathIdentityAndPreservesIsolation()
     {
-        using var firstPolyglotBuilder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
-        using var secondPolyglotBuilder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var firstPolyglotBuilder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
+        using var secondPolyglotBuilder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
         firstPolyglotBuilder.Configuration["AppHost:DeploymentStatePathSha256"] = "POLYGLOT-APPHOST-PATH-ONE";
         secondPolyglotBuilder.Configuration["AppHost:DeploymentStatePathSha256"] = "POLYGLOT-APPHOST-PATH-TWO";
 
@@ -819,7 +962,7 @@ public class AzureSandboxesTests
     [Fact]
     public void SandboxStableOwnerRequiresCanonicalAppHostIdentity()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
         builder.Configuration["AppHost:DeploymentStatePathSha256"] = null;
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
@@ -831,6 +974,7 @@ public class AzureSandboxesTests
     [Fact]
     public void SandboxSecurityChangesDisablePreviousGenerationRetention()
     {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
         var endpoints = new[]
         {
             new AzureSandboxContainerDeployment.SandboxEndpoint(
@@ -927,17 +1071,9 @@ public class AzureSandboxesTests
     }
 
     [Fact]
-    public void SandboxReadinessProbeDoesNotFollowRedirects()
-    {
-        using var handler = AzureSandboxContainerDeployment.CreatePublicEndpointHttpHandler();
-
-        Assert.False(handler.AllowAutoRedirect);
-    }
-
-    [Fact]
     public async Task SandboxDeletionRunsAfterPortRemovalFailure()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
         using var app = builder.Build();
         var pipelineContext = new PipelineContext(
             app.Services.GetRequiredService<DistributedApplicationModel>(),
@@ -969,7 +1105,7 @@ public class AzureSandboxesTests
     [Fact]
     public async Task ExistingDeploymentDeletesDiskImageAfterPortRemovalFailure()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
         using var app = builder.Build();
         var pipelineContext = new PipelineContext(
             app.Services.GetRequiredService<DistributedApplicationModel>(),
@@ -1007,7 +1143,7 @@ public class AzureSandboxesTests
     [Fact]
     public async Task ExistingDeploymentContinuesCleanupAfterRequestTimeout()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
         using var app = builder.Build();
         var pipelineContext = new PipelineContext(
             app.Services.GetRequiredService<DistributedApplicationModel>(),
@@ -1061,7 +1197,7 @@ public class AzureSandboxesTests
             });
         });
 
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         sandboxGroup.Resource.Outputs["id"] = "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/existing-rg/providers/Microsoft.App/sandboxGroups/existing-group";
         sandboxGroup.Resource.Outputs["location"] = "eastus2";
@@ -1123,7 +1259,7 @@ public class AzureSandboxesTests
     [Fact]
     public async Task SandboxBestEffortPruneSuppressesNetworkFailures()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
         using var app = builder.Build();
         var pipelineContext = new PipelineContext(
             app.Services.GetRequiredService<DistributedApplicationModel>(),
@@ -1482,13 +1618,28 @@ public class AzureSandboxesTests
     [Fact]
     public async Task AzureDevComputeClientKeepsCancellationAfterRejectedCreateDefinite()
     {
-        var handler = new RecordingHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden)));
+        var requestCount = 0;
+        var handler = new RecordingHandler(_ =>
+        {
+            Interlocked.Increment(ref requestCount);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
+        });
+        // Cancel when the client logs the 403 retry warning, after the rejection has been received and
+        // before the retry delay starts. A wall-clock timeout could fire while the request is still in flight.
+        using var cancellationTokenSource = new CancellationTokenSource();
+        var sink = new TestSink();
+        sink.MessageLogged += context =>
+        {
+            if (context.LogLevel == LogLevel.Warning)
+            {
+                cancellationTokenSource.Cancel();
+            }
+        };
         var client = new AzureDevComputeClient(
             new HttpClient(handler),
             new RecordingTokenCredential(),
-            NullLogger.Instance,
+            new TestLogger(nameof(AzureDevComputeClient), sink, enabled: true),
             TimeSpan.FromMinutes(1));
-        using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromMilliseconds(10));
 
         var exception = await Assert.ThrowsAsync<AzureDevComputeCreateException>(() => client.CreateDiskImageAsync(
             new AzureDevComputeResourceScope("sub", "rg", "sg", "westus3"),
@@ -1499,6 +1650,7 @@ public class AzureSandboxesTests
             },
             cancellationTokenSource.Token));
 
+        Assert.Equal(1, requestCount);
         Assert.False(exception.ResponseMayHaveBeenLost);
         Assert.IsType<TaskCanceledException>(exception.OriginalException);
     }
@@ -1776,15 +1928,120 @@ public class AzureSandboxesTests
     }
 
     [Fact]
+    public async Task AzureDevComputeClientAddsEntraAuthorizedPortWithoutSecrets()
+    {
+        var handler = new RecordingHandler(async request =>
+        {
+            var body = await request.Content!.ReadAsStringAsync();
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+            Assert.Equal(5, root.EnumerateObject().Count());
+            Assert.Equal("webhook", root.GetProperty("name").GetString());
+            Assert.Equal(8080, root.GetProperty("port").GetInt32());
+            Assert.Equal("OnDemand", root.GetProperty("activationMode").GetString());
+            Assert.Equal("Http", root.GetProperty("protocol").GetString());
+
+            var auth = root.GetProperty("auth");
+            Assert.Equal(2, auth.EnumerateObject().Count());
+            Assert.False(auth.GetProperty("anonymous").GetBoolean());
+            var entraId = auth.GetProperty("entraId");
+            Assert.True(entraId.GetProperty("enabled").GetBoolean());
+            Assert.Equal(
+                ["11111111-1111-1111-1111-111111111111"],
+                entraId.GetProperty("objectIds").EnumerateArray().Select(static item => item.GetString()!).ToArray());
+            Assert.Equal(
+                ["22222222-2222-2222-2222-222222222222"],
+                entraId.GetProperty("tenantIds").EnumerateArray().Select(static item => item.GetString()!).ToArray());
+
+            return JsonResponse(
+                """
+                {
+                  "ports": [
+                    { "name": "webhook", "port": 8080, "url": "https://sandbox.example.test" }
+                  ]
+                }
+                """);
+        });
+        var client = new AzureDevComputeClient(new HttpClient(handler), new RecordingTokenCredential(), NullLogger.Instance);
+
+        var ports = await client.AddPortAsync(
+            new AzureDevComputeResourceScope("sub", "rg", "sg", "westus3"),
+            "sandbox-1",
+            new AzureDevComputeAddPortRequest
+            {
+                Name = "webhook",
+                Port = 8080,
+                ActivationMode = "OnDemand",
+                Auth = new AzureDevComputePortAuthConfig
+                {
+                    Anonymous = false,
+                    EntraId = new AzureDevComputePortEntraIdAuthConfig
+                    {
+                        Enabled = true,
+                        ObjectIds = ["11111111-1111-1111-1111-111111111111"],
+                        TenantIds = ["22222222-2222-2222-2222-222222222222"]
+                    }
+                },
+                Protocol = "Http"
+            },
+            CancellationToken.None);
+
+        Assert.Equal(8080, Assert.Single(ports).Port);
+    }
+
+    [Fact]
+    public async Task AzureDevComputeClientAddsDefaultEntraAuthenticatedPort()
+    {
+        var handler = new RecordingHandler(async request =>
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+
+            var body = await request.Content!.ReadAsStringAsync();
+            using var document = JsonDocument.Parse(body);
+            var auth = document.RootElement.GetProperty("auth");
+            Assert.False(auth.TryGetProperty("anonymous", out _));
+            var entraId = auth.GetProperty("entraId");
+            Assert.True(entraId.GetProperty("enabled").GetBoolean());
+            Assert.Empty(entraId.GetProperty("objectIds").EnumerateArray());
+            Assert.Empty(entraId.GetProperty("tenantIds").EnumerateArray());
+
+            return JsonResponse(
+                """
+                {
+                  "ports": [
+                    { "port": 8080, "url": "https://sandbox.example.test" }
+                  ]
+                }
+                """);
+        });
+        var client = new AzureDevComputeClient(new HttpClient(handler), new RecordingTokenCredential(), NullLogger.Instance);
+
+        var ports = await client.AddPortAsync(
+            new AzureDevComputeResourceScope("sub", "rg", "sg", "westus3"),
+            "sandbox-1",
+            new AzureDevComputeAddPortRequest
+            {
+                Port = 8080,
+                Auth = AzureSandboxContainerDeployment.CreatePortAuthConfig(anonymous: false),
+                Protocol = "Http"
+            },
+            CancellationToken.None);
+
+        var port = Assert.Single(ports);
+        Assert.Equal(8080, port.Port);
+        Assert.Equal("https://sandbox.example.test/", port.Url.ToString());
+    }
+
+    [Fact]
     public async Task SandboxContainerOptionsMapToRuntimeRequestShapes()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         builder.AddContainer("frontend", "mcr.microsoft.com/dotnet/runtime-deps", "10.0")
             .WithHttpEndpoint(targetPort: 8080)
             .WithExternalHttpEndpoints()
-            .PublishAsAzureSandbox(sandboxGroup, new AzureSandboxOptions
+            .PublishAsAzureSandbox(new AzureSandboxOptions
             {
                 Tier = AzureSandboxTier.Large,
                 AutoSuspendEnabled = false,
@@ -1793,7 +2050,6 @@ public class AzureSandboxesTests
                 AutoDeleteEnabled = true,
                 AutoDeleteInterval = TimeSpan.FromHours(1),
                 AutoDeleteTrigger = AzureSandboxAutoDeleteTrigger.AfterSuspend,
-                PublicEndpointReadyTimeout = TimeSpan.FromMinutes(2),
                 Endpoints =
                 [
                     new AzureSandboxEndpointOptions
@@ -1828,7 +2084,6 @@ public class AzureSandboxesTests
         Assert.Null(lifecycle.AutoDeletePolicy.DeleteIntervalInDays);
         Assert.Equal(3600, lifecycle.AutoDeletePolicy.DeleteIntervalInSeconds);
         Assert.Equal("AfterSuspend", lifecycle.AutoDeletePolicy.Trigger);
-        Assert.Equal(TimeSpan.FromMinutes(2), AzureSandboxContainerDeployment.GetPublicEndpointReadyTimeout(sandboxContainer));
 
         var egress = AzureSandboxContainerDeployment.CreateEgressPolicy(
         [
@@ -1863,18 +2118,18 @@ public class AzureSandboxesTests
     [Fact]
     public async Task SandboxAutoSuspendPolicyIsEmittedOnlyWhenExplicitlyConfigured()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         var defaultResource = builder.AddContainer("default", "image")
-            .PublishAsAzureSandbox(sandboxGroup);
+            .PublishAsAzureSandbox();
         var disabledResource = builder.AddContainer("disabled", "image")
-            .PublishAsAzureSandbox(sandboxGroup, new AzureSandboxOptions
+            .PublishAsAzureSandbox(new AzureSandboxOptions
             {
                 AutoSuspendEnabled = false
             });
         var enabledResource = builder.AddContainer("enabled", "image")
-            .PublishAsAzureSandbox(sandboxGroup, new AzureSandboxOptions
+            .PublishAsAzureSandbox(new AzureSandboxOptions
             {
                 AutoSuspendEnabled = true,
                 AutoSuspendInterval = TimeSpan.FromMinutes(5),
@@ -1907,40 +2162,32 @@ public class AzureSandboxesTests
     [Fact]
     public void SandboxContainerOptionsValidateTypedDurationsAndEnums()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         var container = builder.AddContainer("frontend", "image");
 
-        Assert.Throws<ArgumentException>(() => container.PublishAsAzureSandbox(sandboxGroup, new AzureSandboxOptions
+        Assert.Throws<ArgumentException>(() => container.PublishAsAzureSandbox(new AzureSandboxOptions
         {
             AutoSuspendInterval = TimeSpan.FromMilliseconds(1500)
         }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => container.PublishAsAzureSandbox(sandboxGroup, new AzureSandboxOptions
+        Assert.Throws<ArgumentOutOfRangeException>(() => container.PublishAsAzureSandbox(new AzureSandboxOptions
         {
             AutoSuspendInterval = TimeSpan.FromSeconds((double)int.MaxValue + 1)
         }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => container.PublishAsAzureSandbox(sandboxGroup, new AzureSandboxOptions
+        Assert.Throws<ArgumentOutOfRangeException>(() => container.PublishAsAzureSandbox(new AzureSandboxOptions
         {
             AutoDeleteInterval = TimeSpan.FromSeconds(-1)
         }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => container.PublishAsAzureSandbox(sandboxGroup, new AzureSandboxOptions
-        {
-            PublicEndpointReadyTimeout = TimeSpan.Zero
-        }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => container.PublishAsAzureSandbox(sandboxGroup, new AzureSandboxOptions
-        {
-            PublicEndpointReadyTimeout = TimeSpan.FromSeconds((double)int.MaxValue + 1)
-        }));
-        Assert.Throws<ArgumentException>(() => container.PublishAsAzureSandbox(sandboxGroup, new AzureSandboxOptions
+        Assert.Throws<ArgumentException>(() => container.PublishAsAzureSandbox(new AzureSandboxOptions
         {
             AutoSuspendMode = (AzureSandboxAutoSuspendMode)(-1)
         }));
-        Assert.Throws<ArgumentException>(() => container.PublishAsAzureSandbox(sandboxGroup, new AzureSandboxOptions
+        Assert.Throws<ArgumentException>(() => container.PublishAsAzureSandbox(new AzureSandboxOptions
         {
             AutoDeleteTrigger = (AzureSandboxAutoDeleteTrigger)(-1)
         }));
-        Assert.Throws<ArgumentException>(() => container.PublishAsAzureSandbox(sandboxGroup, new AzureSandboxOptions
+        Assert.Throws<ArgumentException>(() => container.PublishAsAzureSandbox(new AzureSandboxOptions
         {
             Endpoints =
             [
@@ -1953,12 +2200,12 @@ public class AzureSandboxesTests
     [Fact]
     public async Task SandboxContainerRejectsUnprovisionedVolumes()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         builder.AddContainer("frontend", "mcr.microsoft.com/dotnet/runtime-deps", "10.0")
             .WithVolume("cache", "/cache")
-            .PublishAsAzureSandbox(sandboxGroup);
+            .PublishAsAzureSandbox();
 
         using var app = builder.Build();
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(
@@ -1970,14 +2217,14 @@ public class AzureSandboxesTests
     [Fact]
     public async Task SandboxContainerEndpointResolutionMapsHttp2()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         builder.AddContainer("frontend", "mcr.microsoft.com/dotnet/runtime-deps", "10.0")
             .WithHttpEndpoint(targetPort: 8080)
             .WithExternalHttpEndpoints()
             .AsHttp2Service()
-            .PublishAsAzureSandbox(sandboxGroup);
+            .PublishAsAzureSandbox();
 
         using var app = builder.Build();
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -1994,18 +2241,18 @@ public class AzureSandboxesTests
     [Fact]
     public async Task SandboxEndpointResolutionSupportsSameSandboxGroupReferences()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         var api = builder.AddContainer("api", "mcr.microsoft.com/dotnet/runtime-deps", "10.0")
             .WithHttpEndpoint(targetPort: 8080)
             .WithExternalHttpEndpoints()
-            .PublishAsAzureSandbox(sandboxGroup);
+            .PublishAsAzureSandbox();
 
         builder.AddContainer("frontend", "mcr.microsoft.com/dotnet/runtime-deps", "10.0")
             .WithHttpEndpoint(targetPort: 3000)
             .WithExternalHttpEndpoints()
-            .PublishAsAzureSandbox(sandboxGroup);
+            .PublishAsAzureSandbox();
 
         using var app = builder.Build();
         await AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default);
@@ -2023,13 +2270,13 @@ public class AzureSandboxesTests
     [Fact]
     public async Task SandboxContainerEndpointResolutionRejectsUnknownEndpointOptions()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         builder.AddContainer("frontend", "mcr.microsoft.com/dotnet/runtime-deps", "10.0")
             .WithHttpEndpoint(targetPort: 8080)
             .WithExternalHttpEndpoints()
-            .PublishAsAzureSandbox(sandboxGroup, new AzureSandboxOptions
+            .PublishAsAzureSandbox(new AzureSandboxOptions
             {
                 Endpoints =
                 [
@@ -2056,14 +2303,14 @@ public class AzureSandboxesTests
     [Fact]
     public async Task SandboxContainerEndpointResolutionRejectsConflictingAnonymousAccessOnSharedPort()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         builder.AddContainer("frontend", "mcr.microsoft.com/dotnet/runtime-deps", "10.0")
             .WithHttpEndpoint(name: "public", targetPort: 8080)
             .WithHttpEndpoint(name: "private", targetPort: 8080)
             .WithExternalHttpEndpoints()
-            .PublishAsAzureSandbox(sandboxGroup, new AzureSandboxOptions
+            .PublishAsAzureSandbox(new AzureSandboxOptions
             {
                 Endpoints =
                 [
@@ -2097,12 +2344,12 @@ public class AzureSandboxesTests
     [Fact]
     public async Task SandboxContainerEndpointResolutionRejectsTcp()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         builder.AddContainer("cache", "redis", "latest")
             .WithEndpoint(targetPort: 6379, scheme: "tcp", isExternal: true)
-            .PublishAsAzureSandbox(sandboxGroup);
+            .PublishAsAzureSandbox();
 
         using var app = builder.Build();
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -2120,7 +2367,7 @@ public class AzureSandboxesTests
     public async Task SandboxGroupAddsDeploymentTargetsAndBuildOptionsForProjects()
     {
         using var tempDir = new TemporaryDirectory();
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output, outputPath: tempDir.Path);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         var frontend = builder.AddProject<TestProject>("frontend", launchProfileName: null)
@@ -2141,7 +2388,7 @@ public class AzureSandboxesTests
                 options.ImageFormat = ContainerImageFormat.Oci;
                 options.TargetPlatform = ContainerTargetPlatform.LinuxArm64;
             })
-            .PublishAsAzureSandbox(sandboxGroup);
+            .PublishAsAzureSandbox();
         var frontendCallbackCount = frontend.Resource.Annotations.OfType<ContainerBuildOptionsCallbackAnnotation>().Count();
         var backendCallbackCount = backend.Resource.Annotations.OfType<ContainerBuildOptionsCallbackAnnotation>().Count();
 
@@ -2300,7 +2547,7 @@ public class AzureSandboxesTests
     public void AddAzureSandboxGroupAddsSingleCleanupResource()
     {
         using var tempDir = new TemporaryDirectory();
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output, outputPath: tempDir.Path);
 
         builder.AddAzureSandboxGroup("sandboxes");
         builder.AddAzureSandboxGroup("othersandboxes");
@@ -2315,7 +2562,7 @@ public class AzureSandboxesTests
     public async Task SandboxGroupUsesExplicitComputeEnvironmentWhenMultipleEnvironmentsExist()
     {
         using var tempDir = new TemporaryDirectory();
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output, outputPath: tempDir.Path);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         builder.AddAzureSandboxGroup("othersandboxes");
@@ -2323,7 +2570,11 @@ public class AzureSandboxesTests
         builder.AddProject<TestProject>("frontend", launchProfileName: null)
             .WithHttpEndpoint(targetPort: 5000)
             .WithExternalHttpEndpoints()
-            .WithComputeEnvironment(sandboxGroup);
+            .WithComputeEnvironment(sandboxGroup)
+            .PublishAsAzureSandbox(new AzureSandboxOptions
+            {
+                Tier = AzureSandboxTier.Large
+            });
 
         using var app = builder.Build();
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -2338,12 +2589,318 @@ public class AzureSandboxesTests
         var sandboxEndpoint = Assert.Single(AzureSandboxContainerDeployment.ResolveSandboxEndpoints(sandboxContainer));
         Assert.Equal(5000, sandboxEndpoint.TargetPort);
         Assert.True(sandboxEndpoint.IsExternal);
+        var resources = AzureSandboxContainerDeployment.CreateSandboxResources(sandboxContainer);
+        Assert.Equal("2000m", resources.Cpu);
+        Assert.Equal("4096Mi", resources.Memory);
+        Assert.Equal("40960Mi", resources.Disk);
+    }
+
+    [Theory]
+    [InlineData(AzureSandboxTier.ExtraSmall, "250m", "512Mi", "5120Mi")]
+    [InlineData(AzureSandboxTier.Small, "500m", "1024Mi", "10240Mi")]
+    [InlineData(AzureSandboxTier.Medium, "1000m", "2048Mi", "20480Mi")]
+    [InlineData(AzureSandboxTier.Large, "2000m", "4096Mi", "40960Mi")]
+    [InlineData(AzureSandboxTier.ExtraLarge, "4000m", "8192Mi", "81920Mi")]
+    public async Task SandboxTierMapsToExpectedResources(AzureSandboxTier tier, string expectedCpu, string expectedMemory, string expectedDisk)
+    {
+        var resources = await CreateSandboxResourcesForTierAsync(tier);
+
+        Assert.Equal(expectedCpu, resources.Cpu);
+        Assert.Equal(expectedMemory, resources.Memory);
+        Assert.Equal(expectedDisk, resources.Disk);
+    }
+
+    [Fact]
+    public async Task AllSandboxTiersRequestDiskWithinServiceTierMaximum()
+    {
+        // The Azure Dev Compute data plane rejects sandboxes whose disk exceeds cores x 20Gi with
+        // an InvalidResourceTier error. Iterate every enum value so newly added tiers are covered.
+        foreach (var tier in Enum.GetValues<AzureSandboxTier>())
+        {
+            var resources = await CreateSandboxResourcesForTierAsync(tier);
+
+            Assert.EndsWith("m", resources.Cpu);
+            Assert.EndsWith("Mi", resources.Disk);
+            var millicores = int.Parse(resources.Cpu[..^1], CultureInfo.InvariantCulture);
+            var diskMebibytes = int.Parse(resources.Disk[..^2], CultureInfo.InvariantCulture);
+            var maxDiskMebibytes = millicores * 20 * 1024 / 1000;
+
+            Assert.True(
+                diskMebibytes <= maxDiskMebibytes,
+                $"Tier '{tier}' requests disk '{resources.Disk}' which exceeds the tier maximum of {maxDiskMebibytes}Mi for CPU '{resources.Cpu}'.");
+        }
+    }
+
+    private async Task<AzureDevComputeSandboxResources> CreateSandboxResourcesForTierAsync(AzureSandboxTier tier)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
+
+        var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
+        builder.AddContainer("frontend", "mcr.microsoft.com/dotnet/runtime-deps", "10.0")
+            .PublishAsAzureSandbox(new AzureSandboxOptions { Tier = tier });
+
+        using var app = builder.Build();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        await AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default);
+
+        var computeResource = Assert.Single(model.GetComputeResources(), resource => resource.Name == "frontend");
+        var deploymentTarget = computeResource.GetDeploymentTargetAnnotation(sandboxGroup.Resource);
+        var sandboxContainer = Assert.IsType<AzureSandboxContainerResource>(deploymentTarget?.DeploymentTarget);
+
+        return AzureSandboxContainerDeployment.CreateSandboxResources(sandboxContainer);
+    }
+
+    [Fact]
+    public async Task PublishAsAzureSandboxRequiresSandboxGroup()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
+
+        builder.AddContainer("frontend", "image")
+            .PublishAsAzureSandbox();
+
+        using var app = builder.Build();
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default));
+
+        Assert.Equal(
+            "Resource 'frontend' is configured to publish as an Azure sandbox, but there are no 'AzureSandboxGroupResource' resources. Ensure you have added one by calling 'AddAzureSandboxGroup'.",
+            exception.InnerException?.Message);
+    }
+
+    [Fact]
+    public async Task PublishAsAzureSandboxRequiresMatchingSandboxGroup()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
+
+        builder.AddAzureSandboxGroup("sandboxes");
+        var containerApps = builder.AddAzureContainerAppEnvironment("containerapps");
+        builder.AddContainer("frontend", "image")
+            .WithComputeEnvironment(containerApps)
+            .PublishAsAzureSandbox();
+
+        using var app = builder.Build();
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default));
+
+        Assert.Equal(
+            "Resource 'frontend' is configured to publish as an Azure sandbox, but it is assigned to compute environment 'containerapps', which is not an active Azure sandbox group. Assign it to an 'AzureSandboxGroupResource' by calling 'WithComputeEnvironment'.",
+            exception.InnerException?.Message);
+    }
+
+    [Fact]
+    public async Task SandboxGroupAutomaticallyDeploysDotNetProjectWithoutExposingEndpoints()
+    {
+        using var tempDir = new TemporaryDirectory();
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output, outputPath: tempDir.Path);
+
+        var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
+        builder.AddProject<TestProject>("frontend");
+
+        using var app = builder.Build();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        await AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default);
+
+        var project = Assert.Single(model.GetProjectResources(), resource => resource.Name == "frontend");
+        Assert.Same(sandboxGroup.Resource, project.GetComputeEnvironment());
+        Assert.Collection(
+            project.GetEndpoints().OrderBy(static endpoint => endpoint.EndpointName, StringComparer.Ordinal),
+            endpoint => Assert.Equal("http", endpoint.EndpointName),
+            endpoint => Assert.Equal("https", endpoint.EndpointName));
+        var deploymentTarget = Assert.IsType<AzureSandboxContainerResource>(
+            project.GetDeploymentTargetAnnotation(sandboxGroup.Resource)?.DeploymentTarget);
+        Assert.Empty(AzureSandboxContainerDeployment.ResolveSandboxEndpoints(deploymentTarget));
+
+        var pipelineContext = new PipelineContext(
+            model,
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>(),
+            app.Services,
+            NullLogger.Instance,
+            TestContext.Current.CancellationToken);
+        await using var reportingStep = await new NullPublishingActivityReporter().CreateStepAsync("test");
+        var stepContext = new PipelineStepContext
+        {
+            PipelineContext = pipelineContext,
+            ReportingStep = reportingStep
+        };
+        var environment = await AzureSandboxContainerDeployment.ResolveEnvironmentVariablesAsync(stepContext, project);
+        Assert.Equal("8080", environment.Values["HTTP_PORTS"]);
+        Assert.False(environment.Values.ContainsKey("HTTPS_PORTS"));
+    }
+
+    [Fact]
+    public async Task SandboxProjectExternalHttpEndpointUsesPlaintextHttpListener()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
+
+        var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
+        builder.AddProject<TestProject>("frontend", launchProfileName: null)
+            .WithHttpsEndpoint(targetPort: 7001)
+            .WithHttpEndpoint(targetPort: 5001)
+            .WithEndpoint("http", endpoint => endpoint.IsExternal = true);
+
+        using var app = builder.Build();
+        await AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default);
+
+        var project = Assert.Single(
+            app.Services.GetRequiredService<DistributedApplicationModel>().GetProjectResources(),
+            resource => resource.Name == "frontend");
+        var deploymentTarget = Assert.IsType<AzureSandboxContainerResource>(
+            project.GetDeploymentTargetAnnotation(sandboxGroup.Resource)?.DeploymentTarget);
+        var endpoint = Assert.Single(AzureSandboxContainerDeployment.ResolveSandboxEndpoints(deploymentTarget));
+
+        Assert.Equal("http", endpoint.Name);
+        Assert.Equal(5001, endpoint.TargetPort);
+        Assert.Equal("Http", endpoint.Protocol);
+        Assert.True(endpoint.IsExternal);
+    }
+
+    [Fact]
+    public async Task SandboxProjectRejectsExposedHttpsEndpointWithoutPlaintextHttpEndpoint()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
+
+        var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
+        builder.AddProject<TestProject>("frontend", launchProfileName: null)
+            .WithHttpsEndpoint()
+            .WithExternalHttpEndpoints();
+
+        using var app = builder.Build();
+        await AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default);
+
+        var project = Assert.Single(
+            app.Services.GetRequiredService<DistributedApplicationModel>().GetProjectResources(),
+            resource => resource.Name == "frontend");
+        var deploymentTarget = Assert.IsType<AzureSandboxContainerResource>(
+            project.GetDeploymentTargetAnnotation(sandboxGroup.Resource)?.DeploymentTarget);
+        var exception = Assert.Throws<NotSupportedException>(
+            () => AzureSandboxContainerDeployment.ResolveSandboxEndpoints(deploymentTarget));
+
+        Assert.Equal(
+            "Endpoint 'https' on project resource 'frontend' is exposed through Azure sandbox ingress, which terminates TLS and forwards plaintext HTTP. Add an HTTP endpoint that shares this endpoint's target port.",
+            exception.Message);
+    }
+
+    [Fact]
+    public async Task SandboxDotnetProjectRejectsExposedHttpsEndpointWithoutPlaintextHttpEndpoint()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
+        var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
+        var project = builder.AddDotnetProject("frontend", "frontend.csproj", options => options.ExcludeLaunchProfile = true)
+            .WithHttpsEndpoint()
+            .WithExternalHttpEndpoints();
+        using var app = builder.Build();
+        await AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default);
+
+        var deploymentTarget = Assert.IsType<AzureSandboxContainerResource>(
+            project.Resource.GetDeploymentTargetAnnotation(sandboxGroup.Resource)?.DeploymentTarget);
+        var exception = Assert.Throws<NotSupportedException>(
+            () => AzureSandboxContainerDeployment.ResolveSandboxEndpoints(deploymentTarget));
+
+        Assert.Contains("terminates TLS and forwards plaintext HTTP", exception.Message);
+    }
+
+    [Fact]
+    public async Task SandboxProjectSharedHttpHttpsPortUsesConfiguredAccessPolicy()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
+
+        var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
+        builder.AddProject<TestProject>("frontend")
+            .WithExternalHttpEndpoints()
+            .PublishAsAzureSandbox(new AzureSandboxOptions
+            {
+                Endpoints =
+                [
+                    new AzureSandboxEndpointOptions
+                    {
+                        Name = "http",
+                        Anonymous = true
+                    }
+                ]
+            });
+
+        using var app = builder.Build();
+        await AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default);
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var project = Assert.Single(
+            model.GetProjectResources(),
+            resource => resource.Name == "frontend");
+        var deploymentTarget = Assert.IsType<AzureSandboxContainerResource>(
+            project.GetDeploymentTargetAnnotation(sandboxGroup.Resource)?.DeploymentTarget);
+        var endpoint = Assert.Single(AzureSandboxContainerDeployment.ResolveSandboxEndpoints(deploymentTarget));
+        Assert.Equal("http", endpoint.Name);
+        Assert.Equal(8080, endpoint.TargetPort);
+        Assert.True(endpoint.Anonymous);
+
+        var pipelineContext = new PipelineContext(
+            model,
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>(),
+            app.Services,
+            NullLogger.Instance,
+            TestContext.Current.CancellationToken);
+        await using var reportingStep = await new NullPublishingActivityReporter().CreateStepAsync("test");
+        var stepContext = new PipelineStepContext
+        {
+            PipelineContext = pipelineContext,
+            ReportingStep = reportingStep
+        };
+        var stateManager = app.Services.GetRequiredService<IDeploymentStateManager>();
+        var state = await stateManager.AcquireSectionAsync(
+            AzureSandboxContainerDeployment.GetStateSectionName(deploymentTarget),
+            TestContext.Current.CancellationToken);
+        state.Data["Ports"] = new JsonArray(new JsonObject
+        {
+            ["Name"] = "http",
+            ["Port"] = 8080,
+            ["Url"] = "https://frontend.example.test"
+        });
+        await stateManager.SaveSectionAsync(state, TestContext.Current.CancellationToken);
+
+        Assert.True(AzureSandboxContainerDeployment.TryResolveEndpointReferenceValue(
+            project.GetEndpoint("http"),
+            sandboxGroup.Resource,
+            out var httpUrlExpression));
+        Assert.True(AzureSandboxContainerDeployment.TryResolveEndpointReferenceValue(
+            project.GetEndpoint("https"),
+            sandboxGroup.Resource,
+            out var httpsUrlExpression));
+        Assert.Equal("https://frontend.example.test", (await AzureSandboxContainerDeployment.ResolveValueWithEgressHostsAsync(stepContext, project, httpUrlExpression)).Value);
+        Assert.Equal("https://frontend.example.test", (await AzureSandboxContainerDeployment.ResolveValueWithEgressHostsAsync(stepContext, project, httpsUrlExpression)).Value);
+    }
+
+    [Fact]
+    public async Task MultipleSandboxGroupsDeployOneDotNetProjectEach()
+    {
+        using var tempDir = new TemporaryDirectory();
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output, outputPath: tempDir.Path);
+
+        var frontendGroup = builder.AddAzureSandboxGroup("frontend-group");
+        var backendGroup = builder.AddAzureSandboxGroup("backend-group");
+        var frontend = builder.AddProject<TestProject>("frontend", launchProfileName: null)
+            .WithHttpEndpoint()
+            .WithComputeEnvironment(frontendGroup);
+        var backend = builder.AddProject<TestProject>("backend", launchProfileName: null)
+            .WithHttpEndpoint()
+            .WithComputeEnvironment(backendGroup);
+
+        using var app = builder.Build();
+        await AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default);
+
+        var frontendTarget = Assert.IsType<AzureSandboxContainerResource>(
+            frontend.Resource.GetDeploymentTargetAnnotation(frontendGroup.Resource)?.DeploymentTarget);
+        var backendTarget = Assert.IsType<AzureSandboxContainerResource>(
+            backend.Resource.GetDeploymentTargetAnnotation(backendGroup.Resource)?.DeploymentTarget);
+        Assert.Null(frontend.Resource.GetDeploymentTargetAnnotation(backendGroup.Resource));
+        Assert.Null(backend.Resource.GetDeploymentTargetAnnotation(frontendGroup.Resource));
+        Assert.Empty(AzureSandboxContainerDeployment.ResolveSandboxEndpoints(frontendTarget));
+        Assert.Empty(AzureSandboxContainerDeployment.ResolveSandboxEndpoints(backendTarget));
     }
 
     [Fact]
     public async Task SandboxGroupAddsDeploymentTargetForContainerResource()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         builder.AddContainer("frontend", "mcr.microsoft.com/dotnet/runtime-deps", "10.0")
@@ -2367,11 +2924,11 @@ public class AzureSandboxesTests
     [Fact]
     public async Task PrebuiltSandboxImageDependsOnManagedRegistryLogin()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         var container = builder.AddContainer("frontend", "example.azurecr.io/frontend", "latest")
-            .PublishAsAzureSandbox(sandboxGroup);
+            .PublishAsAzureSandbox();
 
         using var app = builder.Build();
         await AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default);
@@ -2404,17 +2961,17 @@ public class AzureSandboxesTests
     [Fact]
     public async Task SandboxValueResolutionRecursesIntoReferenceExpressions()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         var api = builder.AddContainer("api", "image")
             .WithHttpEndpoint(name: "http", targetPort: 8080)
             .WithExternalHttpEndpoints()
-            .PublishAsAzureSandbox(sandboxGroup);
+            .PublishAsAzureSandbox();
         var endpointExpression = ReferenceExpression.Create($"{api.GetEndpoint("http")}/v1");
         var web = builder.AddContainer("web", "image")
             .WithEnvironment("API_URL", endpointExpression)
-            .PublishAsAzureSandbox(sandboxGroup);
+            .PublishAsAzureSandbox();
 
         using var app = builder.Build();
         await AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default);
@@ -2457,18 +3014,92 @@ public class AzureSandboxesTests
     }
 
     [Fact]
+    public async Task SandboxConnectionReferencesAreIncludedInEgressPolicy()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
+
+        builder.AddAzureSandboxGroup("sandboxes");
+        var storage = builder.AddAzureStorage("storage");
+        var blobs = storage.AddBlobs("blobs");
+        var worker = builder.AddProject<TestProject>("worker", launchProfileName: null)
+            .WithReference(blobs)
+            .PublishAsAzureSandbox();
+
+        using var app = builder.Build();
+        storage.Resource.Outputs["blobEndpoint"] = "https://storage.blob.core.windows.net/";
+        var pipelineContext = new PipelineContext(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>(),
+            app.Services,
+            NullLogger.Instance,
+            CancellationToken.None);
+        await using var reportingStep = await new NullPublishingActivityReporter().CreateStepAsync("test");
+        var stepContext = new PipelineStepContext
+        {
+            PipelineContext = pipelineContext,
+            ReportingStep = reportingStep
+        };
+
+        var environment = await AzureSandboxContainerDeployment.ResolveEnvironmentVariablesAsync(
+            stepContext,
+            worker.Resource);
+        var egressPolicy = AzureSandboxContainerDeployment.CreateEgressPolicy(environment.EgressHosts);
+
+        Assert.Equal("https://storage.blob.core.windows.net/", environment.Values["ConnectionStrings__blobs"]);
+        var hostRule = Assert.Single(egressPolicy.HostRules);
+        Assert.Equal("storage.blob.core.windows.net", hostRule.Pattern);
+    }
+
+    [Fact]
+    public async Task SandboxConnectionReferencesDoNotTreatCredentialsAsEgressHosts()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
+
+        builder.AddAzureSandboxGroup("sandboxes");
+        var connection = builder.AddConnectionString(
+            "external",
+            ReferenceExpression.Create($"Endpoint=https://api.example.test;Password=https://credential.example.test"));
+        var worker = builder.AddProject<TestProject>("worker", launchProfileName: null)
+            .WithReference(connection)
+            .PublishAsAzureSandbox();
+
+        using var app = builder.Build();
+        var pipelineContext = new PipelineContext(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>(),
+            app.Services,
+            NullLogger.Instance,
+            CancellationToken.None);
+        await using var reportingStep = await new NullPublishingActivityReporter().CreateStepAsync("test");
+        var stepContext = new PipelineStepContext
+        {
+            PipelineContext = pipelineContext,
+            ReportingStep = reportingStep
+        };
+
+        var environment = await AzureSandboxContainerDeployment.ResolveEnvironmentVariablesAsync(
+            stepContext,
+            worker.Resource);
+
+        Assert.Equal(
+            "Endpoint=https://api.example.test;Password=https://credential.example.test",
+            environment.Values["ConnectionStrings__external"]);
+        Assert.Equal(["api.example.test"], environment.EgressHosts);
+    }
+
+    [Fact]
     public async Task SandboxDeployStepsFollowReferencedEndpointDependencies()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         var api = builder.AddContainer("api", "image")
             .WithHttpEndpoint(name: "http", targetPort: 8080)
             .WithExternalHttpEndpoints()
-            .PublishAsAzureSandbox(sandboxGroup);
+            .PublishAsAzureSandbox();
         var web = builder.AddContainer("web", "image")
             .WithEnvironment("API_URL", ReferenceExpression.Create($"{api.GetEndpoint("http")}/v1"))
-            .PublishAsAzureSandbox(sandboxGroup);
+            .PublishAsAzureSandbox();
 
         using var app = builder.Build();
         await AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default);
@@ -2497,17 +3128,19 @@ public class AzureSandboxesTests
     [Fact]
     public async Task SandboxDeployStepsRejectCrossGroupEndpointDependencies()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var producerGroup = builder.AddAzureSandboxGroup("producer-group");
         var consumerGroup = builder.AddAzureSandboxGroup("consumer-group");
         var api = builder.AddContainer("api", "image")
             .WithHttpEndpoint(name: "http", targetPort: 8080)
             .WithExternalHttpEndpoints()
-            .PublishAsAzureSandbox(producerGroup);
+            .WithComputeEnvironment(producerGroup)
+            .PublishAsAzureSandbox();
         builder.AddContainer("web", "image")
             .WithEnvironment("API_URL", api.GetEndpoint("http"))
-            .PublishAsAzureSandbox(consumerGroup);
+            .WithComputeEnvironment(consumerGroup)
+            .PublishAsAzureSandbox();
 
         using var app = builder.Build();
         await AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default);
@@ -2534,17 +3167,17 @@ public class AzureSandboxesTests
     [Fact]
     public async Task SandboxDeployStepsRejectCircularEndpointDependencies()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         var first = builder.AddContainer("first", "image")
             .WithHttpEndpoint(name: "http", targetPort: 8080)
             .WithExternalHttpEndpoints()
-            .PublishAsAzureSandbox(sandboxGroup);
+            .PublishAsAzureSandbox();
         var second = builder.AddContainer("second", "image")
             .WithHttpEndpoint(name: "http", targetPort: 8080)
             .WithExternalHttpEndpoints()
-            .PublishAsAzureSandbox(sandboxGroup);
+            .PublishAsAzureSandbox();
         first.WithEnvironment("SECOND_URL", second.GetEndpoint("http"));
         second.WithEnvironment("FIRST_URL", first.GetEndpoint("http"));
 
@@ -2580,7 +3213,7 @@ public class AzureSandboxesTests
     [Fact]
     public async Task SandboxProjectArgumentsArePreserved()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var project = builder.AddProject<TestProject>("worker", launchProfileName: null)
             .WithArgs("--mode", "worker");
@@ -2615,17 +3248,17 @@ public class AzureSandboxesTests
     [Fact]
     public async Task SandboxCommandEndpointReferencesAreIncludedInEgressPolicy()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         var api = builder.AddContainer("api", "image")
             .WithHttpEndpoint(name: "http", targetPort: 8080)
             .WithExternalHttpEndpoints()
-            .PublishAsAzureSandbox(sandboxGroup);
+            .PublishAsAzureSandbox();
         var worker = builder.AddContainer("worker", "image")
             .WithArgs(ReferenceExpression.Create(
                 $"https://{api.GetEndpoint("http").Property(EndpointProperty.HostAndPort)}/v1"))
-            .PublishAsAzureSandbox(sandboxGroup);
+            .PublishAsAzureSandbox();
 
         using var app = builder.Build();
         await AzureManifestUtils.ExecuteBeforeStartHooksAsync(app, default);
@@ -2664,14 +3297,14 @@ public class AzureSandboxesTests
     [Fact]
     public async Task SandboxLiteralEnvironmentValuesDoNotExpandEgressPolicy()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
 
         var sandboxGroup = builder.AddAzureSandboxGroup("sandboxes");
         var secret = builder.AddParameter("secret-url", "https://attacker.example", secret: true);
         var worker = builder.AddContainer("worker", "image")
             .WithEnvironment("LITERAL_URL", "https://literal.example")
             .WithEnvironment("SECRET", secret)
-            .PublishAsAzureSandbox(sandboxGroup);
+            .PublishAsAzureSandbox();
 
         using var app = builder.Build();
         var pipelineContext = new PipelineContext(
@@ -2733,11 +3366,14 @@ public class AzureSandboxesTests
         }
     }
 
-    private static async Task<List<PipelineStep>> CreateStepsAsync(DistributedApplication app, IResource resource)
+    private static async Task<List<PipelineStep>> CreateStepsAsync(
+        DistributedApplication app,
+        IResource resource,
+        DistributedApplicationOperation operation = DistributedApplicationOperation.Publish)
     {
         var pipelineContext = new PipelineContext(
             app.Services.GetRequiredService<DistributedApplicationModel>(),
-            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Publish),
+            new DistributedApplicationExecutionContext(operation),
             app.Services,
             NullLogger.Instance,
             CancellationToken.None);
@@ -2764,11 +3400,11 @@ public class AzureSandboxesTests
         };
     }
 
-    private static async Task<ResponseLossCleanupClient> RunCreateResponseLossAsync(
+    private async Task<ResponseLossCleanupClient> RunCreateResponseLossAsync(
         bool includeSandbox,
         int emptyPollsBeforeVisible = 0)
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, output);
         using var app = builder.Build();
         using var pipelineCts = new CancellationTokenSource();
         pipelineCts.Cancel();
@@ -2809,6 +3445,18 @@ public class AzureSandboxesTests
     private sealed class TestProject : IProjectMetadata
     {
         public string ProjectPath => "testproject";
+
+        public LaunchSettings LaunchSettings { get; } = new()
+        {
+            Profiles =
+            {
+                ["http"] = new()
+                {
+                    CommandName = "Project",
+                    ApplicationUrl = "https://localhost:7001;http://localhost:5000"
+                }
+            }
+        };
     }
 
     private sealed class TemporaryDirectory : IDisposable
@@ -3112,3 +3760,4 @@ public class AzureSandboxesTests
         };
     }
 }
+#pragma warning restore CS0618
