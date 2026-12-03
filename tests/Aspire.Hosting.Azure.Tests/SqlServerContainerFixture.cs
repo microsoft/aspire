@@ -1,9 +1,10 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.TestUtilities;
 using Docker.DotNet.Models;
 using DotNet.Testcontainers.Configurations;
+using Microsoft.AspNetCore.InternalTesting;
 using Testcontainers.MsSql;
 
 namespace Aspire.Hosting.Azure.Tests;
@@ -40,7 +41,7 @@ public sealed class SqlServerContainerFixture : IAsyncLifetime
 
             Container = builder.Build();
 
-            await Container.StartAsync();
+            await Container.StartAsync().DefaultTimeout(TestConstants.ExtraLongTimeoutDuration);
         }
     }
 
