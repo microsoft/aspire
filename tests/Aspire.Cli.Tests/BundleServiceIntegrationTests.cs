@@ -368,10 +368,99 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
             new TestBundlePayloadProvider(payload),
             new TestLayoutDiscovery(layoutRoot));
 
-        var result = await service.ExtractAsync(layoutRoot, force: true);
+        var ex = await Assert.ThrowsAsync<BundleExtractionException>(() => service.ExtractAsync(layoutRoot, force: true));
 
-        Assert.Equal(BundleExtractResult.ExtractionFailed, result);
+        Assert.Equal(BundleExtractionPhase.Verify, ex.Phase);
+        Assert.Equal(BundleExtractionFailureReason.Unknown, ex.Reason);
+        Assert.Equal(
+            "The unpacked Aspire CLI bundle is missing required files. Antivirus software might have removed files. Run 'aspire setup --force' to retry, or reinstall the Aspire CLI.",
+            ex.Message);
         Assert.False(Directory.Exists(Path.Combine(layoutRoot, BundleDiscovery.BundleDirectoryName)));
+    }
+
+    [Fact]
+    public async Task ExtractAsync_CorruptPayload_FailsDuringUnpackAndRemovesTempDirectory()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var layoutRoot = workspace.WorkspaceRoot.FullName;
+        var service = CreateService(
+            new TestBundlePayloadProvider(System.Text.Encoding.UTF8.GetBytes("not a gzip stream")),
+            new TestLayoutDiscovery(layoutRoot));
+
+        var ex = await Assert.ThrowsAsync<BundleExtractionException>(() => service.ExtractAsync(layoutRoot, force: true));
+
+        Assert.Equal(BundleExtractionPhase.Unpack, ex.Phase);
+        Assert.Equal(BundleExtractionFailureReason.CorruptPayload, ex.Reason);
+        Assert.IsType<InvalidDataException>(ex.InnerException);
+        Assert.Equal(
+            "The Aspire CLI could not unpack its embedded bundle. The embedded bundle is corrupt. Reinstall the Aspire CLI.",
+            ex.Message);
+        Assert.False(Directory.Exists(Path.Combine(layoutRoot, BundleDiscovery.BundleDirectoryName)));
+        Assert.Empty(Directory.GetDirectories(Path.Combine(layoutRoot, BundleService.VersionsDirectoryName)));
+    }
+
+    [Fact]
+    public async Task ExtractAsync_LayoutNotDiscoveredAfterActivation_FailsDuringValidateLayoutAndRollsBackLink()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var layoutRoot = workspace.WorkspaceRoot.FullName;
+        var service = CreateService(
+            new TestBundlePayloadProvider(CreateFakeBundlePayload()),
+            new NullLayoutDiscovery());
+
+        try
+        {
+            var ex = await Assert.ThrowsAsync<BundleExtractionException>(() => service.ExtractAsync(layoutRoot, force: true));
+
+            Assert.Equal(BundleExtractionPhase.ValidateLayout, ex.Phase);
+            Assert.Equal(BundleExtractionFailureReason.Unknown, ex.Reason);
+            Assert.Null(ex.InnerException);
+            Assert.False(Directory.Exists(Path.Combine(layoutRoot, BundleDiscovery.BundleDirectoryName)));
+        }
+        finally
+        {
+            CleanupReparsePoints(layoutRoot);
+        }
+    }
+
+    [Fact]
+    public async Task ExtractAsync_VersionMarkerWriteFails_StillReturnsExtracted()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var layoutRoot = workspace.WorkspaceRoot.FullName;
+        // A directory at the marker path makes the marker file write fail.
+        Directory.CreateDirectory(Path.Combine(layoutRoot, BundleService.VersionMarkerFileName));
+        var service = CreateService(
+            new TestBundlePayloadProvider(CreateFakeBundlePayload()),
+            new TestLayoutDiscovery(layoutRoot));
+
+        try
+        {
+            var result = await service.ExtractAsync(layoutRoot, force: true);
+
+            Assert.Equal(BundleExtractResult.Extracted, result);
+            Assert.True(Directory.Exists(Path.Combine(layoutRoot, BundleDiscovery.BundleDirectoryName)));
+        }
+        finally
+        {
+            CleanupReparsePoints(layoutRoot);
+        }
+    }
+
+    [Fact]
+    public async Task ExtractAsync_CanceledDuringUnpack_ThrowsOperationCanceledAndRemovesTempDirectory()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var layoutRoot = workspace.WorkspaceRoot.FullName;
+        using var cts = new CancellationTokenSource();
+        var service = CreateService(
+            new TestBundlePayloadProvider(() => new CancelingStream(cts)),
+            new TestLayoutDiscovery(layoutRoot));
+
+        var ex = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ExtractAsync(layoutRoot, force: true, cts.Token));
+
+        Assert.IsNotType<BundleExtractionException>(ex);
+        Assert.Empty(Directory.GetDirectories(Path.Combine(layoutRoot, BundleService.VersionsDirectoryName)));
     }
 
     [Fact]
@@ -923,5 +1012,38 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
         }
 
         public bool IsBundleModeAvailable(string? projectDirectory = null) => true;
+    }
+
+    /// <summary>
+    /// A payload stream that cancels the extraction token on the first read, as if the user
+    /// pressed Ctrl+C while the bundle was being unpacked.
+    /// </summary>
+    private sealed class CancelingStream(CancellationTokenSource cts) : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) => Cancel();
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => ValueTask.FromResult(Cancel());
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => Task.FromResult(Cancel());
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        private int Cancel()
+        {
+            cts.Cancel();
+            throw new OperationCanceledException(cts.Token);
+        }
     }
 }

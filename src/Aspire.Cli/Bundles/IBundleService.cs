@@ -18,6 +18,7 @@ internal interface IBundleService
     /// No-ops if no payload is embedded, or if the layout is already extracted and up to date.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>
+    /// <exception cref="BundleExtractionException">A step of the extraction failed.</exception>
     Task EnsureExtractedAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -27,6 +28,7 @@ internal interface IBundleService
     /// <param name="force">If true, re-extract even if the version matches.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The result of the extraction attempt.</returns>
+    /// <exception cref="BundleExtractionException">A step of the extraction failed.</exception>
     Task<BundleExtractResult> ExtractAsync(string destinationPath, bool force = false, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -40,6 +42,7 @@ internal interface IBundleService
     /// <param name="commandName">Optional command name for diagnostics.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The leased layout, or <see langword="null"/> if no layout is found.</returns>
+    /// <exception cref="BundleExtractionException">A step of the extraction failed.</exception>
     Task<BundleLayoutLease?> EnsureExtractedAndAcquireLayoutAsync(string holderKind, string? commandName = null, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -75,8 +78,5 @@ internal enum BundleExtractResult
     AlreadyUpToDate,
 
     /// <summary>Extraction completed successfully.</summary>
-    Extracted,
-
-    /// <summary>Extraction completed but layout validation failed.</summary>
-    ExtractionFailed
+    Extracted
 }
