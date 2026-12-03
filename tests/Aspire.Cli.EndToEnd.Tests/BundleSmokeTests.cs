@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using System.Xml.Linq;
 using Aspire.Cli.EndToEnd.Tests.Helpers;
 using Hex1b.Automation;
 using Hex1b.Input;
@@ -58,6 +59,7 @@ public sealed class BundleSmokeTests(ITestOutputHelper output)
 
         await auto.PrepareDockerEnvironmentAsync(counter, workspace);
         await auto.InstallAspireCliAsync(strategy, counter);
+        await auto.RunCommandAsync("unset AspireUseCliBundle", counter);
 
         await auto.AspireNewAsync(projectName, counter, useRedisCache: false);
 
@@ -73,15 +75,12 @@ public sealed class BundleSmokeTests(ITestOutputHelper output)
 
         var appHostProject = File.ReadAllText(appHostProjectPath);
         Assert.Contains("<Nullable>enable</Nullable>", appHostProject);
-        Assert.DoesNotContain("AspireUseCliBundle", appHostProject);
-        appHostProject = appHostProject.Replace(
-            "<Nullable>enable</Nullable>",
-            """
-            <Nullable>enable</Nullable>
-                <AspireUseCliBundle>true</AspireUseCliBundle>
-            """,
-            StringComparison.Ordinal);
-        File.WriteAllText(appHostProjectPath, appHostProject);
+        // Previously released templates do not declare IsAspireHost.
+        Assert.Equal(
+            ["OutputType", "TargetFramework", "ImplicitUsings", "Nullable", "UserSecretsId"],
+            XDocument.Parse(appHostProject).Root!.Elements("PropertyGroup").Elements()
+                .Where(property => property.Name.LocalName != "IsAspireHost")
+                .Select(property => property.Name.LocalName).ToArray());
 
         File.WriteAllText(
             appHostSourcePath,
@@ -224,6 +223,7 @@ public sealed class BundleSmokeTests(ITestOutputHelper output)
 
         await auto.PrepareDockerEnvironmentAsync(counter, workspace);
         await auto.InstallAspireCliAsync(strategy, counter);
+        await auto.RunCommandAsync("unset AspireUseCliBundle", counter);
 
         await auto.AspireNewCSharpEmptyAppHostAsync(projectName, counter);
 
@@ -235,14 +235,17 @@ public sealed class BundleSmokeTests(ITestOutputHelper output)
         Assert.True(File.Exists(appHostSourcePath), $"Expected AppHost source file to exist at: {appHostSourcePath}");
 
         var appHostSource = File.ReadAllText(appHostSourcePath);
-        var sdkDirective = File.ReadLines(appHostSourcePath).First();
-        Assert.StartsWith("#:sdk Aspire.AppHost.Sdk@", sdkDirective);
-        Assert.Contains("var builder = DistributedApplication.CreateBuilder(args);", appHostSource);
-        Assert.DoesNotContain("AspireUseCliBundle", appHostSource);
-        appHostSource = appHostSource.Replace(
-            sdkDirective,
-            $"{sdkDirective}{Environment.NewLine}#:property AspireUseCliBundle=true",
-            StringComparison.Ordinal);
+        var version = CliE2ETestHelpers.GetAppHostVersion(appHostSource);
+        var compatibilityDirective = CliE2ETestHelpers.GetExpectedCliBundleCompatibilityDirective(version);
+        var expected = $$"""
+            #:package Aspire.Hosting.AppHost@{{version}}
+            #:package Aspire.Hosting.Dotnet@{{version}}{{compatibilityDirective}}
+
+            var builder = DistributedApplication.CreateBuilder(args);
+
+            builder.Build().Run();
+            """;
+        Assert.Equal(expected.ReplaceLineEndings("\n"), appHostSource.ReplaceLineEndings("\n").TrimEnd('\n'));
 
         File.WriteAllText(
             appHostSourcePath,

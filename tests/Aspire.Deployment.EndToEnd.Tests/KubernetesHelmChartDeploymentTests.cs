@@ -93,7 +93,7 @@ public sealed class KubernetesHelmChartDeploymentTests(ITestOutputHelper output)
             await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(5));
 
             output.WriteLine("Step 3: Creating resource group...");
-            await auto.TypeAsync($"az group create --name {resourceGroupName} --location centralus --output table");
+            await auto.TypeAsync($"az group create --name {resourceGroupName} --location westus3 --output table");
             await auto.EnterAsync();
             await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(60));
 
@@ -112,7 +112,7 @@ public sealed class KubernetesHelmChartDeploymentTests(ITestOutputHelper output)
                 $"--resource-group {resourceGroupName} " +
                 $"--name {clusterName} " +
                 $"--node-count 1 " +
-                $"--node-vm-size Standard_D2s_v5 " +
+                $"--node-vm-size Standard_D2as_v5 " +
                 $"--generate-ssh-keys " +
                 $"--attach-acr {acrName} " +
                 $"--enable-managed-identity " +
@@ -177,8 +177,8 @@ builder.Build().Run();
 
             content = content.Replace(buildRunPattern, replacement);
 
-            var topOfFile = "#pragma warning disable ASPIREPIPELINES001\n#pragma warning disable ASPIRECOMPUTE003\nusing Aspire.Hosting.Kubernetes;\n";
-            if (!content.Contains("#pragma warning disable ASPIREPIPELINES001"))
+            var topOfFile = "#pragma warning disable ASPIRECOMPUTE003\nusing Aspire.Hosting.Kubernetes;\n";
+            if (!content.Contains(topOfFile))
             {
                 content = topOfFile + content;
             }

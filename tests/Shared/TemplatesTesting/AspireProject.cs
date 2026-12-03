@@ -177,7 +177,7 @@ public partial class AspireProject : IAsyncDisposable
         AppExited = new();
         AppHostProcess = new Process();
 
-        var processArguments = $"run {(noBuild ? "--no-build" : "")}";
+        var processArguments = $"run {(noBuild ? "--no-build" : "")} {_buildEnv.DefaultBuildArgs}";
         processArguments += extraArgs is not null ? " " + string.Join(" ", extraArgs) : "";
         AppHostProcess.StartInfo = new ProcessStartInfo(_buildEnv.DotNet, processArguments)
         {
@@ -188,6 +188,10 @@ public partial class AspireProject : IAsyncDisposable
             CreateNoWindow = true,
             WorkingDirectory = AppHostProjectDirectory
         };
+
+        // The AppHost builds its child projects before starting them. Remove repository MSBuild paths
+        // so those builds use the isolated test SDK; explicit overrides are applied below.
+        ToolCommand.RemoveInheritedMSBuildPaths(AppHostProcess.StartInfo.Environment);
 
         foreach (var item in _buildEnv.EnvVars)
         {

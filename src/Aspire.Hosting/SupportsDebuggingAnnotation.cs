@@ -3,7 +3,6 @@
 
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
-using Aspire.Hosting.Dcp.Model;
 
 namespace Aspire.Hosting.ApplicationModel;
 
@@ -12,12 +11,9 @@ namespace Aspire.Hosting.ApplicationModel;
 /// instead of being started as a plain process by Aspire.
 /// </summary>
 /// <remarks>
-/// Added by <see cref="ResourceBuilderExtensions.WithDebugSupport{T, TLaunchConfiguration}(IResourceBuilder{T}, Func{string, TLaunchConfiguration}, string, Action{CommandLineArgsCallbackContext})"/>
-/// (or its asynchronous overload). The
-/// annotation is only honored while a debug session is active; use
-/// <see cref="DebugSupportExtensions.SupportsDebugging"/> to test for that, and
-/// <see cref="DebugSupportExtensions.CreateLaunchConfigurationAsync"/> to inspect the launch configuration
-/// the resource will send.
+/// Added by a <c>WithDebugSupport</c> overload on <see cref="ResourceBuilderExtensions"/>.
+/// The annotation is only honored while a debug session is active; use
+/// <see cref="DebugSupportExtensions.SupportsDebugging"/> to test for that.
 /// </remarks>
 [DebuggerDisplay("Type = {GetType().Name,nq}, RequiredExtensionId = {LaunchConfigurationType,nq}")]
 [Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
@@ -25,14 +21,10 @@ public sealed class SupportsDebuggingAnnotation : IResourceAnnotation
 {
     private SupportsDebuggingAnnotation(
         string launchConfigurationType,
-        Func<Executable, string, CancellationToken, Task> launchConfigurationAnnotator,
-        Func<string, CancellationToken, Task<object>> launchConfigurationProducer,
-        bool rewritesArgumentsForDebugging)
+        Func<LaunchConfigurationCallbackContext, Task<object>> launchConfigurationProducer)
     {
         LaunchConfigurationType = launchConfigurationType;
-        LaunchConfigurationAnnotator = launchConfigurationAnnotator;
         LaunchConfigurationProducer = launchConfigurationProducer;
-        RewritesArgumentsForDebugging = rewritesArgumentsForDebugging;
     }
 
     /// <summary>
@@ -40,61 +32,53 @@ public sealed class SupportsDebuggingAnnotation : IResourceAnnotation
     /// </summary>
     /// <remarks>
     /// The IDE advertises the launch configuration types it can handle; a resource whose type is not
-    /// advertised is started as a plain process instead. 
+    /// advertised is normally started as a plain process instead.
     /// <para>
-    /// Exception: when the active debug session does not
-    /// advertise any launch configuration types at all (for example Visual Studio, which does not send a
-    /// capability list), <see cref="KnownLaunchConfigurationTypes.Project"/> is treated as implicitly
-    /// supported rather than falling back to plain process execution.
+    /// Project resources have compatibility exceptions. When the active debug session does not provide a usable
+    /// launch configuration capability list, <see cref="KnownLaunchConfigurationTypes.Project"/> is treated as
+    /// implicitly supported for non-file-based project resources; file-based C# apps require the IDE to advertise
+    /// explicit project support. An IDE can also launch a project resource whose declared type it does not support
+    /// through a synthesized <see cref="KnownLaunchConfigurationTypes.Project"/> launch configuration, for example an
+    /// Azure Functions project in an IDE that advertises <see cref="KnownLaunchConfigurationTypes.Project"/> but not
+    /// <c>azure-functions</c>. See <see cref="DebugSupportExtensions.SupportsDebugging"/> for the complete rules.
     /// </para>
     /// </remarks>
     public string LaunchConfigurationType { get; }
 
-    // Takes the internal DCP Executable object, so it stays internal even though the annotation is public.
-    internal Func<Executable, string, CancellationToken, Task> LaunchConfigurationAnnotator { get; }
-
-    // The producer callback passed to WithDebugSupport, with the launch configuration boxed as object.
-    // Internal because it hands out an untyped object; DebugSupportExtensions.CreateLaunchConfigurationAsync is
-    // the supported way to reach it.
-    internal Func<string, CancellationToken, Task<object>> LaunchConfigurationProducer { get; }
+    /// <summary>
+    /// Gets or sets whether IDE execution requires an explicit Debug session run mode.
+    /// </summary>
+    internal bool RequiresDebugMode { get; set; }
 
     /// <summary>
-    /// Indicates that the debug support rewrites the resource's command-line arguments while a debug
-    /// session is active (via the <c>argsCallback</c> passed to <c>WithDebugSupport</c>).
+    /// Gets or sets whether Aspire synthesized this annotation to describe a compatibility project launch instead of
+    /// it being declared with a <c>WithDebugSupport</c> overload.
     /// </summary>
     /// <remarks>
-    /// Integrations such as Go and Python strip the process entrypoint tokens 
-    /// (e.g. <c>go run &lt;pkg&gt;</c>, <c>python -m &lt;mod&gt;</c>)
-    /// so the IDE debugger can own them, which leaves the executable's <c>Spec.Args</c> valid 
-    /// only for IDE execution. When this is <see langword="true"/>, a Process fallback 
-    /// (either the DCP-level <c>FallbackExecutionTypes</c> or the in-process fallback when the launch configuration fails) 
-    /// would attempt to run <c>ExecutablePath + Args</c> with the entrypoint stripped — a broken command — 
-    /// so a process fallback must NOT be offered.
-    /// <para>
-    /// This is set based purely on the presence of an <c>argsCallback</c> in <c>WithDebugSupport</c>,
-    /// not on whether that callback actually rewrites anything for a given resource configuration. This is a
-    /// deliberate, conservative rule: a resource that supplies an args callback forgoes the process fallback
-    /// even when the callback happens to be a no-op (e.g. a Python "Executable" entrypoint), keeping the rule
-    /// simple and predictable.
-    /// </para>
+    /// A synthesized annotation is never attached to a resource. It does not own launch tool arguments, because a
+    /// compatibility launch passes them to the launched program.
     /// </remarks>
-    public bool RewritesArgumentsForDebugging { get; }
+    internal bool IsCompatibilityProjectLaunch { get; set; }
 
-    internal static SupportsDebuggingAnnotation Create<T>(string resourceName, string launchConfigurationType, Func<string, CancellationToken, Task<T>> launchProfileProducer, bool rewritesArgumentsForDebugging = false)
+    // The producer callback supplied to WithDebugSupport, with the launch configuration boxed as object.
+    // Internal because only Aspire constructs LaunchConfigurationCallbackContext values and because the
+    // untyped object is consumed by internal launch-configuration plumbing.
+    internal Func<LaunchConfigurationCallbackContext, Task<object>> LaunchConfigurationProducer { get; }
+
+    internal static SupportsDebuggingAnnotation Create<T>(
+        string resourceName,
+        string launchConfigurationType,
+        Func<LaunchConfigurationCallbackContext, Task<T>> launchConfigurationProducer)
     {
-        // The annotator stays generic over T so the DCP annotation is serialized against the concrete
-        // launch configuration type rather than a boxed object, which would change the emitted JSON.
         return new SupportsDebuggingAnnotation(
             launchConfigurationType,
-            async (exe, mode, ct) => exe.AnnotateAsObjectList(Executable.LaunchConfigurationsAnnotation, await ProduceAsync(mode, ct).ConfigureAwait(false)),
             // The suppression is safe because ProduceAsync throws rather than returning null; the
             // compiler cannot see that because T is unconstrained and so may be a nullable type.
-            async (mode, ct) => (await ProduceAsync(mode, ct).ConfigureAwait(false))!,
-            rewritesArgumentsForDebugging);
+            async context => (await ProduceAsync(context).ConfigureAwait(false))!);
 
-        async Task<T> ProduceAsync(string mode, CancellationToken cancellationToken)
+        async Task<T> ProduceAsync(LaunchConfigurationCallbackContext context)
         {
-            var launchConfiguration = await launchProfileProducer(mode, cancellationToken).ConfigureAwait(false);
+            var launchConfiguration = await launchConfigurationProducer(context).ConfigureAwait(false);
             if (launchConfiguration is null)
             {
                 throw new InvalidOperationException(
