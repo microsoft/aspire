@@ -212,10 +212,9 @@ public class OtlpSpan
 
                     return $"RPC {rpcService}/{rpcMethod}";
                 }
-                else if (!string.IsNullOrEmpty(OtlpHelpers.GetValue(span.Attributes, "messaging.system")))
+                else if (TraceHelpers.GetMessagingSystem(span.Attributes) is { } messagingSystem)
                 {
-                    var messagingSystem = OtlpHelpers.GetValue(span.Attributes, "messaging.system");
-                    var messagingOperation = OtlpHelpers.GetValue(span.Attributes, "messaging.operation");
+                    var messagingOperation = span.Attributes.GetValueWithFallback("messaging.operation.name", "messaging.operation.type", "messaging.operation");
                     var destinationName = OtlpHelpers.GetValue(span.Attributes, "messaging.destination.name");
 
                     return $"MSG {messagingSystem} {messagingOperation} {destinationName}";
