@@ -10,9 +10,11 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Azure.EventHubs;
+using Azure.Data.Tables;
 using Azure.Provisioning;
 using Azure.Provisioning.EventHubs;
 using Azure.Provisioning.Expressions;
+using Microsoft.Extensions.DependencyInjection;
 using AzureProvisioning = Azure.Provisioning.EventHubs;
 
 namespace Aspire.Hosting;
@@ -222,6 +224,7 @@ public static class AzureEventHubsExtensions
     /// </summary>
     /// <ats-summary>Configures the Azure Event Hubs resource to run with the local emulator</ats-summary>
     /// <remarks>
+    /// The emulator starts after the Blob and Table APIs on its backing Azurite instance are ready.
     /// This version of the package defaults to the <inheritdoc cref="EventHubsEmulatorContainerImageTags.Tag"/> tag of the <inheritdoc cref="EventHubsEmulatorContainerImageTags.Registry"/>/<inheritdoc cref="EventHubsEmulatorContainerImageTags.Image"/> container image.
     /// </remarks>
     /// <param name="builder">The Azure Event Hubs resource builder.</param>
@@ -295,6 +298,10 @@ public static class AzureEventHubsExtensions
             storageResource = storageResource.RunAsEmulator();
         }
 
+        // The Event Hubs emulator can exhaust its startup retries before Azurite's Table API is ready.
+        AddStorageTableHealthCheck(storageResource);
+        surrogateBuilder.WaitFor(storageResource);
+
         var storage = storageResource.Resource;
 
         builder.WithAnnotation(new EnvironmentCallbackAnnotation((EnvironmentCallbackContext context) =>
@@ -360,6 +367,29 @@ public static class AzureEventHubsExtensions
             });
 
         return builder;
+    }
+
+    private static void AddStorageTableHealthCheck(IResourceBuilder<AzureStorageResource> builder)
+    {
+        // Reuse the Table connection expression without adding another resource to the app model.
+        var table = new AzureTableStorageResource($"{builder.Resource.Name}-tables", builder.Resource);
+        TableServiceClient? tableServiceClient = null;
+        var healthCheckKey = $"{builder.Resource.Name}_table_check";
+        builder.ApplicationBuilder.Services.AddHealthChecks().AddAzureTable(
+            _ => tableServiceClient ?? throw new InvalidOperationException("TableServiceClient is not initialized."),
+            name: healthCheckKey);
+
+        builder
+            .OnBeforeResourceStarted(async (storage, _, ct) =>
+            {
+                var valueContext = ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, storage);
+                var connectionString = await table.ConnectionStringExpression.GetValueAsync(valueContext, ct).ConfigureAwait(false)
+                    ?? throw new DistributedApplicationException($"The Table connection string was not available for '{storage.Name}'.");
+
+                // Let the health monitor schedule retries instead of retrying within each probe.
+                tableServiceClient = new TableServiceClient(connectionString, new TableClientOptions { Retry = { MaxRetries = 0 } });
+            })
+            .WithHealthCheck(healthCheckKey);
     }
 
     /// <summary>
