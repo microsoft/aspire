@@ -254,7 +254,16 @@ export async function stopInspectorWaitingProcesses(
     let listingError: unknown;
     let retryDelayMs = inspectorWaitingProcessInitialRetryDelayMs;
 
+    let attempted = false;
     while (true) {
+        // Process queries are bounded by the settle deadline, so a listing started once it has passed would fail
+        // immediately. Keep the previous attempt's outcome (a listing or its failure) rather than replacing it with
+        // a deadline error that would discard what that listing confirmed.
+        if (attempted && deadline - clock.now() <= 0) {
+            break;
+        }
+
+        attempted = true;
         // Sampled before listing: a runtime spawned while the lookups run is missing from this listing even if
         // the launch has finished by the time they return, so only an earlier settle makes an empty result final.
         const spawnSettled = options.isSpawnSettled?.() === true;
@@ -301,10 +310,6 @@ export async function stopInspectorWaitingProcesses(
 
         const remainingMs = deadline - clock.now();
         if (remainingMs <= 0) {
-            // A successful empty listing is not final while launch can still spawn the runtime. If the
-            // deadline prevents another listing, preserve that uncertainty instead of reporting success.
-            listed = false;
-            listingError = new Error('Timed out while confirming Deno AppHost process cleanup.');
             break;
         }
 

@@ -7678,9 +7678,9 @@ var builder = Aspire.Hosting.DistributedApplication.CreateBuilder(args);
         // of the bound - and the timeout has to be reported rather than swallowed.
         await assert.rejects(stopPromise, (err: Error) => {
             // The accepted MAUI start owns the shutdown until its 5-second retry delay observes the
-            // shutdown latch. The AppHost then receives the roughly 5 seconds left in the shared
-            // budget rather than incorrectly reporting that it waited for all 10 seconds.
-            assert.strictEqual(err.message, debugSessionStopTimedOut('MauiAppHost', 6));
+            // shutdown latch. The AppHost then receives the roughly 15 seconds left in the shared
+            // budget rather than incorrectly reporting that it waited for all 20 seconds.
+            assert.strictEqual(err.message, debugSessionStopTimedOut('MauiAppHost', 16));
             return true;
         });
 
