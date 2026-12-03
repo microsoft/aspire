@@ -178,7 +178,9 @@
                                             <AspireTemplateColumn ColumnId="@StartTimeColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesStartTimeColumnHeader)]" Sortable="true" SortBy="@_startTimeSort" TooltipText="@(context => context.Resource.StartTimeStamp != null ? FormatHelpers.FormatDateTime(TimeProvider, context.Resource.StartTimeStamp.Value, MillisecondsDisplay.None, CultureInfo.CurrentCulture) : null)" Tooltip="true">
                                                 <StartTimeColumnDisplay Resource="@context.Resource" />
                                             </AspireTemplateColumn>
-                                            <AspirePropertyColumn ColumnId="@TypeColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesTypeColumnHeader)]" Property="@(c => c.Resource.ResourceTypeDisplayName)" Sortable="true" SortBy="@_typeSort" Tooltip="true" TooltipText="@(c => c.Resource.ResourceTypeDisplayName)" />
+                                            <AspireTemplateColumn ColumnId="@TypeColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesTypeColumnHeader)]" Sortable="true" SortBy="@_typeSort" Tooltip="true" TooltipText="@(c => c.Resource.ResourceTypeDisplayName)">
+                                                @context.Resource.ResourceTypeDisplayName
+                                            </AspireTemplateColumn>
                                             <AspireTemplateColumn ColumnId="@SourceColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesSourceColumnHeader)]" Tooltip="true" TooltipText="@(ctx => ResourceSourceViewModel.GetSourceViewModel(ctx.Resource)?.Tooltip)">
                                                 @if (ResourceSourceViewModel.GetSourceViewModel(context.Resource) is { } columnDisplay)
                                                 {
@@ -269,14 +271,6 @@
                                                       Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphResetButton)]"
                                                       aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphResetButton)]">
                                             <FluentIcon Value="new Icons.Regular.Size24.ArrowReset()" Color="Color.Primary" />
-                                        </FluentButton>
-                                    </div>
-                                    <div class="resource-graph-controls resource-graph-game-launch">
-                                        <FluentButton Appearance="ButtonAppearance.Transparent"
-                                                      Class="aspire-icon-button graph-game"
-                                                      Title="@Loc[nameof(Dashboard.Resources.Resources.ResourceGraphGamePlay)]"
-                                                      aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourceGraphGamePlay)]">
-                                            <FluentIcon Value="new AspireIcons.Size24.GameBot()" Color="Color.Primary" />
                                         </FluentButton>
                                     </div>
                                 </div>

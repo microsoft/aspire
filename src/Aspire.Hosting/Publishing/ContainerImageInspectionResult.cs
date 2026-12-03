@@ -47,8 +47,11 @@ public sealed class ContainerImageConfig
         ArgumentNullException.ThrowIfNull(entrypoint);
         ArgumentNullException.ThrowIfNull(command);
 
-        Entrypoint = entrypoint;
-        Command = command;
+        // Snapshot caller-owned lists so the inspection metadata cannot change through aliases
+        // after construction. Wrapping the copies prevents consumers from casting back to a
+        // mutable array.
+        Entrypoint = Array.AsReadOnly(entrypoint.ToArray());
+        Command = Array.AsReadOnly(command.ToArray());
         WorkingDirectory = workingDirectory;
     }
 
