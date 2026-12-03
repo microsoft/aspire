@@ -4,15 +4,15 @@ Aspire client integrations are classic .NET NuGet packages which are designed as
 
 ## Contribution guidelines
 
-We aim to have a diverse set of high quality Aspire client integrations, making it easy to pick from many different technologies when building Aspire apps. We expect to continue to add more client integrations, and we welcome contributions of others, but we explicitly don't want to include every possible client integration. The set will be gently curated: in order to make sure that client integrations are useful and dependable, we have some broad criteria below for client integrations contributed to dotnet/aspire. These will likely evolve over time based on feedback, but we expect some requirements (such as actively supported) to remain firm:
+We aim to have a diverse set of high quality Aspire client integrations, making it easy to pick from many different technologies when building Aspire apps. We expect to continue to add more client integrations, and we welcome contributions of others, but we explicitly don't want to include every possible client integration. The set will be gently curated: in order to make sure that client integrations are useful and dependable, we have some broad criteria below for client integrations contributed to microsoft/aspire. These will likely evolve over time based on feedback, but we expect some requirements (such as actively supported) to remain firm:
 
 1. We expect to welcome any client integrations that would have value to Aspire users and align with what Aspire is intended to do, subject to the below.
 2. We don't expect to choose preferred techs. For example, if there are two commonly used providers for database XYZ, we are comfortable with having one client integration for each. We would like client integration naming and granularity to be clear enough that customers can make informed decisions. Aspire is agnostic to your choice of cloud provider, too.
 3. We will require that the tech represented by the client integration is being actively supported. In most cases we expect that it is widely used, although we expect that part will be a judgement call.
-4. Client integrations contributed to dotnet/aspire must meet the same quality and completeness bar of other contributions. ie., we won't have a lower quality bar for experimental or niche client integrations.
+4. Client integrations contributed to microsoft/aspire must meet the same quality and completeness bar of other contributions. ie., we won't have a lower quality bar for experimental or niche client integrations.
 5. Where there's a client integration that meets the above criteria, but that isn't something we expect to be a high priority for the Aspire committers to maintain, we'll ask for a plan to sustain it (eg., motivated contributors ready to fix bugs in it)
 
-Note: only client integrations that are built from dotnet/aspire will be able to use the Aspire package name prefix. There is no technical barrier to using client integrations built elsewhere, without the Aspire prefix, but currently our idea is that all broadly available Aspire client integrations will live here in dotnet/aspire and have the Aspire package prefix. We welcome feedback on this and all the other principles listed here, though.
+Note: only client integrations that are built from microsoft/aspire will be able to use the Aspire package name prefix. There is no technical barrier to using client integrations built elsewhere, without the Aspire prefix, but currently our idea is that all broadly available Aspire client integrations will live here in microsoft/aspire and have the Aspire package prefix. We welcome feedback on this and all the other principles listed here, though.
 
 In summary we encourage and are excited to accept contributions of client integrations, but it's probably a good idea to first open an issue to discuss any new potential client integration before offering a PR, to make sure we're all in agreement that it's a good fit with these principles.
 
@@ -29,6 +29,9 @@ The Aspire client integration must support [all supported versions of .NET](http
 | 8.x                 | `net8.0`                      |
 | 9.x                 | `net8.0` (+`net9.0` optional) |
 | 13.x                | `net8.0` (+`net9.0`, `net10.0` optional) |
+| 17.x                | `net10.0` (+`net11.0` for multitargeted packages) |
+
+Framework-aligned dependencies follow each target's major version. EF providers that do not yet support EF Core 11 (MongoDB, Microting and Oracle) target only `net10.0` with their EF Core 10 provider. Npgsql targets both frameworks with the matching EF provider.
 
 ### Dependency Versioning
 
@@ -40,14 +43,16 @@ Aspire client integration packages will be serviced regularly, capturing the lat
 
 In the situation that a client library associated with an Aspire client integration package releases an update with a breaking change, the nature of the change will be assessed to determine its impact severity on the associated Aspire client integration package and Aspire applications that depend on it. If it’s decided that the change has high enough impact such that it would constitute a breaking change necessary to address, the Aspire client integration package will be split into 2 packages to support both versions.
 
-To understand how this will work, an example of this is the `RabbitMQ.Client` library made many large breaking changes between version `6.8.1` and `7.0.0`. To handle this:
+As a historical example, the `RabbitMQ.Client` library made many large breaking changes between version `6.8.1` and `7.0.0`. The following scenario illustrates how versioned packages supported that transition during Aspire 8.x and 9; it does not describe the currently maintained packages:
 
-1. For the current `Aspire.RabbitMQ.Client` package, we put a NuGet version limit on our dependency: `[6.8.1,7.0.0)`. This way people won't be able to update to the `7.0.0` version, which will break their app.
-2. When `RabbitMQ.Client` ships an official `7.0.0` stable package during the Aspire `8.x` lifetime, we can add a new, forked client integration named `Aspire.RabbitMQ.Client.v7` which will have a dependency on `7.0.0` and contain any updates so the Aspire client integration will work with v7. People who explicitly want to use v7 can opt into using this package.
-3. When Aspire 9 ships, we can "swap" the dependencies around.
-    - The `Aspire.RabbitMQ.Client` package will be updated to depend on v7 of `RabbitMQ.Client`.
-    - If `RabbitMQ.Client` v6 is still in support, we can create `Aspire.RabbitMQ.Client.v6` which has the dependency limit `[6.8.1, 7.0.0)` and works with the version 6 of RabbitMQ.Client.
-    - `Aspire.RabbitMQ.Client.v7` will be dead-ended. We won't make new Aspire 9 versions of this package.
+1. For the Aspire 8.x `Aspire.RabbitMQ.Client` package, we put a NuGet version limit on our dependency: `[6.8.1,7.0.0)`. This prevented applications from inadvertently updating to the breaking `7.0.0` version.
+2. When `RabbitMQ.Client` shipped an official `7.0.0` stable package during the Aspire `8.x` lifetime, we added a new, forked client integration named `Aspire.RabbitMQ.Client.v7` with a dependency on `7.0.0` and the updates needed to work with v7. This let people explicitly opt into using v7.
+3. When Aspire 9 shipped, we "swapped" the dependencies around.
+    - The `Aspire.RabbitMQ.Client` package was updated to depend on v7 of `RabbitMQ.Client`.
+    - We created `Aspire.RabbitMQ.Client.v6` with the dependency limit `[6.8.1, 7.0.0)` to continue supporting version 6 of RabbitMQ.Client.
+    - `Aspire.RabbitMQ.Client.v7` was dead-ended, with no new Aspire 9 versions of this package.
+
+The currently maintained integration is `Aspire.RabbitMQ.Client`, which uses RabbitMQ.Client 7.x. The version-suffixed packages in this historical example are no longer maintained in this repository.
 
 ## Icon
 

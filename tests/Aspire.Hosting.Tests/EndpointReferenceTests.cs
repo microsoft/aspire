@@ -2,11 +2,50 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
+using Aspire.Hosting.Utils;
+using Microsoft.AspNetCore.InternalTesting;
 
 namespace Aspire.Hosting.Tests;
 
+[Trait("Partition", "5")]
 public class EndpointReferenceTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BuilderGetEndpointPreservesCanonicalName(bool explicitNetwork)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var web = builder.AddContainer("web", "image").WithHttpEndpoint(targetPort: 8080);
+
+        var endpoint = explicitNetwork
+            ? web.GetEndpoint("HTTP", KnownNetworkIdentifiers.LocalhostNetwork)
+            : web.GetEndpoint("HTTP");
+
+        Assert.Equal("http", endpoint.EndpointName);
+        Assert.Same(web.Resource.Annotations.OfType<EndpointAnnotation>().Single(), endpoint.EndpointAnnotation);
+        Assert.Equal(explicitNetwork ? KnownNetworkIdentifiers.LocalhostNetwork : null, endpoint.ContextNetworkID);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BuilderGetEndpointSupportsLaterDeclaration(bool explicitNetwork)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var web = builder.AddContainer("web", "image");
+        var endpoint = explicitNetwork
+            ? web.GetEndpoint("http", KnownNetworkIdentifiers.LocalhostNetwork)
+            : web.GetEndpoint("http");
+        Assert.False(endpoint.Exists);
+
+        web.WithHttpEndpoint(targetPort: 8080);
+
+        Assert.True(endpoint.Exists);
+        Assert.Same(web.Resource.Annotations.OfType<EndpointAnnotation>().Single(), endpoint.EndpointAnnotation);
+    }
+
     [Fact]
     public async Task GetValueAsync_WaitsForEndpointAllocation()
     {
@@ -285,6 +324,45 @@ public class EndpointReferenceTests
         Assert.Null(targetPort);
     }
 
+    [Fact]
+    public void AllocatedEndpoint_ThrowsWhenNetworkIdDoesNotMatch()
+    {
+        var annotation = new EndpointAnnotation(ProtocolType.Tcp, KnownNetworkIdentifiers.LocalhostNetwork, uriScheme: "http", name: "http");
+
+        // Create an AllocatedEndpoint with a different network ID.
+        var mismatchedEndpoint = new AllocatedEndpoint(
+            annotation, "localhost", 8080,
+            EndpointBindingMode.SingleAddress,
+            targetPortExpression: null,
+            networkId: KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => annotation.AllocatedEndpoint = mismatchedEndpoint);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HostContextPreservesExplicitEndpointNetwork(bool explicitNetwork)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var server = builder.AddContainer("server", "image").WithHttpEndpoint(targetPort: 8080);
+        var caller = builder.AddContainer("caller", "image").Resource;
+        var endpoint = explicitNetwork
+            ? server.GetEndpoint("http", KnownNetworkIdentifiers.DefaultAspireContainerNetwork)
+            : server.GetEndpoint("http");
+        var annotation = endpoint.EndpointAnnotation;
+        annotation.AllocatedEndpoint = new(annotation, "localhost", 18080);
+        annotation.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(
+            KnownNetworkIdentifiers.DefaultAspireContainerNetwork,
+            new(annotation, "server", 8080, EndpointBindingMode.SingleAddress, networkId: KnownNetworkIdentifiers.DefaultAspireContainerNetwork));
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+
+        var value = await endpoint.Property(EndpointProperty.Url).GetValueAsync(
+            ValueProviderContext.ForHost(builder.ExecutionContext, caller), cts.Token);
+
+        Assert.Equal(explicitNetwork ? "http://server:8080" : "http://localhost:18080", value);
+    }
+
     [Theory]
     [InlineData(EndpointProperty.Url, ResourceKind.Host, ResourceKind.Host, "blah://localhost:1234")]
     [InlineData(EndpointProperty.Url, ResourceKind.Host, ResourceKind.Container, "blah://localhost:1234")]
@@ -330,9 +408,7 @@ public class EndpointReferenceTests
             : ("host.docker.internal", port);
 
         var containerEndpoint = new AllocatedEndpoint(annotation, containerHost, containerPort, EndpointBindingMode.SingleAddress, targetPortExpression: targetPort.ToString(), KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
-        var snapshot = new ValueSnapshot<AllocatedEndpoint>();
-        snapshot.SetValue(containerEndpoint);
-        annotation.AllAllocatedEndpoints.TryAdd(KnownNetworkIdentifiers.DefaultAspireContainerNetwork, snapshot);
+        annotation.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.DefaultAspireContainerNetwork, containerEndpoint);
 
         var expression = destination.GetEndpoint(annotation.Name).Property(property);
 
@@ -363,6 +439,277 @@ public class EndpointReferenceTests
         }
     }
 
+    [Fact]
+    public async Task WaitingForAllocatedEndpointWorks()
+    {
+        var resource = new TestResource("test");
+        var annotation = new EndpointAnnotation(ProtocolType.Tcp, uriScheme: "http", name: "http");
+        resource.Annotations.Add(annotation);
+        var endpointRef = new EndpointReference(resource, annotation);
+
+        var waitStarted = new SemaphoreSlim(0, 1);
+
+#pragma warning disable CA2012 // Use ValueTasks correctly
+        var consumer = new WithWaitStartedNotification<string?>(waitStarted, endpointRef.GetValueAsync(CancellationToken.None).GetAwaiter());
+#pragma warning restore CA2012 // Use ValueTasks correctly
+
+        await Task.WhenAll
+        (
+            Task.Run(async() =>
+            {
+                await waitStarted.WaitAsync();
+                var allocatedEndpoint = new AllocatedEndpoint(annotation, "localhost", 5000);
+                annotation.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.LocalhostNetwork, allocatedEndpoint);
+            }),
+            Task.Run(async () =>
+            {
+                var url = await consumer;
+                Assert.Equal("http://localhost:5000", url);
+            })
+        ).WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public void EndpointAnnotation_ThrowsWhenEndpointNameNotDefined_ListsAvailableEndpoints()
+    {
+        var resource = new TestResource("api-boston");
+        var httpEndpoint = new EndpointAnnotation(ProtocolType.Tcp, uriScheme: "https", name: "http");
+        resource.Annotations.Add(httpEndpoint);
+
+        var endpointRef = new EndpointReference(resource, "https");
+
+        var ex = Assert.Throws<InvalidOperationException>(() => endpointRef.EndpointAnnotation);
+        Assert.Contains("`https`", ex.Message);
+        Assert.Contains("`api-boston`", ex.Message);
+        Assert.Contains("Available endpoints", ex.Message);
+        Assert.Contains("`http`", ex.Message);
+    }
+
+    [Fact]
+    public void EndpointAnnotation_ThrowsWhenEndpointNameNotDefined_ListsMultipleAvailableEndpoints()
+    {
+        var resource = new TestResource("api");
+        resource.Annotations.Add(new EndpointAnnotation(ProtocolType.Tcp, uriScheme: "http", name: "http"));
+        resource.Annotations.Add(new EndpointAnnotation(ProtocolType.Tcp, uriScheme: "tcp", name: "grpc"));
+
+        var endpointRef = new EndpointReference(resource, "https");
+
+        var ex = Assert.Throws<InvalidOperationException>(() => endpointRef.EndpointAnnotation);
+        Assert.Contains("`https`", ex.Message);
+        Assert.Contains("`http`", ex.Message);
+        Assert.Contains("`grpc`", ex.Message);
+    }
+
+    [Fact]
+    public void EndpointAnnotation_ThrowsWhenResourceHasNoEndpoints_MessageIsClear()
+    {
+        var resource = new TestResource("api");
+
+        var endpointRef = new EndpointReference(resource, "https");
+
+        var ex = Assert.Throws<InvalidOperationException>(() => endpointRef.EndpointAnnotation);
+        Assert.Contains("`https`", ex.Message);
+        Assert.Contains("`api`", ex.Message);
+        Assert.Contains("no endpoints defined", ex.Message);
+    }
+
+    [Fact]
+    public void EndpointAnnotation_ThrowsWithCustomErrorMessageWhenSet()
+    {
+        var resource = new TestResource("api");
+        resource.Annotations.Add(new EndpointAnnotation(ProtocolType.Tcp, uriScheme: "http", name: "http"));
+
+        var endpointRef = new EndpointReference(resource, "https") { ErrorMessage = "custom message" };
+
+        var ex = Assert.Throws<InvalidOperationException>(() => endpointRef.EndpointAnnotation);
+        Assert.Equal("custom message", ex.Message);
+    }
+
+    [Fact]
+    public void BrowserOriginsSelectsEndpointProperty()
+    {
+        var resource = new TestResource("frontend");
+        var endpoint = new EndpointReference(resource, "http");
+        var origins = endpoint.BrowserOrigins;
+
+        Assert.Equal(EndpointProperty.BrowserOrigins, origins.Property);
+        Assert.Equal(EndpointProperty.PrimaryBrowserOrigin, endpoint.PrimaryBrowserOrigin.Property);
+        Assert.Equal("{frontend.bindings.http.primaryBrowserOrigin}", endpoint.PrimaryBrowserOrigin.ValueExpression);
+        Assert.Same(endpoint, origins.Endpoint);
+        Assert.Same(endpoint, Assert.Single(((IValueWithReferences)origins).References));
+        Assert.Empty(resource.Annotations);
+    }
+
+    [Fact]
+    public async Task BrowserOriginsKeepAllocatedEndpointAfterCustomOrigins()
+    {
+        var resource = new TestResource("frontend");
+        resource.Annotations.Add(new EndpointAnnotation(ProtocolType.Tcp, uriScheme: "https"));
+        var endpoint = resource.GetEndpoint("https");
+        endpoint.EndpointAnnotation.AllocatedEndpoint = new(endpoint.EndpointAnnotation, "localhost", 8443);
+        endpoint.EndpointAnnotation.BrowserUrlsSnapshot.SetValue(
+        [
+            new() { Url = "https://localhost:8443/original" },
+            new() { Url = "https://public.example/path" },
+            new() { Url = "https://alias.example/home" },
+            new() { Url = "https://public.example/duplicate" }
+        ]);
+
+        Assert.Equal("https://public.example,https://alias.example,https://localhost:8443", await endpoint.BrowserOrigins.GetValueAsync());
+        Assert.Equal("https://public.example", await endpoint.PrimaryBrowserOrigin.GetValueAsync());
+    }
+
+    [Theory]
+    [InlineData("https", "https://localhost:8443")]
+    [InlineData("tcp", "")]
+    public async Task BrowserOriginsWithNoDisplayUrlsIncludeOnlyHttpAllocatedEndpoints(string scheme, string expected)
+    {
+        var resource = new TestResource("frontend");
+        resource.Annotations.Add(new EndpointAnnotation(ProtocolType.Tcp, uriScheme: scheme));
+        var endpoint = resource.GetEndpoint(scheme);
+        endpoint.EndpointAnnotation.AllocatedEndpoint = new(endpoint.EndpointAnnotation, "localhost", 8443);
+        endpoint.EndpointAnnotation.BrowserUrlsSnapshot.SetValue([]);
+
+        Assert.Equal(expected, await endpoint.BrowserOrigins.GetValueAsync());
+        Assert.Equal(expected, await endpoint.PrimaryBrowserOrigin.GetValueAsync());
+    }
+
+    [Fact]
+    public async Task BrowserOriginsDeduplicateAllocatedEndpointAndFollowAllocationChanges()
+    {
+        var resource = new TestResource("frontend");
+        resource.Annotations.Add(new EndpointAnnotation(ProtocolType.Tcp, uriScheme: "https"));
+        var endpoint = resource.GetEndpoint("https");
+        endpoint.EndpointAnnotation.AllocatedEndpoint = new(endpoint.EndpointAnnotation, "frontend.example", 443);
+        endpoint.EndpointAnnotation.BrowserUrlsSnapshot.SetValue([new() { Url = "https://frontend.example/path" }]);
+
+        Assert.Equal("https://frontend.example", await endpoint.BrowserOrigins.GetValueAsync());
+
+        endpoint.EndpointAnnotation.AllocatedEndpoint = new(endpoint.EndpointAnnotation, "replacement.example", 443);
+
+        Assert.Equal("https://frontend.example,https://replacement.example", await endpoint.BrowserOrigins.GetValueAsync());
+        Assert.Equal("https://frontend.example", await endpoint.PrimaryBrowserOrigin.GetValueAsync());
+    }
+
+    [Fact]
+    public async Task BrowserOriginsAreEndpointScoped()
+    {
+        var resource = new TestResource("frontend");
+        resource.Annotations.Add(new EndpointAnnotation(ProtocolType.Tcp, uriScheme: "http"));
+        resource.Annotations.Add(new EndpointAnnotation(ProtocolType.Tcp, uriScheme: "https"));
+        resource.GetEndpoint("http").EndpointAnnotation.BrowserUrlsSnapshot.SetValue([new() { Url = "http://frontend.example" }]);
+        resource.GetEndpoint("https").EndpointAnnotation.BrowserUrlsSnapshot.SetValue([new() { Url = "https://separate.example" }]);
+
+        Assert.Equal("http://frontend.example", await resource.GetEndpoint("HTTP").BrowserOrigins.GetValueAsync());
+        Assert.Equal("https://separate.example", await resource.GetEndpoint("https").BrowserOrigins.GetValueAsync());
+    }
+
+    [Fact]
+    public async Task BrowserOriginsIgnoreServiceDiscoveryNetworkContext()
+    {
+        var resource = new TestResource("frontend");
+        resource.Annotations.Add(new EndpointAnnotation(ProtocolType.Tcp, uriScheme: "http"));
+        var host = resource.GetEndpoint("http", KnownNetworkIdentifiers.LocalhostNetwork);
+        var container = resource.GetEndpoint("http", KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+        host.EndpointAnnotation.BrowserUrlsSnapshot.SetValue([new() { Url = "https://public.example/app" }]);
+
+        Assert.Equal("https://public.example", await host.BrowserOrigins.GetValueAsync());
+        Assert.Equal("https://public.example", await container.BrowserOrigins.GetValueAsync());
+        Assert.Equal("https://public.example", await host.PrimaryBrowserOrigin.GetValueAsync());
+        Assert.Equal("https://public.example", await container.PrimaryBrowserOrigin.GetValueAsync(
+            new ValueProviderContext { Network = KnownNetworkIdentifiers.DefaultAspireContainerNetwork }));
+    }
+
+    [Theory]
+    [InlineData(EndpointProperty.BrowserOrigins, "http://preferred.example:8080,https://frontend.example,https://127.0.0.1:8443,https://frontend.example:9443")]
+    [InlineData(EndpointProperty.PrimaryBrowserOrigin, "http://preferred.example:8080")]
+    public async Task BrowserOriginPropertiesResolveFinalizedUrls(EndpointProperty property, string expected)
+    {
+        var resource = new TestResource("frontend");
+        resource.Annotations.Add(new EndpointAnnotation(ProtocolType.Tcp, uriScheme: "http"));
+        var endpoint = resource.GetEndpoint("http");
+        endpoint.EndpointAnnotation.BrowserUrlsSnapshot.SetValue(
+        [
+            new() { Url = "http://preferred.example:8080/app" },
+            new() { Url = "https://frontend.example/app" },
+            new() { Url = "https://frontend.example:443/swagger" },
+            new() { Url = "https://127.0.0.1:8443/" },
+            new() { Url = "https://frontend.example:9443/" }
+        ]);
+
+        Assert.Equal(expected, await endpoint.Property(property).GetValueAsync());
+    }
+
+    [Theory]
+    [InlineData("https://b\u00fccher.example:443/app?x=1#top", "https://xn--bcher-kva.example")]
+    [InlineData("https://[::1]:443/app", "https://[::1]")]
+    [InlineData("http://127.0.0.1:8080/app", "http://127.0.0.1:8080")]
+    [InlineData("https://user:password@frontend.example:9443/app", "https://frontend.example:9443")]
+    public async Task BrowserOriginsNormalizeAuthority(string url, string expected)
+    {
+        var resource = new TestResource("frontend");
+        resource.Annotations.Add(new EndpointAnnotation(ProtocolType.Tcp, uriScheme: "http"));
+        var endpoint = resource.GetEndpoint("http");
+        endpoint.EndpointAnnotation.BrowserUrlsSnapshot.SetValue([new() { Url = url }]);
+
+        Assert.Equal(expected, await endpoint.BrowserOrigins.GetValueAsync());
+        Assert.Equal(expected, await endpoint.PrimaryBrowserOrigin.GetValueAsync());
+    }
+
+    [Theory]
+    [InlineData(EndpointProperty.BrowserOrigins)]
+    [InlineData(EndpointProperty.PrimaryBrowserOrigin)]
+    public async Task BrowserOriginPropertiesSupportCancellation(EndpointProperty property)
+    {
+        var resource = new TestResource("frontend");
+        resource.Annotations.Add(new EndpointAnnotation(ProtocolType.Tcp, uriScheme: "http"));
+        using var cts = new CancellationTokenSource();
+        var value = resource.GetEndpoint("http").Property(property).GetValueAsync(cts.Token);
+        Assert.False(value.IsCompleted);
+        cts.Cancel();
+
+        await Assert.ThrowsAsync<TaskCanceledException>(async () => await value);
+    }
+
+    [Theory]
+    [InlineData(EndpointProperty.BrowserOrigins)]
+    [InlineData(EndpointProperty.PrimaryBrowserOrigin)]
+    public async Task BrowserOriginPropertiesAwaitFinalizedUrlsRegardlessOfExecutionMode(EndpointProperty property)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var frontend = builder.AddContainer("frontend", "image").WithHttpEndpoint(targetPort: 8080);
+        var endpoint = frontend.GetEndpoint("http");
+        var expression = endpoint.Property(property);
+
+        using var cts = new CancellationTokenSource();
+        var value = expression.GetValueAsync(new ValueProviderContext { ExecutionContext = builder.ExecutionContext }, cts.Token);
+
+        Assert.False(value.IsCompleted);
+        endpoint.EndpointAnnotation.BrowserUrlsSnapshot.SetValue([new() { Url = "https://frontend.example/app" }]);
+        Assert.Equal("https://frontend.example",
+            await value.AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+    }
+
+    [Fact]
+    public async Task BrowserOriginDependencyDiscoveryDoesNotCreateParametersOrMutateReferences()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        using var publishingBuilder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var frontend = builder.AddContainer("frontend", "image").WithHttpEndpoint(targetPort: 8080);
+        var endpoint = frontend.GetEndpoint("http");
+        var origin = endpoint.BrowserOrigins;
+        var backend = builder.AddContainer("backend", "image").WithEnvironment("ORIGIN", origin);
+        endpoint.EndpointAnnotation.BrowserUrlsSnapshot.SetValue([new() { Url = "https://local.example" }]);
+
+        foreach (var context in new[] { publishingBuilder.ExecutionContext, builder.ExecutionContext, publishingBuilder.ExecutionContext })
+        {
+            var dependencies = await backend.Resource.GetResourceDependenciesAsync(context);
+            Assert.Empty(dependencies.OfType<ParameterResource>());
+            Assert.Same(endpoint, Assert.Single(((IValueWithReferences)origin).References));
+            Assert.Equal("https://local.example", await origin.GetValueAsync());
+        }
+    }
+
     public enum ResourceKind
     {
         Host,
@@ -371,5 +718,38 @@ public class EndpointReferenceTests
 
     private sealed class TestResource(string name) : Resource(name), IResourceWithEndpoints
     {
+    }
+
+    private struct WithWaitStartedNotification<T>
+    {
+        private readonly WaitStartedNotificationAwaiter<T> _awaiter;
+
+        public WithWaitStartedNotification(SemaphoreSlim waitStarted, ValueTaskAwaiter<T> inner)
+        {
+            _awaiter = new WaitStartedNotificationAwaiter<T>(waitStarted, inner);
+        }
+        public WaitStartedNotificationAwaiter<T> GetAwaiter() => _awaiter;
+    }
+
+    private struct WaitStartedNotificationAwaiter<T>: INotifyCompletion
+    {
+        private readonly ValueTaskAwaiter<T> _inner;
+        private readonly SemaphoreSlim _waitStarted;
+
+        public WaitStartedNotificationAwaiter(SemaphoreSlim waitStarted, ValueTaskAwaiter<T> inner)
+        {
+            _waitStarted = waitStarted;
+            _inner = inner;
+        }
+
+        public bool IsCompleted => false; // Force continuation
+
+        public void OnCompleted(Action continuation)
+        {
+            _waitStarted.Release();
+            _inner.OnCompleted(continuation);
+        }
+
+        public T GetResult() => _inner.GetResult();
     }
 }

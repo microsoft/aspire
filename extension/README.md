@@ -1,101 +1,92 @@
+# Your whole distributed app, one F5 away.
 
-# Aspire VS Code Extension
+![Aspire logo](https://raw.githubusercontent.com/microsoft/aspire/main/extension/aspire-logo-128.png)
 
-The Aspire VS Code extension provides a set of commands and tools to help you work with Aspire and Aspire AppHost projects directly from Visual Studio Code.
+The official Aspire extension for Visual Studio Code brings your AppHost, resources, debuggers, and dashboard into one development loop.
 
-## Commands
+[Get started](https://aspire.dev/get-started/aspire-vscode-extension/) ·
+[Documentation](https://aspire.dev/docs/) ·
+[Integrations](https://aspire.dev/integrations/gallery/)
 
-The extension adds the following commands to VS Code:
+## Start here
 
-| Command | Description | Availability |
-|---------|-------------|--------------|
-| Aspire: New Aspire project | Create a new Aspire apphost or starter app from a template. | Available |
-| Aspire: Add an integration | Add a hosting integration (`Aspire.Hosting.*`) to the Aspire apphost. | Available |
-| Aspire: Configure launch.json | Adds the default Aspire debugger launch configuration to your workspace's `launch.json`, which will detect and run the apphost in the workspace. | Available |
-| Aspire: Manage configuration settings | Manage configuration settings including feature flags. | Available |
-| Aspire: Open Aspire terminal | Open an Aspire VS Code terminal for working with Aspire projects. | Available |
-| Aspire: Publish deployment artifacts | Generates deployment artifacts for an Aspire apphost. | Preview |
-| Aspire: Deploy app | Deploy the contents of an Aspire apphost to its defined deployment targets. | Preview |
-| Aspire: Update integrations | Update hosting integrations and Aspire SDK in the apphost. | Preview |
+An **AppHost** defines your app in code: services, containers, databases, front ends, and the connections between them.
 
-All commands are available from the Command Palette (`Cmd+Shift+P` or `Ctrl+Shift+P`) and are grouped under the "Aspire" category.
+1. Open an Aspire project or create a new one using the Aspire view.
+2. Choose your AppHost and press **F5**. Aspire starts every resource in the right order and connects supported debuggers.
+3. Use the **Aspire** view and **Aspire Dashboard** to follow resources, endpoints, logs, traces, and metrics.
 
-## Debugging
+## A better inner dev loop
 
-To run an Aspire application using the Aspire VS Code extension, you must be using Aspire 9.5 or higher. Some features are only available when certain VS Code extensions are installed and available. See the feature matrix below:
+- **Run your apps:** Start, debug, and stop an Aspire application, or use the available start, stop, and restart actions for individual resources, from the Aspire view.
+- **Debug across your stack:** Aspire debug sessions support C#, JavaScript, Python, Go, Java, and Rust application resources when the corresponding debugger is available. Java and Rust debugging require Aspire 13.6 or later. Go AppHosts (`apphost.go`) are debugged with the Go extension's Delve adapter when the Go extension is installed.
+- **Attach to running resources:** Attach to .NET and Go resources from the Aspire view. If a debugger extension is missing or disabled, open Extensions from the notification, install or enable it, and retry without restarting the AppHost.
+- **See live health and analytics:** Open the Aspire dashboard for resource health, endpoints, console logs, structured logs, distributed traces, and metrics.
+- **Monitor without leaving VS Code:** See resource health summaries and quick actions beside resource definitions in your AppHost.
+- **Move toward production.** Deploy, publish artifacts, and run pipeline steps using the Aspire view.
 
-| Feature | Requirement | Notes |
-|---------|-------------|-------|
-| Debug C# projects | [C# Dev Kit](https://marketplace.visualstudio.com/items?itemName=ms-dotnettools.csdevkit) or [C# for Visual Studio Code](https://marketplace.visualstudio.com/items?itemName=ms-dotnettools.csharp) | The C# extension is required for debugging .NET projects. Apphosts will be built in VS Code if C# Dev Kit is available. |
-| Debug Python projects | [Python extension](https://marketplace.visualstudio.com/items?itemName=ms-python.python) | Required for debugging Python projects |
+## AppHost launch profiles
 
-To run and debug your Aspire application, add an entry to the workspace `launch.json`. You can change the apphost to run by setting the `program` field to an apphost project file based on the below example:
+Select a profile from your .NET AppHost's `Properties/launchSettings.json` (or `apphost.run.json` for a file-based AppHost) in `.vscode/launch.json`. This example selects `h2`; adjust `program` and the profile name for your AppHost:
 
 ```json
 {
-    "type": "aspire",
-    "request": "launch",
-    "name": "Aspire: Launch MyAppHost",
-    "program": "${workspaceFolder}/MyAppHost/MyAppHost.csproj"
-}
-```
-
-## Requirements
-
-### Aspire CLI
-
-The [Aspire CLI](https://aspire.dev/get-started/install-cli/) must be installed and available on the path. You can install using the following scripts.
-
-On Windows:
-
-```powershell
-irm https://aspire.dev/install.ps1 | iex
-```
-
-On Linux or macOS:
-
-```sh
-curl -sSL https://aspire.dev/install.sh | bash
-```
-
-### .NET
-
-[.NET 8+](https://dotnet.microsoft.com/en-us/download) must be installed.
-
-## Feedback and Issues
-
-Please report [issues](https://github.com/dotnet/aspire/issues/new?template=10_bug_report.yml&labels=area-extension) or [feature requests](https://github.com/dotnet/aspire/issues/new?template=20_feature-request.yml&labels=area-extension) on the Aspire [GitHub repository](https://github.com/dotnet/aspire/issues) using the label `area-extension`.
-
-## Customizing debugger attributes for resources
-
-| Language | Debugger entry |
-|----------|-----------------|
-| C# | project |
-| Python | python |
-
-The debuggers property stores common debug configuration properties for different types of Aspire services.
-C#-based services have common debugging properties under `project`. Python-based services have their common properties under `python`.
-There is also a special entry for the apphost (`apphost`). For example:
-
-```json
-{
-    "type": "aspire",
-    "request": "launch",
-    "name": "Aspire: Launch MyAppHost",
-    "program": "${workspaceFolder}/MyAppHost/MyAppHost.csproj",
-    "debuggers": {
-        "project": {
-            "console": "integratedTerminal",
-            "logging": {
-                "moduleLoad": false
-            }
-        },
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "aspire",
+      "request": "launch",
+      "name": "Nested h2",
+      "program": "${workspaceFolder}/AppHost/AppHost.csproj",
+      "dashboardBrowser": "none",
+      "debuggers": {
         "apphost": {
-            "stopAtEntry": true
+          "launchProfile": "h2"
         }
+      }
     }
+  ]
 }
 ```
+
+For .NET AppHosts, `debuggers.apphost.launchProfile` takes precedence over `debuggers.project.launchProfile`, which takes precedence over top-level `launchProfile`.
+
+The selection works with or without the C# extension, including Run Without Debugging. When the C# extension is disabled or not installed, the CLI must support `--launch-profile`; unsupported versions report an error instead of ignoring the selection. In this mode, launch profiles require the `run` command; `publish`, `deploy`, and `do` reject the selection.
+
+Without the C# extension, `disableLaunchProfile: true` has no effect and displays a warning: the CLI still applies the default AppHost launch profile. Install or enable the C# extension to disable launch profiles.
+
+## Bring your stack
+
+Aspire can bring together C#, TypeScript and JavaScript, Python, Go, Java, containers, databases, cloud resources, and more. Browse the [integration gallery](https://aspire.dev/integrations/gallery/) to find the pieces your app needs.
+
+### Go AppHost debugging (Preview)
+
+Go AppHosts support resource CodeLens and gutter state indicators. Debugging an `apphost.go` requires the [Go extension](https://marketplace.visualstudio.com/items?itemName=golang.Go) and [Delve](https://github.com/go-delve/delve). If Go debugger support is missing or disabled, **Debug** offers setup instead of starting the AppHost without a debugger; **Run Without Debugging** remains available. The same setup check applies to Java and Rust AppHosts.
+
+The Go extension selects the debugger's Go toolchain through its own settings (`go.goroot` and `go.alternateTools`), while Aspire CLI resolves `go` on its environment's `PATH`. Keep those selections aligned when using multiple Go installations. Aspire does not override the Go extension's toolchain settings.
+
+## Chat tools for agents
+
+The extension contributes `aspire_apphost_start`, `aspire_apphost_stop`, and `aspire_resource_debug` language model tools. They only accept AppHosts and resources already discovered in a trusted workspace, reject arbitrary or absolute paths, and ask the user to confirm before acting. Resource debugging attaches to a running resource, including .NET and Go resources started with **Run Without Debugging** in VS Code; it does not start or restart one.
+
+Go resources started with **Run Without Debugging** use DCP-managed `go run`, just like CLI starts, so the debugger can attach later. Actual debug launches still use VS Code and Delve; `debuggers.go` overrides apply to those IDE-managed launches.
+
+Attachment to a .NET resource launched by `dotnet watch` is unavailable when arguments follow its first `--`. SDK versions interpret that separator differently, so Aspire declines attachment rather than guessing which build output is running. The resource continues running; normal `dotnet run` launches are unaffected.
+
+Resource-debug confirmation is bound to the resolved AppHost. If discovery initially fails or a path points to a different AppHost before attachment, the tool refuses the operation; retry with a fresh confirmation after the intended AppHost has been discovered.
+
+## Learn more
+
+- [Aspire extension for Visual Studio Code](https://aspire.dev/get-started/aspire-vscode-extension/)
+- [Build your first Aspire app](https://aspire.dev/get-started/first-app/)
+- [Explore the Aspire Dashboard](https://aspire.dev/dashboard/overview/)
+- [Read the Aspire documentation](https://aspire.dev/docs/)
+
+## Feedback and contributions
+
+Found a bug or have an idea? [Report an issue](https://github.com/microsoft/aspire/issues/new?template=10_bug_report.yml&labels=area-vscode-extension) or [request a feature](https://github.com/microsoft/aspire/issues/new?template=20_feature-request.yml&labels=area-vscode-extension).
+
+Interested in contributing to the Aspire VS Code experience? Read the [contributor guide](https://github.com/microsoft/aspire/blob/main/extension/CONTRIBUTING.md) and pick up a [`good first issue`](https://github.com/microsoft/aspire/issues?q=is%3Aissue+is%3Aopen+label%3Aarea-vscode-extension+label%3A%22good+first+issue%22).
 
 ## License
 

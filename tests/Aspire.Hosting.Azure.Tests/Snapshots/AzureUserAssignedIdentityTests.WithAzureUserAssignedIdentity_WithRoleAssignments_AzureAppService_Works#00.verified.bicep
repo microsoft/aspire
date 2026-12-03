@@ -1,8 +1,6 @@
 @description('The location for the resource(s) to be deployed.')
 param location string = resourceGroup().location
 
-param myappwebsiteHostName string = '${take('${toLower('myapp')}-${uniqueString(resourceGroup().id)}', 60)}.azurewebsites.net'
-
 param appservice_outputs_azure_container_registry_endpoint string
 
 param appservice_outputs_planid string
@@ -124,3 +122,7 @@ resource slotConfigNames 'Microsoft.Web/sites/config@2025-03-01' = {
   }
   parent: webapp
 }
+
+output resourceId string = webapp.id
+
+output resourceLocation string = toLower(replace(webapp.location, ' ', ''))

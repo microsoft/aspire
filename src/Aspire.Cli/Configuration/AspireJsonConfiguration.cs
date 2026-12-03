@@ -4,6 +4,8 @@
 using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Aspire.Cli.Agents.AspireSkills;
+using Aspire.Cli.Packaging;
 
 namespace Aspire.Cli.Configuration;
 
@@ -30,6 +32,7 @@ internal sealed class AspireJsonConfiguration
     /// </summary>
     [JsonPropertyName("appHostPath")]
     [LocalAspireJsonConfigurationProperty]
+    [HiddenFromConfigurationSchema]
     [Description("The path to the AppHost entry point file (e.g., \"Program.cs\", \"app.ts\"). Relative to the directory containing .aspire/settings.json.")]
     public string? AppHostPath { get; set; }
 
@@ -73,6 +76,21 @@ internal sealed class AspireJsonConfiguration
     [JsonConverter(typeof(FlexibleBooleanDictionaryConverter))]
     [Description("Feature flags for enabling/disabling experimental or optional features. Key is feature name, value is enabled (true) or disabled (false).")]
     public Dictionary<string, bool>? Features { get; set; }
+
+    [JsonPropertyName(SkillSource.SectionName)]
+    [Description("Named agent skill sources, merged across configuration layers. The built-in default source remains enabled unless explicitly disabled. " + SourceNameValidator.Description)]
+    public Dictionary<string, SkillSource>? SkillSources { get; set; }
+
+    [JsonPropertyName(IntegrationSourceConfiguration.SectionName)]
+    [Description("Named NuGet integration sources and allowed package patterns, merged across configuration layers. " + SourceNameValidator.Description)]
+    public Dictionary<string, IntegrationSourceConfiguration>? IntegrationSources { get; set; }
+
+    /// <summary>
+    /// Port allocation configuration.
+    /// </summary>
+    [JsonPropertyName(AspireConfigPortAllocation.SectionName)]
+    [Description("Port allocation configuration.")]
+    public AspireConfigPortAllocation? PortAllocation { get; set; }
 
     /// <summary>
     /// Captures any additional properties not explicitly defined in this class.
@@ -163,32 +181,65 @@ internal sealed class AspireJsonConfiguration
     }
 
     /// <summary>
-    /// Gets all package references including the base Aspire.Hosting packages.
-    /// Uses the SdkVersion for base packages.
-    /// Note: Aspire.Hosting.AppHost is an SDK package (not a runtime DLL) and is excluded.
+    /// Gets the effective SDK version for package-based AppHost preparation.
+    /// Falls back to <paramref name="defaultSdkVersion"/> when no SDK version is configured.
     /// </summary>
-    /// <returns>Enumerable of (PackageName, Version) tuples.</returns>
-    public IEnumerable<(string Name, string Version)> GetAllPackages()
+    public string GetEffectiveSdkVersion(string defaultSdkVersion)
     {
-        var sdkVersion = SdkVersion ?? throw new InvalidOperationException("SdkVersion must be set before calling GetAllPackages. Use LoadOrCreate to ensure it's set.");
+        return string.IsNullOrWhiteSpace(SdkVersion) ? defaultSdkVersion : SdkVersion;
+    }
 
-        // Base packages always included (Aspire.Hosting.AppHost is an SDK, not a runtime DLL)
-        yield return ("Aspire.Hosting", sdkVersion);
+    /// <summary>
+    /// Gets all integration references (both NuGet packages and project references)
+    /// including the base Aspire.Hosting package.
+    /// A value ending in ".csproj" is treated as a project reference; otherwise as a NuGet version.
+    /// Empty package versions are resolved to the effective SDK version.
+    /// </summary>
+    /// <param name="defaultSdkVersion">Default SDK version to use when not configured.</param>
+    /// <param name="settingsDirectory">The directory containing .aspire/settings.json, used to resolve relative project paths.</param>
+    /// <returns>Enumerable of IntegrationReference objects.</returns>
+    public IEnumerable<IntegrationReference> GetIntegrationReferences(string defaultSdkVersion, string settingsDirectory)
+    {
+        var sdkVersion = GetEffectiveSdkVersion(defaultSdkVersion);
 
-        // Additional packages from settings
-        if (Packages is not null)
+        // Base package always included
+        yield return IntegrationReference.FromPackage("Aspire.Hosting", sdkVersion);
+
+        if (Packages is null)
         {
-            foreach (var (packageName, version) in Packages)
-            {
-                // Skip base packages and SDK-only packages
-                if (string.Equals(packageName, "Aspire.Hosting", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(packageName, "Aspire.Hosting.AppHost", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
+            yield break;
+        }
 
-                yield return (packageName, version);
+        foreach (var (packageName, value) in Packages)
+        {
+            // Skip base packages and SDK-only packages
+            if (string.Equals(packageName, "Aspire.Hosting", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(packageName, "Aspire.Hosting.AppHost", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var trimmedValue = value?.Trim();
+
+            if (string.IsNullOrEmpty(trimmedValue))
+            {
+                // NuGet package reference with no explicit version — fall back to the SDK version
+                yield return IntegrationReference.FromPackage(packageName, sdkVersion);
+                continue;
+            }
+
+            if (trimmedValue.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+            {
+                // Project reference — resolve relative path to absolute
+                var absolutePath = Path.GetFullPath(Path.Combine(settingsDirectory, trimmedValue));
+                yield return IntegrationReference.FromProject(packageName, absolutePath);
+            }
+            else
+            {
+                // NuGet package reference with explicit version
+                yield return IntegrationReference.FromPackage(packageName, trimmedValue);
             }
         }
     }
+
 }

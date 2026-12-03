@@ -11,80 +11,50 @@ on:
         required: false
         type: string
 
+env:
+  POLYGLOT_ASPIRE_CLI_CHANNEL: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref == 'refs/heads/main' && 'local' || 'daily' }}
+
 jobs:
   validate_python:
     name: Python SDK Validation
+    if: ${{ github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Download bundle
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+      - name: Download CLI archive
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: aspire-bundle-linux-x64
-          path: ${{ github.workspace }}/artifacts/bundle
+          name: cli-native-archives-linux-x64
+          path: ${{ github.workspace }}/artifacts/cli-archive
 
       - name: Download NuGet packages
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: built-nugets
           path: ${{ github.workspace }}/artifacts/nugets
 
       - name: Download RID-specific NuGet packages
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: built-nugets-for-linux-x64
           path: ${{ github.workspace }}/artifacts/nugets-rid
 
-      - name: Debug - List all downloaded artifacts
+      - name: Extract CLI artifact
         run: |
-          echo "=== DEBUG: Full artifact tree ==="
-          echo "Working directory: $(pwd)"
-          echo "GITHUB_WORKSPACE: ${{ github.workspace }}"
-          echo ""
-          echo "=== Setting execute permissions on bundle executables ==="
-          chmod +x ${{ github.workspace }}/artifacts/bundle/aspire || echo "aspire not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/runtime/dotnet || echo "dotnet not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/tools/aspire-nuget/aspire-nuget || echo "aspire-nuget not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/tools/dev-certs/aspire-dev-certs || echo "aspire-dev-certs not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/dashboard/aspire-dashboard || echo "Dashboard not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/aspire-server/aspire-server || echo "RemoteHost not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/dcp/dcp || echo "dcp not found"
-          echo ""
-          echo "=== artifacts/ directory ==="
-          ls -la ${{ github.workspace }}/artifacts/ || echo "artifacts/ does not exist"
-          echo ""
-          echo "=== artifacts/bundle/ directory ==="
-          ls -la ${{ github.workspace }}/artifacts/bundle/ || echo "artifacts/bundle/ does not exist"
-          echo ""
-          echo "=== artifacts/bundle/ recursive (first 3 levels) ==="
-          find ${{ github.workspace }}/artifacts/bundle -maxdepth 3 -type f 2>/dev/null | head -50 || echo "No files found"
-          find ${{ github.workspace }}/artifacts/bundle -maxdepth 3 -type d 2>/dev/null || echo "No directories found"
-          echo ""
-          echo "=== Check for aspire CLI ==="
-          ls -la ${{ github.workspace }}/artifacts/bundle/aspire 2>/dev/null || echo "aspire CLI not found at expected path"
-          find ${{ github.workspace }}/artifacts -name "aspire" -type f 2>/dev/null || echo "aspire CLI not found anywhere"
-          echo ""
-          echo "=== Check for runtime/dotnet ==="
-          ls -la ${{ github.workspace }}/artifacts/bundle/runtime/dotnet 2>/dev/null || echo "runtime/dotnet not found at expected path"
-          find ${{ github.workspace }}/artifacts -name "dotnet" -type f 2>/dev/null || echo "dotnet not found anywhere"
-          echo ""
-          echo "=== Check for key directories ==="
-          for dir in runtime dashboard dcp aspire-server tools; do
-            if [ -d "${{ github.workspace }}/artifacts/bundle/$dir" ]; then
-              echo "✓ $dir/ exists"
-              ls -la "${{ github.workspace }}/artifacts/bundle/$dir" | head -5
-            else
-              echo "✗ $dir/ MISSING"
-            fi
-          done
-          echo ""
-          echo "=== artifacts/nugets/ sample ==="
-          find ${{ github.workspace }}/artifacts/nugets -name "*.nupkg" 2>/dev/null | head -10 || echo "No nupkg files found"
-          echo ""
-          echo "=== artifacts/nugets-rid/ sample ==="
-          find ${{ github.workspace }}/artifacts/nugets-rid -name "*.nupkg" 2>/dev/null | head -10 || echo "No nupkg files found"
+          set -euo pipefail
+
+          echo "=== Extracting bundle-backed CLI from archive ==="
+          archive=$(find "${{ github.workspace }}/artifacts/cli-archive" -type f -name 'aspire-cli-linux-x64*.tar.gz' | head -n 1)
+          if [ -z "$archive" ]; then
+            echo "ERROR: CLI archive not found in ${{ github.workspace }}/artifacts/cli-archive"
+            find "${{ github.workspace }}/artifacts/cli-archive" -maxdepth 5 -type f || true
+            exit 1
+          fi
+
+          mkdir -p "${{ github.workspace }}/artifacts/bundle"
+          tar -xzf "$archive" -C "${{ github.workspace }}/artifacts/bundle"
 
       - name: Build Python validation image
         run: |
@@ -96,125 +66,107 @@ jobs:
       - name: Run Python SDK validation
         run: |
           docker run --rm \
+            -e ASPIRE_CLI_CHANNEL="${POLYGLOT_ASPIRE_CLI_CHANNEL}" \
             -v "${{ github.workspace }}:/workspace" \
             -v /var/run/docker.sock:/var/run/docker.sock \
             polyglot-python
 
   validate_go:
     name: Go SDK Validation
+    if: ${{ github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Download bundle
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+      - name: Download CLI archive
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: aspire-bundle-linux-x64
-          path: ${{ github.workspace }}/artifacts/bundle
+          name: cli-native-archives-linux-x64
+          path: ${{ github.workspace }}/artifacts/cli-archive
 
       - name: Download NuGet packages
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: built-nugets
           path: ${{ github.workspace }}/artifacts/nugets
 
       - name: Download RID-specific NuGet packages
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: built-nugets-for-linux-x64
           path: ${{ github.workspace }}/artifacts/nugets-rid
 
-      - name: Debug - List all downloaded artifacts
+      - name: Extract CLI artifact
         run: |
-          echo "=== DEBUG: Go validation - artifact tree ==="
-          echo "=== Setting execute permissions on bundle executables ==="
-          chmod +x ${{ github.workspace }}/artifacts/bundle/aspire || echo "aspire not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/runtime/dotnet || echo "dotnet not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/tools/aspire-nuget/aspire-nuget || echo "aspire-nuget not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/tools/dev-certs/aspire-dev-certs || echo "aspire-dev-certs not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/dashboard/aspire-dashboard || echo "Dashboard not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/aspire-server/aspire-server || echo "RemoteHost not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/dcp/dcp || echo "dcp not found"
-          echo ""
-          echo "=== artifacts/bundle/ ==="
-          ls -la ${{ github.workspace }}/artifacts/bundle/ || echo "bundle/ does not exist"
-          echo ""
-          echo "=== Bundle structure check ==="
-          for dir in runtime dashboard dcp aspire-server; do
-            if [ -d "${{ github.workspace }}/artifacts/bundle/$dir" ]; then
-              echo "✓ $dir/"
-            else
-              echo "✗ $dir/ MISSING"
-            fi
-          done
-          ls -la ${{ github.workspace }}/artifacts/bundle/aspire 2>/dev/null || echo "aspire CLI MISSING"
-          ls -la ${{ github.workspace }}/artifacts/bundle/runtime/dotnet 2>/dev/null || echo "runtime/dotnet MISSING"
+          set -euo pipefail
+
+          echo "=== Extracting bundle-backed CLI from archive ==="
+          archive=$(find "${{ github.workspace }}/artifacts/cli-archive" -type f -name 'aspire-cli-linux-x64*.tar.gz' | head -n 1)
+          if [ -z "$archive" ]; then
+            echo "ERROR: CLI archive not found in ${{ github.workspace }}/artifacts/cli-archive"
+            find "${{ github.workspace }}/artifacts/cli-archive" -maxdepth 5 -type f || true
+            exit 1
+          fi
+
+          mkdir -p "${{ github.workspace }}/artifacts/bundle"
+          tar -xzf "$archive" -C "${{ github.workspace }}/artifacts/bundle"
 
       - name: Build Go validation image
         run: |
           docker build \
-            -f .github/workflows/polyglot-validation/Dockerfile.go \
+            -f .github/workflows/polyglot-validation/Dockerfile.golang \
             -t polyglot-go \
             .github/workflows/polyglot-validation/
 
       - name: Run Go SDK validation
         run: |
           docker run --rm \
+            -e ASPIRE_CLI_CHANNEL="${POLYGLOT_ASPIRE_CLI_CHANNEL}" \
             -v "${{ github.workspace }}:/workspace" \
             -v /var/run/docker.sock:/var/run/docker.sock \
             polyglot-go
 
   validate_java:
     name: Java SDK Validation
+    if: ${{ github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Download bundle
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+      - name: Download CLI archive
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: aspire-bundle-linux-x64
-          path: ${{ github.workspace }}/artifacts/bundle
+          name: cli-native-archives-linux-x64
+          path: ${{ github.workspace }}/artifacts/cli-archive
 
       - name: Download NuGet packages
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: built-nugets
           path: ${{ github.workspace }}/artifacts/nugets
 
       - name: Download RID-specific NuGet packages
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: built-nugets-for-linux-x64
           path: ${{ github.workspace }}/artifacts/nugets-rid
 
-      - name: Debug - List all downloaded artifacts
+      - name: Extract CLI artifact
         run: |
-          echo "=== DEBUG: Java validation - artifact tree ==="
-          echo "=== Setting execute permissions on bundle executables ==="
-          chmod +x ${{ github.workspace }}/artifacts/bundle/aspire || echo "aspire not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/runtime/dotnet || echo "dotnet not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/tools/aspire-nuget/aspire-nuget || echo "aspire-nuget not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/tools/dev-certs/aspire-dev-certs || echo "aspire-dev-certs not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/dashboard/aspire-dashboard || echo "Dashboard not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/aspire-server/aspire-server || echo "RemoteHost not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/dcp/dcp || echo "dcp not found"
-          echo ""
-          echo "=== artifacts/bundle/ ==="
-          ls -la ${{ github.workspace }}/artifacts/bundle/ || echo "bundle/ does not exist"
-          echo ""
-          echo "=== Bundle structure check ==="
-          for dir in runtime dashboard dcp aspire-server; do
-            if [ -d "${{ github.workspace }}/artifacts/bundle/$dir" ]; then
-              echo "✓ $dir/"
-            else
-              echo "✗ $dir/ MISSING"
-            fi
-          done
-          ls -la ${{ github.workspace }}/artifacts/bundle/aspire 2>/dev/null || echo "aspire CLI MISSING"
-          ls -la ${{ github.workspace }}/artifacts/bundle/runtime/dotnet 2>/dev/null || echo "runtime/dotnet MISSING"
+          set -euo pipefail
+
+          echo "=== Extracting bundle-backed CLI from archive ==="
+          archive=$(find "${{ github.workspace }}/artifacts/cli-archive" -type f -name 'aspire-cli-linux-x64*.tar.gz' | head -n 1)
+          if [ -z "$archive" ]; then
+            echo "ERROR: CLI archive not found in ${{ github.workspace }}/artifacts/cli-archive"
+            find "${{ github.workspace }}/artifacts/cli-archive" -maxdepth 5 -type f || true
+            exit 1
+          fi
+
+          mkdir -p "${{ github.workspace }}/artifacts/bundle"
+          tar -xzf "$archive" -C "${{ github.workspace }}/artifacts/bundle"
 
       - name: Build Java validation image
         run: |
@@ -226,62 +178,53 @@ jobs:
       - name: Run Java SDK validation
         run: |
           docker run --rm \
+            -e ASPIRE_CLI_CHANNEL="${POLYGLOT_ASPIRE_CLI_CHANNEL}" \
             -v "${{ github.workspace }}:/workspace" \
             -v /var/run/docker.sock:/var/run/docker.sock \
             polyglot-java
 
   validate_rust:
     name: Rust SDK Validation
+    if: ${{ github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
     # Rust SDK has known issues - don't fail the workflow
     continue-on-error: true
     steps:
       - name: Checkout code
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Download bundle
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+      - name: Download CLI archive
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: aspire-bundle-linux-x64
-          path: ${{ github.workspace }}/artifacts/bundle
+          name: cli-native-archives-linux-x64
+          path: ${{ github.workspace }}/artifacts/cli-archive
 
       - name: Download NuGet packages
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: built-nugets
           path: ${{ github.workspace }}/artifacts/nugets
 
       - name: Download RID-specific NuGet packages
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: built-nugets-for-linux-x64
           path: ${{ github.workspace }}/artifacts/nugets-rid
 
-      - name: Debug - List all downloaded artifacts
+      - name: Extract CLI artifact
         run: |
-          echo "=== DEBUG: Rust validation - artifact tree ==="
-          echo "=== Setting execute permissions on bundle executables ==="
-          chmod +x ${{ github.workspace }}/artifacts/bundle/aspire || echo "aspire not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/runtime/dotnet || echo "dotnet not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/tools/aspire-nuget/aspire-nuget || echo "aspire-nuget not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/tools/dev-certs/aspire-dev-certs || echo "aspire-dev-certs not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/dashboard/aspire-dashboard || echo "Dashboard not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/aspire-server/aspire-server || echo "RemoteHost not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/dcp/dcp || echo "dcp not found"
-          echo ""
-          echo "=== artifacts/bundle/ ==="
-          ls -la ${{ github.workspace }}/artifacts/bundle/ || echo "bundle/ does not exist"
-          echo ""
-          echo "=== Bundle structure check ==="
-          for dir in runtime dashboard dcp aspire-server; do
-            if [ -d "${{ github.workspace }}/artifacts/bundle/$dir" ]; then
-              echo "✓ $dir/"
-            else
-              echo "✗ $dir/ MISSING"
-            fi
-          done
-          ls -la ${{ github.workspace }}/artifacts/bundle/aspire 2>/dev/null || echo "aspire CLI MISSING"
-          ls -la ${{ github.workspace }}/artifacts/bundle/runtime/dotnet 2>/dev/null || echo "runtime/dotnet MISSING"
+          set -euo pipefail
+
+          echo "=== Extracting bundle-backed CLI from archive ==="
+          archive=$(find "${{ github.workspace }}/artifacts/cli-archive" -type f -name 'aspire-cli-linux-x64*.tar.gz' | head -n 1)
+          if [ -z "$archive" ]; then
+            echo "ERROR: CLI archive not found in ${{ github.workspace }}/artifacts/cli-archive"
+            find "${{ github.workspace }}/artifacts/cli-archive" -maxdepth 5 -type f || true
+            exit 1
+          fi
+
+          mkdir -p "${{ github.workspace }}/artifacts/bundle"
+          tar -xzf "$archive" -C "${{ github.workspace }}/artifacts/bundle"
 
       - name: Build Rust validation image
         run: |
@@ -293,77 +236,80 @@ jobs:
       - name: Run Rust SDK validation
         run: |
           docker run --rm \
+            -e ASPIRE_CLI_CHANNEL="${POLYGLOT_ASPIRE_CLI_CHANNEL}" \
             -v "${{ github.workspace }}:/workspace" \
             -v /var/run/docker.sock:/var/run/docker.sock \
             polyglot-rust
 
   validate_typescript:
-    name: TypeScript SDK Validation
+    name: TypeScript SDK Validation (Node ${{ matrix.node-version }}.x)
+    if: ${{ github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24]
     steps:
       - name: Checkout code
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Download bundle
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+      - name: Download CLI archive
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: aspire-bundle-linux-x64
-          path: ${{ github.workspace }}/artifacts/bundle
+          name: cli-native-archives-linux-x64
+          path: ${{ github.workspace }}/artifacts/cli-archive
 
       - name: Download NuGet packages
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: built-nugets
           path: ${{ github.workspace }}/artifacts/nugets
 
       - name: Download RID-specific NuGet packages
-        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: built-nugets-for-linux-x64
           path: ${{ github.workspace }}/artifacts/nugets-rid
 
-      - name: Debug - List all downloaded artifacts
+      - name: Extract CLI artifact
         run: |
-          echo "=== DEBUG: TypeScript validation - artifact tree ==="
-          echo "=== Setting execute permissions on bundle executables ==="
-          chmod +x ${{ github.workspace }}/artifacts/bundle/aspire || echo "aspire not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/runtime/dotnet || echo "dotnet not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/tools/aspire-nuget/aspire-nuget || echo "aspire-nuget not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/tools/dev-certs/aspire-dev-certs || echo "aspire-dev-certs not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/dashboard/aspire-dashboard || echo "Dashboard not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/aspire-server/aspire-server || echo "RemoteHost not found"
-          chmod +x ${{ github.workspace }}/artifacts/bundle/dcp/dcp || echo "dcp not found"
-          echo ""
-          echo "=== artifacts/bundle/ ==="
-          ls -la ${{ github.workspace }}/artifacts/bundle/ || echo "bundle/ does not exist"
-          echo ""
-          echo "=== Bundle structure check ==="
-          for dir in runtime dashboard dcp aspire-server; do
-            if [ -d "${{ github.workspace }}/artifacts/bundle/$dir" ]; then
-              echo "✓ $dir/"
-            else
-              echo "✗ $dir/ MISSING"
-            fi
-          done
-          ls -la ${{ github.workspace }}/artifacts/bundle/aspire 2>/dev/null || echo "aspire CLI MISSING"
-          ls -la ${{ github.workspace }}/artifacts/bundle/runtime/dotnet 2>/dev/null || echo "runtime/dotnet MISSING"
+          set -euo pipefail
+
+          echo "=== Extracting bundle-backed CLI from archive ==="
+          archive=$(find "${{ github.workspace }}/artifacts/cli-archive" -type f -name 'aspire-cli-linux-x64*.tar.gz' | head -n 1)
+          if [ -z "$archive" ]; then
+            echo "ERROR: CLI archive not found in ${{ github.workspace }}/artifacts/cli-archive"
+            find "${{ github.workspace }}/artifacts/cli-archive" -maxdepth 5 -type f || true
+            exit 1
+          fi
+
+          mkdir -p "${{ github.workspace }}/artifacts/bundle"
+          tar -xzf "$archive" -C "${{ github.workspace }}/artifacts/bundle"
 
       - name: Build TypeScript validation image
         run: |
           docker build \
+            --build-arg NODE_VERSION=${{ matrix.node-version }} \
             -f .github/workflows/polyglot-validation/Dockerfile.typescript \
-            -t polyglot-typescript \
+            -t polyglot-typescript-node-${{ matrix.node-version }} \
             .github/workflows/polyglot-validation/
 
       - name: Run TypeScript SDK validation
         run: |
+          # TypeScript AppHosts and the Nuxt fixture resolve floating npm ranges. Shortly after an
+          # upstream publish, the registry lists the new version before its tarball is downloadable,
+          # so npm fails with E404. Only resolve releases that are at least one day old.
+          # https://docs.npmjs.com/cli/v11/using-npm/config#before
+          npm_release_cutoff="$(date -u -d '1 day ago' '+%Y-%m-%dT%H:%M:%SZ')"
           docker run --rm \
+            -e ASPIRE_CLI_CHANNEL="${POLYGLOT_ASPIRE_CLI_CHANNEL}" \
+            -e npm_config_before="${npm_release_cutoff}" \
             -v "${{ github.workspace }}:/workspace" \
             -v /var/run/docker.sock:/var/run/docker.sock \
-            polyglot-typescript
+            polyglot-typescript-node-${{ matrix.node-version }}
 
   results:
-    if: always()
+    if: ${{ always() && github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
     name: Polyglot Validation Results
     needs: [validate_python, validate_go, validate_java, validate_rust, validate_typescript]
@@ -394,6 +340,6 @@ jobs:
           if [ "${{ needs.validate_rust.result }}" == "failure" ]; then
             echo "⚠️ Rust SDK validation failed (known issues - not blocking)"
           fi
-      
+
       - name: All validations passed
         run: echo "✅ All required polyglot SDK validations passed!"

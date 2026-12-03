@@ -4,13 +4,10 @@
 namespace Aspire.Cli.Agents;
 
 /// <summary>
-/// Context passed to agent environment scanners to collect detected applicators.
+/// The directories searched by agent environment scanners.
 /// </summary>
-internal sealed class AgentEnvironmentScanContext
+internal sealed record AgentEnvironmentScanContext
 {
-    private readonly List<AgentEnvironmentApplicator> _applicators = [];
-    private readonly HashSet<string> _skillFileApplicatorPaths = new(StringComparer.OrdinalIgnoreCase);
-
     /// <summary>
     /// Gets the working directory being scanned.
     /// </summary>
@@ -23,63 +20,20 @@ internal sealed class AgentEnvironmentScanContext
     /// </summary>
     public required DirectoryInfo RepositoryRoot { get; init; }
 
-    /// <summary>
-    /// Gets or sets a value indicating whether a Playwright applicator has been added.
-    /// This is used to ensure only one applicator for Playwright is added across all scanners.
-    /// </summary>
-    public bool PlaywrightApplicatorAdded { get; set; }
-
-    /// <summary>
-    /// Stores the Playwright configuration callbacks from each scanner.
-    /// These will be executed if the user selects to configure Playwright.
-    /// </summary>
-    private readonly List<Func<CancellationToken, Task>> _playwrightConfigurationCallbacks = [];
-
-    /// <summary>
-    /// Adds a Playwright configuration callback for a specific environment.
-    /// </summary>
-    /// <param name="callback">The callback to execute if Playwright is configured.</param>
-    public void AddPlaywrightConfigurationCallback(Func<CancellationToken, Task> callback)
+    public DirectoryInfo? FindProjectDirectory(string directoryName, DirectoryInfo homeDirectory)
     {
-        _playwrightConfigurationCallbacks.Add(callback);
+        foreach (var currentDirectory in AgentPath.ProjectDirectories(WorkingDirectory, RepositoryRoot))
+        {
+            // Home-level agent settings do not establish use in this project, and
+            // project discovery must not walk above the selected repository root.
+            var path = Path.Combine(currentDirectory.FullName, directoryName);
+            if (Directory.Exists(path) &&
+                !string.Equals(currentDirectory.FullName, homeDirectory.FullName, StringComparison.OrdinalIgnoreCase))
+            {
+                return new DirectoryInfo(path);
+            }
+        }
+
+        return null;
     }
-
-    /// <summary>
-    /// Gets all registered Playwright configuration callbacks.
-    /// </summary>
-    public IReadOnlyList<Func<CancellationToken, Task>> PlaywrightConfigurationCallbacks => _playwrightConfigurationCallbacks;
-
-    /// <summary>
-    /// Checks if a skill file applicator has already been added for the specified path.
-    /// </summary>
-    /// <param name="skillRelativePath">The relative path to the skill file.</param>
-    /// <returns>True if an applicator has already been added for this path.</returns>
-    public bool HasSkillFileApplicator(string skillRelativePath)
-    {
-        return _skillFileApplicatorPaths.Contains(skillRelativePath);
-    }
-
-    /// <summary>
-    /// Marks a skill file path as having an applicator added.
-    /// </summary>
-    /// <param name="skillRelativePath">The relative path to the skill file.</param>
-    public void MarkSkillFileApplicatorAdded(string skillRelativePath)
-    {
-        _skillFileApplicatorPaths.Add(skillRelativePath);
-    }
-
-    /// <summary>
-    /// Adds an applicator to the collection of detected agent environments.
-    /// </summary>
-    /// <param name="applicator">The applicator to add.</param>
-    public void AddApplicator(AgentEnvironmentApplicator applicator)
-    {
-        ArgumentNullException.ThrowIfNull(applicator);
-        _applicators.Add(applicator);
-    }
-
-    /// <summary>
-    /// Gets the collection of detected applicators.
-    /// </summary>
-    public IReadOnlyList<AgentEnvironmentApplicator> Applicators => _applicators;
 }

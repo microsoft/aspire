@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Net.Sockets;
+using System.Reflection;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
@@ -13,6 +14,12 @@ public class AddQdrantTests(ITestOutputHelper testOutputHelper)
 {
     private const int QdrantPortGrpc = 6334;
     private const int QdrantPortHttp = 6333;
+    private static readonly MethodInfo s_polyglotWithReferenceMethod = typeof(ResourceBuilderExtensions)
+        .GetMethods(BindingFlags.Static | BindingFlags.NonPublic)
+        .Single(m => m.Name == nameof(ResourceBuilderExtensions.WithReference)
+            && m.IsGenericMethodDefinition
+            && m.GetParameters() is { Length: 5 } parameters
+            && parameters[1].ParameterType == typeof(IResourceBuilder<IResource>));
 
     [Fact]
     public void AddQdrantAddsGeneratedApiKeyParameterWithUserSecretsParameterDefaultInRunMode()
@@ -161,10 +168,12 @@ public class AddQdrantTests(ITestOutputHelper testOutputHelper)
         Assert.Equal($"Endpoint=http://localhost:6334;Key=pass", connectionString);
     }
 
-    [Fact]
-    public async Task QdrantClientAppWithReferenceContainsConnectionStrings()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task QdrantClientAppWithReferenceContainsConnectionStrings(bool useDotnetProject)
     {
-        var appBuilder = DistributedApplication.CreateBuilder();
+        using var appBuilder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var pass = appBuilder.AddParameter("pass", "pass");
 
@@ -172,29 +181,71 @@ public class AddQdrantTests(ITestOutputHelper testOutputHelper)
             .WithEndpoint("grpc", e =>
             {
                 e.AllocatedEndpoint = new AllocatedEndpoint(e, "localhost", 6334);
-                var snapshot = new ValueSnapshot<AllocatedEndpoint>();
-                snapshot.SetValue(new AllocatedEndpoint(e, "my-qdrant.dev.internal", 6334, EndpointBindingMode.SingleAddress, targetPortExpression: null, networkID: KnownNetworkIdentifiers.DefaultAspireContainerNetwork));
-                e.AllAllocatedEndpoints.TryAdd(KnownNetworkIdentifiers.DefaultAspireContainerNetwork, snapshot);
+                e.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.DefaultAspireContainerNetwork, new AllocatedEndpoint(e, "my-qdrant.dev.internal", 6334, EndpointBindingMode.SingleAddress, targetPortExpression: null, networkId: KnownNetworkIdentifiers.DefaultAspireContainerNetwork));
             })
             .WithEndpoint("http", e =>
             {
                 e.AllocatedEndpoint = new AllocatedEndpoint(e, "localhost", 6333);
-                var snapshot = new ValueSnapshot<AllocatedEndpoint>();
-                snapshot.SetValue(new AllocatedEndpoint(e, "my-qdrant.dev.internal", 6333, EndpointBindingMode.SingleAddress, targetPortExpression: null, networkID: KnownNetworkIdentifiers.DefaultAspireContainerNetwork));
-                e.AllAllocatedEndpoints.TryAdd(KnownNetworkIdentifiers.DefaultAspireContainerNetwork, snapshot);
+                e.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.DefaultAspireContainerNetwork, new AllocatedEndpoint(e, "my-qdrant.dev.internal", 6333, EndpointBindingMode.SingleAddress, targetPortExpression: null, networkId: KnownNetworkIdentifiers.DefaultAspireContainerNetwork));
             });
 
-        var projectA = appBuilder.AddProject<ProjectA>("projecta", o => o.ExcludeLaunchProfile = true)
-            .WithReference(qdrant);
+#pragma warning disable CS0618 // Exercise connection-string consumers through both project factories.
+        IResourceBuilder<IResourceWithEnvironment> projectA = useDotnetProject
+            ? appBuilder.AddDotnetProject("projecta", "projecta.csproj", o => o.ExcludeLaunchProfile = true)
+            : appBuilder.AddProject<ProjectA>("projecta", o => o.ExcludeLaunchProfile = true);
+#pragma warning restore CS0618
+        projectA.WithReference(qdrant);
+
+        var context = new EnvironmentCallbackContext(appBuilder.ExecutionContext, projectA.Resource);
+        foreach (var callback in projectA.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>())
+        {
+            await callback.Callback(context);
+        }
+
+        Assert.Collection(
+            context.EnvironmentVariables.Values.OfType<ConnectionStringReference>().Distinct(),
+            reference =>
+            {
+                Assert.Same(qdrant.Resource, reference.Resource);
+                Assert.Equal(nameof(QdrantServerResource.ConnectionStringExpression), reference.ValueName);
+                Assert.Equal(
+                    new ConnectionStringEnvironmentVariableNames(
+                        "my-qdrant",
+                        "ConnectionStrings__my-qdrant",
+                        "ConnectionStrings__my_qdrant",
+                        isExplicit: false),
+                    reference.EnvironmentVariableNames);
+            },
+            reference =>
+            {
+                Assert.Same(qdrant.Resource, reference.Resource);
+                Assert.Equal(nameof(QdrantServerResource.HttpConnectionStringExpression), reference.ValueName);
+                Assert.Equal(
+                    new ConnectionStringEnvironmentVariableNames(
+                        "my-qdrant_http",
+                        "ConnectionStrings__my-qdrant_http",
+                        "ConnectionStrings__my_qdrant_http",
+                        isExplicit: false),
+                    reference.EnvironmentVariableNames);
+            });
+
+        var httpReference = Assert.IsType<ConnectionStringReference>(context.EnvironmentVariables["ConnectionStrings__my-qdrant_http"]);
+        Assert.Equal("Endpoint=http://localhost:6333;Key=pass",
+            await ((IValueProvider)httpReference).GetValueAsync(CancellationToken.None));
+        Assert.Equal("Endpoint=http://localhost:6333;Key=pass",
+            await ((IValueProvider)httpReference).GetValueAsync(new ValueProviderContext(), CancellationToken.None));
+        Assert.Same(qdrant.Resource, ((IValueWithReferences)httpReference).References.First());
 
         // Call environment variable callbacks.
         var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(projectA.Resource, DistributedApplicationOperation.Run, TestServiceProvider.Instance);
 
         var servicesKeysCount = config.Keys.Count(k => k.StartsWith("ConnectionStrings__"));
-        Assert.Equal(2, servicesKeysCount);
+        Assert.Equal(4, servicesKeysCount);
 
         Assert.Contains(config, kvp => kvp.Key == "ConnectionStrings__my-qdrant" && kvp.Value == "Endpoint=http://localhost:6334;Key=pass");
         Assert.Contains(config, kvp => kvp.Key == "ConnectionStrings__my-qdrant_http" && kvp.Value == "Endpoint=http://localhost:6333;Key=pass");
+        Assert.Contains(config, kvp => kvp.Key == "ConnectionStrings__my_qdrant" && kvp.Value == "Endpoint=http://localhost:6334;Key=pass");
+        Assert.Contains(config, kvp => kvp.Key == "ConnectionStrings__my_qdrant_http" && kvp.Value == "Endpoint=http://localhost:6333;Key=pass");
 
         var container1 = appBuilder.AddContainer("container1", "fake")
             .WithReference(qdrant);
@@ -203,10 +254,85 @@ public class AddQdrantTests(ITestOutputHelper testOutputHelper)
         var containerConfig = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(container1.Resource, DistributedApplicationOperation.Run, TestServiceProvider.Instance);
 
         var containerServicesKeysCount = containerConfig.Keys.Count(k => k.StartsWith("ConnectionStrings__"));
-        Assert.Equal(2, containerServicesKeysCount);
+        Assert.Equal(4, containerServicesKeysCount);
 
         Assert.Contains(containerConfig, kvp => kvp.Key == "ConnectionStrings__my-qdrant" && kvp.Value == "Endpoint=http://my-qdrant.dev.internal:6334;Key=pass");
         Assert.Contains(containerConfig, kvp => kvp.Key == "ConnectionStrings__my-qdrant_http" && kvp.Value == "Endpoint=http://my-qdrant.dev.internal:6333;Key=pass");
+        Assert.Contains(containerConfig, kvp => kvp.Key == "ConnectionStrings__my_qdrant" && kvp.Value == "Endpoint=http://my-qdrant.dev.internal:6334;Key=pass");
+        Assert.Contains(containerConfig, kvp => kvp.Key == "ConnectionStrings__my_qdrant_http" && kvp.Value == "Endpoint=http://my-qdrant.dev.internal:6333;Key=pass");
+    }
+
+    [Fact]
+    public async Task WithReferenceDispatchesQdrantReference()
+    {
+        using var appBuilder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        var pass = appBuilder.AddParameter("pass", "pass");
+
+        var qdrant = appBuilder.AddQdrant("my-qdrant", pass)
+            .WithEndpoint("grpc", e =>
+            {
+                e.AllocatedEndpoint = new AllocatedEndpoint(e, "localhost", 6334);
+                e.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.DefaultAspireContainerNetwork, new AllocatedEndpoint(e, "my-qdrant.dev.internal", 6334, EndpointBindingMode.SingleAddress, targetPortExpression: null, networkId: KnownNetworkIdentifiers.DefaultAspireContainerNetwork));
+            })
+            .WithEndpoint("http", e =>
+            {
+                e.AllocatedEndpoint = new AllocatedEndpoint(e, "localhost", 6333);
+                e.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.DefaultAspireContainerNetwork, new AllocatedEndpoint(e, "my-qdrant.dev.internal", 6333, EndpointBindingMode.SingleAddress, targetPortExpression: null, networkId: KnownNetworkIdentifiers.DefaultAspireContainerNetwork));
+            });
+        var consumer = appBuilder.AddContainer("consumer", "fake");
+
+        InvokeWithReference(consumer, qdrant);
+
+        var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(consumer.Resource, DistributedApplicationOperation.Run, TestServiceProvider.Instance);
+
+        Assert.Equal("Endpoint=http://my-qdrant.dev.internal:6334;Key=pass", config["ConnectionStrings__my-qdrant"]);
+        Assert.Equal("Endpoint=http://my-qdrant.dev.internal:6333;Key=pass", config["ConnectionStrings__my-qdrant_http"]);
+        Assert.Equal("Endpoint=http://my-qdrant.dev.internal:6334;Key=pass", config["ConnectionStrings__my_qdrant"]);
+        Assert.Equal("Endpoint=http://my-qdrant.dev.internal:6333;Key=pass", config["ConnectionStrings__my_qdrant_http"]);
+    }
+
+    [Fact]
+    public async Task WithReferenceRejectsPrimaryAndHttpAliasCollision()
+    {
+        using var appBuilder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var qdrant = appBuilder.AddQdrant("qdrant");
+        var consumer = appBuilder.AddContainer("consumer", "fake")
+            .WithReference(qdrant, connectionName: "search")
+            .WithReference(qdrant, connectionName: "search_http");
+
+        var context = new EnvironmentCallbackContext(appBuilder.ExecutionContext, consumer.Resource);
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(async () =>
+        {
+            foreach (var callback in consumer.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>())
+            {
+                await callback.Callback(context);
+            }
+        });
+
+        Assert.Equal(
+            "Connection-string references 'search_http' and 'search_http' on resource 'consumer' both use the environment variable " +
+            "'ConnectionStrings__search_http'. Use unique connectionName values when calling WithReference.",
+            exception.Message);
+    }
+
+    [Fact]
+    public async Task RepeatedReferencesPreserveDistinctConnectionExpressions()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var qdrant = builder.AddQdrant("my-qdrant");
+        var consumer = builder.AddContainer("consumer", "fake")
+            .WithReference(qdrant)
+            .WithReference(qdrant);
+
+        var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(
+            consumer.Resource, DistributedApplicationOperation.Publish, TestServiceProvider.Instance);
+        var connectionStrings = config
+            .Where(static entry => entry.Key.StartsWith("ConnectionStrings__", StringComparison.Ordinal))
+            .OrderBy(static entry => entry.Key, StringComparer.Ordinal)
+            .ToDictionary();
+
+        await Verify(connectionStrings);
     }
 
     [Fact]
@@ -314,6 +440,19 @@ public class AddQdrantTests(ITestOutputHelper testOutputHelper)
         Assert.Equal(ProtocolType.Tcp, httpEndpoint.Protocol);
         Assert.Equal("http", httpEndpoint.Transport);
         Assert.Equal("http", httpEndpoint.UriScheme);
+    }
+
+    private static IResourceBuilder<TDestination> InvokeWithReference<TDestination>(
+        IResourceBuilder<TDestination> builder,
+        IResourceBuilder<IResource> source,
+        string? connectionName = null,
+        bool optional = false,
+        string? name = null)
+        where TDestination : IResourceWithEnvironment
+    {
+        return (IResourceBuilder<TDestination>)s_polyglotWithReferenceMethod
+            .MakeGenericMethod(typeof(TDestination))
+            .Invoke(null, [builder, source, connectionName, optional, name])!;
     }
 
     private sealed class ProjectA : IProjectMetadata

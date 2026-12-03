@@ -2,19 +2,114 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
   <file datatype="xml" source-language="en" target-language="pt-BR" original="../TelemetryCommandStrings.resx">
     <body>
-      <trans-unit id="AppHostNotRunning">
-        <source>No running AppHost found. Use 'aspire run' to start one first.</source>
-        <target state="translated">Nenhum AppHost em execução encontrado. Use "aspire run" para iniciar um primeiro.</target>
+      <trans-unit id="ApiKeyOptionDescription">
+        <source>API key for authenticating with the dashboard (optional, for dashboards with API key authentication)</source>
+        <target state="translated">Chave de API para autenticação com o dashboard (opcional, para dashboards com autenticação de chave de API)</target>
         <note />
       </trans-unit>
-      <trans-unit id="DashboardApiNotAvailable">
-        <source>Dashboard API is not available. Ensure the AppHost is running with Dashboard enabled.</source>
-        <target state="translated">A API do painel não está disponível. Verifique se o AppHost está em execução com o Painel habilitado.</target>
+      <trans-unit id="ConfiguredDashboardDisplayValue">
+        <source>the configured dashboard</source>
+        <target state="translated">o painel configurado</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardApiNotEnabled">
+        <source>Could not fetch telemetry data from the dashboard. The dashboard at '{0}' does not have the telemetry API enabled.</source>
+        <target state="translated">Não foi possível buscar dados de telemetria do painel. O painel em "{0}" não tem a API de telemetria habilitada.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardApiNotEnabledHint">
+        <source>Start the dashboard with 'aspire dashboard run' or set Dashboard:Api:Enabled to true.</source>
+        <target state="translated">Inicie o painel com "aspire dashboard run" ou defina Dashboard:Api:Enabled como true.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardAuthFailed">
+        <source>Could not fetch telemetry data from the dashboard. Authentication failed.</source>
+        <target state="translated">Não foi possível buscar dados de telemetria do painel. Falha na autenticação.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardAuthFailedAnonymousHint">
+        <source>Alternatively, allow anonymous access with 'aspire dashboard run --allow-anonymous' or by setting the ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS environment variable to true.</source>
+        <target state="translated">Como alternativa, permita o acesso anônimo com "aspire dashboard run --allow-anonymous" ou defina como true a variável de ambiente ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardAuthFailedHint">
+        <source>Authenticate with the dashboard either with a --dashboard-url including a valid login token (e.g. http://localhost:18888/login?t=TOKEN), or with an --api-key matching the dashboard's configured API key.</source>
+        <target state="translated">Autentique-se no painel usando --dashboard-url com um token de login válido (por exemplo, http://localhost:18888/login?t=TOKEN) ou --api-key com a chave de API configurada no painel.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardConnectionFailed">
+        <source>Could not fetch telemetry data from the dashboard. Unable to connect to '{0}'.</source>
+        <target state="translated">Não foi possível buscar dados de telemetria do dashboard. Não é possível conectar-se ao '{0}'.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardConnectionFailedHint">
+        <source>Verify the dashboard is running and the URL is correct.</source>
+        <target state="translated">Verifique se o painel está em execução e se a URL está correta.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardConnectionLost">
+        <source>The connection to the dashboard was lost.</source>
+        <target state="translated">A conexão com o painel foi perdida.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardLoginTokenFailed">
+        <source>Could not fetch telemetry data from the dashboard. The login token in the URL is invalid or expired.</source>
+        <target state="translated">Não foi possível buscar dados de telemetria do dashboard. O token de logon na URL é inválido ou expirou.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardLoginTokenFailedAnonymousHint">
+        <source>Alternatively, allow anonymous access with 'aspire dashboard run --allow-anonymous' or by setting the ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS environment variable to true.</source>
+        <target state="translated">Como alternativa, permita o acesso anônimo com "aspire dashboard run --allow-anonymous" ou defina como true a variável de ambiente ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardLoginTokenFailedHint">
+        <source>Ensure you are using the login URL from the currently running dashboard instance.</source>
+        <target state="translated">Verifique se você está usando a URL de logon da instância do dashboard em execução no momento.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardNotAvailable">
+        <source>Could not fetch telemetry data from the dashboard. The dashboard is not available.</source>
+        <target state="translated">Não foi possível buscar dados de telemetria do dashboard. O dashboard não está disponível.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardNotAvailableHint">
+        <source>Ensure the AppHost is running with the dashboard enabled.</source>
+        <target state="translated">Verifique se o AppHost está em execução com o painel habilitado.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardUrlAndAppHostExclusive">
+        <source>The --dashboard-url and --apphost options cannot be used together. Specify one or the other.</source>
+        <target state="translated">As opções --dashboard-url e --apphost não podem ser usadas juntas. Especifique um ou outro.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardUrlInvalid">
+        <source>Could not fetch telemetry data from the dashboard. The value '{0}' is not a valid URL.</source>
+        <target state="translated">Não foi possível buscar dados de telemetria do dashboard. O valor '{0}' não é uma URL válida.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardUrlInvalidHint">
+        <source>Specify an absolute URL like 'http://localhost:18888'.</source>
+        <target state="translated">Especifique uma URL absoluta como "http://localhost:18888".</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardUrlNotReachable">
+        <source>Could not fetch telemetry data from the dashboard. The specified URL '{0}' does not appear to be a valid dashboard address.</source>
+        <target state="translated">Não foi possível buscar dados de telemetria do dashboard. O '{0}' de URL especificado não parece ser um endereço dashboard válido.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardUrlNotReachableHint">
+        <source>Verify the URL is correct.</source>
+        <target state="translated">Verifique se a URL está correta.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardUrlOptionDescription">
+        <source>Base URL of a standalone Aspire Dashboard (e.g. http://localhost:18888). Login URLs are also accepted and automatically normalized.</source>
+        <target state="translated">URL base de um Painel autônomo do Aspire (por exemplo, http://localhost:18888). As URLs de logon também são aceitas e normalizadas automaticamente.</target>
         <note />
       </trans-unit>
       <trans-unit id="Description">
-        <source>View telemetry data (logs, spans, traces) from a running Aspire application.</source>
-        <target state="translated">Veja os dados de telemetria (logs, spans, rastreamentos) de um aplicativo Aspire em execução.</target>
+        <source>View OpenTelemetry data (logs, spans, traces) from a running AppHost</source>
+        <target state="translated">Exibir dados de OpenTelemetry (logs, spans, rastreamentos) de um AppHost em execução</target>
         <note />
       </trans-unit>
       <trans-unit id="FailedToFetchTelemetry">
@@ -23,18 +118,48 @@
         <note />
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
-        <source>Stream telemetry in real-time as it arrives.</source>
-        <target state="translated">Transmita telemetria em tempo real conforme ela chega.</target>
+        <source>Stream telemetry in real-time as it arrives</source>
+        <target state="translated">Transmitir telemetria em tempo real conforme ela chega</target>
         <note />
       </trans-unit>
       <trans-unit id="FormatOptionDescription">
-        <source>Output format (Table or Json).</source>
-        <target state="translated">Formato de saída (Tabela ou Json).</target>
+        <source>Output format (Table or Json)</source>
+        <target state="translated">Formato de saída (Tabela ou Json)</target>
         <note />
       </trans-unit>
       <trans-unit id="HasErrorOptionDescription">
-        <source>Filter by error status (true to show only errors, false to exclude errors).</source>
-        <target state="translated">Filtrar por status de erro (true para mostrar apenas erros, false para excluir erros).</target>
+        <source>Filter by error status (true to show only errors, false to exclude errors)</source>
+        <target state="translated">Filtrar por status de erro (true para mostrar apenas erros, false para excluir erros)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HeaderDuration">
+        <source>Duration</source>
+        <target state="translated">Duração</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HeaderName">
+        <source>Name</source>
+        <target state="translated">Nome</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HeaderSpans">
+        <source>Spans</source>
+        <target state="translated">Intervalos</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HeaderStatus">
+        <source>Status</source>
+        <target state="translated">Status</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HeaderTimestamp">
+        <source>Timestamp</source>
+        <target state="translated">Timestamp</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="InvalidDashboardUrlDisplayValue">
+        <source>not an absolute HTTP(S) URL</source>
+        <target state="translated">não é uma URL HTTP(S) absoluta</target>
         <note />
       </trans-unit>
       <trans-unit id="LimitMustBePositive">
@@ -43,48 +168,38 @@
         <note />
       </trans-unit>
       <trans-unit id="LimitOptionDescription">
-        <source>Maximum number of items to return.</source>
-        <target state="translated">Número máximo de itens a serem retornados.</target>
+        <source>Maximum number of items to return</source>
+        <target state="translated">Número máximo de itens a serem retornados</target>
         <note />
       </trans-unit>
       <trans-unit id="LogsDescription">
-        <source>View structured logs from the Dashboard telemetry API.</source>
-        <target state="translated">Veja os logs estruturados da API de telemetria do Painel.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="NoInScopeAppHostsShowingAll">
-        <source>No AppHosts found in current directory. Showing all running AppHosts.</source>
-        <target state="translated">Nenhum AppHosts encontrado no diretório atual. Mostrando todos os AppHosts em execução.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ProjectOptionDescription">
-        <source>The path to the Aspire AppHost project file.</source>
-        <target state="translated">O caminho para o arquivo de projeto do Aspire AppHost.</target>
+        <source>View structured logs from the Dashboard telemetry API</source>
+        <target state="translated">Exibir logs estruturados da API de telemetria do Painel</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
-        <source>Filter by resource name.</source>
-        <target state="translated">Filtre por nome de recurso.</target>
+        <source>Filter by resource name</source>
+        <target state="translated">Filtrar por nome do recurso</target>
         <note />
       </trans-unit>
-      <trans-unit id="ScanningForRunningAppHosts">
-        <source>Scanning for running AppHosts...</source>
-        <target state="translated">Verificando se há AppHosts em execução...</target>
+      <trans-unit id="SearchOptionDescription">
+        <source>Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See https://aka.ms/aspire/cli-search for more details</source>
+        <target state="translated">Pesquise e filtre campos de telemetria, como mensagens de log, valores de atributo, nomes, origem e IDs. Dá suporte a filtros de campo e pesquisa de texto completo. Consulte https://aka.ms/aspire/cli-search para obter mais detalhes</target>
         <note />
       </trans-unit>
-      <trans-unit id="SelectAppHost">
-        <source>Select an AppHost:</source>
-        <target state="translated">Selecione um AppHost:</target>
+      <trans-unit id="SelectAppHostAction">
+        <source>view telemetry for</source>
+        <target state="translated">exibir telemetria para</target>
         <note />
       </trans-unit>
       <trans-unit id="SeverityOptionDescription">
-        <source>Filter logs by minimum severity (Trace, Debug, Information, Warning, Error, Critical).</source>
-        <target state="translated">Filtre os logs por severidade mínima (Rastreamento, Depuração, Informações, Aviso, Erro, Crítico).</target>
+        <source>Filter logs by minimum severity (Trace, Debug, Information, Warning, Error, Critical)</source>
+        <target state="translated">Filtrar logs por severidade mínima (Rastreamento, Depuração, Informações, Aviso, Erro, Crítico)</target>
         <note />
       </trans-unit>
       <trans-unit id="SpansDescription">
-        <source>View spans from the Dashboard telemetry API.</source>
-        <target state="translated">Veja os spans da API de telemetria do Painel.</target>
+        <source>View spans from the Dashboard telemetry API</source>
+        <target state="translated">Exibir intervalos da API de telemetria do Painel</target>
         <note />
       </trans-unit>
       <trans-unit id="TraceIdArgumentDescription">
@@ -93,8 +208,8 @@
         <note />
       </trans-unit>
       <trans-unit id="TraceIdOptionDescription">
-        <source>Filter by trace ID.</source>
-        <target state="translated">Filtrar por ID de rastreamento.</target>
+        <source>Filter by trace ID</source>
+        <target state="translated">Filtrar por ID de rastreamento</target>
         <note />
       </trans-unit>
       <trans-unit id="TraceNotFound">
@@ -103,13 +218,13 @@
         <note />
       </trans-unit>
       <trans-unit id="TracesDescription">
-        <source>View traces from the Dashboard telemetry API.</source>
-        <target state="translated">Veja os rastreamentos da API de telemetria do Painel.</target>
+        <source>View traces from the Dashboard telemetry API</source>
+        <target state="translated">Exibir rastreamentos da API de telemetria do Painel</target>
         <note />
       </trans-unit>
       <trans-unit id="UnexpectedContentType">
-        <source>Dashboard API returned unexpected content type. Expected JSON response.</source>
-        <target state="translated">A API do painel retornou um tipo de conteúdo inesperado. Resposta JSON esperada.</target>
+        <source>Dashboard API returned unexpected content type '{0}'. Expected JSON response.</source>
+        <target state="translated">A API do Painel retornou um tipo de conteúdo inesperado '{0}'. Resposta JSON esperada.</target>
         <note />
       </trans-unit>
     </body>

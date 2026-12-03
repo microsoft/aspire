@@ -4,8 +4,10 @@
 using System.CommandLine;
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Aspire.Shared;
 
 namespace Aspire.Tools.CreateLayout;
 
@@ -37,10 +39,12 @@ public static class Program
             Description = "Runtime identifier",
             Required = true
         };
+        ridOption.AcceptOnlyFromAmong("win-x64", "win-arm64", "linux-x64", "linux-arm64", "linux-musl-x64", "osx-x64", "osx-arm64");
 
-        var runtimeOption = new Option<string?>("--runtime", "-r")
+        var configurationOption = new Option<string>("--configuration", "-c")
         {
-            Description = "Path to .NET runtime to include (alternative to --download-runtime)"
+            Description = "Build configuration of the published components",
+            Required = true
         };
 
         var bundleVersionOption = new Option<string>("--bundle-version")
@@ -49,20 +53,14 @@ public static class Program
             DefaultValueFactory = _ => "0.0.0-dev"
         };
 
-        var runtimeVersionOption = new Option<string>("--runtime-version")
-        {
-            Description = ".NET SDK version to download",
-            Required = true
-        };
-
-        var downloadRuntimeOption = new Option<bool>("--download-runtime")
-        {
-            Description = "Download .NET and ASP.NET runtimes from Microsoft"
-        };
-
         var archiveOption = new Option<bool>("--archive")
         {
-            Description = "Create archive (zip/tar.gz) after building"
+            Description = "Create a .tar.gz archive after building on all platforms"
+        };
+
+        var trayOption = new Option<string?>("--tray-dir")
+        {
+            Description = "Prepared native tray directory (.app directory on macOS; required for Windows, macOS, and glibc Linux)"
         };
 
         var verboseOption = new Option<bool>("--verbose")
@@ -70,15 +68,36 @@ public static class Program
             Description = "Enable verbose output"
         };
 
+        var dashboardOption = new Option<string?>("--dashboard")
+        {
+            Description = "Prepared Dashboard publish directory (discovered from artifacts when omitted)"
+        };
+
+        var managedOption = new Option<string?>("--managed")
+        {
+            Description = "Prepared Aspire.Managed publish directory (discovered from artifacts when omitted)"
+        };
+        var terminalHostOption = new Option<string?>("--terminal-host")
+        {
+            Description = "Prepared TerminalHost publish directory (discovered from artifacts when omitted)"
+        };
+        var appHostServerOption = new Option<string?>("--apphost-server")
+        {
+            Description = "Prepared AppHost Server publish directory (discovered from artifacts when omitted)"
+        };
+
         var rootCommand = new RootCommand("CreateLayout - Build Aspire bundle layout for distribution");
         rootCommand.Options.Add(outputOption);
         rootCommand.Options.Add(artifactsOption);
         rootCommand.Options.Add(ridOption);
-        rootCommand.Options.Add(runtimeOption);
+        rootCommand.Options.Add(configurationOption);
         rootCommand.Options.Add(bundleVersionOption);
-        rootCommand.Options.Add(runtimeVersionOption);
-        rootCommand.Options.Add(downloadRuntimeOption);
         rootCommand.Options.Add(archiveOption);
+        rootCommand.Options.Add(trayOption);
+        rootCommand.Options.Add(dashboardOption);
+        rootCommand.Options.Add(managedOption);
+        rootCommand.Options.Add(terminalHostOption);
+        rootCommand.Options.Add(appHostServerOption);
         rootCommand.Options.Add(verboseOption);
 
         rootCommand.SetAction(async (parseResult, cancellationToken) =>
@@ -86,16 +105,16 @@ public static class Program
             var outputPath = parseResult.GetValue(outputOption)!;
             var artifactsPath = parseResult.GetValue(artifactsOption)!;
             var rid = parseResult.GetValue(ridOption)!;
-            var runtimePath = parseResult.GetValue(runtimeOption);
+            var configuration = parseResult.GetValue(configurationOption)!;
             var version = parseResult.GetValue(bundleVersionOption)!;
-            var runtimeVersion = parseResult.GetValue(runtimeVersionOption)!;
-            var downloadRuntime = parseResult.GetValue(downloadRuntimeOption);
             var createArchive = parseResult.GetValue(archiveOption);
             var verbose = parseResult.GetValue(verboseOption);
 
             try
             {
-                using var builder = new LayoutBuilder(outputPath, artifactsPath, runtimePath, rid, version, runtimeVersion, downloadRuntime, verbose);
+                using var builder = new LayoutBuilder(outputPath, artifactsPath, rid, configuration, version, verbose,
+                    parseResult.GetValue(trayOption), parseResult.GetValue(dashboardOption), parseResult.GetValue(managedOption),
+                    parseResult.GetValue(terminalHostOption), parseResult.GetValue(appHostServerOption));
                 await builder.BuildAsync().ConfigureAwait(false);
 
                 if (createArchive)
@@ -118,6 +137,7 @@ public static class Program
 
         return await rootCommand.Parse(args).InvokeAsync().ConfigureAwait(false);
     }
+
 }
 
 /// <summary>
@@ -127,34 +147,41 @@ internal sealed class LayoutBuilder : IDisposable
 {
     private readonly string _outputPath;
     private readonly string _artifactsPath;
-    private readonly string? _runtimePath;
     private readonly string _rid;
+    private readonly string _configuration;
     private readonly string _version;
-    private readonly string _runtimeVersion;
-    private readonly bool _downloadRuntime;
     private readonly bool _verbose;
-    private readonly HttpClient _httpClient = new();
+    private readonly string? _trayDirectory;
+    private readonly string? _dashboardPath;
+    private readonly string? _managedPath;
+    private readonly string? _terminalHostPath;
+    private readonly string? _appHostServerPath;
 
-    public LayoutBuilder(string outputPath, string artifactsPath, string? runtimePath, string rid, string version, string runtimeVersion, bool downloadRuntime, bool verbose)
+    public LayoutBuilder(string outputPath, string artifactsPath, string rid, string configuration, string version, bool verbose,
+        string? trayDirectory, string? dashboardPath, string? managedPath, string? terminalHostPath, string? appHostServerPath)
     {
         _outputPath = Path.GetFullPath(outputPath);
         _artifactsPath = Path.GetFullPath(artifactsPath);
-        _runtimePath = runtimePath is not null ? Path.GetFullPath(runtimePath) : null;
         _rid = rid;
+        _configuration = configuration;
         _version = version;
-        _runtimeVersion = runtimeVersion;
-        _downloadRuntime = downloadRuntime;
         _verbose = verbose;
+        _trayDirectory = trayDirectory;
+        _dashboardPath = dashboardPath;
+        _managedPath = managedPath;
+        _terminalHostPath = terminalHostPath;
+        _appHostServerPath = appHostServerPath;
     }
 
     public void Dispose()
     {
-        _httpClient.Dispose();
+        // Nothing to dispose
     }
 
     public async Task BuildAsync()
     {
         Log($"Building layout for {_rid} version {_version}");
+        Log($"Configuration: {_configuration}");
         Log($"Output: {_outputPath}");
         Log($"Artifacts: {_artifactsPath}");
 
@@ -166,410 +193,230 @@ internal sealed class LayoutBuilder : IDisposable
         Directory.CreateDirectory(_outputPath);
 
         // Copy components
-        await CopyCliAsync().ConfigureAwait(false);
-        await CopyRuntimeAsync().ConfigureAwait(false);
-        await CopyNuGetHelperAsync().ConfigureAwait(false);
-        await CopyAppHostServerAsync().ConfigureAwait(false);
-        await CopyDashboardAsync().ConfigureAwait(false);
+        CopyManaged();
+        CopyAppHostServer();
+        CopyDashboard();
+        CopyTerminalHost();
+        CopyTray();
         await CopyDcpAsync().ConfigureAwait(false);
-
-        // Enable rollforward for all managed tools
-        EnableRollForwardForAllTools();
 
         Log("Layout build complete!");
     }
 
-    private async Task CopyCliAsync()
+    internal void CopyTray()
     {
-        Log("Copying CLI...");
-
-        var cliPublishPath = FindPublishPath("Aspire.Cli");
-        if (cliPublishPath is null)
+        if (_rid == "linux-musl-x64")
         {
-            throw new InvalidOperationException("CLI publish output not found. Run 'dotnet publish' on Aspire.Cli first.");
+            return;
         }
 
-        var cliExe = _rid.StartsWith("win", StringComparison.OrdinalIgnoreCase) ? "aspire.exe" : "aspire";
-        var sourceExe = Path.Combine(cliPublishPath, cliExe);
-
-        if (!File.Exists(sourceExe))
+        if (string.IsNullOrWhiteSpace(_trayDirectory))
         {
-            throw new InvalidOperationException($"CLI executable not found at {sourceExe}");
+            throw new InvalidOperationException($"The {_rid} bundle requires --tray-dir pointing to the prepared native tray directory (.app directory on macOS).");
         }
 
-        var destExe = Path.Combine(_outputPath, cliExe);
-        File.Copy(sourceExe, destExe, overwrite: true);
-
-        // Make executable on Unix
-        if (!_rid.StartsWith("win", StringComparison.OrdinalIgnoreCase))
+        if (_rid is "linux-x64" or "linux-arm64")
         {
-            await SetExecutableAsync(destExe).ConfigureAwait(false);
+            LinuxTrayPayload.Validate(_trayDirectory, _rid);
+            if (OperatingSystem.IsWindows())
+            {
+                throw new InvalidOperationException("Linux tray bundles must be assembled on Unix to preserve executable permissions.");
+            }
+            var destination = Path.Combine(_outputPath, "tray");
+            Directory.CreateDirectory(destination);
+            foreach (var name in new[] { LinuxTrayPayload.ExecutableName, LinuxTrayPayload.IconName })
+            {
+                var source = Path.Combine(_trayDirectory, name);
+                var target = Path.Combine(destination, name);
+                File.Copy(source, target, overwrite: true);
+                File.SetUnixFileMode(target, File.GetUnixFileMode(source));
+            }
+            Log("Copied Linux tray to tray/");
+            return;
         }
 
-        Log($"  Copied {cliExe}");
+        if (_rid.StartsWith("win-", StringComparison.Ordinal))
+        {
+            WindowsTrayPayload.Validate(_trayDirectory, _rid);
+            var destination = Path.Combine(_outputPath, "tray");
+            Directory.CreateDirectory(destination);
+            // Only the explicitly produced runtime payload is shipped, never PDBs,
+            // managed build intermediates, or logs from a previous smoke run.
+            foreach (var name in new[] { WindowsTrayPayload.ExecutableName, WindowsTrayPayload.IconName })
+            {
+                File.Copy(Path.Combine(_trayDirectory, name), Path.Combine(destination, name), overwrite: true);
+            }
+            Log("Copied Windows tray to tray/");
+            return;
+        }
+
+        if (!_rid.StartsWith("osx-", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        foreach (var relativePath in new[] { "Contents/MacOS/aspire-tray", "Contents/Info.plist", "Contents/Resources/Aspire.icns", "Contents/_CodeSignature/CodeResources" })
+        {
+            var path = Path.Combine(_trayDirectory, relativePath);
+            if (!File.Exists(path))
+            {
+                throw new InvalidOperationException($"Required macOS tray payload not found: {path}. Publish the tray app before creating the bundle.");
+            }
+        }
+
+        var executablePath = Path.Combine(_trayDirectory, "Contents", "MacOS", "aspire-tray");
+        if (OperatingSystem.IsWindows())
+        {
+            throw new InvalidOperationException("macOS tray bundles must be assembled on a Unix host to preserve executable permissions.");
+        }
+        if ((File.GetUnixFileMode(executablePath) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) == 0)
+        {
+            throw new InvalidOperationException($"The macOS tray payload is not executable: {executablePath}");
+        }
+
+        // Copy the sealed app verbatim, including hidden files, resources and
+        // _CodeSignature. Reconstructing the app from its executable invalidates signing.
+        CopyDirectory(_trayDirectory, Path.Combine(_outputPath, "tray", "Aspire Tray.app"), excludeSymbols: false);
+        Log("Copied Aspire Tray.app to tray/");
     }
 
-    private async Task CopyRuntimeAsync()
+    internal void CopyManaged()
     {
-        Log("Copying .NET runtime...");
+        Log("Copying aspire-managed...");
 
-        var runtimeDir = Path.Combine(_outputPath, "runtime");
-        Directory.CreateDirectory(runtimeDir);
-
-        if (_runtimePath is not null && Directory.Exists(_runtimePath))
+        var managedPublishPath = ResolvePublishPath("Aspire.Managed", "--managed", _managedPath, requireRidSpecific: false);
+        if (managedPublishPath is null)
         {
-            CopyRuntimeFromPath(_runtimePath, runtimeDir);
-            Log($"  Copied runtime from {_runtimePath}");
-        }
-        else if (_downloadRuntime)
-        {
-            // Download runtime from Microsoft
-            await DownloadRuntimeAsync(runtimeDir).ConfigureAwait(false);
-        }
-        else
-        {
-            // Try to find runtime in artifacts or use shared runtime
-            var sharedRuntime = FindSharedRuntime();
-            if (sharedRuntime is not null)
-            {
-                CopyRuntimeFromPath(sharedRuntime, runtimeDir);
-                Log($"  Copied shared runtime from {sharedRuntime}");
-            }
-            else
-            {
-                Log("  WARNING: No runtime found. Layout will require runtime to be downloaded separately.");
-                Log("           Use --download-runtime to download the runtime from Microsoft.");
-                await File.WriteAllTextAsync(
-                    Path.Combine(runtimeDir, "README.txt"),
-                    "Place .NET runtime files here.\n").ConfigureAwait(false);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Copy runtime from a source path, excluding unnecessary frameworks like WindowsDesktop.App.
-    /// </summary>
-    private void CopyRuntimeFromPath(string sourcePath, string destPath)
-    {
-        // Copy everything except the shared/Microsoft.WindowsDesktop.App directory
-        var sharedDir = Path.Combine(sourcePath, "shared");
-        if (Directory.Exists(sharedDir))
-        {
-            var destSharedDir = Path.Combine(destPath, "shared");
-            Directory.CreateDirectory(destSharedDir);
-
-            // Only copy NETCore.App and AspNetCore.App - skip WindowsDesktop.App to save space
-            var frameworksToCopy = new[] { "Microsoft.NETCore.App", "Microsoft.AspNetCore.App" };
-            foreach (var framework in frameworksToCopy)
-            {
-                var srcFrameworkDir = Path.Combine(sharedDir, framework);
-                if (Directory.Exists(srcFrameworkDir))
-                {
-                    CopyDirectory(srcFrameworkDir, Path.Combine(destSharedDir, framework));
-                }
-            }
+            throw new InvalidOperationException("Aspire.Managed publish output not found.");
         }
 
-        // Copy host directory
-        var hostDir = Path.Combine(sourcePath, "host");
-        if (Directory.Exists(hostDir))
-        {
-            CopyDirectory(hostDir, Path.Combine(destPath, "host"));
-        }
+        var managedDir = Path.Combine(_outputPath, "managed");
+        Directory.CreateDirectory(managedDir);
 
-        // Copy dotnet executable and related files
+        // Copy the managed executable and known sidecars, not the apphost stubs from referenced
+        // Exe projects that also appear in publish output.
         var isWindows = _rid.StartsWith("win", StringComparison.OrdinalIgnoreCase);
-        var dotnetExe = isWindows ? "dotnet.exe" : "dotnet";
-        var dotnetPath = Path.Combine(sourcePath, dotnetExe);
-        if (File.Exists(dotnetPath))
+        var managedExeName = isWindows ? "aspire-managed.exe" : "aspire-managed";
+
+        var managedExePath = Path.Combine(managedPublishPath, managedExeName);
+        if (!File.Exists(managedExePath))
         {
-            File.Copy(dotnetPath, Path.Combine(destPath, dotnetExe), overwrite: true);
+            throw new InvalidOperationException($"aspire-managed executable not found at {managedExePath}");
         }
 
-        // Copy LICENSE and ThirdPartyNotices if present
-        foreach (var file in new[] { "LICENSE.txt", "ThirdPartyNotices.txt" })
-        {
-            var srcFile = Path.Combine(sourcePath, file);
-            if (File.Exists(srcFile))
-            {
-                File.Copy(srcFile, Path.Combine(destPath, file), overwrite: true);
-            }
-        }
+        File.Copy(managedExePath, Path.Combine(managedDir, managedExeName), overwrite: true);
+
+        Log($"  Copied aspire-managed to managed/");
     }
 
-    private async Task DownloadRuntimeAsync(string runtimeDir)
+    internal void CopyTerminalHost()
     {
-        Log($"  Downloading .NET SDK {_runtimeVersion} for {_rid}...");
+        var publishPath = ResolvePublishPath("Aspire.TerminalHost", "--terminal-host", _terminalHostPath, requireRidSpecific: true)
+            ?? throw new InvalidOperationException("Aspire.TerminalHost RID-specific publish output not found.");
+        foreach (var file in TerminalHostPayload.GetRequiredFiles(_rid))
+        {
+            var path = Path.Combine(publishPath, file);
+            if (!File.Exists(path) || new FileInfo(path).Length == 0)
+            {
+                throw new InvalidOperationException($"Required Native AOT terminal host payload missing or empty at {path}");
+            }
+        }
 
-        var isWindows = _rid.StartsWith("win", StringComparison.OrdinalIgnoreCase);
-        var archiveExt = isWindows ? "zip" : "tar.gz";
+        CopyDirectory(publishPath, Path.Combine(_outputPath, "terminalhost"), excludeSymbols: true);
 
-        // Download the full SDK - it contains runtime, aspnetcore, and dev-certs tool
-        var sdkUrl = $"https://builds.dotnet.microsoft.com/dotnet/Sdk/{_runtimeVersion}/dotnet-sdk-{_runtimeVersion}-{_rid}.{archiveExt}";
-        await DownloadAndExtractSdkAsync(sdkUrl, runtimeDir).ConfigureAwait(false);
+        // Existing Hosting versions discover DCP's ConPTY provider beside the configured terminal
+        // executable. Compatibility launches point at managed/aspire-managed.exe, so retain the
+        // Windows PTY sidecars there as well; otherwise DCP falls back to inbox ConPTY and loses Kitty graphics.
+        foreach (var file in TerminalHostPayload.GetWindowsPtyFiles(_rid))
+        {
+            var destination = Path.Combine(_outputPath, "managed", file);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Copy(Path.Combine(publishPath, file), destination, overwrite: true);
+        }
 
-        Log($"  SDK components extracted successfully");
+        Log("  Copied Native AOT terminal host to terminalhost/");
     }
 
-    private async Task DownloadAndExtractSdkAsync(string url, string runtimeDir)
+    internal void CopyAppHostServer()
     {
-        Log($"    Downloading SDK from {url}...");
-
-        var tempDir = Path.Combine(Path.GetTempPath(), $"aspire-sdk-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
-
-        try
+        var publishPath = ResolvePublishPath("Aspire.Hosting.Native.Server", "--apphost-server", _appHostServerPath, requireRidSpecific: true)
+            ?? throw new InvalidOperationException("AppHost Server v2 publish output not found.");
+        var extension = _rid.StartsWith("win-", StringComparison.Ordinal) ? ".exe" : "";
+        var source = Path.Combine(publishPath, "Aspire.Hosting.Native.Server" + extension);
+        foreach (var requiredFile in new[] { source, Path.Combine(publishPath, "ats-contract.json") })
         {
-            var isWindows = _rid.StartsWith("win", StringComparison.OrdinalIgnoreCase);
-            var archiveExt = isWindows ? "zip" : "tar.gz";
-            var archivePath = Path.Combine(tempDir, $"sdk.{archiveExt}");
-
-            // Download the archive
-            using (var response = await _httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
+            if (!File.Exists(requiredFile) || new FileInfo(requiredFile).Length == 0)
             {
-                response.EnsureSuccessStatusCode();
-                using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
-                using var fileStream = File.Create(archivePath);
-                await stream.CopyToAsync(fileStream).ConfigureAwait(false);
-            }
-
-            Log($"    Extracting SDK...");
-
-            // Extract the archive
-            var extractDir = Path.Combine(tempDir, "extracted");
-            Directory.CreateDirectory(extractDir);
-
-            if (isWindows)
-            {
-                ZipFile.ExtractToDirectory(archivePath, extractDir);
-            }
-            else
-            {
-                // Use tar to extract on Unix
-                var psi = new ProcessStartInfo
-                {
-                    FileName = "tar",
-                    Arguments = $"-xzf \"{archivePath}\" -C \"{extractDir}\"",
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false
-                };
-                using var process = Process.Start(psi);
-                await process!.WaitForExitAsync().ConfigureAwait(false);
-                if (process.ExitCode != 0)
-                {
-                    throw new InvalidOperationException($"Failed to extract SDK: tar exited with code {process.ExitCode}");
-                }
-            }
-
-            // Extract runtime components: shared/, host/, dotnet executable
-            Log($"    Extracting runtime components...");
-
-            // Copy only the shared frameworks we need (exclude WindowsDesktop.App to save space)
-            var sharedDir = Path.Combine(extractDir, "shared");
-            if (Directory.Exists(sharedDir))
-            {
-                var destSharedDir = Path.Combine(runtimeDir, "shared");
-                Directory.CreateDirectory(destSharedDir);
-
-                // Only copy NETCore.App and AspNetCore.App - skip WindowsDesktop.App
-                var frameworksToCopy = new[] { "Microsoft.NETCore.App", "Microsoft.AspNetCore.App" };
-                foreach (var framework in frameworksToCopy)
-                {
-                    var srcFrameworkDir = Path.Combine(sharedDir, framework);
-                    if (Directory.Exists(srcFrameworkDir))
-                    {
-                        CopyDirectory(srcFrameworkDir, Path.Combine(destSharedDir, framework));
-                        Log($"      Copied {framework}");
-                    }
-                }
-            }
-
-            // Copy host directory
-            var hostDir = Path.Combine(extractDir, "host");
-            if (Directory.Exists(hostDir))
-            {
-                CopyDirectory(hostDir, Path.Combine(runtimeDir, "host"));
-            }
-
-            // Copy dotnet executable
-            var dotnetExe = isWindows ? "dotnet.exe" : "dotnet";
-            var dotnetPath = Path.Combine(extractDir, dotnetExe);
-            if (File.Exists(dotnetPath))
-            {
-                var destDotnet = Path.Combine(runtimeDir, dotnetExe);
-                File.Copy(dotnetPath, destDotnet, overwrite: true);
-                if (!isWindows)
-                {
-                    await SetExecutableAsync(destDotnet).ConfigureAwait(false);
-                }
-            }
-
-            // Copy LICENSE and ThirdPartyNotices
-            foreach (var file in new[] { "LICENSE.txt", "ThirdPartyNotices.txt" })
-            {
-                var srcFile = Path.Combine(extractDir, file);
-                if (File.Exists(srcFile))
-                {
-                    File.Copy(srcFile, Path.Combine(runtimeDir, file), overwrite: true);
-                }
-            }
-
-            // Extract dev-certs tool from SDK
-            Log($"    Extracting dev-certs tool...");
-            await ExtractDevCertsToolAsync(extractDir).ConfigureAwait(false);
-
-            Log($"    SDK extraction complete");
-        }
-        finally
-        {
-            // Cleanup temp directory
-            try
-            {
-                Directory.Delete(tempDir, recursive: true);
-            }
-            catch
-            {
-                // Ignore cleanup errors
+                throw new InvalidOperationException($"AppHost Server v2 payload missing or empty at {requiredFile}");
             }
         }
+        var destination = Path.Combine(_outputPath, "apphost-server");
+        CopyDirectory(publishPath, destination, excludeSymbols: true);
+        // Product naming is independent of the assembly identity used in ATS type IDs.
+        File.Move(Path.Combine(destination, Path.GetFileName(source)),
+            Path.Combine(destination, "aspire-apphost-server" + extension), overwrite: true);
+        Log("Copied AppHost Server v2 to apphost-server/");
     }
 
-    private Task ExtractDevCertsToolAsync(string sdkExtractDir)
+    internal void CopyDashboard()
     {
-        // Find the dev-certs tool in sdk/<version>/DotnetTools/dotnet-dev-certs/
-        var sdkDir = Path.Combine(sdkExtractDir, "sdk");
-        if (!Directory.Exists(sdkDir))
+        Log("Copying Native AOT Dashboard...");
+
+        if (_dashboardPath is not null && string.IsNullOrWhiteSpace(_dashboardPath))
         {
-            Log($"    WARNING: SDK directory not found, skipping dev-certs extraction");
-            return Task.CompletedTask;
+            throw new InvalidOperationException("--dashboard requires a nonempty publish directory.");
         }
 
-        // Find the SDK version directory (e.g., "10.0.102")
-        var sdkVersionDirs = Directory.GetDirectories(sdkDir);
-        if (sdkVersionDirs.Length == 0)
-        {
-            Log($"    WARNING: No SDK version directory found, skipping dev-certs extraction");
-            return Task.CompletedTask;
-        }
-
-        // Use the first (should be only) SDK version directory
-        var sdkVersionDir = sdkVersionDirs[0];
-        var dotnetToolsDir = Path.Combine(sdkVersionDir, "DotnetTools", "dotnet-dev-certs");
-
-        if (!Directory.Exists(dotnetToolsDir))
-        {
-            Log($"    WARNING: dotnet-dev-certs not found at {dotnetToolsDir}, skipping");
-            return Task.CompletedTask;
-        }
-
-        // Find the tool version directory (e.g., "10.0.2-servicing.25612.105")
-        var toolVersionDirs = Directory.GetDirectories(dotnetToolsDir);
-        if (toolVersionDirs.Length == 0)
-        {
-            Log($"    WARNING: No dev-certs version directory found, skipping");
-            return Task.CompletedTask;
-        }
-
-        // Find the tools/net10.0/any directory containing the actual DLLs
-        var toolVersionDir = toolVersionDirs[0];
-        var toolsDir = Path.Combine(toolVersionDir, "tools");
-
-        // Look for net10.0/any or similar pattern
-        string? devCertsSourceDir = null;
-        if (Directory.Exists(toolsDir))
-        {
-            foreach (var tfmDir in Directory.GetDirectories(toolsDir))
-            {
-                var anyDir = Path.Combine(tfmDir, "any");
-                if (Directory.Exists(anyDir) && File.Exists(Path.Combine(anyDir, "dotnet-dev-certs.dll")))
-                {
-                    devCertsSourceDir = anyDir;
-                    break;
-                }
-            }
-        }
-
-        if (devCertsSourceDir is null)
-        {
-            Log($"    WARNING: dev-certs DLLs not found, skipping");
-            return Task.CompletedTask;
-        }
-
-        // Copy to tools/dev-certs/ in the layout
-        var devCertsDestDir = Path.Combine(_outputPath, "tools", "dev-certs");
-        Directory.CreateDirectory(devCertsDestDir);
-
-        // Copy the essential files
-        foreach (var file in new[] { "dotnet-dev-certs.dll", "dotnet-dev-certs.deps.json", "dotnet-dev-certs.runtimeconfig.json" })
-        {
-            var srcFile = Path.Combine(devCertsSourceDir, file);
-            if (File.Exists(srcFile))
-            {
-                File.Copy(srcFile, Path.Combine(devCertsDestDir, file), overwrite: true);
-            }
-        }
-
-        Log($"    dev-certs tool extracted to tools/dev-certs/");
-        return Task.CompletedTask;
-    }
-
-    private Task CopyNuGetHelperAsync()
-    {
-        Log("Copying NuGet Helper...");
-
-        var helperPublishPath = FindPublishPath("Aspire.Cli.NuGetHelper");
-        if (helperPublishPath is null)
-        {
-            throw new InvalidOperationException("NuGet Helper publish output not found.");
-        }
-
-        var helperDir = Path.Combine(_outputPath, "tools", "aspire-nuget");
-        Directory.CreateDirectory(helperDir);
-
-        CopyDirectory(helperPublishPath, helperDir);
-        Log($"  Copied NuGet Helper to tools/aspire-nuget");
-
-        return Task.CompletedTask;
-    }
-
-    private Task CopyAppHostServerAsync()
-    {
-        Log("Copying AppHost Server...");
-
-        var serverPublishPath = FindPublishPath("Aspire.Hosting.RemoteHost");
-        if (serverPublishPath is null)
-        {
-            throw new InvalidOperationException("AppHost Server (Aspire.Hosting.RemoteHost) publish output not found.");
-        }
-
-        var serverDir = Path.Combine(_outputPath, "aspire-server");
-        Directory.CreateDirectory(serverDir);
-
-        CopyDirectory(serverPublishPath, serverDir);
-        Log($"  Copied AppHost Server to aspire-server");
-
-        return Task.CompletedTask;
-    }
-
-    private Task CopyDashboardAsync()
-    {
-        Log("Copying Dashboard...");
-
-        var dashboardPublishPath = FindPublishPath("Aspire.Dashboard");
+        // A non-RID publish contains a framework-dependent apphost instead of the native Dashboard.
+        // Only RID-specific output can be used here.
+        var dashboardFramework = GetComponentTargetFramework("Aspire.Dashboard");
+        var dashboardPublishPath = _dashboardPath ?? FindPublishPath("Aspire.Dashboard", dashboardFramework, requireRidSpecific: true);
         if (dashboardPublishPath is null)
         {
-            Log("  WARNING: Dashboard publish output not found. Skipping.");
-            return Task.CompletedTask;
+            throw new InvalidOperationException(
+                $"Aspire.Dashboard publish output not found for RID '{_rid}', configuration '{_configuration}'. " +
+                $"Searched: {string.Join(", ", GetRidSpecificPublishPaths("Aspire.Dashboard", dashboardFramework))}");
+        }
+        if (!Directory.Exists(dashboardPublishPath))
+        {
+            throw new InvalidOperationException($"Dashboard publish directory not found at {dashboardPublishPath}");
         }
 
+        var isWindows = _rid.StartsWith("win", StringComparison.OrdinalIgnoreCase);
+        var dashboardExeName = isWindows ? "Aspire.Dashboard.exe" : "Aspire.Dashboard";
+        var dashboardExePath = Path.Combine(dashboardPublishPath, dashboardExeName);
+        if (!File.Exists(dashboardExePath))
+        {
+            throw new InvalidOperationException($"Native AOT Dashboard executable not found at {dashboardExePath}");
+        }
+
+        var wwwrootPath = Path.Combine(dashboardPublishPath, "wwwroot");
+        if (!Directory.Exists(wwwrootPath))
+        {
+            throw new InvalidOperationException($"Native AOT Dashboard static assets not found at {wwwrootPath}");
+        }
+
+        var blazorScriptPath = Path.Combine(wwwrootPath, "_framework", "blazor.web.js");
+        if (!File.Exists(blazorScriptPath) || new FileInfo(blazorScriptPath).Length == 0)
+        {
+            throw new InvalidOperationException($"Native AOT Dashboard Blazor script missing or empty at {blazorScriptPath}");
+        }
+
+        var sqliteLibraryName = isWindows
+            ? "e_sqlite3.dll"
+            : _rid.StartsWith("osx-", StringComparison.OrdinalIgnoreCase) ? "libe_sqlite3.dylib" : "libe_sqlite3.so";
+        var sqliteLibraryPath = Path.Combine(dashboardPublishPath, sqliteLibraryName);
+        if (!File.Exists(sqliteLibraryPath) || new FileInfo(sqliteLibraryPath).Length == 0)
+        {
+            throw new InvalidOperationException($"Native AOT Dashboard SQLite library missing or empty at {sqliteLibraryPath}");
+        }
+
+        // Match eng/dashboardpack/Common.projitems: native dependencies and other publish assets
+        // are required at runtime, but debug symbols are not part of the bundle payload.
         var dashboardDir = Path.Combine(_outputPath, "dashboard");
-        Directory.CreateDirectory(dashboardDir);
+        CopyDirectory(dashboardPublishPath, dashboardDir, excludeSymbols: true);
 
-        CopyDirectory(dashboardPublishPath, dashboardDir);
-        Log($"  Copied Dashboard to dashboard");
-
-        return Task.CompletedTask;
+        Log("  Copied Native AOT Dashboard to dashboard/");
     }
 
     private Task CopyDcpAsync()
@@ -580,48 +427,55 @@ internal sealed class LayoutBuilder : IDisposable
         var dcpPath = FindDcpPath();
         if (dcpPath is null)
         {
-            Log("  WARNING: DCP not found. Skipping.");
-            return Task.CompletedTask;
+            throw new InvalidOperationException(
+                $"DCP package not found for RID '{_rid}'. " +
+                $"Ensure the DCP NuGet package for the target platform is restored before running CreateLayout. " +
+                $"A bundle without DCP would fail layout validation at runtime.");
         }
 
         var dcpDir = Path.Combine(_outputPath, "dcp");
         Directory.CreateDirectory(dcpDir);
 
-        CopyDirectory(dcpPath, dcpDir);
+        CopyDirectory(dcpPath, dcpDir, excludeSymbols: false);
         Log($"  Copied DCP to dcp");
 
         return Task.CompletedTask;
     }
 
-    public async Task CreateArchiveAsync()
+    public async Task<string> CreateArchiveAsync()
     {
         var archiveName = $"aspire-{_version}-{_rid}";
-        var isWindows = _rid.StartsWith("win", StringComparison.OrdinalIgnoreCase);
-        var archiveExt = isWindows ? ".zip" : ".tar.gz";
-        var archivePath = Path.Combine(Path.GetDirectoryName(_outputPath)!, archiveName + archiveExt);
+        var archivePath = Path.Combine(Path.GetDirectoryName(_outputPath)!, archiveName + ".tar.gz");
 
         Log($"Creating archive: {archivePath}");
 
-        if (isWindows)
+        if (OperatingSystem.IsWindows())
         {
-            // Use PowerShell for zip
-            var psi = new ProcessStartInfo
+            // Use .NET TarWriter + GZip on Windows (no system tar available)
+            var fileStream = File.Create(archivePath);
+            await using (fileStream.ConfigureAwait(false))
             {
-                FileName = "powershell",
-                Arguments = $"-NoProfile -Command \"Compress-Archive -Path '{_outputPath}\\*' -DestinationPath '{archivePath}' -Force\"",
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false
-            };
-
-            using var process = Process.Start(psi);
-            if (process is not null)
-            {
-                await process.WaitForExitAsync().ConfigureAwait(false);
-                if (process.ExitCode != 0)
+                var gzipStream = new GZipStream(fileStream, CompressionLevel.Optimal);
+                await using (gzipStream.ConfigureAwait(false))
                 {
-                    var stderr = await process.StandardError.ReadToEndAsync().ConfigureAwait(false);
-                    throw new InvalidOperationException($"Failed to create archive (exit code {process.ExitCode}): {stderr}");
+                    var tarWriter = new System.Formats.Tar.TarWriter(gzipStream, leaveOpen: true);
+                    await using (tarWriter.ConfigureAwait(false))
+                    {
+                        var topLevelDir = Path.GetFileName(_outputPath);
+                        foreach (var filePath in Directory.EnumerateFiles(_outputPath, "*", SearchOption.AllDirectories))
+                        {
+                            var relativePath = Path.GetRelativePath(Path.GetDirectoryName(_outputPath)!, filePath).Replace('\\', '/');
+                            var dataStream = File.OpenRead(filePath);
+                            await using (dataStream.ConfigureAwait(false))
+                            {
+                                var entry = new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile, relativePath)
+                                {
+                                    DataStream = dataStream
+                                };
+                                await tarWriter.WriteEntryAsync(entry).ConfigureAwait(false);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -631,11 +485,17 @@ internal sealed class LayoutBuilder : IDisposable
             var psi = new ProcessStartInfo
             {
                 FileName = "tar",
-                Arguments = $"-czf \"{archivePath}\" -C \"{Path.GetDirectoryName(_outputPath)}\" \"{Path.GetFileName(_outputPath)}\"",
+                Arguments = $"{(OperatingSystem.IsMacOS() ? "--no-xattrs " : "")}-czf \"{archivePath}\" -C \"{Path.GetDirectoryName(_outputPath)}\" \"{Path.GetFileName(_outputPath)}\"",
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false
             };
+            // COPYFILE_DISABLE suppresses AppleDouble files, but BSD tar still emits
+            // binary PAX attributes such as "SCHILY.xattr.com.apple.provenance=\x01\x02..."
+            // unless --no-xattrs is set. Those records can contain NUL/newline bytes
+            // that .NET's TarReader rejects. App signatures live in the Mach-O and
+            // _CodeSignature files, so excluding filesystem xattrs preserves the seal.
+            psi.Environment["COPYFILE_DISABLE"] = "1";
 
             using var process = Process.Start(psi);
             if (process is not null)
@@ -650,32 +510,48 @@ internal sealed class LayoutBuilder : IDisposable
         }
 
         Log($"Archive created: {archivePath}");
+        return archivePath;
     }
 
-    private string? FindPublishPath(string projectName)
+    // Versions.props -> SDK-generated assembly metadata -> standalone discovery.
+    // Bundle.proj passes explicit paths instead, keeping copying aligned with validation and signing.
+    internal static string GetComponentTargetFramework(string projectName) =>
+        typeof(LayoutBuilder).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .SingleOrDefault(attribute => attribute.Key == $"{projectName}.TargetFramework")?.Value
+        ?? throw new InvalidOperationException($"Missing target framework metadata for {projectName}.");
+
+    private string? ResolvePublishPath(string projectName, string option, string? selectedPath, bool requireRidSpecific)
     {
-        // Look for publish output in standard locations
-        // Order matters - RID-specific single-file publish paths should come first
-        var searchPaths = new[]
+        if (selectedPath is null)
         {
-            // Native AOT output (aspire CLI uses this)
-            Path.Combine(_artifactsPath, "bin", projectName, "Release", "net10.0", _rid, "native"),
-            // RID-specific single-file publish output (preferred)
-            Path.Combine(_artifactsPath, "bin", projectName, "Release", "net10.0", _rid, "publish"),
-            Path.Combine(_artifactsPath, "bin", projectName, "Release", "net8.0", _rid, "publish"),
-            // Standard publish output
-            Path.Combine(_artifactsPath, "bin", projectName, "Release", "net10.0", "publish"),
-            // Arcade SDK output
-            Path.Combine(_artifactsPath, "bin", projectName, "Release", _rid),
-            Path.Combine(_artifactsPath, "bin", projectName, "Release", "net10.0"),
-            // net8.0 for Dashboard (it targets net8.0)
-            Path.Combine(_artifactsPath, "bin", projectName, "Release", "net8.0", "publish"),
-            Path.Combine(_artifactsPath, "bin", projectName, "Release", "net8.0"),
-            // Debug fallback
-            Path.Combine(_artifactsPath, "bin", projectName, "Debug", "net10.0", _rid, "native"),
-            Path.Combine(_artifactsPath, "bin", projectName, "Debug", "net10.0", _rid, "publish"),
-            Path.Combine(_artifactsPath, "bin", projectName, "Debug", "net10.0", "publish"),
-        };
+            return FindPublishPath(projectName, GetComponentTargetFramework(projectName), requireRidSpecific);
+        }
+        if (string.IsNullOrWhiteSpace(selectedPath))
+        {
+            throw new InvalidOperationException($"{option} requires a nonempty publish directory.");
+        }
+        if (!Directory.Exists(selectedPath))
+        {
+            throw new InvalidOperationException($"{projectName} publish directory not found at {selectedPath}");
+        }
+
+        return selectedPath;
+    }
+
+    internal string? FindPublishPath(string projectName, string targetFramework, bool requireRidSpecific = false)
+    {
+        // Only use the requested configuration so stale output from another build cannot be bundled.
+        // Prefer RID-specific publish paths over non-RID output.
+        var ridSpecificSearchPaths = GetRidSpecificPublishPaths(projectName, targetFramework);
+
+        var searchPaths = requireRidSpecific
+            ? ridSpecificSearchPaths
+            :
+            [
+                .. ridSpecificSearchPaths,
+                // Non-RID publish output
+                Path.Combine(_artifactsPath, "bin", projectName, _configuration, targetFramework, "publish"),
+            ];
 
         foreach (var path in searchPaths)
         {
@@ -688,35 +564,22 @@ internal sealed class LayoutBuilder : IDisposable
         return null;
     }
 
-    private static string? FindSharedRuntime()
-    {
-        // Look for .NET runtime in common locations
-        var dotnetRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
-        if (!string.IsNullOrEmpty(dotnetRoot))
-        {
-            var sharedPath = Path.Combine(dotnetRoot, "shared", "Microsoft.NETCore.App");
-            if (Directory.Exists(sharedPath))
-            {
-                // Find the latest version
-                var versions = Directory.GetDirectories(sharedPath)
-                    .OrderByDescending(d => d)
-                    .FirstOrDefault();
-                if (versions is not null)
-                {
-                    return versions;
-                }
-            }
-        }
-
-        return null;
-    }
+    private string[] GetRidSpecificPublishPaths(string projectName, string targetFramework) =>
+    [
+        // PlatformName-scoped output used by RID packaging and signing.
+        Path.Combine(_artifactsPath, "bin", projectName, _rid, _configuration, targetFramework, _rid, "publish"),
+        // RID-specific self-contained publish output (preferred for Aspire.Managed).
+        Path.Combine(_artifactsPath, "bin", projectName, _configuration, targetFramework, _rid, "publish"),
+        // Native AOT output.
+        Path.Combine(_artifactsPath, "bin", projectName, _configuration, targetFramework, _rid, "native"),
+    ];
 
     private string? FindDcpPath()
     {
         // DCP is in NuGet packages as Microsoft.DeveloperControlPlane.{os}-{arch}
-        var nugetPackages = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            ".nuget", "packages");
+        // Respect the NUGET_PACKAGES environment variable, then fall back to the default location.
+        var nugetPackages = Environment.GetEnvironmentVariable("NUGET_PACKAGES")
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
 
         // Map RID to DCP package name format
         // win-x64 -> windows-amd64, linux-x64 -> linux-amd64, osx-arm64 -> darwin-arm64
@@ -779,77 +642,47 @@ internal sealed class LayoutBuilder : IDisposable
         return null;
     }
 
-    private static void CopyDirectory(string source, string destination)
+    private static void CopyDirectory(string source, string destination, bool excludeSymbols)
     {
         Directory.CreateDirectory(destination);
 
         foreach (var file in Directory.GetFiles(source))
         {
+            if (excludeSymbols && (file.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".dbg", StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
             var destFile = Path.Combine(destination, Path.GetFileName(file));
             File.Copy(file, destFile, overwrite: true);
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(destFile, File.GetUnixFileMode(file));
+            }
         }
 
         foreach (var dir in Directory.GetDirectories(source))
         {
+            // macOS stores debug symbols in .dSYM directory bundles, not single files.
+            // Exclude the whole bundle because it is only needed for debugging, not running the Dashboard.
+            if (excludeSymbols && dir.EndsWith(".dSYM", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             var destDir = Path.Combine(destination, Path.GetFileName(dir));
-            CopyDirectory(dir, destDir);
+            CopyDirectory(dir, destDir, excludeSymbols);
         }
-    }
 
-    private static async Task SetExecutableAsync(string path)
-    {
-        var psi = new ProcessStartInfo
+        if (!OperatingSystem.IsWindows())
         {
-            FileName = "chmod",
-            Arguments = $"+x \"{path}\"",
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false
-        };
-
-        using var process = Process.Start(psi);
-        if (process is not null)
-        {
-            await process.WaitForExitAsync().ConfigureAwait(false);
-        }
-    }
-
-    private void EnableRollForwardForAllTools()
-    {
-        Log("Enabling RollForward=Major for all tools...");
-
-        // Find all runtimeconfig.json files in the bundle
-        var runtimeConfigFiles = Directory.GetFiles(_outputPath, "*.runtimeconfig.json", SearchOption.AllDirectories);
-
-        foreach (var configFile in runtimeConfigFiles)
-        {
-            try
-            {
-                var json = File.ReadAllText(configFile);
-                using var doc = JsonDocument.Parse(json);
-
-                // Check if rollForward is already set
-                if (doc.RootElement.TryGetProperty("runtimeOptions", out var runtimeOptions) &&
-                    !runtimeOptions.TryGetProperty("rollForward", out _))
-                {
-                    // Add rollForward: Major to the runtimeOptions
-                    var updatedJson = json.Replace(
-                        "\"runtimeOptions\": {",
-                        "\"runtimeOptions\": {\n    \"rollForward\": \"Major\",");
-                    File.WriteAllText(configFile, updatedJson);
-                    Log($"  Updated: {Path.GetRelativePath(_outputPath, configFile)}");
-                }
-            }
-            catch (Exception ex)
-            {
-                Log($"  WARNING: Failed to update {configFile}: {ex.Message}");
-            }
+            File.SetUnixFileMode(destination, File.GetUnixFileMode(source));
         }
     }
 
     private void Log(string message)
     {
-        if (_verbose || !message.StartsWith("  "))
+        if (_verbose || !message.StartsWith("  ", StringComparison.Ordinal))
         {
             Console.WriteLine(message);
         }

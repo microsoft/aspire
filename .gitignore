@@ -1,5 +1,9 @@
 syntax: glob
 
+### GitHub Agentic Workflows ###
+.github/aw/logs/
+.worktrees/
+
 ### VisualStudio ###
 
 # Tools directory
@@ -17,6 +21,7 @@ syntax: glob
 
 artifacts/
 artifacts_stage_1/
+BenchmarkDotNet.Artifacts/
 [Dd]ebug/
 [Rr]elease/
 x64/ !eng/common/cross/x64/
@@ -50,6 +55,9 @@ _ReSharper*/
 
 # DotCover is a Code Coverage Tool
 *.dotCover
+
+# Generated blazor.web.js files (copied from NuGet packages at build time by BlazorAssets.targets)
+src/Aspire.Dashboard/wwwroot/framework/blazor.web.*.js
 
 # NuGet Packages
 *.nuget.props
@@ -120,13 +128,33 @@ Session.vim
 config.ps1
 **/IISApplications
 
+# Language server cache files
+*.lscache
 
 # Node.js modules
 node_modules/
+**/.yarn/install-state.gz
 
 # Maven build outputs
 target/
 dependency-reduced-pom.xml
+
+# Gradle local cache/state and Java build outputs
+# Unanchored so caches match at any nesting depth.
+.gradle/
+playground/Java*/**/build/
+tests/PolyglotAppHosts/**/Java/**/build/
+
+# Java AppHost build artifacts
+#
+# .java-build is where the CLI compiles a single-file Java AppHost before launching it with
+# `java -cp .java-build AppHost`, so it appears next to any Java AppHost - the playgrounds, the
+# polyglot test fixtures, and the scratch workspace the extension E2E runner creates under
+# extension/. Scoping the rule to known directories left the others untracked-but-visible, which is
+# how build output ends up in a commit.
+.java-build/
+playground/**/*.class
+tests/PolyglotAppHosts/**/Java/**/*.class
 
 # Ignore cache created with the Angular CLI.
 .angular/
@@ -157,19 +185,23 @@ dependency-reduced-pom.xml
 
 # Publisher Outputs
 playground/**/publish/
+playground/**/aspire-output/
+playground/**/aspire-manifest.json
 
-# TypeScript AppHost generated modules
-playground/**/.modules/
+# TypeScript AppHost
 playground/**/dist/
+tests/PolyglotAppHosts/**/TypeScript/dist/
+
+# Go AppHost
+tests/PolyglotAppHosts/**/Go/apphost
+tests/PolyglotAppHosts/**/Go/apphost.exe
 
 # Verify
 *.received.*
 
 #Aspire CLI
 .aspire/
-
-# Required for polyglot apps
-!playground/polyglot/**/.aspire/
+.modules/
 
 # Release notes automation output
 tools/ReleaseNotes/analysis-output/
@@ -179,8 +211,20 @@ tools/ReleaseNotes/release-notes-*.md
 extension/dist/
 extension/.localization/
 extension/out/
+extension/.test-artifacts/
+extension/.test-extensions/
+extension/.test-results/
+extension/.test-storage/
+extension/.test-workspace/
+extension/.test-workspaces/
 extension/node_modules/
-extension/.vscode-test/
+extension/.corepack-cache/
+**/.vscode-test/
+extension/.version
+extension/.vscode-test-short.mjs
+extension/local-shortpath.vscode-test.mjs
+extension/v/
+extension/x/
 
 # Generated extension localization files (regenerated from XLF during build)
 extension/l10n/bundle.l10n.json
@@ -189,3 +233,9 @@ extension/package.nls.*.json
 
 # Playwright CLI artifacts
 .playwright-cli/
+
+# Azure Functions local settings (may contain encrypted secrets)
+local.settings.json
+diagnostics.log
+.squad/
+tags

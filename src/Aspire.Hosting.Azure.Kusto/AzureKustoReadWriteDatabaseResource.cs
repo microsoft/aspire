@@ -13,8 +13,13 @@ namespace Aspire.Hosting.Azure;
 /// <summary>
 /// Represents an Azure Kusto read-write database resource, which is a child resource of a <see cref="AzureKustoClusterResource"/>.
 /// </summary>
+/// <ats-summary>Represents an Azure Kusto read-write database resource, which is a child resource of a <ats-see cref="!:type:AzureKustoClusterResource" />.</ats-summary>
+[AspireExport(ExposeProperties = true)]
 public class AzureKustoReadWriteDatabaseResource : Resource, IResourceWithParent<AzureKustoClusterResource>, IResourceWithConnectionString
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Azure Data Explorer Database";
+
     /// <summary>
     /// Initializes a new instance of the <see cref="AzureKustoReadWriteDatabaseResource"/> class.
     /// </summary>

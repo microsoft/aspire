@@ -1,11 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001
-#pragma warning disable ASPIREFILESYSTEM001
-#pragma warning disable ASPIREUSERSECRETS001
-
-using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
@@ -36,7 +31,7 @@ namespace Aspire.Hosting;
 /// <para>
 /// This example shows a distributed application that contains a .NET project (InventoryService) that uses
 /// a Redis cache and a PostgreSQL database. The builder is created using the <see cref="DistributedApplication.CreateBuilder(string[])"/>
-/// method.
+/// method. Adding the .NET project requires the <c>Aspire.Hosting.Dotnet</c> package.
 /// </para>
 /// <para>
 /// The <see href="https://learn.microsoft.com/dotnet/api/aspire.hosting.redisbuilderextensions.addredis">AddRedis</see>
@@ -49,13 +44,15 @@ namespace Aspire.Hosting;
 /// var builder = DistributedApplication.CreateBuilder(args);
 /// var cache = builder.AddRedis("cache");
 /// var inventoryDatabase = builder.AddPostgres("postgres").AddDatabase("inventory");
-/// builder.AddProject&lt;Projects.InventoryService&gt;("inventoryservice")
+/// builder.AddDotnetProject("inventoryservice", "../InventoryService/InventoryService.csproj")
 ///        .WithReference(cache)
-///        .WithReference(inventory);
+///        .WithReference(inventoryDatabase);
 /// builder.Build().Run();
 /// </code>
 /// </example>
 /// </remarks>
+/// <ats-remarks />
+/// <ats-summary>A builder for creating instances of <ats-see cref="!:type:DistributedApplication" />.</ats-summary>
 [AspireExport(ExposeProperties = true)]
 public interface IDistributedApplicationBuilder
 {
@@ -76,6 +73,7 @@ public interface IDistributedApplicationBuilder
     public IHostEnvironment Environment { get; }
 
     /// <inheritdoc cref="HostApplicationBuilder.Services" />
+    [AspireExportIgnore(Reason = "IServiceCollection is not exported to ATS. Use IDistributedApplicationBuilder.addEventingSubscriber or tryAddEventingSubscriber for ATS event subscriber registration.")]
     public IServiceCollection Services { get; }
 
     /// <summary>
@@ -119,6 +117,10 @@ public interface IDistributedApplicationBuilder
     /// </code>
     /// </example>
     /// </remarks>
+    /// <ats-remarks>
+    /// Use this property to determine whether the app host is running locally or publishing
+    /// deployment artifacts, and adjust the application model accordingly.
+    /// </ats-remarks>
     public DistributedApplicationExecutionContext ExecutionContext { get; }
 
     /// <summary>
@@ -136,7 +138,6 @@ public interface IDistributedApplicationBuilder
     /// The pipeline allows adding custom deployment steps that execute during the deploy process.
     /// Steps can declare dependencies on other steps to control execution order.
     /// </remarks>
-    [Experimental("ASPIREPIPELINES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public IDistributedApplicationPipeline Pipeline { get; }
 
     /// <summary>
@@ -148,12 +149,10 @@ public interface IDistributedApplicationBuilder
     /// used by Aspire, enabling testability and consistent temp file management.
     /// </para>
     /// <para>
-    /// Resources and infrastructure code should use this service instead of static methods like
-    /// <see cref="Path.GetTempPath"/> or <see cref="Directory.CreateTempSubdirectory(string?)"/> to ensure
+    /// Resources and infrastructure code should use this service instead of system temporary storage APIs to ensure
     /// consistent directory management across the application.
     /// </para>
     /// </remarks>
-    [Experimental("ASPIREFILESYSTEM001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public IFileSystemService FileSystemService => throw new NotImplementedException();
 
     /// <summary>
@@ -165,7 +164,6 @@ public interface IDistributedApplicationBuilder
     /// used by Aspire, enabling testability and consistent secret management.
     /// </para>
     /// </remarks>
-    [Experimental("ASPIREUSERSECRETS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public IUserSecretsManager UserSecretsManager => throw new NotImplementedException();
 
     /// <summary>
@@ -259,6 +257,7 @@ public interface IDistributedApplicationBuilder
     /// <summary>
     /// Builds and returns a new <see cref="DistributedApplication"/> instance. This can only be called once.
     /// </summary>
+    /// <ats-summary>Builds the distributed application</ats-summary>
     /// <returns>A new <see cref="DistributedApplication"/> instance.</returns>
     /// <remarks>
     /// <para>
@@ -269,6 +268,6 @@ public interface IDistributedApplicationBuilder
     /// when the process exists.
     /// </para>
     /// </remarks>
-    [AspireExport("build", Description = "Builds the distributed application")]
+    [AspireExport]
     DistributedApplication Build();
 }

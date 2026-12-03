@@ -5,6 +5,7 @@ using Aspire.Hosting.Utils;
 
 namespace Aspire.Hosting.Tests;
 
+[Trait("Partition", "3")]
 public class WithIconNameTests
 {
     [Fact]
@@ -68,7 +69,9 @@ public class WithIconNameTests
         var parameter = builder.AddParameter("param")
                               .WithIconName("Settings", IconVariant.Regular);
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource default-icon compatibility.
         var project = builder.AddProject<TestProject>("project")
+#pragma warning restore CS0618
                             .WithIconName("CodeCircle");
 
         // Verify all have the annotations
@@ -86,16 +89,15 @@ public class WithIconNameTests
                               .WithIconName("Database")
                               .WithIconName("CloudArrowUp", IconVariant.Regular);
 
-        // Should have both annotations (WithIconName adds, doesn't replace)
+        // Should replace the first annotation — only one should exist
         var iconAnnotations = container.Resource.Annotations.OfType<ResourceIconAnnotation>().ToList();
-        Assert.Equal(2, iconAnnotations.Count);
-        
-        // Get the latest one - this is what ResourceNotificationService should use
-        var latestAnnotation = iconAnnotations.Last();
-        Assert.Equal("CloudArrowUp", latestAnnotation.IconName);
-        Assert.Equal(IconVariant.Regular, latestAnnotation.IconVariant);
-        
-        // Verify that TryGetLastAnnotation returns the correct one
+        Assert.Single(iconAnnotations);
+
+        var annotation = iconAnnotations[0];
+        Assert.Equal("CloudArrowUp", annotation.IconName);
+        Assert.Equal(IconVariant.Regular, annotation.IconVariant);
+
+        // TryGetLastAnnotation should return the same result
         Assert.True(container.Resource.TryGetLastAnnotation<ResourceIconAnnotation>(out var lastAnnotation));
         Assert.Equal("CloudArrowUp", lastAnnotation.IconName);
         Assert.Equal(IconVariant.Regular, lastAnnotation.IconVariant);

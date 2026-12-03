@@ -9,8 +9,12 @@ namespace Aspire.Hosting.ApplicationModel;
 /// <summary>
 /// Represents an Azure OpenAI Deployment resource.
 /// </summary>
+[AspireExport(ExposeProperties = true)]
 public class AzureOpenAIDeploymentResource : Resource, IResourceWithParent<AzureOpenAIResource>, IResourceWithConnectionString
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Azure OpenAI Deployment";
+
     /// <value>"Standard"</value>
     private const string DefaultSkuName = "Standard";
 

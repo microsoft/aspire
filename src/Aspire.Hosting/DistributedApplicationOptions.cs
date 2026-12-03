@@ -16,6 +16,7 @@ public sealed class DistributedApplicationOptions
     private readonly Lazy<string?> _dashboardApplicationNameLazy;
     private readonly Lazy<string?> _appHostFilePathLazy;
     private readonly Lazy<string?> _configurationLazy;
+    private readonly Lazy<string?> _globalArtifactsPathLazy;
     // This is for testing
     private string? _projectDirectory;
     private bool _projectDirectorySet;
@@ -34,6 +35,7 @@ public sealed class DistributedApplicationOptions
         _dashboardApplicationNameLazy = new(ResolveDashboardApplicationName);
         _appHostFilePathLazy = new(ResolveAppHostFilePath);
         _configurationLazy = new(ResolveConfiguration);
+        _globalArtifactsPathLazy = new(ResolveGlobalArtifactsPath);
     }
 
     /// <summary>
@@ -67,6 +69,34 @@ public sealed class DistributedApplicationOptions
     internal string? Configuration => _configurationLazy.Value;
 
     /// <summary>
+    /// Gets the artifacts path that was passed to the AppHost build as a global MSBuild property
+    /// (for example, via <c>dotnet build --artifacts-path</c>), if any.
+    /// </summary>
+    internal string? GlobalArtifactsPath
+    {
+        get => _globalArtifactsPathSet ? _globalArtifactsPath : _globalArtifactsPathLazy.Value;
+        set
+        {
+            _globalArtifactsPath = value;
+            _globalArtifactsPathSet = true;
+        }
+    }
+
+    private string? _globalArtifactsPath;
+    private bool _globalArtifactsPathSet;
+
+    /// <summary>
+    /// Indicates that the AppHost is authored in a guest language (TypeScript, Python, etc.). The resolved
+    /// <see cref="Assembly"/> is then the prebuilt AppHost server, whose build configuration must not leak
+    /// into the resources launched by the user's AppHost.
+    /// </summary>
+    internal bool IsGuestAppHost { get; init; }
+
+    internal string? ContentRootPath { get; set; }
+
+    internal IEnumerable<KeyValuePair<string, string?>>? DefaultConfiguration { get; set; }
+
+    /// <summary>
     /// The directory containing the AppHost project file. If not set, defaults to the directory resolved from assembly metadata.
     /// </summary>
     public string? ProjectDirectory
@@ -86,7 +116,7 @@ public sealed class DistributedApplicationOptions
     }
 
     /// <summary>
-    /// The application name to display in the dashboard. For file-based app hosts, this defaults to the directory name.
+    /// The application name to display in the dashboard. For source-file app hosts, this defaults to the AppHost directory name.
     /// For other apps, it falls back to the environment's application name.
     /// </summary>
     public string? DashboardApplicationName
@@ -139,23 +169,22 @@ public sealed class DistributedApplicationOptions
 
     private string? ResolveDashboardApplicationName()
     {
-        // For file-based app hosts (single-file programs), use the directory name as the dashboard application name
-        // to provide a more meaningful identifier than the generated assembly name.
-        // File-based programs set the "EntryPointFilePath" data in AppContext.
-        // For example, if the apphost file is at "foo/apphost.cs", the dashboard name becomes "foo".
-        var entryPointFilePath = AppContext.GetData("EntryPointFilePath") as string;
-        if (!string.IsNullOrEmpty(entryPointFilePath))
+        var appHostFilePath = AppHostFilePath;
+        if (string.IsNullOrEmpty(appHostFilePath) || string.Equals(Path.GetExtension(appHostFilePath), ".csproj", StringComparison.OrdinalIgnoreCase))
         {
-            // Use the directory name from ProjectDirectory if available
-            var projectDirectory = ProjectDirectory;
-            if (!string.IsNullOrEmpty(projectDirectory))
-            {
-                return Path.GetFileName(projectDirectory);
-            }
+            return null;
         }
 
-        // For non-file-based apps, return null to fall back to IHostEnvironment.ApplicationName
-        return null;
+        var projectDirectory = ProjectDirectory;
+        if (!string.IsNullOrEmpty(projectDirectory))
+        {
+            return Path.GetFileName(Path.TrimEndingDirectorySeparator(projectDirectory));
+        }
+
+        var appHostDirectory = Path.GetDirectoryName(appHostFilePath);
+        return string.IsNullOrEmpty(appHostDirectory)
+            ? null
+            : Path.GetFileName(Path.TrimEndingDirectorySeparator(appHostDirectory));
     }
 
     private string? ResolveAppHostFilePath()
@@ -237,7 +266,24 @@ public sealed class DistributedApplicationOptions
 
     private string? ResolveConfiguration()
     {
+        if (IsGuestAppHost)
+        {
+            return null;
+        }
+
         return Assembly?.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration;
+    }
+
+    private string? ResolveGlobalArtifactsPath()
+    {
+        if (IsGuestAppHost)
+        {
+            return null;
+        }
+
+        var assemblyMetadata = Assembly?.GetCustomAttributes<AssemblyMetadataAttribute>();
+        var artifactsPath = GetMetadataValue(assemblyMetadata, "AppHostGlobalArtifactsPath");
+        return string.IsNullOrWhiteSpace(artifactsPath) ? null : artifactsPath;
     }
 
     private static string? GetMetadataValue(IEnumerable<AssemblyMetadataAttribute>? assemblyMetadata, string key)

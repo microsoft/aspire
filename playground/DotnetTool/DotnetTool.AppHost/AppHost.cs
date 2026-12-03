@@ -85,7 +85,7 @@ builder.AddDotnetTool("incompatibleSdk", "dotnet-ef")
 
 // Some issues only show up when installing for first time, rather than using existing downloaded versions
 // Use a specific NUGET_PACKAGES path for these playground tools, so we can easily reset them
-builder.Eventing.Subscribe<BeforeStartEvent>(async (evt, _) =>
+builder.OnBeforeStart(async (evt, _) =>
 {
     var nugetPackagesPath = Path.Join(evt.Services.GetRequiredService<IAspireStore>().BasePath, "nuget");
 
@@ -118,7 +118,7 @@ builder.Eventing.Subscribe<BeforeStartEvent>(async (evt, _) =>
 // dashboard launch experience, Refer to Directory.Build.props for the path to
 // the dashboard binary (defaults to the Aspire.Dashboard bin output in the
 // artifacts dir).
-builder.AddProject<Projects.Aspire_Dashboard>(KnownResourceNames.AspireDashboard);
+builder.AddDotnetProject(KnownResourceNames.AspireDashboard, "../../../src/Aspire.Dashboard/Aspire.Dashboard.csproj");
 #endif
 
 builder.Build().Run();

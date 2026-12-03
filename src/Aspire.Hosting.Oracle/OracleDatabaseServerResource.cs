@@ -6,8 +6,12 @@ namespace Aspire.Hosting.ApplicationModel;
 /// <summary>
 /// A resource that represents an Oracle Database container.
 /// </summary>
+[AspireExport(ExposeProperties = true)]
 public class OracleDatabaseServerResource : ContainerResource, IResourceWithConnectionString
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Oracle Database Server";
+
     internal const string PrimaryEndpointName = "tcp";
     private const string DefaultUserName = "system";
 

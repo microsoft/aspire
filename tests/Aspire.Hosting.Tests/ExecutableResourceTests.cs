@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.InternalTesting;
 
 namespace Aspire.Hosting.Tests;
 
+[Trait("Partition", "2")]
 public class ExecutableResourceTests
 {
     [Fact]
@@ -67,7 +68,7 @@ public class ExecutableResourceTests
         var manifest = await ManifestUtils.GetManifest(exe2.Resource).DefaultTimeout();
 
         // Note: resource working directory is <repo-root>\tests\Aspire.Hosting.Tests
-        // Manifest directory is <repo-root>\artifacts\bin\Aspire.Hosting.Tests\Debug\net8.0
+        // Manifest directory is <repo-root>\artifacts\bin\Aspire.Hosting.Tests\Debug\net10.0
         var expectedManifest =
         """
         {

@@ -1,12 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001
-#pragma warning disable ASPIREAZURE001
 #pragma warning disable ASPIREPIPELINES003
 
 using Aspire.Hosting.ApplicationModel;
-using Aspire.Hosting.Azure.Provisioning.Internal;
 using Aspire.Hosting.Pipelines;
 using Azure.Core;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,6 +16,9 @@ namespace Aspire.Hosting.Azure;
 /// </summary>
 public class AzureAppServiceWebSiteResource : AzureProvisioningResource
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Azure App Service";
+
     /// <summary>
     /// Initializes a new instance of the <see cref="AzureAppServiceWebSiteResource"/> class.
     /// </summary>
@@ -51,7 +51,7 @@ public class AzureAppServiceWebSiteResource : AzureProvisioningResource
 
                     if (!computeEnv.TryGetLastAnnotation<AzureAppServiceEnvironmentContextAnnotation>(out var environmentContextAnnotation))
                     {
-                        ctx.ReportingStep.Log(LogLevel.Information, $"No environment context annotation found on the target resource", false);
+                        ctx.ReportingStep.Log(LogLevel.Information, $"No environment context annotation found on the target resource");
                         return;
                     }
 
@@ -77,7 +77,7 @@ public class AzureAppServiceWebSiteResource : AzureProvisioningResource
                         return;
                     }
 
-                    ctx.ReportingStep.Log(LogLevel.Information, $"Fetching host name for {websiteName}", false);
+                    ctx.ReportingStep.Log(LogLevel.Information, $"Fetching host name for {websiteName}");
 
                     var hostName = await GetDnlHostNameAsync(websiteName, "Site", ctx).ConfigureAwait(false);
                     string? slotHostName = null;
@@ -89,7 +89,7 @@ public class AzureAppServiceWebSiteResource : AzureProvisioningResource
 
                     if (hostName is not null)
                     {
-                        ctx.ReportingStep.Log(LogLevel.Information, $"Fetched host name {hostName} for {websiteName}", false);
+                        ctx.ReportingStep.Log(LogLevel.Information, $"Fetched host name {hostName} for {websiteName}");
 
                         SetAppServiceHostNames(context, hostName, slotHostName);
                     }
@@ -112,18 +112,24 @@ public class AzureAppServiceWebSiteResource : AzureProvisioningResource
                 Action = async ctx =>
                 {
                     var computeEnv = (AzureAppServiceEnvironmentResource)deploymentTargetAnnotation.ComputeEnvironment!;
-                    string? deploymentUrl = null;
+                    string? deploymentSlot = null;
 
                     if (computeEnv.DeploymentSlot is not null || computeEnv.DeploymentSlotParameter is not null)
                     {
-                        deploymentUrl = $"https://{WebsiteSlotHostName}";
-                    }
-                    else
-                    {
-                        deploymentUrl = $"https://{WebsiteHostName}";
+                        deploymentSlot = computeEnv.DeploymentSlotParameter is null ?
+                           computeEnv.DeploymentSlot :
+                           await computeEnv.DeploymentSlotParameter.GetValueAsync(ctx.CancellationToken).ConfigureAwait(false);
                     }
 
-                    ctx.ReportingStep.Log(LogLevel.Information, $"Successfully deployed **{targetResource.Name}** to [{deploymentUrl}]({deploymentUrl})", enableMarkdown: true);
+                    // The host names are resolved by the fetch-{name}-hostname step, which runs before provisioning.
+                    var hostName = string.IsNullOrWhiteSpace(deploymentSlot) ? WebsiteHostName : WebsiteSlotHostName;
+                    var endpoint = $"https://{hostName}";
+                    var websiteName = await GetAppServiceWebsiteNameAsync(ctx, computeEnv.EnableRegionalDnl).ConfigureAwait(false);
+                    var portalLink = await AppSvcUrls.GetPortalLinkAsync(computeEnv, websiteName, deploymentSlot, ctx.CancellationToken).ConfigureAwait(false);
+                    var summaryValue = $"[{endpoint}]({endpoint}) ({portalLink})";
+
+                    ctx.ReportingStep.Log(LogLevel.Information, new MarkdownString($"Successfully deployed **{targetResource.Name}** to {summaryValue}"));
+                    ctx.Summary.Add(targetResource.Name, new MarkdownString(summaryValue));
                 },
                 Tags = ["print-summary"],
                 RequiredBySteps = [WellKnownPipelineSteps.Deploy]
@@ -228,7 +234,7 @@ public class AzureAppServiceWebSiteResource : AzureProvisioningResource
     /// <exception cref="InvalidOperationException"></exception>
     internal static async Task<string?> GetDnlHostNameAsync(string websiteName, string resourceType, PipelineStepContext context)
     {
-        context.ReportingStep.Log(LogLevel.Information, $"Fetching DNL host name for: {websiteName}", false);
+        context.ReportingStep.Log(LogLevel.Information, $"Fetching DNL host name for: {websiteName}");
         var armContext = await GetArmContextAsync(context).ConfigureAwait(false);
 
         // Prepare ARM endpoint and request

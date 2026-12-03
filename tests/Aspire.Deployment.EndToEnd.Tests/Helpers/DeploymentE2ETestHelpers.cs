@@ -1,8 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Aspire.Cli.Tests.Utils;
-using Hex1b.Automation;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using Hex1b;
 
 namespace Aspire.Deployment.EndToEnd.Tests.Helpers;
 
@@ -33,13 +34,20 @@ internal static class DeploymentE2ETestHelpers
     }
 
     /// <summary>
-    /// Gets the commit SHA from the GITHUB_PR_HEAD_SHA environment variable.
+    /// Gets the commit SHA from the GITHUB_PR_HEAD_SHA environment variable,
+    /// falling back to GITHUB_SHA for non-PR CI runs (e.g., schedule-triggered workflows).
     /// When running locally (not in CI), returns "local0000".
     /// </summary>
     internal static string GetCommitSha()
     {
         var commitSha = Environment.GetEnvironmentVariable("GITHUB_PR_HEAD_SHA");
-        return string.IsNullOrEmpty(commitSha) ? "local0000" : commitSha;
+        if (!string.IsNullOrEmpty(commitSha))
+        {
+            return commitSha;
+        }
+
+        var githubSha = Environment.GetEnvironmentVariable("GITHUB_SHA");
+        return string.IsNullOrEmpty(githubSha) ? "local0000" : githubSha;
     }
 
     /// <summary>
@@ -76,24 +84,33 @@ internal static class DeploymentE2ETestHelpers
     }
 
     /// <summary>
+    /// Gets the install strategy for exercising the current build under deployment E2E.
+    /// CI uses the CLI already preinstalled by the workflow, while local runs honor explicit strategy overrides.
+    /// </summary>
+    internal static CliInstallStrategy GetCurrentBuildCliInstallStrategy()
+    {
+        return IsRunningInCI ? CliInstallStrategy.Preinstalled() : CliInstallStrategy.Detect();
+    }
+
+    /// <summary>
+    /// Creates a headless Hex1b terminal configured for deployment E2E testing with asciinema recording.
+    /// Uses default dimensions of 160x48 unless overridden.
+    /// </summary>
+    /// <param name="testName">The test name used for the recording file path. Defaults to the calling method name.</param>
+    /// <param name="width">The terminal width in columns. Defaults to 160.</param>
+    /// <param name="height">The terminal height in rows. Defaults to 48.</param>
+    /// <returns>A configured <see cref="Hex1bTerminal"/> instance. Caller is responsible for disposal.</returns>
+    internal static Hex1bTerminal CreateTestTerminal(int width = 160, int height = 48, [CallerMemberName] string testName = "")
+    {
+        return Hex1bTestHelpers.CreateTestTerminal("aspire-deployment-e2e", width, height, testName);
+    }
+
+    /// <summary>
     /// Gets the path for storing asciinema recordings that will be uploaded as CI artifacts.
     /// </summary>
     internal static string GetTestResultsRecordingPath(string testName)
     {
-        var githubWorkspace = Environment.GetEnvironmentVariable("GITHUB_WORKSPACE");
-        string recordingsDir;
-
-        if (!string.IsNullOrEmpty(githubWorkspace))
-        {
-            recordingsDir = Path.Combine(githubWorkspace, "testresults", "recordings");
-        }
-        else
-        {
-            recordingsDir = Path.Combine(Path.GetTempPath(), "aspire-deployment-e2e", "recordings");
-        }
-
-        Directory.CreateDirectory(recordingsDir);
-        return Path.Combine(recordingsDir, $"{testName}.cast");
+        return Hex1bTestHelpers.GetTestResultsRecordingPath(testName, "aspire-deployment-e2e");
     }
 
     /// <summary>
@@ -106,104 +123,85 @@ internal static class DeploymentE2ETestHelpers
     }
 
     /// <summary>
-    /// Prepares the terminal environment with a custom prompt for command tracking.
+    /// Stops a detached AppHost out-of-band, without going through the test terminal.
     /// </summary>
-    internal static Hex1bTerminalInputSequenceBuilder PrepareEnvironment(
-        this Hex1bTerminalInputSequenceBuilder builder,
-        TemporaryWorkspace workspace,
-        SequenceCounter counter)
+    /// <remarks>
+    /// Run-mode tests bind <c>terminal.RunAsync</c> to the test's cancellation token, so when the
+    /// overall test timeout fires the terminal is gone and an <c>aspire stop</c> typed into it can
+    /// never run — the detached AppHost would keep provisioning into a resource group that cleanup
+    /// is about to delete. Launching the CLI directly keeps the stop working on that path, and gives
+    /// it a timeout independent of the test budget. <c>StopCommand</c> locates the AppHost from the
+    /// working directory rather than from terminal state, so running it out-of-band is equivalent.
+    /// </remarks>
+    internal static async Task StopAppHostAsync(string workspacePath, Action<string> log)
     {
-        var waitingForInputPattern = new CellPatternSearcher()
-            .Find("b").RightUntil("$").Right(' ').Right(' ');
-
-        builder.WaitUntil(s => waitingForInputPattern.Search(s).Count > 0, TimeSpan.FromSeconds(10))
-            .Wait(500);
-
-        // Bash prompt setup with command tracking
-        const string promptSetup = "CMDCOUNT=0; PROMPT_COMMAND='s=$?;((CMDCOUNT++));PS1=\"[$CMDCOUNT $([ $s -eq 0 ] && echo OK || echo ERR:$s)] \\$ \"'";
-        builder.Type(promptSetup).Enter();
-
-        return builder.WaitForSuccessPrompt(counter)
-            .Type($"cd {workspace.WorkspaceRoot.FullName}").Enter()
-            .WaitForSuccessPrompt(counter);
-    }
-
-    /// <summary>
-    /// Installs the Aspire CLI from PR build artifacts.
-    /// </summary>
-    internal static Hex1bTerminalInputSequenceBuilder InstallAspireCliFromPullRequest(
-        this Hex1bTerminalInputSequenceBuilder builder,
-        int prNumber,
-        SequenceCounter counter)
-    {
-        var command = $"curl -fsSL https://raw.githubusercontent.com/dotnet/aspire/main/eng/scripts/get-aspire-cli-pr.sh | bash -s -- {prNumber}";
-
-        return builder
-            .Type(command)
-            .Enter()
-            .WaitForSuccessPrompt(counter, TimeSpan.FromSeconds(300));
-    }
-
-    /// <summary>
-    /// Configures the PATH and environment variables for the Aspire CLI.
-    /// </summary>
-    internal static Hex1bTerminalInputSequenceBuilder SourceAspireCliEnvironment(
-        this Hex1bTerminalInputSequenceBuilder builder,
-        SequenceCounter counter)
-    {
-        return builder
-            .Type("export PATH=~/.aspire/bin:$PATH ASPIRE_PLAYGROUND=true DOTNET_CLI_TELEMETRY_OPTOUT=true DOTNET_SKIP_FIRST_TIME_EXPERIENCE=true DOTNET_GENERATE_ASPNET_CERTIFICATE=false")
-            .Enter()
-            .WaitForSuccessPrompt(counter);
-    }
-
-    /// <summary>
-    /// Waits for a successful command prompt with the expected sequence number.
-    /// </summary>
-    internal static Hex1bTerminalInputSequenceBuilder WaitForSuccessPrompt(
-        this Hex1bTerminalInputSequenceBuilder builder,
-        SequenceCounter counter,
-        TimeSpan? timeout = null)
-    {
-        var effectiveTimeout = timeout ?? TimeSpan.FromSeconds(500);
-
-        return builder.WaitUntil(snapshot =>
+        try
+        {
+            var cliPath = ResolveAspireCliPath();
+            if (cliPath is null)
             {
-                var successPromptSearcher = new CellPatternSearcher()
-                    .FindPattern(counter.Value.ToString())
-                    .RightText(" OK] $ ");
+                log("Skipping AppHost stop: could not locate the aspire CLI.");
+                return;
+            }
 
-                var result = successPromptSearcher.Search(snapshot);
-                return result.Count > 0;
-            }, effectiveTimeout)
-            .IncrementSequence(counter);
+            using var process = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = cliPath,
+                    Arguments = "stop --non-interactive",
+                    WorkingDirectory = workspacePath,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false
+                }
+            };
+
+            process.Start();
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token);
+                log($"AppHost stop exited with code {process.ExitCode}.");
+            }
+            catch (OperationCanceledException)
+            {
+                // A hung stop must not block resource group cleanup, which is the step that actually
+                // stops us paying for the deployment.
+                process.Kill(entireProcessTree: true);
+                log("AppHost stop timed out after 2 minutes and was killed.");
+            }
+        }
+        catch (Exception ex)
+        {
+            log($"Failed to stop AppHost: {ex.Message}");
+        }
     }
 
     /// <summary>
-    /// Increments the sequence counter.
+    /// Locates the installed aspire CLI, checking the PR-isolated, current, and legacy install layouts.
     /// </summary>
-    internal static Hex1bTerminalInputSequenceBuilder IncrementSequence(
-        this Hex1bTerminalInputSequenceBuilder builder,
-        SequenceCounter counter)
+    private static string? ResolveAspireCliPath()
     {
-        return builder.WaitUntil(s =>
-        {
-            counter.Increment();
-            return true;
-        }, TimeSpan.FromSeconds(1));
-    }
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-    /// <summary>
-    /// Executes an arbitrary callback action during the sequence execution.
-    /// </summary>
-    internal static Hex1bTerminalInputSequenceBuilder ExecuteCallback(
-        this Hex1bTerminalInputSequenceBuilder builder,
-        Action callback)
-    {
-        return builder.WaitUntil(s =>
+        var candidates = new List<string>();
+
+        // The PR install route isolates the CLI under a per-PR directory rather than the shared bin dir:
+        //   compute_cli_install_dir() -> "$INSTALL_PREFIX/dogfood/pr-$PR_NUMBER/bin"  (INSTALL_PREFIX=$HOME/.aspire)
+        // See eng/scripts/get-aspire-cli-pr.sh. CliInstallStrategy.Detect() selects that route whenever
+        // GITHUB_PR_NUMBER and GITHUB_PR_HEAD_SHA are set, so probe it first: a PR-route machine may have
+        // no CLI in the shared layout at all, and falling through would silently skip the AppHost stop.
+        var prNumber = Environment.GetEnvironmentVariable("GITHUB_PR_NUMBER");
+        if (!string.IsNullOrEmpty(prNumber))
         {
-            callback();
-            return true;
-        }, TimeSpan.FromSeconds(1));
+            candidates.Add(Path.Combine(home, ".aspire", "dogfood", $"pr-{prNumber}", "bin", "aspire"));
+        }
+
+        candidates.Add(Path.Combine(home, ".aspire", "bin", "aspire"));
+        candidates.Add(Path.Combine(home, ".aspire", "aspire"));
+
+        return candidates.Find(File.Exists);
     }
 }

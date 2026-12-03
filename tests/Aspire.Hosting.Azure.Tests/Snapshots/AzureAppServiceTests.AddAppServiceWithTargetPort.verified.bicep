@@ -70,11 +70,11 @@ resource webapp 'Microsoft.Web/sites@2025-03-01' = {
         }
         {
           name: 'PROJECT1_HTTP'
-          value: 'http://${project1websiteHostName}'
+          value: 'https://${project1websiteHostName}'
         }
         {
           name: 'services__project1__http__0'
-          value: 'http://${project1websiteHostName}'
+          value: 'https://${project1websiteHostName}'
         }
         {
           name: 'ASPIRE_ENVIRONMENT_NAME'
@@ -138,3 +138,7 @@ resource slotConfigNames 'Microsoft.Web/sites/config@2025-03-01' = {
   }
   parent: webapp
 }
+
+output resourceId string = webapp.id
+
+output resourceLocation string = toLower(replace(webapp.location, ' ', ''))

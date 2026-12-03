@@ -1,0 +1,13 @@
+{
+  "appHost": {
+    "path": "apphost.go",
+    "language": "go"
+  },
+  "packages": {
+    "Aspire.Hosting.Azure.Kubernetes": "",
+    "Aspire.Hosting.Azure.Provisioning.ContainerService": "",
+    "Aspire.Hosting": "",
+    "Aspire.Hosting.Dotnet": "",
+    "Aspire.Hosting.Redis": ""
+  }
+}

@@ -2,12 +2,19 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text.Json.Serialization;
+using Aspire.Shared;
 
 namespace Aspire.Hosting.Dcp;
 
 internal interface IDcpDependencyCheckService
 {
     Task<DcpInfo?> GetDcpInfoAsync(bool force = false, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Validates the DCP installation and version without probing the container runtime.
+    /// The returned <see cref="DcpInfo.Containers"/> is only populated if a full <see cref="GetDcpInfoAsync"/> check already succeeded.
+    /// </summary>
+    Task<DcpInfo?> GetDcpVersionAsync(CancellationToken cancellationToken = default) => GetDcpInfoAsync(cancellationToken: cancellationToken);
 }
 
 internal sealed class DcpInfo
@@ -39,10 +46,13 @@ internal sealed class DcpContainersInfo
     [JsonPropertyName("hostName")]
     public string? HostName { get; set; }
 
+    // When DCP cannot query the container runtime (for example, the runtime CLI times out), it reports
+    // an empty runtime and host name. Treat an empty host name like a missing one so containers still
+    // get a usable host address instead of a URL with no host.
     internal string ContainerHostName =>
-        HostName ?? Runtime switch
+        !string.IsNullOrEmpty(HostName) ? HostName : Runtime switch
         {
-            "podman" => "host.containers.internal",
+            KnownContainerRuntimes.Podman => "host.containers.internal",
             _ => "host.docker.internal",
         };
 }

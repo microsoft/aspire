@@ -8,9 +8,9 @@
 #     -v /var/run/docker.sock:/var/run/docker.sock \
 #     polyglot-java
 #
-# Note: Expects bundle and NuGet artifacts to be pre-downloaded to /workspace/artifacts/
+# Note: Expects self-extracting binary and NuGet artifacts to be pre-downloaded to /workspace/artifacts/
 #
-FROM mcr.microsoft.com/devcontainers/java:17
+FROM mcr.microsoft.com/devcontainers/java:25-trixie
 
 # Ensure Yarn APT repository signing key is available (base image includes Yarn repo)
 RUN curl -sS https://dl.yarnpkg.com/debian/pubkey.gpg | gpg --dearmor | sudo tee /etc/apt/keyrings/yarn-archive-keyring.gpg > /dev/null
@@ -22,39 +22,25 @@ RUN apt-get update && apt-get install -y \
     jq \
     && rm -rf /var/lib/apt/lists/*
 
-# Note: .NET SDK is NOT required - the bundle includes the .NET runtime
-
 # Pre-configure Aspire CLI path
 ENV PATH="/root/.aspire/bin:${PATH}"
+ENV ASPIRE_CLI_TELEMETRY_OPTOUT=1
 
 WORKDIR /workspace
 
 COPY setup-local-cli.sh /scripts/setup-local-cli.sh
 COPY test-java.sh /scripts/test-java.sh
-RUN chmod +x /scripts/setup-local-cli.sh /scripts/test-java.sh
+COPY test-java-playground.sh /scripts/test-java-playground.sh
+RUN chmod +x /scripts/setup-local-cli.sh /scripts/test-java.sh /scripts/test-java-playground.sh
 
-# Entrypoint: Set up Aspire CLI from bundle, enable polyglot, run validation
-# Note: ASPIRE_LAYOUT_PATH must be exported before running any aspire commands
+# Entrypoint: Set up Aspire CLI and run validation
+# Bundle extraction happens lazily on first command that needs the layout
 ENTRYPOINT ["/bin/bash", "-c", "\
     set -e && \
-    echo '=== ENTRYPOINT DEBUG ===' && \
-    echo 'Starting Docker entrypoint...' && \
-    echo 'PWD:' $(pwd) && \
-    echo '' && \
-    echo '=== Running setup-local-cli.sh ===' && \
     /scripts/setup-local-cli.sh && \
-    echo '' && \
-    echo '=== Post-setup: Setting ASPIRE_LAYOUT_PATH ===' && \
-    export ASPIRE_LAYOUT_PATH=/workspace/artifacts/bundle && \
-    echo 'ASPIRE_LAYOUT_PATH=' $ASPIRE_LAYOUT_PATH && \
-    echo '' && \
-    echo '=== Verifying CLI with layout path ===' && \
-    echo 'Running: aspire --version' && \
-    aspire --version && \
-    echo '' && \
-    echo '=== Enabling polyglot support ===' && \
-    aspire config set features:polyglotSupportEnabled true --global && \
+    aspire --nologo config set features:experimentalPolyglotJava true --global && \
     echo '' && \
     echo '=== Running validation ===' && \
-    /scripts/test-java.sh \
+    /scripts/test-java.sh && \
+    /scripts/test-java-playground.sh \
 "]

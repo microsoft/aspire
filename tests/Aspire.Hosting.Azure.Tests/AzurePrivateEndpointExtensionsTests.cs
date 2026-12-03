@@ -7,12 +7,12 @@ using Aspire.Hosting.Utils;
 
 namespace Aspire.Hosting.Azure.Tests;
 
-public class AzurePrivateEndpointExtensionsTests
+public class AzurePrivateEndpointExtensionsTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
     public void AddPrivateEndpoint_CreatesResource()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var vnet = builder.AddAzureVirtualNetwork("myvnet");
         var subnet = vnet.AddSubnet("pesubnet", "10.0.1.0/24");
@@ -31,7 +31,7 @@ public class AzurePrivateEndpointExtensionsTests
     [Fact]
     public void AddPrivateEndpoint_AddsAnnotationToParentStorage()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var vnet = builder.AddAzureVirtualNetwork("myvnet");
         var subnet = vnet.AddSubnet("pesubnet", "10.0.1.0/24");
@@ -51,7 +51,7 @@ public class AzurePrivateEndpointExtensionsTests
     [Fact]
     public void AddPrivateEndpoint_ForQueues_AddsAnnotationToParentStorage()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var vnet = builder.AddAzureVirtualNetwork("myvnet");
         var subnet = vnet.AddSubnet("pesubnet", "10.0.1.0/24");
@@ -67,7 +67,7 @@ public class AzurePrivateEndpointExtensionsTests
     [Fact]
     public async Task AddPrivateEndpoint_GeneratesBicep()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var vnet = builder.AddAzureVirtualNetwork("myvnet");
         var subnet = vnet.AddSubnet("pesubnet", "10.0.1.0/24");
@@ -84,7 +84,7 @@ public class AzurePrivateEndpointExtensionsTests
     [Fact]
     public async Task AddPrivateEndpoint_ForQueues_GeneratesBicep()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var vnet = builder.AddAzureVirtualNetwork("myvnet");
         var subnet = vnet.AddSubnet("pesubnet", "10.0.1.0/24");
@@ -101,7 +101,7 @@ public class AzurePrivateEndpointExtensionsTests
     [Fact]
     public void AddPrivateEndpoint_InRunMode_DoesNotAddToBuilder()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
 
         var vnet = builder.AddAzureVirtualNetwork("myvnet");
         var subnet = vnet.AddSubnet("pesubnet", "10.0.1.0/24");
@@ -117,7 +117,7 @@ public class AzurePrivateEndpointExtensionsTests
     [Fact]
     public void AzureBlobStorageResource_ImplementsIAzurePrivateEndpointTarget()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var storage = builder.AddAzureStorage("storage");
         var blobs = storage.AddBlobs("blobs");
@@ -126,13 +126,13 @@ public class AzurePrivateEndpointExtensionsTests
 
         var target = (IAzurePrivateEndpointTarget)blobs.Resource;
         Assert.Equal(["blob"], target.GetPrivateLinkGroupIds());
-        Assert.Equal("privatelink.blob.core.windows.net", target.GetPrivateDnsZoneName());
+        Assert.Equal(["privatelink.blob.core.windows.net"], target.GetPrivateDnsZoneNames());
     }
 
     [Fact]
     public void AzureQueueStorageResource_ImplementsIAzurePrivateEndpointTarget()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var storage = builder.AddAzureStorage("storage");
         var queues = storage.AddQueues("queues");
@@ -141,13 +141,13 @@ public class AzurePrivateEndpointExtensionsTests
 
         var target = (IAzurePrivateEndpointTarget)queues.Resource;
         Assert.Equal(["queue"], target.GetPrivateLinkGroupIds());
-        Assert.Equal("privatelink.queue.core.windows.net", target.GetPrivateDnsZoneName());
+        Assert.Equal(["privatelink.queue.core.windows.net"], target.GetPrivateDnsZoneNames());
     }
 
     [Fact]
     public async Task AddPrivateEndpoint_ReusesDnsZone_ForSameZoneName()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var vnet = builder.AddAzureVirtualNetwork("myvnet");
         var subnet = vnet.AddSubnet("pesubnet", "10.0.1.0/24");
@@ -186,7 +186,7 @@ public class AzurePrivateEndpointExtensionsTests
     [Fact]
     public void AddPrivateEndpoint_CreatesSeparateDnsZones_ForDifferentZoneNames()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var vnet = builder.AddAzureVirtualNetwork("myvnet");
         var subnet = vnet.AddSubnet("pesubnet", "10.0.1.0/24");
@@ -208,4 +208,35 @@ public class AzurePrivateEndpointExtensionsTests
         // Each DNS Zone should have one VNet Link
         Assert.All(dnsZones, z => Assert.Single(z.VNetLinks));
     }
+
+    [Fact]
+    public async Task AddPrivateEndpoint_CreatesMultipleDnsZones_ForMultiZoneTarget()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+
+        var vnet = builder.AddAzureVirtualNetwork("myvnet");
+        var subnet = vnet.AddSubnet("pesubnet", "10.0.1.0/24");
+        var foundry = builder.AddFoundry("foundry");
+
+        var pe = subnet.AddPrivateEndpoint(foundry);
+
+        // Foundry returns 3 DNS zone names
+        var dnsZones = builder.Resources.OfType<AzurePrivateDnsZoneResource>().ToList();
+        Assert.Equal(3, dnsZones.Count);
+        Assert.Contains(dnsZones, z => z.ZoneName == "privatelink.services.ai.azure.com");
+        Assert.Contains(dnsZones, z => z.ZoneName == "privatelink.openai.azure.com");
+        Assert.Contains(dnsZones, z => z.ZoneName == "privatelink.cognitiveservices.azure.com");
+
+        // Each DNS Zone should have one VNet Link
+        Assert.All(dnsZones, z => Assert.Single(z.VNetLinks));
+
+        // The PE resource should reference all 3 DNS zones
+        Assert.Equal(3, pe.Resource.DnsZones.Count);
+
+        // Verify the bicep for the PE resource
+        var manifest = await AzureManifestUtils.GetManifestWithBicep(pe.Resource);
+
+        await Verify(manifest.BicepText, extension: "bicep");
+    }
+
 }

@@ -7,7 +7,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.Tests;
 
-public class AspireStoreTests
+[Trait("Partition", "5")]
+public class AspireStoreTests(ITestOutputHelper outputHelper)
 {
     [Fact]
     public void Create_ShouldInitializeStore()
@@ -50,6 +51,22 @@ public class AspireStoreTests
         var path = store.BasePath;
 
         Assert.Contains(".aspire", path);
+    }
+
+    [Fact]
+    public void BasePath_ShouldFallbackToAppHostAspireDirectory_WhenIntermediateOutputMetadataIsUnavailable()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
+        {
+            AssemblyName = typeof(string).Assembly.GetName().Name,
+            ProjectDirectory = workspace.WorkspaceRoot.FullName
+        });
+
+        using var app = builder.Build();
+        var store = app.Services.GetRequiredService<IAspireStore>();
+
+        Assert.Equal(Path.Combine(workspace.WorkspaceRoot.FullName, ".aspire"), store.BasePath);
     }
 
     [Fact]
@@ -126,7 +143,7 @@ public class AspireStoreTests
     [InlineData("obj\\")]
     public void AspireStoreConstructor_ShouldThrow_IfNotAbsolutePath(string? basePath)
     {
-        var directoryService = new FileSystemService(new ConfigurationBuilder().Build());
+        var directoryService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
         Assert.ThrowsAny<Exception>(() => new AspireStore(basePath!, directoryService));
     }
 

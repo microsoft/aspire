@@ -5,17 +5,17 @@ using Aspire.Hosting.Utils;
 
 namespace Aspire.Hosting.Azure.Tests;
 
-public class AzureLogAnalyticsWorkspaceExtensionsTests
+public class AzureLogAnalyticsWorkspaceExtensionsTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
     public async Task AddLogAnalyticsWorkspace()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var logAnalyticsWorkspace = builder.AddAzureLogAnalyticsWorkspace("logAnalyticsWorkspace");
 
         Assert.Equal("logAnalyticsWorkspace", logAnalyticsWorkspace.Resource.Name);
-        Assert.Equal("{logAnalyticsWorkspace.outputs.logAnalyticsWorkspaceId}", logAnalyticsWorkspace.Resource.WorkspaceId.ValueExpression);
+        Assert.Equal("{logAnalyticsWorkspace.outputs.logAnalyticsWorkspaceId}", logAnalyticsWorkspace.Resource.Id.ValueExpression);
 
         var appInsightsManifest = await AzureManifestUtils.GetManifestWithBicep(logAnalyticsWorkspace.Resource);
         var expectedManifest = """
@@ -47,7 +47,7 @@ public class AzureLogAnalyticsWorkspaceExtensionsTests
     [Fact]
     public async Task AddAsExistingResource_RespectsExistingAzureResourceAnnotation_ForAzureLogAnalyticsWorkspaceResource()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var existingName = builder.AddParameter("existing-logworkspace-name");
         var existingResourceGroup = builder.AddParameter("existing-logworkspace-rg");
 

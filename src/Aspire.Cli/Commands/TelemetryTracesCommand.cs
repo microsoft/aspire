@@ -3,16 +3,17 @@
 
 using System.CommandLine;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Aspire.Cli.Backchannel;
-using Aspire.Cli.Configuration;
 using Aspire.Cli.Interaction;
-using Aspire.Cli.Otlp;
+using Aspire.Cli.Mcp.Tools;
 using Aspire.Cli.Resources;
-using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Utils;
+using Aspire.Otlp.Serialization;
+using Aspire.Shared.ConsoleLogs;
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
 
@@ -23,76 +24,97 @@ namespace Aspire.Cli.Commands;
 /// </summary>
 internal sealed class TelemetryTracesCommand : BaseCommand
 {
-    private readonly IInteractionService _interactionService;
+    private const int MaxSpanNameLength = 50;
+    private const int MaxDbQueryTextLength = 200;
+
     private readonly AppHostConnectionResolver _connectionResolver;
     private readonly ILogger<TelemetryTracesCommand> _logger;
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly ResourceColorMap _resourceColorMap;
+    private readonly TimeProvider _timeProvider;
 
     // Shared options from TelemetryCommandHelpers
     private static readonly Argument<string?> s_resourceArgument = TelemetryCommandHelpers.CreateResourceArgument();
-    private static readonly Option<FileInfo?> s_projectOption = TelemetryCommandHelpers.CreateProjectOption();
+    private static readonly OptionWithLegacy<FileInfo?> s_appHostOption = TelemetryCommandHelpers.CreateAppHostOption();
     private static readonly Option<OutputFormat> s_formatOption = TelemetryCommandHelpers.CreateFormatOption();
     private static readonly Option<int?> s_limitOption = TelemetryCommandHelpers.CreateLimitOption();
     private static readonly Option<string?> s_traceIdOption = TelemetryCommandHelpers.CreateTraceIdOption("--trace-id", "-t");
     private static readonly Option<bool?> s_hasErrorOption = TelemetryCommandHelpers.CreateHasErrorOption();
+    private static readonly Option<string?> s_dashboardUrlOption = TelemetryCommandHelpers.CreateDashboardUrlOption();
+    private static readonly Option<string?> s_apiKeyOption = TelemetryCommandHelpers.CreateApiKeyOption();
+    private static readonly Option<string?> s_searchOption = TelemetryCommandHelpers.CreateSearchOption();
 
     public TelemetryTracesCommand(
-        IInteractionService interactionService,
-        IAuxiliaryBackchannelMonitor backchannelMonitor,
-        IFeatures features,
-        ICliUpdateNotifier updateNotifier,
-        CliExecutionContext executionContext,
-        AspireCliTelemetry telemetry,
+        AppHostConnectionResolver connectionResolver,
         IHttpClientFactory httpClientFactory,
-        ILogger<TelemetryTracesCommand> logger)
-        : base("traces", TelemetryCommandStrings.TracesDescription, features, updateNotifier, executionContext, interactionService, telemetry)
+        ResourceColorMap resourceColorMap,
+        TimeProvider timeProvider,
+        ILogger<TelemetryTracesCommand> logger,
+        CommonCommandServices services)
+        : base("traces", TelemetryCommandStrings.TracesDescription, services)
     {
-        _interactionService = interactionService;
         _httpClientFactory = httpClientFactory;
+        _resourceColorMap = resourceColorMap;
+        _timeProvider = timeProvider;
         _logger = logger;
-        _connectionResolver = new AppHostConnectionResolver(backchannelMonitor, interactionService, executionContext, logger);
+        _connectionResolver = connectionResolver;
 
         Arguments.Add(s_resourceArgument);
-        Options.Add(s_projectOption);
+        Options.Add(s_appHostOption);
         Options.Add(s_formatOption);
         Options.Add(s_limitOption);
         Options.Add(s_traceIdOption);
         Options.Add(s_hasErrorOption);
+        Options.Add(s_dashboardUrlOption);
+        Options.Add(s_apiKeyOption);
+        Options.Add(s_searchOption);
     }
 
-    protected override async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
+    protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
         using var activity = Telemetry.StartDiagnosticActivity(Name);
 
         var resourceName = parseResult.GetValue(s_resourceArgument);
-        var passedAppHostProjectFile = parseResult.GetValue(s_projectOption);
+        var passedAppHostProjectFile = parseResult.GetValue(s_appHostOption);
         var format = parseResult.GetValue(s_formatOption);
         var limit = parseResult.GetValue(s_limitOption);
         var traceId = parseResult.GetValue(s_traceIdOption);
         var hasError = parseResult.GetValue(s_hasErrorOption);
+        var dashboardUrl = parseResult.GetValue(s_dashboardUrlOption);
+        var apiKey = parseResult.GetValue(s_apiKeyOption);
+        var search = parseResult.GetValue(s_searchOption);
 
         // Validate --limit value
         if (limit.HasValue && limit.Value < 1)
         {
-            _interactionService.DisplayError(TelemetryCommandStrings.LimitMustBePositive);
-            return ExitCodeConstants.InvalidCommand;
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, TelemetryCommandStrings.LimitMustBePositive);
         }
 
-        var (success, baseUrl, apiToken, _, exitCode) = await TelemetryCommandHelpers.GetDashboardApiAsync(
-            _connectionResolver, _interactionService, passedAppHostProjectFile, format, cancellationToken);
+        var dashboardApi = await TelemetryCommandHelpers.GetDashboardApiAsync(
+            _connectionResolver, InteractionService, _httpClientFactory, _logger, passedAppHostProjectFile, dashboardUrl, apiKey, requireDashboard: true, cancellationToken);
 
-        if (!success)
+        if (!dashboardApi.Success)
         {
-            return exitCode;
+            return CommandResult.FromExitCode(dashboardApi.ExitCode);
         }
 
-        if (!string.IsNullOrEmpty(traceId))
+        try
         {
-            return await FetchSingleTraceAsync(baseUrl!, apiToken!, traceId, format, cancellationToken);
+            if (!string.IsNullOrEmpty(traceId))
+            {
+                return CommandResult.FromExitCode(await FetchSingleTraceAsync(dashboardApi.BaseUrl!, dashboardApi.ApiToken!, traceId, format, dashboardApi.DashboardUrl!, cancellationToken));
+            }
+            else
+            {
+                return CommandResult.FromExitCode(await FetchTracesAsync(dashboardApi.BaseUrl!, dashboardApi.ApiToken!, resourceName, hasError, limit, format, dashboardApi.DashboardUrl!, search, cancellationToken));
+            }
         }
-        else
+        catch (HttpRequestException ex)
         {
-            return await FetchTracesAsync(baseUrl!, apiToken!, resourceName, hasError, limit, format, cancellationToken);
+            _logger.LogError("Failed to fetch traces from Dashboard API");
+            var errorInfo = await TelemetryCommandHelpers.FormatTelemetryErrorAsync(ex, dashboardApi.BaseUrl!, dashboardUrl is not null, _httpClientFactory, _logger, cancellationToken);
+            TelemetryCommandHelpers.DisplayTelemetryError(InteractionService, errorInfo);
+            return CommandResult.Failure(CliExitCodes.DashboardFailure);
         }
     }
 
@@ -101,51 +123,60 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         string apiToken,
         string traceId,
         OutputFormat format,
+        string dashboardUrl,
         CancellationToken cancellationToken)
     {
         using var client = TelemetryCommandHelpers.CreateApiClient(_httpClientFactory, apiToken);
 
+        // Fetch resources for name resolution
+        var resources = await TelemetryCommandHelpers.GetAllResourcesAsync(client, baseUrl, cancellationToken).ConfigureAwait(false);
+        var allOtlpResources = TelemetryCommandHelpers.ToOtlpResources(resources);
+
+        // Pre-resolve colors so assignment is deterministic regardless of data order
+        TelemetryCommandHelpers.ResolveResourceColors(_resourceColorMap, allOtlpResources);
+
         var url = DashboardUrls.TelemetryTraceDetailApiUrl(baseUrl, traceId);
 
-        _logger.LogDebug("Fetching trace {TraceId} from {Url}", traceId, url);
+        _logger.LogDebug(
+            "Fetching trace {TraceId} from {Url}",
+            traceId,
+            McpToolHelpers.SanitizeDashboardRequestUrl(url));
 
-        try
+        var response = await client.GetAsync(url, cancellationToken);
+
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
-            var response = await client.GetAsync(url, cancellationToken);
+            InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.TraceNotFound, traceId));
+            return CliExitCodes.InvalidCommand;
+        }
 
-            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        TelemetryCommandHelpers.EnsureTelemetryApiResponse(response);
+
+        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        if (format == OutputFormat.Json)
+        {
+            var apiResponse = JsonSerializer.Deserialize(json, OtlpJsonSerializerContext.Default.TelemetryApiResponse);
+            var resourceSpans = apiResponse?.Data?.ResourceSpans;
+            var traces = SharedAIHelpers.GetTracesFromOtlpData(resourceSpans);
+            var trace = traces.FirstOrDefault();
+            if (trace is null)
             {
-                _interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.TraceNotFound, traceId));
-                return ExitCodeConstants.InvalidCommand;
-            }
-
-            response.EnsureSuccessStatusCode();
-
-            if (!TelemetryCommandHelpers.HasJsonContentType(response))
-            {
-                _interactionService.DisplayError(TelemetryCommandStrings.UnexpectedContentType);
-                return ExitCodeConstants.DashboardFailure;
-            }
-
-            var json = await response.Content.ReadAsStringAsync(cancellationToken);
-
-            if (format == OutputFormat.Json)
-            {
-                _interactionService.DisplayRawText(json);
+                // Shouldn't happen since API would return 404 if trace not found.
+                InteractionService.DisplayRawText("[]", ConsoleOutput.Standard);
             }
             else
             {
-                DisplayTraceDetails(json, traceId);
+                Func<IOtlpResource, string> getResourceName = s => OtlpHelpers.GetResourceName(s, allOtlpResources);
+                InteractionService.DisplayRawText(SharedAIHelpers.SerializeTraceToJson(trace, getResourceName, dashboardUrl), ConsoleOutput.Standard);
             }
-
-            return ExitCodeConstants.Success;
         }
-        catch (HttpRequestException ex)
+        else
         {
-            _logger.LogError(ex, "Failed to fetch trace from Dashboard API");
-            _interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.FailedToFetchTelemetry, ex.Message));
-            return ExitCodeConstants.DashboardFailure;
+            DisplayTraceDetails(json, traceId, allOtlpResources, dashboardUrl);
         }
+
+        return CliExitCodes.Success;
     }
 
     private async Task<int> FetchTracesAsync(
@@ -155,6 +186,8 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         bool? hasError,
         int? limit,
         OutputFormat format,
+        string dashboardUrl,
+        string? search,
         CancellationToken cancellationToken)
     {
         using var client = TelemetryCommandHelpers.CreateApiClient(_httpClientFactory, apiToken);
@@ -165,81 +198,67 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         // If a resource was specified but not found, return error
         if (!TelemetryCommandHelpers.TryResolveResourceNames(resource, resources, out var resolvedResources))
         {
-            _interactionService.DisplayError($"Resource '{resource}' not found.");
-            return ExitCodeConstants.InvalidCommand;
+            InteractionService.DisplayError($"Resource '{resource}' not found.");
+            return CliExitCodes.InvalidCommand;
         }
 
-        // Build query string with multiple resource parameters
-        var additionalParams = new List<(string key, string? value)>();
-        if (hasError.HasValue)
+        var allOtlpResources = TelemetryCommandHelpers.ToOtlpResources(resources);
+
+        // Pre-resolve colors so assignment is deterministic regardless of data order
+        TelemetryCommandHelpers.ResolveResourceColors(_resourceColorMap, allOtlpResources);
+
+        var url = DashboardUrls.TelemetryTracesApiUrl(baseUrl, resolvedResources, hasError: hasError, limit: limit, search: search);
+
+        _logger.LogDebug(
+            "Fetching traces from {Url}",
+            McpToolHelpers.SanitizeDashboardRequestUrl(url));
+
+        var response = await client.GetAsync(url, cancellationToken);
+        TelemetryCommandHelpers.EnsureTelemetryApiResponse(response);
+
+        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        if (format == OutputFormat.Json)
         {
-            additionalParams.Add(("hasError", hasError.Value.ToString().ToLowerInvariant()));
+            var apiResponse = JsonSerializer.Deserialize(json, OtlpJsonSerializerContext.Default.TelemetryApiResponse);
+            var resourceSpans = apiResponse?.Data?.ResourceSpans;
+            Func<IOtlpResource, string> getResourceName = s => OtlpHelpers.GetResourceName(s, allOtlpResources);
+            InteractionService.DisplayRawText(SharedAIHelpers.SerializeTracesToJson(resourceSpans, getResourceName, dashboardUrl), ConsoleOutput.Standard);
         }
-        if (limit.HasValue)
+        else
         {
-            additionalParams.Add(("limit", limit.Value.ToString(CultureInfo.InvariantCulture)));
+            DisplayTracesTable(json, allOtlpResources, dashboardUrl);
         }
 
-        var url = DashboardUrls.TelemetryTracesApiUrl(baseUrl, resolvedResources, [.. additionalParams]);
-
-        _logger.LogDebug("Fetching traces from {Url}", url);
-
-        try
-        {
-            var response = await client.GetAsync(url, cancellationToken);
-            response.EnsureSuccessStatusCode();
-
-            if (!TelemetryCommandHelpers.HasJsonContentType(response))
-            {
-                _interactionService.DisplayError(TelemetryCommandStrings.UnexpectedContentType);
-                return ExitCodeConstants.DashboardFailure;
-            }
-
-            var json = await response.Content.ReadAsStringAsync(cancellationToken);
-
-            if (format == OutputFormat.Json)
-            {
-                _interactionService.DisplayRawText(json);
-            }
-            else
-            {
-                DisplayTracesTable(json);
-            }
-
-            return ExitCodeConstants.Success;
-        }
-        catch (HttpRequestException ex)
-        {
-            _logger.LogError(ex, "Failed to fetch traces from Dashboard API");
-            _interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.FailedToFetchTelemetry, ex.Message));
-            return ExitCodeConstants.DashboardFailure;
-        }
+        return CliExitCodes.Success;
     }
 
-    private static void DisplayTracesTable(string json)
+    private void DisplayTracesTable(string json, IReadOnlyList<IOtlpResource> allResources, string dashboardUrl)
     {
-        var response = JsonSerializer.Deserialize(json, OtlpCliJsonSerializerContext.Default.TelemetryApiResponse);
+        var response = JsonSerializer.Deserialize(json, OtlpJsonSerializerContext.Default.TelemetryApiResponse);
         var resourceSpans = response?.Data?.ResourceSpans;
 
         if (resourceSpans is null or { Length: 0 })
         {
-            TelemetryCommandHelpers.DisplayNoData("traces");
+            TelemetryCommandHelpers.DisplayNoData(InteractionService, "traces");
             return;
         }
 
-        var table = new Table();
-        table.AddColumn("Trace ID");
-        table.AddColumn("Resource");
-        table.AddColumn("Duration");
-        table.AddColumn("Spans");
-        table.AddColumn("Status");
+        var rowLinkDashboardUrl = TelemetryCommandHelpers.GetRowLinkDashboardUrl(HostEnvironment, dashboardUrl);
+
+        var table = HostEnvironment.CreateTable();
+        table.AddBoldColumn(TelemetryCommandStrings.HeaderTimestamp);
+        table.AddBoldColumn(TelemetryCommandStrings.HeaderName);
+        table.AddBoldColumn(TelemetryCommandStrings.HeaderSpans);
+        table.AddBoldColumn(TelemetryCommandStrings.HeaderDuration);
+        table.AddBoldColumn(TelemetryCommandStrings.HeaderStatus);
 
         // Group by traceId to show trace summary
-        var traceInfos = new Dictionary<string, (string Resource, TimeSpan Duration, int SpanCount, bool HasError)>();
+        var traceInfos = new Dictionary<string, (string Resource, string FirstSpanName, string TraceId, ulong? StartTimeNano, TimeSpan Duration, int SpanCount, bool HasError)>();
 
         foreach (var resourceSpan in resourceSpans)
         {
-            var resourceName = resourceSpan.Resource?.GetServiceName() ?? "unknown";
+            var resourceName = TelemetryCommandHelpers.ResolveResourceName(resourceSpan.Resource, allResources);
 
             foreach (var scopeSpan in resourceSpan.ScopeSpans ?? [])
             {
@@ -258,30 +277,41 @@ internal sealed class TelemetryTracesCommand : BaseCommand
                     if (traceInfos.TryGetValue(traceIdValue, out var info))
                     {
                         var maxDuration = info.Duration > duration ? info.Duration : duration;
-                        traceInfos[traceIdValue] = (info.Resource, maxDuration, info.SpanCount + 1, info.HasError || hasError);
+                        // Track earliest start time across all spans in the trace
+                        var earliestStart = info.StartTimeNano.HasValue && span.StartTimeUnixNano.HasValue
+                            ? (info.StartTimeNano.Value < span.StartTimeUnixNano.Value ? info.StartTimeNano : span.StartTimeUnixNano)
+                            : info.StartTimeNano ?? span.StartTimeUnixNano;
+                        traceInfos[traceIdValue] = (info.Resource, info.FirstSpanName, info.TraceId, earliestStart, maxDuration, info.SpanCount + 1, info.HasError || hasError);
                     }
                     else
                     {
-                        traceInfos[traceIdValue] = (resourceName, duration, 1, hasError);
+                        traceInfos[traceIdValue] = (resourceName, span.Name ?? "", traceIdValue, span.StartTimeUnixNano, duration, 1, hasError);
                     }
                 }
             }
         }
 
-        foreach (var (traceIdKey, info) in traceInfos.OrderByDescending(x => x.Value.Duration))
+        foreach (var (_, info) in traceInfos.OrderBy(x => x.Value.StartTimeNano ?? 0))
         {
             var statusText = info.HasError ? "[red]ERR[/]" : "[green]OK[/]";
             var durationStr = TelemetryCommandHelpers.FormatDuration(info.Duration);
-            table.AddRow(traceIdKey, info.Resource, durationStr, info.SpanCount.ToString(CultureInfo.InvariantCulture), statusText);
+            var resourceColor = _resourceColorMap.GetColor(info.Resource);
+            var timestamp = info.StartTimeNano.HasValue
+                ? FormatHelpers.FormatConsoleTime(_timeProvider, OtlpHelpers.UnixNanoSecondsToDateTime(info.StartTimeNano.Value))
+                : "";
+            var shortTraceId = OtlpHelpers.ToShortenedId(info.TraceId);
+            var traceLink = TelemetryCommandHelpers.FormatTraceLink(InteractionService, rowLinkDashboardUrl, info.TraceId, shortTraceId);
+            var nameColumn = $"[{resourceColor}]{info.Resource.EscapeMarkup()}[/]: {info.FirstSpanName.EscapeMarkup()} [grey]{traceLink}[/]";
+            table.AddRow(timestamp, nameColumn, info.SpanCount.ToString(CultureInfo.InvariantCulture), durationStr, statusText);
         }
 
-        AnsiConsole.Write(table);
-        AnsiConsole.MarkupLine($"[grey]Showing {traceInfos.Count} of {response?.TotalCount ?? traceInfos.Count} traces[/]");
+        InteractionService.DisplayRenderable(table);
+        InteractionService.DisplayMarkupLine($"[grey]Showing {traceInfos.Count} of {response?.TotalCount ?? traceInfos.Count} traces[/]");
     }
 
-    private static void DisplayTraceDetails(string json, string traceId)
+    private void DisplayTraceDetails(string json, string traceId, IReadOnlyList<IOtlpResource> allResources, string dashboardUrl)
     {
-        var response = JsonSerializer.Deserialize(json, OtlpCliJsonSerializerContext.Default.TelemetryApiResponse);
+        var response = JsonSerializer.Deserialize(json, OtlpJsonSerializerContext.Default.TelemetryApiResponse);
         var resourceSpans = response?.Data?.ResourceSpans;
 
         // Collect all spans with their metadata
@@ -289,7 +319,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
 
         foreach (var resourceSpan in resourceSpans ?? [])
         {
-            var resourceName = resourceSpan.Resource?.GetServiceName() ?? "unknown";
+            var resourceName = TelemetryCommandHelpers.ResolveResourceName(resourceSpan.Resource, allResources);
 
             foreach (var scopeSpan in resourceSpan.ScopeSpans ?? [])
             {
@@ -301,16 +331,20 @@ internal sealed class TelemetryTracesCommand : BaseCommand
                     var duration = OtlpHelpers.CalculateDuration(span.StartTimeUnixNano, span.EndTimeUnixNano);
                     var startNano = (long)(span.StartTimeUnixNano ?? 0);
                     var hasError = span.Status?.Code == 2; // ERROR status
+                    var dbQueryText = GetDbQueryText(span);
 
-                    spans.Add(new SpanInfo(spanId, parentSpanId, resourceName, name, duration, startNano, hasError));
+                    spans.Add(new SpanInfo(spanId, parentSpanId, resourceName, name, duration, startNano, hasError, dbQueryText));
                 }
             }
         }
 
+        var shortTraceId = OtlpHelpers.ToShortenedId(traceId);
+        var traceLink = TelemetryCommandHelpers.FormatTraceLink(InteractionService, dashboardUrl, traceId, shortTraceId);
+
         if (spans.Count == 0)
         {
-            AnsiConsole.MarkupLine($"[bold]Trace: {traceId}[/]");
-            AnsiConsole.MarkupLine("[dim]No spans found[/]");
+            InteractionService.DisplayMarkupLine($"[bold]Trace:[/] {traceLink}");
+            InteractionService.DisplayMarkupLine("[dim]No spans found[/]");
             return;
         }
 
@@ -319,15 +353,16 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         var totalDuration = rootSpans.Count > 0 ? rootSpans.Max(s => s.Duration) : spans.Max(s => s.Duration);
 
         // Header
-        AnsiConsole.MarkupLine($"[bold]Trace:[/] {traceId}");
-        AnsiConsole.MarkupLine($"[bold]Duration:[/] {TelemetryCommandHelpers.FormatDuration(totalDuration)}  [bold]Spans:[/] {spans.Count}");
-        AnsiConsole.WriteLine();
+        InteractionService.DisplayMarkupLine($"[bold]Trace:[/] {traceLink}");
+        InteractionService.DisplayMarkupLine($"[bold]Duration:[/] {TelemetryCommandHelpers.FormatDuration(totalDuration)}  [bold]Spans:[/] {spans.Count}");
+        InteractionService.DisplayEmptyLine();
 
-        // Build tree and display
-        DisplaySpanTree(spans);
+        // Build tree and display. The trace link in the header is shown once, but each span row
+        // only links to the dashboard when the output is an interactive terminal.
+        DisplaySpanTree(spans, TelemetryCommandHelpers.GetRowLinkDashboardUrl(HostEnvironment, dashboardUrl), traceId);
     }
 
-    private static void DisplaySpanTree(List<SpanInfo> spans)
+    private void DisplaySpanTree(List<SpanInfo> spans, string? dashboardUrl, string traceId)
     {
         // Build a lookup of children by parent ID
         var childrenByParent = spans
@@ -347,15 +382,17 @@ internal sealed class TelemetryTracesCommand : BaseCommand
 
         foreach (var root in rootSpans)
         {
-            DisplaySpanNode(root, childrenByParent, "", true, ref lastResource);
+            DisplaySpanNode(root, childrenByParent, "", true, dashboardUrl, traceId, ref lastResource);
         }
     }
 
-    private static void DisplaySpanNode(
+    private void DisplaySpanNode(
         SpanInfo span,
         Dictionary<string, List<SpanInfo>> childrenByParent,
         string indent,
         bool isLast,
+        string? dashboardUrl,
+        string traceId,
         ref string? lastResource)
     {
         // Show resource name when it changes (indicates cross-service call)
@@ -363,9 +400,10 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         {
             if (lastResource != null)
             {
-                AnsiConsole.WriteLine(); // Blank line between resources
+                InteractionService.DisplayEmptyLine(); // Blank line between resources
             }
-            AnsiConsole.MarkupLine($"{indent}[bold blue]{span.ResourceName.EscapeMarkup()}[/]");
+            var resourceColor = _resourceColorMap.GetColor(span.ResourceName);
+            InteractionService.DisplayMarkupLine($"{indent}[bold {resourceColor}]{span.ResourceName.EscapeMarkup()}[/]");
             lastResource = span.ResourceName;
         }
 
@@ -378,24 +416,103 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         var statusText = span.HasError ? "ERR" : "OK";
         var durationStr = TelemetryCommandHelpers.FormatDuration(span.Duration).PadLeft(8);
         var shortenedSpanId = OtlpHelpers.ToShortenedId(span.SpanId);
-        var escapedName = span.Name.EscapeMarkup();
+        var spanIdLink = TelemetryCommandHelpers.FormatTraceLink(InteractionService, dashboardUrl, traceId, shortenedSpanId, spanId: span.SpanId);
+        // Truncate before escaping markup so the cut cannot split an escaped "[[" or "]]" pair,
+        // which Spectre would reject as a malformed tag.
+        var displayName = FormatHelpers.TruncateText(span.Name, MaxSpanNameLength, "...").EscapeMarkup();
 
-        // Truncate long names
-        var maxNameLength = 50;
-        var displayName = escapedName.Length > maxNameLength
-            ? escapedName[..(maxNameLength - 3)] + "..."
-            : escapedName;
+        var dbQueryText = span.DbQueryText is { } queryText
+            ? $" [dim]{FormatDbQueryText(queryText).EscapeMarkup()}[/]"
+            : "";
 
-        AnsiConsole.MarkupLine($"{indent}{connector} [dim]{shortenedSpanId}[/] {displayName} [{statusColor}]{statusText}[/] [dim]{durationStr}[/]");
+        InteractionService.DisplayMarkupLine($"{indent}{connector} [dim]{spanIdLink}[/] {displayName} [{statusColor}]{statusText}[/] [dim]{durationStr}[/]{dbQueryText}");
 
         // Render children
         if (childrenByParent.TryGetValue(span.SpanId, out var children))
         {
             for (var i = 0; i < children.Count; i++)
             {
-                DisplaySpanNode(children[i], childrenByParent, childIndent, i == children.Count - 1, ref lastResource);
+                DisplaySpanNode(children[i], childrenByParent, childIndent, i == children.Count - 1, dashboardUrl, traceId, ref lastResource);
             }
         }
+    }
+
+    private static string? GetDbQueryText(OtlpSpanJson span)
+    {
+        // "db.query.text" is the current OpenTelemetry semantic convention; "db.statement" is the
+        // deprecated name still emitted by older instrumentation libraries.
+        // https://opentelemetry.io/docs/specs/semconv/database/database-spans/
+        return SharedAIHelpers.GetAttributeStringValue(span.Attributes, "db.query.text")
+            ?? SharedAIHelpers.GetAttributeStringValue(span.Attributes, "db.statement");
+    }
+
+    /// <summary>
+    /// Renders a database query on one line by escaping line breaks and tabs, and truncates it,
+    /// so the span tree stays one row per span without changing the query's spaces.
+    /// </summary>
+    private static string FormatDbQueryText(string queryText)
+    {
+        // Queries are commonly multi-line and indented, and literals can contain significant spaces, e.g.
+        //   SELECT o."Id", o."Total"
+        //       FROM "Orders" AS o
+        //       WHERE o."Name" = 'a  b'
+        // is rendered as
+        //   SELECT o."Id", o."Total"\n    FROM "Orders" AS o\n    WHERE o."Name" = 'a  b'
+        // Spaces are kept exactly so quoted values are not altered; '\r', '\n' and '\t' become
+        // visible two-character escapes. Leading and trailing whitespace of the whole query is trimmed
+        // because it carries no meaning and would otherwise show up as escape noise.
+        var trimmed = queryText.AsSpan().Trim();
+
+        // Lengths are measured in UTF-16 code units, but the query is walked one Unicode scalar
+        // value at a time so a non-BMP character (e.g. an emoji) is kept or dropped as a whole
+        // surrogate pair.
+        var escapedLength = 0;
+        foreach (var rune in trimmed.EnumerateRunes())
+        {
+            escapedLength += GetEscape(rune)?.Length ?? rune.Utf16SequenceLength;
+        }
+
+        var maxLength = escapedLength > MaxDbQueryTextLength ? MaxDbQueryTextLength - 3 : escapedLength;
+        var builder = new StringBuilder(MaxDbQueryTextLength);
+        var position = 0;
+        foreach (var rune in trimmed.EnumerateRunes())
+        {
+            var escape = GetEscape(rune);
+            var length = escape?.Length ?? rune.Utf16SequenceLength;
+
+            // Stop before a whole scalar value or escape that does not fit, so truncation never
+            // leaves a dangling backslash from a split escape sequence or an unpaired surrogate.
+            if (builder.Length + length > maxLength)
+            {
+                break;
+            }
+
+            if (escape is null)
+            {
+                builder.Append(trimmed.Slice(position, rune.Utf16SequenceLength));
+            }
+            else
+            {
+                builder.Append(escape);
+            }
+
+            position += rune.Utf16SequenceLength;
+        }
+
+        if (escapedLength > MaxDbQueryTextLength)
+        {
+            builder.Append("...");
+        }
+
+        return builder.ToString();
+
+        static string? GetEscape(Rune rune) => rune.Value switch
+        {
+            '\r' => "\\r",
+            '\n' => "\\n",
+            '\t' => "\\t",
+            _ => null
+        };
     }
 
     private sealed record SpanInfo(
@@ -405,5 +522,6 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         string Name,
         TimeSpan Duration,
         long StartNano,
-        bool HasError);
+        bool HasError,
+        string? DbQueryText);
 }

@@ -7,8 +7,12 @@ namespace Aspire.Hosting.ApplicationModel;
 /// A resource that represents a Garnet resource independent of the hosting model.
 /// </summary>
 /// <param name="name">The name of the resource.</param>
+[AspireExport(ExposeProperties = true)]
 public class GarnetResource(string name) : ContainerResource(name), IResourceWithConnectionString
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Garnet";
+
     /// <summary>
     /// Initializes a new instance of the <see cref="GarnetResource"/> class.
     /// </summary>

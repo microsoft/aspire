@@ -23,13 +23,15 @@ public static class AzureAppServiceComputeResourceExtensions
     /// <remarks>
     /// <example>
     /// <code>
-    /// builder.AddProject&lt;Projects.Api&gt;("name").PublishAsAzureAppServiceWebsite((infrastructure, app) =>
+    /// builder.AddDotnetProject("name", "../Api/Api.csproj").PublishAsAzureAppServiceWebsite((infrastructure, app) =>
     /// {
     ///     // Configure the App Service WebSite resource here
     /// });
     /// </code>
     /// </example>
     /// </remarks>
+    /// <ats-remarks />
+    [AspireExport]
     public static IResourceBuilder<T> PublishAsAzureAppServiceWebsite<T>(this IResourceBuilder<T> builder,
         Action<AzureResourceInfrastructure, WebSite>? configure = null,
         Action<AzureResourceInfrastructure, WebSiteSlot>? configureSlot = null)
@@ -74,6 +76,7 @@ public static class AzureAppServiceComputeResourceExtensions
     /// <param name="builder">The compute resource builder.</param>
     /// <returns>The updated compute resource builder.</returns>
     /// <exception cref="InvalidOperationException">Thrown when the resource is not configured for Azure App Service publishing.</exception>
+    [AspireExport]
     public static IResourceBuilder<T> SkipEnvironmentVariableNameChecks<T>(this IResourceBuilder<T> builder)
         where T : IComputeResource
     {

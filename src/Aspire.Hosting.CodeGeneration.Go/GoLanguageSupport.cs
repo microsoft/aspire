@@ -1,7 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Aspire.Hosting.Ats;
+using Aspire.Shared;
+using Aspire.TypeSystem;
 
 namespace Aspire.Hosting.CodeGeneration.Go;
 
@@ -9,7 +10,7 @@ namespace Aspire.Hosting.CodeGeneration.Go;
 /// Provides language support for Go AppHosts.
 /// Implements scaffolding, detection, and runtime configuration.
 /// </summary>
-public sealed class GoLanguageSupport : ILanguageSupport
+internal sealed class GoLanguageSupport : ILanguageSupport
 {
     /// <summary>
     /// The language/runtime identifier for Go.
@@ -32,7 +33,8 @@ public sealed class GoLanguageSupport : ILanguageSupport
     {
         var files = new Dictionary<string, string>();
 
-        // Create apphost.go
+        // Create apphost.go. The blank line before the closing quotes is intentional: a raw string literal
+        // drops the last newline, and gofmt requires the file to end with one.
         files["apphost.go"] = """
             // Aspire Go AppHost
             // For more information, see: https://aspire.dev
@@ -41,27 +43,33 @@ public sealed class GoLanguageSupport : ILanguageSupport
 
             import (
             	"log"
+
             	"apphost/modules/aspire"
             )
 
             func main() {
-            	builder, err := aspire.CreateBuilder(nil)
+            	builder, err := aspire.CreateBuilder()
             	if err != nil {
-            		log.Fatalf("Failed to create builder: %v", err)
+            		log.Fatal(aspire.FormatError(err))
             	}
-
-            	// Add your resources here, for example:
-            	// redis, _ := builder.AddRedis("cache")
-            	// postgres, _ := builder.AddPostgres("db")
 
             	app, err := builder.Build()
             	if err != nil {
-            		log.Fatalf("Failed to build: %v", err)
+            		log.Fatal(aspire.FormatError(err))
             	}
-            	if err := app.Run(nil); err != nil {
-            		log.Fatalf("Failed to run: %v", err)
+            	if err := app.Run(); err != nil {
+            		log.Fatal(aspire.FormatError(err))
             	}
             }
+
+            """;
+
+        // .aspire/modules holds the generated SDK. It is regenerated from the AppHost's integrations
+        // and is large, so it should not be committed. As with apphost.go, the blank line before the closing
+        // quotes is intentional: the file should end with a newline, like go-starter/.gitignore does.
+        files[".gitignore"] = """
+            .aspire/
+
             """;
 
         // Create go.mod with require and replace directives for local modules
@@ -69,11 +77,11 @@ public sealed class GoLanguageSupport : ILanguageSupport
         files["go.mod"] = """
             module apphost
 
-            go 1.23
+            go 1.26
 
             require apphost/modules/aspire v0.0.0
 
-            replace apphost/modules/aspire => ./.modules
+            replace apphost/modules/aspire => ./.aspire/modules
             """;
 
         // Create apphost.run.json with random ports
@@ -81,28 +89,25 @@ public sealed class GoLanguageSupport : ILanguageSupport
             ? new Random(request.PortSeed.Value)
             : Random.Shared;
 
-        var httpsPort = random.Next(10000, 65000);
-        var httpPort = random.Next(10000, 65000);
-        var otlpPort = random.Next(10000, 65000);
-        var resourceServicePort = random.Next(10000, 65000);
+        var ports = AppHostProfilePortGenerator.Generate(random);
 
         files["apphost.run.json"] = $$"""
             {
               "profiles": {
                 "https": {
-                  "applicationUrl": "https://localhost:{{httpsPort}};http://localhost:{{httpPort}}",
+                  "applicationUrl": "https://localhost:{{ports.DashboardHttpsPort}};http://localhost:{{ports.DashboardHttpPort}}",
                   "environmentVariables": {
-                    "ASPNETCORE_ENVIRONMENT": "Development",
-                    "DOTNET_ENVIRONMENT": "Development",
-                    "ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL": "https://localhost:{{otlpPort}}",
-                    "ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL": "https://localhost:{{resourceServicePort}}"
+                    "ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL": "https://localhost:{{ports.OtlpHttpsPort}}",
+                    "ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL": "https://localhost:{{ports.ResourceServiceHttpsPort}}"
                   }
                 }
               }
             }
             """;
 
-        return files;
+        // The literals above take the line endings of this source file (CRLF in a Windows checkout), and gofmt requires LF.
+        // Only CRLF is replaced, not every line ending: see AtsGoCodeGenerator.GenerateDistributedApplication for why.
+        return files.ToDictionary(file => file.Key, file => file.Value.Replace("\r\n", "\n"));
     }
 
     /// <inheritdoc />
@@ -128,7 +133,7 @@ public sealed class GoLanguageSupport : ILanguageSupport
     {
         // Note: InstallDependencies is null because "go run ." handles module
         // resolution automatically, and InstallDependencies runs BEFORE code
-        // generation which means the .modules directory doesn't exist yet.
+        // generation which means the .aspire/modules directory doesn't exist yet.
         return new RuntimeSpec
         {
             Language = LanguageId,
@@ -136,6 +141,11 @@ public sealed class GoLanguageSupport : ILanguageSupport
             CodeGenLanguage = CodeGenTarget,
             DetectionPatterns = s_detectionPatterns,
             InstallDependencies = null,
+            // Debugging the AppHost itself goes through the extension's Go debug adapter. The capability is
+            // versioned instead of the plain "go" because extension builds that can only debug Go resources
+            // already advertise "go"; routing apphost.go to them would hand it to the .NET debugger. The CLI
+            // only takes this path when the extension reports the capability, so a CLI-only run is unaffected.
+            ExtensionLaunchCapability = "go-apphost.v1",
             Execute = new CommandSpec
             {
                 Command = "go",

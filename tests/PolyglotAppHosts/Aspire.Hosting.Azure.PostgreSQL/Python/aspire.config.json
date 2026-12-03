@@ -1,0 +1,13 @@
+{
+  "appHost": {
+    "path": "apphost.py",
+    "language": "python"
+  },
+  "features": {
+    "experimentalPolyglotPython": true
+  },
+  "packages": {
+    "Aspire.Hosting.Azure.Provisioning.PostgreSql": "",
+    "Aspire.Hosting.Azure.PostgreSQL": ""
+  }
+}

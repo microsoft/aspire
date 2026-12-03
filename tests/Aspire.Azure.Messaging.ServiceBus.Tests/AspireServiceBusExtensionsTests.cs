@@ -1,17 +1,29 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Reflection;
 using Azure.Messaging.ServiceBus;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Xunit;
+using Xunit.Sdk;
 
 namespace Aspire.Azure.Messaging.ServiceBus.Tests;
 
 public class AspireServiceBusExtensionsTests
 {
     private const string ConnectionString = "Endpoint=sb://aspireservicebustests.servicebus.windows.net/;SharedAccessKeyName=fake;SharedAccessKey=fake";
+
+    [Fact]
+    public void TestParallelizationIsDisabled()
+    {
+        // Guards against https://github.com/microsoft/aspire/issues/18815. See AssemblyInfo.cs.
+        var parallelization = typeof(AspireServiceBusExtensionsTests).Assembly.GetCustomAttribute<ParallelizationAttribute>();
+
+        Assert.NotNull(parallelization);
+        Assert.Equal(ParallelMode.None, parallelization.GetMode());
+    }
 
     [Theory]
     [InlineData(true)]
@@ -141,7 +153,7 @@ public class AspireServiceBusExtensionsTests
 
         using var host = builder.Build();
 
-        // Unkeyed services don't work with keyed services. See https://github.com/dotnet/aspire/issues/3890
+        // Unkeyed services don't work with keyed services. See https://github.com/microsoft/aspire/issues/3890
         //var client1 = host.Services.GetRequiredService<ServiceBusClient>();
         var client2 = host.Services.GetRequiredKeyedService<ServiceBusClient>("sb2");
         var client3 = host.Services.GetRequiredKeyedService<ServiceBusClient>("sb3");

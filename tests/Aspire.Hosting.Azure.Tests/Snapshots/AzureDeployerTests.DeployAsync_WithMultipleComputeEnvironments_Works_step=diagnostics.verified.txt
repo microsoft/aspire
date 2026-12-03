@@ -1,11 +1,12 @@
-﻿[  
+﻿[
+  
 PIPELINE DEPENDENCY GRAPH DIAGNOSTICS
 =====================================
 
 This diagnostic output shows the complete pipeline dependency graph structure.
 Use this to understand step relationships and troubleshoot execution issues.
 
-Total steps defined: 38
+Total steps defined: 51
 
 Analysis for full pipeline execution (showing all steps and their relationships)
 
@@ -14,49 +15,71 @@ EXECUTION ORDER
 This shows the order in which steps would execute, respecting all dependencies.
 Steps with no dependencies run first, followed by steps that depend on them.
 
-  1. process-parameters
-  2. build-prereq
-  3. deploy-prereq
-  4. build-api-service
-  5. build-python-app
-  6. build
-  7. validate-azure-login
-  8. create-provisioning-context
-  9. provision-aas-env-acr
- 10. provision-aas-env
- 11. login-to-acr-aas-env-acr
- 12. provision-aca-env-acr
- 13. login-to-acr-aca-env-acr
- 14. push-prereq
- 15. push-api-service
- 16. update-api-service-provisionable-resource
- 17. provision-api-service-website
- 18. print-api-service-summary
- 19. provision-aca-env
- 20. provision-cache-containerapp
- 21. print-cache-summary
- 22. push-python-app
- 23. provision-python-app-containerapp
- 24. provision-storage
- 25. provision-azure-bicep-resources
- 26. print-dashboard-url-aas-env
- 27. print-dashboard-url-aca-env
- 28. print-python-app-summary
- 29. deploy
- 30. deploy-api-service
- 31. deploy-cache
- 32. deploy-python-app
- 33. diagnostics
- 34. publish-prereq
- 35. publish-azure634f9
- 36. publish
- 37. publish-manifest
- 38. push
+  1. validate-compute-environments
+  2. azure-prepare-resources
+  3. prepare-azure-app-service-aas-env
+  4. validate-azure-container-apps
+  5. prepare-azure-container-apps-aca-env
+  6. validate-azure-app-service
+  7. before-start
+  8. process-parameters
+  9. build-prereq
+ 10. validate-build-only-container-references
+ 11. deploy-prereq
+ 12. build-api-service
+ 13. check-container-runtime
+ 14. build-python-app
+ 15. build
+ 16. validate-azure-login
+ 17. create-provisioning-context
+ 18. fetch-api-service-hostname
+ 19. provision-aas-env-acr
+ 20. provision-aas-env
+ 21. login-to-acr-aas-env-acr
+ 22. provision-aca-env-acr
+ 23. login-to-acr-aca-env-acr
+ 24. push-prereq
+ 25. push-api-service
+ 26. provision-api-service-website
+ 27. print-api-service-summary
+ 28. provision-aca-env
+ 29. provision-cache-containerapp
+ 30. print-cache-summary
+ 31. push-python-app
+ 32. provision-python-app-containerapp
+ 33. provision-storage
+ 34. provision-azure-bicep-resources
+ 35. print-dashboard-url-aas-env
+ 36. print-dashboard-url-aca-env
+ 37. print-python-app-summary
+ 38. deploy
+ 39. deploy-api-service
+ 40. deploy-cache
+ 41. deploy-python-app
+ 42. destroy-prereq
+ 43. destroy-azure-azure-environment
+ 44. destroy
+ 45. diagnostics
+ 46. publish-prereq
+ 47. publish-azure-environment
+ 48. validate-appservice-config-aas-env
+ 49. publish
+ 50. publish-manifest
+ 51. push
 
 DETAILED STEP ANALYSIS
 ======================
 Shows each step's dependencies, associated resources, tags, and descriptions.
 ✓ = dependency exists, ? = dependency missing
+
+Step: azure-prepare-resources
+    Description: Prepares the Azure resources.
+    Dependencies: ✓ validate-compute-environments
+    Resource: azure-environment (AzureEnvironmentResource)
+
+Step: before-start
+    Description: Aggregation step for operations that run before the application starts.
+    Dependencies: ✓ azure-prepare-resources, ✓ prepare-azure-app-service-aas-env, ✓ prepare-azure-container-apps-aca-env, ✓ validate-azure-app-service, ✓ validate-azure-container-apps, ✓ validate-compute-environments
 
 Step: build
     Description: Aggregation step for all build operations. All build steps should be required by this step.
@@ -73,14 +96,18 @@ Step: build-prereq
     Dependencies: ✓ process-parameters
 
 Step: build-python-app
-    Dependencies: ✓ build-prereq, ✓ deploy-prereq, ✓ deploy-prereq
+    Dependencies: ✓ build-prereq, ✓ check-container-runtime, ✓ deploy-prereq, ✓ deploy-prereq
     Resource: python-app (ContainerResource)
     Tags: build-compute
+
+Step: check-container-runtime
+    Description: Checks whether the container runtime (Docker/Podman) is running.
+    Dependencies: none
 
 Step: create-provisioning-context
     Description: Creates the Azure provisioning context for infrastructure deployment.
     Dependencies: ✓ deploy-prereq, ✓ validate-azure-login
-    Resource: azure634f9 (AzureEnvironmentResource)
+    Resource: azure-environment (AzureEnvironmentResource)
 
 Step: deploy
     Description: Aggregation step for all deploy operations. All deploy steps should be required by this step.
@@ -100,7 +127,7 @@ Step: deploy-cache
 
 Step: deploy-prereq
     Description: Prerequisite step that runs before any deploy operations. Initializes deployment environment and manages deployment state.
-    Dependencies: ✓ process-parameters
+    Dependencies: ✓ process-parameters, ✓ validate-build-only-container-references
 
 Step: deploy-python-app
     Description: Aggregation step for deploying python-app to Azure Container Apps.
@@ -108,9 +135,27 @@ Step: deploy-python-app
     Resource: python-app-containerapp (AzureContainerAppResource)
     Tags: deploy-compute
 
+Step: destroy
+    Description: Aggregation step for all destroy operations. All destroy steps should be required by this step.
+    Dependencies: ✓ destroy-azure-azure-environment
+
+Step: destroy-azure-azure-environment
+    Description: Destroys the Azure resource group and all resources for azure-environment.
+    Dependencies: ✓ destroy-prereq
+    Resource: azure-environment (AzureEnvironmentResource)
+
+Step: destroy-prereq
+    Description: Prerequisite step that runs before any destroy operations.
+    Dependencies: none
+
 Step: diagnostics
     Description: Dumps dependency graph information for troubleshooting pipeline execution.
     Dependencies: none
+
+Step: fetch-api-service-hostname
+    Dependencies: ✓ create-provisioning-context
+    Resource: api-service-website (AzureAppServiceWebSiteResource)
+    Tags: fetch-website-hostname
 
 Step: login-to-acr-aas-env-acr
     Dependencies: ✓ provision-aas-env-acr
@@ -121,6 +166,16 @@ Step: login-to-acr-aca-env-acr
     Dependencies: ✓ provision-aca-env-acr
     Resource: aca-env-acr (AzureContainerRegistryResource)
     Tags: acr-login
+
+Step: prepare-azure-app-service-aas-env
+    Description: Prepares Azure App Service deployment targets for aas-env.
+    Dependencies: ✓ azure-prepare-resources, ✓ validate-compute-environments
+    Resource: aas-env (AzureAppServiceEnvironmentResource)
+
+Step: prepare-azure-container-apps-aca-env
+    Description: Prepares Azure Container Apps deployment targets for aca-env.
+    Dependencies: ✓ azure-prepare-resources, ✓ validate-azure-container-apps, ✓ validate-compute-environments
+    Resource: aca-env (AzureContainerAppEnvironmentResource)
 
 Step: print-api-service-summary
     Description: Prints the deployment summary and URL for api-service.
@@ -182,14 +237,14 @@ Step: provision-aca-env-acr
 
 Step: provision-api-service-website
     Description: Provisions the Azure Bicep resource api-service-website using Azure infrastructure.
-    Dependencies: ✓ create-provisioning-context, ✓ provision-aas-env, ✓ push-api-service, ✓ update-api-service-provisionable-resource
+    Dependencies: ✓ create-provisioning-context, ✓ fetch-api-service-hostname, ✓ provision-aas-env, ✓ push-api-service
     Resource: api-service-website (AzureAppServiceWebSiteResource)
     Tags: provision-infra
 
 Step: provision-azure-bicep-resources
     Description: Aggregation step for all Azure infrastructure provisioning operations.
     Dependencies: ✓ create-provisioning-context, ✓ deploy-prereq, ✓ provision-aas-env, ✓ provision-aas-env-acr, ✓ provision-aca-env, ✓ provision-aca-env-acr, ✓ provision-api-service-website, ✓ provision-cache-containerapp, ✓ provision-python-app-containerapp, ✓ provision-storage
-    Resource: azure634f9 (AzureEnvironmentResource)
+    Resource: azure-environment (AzureEnvironmentResource)
     Tags: provision-infra
 
 Step: provision-cache-containerapp
@@ -212,12 +267,12 @@ Step: provision-storage
 
 Step: publish
     Description: Aggregation step for all publish operations. All publish steps should be required by this step.
-    Dependencies: ✓ publish-azure634f9
+    Dependencies: ✓ publish-azure-environment, ✓ validate-appservice-config-aas-env
 
-Step: publish-azure634f9
-    Description: Publishes the Azure environment configuration for azure634f9.
+Step: publish-azure-environment
+    Description: Publishes the Azure environment configuration for azure-environment.
     Dependencies: ✓ publish-prereq
-    Resource: azure634f9 (AzureEnvironmentResource)
+    Resource: azure-environment (AzureEnvironmentResource)
 
 Step: publish-manifest
     Description: Publishes the Aspire application model as a JSON manifest file.
@@ -225,7 +280,7 @@ Step: publish-manifest
 
 Step: publish-prereq
     Description: Prerequisite step that runs before any publish operations.
-    Dependencies: ✓ process-parameters
+    Dependencies: ✓ process-parameters, ✓ validate-build-only-container-references
 
 Step: push
     Description: Aggregation step for all push operations. All push steps should be required by this step.
@@ -245,15 +300,29 @@ Step: push-python-app
     Resource: python-app (ContainerResource)
     Tags: push-container-image
 
-Step: update-api-service-provisionable-resource
-    Dependencies: ✓ create-provisioning-context
-    Resource: api-service-website (AzureAppServiceWebSiteResource)
-    Tags: update-website-provisionable-resource
+Step: validate-appservice-config-aas-env
+    Description: Validates Azure App Service configuration for aas-env.
+    Dependencies: ✓ publish-prereq
+    Resource: aas-env (AzureAppServiceEnvironmentResource)
+
+Step: validate-azure-app-service
+    Dependencies: none
+
+Step: validate-azure-container-apps
+    Dependencies: ✓ azure-prepare-resources
 
 Step: validate-azure-login
-    Description: Validates Azure CLI authentication before deployment.
+    Description: Validates Azure authentication before deployment.
     Dependencies: ✓ deploy-prereq
-    Resource: azure634f9 (AzureEnvironmentResource)
+    Resource: azure-environment (AzureEnvironmentResource)
+
+Step: validate-build-only-container-references
+    Description: Validates that build-only containers are consumed by another resource before publish or deploy.
+    Dependencies: none
+
+Step: validate-compute-environments
+    Description: Validates compute resource bindings before startup.
+    Dependencies: none
 
 POTENTIAL ISSUES:
 Identifies problems in the pipeline configuration that could prevent execution.
@@ -266,20 +335,37 @@ EXECUTION SIMULATION ("What If" Analysis):
 Shows what steps would run for each possible target step and in what order.
 Steps at the same level can run concurrently.
 ─────────────────────────────────────────────────────────────────────────────
+If targeting 'azure-prepare-resources':
+  Direct dependencies: validate-compute-environments
+  Total steps: 2
+  Execution order:
+    [0] validate-compute-environments
+    [1] azure-prepare-resources
+
+If targeting 'before-start':
+  Direct dependencies: azure-prepare-resources, prepare-azure-app-service-aas-env, prepare-azure-container-apps-aca-env, validate-azure-app-service, validate-azure-container-apps, validate-compute-environments
+  Total steps: 7
+  Execution order:
+    [0] validate-azure-app-service | validate-compute-environments (parallel)
+    [1] azure-prepare-resources
+    [2] prepare-azure-app-service-aas-env | validate-azure-container-apps (parallel)
+    [3] prepare-azure-container-apps-aca-env
+    [4] before-start
+
 If targeting 'build':
   Direct dependencies: build-api-service, build-python-app
-  Total steps: 6
+  Total steps: 8
   Execution order:
-    [0] process-parameters
+    [0] check-container-runtime | process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-api-service | build-python-app (parallel)
     [3] build
 
 If targeting 'build-api-service':
   Direct dependencies: build-prereq, deploy-prereq, deploy-prereq
-  Total steps: 4
+  Total steps: 5
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-api-service
 
@@ -291,31 +377,37 @@ If targeting 'build-prereq':
     [1] build-prereq
 
 If targeting 'build-python-app':
-  Direct dependencies: build-prereq, deploy-prereq, deploy-prereq
-  Total steps: 4
+  Direct dependencies: build-prereq, check-container-runtime, deploy-prereq, deploy-prereq
+  Total steps: 6
   Execution order:
-    [0] process-parameters
+    [0] check-container-runtime | process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-python-app
 
+If targeting 'check-container-runtime':
+  Direct dependencies: none
+  Total steps: 1
+  Execution order:
+    [0] check-container-runtime
+
 If targeting 'create-provisioning-context':
   Direct dependencies: deploy-prereq, validate-azure-login
-  Total steps: 4
+  Total steps: 5
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] deploy-prereq
     [2] validate-azure-login
     [3] create-provisioning-context
 
 If targeting 'deploy':
   Direct dependencies: build-api-service, build-python-app, create-provisioning-context, print-api-service-summary, print-cache-summary, print-dashboard-url-aas-env, print-dashboard-url-aca-env, print-python-app-summary, provision-azure-bicep-resources, validate-azure-login
-  Total steps: 28
+  Total steps: 30
   Execution order:
-    [0] process-parameters
+    [0] check-container-runtime | process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-api-service | build-python-app | validate-azure-login (parallel)
     [3] create-provisioning-context
-    [4] provision-aas-env-acr | provision-aca-env-acr | provision-storage | update-api-service-provisionable-resource (parallel)
+    [4] fetch-api-service-hostname | provision-aas-env-acr | provision-aca-env-acr | provision-storage (parallel)
     [5] login-to-acr-aas-env-acr | login-to-acr-aca-env-acr | provision-aas-env | provision-aca-env (parallel)
     [6] provision-cache-containerapp | push-prereq (parallel)
     [7] print-cache-summary | push-api-service | push-python-app (parallel)
@@ -326,13 +418,13 @@ If targeting 'deploy':
 
 If targeting 'deploy-api-service':
   Direct dependencies: print-api-service-summary
-  Total steps: 17
+  Total steps: 18
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-api-service | validate-azure-login (parallel)
     [3] create-provisioning-context
-    [4] provision-aas-env-acr | provision-aca-env-acr | update-api-service-provisionable-resource (parallel)
+    [4] fetch-api-service-hostname | provision-aas-env-acr | provision-aca-env-acr (parallel)
     [5] login-to-acr-aas-env-acr | login-to-acr-aca-env-acr | provision-aas-env (parallel)
     [6] push-prereq
     [7] push-api-service
@@ -342,9 +434,9 @@ If targeting 'deploy-api-service':
 
 If targeting 'deploy-cache':
   Direct dependencies: print-cache-summary
-  Total steps: 9
+  Total steps: 10
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] deploy-prereq
     [2] validate-azure-login
     [3] create-provisioning-context
@@ -355,17 +447,17 @@ If targeting 'deploy-cache':
     [8] deploy-cache
 
 If targeting 'deploy-prereq':
-  Direct dependencies: process-parameters
-  Total steps: 2
+  Direct dependencies: process-parameters, validate-build-only-container-references
+  Total steps: 3
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] deploy-prereq
 
 If targeting 'deploy-python-app':
   Direct dependencies: print-python-app-summary
-  Total steps: 16
+  Total steps: 18
   Execution order:
-    [0] process-parameters
+    [0] check-container-runtime | process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-python-app | validate-azure-login (parallel)
     [3] create-provisioning-context
@@ -377,17 +469,48 @@ If targeting 'deploy-python-app':
     [9] print-python-app-summary
     [10] deploy-python-app
 
+If targeting 'destroy':
+  Direct dependencies: destroy-azure-azure-environment
+  Total steps: 3
+  Execution order:
+    [0] destroy-prereq
+    [1] destroy-azure-azure-environment
+    [2] destroy
+
+If targeting 'destroy-azure-azure-environment':
+  Direct dependencies: destroy-prereq
+  Total steps: 2
+  Execution order:
+    [0] destroy-prereq
+    [1] destroy-azure-azure-environment
+
+If targeting 'destroy-prereq':
+  Direct dependencies: none
+  Total steps: 1
+  Execution order:
+    [0] destroy-prereq
+
 If targeting 'diagnostics':
   Direct dependencies: none
   Total steps: 1
   Execution order:
     [0] diagnostics
 
-If targeting 'login-to-acr-aas-env-acr':
-  Direct dependencies: provision-aas-env-acr
+If targeting 'fetch-api-service-hostname':
+  Direct dependencies: create-provisioning-context
   Total steps: 6
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
+    [1] deploy-prereq
+    [2] validate-azure-login
+    [3] create-provisioning-context
+    [4] fetch-api-service-hostname
+
+If targeting 'login-to-acr-aas-env-acr':
+  Direct dependencies: provision-aas-env-acr
+  Total steps: 7
+  Execution order:
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] deploy-prereq
     [2] validate-azure-login
     [3] create-provisioning-context
@@ -396,24 +519,41 @@ If targeting 'login-to-acr-aas-env-acr':
 
 If targeting 'login-to-acr-aca-env-acr':
   Direct dependencies: provision-aca-env-acr
-  Total steps: 6
+  Total steps: 7
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] deploy-prereq
     [2] validate-azure-login
     [3] create-provisioning-context
     [4] provision-aca-env-acr
     [5] login-to-acr-aca-env-acr
 
+If targeting 'prepare-azure-app-service-aas-env':
+  Direct dependencies: azure-prepare-resources, validate-compute-environments
+  Total steps: 3
+  Execution order:
+    [0] validate-compute-environments
+    [1] azure-prepare-resources
+    [2] prepare-azure-app-service-aas-env
+
+If targeting 'prepare-azure-container-apps-aca-env':
+  Direct dependencies: azure-prepare-resources, validate-azure-container-apps, validate-compute-environments
+  Total steps: 4
+  Execution order:
+    [0] validate-compute-environments
+    [1] azure-prepare-resources
+    [2] validate-azure-container-apps
+    [3] prepare-azure-container-apps-aca-env
+
 If targeting 'print-api-service-summary':
   Direct dependencies: provision-api-service-website
-  Total steps: 16
+  Total steps: 17
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-api-service | validate-azure-login (parallel)
     [3] create-provisioning-context
-    [4] provision-aas-env-acr | provision-aca-env-acr | update-api-service-provisionable-resource (parallel)
+    [4] fetch-api-service-hostname | provision-aas-env-acr | provision-aca-env-acr (parallel)
     [5] login-to-acr-aas-env-acr | login-to-acr-aca-env-acr | provision-aas-env (parallel)
     [6] push-prereq
     [7] push-api-service
@@ -422,9 +562,9 @@ If targeting 'print-api-service-summary':
 
 If targeting 'print-cache-summary':
   Direct dependencies: provision-cache-containerapp
-  Total steps: 8
+  Total steps: 9
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] deploy-prereq
     [2] validate-azure-login
     [3] create-provisioning-context
@@ -435,13 +575,13 @@ If targeting 'print-cache-summary':
 
 If targeting 'print-dashboard-url-aas-env':
   Direct dependencies: provision-aas-env, provision-azure-bicep-resources
-  Total steps: 23
+  Total steps: 25
   Execution order:
-    [0] process-parameters
+    [0] check-container-runtime | process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-api-service | build-python-app | validate-azure-login (parallel)
     [3] create-provisioning-context
-    [4] provision-aas-env-acr | provision-aca-env-acr | provision-storage | update-api-service-provisionable-resource (parallel)
+    [4] fetch-api-service-hostname | provision-aas-env-acr | provision-aca-env-acr | provision-storage (parallel)
     [5] login-to-acr-aas-env-acr | login-to-acr-aca-env-acr | provision-aas-env | provision-aca-env (parallel)
     [6] provision-cache-containerapp | push-prereq (parallel)
     [7] push-api-service | push-python-app (parallel)
@@ -451,13 +591,13 @@ If targeting 'print-dashboard-url-aas-env':
 
 If targeting 'print-dashboard-url-aca-env':
   Direct dependencies: provision-aca-env, provision-azure-bicep-resources
-  Total steps: 23
+  Total steps: 25
   Execution order:
-    [0] process-parameters
+    [0] check-container-runtime | process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-api-service | build-python-app | validate-azure-login (parallel)
     [3] create-provisioning-context
-    [4] provision-aas-env-acr | provision-aca-env-acr | provision-storage | update-api-service-provisionable-resource (parallel)
+    [4] fetch-api-service-hostname | provision-aas-env-acr | provision-aca-env-acr | provision-storage (parallel)
     [5] login-to-acr-aas-env-acr | login-to-acr-aca-env-acr | provision-aas-env | provision-aca-env (parallel)
     [6] provision-cache-containerapp | push-prereq (parallel)
     [7] push-api-service | push-python-app (parallel)
@@ -467,9 +607,9 @@ If targeting 'print-dashboard-url-aca-env':
 
 If targeting 'print-python-app-summary':
   Direct dependencies: provision-python-app-containerapp
-  Total steps: 15
+  Total steps: 17
   Execution order:
-    [0] process-parameters
+    [0] check-container-runtime | process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-python-app | validate-azure-login (parallel)
     [3] create-provisioning-context
@@ -488,9 +628,9 @@ If targeting 'process-parameters':
 
 If targeting 'provision-aas-env':
   Direct dependencies: create-provisioning-context, provision-aas-env-acr
-  Total steps: 6
+  Total steps: 7
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] deploy-prereq
     [2] validate-azure-login
     [3] create-provisioning-context
@@ -499,9 +639,9 @@ If targeting 'provision-aas-env':
 
 If targeting 'provision-aas-env-acr':
   Direct dependencies: create-provisioning-context
-  Total steps: 5
+  Total steps: 6
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] deploy-prereq
     [2] validate-azure-login
     [3] create-provisioning-context
@@ -509,9 +649,9 @@ If targeting 'provision-aas-env-acr':
 
 If targeting 'provision-aca-env':
   Direct dependencies: create-provisioning-context, provision-aca-env-acr
-  Total steps: 6
+  Total steps: 7
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] deploy-prereq
     [2] validate-azure-login
     [3] create-provisioning-context
@@ -520,23 +660,23 @@ If targeting 'provision-aca-env':
 
 If targeting 'provision-aca-env-acr':
   Direct dependencies: create-provisioning-context
-  Total steps: 5
+  Total steps: 6
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] deploy-prereq
     [2] validate-azure-login
     [3] create-provisioning-context
     [4] provision-aca-env-acr
 
 If targeting 'provision-api-service-website':
-  Direct dependencies: create-provisioning-context, provision-aas-env, push-api-service, update-api-service-provisionable-resource
-  Total steps: 15
+  Direct dependencies: create-provisioning-context, fetch-api-service-hostname, provision-aas-env, push-api-service
+  Total steps: 16
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-api-service | validate-azure-login (parallel)
     [3] create-provisioning-context
-    [4] provision-aas-env-acr | provision-aca-env-acr | update-api-service-provisionable-resource (parallel)
+    [4] fetch-api-service-hostname | provision-aas-env-acr | provision-aca-env-acr (parallel)
     [5] login-to-acr-aas-env-acr | login-to-acr-aca-env-acr | provision-aas-env (parallel)
     [6] push-prereq
     [7] push-api-service
@@ -544,13 +684,13 @@ If targeting 'provision-api-service-website':
 
 If targeting 'provision-azure-bicep-resources':
   Direct dependencies: create-provisioning-context, deploy-prereq, provision-aas-env, provision-aas-env-acr, provision-aca-env, provision-aca-env-acr, provision-api-service-website, provision-cache-containerapp, provision-python-app-containerapp, provision-storage
-  Total steps: 22
+  Total steps: 24
   Execution order:
-    [0] process-parameters
+    [0] check-container-runtime | process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-api-service | build-python-app | validate-azure-login (parallel)
     [3] create-provisioning-context
-    [4] provision-aas-env-acr | provision-aca-env-acr | provision-storage | update-api-service-provisionable-resource (parallel)
+    [4] fetch-api-service-hostname | provision-aas-env-acr | provision-aca-env-acr | provision-storage (parallel)
     [5] login-to-acr-aas-env-acr | login-to-acr-aca-env-acr | provision-aas-env | provision-aca-env (parallel)
     [6] provision-cache-containerapp | push-prereq (parallel)
     [7] push-api-service | push-python-app (parallel)
@@ -559,9 +699,9 @@ If targeting 'provision-azure-bicep-resources':
 
 If targeting 'provision-cache-containerapp':
   Direct dependencies: create-provisioning-context, provision-aca-env
-  Total steps: 7
+  Total steps: 8
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] deploy-prereq
     [2] validate-azure-login
     [3] create-provisioning-context
@@ -571,9 +711,9 @@ If targeting 'provision-cache-containerapp':
 
 If targeting 'provision-python-app-containerapp':
   Direct dependencies: create-provisioning-context, provision-aca-env, push-python-app
-  Total steps: 14
+  Total steps: 16
   Execution order:
-    [0] process-parameters
+    [0] check-container-runtime | process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-python-app | validate-azure-login (parallel)
     [3] create-provisioning-context
@@ -585,30 +725,30 @@ If targeting 'provision-python-app-containerapp':
 
 If targeting 'provision-storage':
   Direct dependencies: create-provisioning-context
-  Total steps: 5
+  Total steps: 6
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] deploy-prereq
     [2] validate-azure-login
     [3] create-provisioning-context
     [4] provision-storage
 
 If targeting 'publish':
-  Direct dependencies: publish-azure634f9
-  Total steps: 4
+  Direct dependencies: publish-azure-environment, validate-appservice-config-aas-env
+  Total steps: 6
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] publish-prereq
-    [2] publish-azure634f9
+    [2] publish-azure-environment | validate-appservice-config-aas-env (parallel)
     [3] publish
 
-If targeting 'publish-azure634f9':
+If targeting 'publish-azure-environment':
   Direct dependencies: publish-prereq
-  Total steps: 3
+  Total steps: 4
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] publish-prereq
-    [2] publish-azure634f9
+    [2] publish-azure-environment
 
 If targeting 'publish-manifest':
   Direct dependencies: none
@@ -617,17 +757,17 @@ If targeting 'publish-manifest':
     [0] publish-manifest
 
 If targeting 'publish-prereq':
-  Direct dependencies: process-parameters
-  Total steps: 2
+  Direct dependencies: process-parameters, validate-build-only-container-references
+  Total steps: 3
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] publish-prereq
 
 If targeting 'push':
   Direct dependencies: push-api-service, push-prereq, push-python-app
-  Total steps: 15
+  Total steps: 17
   Execution order:
-    [0] process-parameters
+    [0] check-container-runtime | process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-api-service | build-python-app | validate-azure-login (parallel)
     [3] create-provisioning-context
@@ -639,9 +779,9 @@ If targeting 'push':
 
 If targeting 'push-api-service':
   Direct dependencies: build-api-service, push-prereq
-  Total steps: 12
+  Total steps: 13
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-api-service | validate-azure-login (parallel)
     [3] create-provisioning-context
@@ -652,9 +792,9 @@ If targeting 'push-api-service':
 
 If targeting 'push-prereq':
   Direct dependencies: login-to-acr-aas-env-acr, login-to-acr-aca-env-acr
-  Total steps: 9
+  Total steps: 10
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] deploy-prereq
     [2] validate-azure-login
     [3] create-provisioning-context
@@ -664,9 +804,9 @@ If targeting 'push-prereq':
 
 If targeting 'push-python-app':
   Direct dependencies: build-python-app, push-prereq
-  Total steps: 12
+  Total steps: 14
   Execution order:
-    [0] process-parameters
+    [0] check-container-runtime | process-parameters | validate-build-only-container-references (parallel)
     [1] build-prereq | deploy-prereq (parallel)
     [2] build-python-app | validate-azure-login (parallel)
     [3] create-provisioning-context
@@ -675,23 +815,47 @@ If targeting 'push-python-app':
     [6] push-prereq
     [7] push-python-app
 
-If targeting 'update-api-service-provisionable-resource':
-  Direct dependencies: create-provisioning-context
-  Total steps: 5
+If targeting 'validate-appservice-config-aas-env':
+  Direct dependencies: publish-prereq
+  Total steps: 4
   Execution order:
-    [0] process-parameters
-    [1] deploy-prereq
-    [2] validate-azure-login
-    [3] create-provisioning-context
-    [4] update-api-service-provisionable-resource
+    [0] process-parameters | validate-build-only-container-references (parallel)
+    [1] publish-prereq
+    [2] validate-appservice-config-aas-env
+
+If targeting 'validate-azure-app-service':
+  Direct dependencies: none
+  Total steps: 1
+  Execution order:
+    [0] validate-azure-app-service
+
+If targeting 'validate-azure-container-apps':
+  Direct dependencies: azure-prepare-resources
+  Total steps: 3
+  Execution order:
+    [0] validate-compute-environments
+    [1] azure-prepare-resources
+    [2] validate-azure-container-apps
 
 If targeting 'validate-azure-login':
   Direct dependencies: deploy-prereq
-  Total steps: 3
+  Total steps: 4
   Execution order:
-    [0] process-parameters
+    [0] process-parameters | validate-build-only-container-references (parallel)
     [1] deploy-prereq
     [2] validate-azure-login
+
+If targeting 'validate-build-only-container-references':
+  Direct dependencies: none
+  Total steps: 1
+  Execution order:
+    [0] validate-build-only-container-references
+
+If targeting 'validate-compute-environments':
+  Direct dependencies: none
+  Total steps: 1
+  Execution order:
+    [0] validate-compute-environments
 
 
 ]

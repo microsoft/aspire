@@ -2,7 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using System.Text.Json;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Mcp.Tools;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -18,9 +20,10 @@ internal sealed class McpResourceToolRefreshService : IMcpResourceToolRefreshSer
     private readonly ILogger _logger;
     private readonly object _lock = new();
     private McpServer? _server;
-    private Dictionary<string, ResourceToolEntry> _resourceToolMap = new(StringComparer.Ordinal);
+    private ResourceToolMapSnapshot _snapshot = new(
+        null,
+        new Dictionary<string, ResourceToolEntry>(StringComparer.Ordinal));
     private bool _invalidated = true;
-    private string? _selectedAppHostPath;
 
     public McpResourceToolRefreshService(
         IAuxiliaryBackchannelMonitor auxiliaryBackchannelMonitor,
@@ -31,20 +34,25 @@ internal sealed class McpResourceToolRefreshService : IMcpResourceToolRefreshSer
     }
 
     /// <inheritdoc/>
-    public bool TryGetResourceToolMap(out IReadOnlyDictionary<string, ResourceToolEntry> resourceToolMap)
+    public bool TryGetResourceToolMap(
+        IAppHostAuxiliaryBackchannel? connection,
+        out ResourceToolMapSnapshot snapshot)
     {
         lock (_lock)
         {
-            if (_invalidated || _selectedAppHostPath != _auxiliaryBackchannelMonitor.SelectedAppHostPath)
+            if (_invalidated || !IsSameConnection(connection))
             {
-                resourceToolMap = null!;
+                snapshot = null!;
                 return false;
             }
 
-            resourceToolMap = _resourceToolMap;
+            snapshot = _snapshot;
             return true;
         }
     }
+
+    private bool IsSameConnection(IAppHostAuxiliaryBackchannel? connection)
+        => ReferenceEquals(_snapshot.Connection, connection);
 
     /// <inheritdoc/>
     public void InvalidateToolMap()
@@ -71,23 +79,20 @@ internal sealed class McpResourceToolRefreshService : IMcpResourceToolRefreshSer
     }
 
     /// <inheritdoc/>
-    public async Task<IReadOnlyDictionary<string, ResourceToolEntry>> RefreshResourceToolMapAsync(CancellationToken cancellationToken)
+    public async Task<(ResourceToolMapSnapshot Snapshot, bool Changed)> RefreshResourceToolMapAsync(CancellationToken cancellationToken)
     {
         _logger.LogDebug("Refreshing resource tool map.");
 
         var refreshedMap = new Dictionary<string, ResourceToolEntry>(StringComparer.Ordinal);
 
-        string? selectedAppHostPath = null;
-        try
+        var connection = await AppHostConnectionHelper.GetSelectedConnectionAsync(_auxiliaryBackchannelMonitor, _logger, cancellationToken).ConfigureAwait(false);
+
+        if (connection is not null)
         {
-            var connection = await AppHostConnectionHelper.GetSelectedConnectionAsync(_auxiliaryBackchannelMonitor, _logger, cancellationToken).ConfigureAwait(false);
-
-            if (connection is not null)
+            try
             {
-                selectedAppHostPath = connection.AppHostInfo?.AppHostPath;
-
-                var allResources = await connection.GetResourceSnapshotsAsync(cancellationToken).ConfigureAwait(false);
-                var resourcesWithTools = allResources.Where(r => r.McpServer is not null).ToList();
+                var allResources = await connection.GetResourceSnapshotsAsync(includeHidden: true, cancellationToken).ConfigureAwait(false);
+                var resourcesWithTools = allResources.Where(r => r.McpServer is not null && !McpToolHelpers.IsExcludedFromMcp(r)).ToList();
 
                 _logger.LogDebug("Resources with MCP tools received: {Count}", resourcesWithTools.Count);
 
@@ -95,32 +100,101 @@ internal sealed class McpResourceToolRefreshService : IMcpResourceToolRefreshSer
                 {
                     Debug.Assert(resource.McpServer is not null);
 
+                    // Use DisplayName (the app-model name, e.g. "db1-mcp") rather than Name
+                    // (the DCP runtime ID, e.g. "db1-mcp-ypnvhwvw") because the AppHost resolves
+                    // resources by their app-model name in CallResourceMcpToolAsync.
+                    var routedResourceName = resource.DisplayName ?? resource.Name;
+
                     foreach (var tool in resource.McpServer.Tools)
                     {
-                        var exposedName = $"{resource.Name.Replace("-", "_")}_{tool.Name}";
-                        refreshedMap[exposedName] = new ResourceToolEntry(resource.Name, tool);
+                        var exposedName = $"{routedResourceName.Replace("-", "_")}_{tool.Name}";
+                        refreshedMap[exposedName] = new ResourceToolEntry(routedResourceName, tool);
 
                         _logger.LogDebug("{Tool}: {Description}", exposedName, tool.Description);
                     }
                 }
             }
-            else
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                _logger.LogDebug("Unable to refresh resource tool map because there's no selected connection.");
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // Resource discovery failures should not hide the CLI's built-in MCP tools.
+                _logger.LogDebug(ex, "Failed to refresh resource MCP tool routing map.");
             }
         }
-        catch (Exception ex)
+        else
         {
-            // Don't fail refresh_tools if resource discovery fails; still emit notification.
-            _logger.LogDebug(ex, "Failed to refresh resource MCP tool routing map.");
+            _logger.LogDebug("Unable to refresh resource tool map because there's no selected connection.");
         }
 
         lock (_lock)
         {
-            _resourceToolMap = refreshedMap;
-            _selectedAppHostPath = selectedAppHostPath;
+            var changed = !ToolMapsHaveEquivalentContracts(_snapshot.ToolMap, refreshedMap);
+
+            _snapshot = new ResourceToolMapSnapshot(connection, refreshedMap);
             _invalidated = false;
-            return _resourceToolMap;
+            return (_snapshot, changed);
         }
+    }
+
+    private static bool ToolMapsHaveEquivalentContracts(
+        IReadOnlyDictionary<string, ResourceToolEntry> previous,
+        IReadOnlyDictionary<string, ResourceToolEntry> current)
+    {
+        if (previous.Count != current.Count)
+        {
+            return false;
+        }
+
+        foreach (var (exposedName, previousEntry) in previous)
+        {
+            if (!current.TryGetValue(exposedName, out var currentEntry) ||
+                !ToolContractsAreEquivalent(
+                    previousEntry.ToProtocolTool(exposedName),
+                    currentEntry.ToProtocolTool(exposedName)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool ToolContractsAreEquivalent(Tool previous, Tool current)
+    {
+        return string.Equals(previous.Name, current.Name, StringComparison.Ordinal) &&
+            string.Equals(previous.Description, current.Description, StringComparison.Ordinal) &&
+            JsonElement.DeepEquals(previous.InputSchema, current.InputSchema) &&
+            JsonSchemasAreEquivalent(previous.OutputSchema, current.OutputSchema) &&
+            ToolAnnotationsAreEquivalent(previous.Annotations, current.Annotations);
+    }
+
+    private static bool JsonSchemasAreEquivalent(JsonElement? previous, JsonElement? current)
+    {
+        if (previous is not { } previousValue)
+        {
+            return current is null;
+        }
+
+        return current is { } currentValue &&
+            JsonElement.DeepEquals(previousValue, currentValue);
+    }
+
+    private static bool ToolAnnotationsAreEquivalent(ToolAnnotations? previous, ToolAnnotations? current)
+    {
+        if (ReferenceEquals(previous, current))
+        {
+            return true;
+        }
+
+        return previous is not null &&
+            current is not null &&
+            string.Equals(previous.Title, current.Title, StringComparison.Ordinal) &&
+            previous.DestructiveHint == current.DestructiveHint &&
+            previous.IdempotentHint == current.IdempotentHint &&
+            previous.OpenWorldHint == current.OpenWorldHint &&
+            previous.ReadOnlyHint == current.ReadOnlyHint;
     }
 }

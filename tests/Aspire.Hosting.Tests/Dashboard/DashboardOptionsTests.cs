@@ -8,11 +8,55 @@ using Microsoft.Extensions.Options;
 
 namespace Aspire.Hosting.Tests.Dashboard;
 
+[Trait("Partition", "3")]
 public class DashboardOptionsTests
 {
     [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void OtlpGrpcEndpoint_IsNull_WhenMissingOrBlank(string? otlpEndpoint)
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            { KnownAspNetCoreConfigNames.Environment, "Development" },
+            { KnownAspNetCoreConfigNames.Urls, "https://localhost:8080" },
+            { KnownConfigNames.DashboardOtlpGrpcEndpointUrl, otlpEndpoint },
+            { KnownConfigNames.DashboardOtlpHttpEndpointUrl, null }
+        });
+
+        using var app = builder.Build();
+        var dashboardOptions = app.Services.GetRequiredService<IOptions<DashboardOptions>>().Value;
+
+        Assert.Null(dashboardOptions.OtlpGrpcEndpointUrl);
+    }
+
+    [Fact]
+    public void OtlpGrpcEndpoint_DoesNotDefault_WhenOtlpHttpEndpointConfigured()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            { KnownAspNetCoreConfigNames.Urls, "https://localhost:8080" },
+            { KnownConfigNames.DashboardOtlpGrpcEndpointUrl, null },
+            { KnownConfigNames.DashboardOtlpHttpEndpointUrl, "https://localhost:4318" }
+        });
+
+        using var app = builder.Build();
+        var dashboardOptions = app.Services.GetRequiredService<IOptions<DashboardOptions>>().Value;
+
+        Assert.Null(dashboardOptions.OtlpGrpcEndpointUrl);
+        Assert.Equal("https://localhost:4318", dashboardOptions.OtlpHttpEndpointUrl);
+    }
+
+    [Theory]
     [InlineData("true", true)]
     [InlineData("false", false)]
+    [InlineData("1", true)]
+    [InlineData("0", false)]
+    [InlineData("2", true)]
+    [InlineData("-1", true)]
     [InlineData("", null)]
     [InlineData("purplemonkeydishwasher", null)]
     [InlineData(null, null)]
@@ -22,8 +66,8 @@ public class DashboardOptionsTests
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             { "ASPIRE_DASHBOARD_TELEMETRY_OPTOUT", configurationValue },
-            { "ASPNETCORE_ENVIRONMENT", "Development" },
-            { KnownConfigNames.AspNetCoreUrls, "http://localhost:8080" },
+            { KnownAspNetCoreConfigNames.Environment, "Development" },
+            { KnownAspNetCoreConfigNames.Urls, "http://localhost:8080" },
             { KnownConfigNames.DashboardOtlpGrpcEndpointUrl, "http://localhost:4317" }
         });
 

@@ -10,6 +10,9 @@ internal sealed class TestAppHostBackchannel : IAppHostCliBackchannel
 {
     public TaskCompletionSource? RequestStopAsyncCalled { get; set; }
     public Func<Task>? RequestStopAsyncCallback { get; set; }
+    public Func<CancellationToken, Task<bool>>? WaitForTestCompletionAsyncCallback { get; set; }
+    public Func<CancellationToken, IAsyncEnumerable<TestRunEvent>>? WatchTestRunAsyncCallback { get; set; }
+    public TaskCompletionSource? NotifyAppHostReadyAsyncCalled { get; set; }
 
     public TaskCompletionSource? GetDashboardUrlsAsyncCalled { get; set; }
     public Func<CancellationToken, Task<DashboardUrlsState>>? GetDashboardUrlsAsyncCallback { get; set; }
@@ -22,12 +25,17 @@ internal sealed class TestAppHostBackchannel : IAppHostCliBackchannel
 
     public TaskCompletionSource? ConnectAsyncCalled { get; set; }
     public Func<string, CancellationToken, Task>? ConnectAsyncCallback { get; set; }
+    public TaskCompletionSource DisconnectCompletionSource { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public TaskCompletionSource? WaitForDisconnectAsyncCalled { get; set; }
 
     public TaskCompletionSource? GetPublishingActivitiesAsyncCalled { get; set; }
     public Func<CancellationToken, IAsyncEnumerable<PublishingActivity>>? GetPublishingActivitiesAsyncCallback { get; set; }
 
     public TaskCompletionSource? GetCapabilitiesAsyncCalled { get; set; }
     public Func<CancellationToken, Task<string[]>>? GetCapabilitiesAsyncCallback { get; set; }
+
+    public TaskCompletionSource? GetPipelineStepsAsyncCalled { get; set; }
+    public Func<string?, CancellationToken, Task<GetPipelineStepsResponse>>? GetPipelineStepsAsyncCallback { get; set; }
 
     public Task RequestStopAsync(CancellationToken cancellationToken)
     {
@@ -39,6 +47,42 @@ internal sealed class TestAppHostBackchannel : IAppHostCliBackchannel
         else
         {
             return Task.CompletedTask;
+        }
+    }
+
+    public Task NotifyAppHostReadyAsync(CancellationToken cancellationToken)
+    {
+        NotifyAppHostReadyAsyncCalled?.SetResult();
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> WaitForTestCompletionAsync(CancellationToken cancellationToken) =>
+        WaitForTestCompletionAsyncCallback?.Invoke(cancellationToken) ?? throw new InvalidOperationException("Test completion was not configured.");
+
+    public async IAsyncEnumerable<TestRunEvent> WatchTestRunAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        if (WatchTestRunAsyncCallback is { } callback)
+        {
+            await foreach (var item in callback(cancellationToken).ConfigureAwait(false))
+            {
+                yield return item;
+            }
+        }
+        else
+        {
+            var passed = await WaitForTestCompletionAsync(cancellationToken).ConfigureAwait(false);
+            yield return new TestRunEvent
+            {
+                Resource = new TestResourceState
+                {
+                    ResourceName = "tests",
+                    ResourceId = "tests",
+                    State = "Finished",
+                    ExitCode = passed ? 0 : 1,
+                    Outcome = passed ? "passed" : "failed"
+                }
+            };
+            yield return new TestRunEvent { Passed = passed };
         }
     }
 
@@ -93,16 +137,22 @@ internal sealed class TestAppHostBackchannel : IAppHostCliBackchannel
         }
     }
 
-    public Task ConnectAsync(string socketPath, CancellationToken cancellationToken)
-        => ConnectAsync(socketPath, autoReconnect: false, cancellationToken);
+    public Task ConnectAsync(string socketPath, int retryCount, CancellationToken cancellationToken)
+        => ConnectAsync(socketPath, autoReconnect: false, retryCount: retryCount, cancellationToken);
 
-    public async Task ConnectAsync(string socketPath, bool autoReconnect, CancellationToken cancellationToken)
+    public async Task ConnectAsync(string socketPath, bool autoReconnect, int retryCount, CancellationToken cancellationToken)
     {
         ConnectAsyncCalled?.SetResult();
         if (ConnectAsyncCallback != null)
         {
             await ConnectAsyncCallback.Invoke(socketPath, cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    public async Task WaitForDisconnectAsync(CancellationToken cancellationToken)
+    {
+        WaitForDisconnectAsyncCalled?.TrySetResult();
+        await DisconnectCompletionSource.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async IAsyncEnumerable<PublishingActivity> GetPublishingActivitiesAsync([EnumeratorCancellation]CancellationToken cancellationToken)
@@ -219,7 +269,7 @@ internal sealed class TestAppHostBackchannel : IAppHostCliBackchannel
         }
         else
         {
-            return ["baseline.v2"];
+            return ["baseline.v2", "pipeline-steps.v1", "pipeline-steps.v2", "test-lifetime.v1", "test-reporting.v1"];
         }
     }
 
@@ -245,9 +295,33 @@ internal sealed class TestAppHostBackchannel : IAppHostCliBackchannel
         return Task.CompletedTask;
     }
 
-    public async IAsyncEnumerable<CommandOutput> ExecAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+    public async Task<GetPipelineStepsResponse> GetPipelineStepsAsync(string? step, CancellationToken cancellationToken)
     {
-        await Task.Delay(1, cancellationToken).ConfigureAwait(false);
-        yield return new CommandOutput { Text = "test", IsErrorMessage = false, LineNumber = 0 };
+        GetPipelineStepsAsyncCalled?.SetResult();
+        if (GetPipelineStepsAsyncCallback is not null)
+        {
+            return await GetPipelineStepsAsyncCallback(step, cancellationToken).ConfigureAwait(false);
+        }
+
+        return new GetPipelineStepsResponse
+        {
+            Steps = [
+                new PipelineStepInfo { Name = "process-parameters", Description = "Prompts for parameter values" },
+                new PipelineStepInfo { Name = "build-webapi", DependsOn = ["process-parameters"], Tags = ["build-compute"] },
+                new PipelineStepInfo { Name = "deploy-webapi", DependsOn = ["build-webapi"], Tags = ["deploy-compute"] }
+            ]
+        };
+    }
+
+    public Func<string, string, CancellationToken, Task<UploadFileResponse>>? UploadFileAsyncCallback { get; set; }
+
+    public async Task<UploadFileResponse> UploadFileAsync(string filePath, string fileName, int interactionId, string inputName, CancellationToken cancellationToken)
+    {
+        if (UploadFileAsyncCallback is not null)
+        {
+            return await UploadFileAsyncCallback(filePath, fileName, cancellationToken).ConfigureAwait(false);
+        }
+
+        return new UploadFileResponse { FileId = Guid.NewGuid().ToString("N") };
     }
 }

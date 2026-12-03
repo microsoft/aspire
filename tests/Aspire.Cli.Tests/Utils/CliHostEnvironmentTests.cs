@@ -13,38 +13,63 @@ public class CliHostEnvironmentTests
     {
         // Arrange
         var configuration = new ConfigurationBuilder().Build();
-        
+
         // Act
         var env = new CliHostEnvironment(configuration, nonInteractive: false);
-        
+
         // Assert
         Assert.True(env.SupportsInteractiveInput);
     }
 
     [Fact]
-    public void SupportsInteractiveOutput_ReturnsTrue_WhenNoConfigSet()
+    public void SupportsInteractiveOutput_DependsOnConsoleHandles_WhenNoConfigSet()
     {
         // Arrange
         var configuration = new ConfigurationBuilder().Build();
-        
+
         // Act
         var env = new CliHostEnvironment(configuration, nonInteractive: false);
-        
-        // Assert
-        Assert.True(env.SupportsInteractiveOutput);
+
+        // Assert — result depends on whether the test host has valid console handles
+        // (true in a real terminal, false in redirected/CI environments).
+        // The important contract: it should NOT throw.
+        _ = env.SupportsInteractiveOutput;
     }
 
     [Fact]
-    public void SupportsAnsi_ReturnsTrue_WhenNoConfigSet()
+    public void SupportsInteractiveOutput_ReturnsFalse_WhenOutputIsRedirected()
     {
-        // Arrange
         var configuration = new ConfigurationBuilder().Build();
-        
-        // Act
-        var env = new CliHostEnvironment(configuration, nonInteractive: false);
-        
-        // Assert
-        Assert.True(env.SupportsAnsi);
+
+        var env = new CliHostEnvironment(configuration, nonInteractive: false, isOutputRedirected: true);
+
+        Assert.False(env.SupportsInteractiveOutput);
+    }
+
+    [Fact]
+    public void SupportsInteractiveOutput_ReturnsFalse_WhenOutputIsRedirectedInPlaygroundMode()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ASPIRE_PLAYGROUND"] = "true"
+            })
+            .Build();
+
+        var env = new CliHostEnvironment(configuration, nonInteractive: false, isOutputRedirected: true);
+
+        Assert.False(env.SupportsInteractiveOutput);
+    }
+
+    [PlatformSpecific(TestPlatforms.AnyUnix)]
+    [Fact]
+    public void SupportsInteractiveOutput_ReturnsTrue_WhenOutputIsNotRedirected()
+    {
+        var configuration = new ConfigurationBuilder().Build();
+
+        var env = new CliHostEnvironment(configuration, nonInteractive: false, isOutputRedirected: false);
+
+        Assert.True(env.SupportsInteractiveOutput);
     }
 
     [Theory]
@@ -59,10 +84,10 @@ public class CliHostEnvironmentTests
                 [key] = value
             })
             .Build();
-        
+
         // Act
         var env = new CliHostEnvironment(configuration, nonInteractive: false);
-        
+
         // Assert
         Assert.False(env.SupportsInteractiveInput);
     }
@@ -79,10 +104,10 @@ public class CliHostEnvironmentTests
                 [key] = value
             })
             .Build();
-        
+
         // Act
         var env = new CliHostEnvironment(configuration, nonInteractive: false);
-        
+
         // Assert
         Assert.False(env.SupportsInteractiveOutput);
     }
@@ -102,12 +127,29 @@ public class CliHostEnvironmentTests
                 [envVar] = value
             })
             .Build();
-        
+
         // Act
         var env = new CliHostEnvironment(configuration, nonInteractive: false);
-        
+
         // Assert
         Assert.False(env.SupportsInteractiveInput);
+    }
+
+    [Fact]
+    public void SupportsInteractiveInput_ReturnsTrue_WhenExtensionPromptsEnabledInCI()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ASPIRE_EXTENSION_ENDPOINT"] = "localhost:1234",
+                ["ASPIRE_EXTENSION_PROMPT_ENABLED"] = "true",
+                ["GITHUB_ACTIONS"] = "true"
+            })
+            .Build();
+
+        var env = new CliHostEnvironment(configuration, nonInteractive: false);
+
+        Assert.True(env.SupportsInteractiveInput);
     }
 
     [Theory]
@@ -124,33 +166,12 @@ public class CliHostEnvironmentTests
                 [envVar] = value
             })
             .Build();
-        
+
         // Act
         var env = new CliHostEnvironment(configuration, nonInteractive: false);
-        
+
         // Assert
         Assert.False(env.SupportsInteractiveOutput);
-    }
-
-    [Theory]
-    [InlineData("CI", "true")]
-    [InlineData("CI", "1")]
-    [InlineData("GITHUB_ACTIONS", "true")]
-    public void SupportsAnsi_ReturnsTrue_InCIEnvironment(string envVar, string value)
-    {
-        // Arrange - ANSI should still be supported in CI for colored output
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                [envVar] = value
-            })
-            .Build();
-        
-        // Act
-        var env = new CliHostEnvironment(configuration, nonInteractive: false);
-        
-        // Assert
-        Assert.True(env.SupportsAnsi);
     }
 
     [Fact]
@@ -163,10 +184,10 @@ public class CliHostEnvironmentTests
                 ["NO_COLOR"] = "1"
             })
             .Build();
-        
+
         // Act
         var env = new CliHostEnvironment(configuration, nonInteractive: false);
-        
+
         // Assert
         Assert.False(env.SupportsAnsi);
     }
@@ -176,10 +197,10 @@ public class CliHostEnvironmentTests
     {
         // Arrange
         var configuration = new ConfigurationBuilder().Build();
-        
+
         // Act
         var env = new CliHostEnvironment(configuration, nonInteractive: true);
-        
+
         // Assert
         Assert.False(env.SupportsInteractiveInput);
     }
@@ -189,23 +210,28 @@ public class CliHostEnvironmentTests
     {
         // Arrange
         var configuration = new ConfigurationBuilder().Build();
-        
+
         // Act
         var env = new CliHostEnvironment(configuration, nonInteractive: true);
-        
+
         // Assert
         Assert.False(env.SupportsInteractiveOutput);
     }
 
     [Fact]
-    public void SupportsAnsi_ReturnsTrue_WhenNonInteractiveTrue()
+    public void SupportsAnsi_RespectsAnsiConfiguration_WhenNonInteractiveTrue()
     {
-        // Arrange - ANSI should still be supported even in non-interactive mode
-        var configuration = new ConfigurationBuilder().Build();
-        
+        // Arrange - --non-interactive should not suppress ANSI when it is explicitly enabled.
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ASPIRE_ANSI_PASS_THRU"] = "true"
+            })
+            .Build();
+
         // Act
         var env = new CliHostEnvironment(configuration, nonInteractive: true);
-        
+
         // Assert
         Assert.True(env.SupportsAnsi);
     }
@@ -220,10 +246,10 @@ public class CliHostEnvironmentTests
                 ["ASPIRE_PLAYGROUND"] = "true"
             })
             .Build();
-        
+
         // Act
         var env = new CliHostEnvironment(configuration, nonInteractive: false);
-        
+
         // Assert
         Assert.True(env.SupportsInteractiveInput);
     }
@@ -238,10 +264,10 @@ public class CliHostEnvironmentTests
                 ["ASPIRE_PLAYGROUND"] = "true"
             })
             .Build();
-        
+
         // Act
-        var env = new CliHostEnvironment(configuration, nonInteractive: false);
-        
+        var env = new CliHostEnvironment(configuration, nonInteractive: false, isOutputRedirected: false);
+
         // Assert
         Assert.True(env.SupportsInteractiveOutput);
     }
@@ -257,10 +283,10 @@ public class CliHostEnvironmentTests
                 ["CI"] = "true"
             })
             .Build();
-        
+
         // Act
         var env = new CliHostEnvironment(configuration, nonInteractive: false);
-        
+
         // Assert
         Assert.True(env.SupportsInteractiveInput);
     }
@@ -276,50 +302,50 @@ public class CliHostEnvironmentTests
                 ["GITHUB_ACTIONS"] = "true"
             })
             .Build();
-        
+
         // Act
-        var env = new CliHostEnvironment(configuration, nonInteractive: false);
-        
+        var env = new CliHostEnvironment(configuration, nonInteractive: false, isOutputRedirected: false);
+
         // Assert
         Assert.True(env.SupportsInteractiveOutput);
     }
 
     [Fact]
-    public void SupportsInteractiveInput_ReturnsTrue_WhenPlaygroundModeSet_ButNonInteractiveIsTrue()
+    public void SupportsInteractiveInput_ReturnsFalse_WhenNonInteractiveIsTrue_EvenWithPlaygroundMode()
     {
-        // Arrange - ASPIRE_PLAYGROUND should take precedence over --non-interactive flag
+        // Arrange - --non-interactive should take precedence over ASPIRE_PLAYGROUND
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ASPIRE_PLAYGROUND"] = "true"
             })
             .Build();
-        
+
         // Act
         var env = new CliHostEnvironment(configuration, nonInteractive: true);
-        
+
         // Assert
-        // ASPIRE_PLAYGROUND takes precedence over the --non-interactive flag
-        Assert.True(env.SupportsInteractiveInput);
+        // --non-interactive takes precedence over ASPIRE_PLAYGROUND
+        Assert.False(env.SupportsInteractiveInput);
     }
 
     [Fact]
-    public void SupportsInteractiveOutput_ReturnsTrue_WhenPlaygroundModeSet_ButNonInteractiveIsTrue()
+    public void SupportsInteractiveOutput_ReturnsFalse_WhenNonInteractiveIsTrue_EvenWithPlaygroundMode()
     {
-        // Arrange - ASPIRE_PLAYGROUND should take precedence over --non-interactive flag
+        // Arrange - --non-interactive should take precedence over ASPIRE_PLAYGROUND
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ASPIRE_PLAYGROUND"] = "true"
             })
             .Build();
-        
+
         // Act
         var env = new CliHostEnvironment(configuration, nonInteractive: true);
-        
+
         // Assert
-        // ASPIRE_PLAYGROUND takes precedence over the --non-interactive flag
-        Assert.True(env.SupportsInteractiveOutput);
+        // --non-interactive takes precedence over ASPIRE_PLAYGROUND
+        Assert.False(env.SupportsInteractiveOutput);
     }
 
     [Fact]
@@ -333,10 +359,10 @@ public class CliHostEnvironmentTests
                 ["CI"] = "true"
             })
             .Build();
-        
+
         // Act
         var env = new CliHostEnvironment(configuration, nonInteractive: false);
-        
+
         // Assert
         Assert.False(env.SupportsInteractiveInput);
     }
@@ -351,10 +377,10 @@ public class CliHostEnvironmentTests
                 ["ASPIRE_PLAYGROUND"] = "true"
             })
             .Build();
-        
+
         // Act
         var env = new CliHostEnvironment(configuration, nonInteractive: false);
-        
+
         // Assert
         Assert.True(env.SupportsAnsi);
     }
@@ -370,28 +396,10 @@ public class CliHostEnvironmentTests
                 ["NO_COLOR"] = "1"
             })
             .Build();
-        
+
         // Act
         var env = new CliHostEnvironment(configuration, nonInteractive: false);
-        
-        // Assert
-        Assert.True(env.SupportsAnsi);
-    }
 
-    [Fact]
-    public void SupportsAnsi_ReturnsTrue_WhenPlaygroundModeSet_WithNonInteractive()
-    {
-        // Arrange - ASPIRE_PLAYGROUND should enable ANSI even with --non-interactive
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ASPIRE_PLAYGROUND"] = "true"
-            })
-            .Build();
-        
-        // Act
-        var env = new CliHostEnvironment(configuration, nonInteractive: true);
-        
         // Assert
         Assert.True(env.SupportsAnsi);
     }
@@ -408,10 +416,10 @@ public class CliHostEnvironmentTests
                 [key] = value
             })
             .Build();
-        
+
         // Act
         var env = new CliHostEnvironment(configuration, nonInteractive: false);
-        
+
         // Assert
         Assert.True(env.SupportsAnsi);
     }
@@ -427,10 +435,10 @@ public class CliHostEnvironmentTests
                 ["NO_COLOR"] = "1"
             })
             .Build();
-        
+
         // Act
         var env = new CliHostEnvironment(configuration, nonInteractive: false);
-        
+
         // Assert
         Assert.True(env.SupportsAnsi);
     }

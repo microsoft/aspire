@@ -1,9 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001
-#pragma warning disable ASPIREINTERACTION001
-
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Threading.Channels;
@@ -17,14 +14,17 @@ namespace Aspire.Hosting.Pipelines;
 internal sealed class PipelineActivityReporter : IPipelineActivityReporter, IAsyncDisposable
 {
     private readonly ConcurrentDictionary<string, ReportingStep> _steps = new();
+    private readonly ConcurrentDictionary<string, string> _stepIdsByTitle = new(StringComparer.Ordinal);
     private readonly InteractionService _interactionService;
+    private readonly IInteractionFileUploadStore _fileUploadStore;
     private readonly ILogger<PipelineActivityReporter> _logger;
     private readonly CancellationTokenSource _cancellationTokenSource = new();
     private readonly Task _interactionServiceSubscriber;
 
-    public PipelineActivityReporter(InteractionService interactionService, ILogger<PipelineActivityReporter> logger)
+    public PipelineActivityReporter(InteractionService interactionService, IInteractionFileUploadStore fileUploadStore, ILogger<PipelineActivityReporter> logger)
     {
         _interactionService = interactionService;
+        _fileUploadStore = fileUploadStore;
         _logger = logger;
         _interactionServiceSubscriber = Task.Run(() => SubscribeToInteractionsAsync(_cancellationTokenSource.Token));
     }
@@ -38,28 +38,46 @@ internal sealed class PipelineActivityReporter : IPipelineActivityReporter, IAsy
         _ => CompletionStates.InProgress
     };
 
+    private static PublishingActivityData CreateStepActivityData(ReportingStep step, string statusText, CompletionState completionState, bool enableMarkdown)
+    {
+        return new PublishingActivityData
+        {
+            Id = step.Id,
+            StatusText = statusText,
+            CompletionState = ToBackchannelCompletionState(completionState),
+            StepId = null,
+            ParentStepId = step.ParentStepId,
+            HierarchyLevel = step.HierarchyLevel,
+            EnableMarkdown = enableMarkdown
+        };
+    }
+
     public async Task<IReportingStep> CreateStepAsync(string title, CancellationToken cancellationToken = default)
     {
-        var step = new ReportingStep(this, Guid.NewGuid().ToString(), title);
+        return await CreateStepAsync(title, parentStepId: null, hierarchyLevel: 0, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReportingStep> CreateStepAsync(string title, string? parentStepId, int hierarchyLevel, CancellationToken cancellationToken = default)
+    {
+        var resolvedParentStepId = parentStepId is not null && _stepIdsByTitle.TryGetValue(parentStepId, out var resolvedStepId)
+            ? resolvedStepId
+            : parentStepId;
+
+        var step = new ReportingStep(this, Guid.NewGuid().ToString(), title, resolvedParentStepId, hierarchyLevel);
         _steps.TryAdd(step.Id, step);
+        _stepIdsByTitle[title] = step.Id;
 
         var state = new PublishingActivity
         {
             Type = PublishingActivityTypes.Step,
-            Data = new PublishingActivityData
-            {
-                Id = step.Id,
-                StatusText = step.Title,
-                CompletionState = ToBackchannelCompletionState(CompletionState.InProgress),
-                StepId = null
-            }
+            Data = CreateStepActivityData(step, step.Title, CompletionState.InProgress, enableMarkdown: false)
         };
 
         await ActivityItemUpdated.Writer.WriteAsync(state, cancellationToken).ConfigureAwait(false);
         return step;
     }
 
-    public async Task<ReportingTask> CreateTaskAsync(ReportingStep step, string statusText, CancellationToken cancellationToken)
+    public async Task<ReportingTask> CreateTaskAsync(ReportingStep step, string statusText, bool enableMarkdown, CancellationToken cancellationToken)
     {
         if (!_steps.TryGetValue(step.Id, out var parentStep))
         {
@@ -87,7 +105,8 @@ internal sealed class PipelineActivityReporter : IPipelineActivityReporter, IAsy
                 Id = task.Id,
                 StatusText = statusText,
                 CompletionState = ToBackchannelCompletionState(CompletionState.InProgress),
-                StepId = step.Id
+                StepId = step.Id,
+                EnableMarkdown = enableMarkdown
             }
         };
 
@@ -95,7 +114,7 @@ internal sealed class PipelineActivityReporter : IPipelineActivityReporter, IAsy
         return task;
     }
 
-    public async Task CompleteStepAsync(ReportingStep step, string completionText, CompletionState completionState, CancellationToken cancellationToken)
+    public async Task CompleteStepAsync(ReportingStep step, string completionText, CompletionState completionState, bool enableMarkdown, CancellationToken cancellationToken)
     {
         lock (step)
         {
@@ -112,19 +131,13 @@ internal sealed class PipelineActivityReporter : IPipelineActivityReporter, IAsy
         var state = new PublishingActivity
         {
             Type = PublishingActivityTypes.Step,
-            Data = new PublishingActivityData
-            {
-                Id = step.Id,
-                StatusText = completionText,
-                CompletionState = ToBackchannelCompletionState(completionState),
-                StepId = null
-            }
+            Data = CreateStepActivityData(step, completionText, completionState, enableMarkdown)
         };
 
         await ActivityItemUpdated.Writer.WriteAsync(state, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task UpdateTaskAsync(ReportingTask task, string statusText, CancellationToken cancellationToken)
+    public async Task UpdateTaskAsync(ReportingTask task, string statusText, bool enableMarkdown, CancellationToken cancellationToken)
     {
         if (!_steps.TryGetValue(task.StepId, out var parentStep))
         {
@@ -149,7 +162,8 @@ internal sealed class PipelineActivityReporter : IPipelineActivityReporter, IAsy
                 Id = task.Id,
                 StatusText = statusText,
                 CompletionState = ToBackchannelCompletionState(CompletionState.InProgress),
-                StepId = task.StepId
+                StepId = task.StepId,
+                EnableMarkdown = enableMarkdown
             }
         };
 
@@ -189,7 +203,7 @@ internal sealed class PipelineActivityReporter : IPipelineActivityReporter, IAsy
         ActivityItemUpdated.Writer.TryWrite(state);
     }
 
-    public async Task CompleteTaskAsync(ReportingTask task, CompletionState completionState, string? completionMessage, CancellationToken cancellationToken)
+    public async Task CompleteTaskAsync(ReportingTask task, CompletionState completionState, string? completionMessage, bool enableMarkdown, CancellationToken cancellationToken)
     {
         if (!_steps.TryGetValue(task.StepId, out var parentStep))
         {
@@ -222,7 +236,8 @@ internal sealed class PipelineActivityReporter : IPipelineActivityReporter, IAsy
                 StatusText = task.StatusText,
                 CompletionState = ToBackchannelCompletionState(completionState),
                 StepId = task.StepId,
-                CompletionMessage = completionMessage
+                CompletionMessage = completionMessage,
+                EnableMarkdown = enableMarkdown
             }
         };
 
@@ -248,7 +263,12 @@ internal sealed class PipelineActivityReporter : IPipelineActivityReporter, IAsy
                     _ => "Pipeline completed"
                 },
                 CompletionState = ToBackchannelCompletionState(finalState),
-                PipelineSummary = options?.PipelineSummary
+                PipelineSummary = options?.PipelineSummary?.Select(item => new BackchannelPipelineSummaryItem
+                {
+                    Key = item.Key,
+                    Value = item.Value,
+                    EnableMarkdown = item.EnableMarkdown
+                }).ToList()
             }
         };
 
@@ -326,7 +346,10 @@ internal sealed class PipelineActivityReporter : IPipelineActivityReporter, IAsy
                     AllowCustomChoice = input.AllowCustomChoice,
                     UpdateStateOnChange = updateStateOnChangeInputs.Any(i => string.Equals(i, input.Name, StringComparisons.InteractionInputName)),
                     Loading = input.DynamicLoadingState?.Loading ?? false,
-                    Disabled = input.Disabled
+                    Disabled = input.Disabled,
+                    AllowMultipleFiles = input.AllowMultipleFiles,
+                    FileFilter = input.FileFilter,
+                    MaxFileSize = input.MaxFileSize
                 }).ToList();
 
                 var activity = new PublishingActivity
@@ -388,10 +411,11 @@ internal sealed class PipelineActivityReporter : IPipelineActivityReporter, IAsy
                     {
                         var options = (InputsDialogInteractionOptions)interaction.Options;
 
+                        var dtos = new List<InputDto>();
+
                         // Set values for all inputs if we have responses
                         if (responses is not null)
                         {
-                            var dtos = new List<InputDto>();
                             for (var i = 0; i < responses.Length; i++)
                             {
                                 var responseAnswer = responses[i];
@@ -410,17 +434,18 @@ internal sealed class PipelineActivityReporter : IPipelineActivityReporter, IAsy
                                     matchingInput = inputsInfo.Inputs[i];
                                 }
 
-                                dtos.Add(new InputDto(matchingInput.Name, responseAnswer.Value ?? "", matchingInput.InputType));
+                                dtos.Add(CreateInputDto(interactionId, matchingInput, responseAnswer));
                             }
-
-                            DashboardServiceData.ProcessInputs(
-                                serviceProvider,
-                                logger,
-                                inputsInfo,
-                                dtos,
-                                dependencyChange: updateResponse,
-                                interaction.CancellationToken);
                         }
+
+                        dtos = DashboardServiceData.CreateInputDtos(_fileUploadStore, interactionId, inputsInfo, dtos, dependencyChange: false, _logger);
+                        DashboardServiceData.ProcessInputs(
+                            serviceProvider,
+                            logger,
+                            inputsInfo,
+                            dtos,
+                            dependencyChange: updateResponse,
+                            interaction.CancellationToken);
 
                         return new InteractionCompletionState
                         {
@@ -453,6 +478,25 @@ internal sealed class PipelineActivityReporter : IPipelineActivityReporter, IAsy
                 },
                 cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Creates an InputDto, resolving completed uploads from the InteractionFileUploadStore for File inputs.
+    /// </summary>
+    private InputDto CreateInputDto(int interactionId, InteractionInput matchingInput, PublishingPromptInputAnswer responseAnswer)
+    {
+        var value = responseAnswer.Value ?? "";
+
+        if (matchingInput.InputType == InputType.File)
+        {
+            var files = DashboardServiceData.GetAcceptedFiles(_fileUploadStore, value, interactionId, matchingInput.Name);
+            if (files is not null)
+            {
+                return new InputDto(matchingInput.Name, value, matchingInput.InputType, files);
+            }
+        }
+
+        return new InputDto(matchingInput.Name, value, matchingInput.InputType);
     }
 
     public async ValueTask DisposeAsync()
