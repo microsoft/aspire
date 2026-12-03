@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREEXTENSION001 // Launch configuration metadata is experimental but needed for snapshot serialization.
+#pragma warning disable ASPIREPROJECTS001 // Project launch defaults supply the configuration of coordinated process launches.
 
 using System.Collections.Immutable;
 using Aspire.Dashboard.Model;
@@ -170,15 +171,25 @@ internal class ResourceSnapshotBuilder
         }
 
         var launchArguments = GetLaunchArgs(executable, effectiveArgs);
+        var properties = previous.Properties;
+        // A language application's source does not change when terminal or persistent execution disables debugging.
+        if (appModelResource is ExecutableResource sourceResource
+            && sourceResource.HasAnnotationOfType<SupportsDebuggingAnnotation>())
+        {
+            properties = properties.SetResourceProperty(KnownProperties.Resource.SourcePath, sourceResource.WorkingDirectory);
+        }
+
         var launchConfigurationType = GetLaunchConfigurationType(appModelResource);
-        var properties = launchConfigurationType is not null
-            ? previous.Properties.SetResourceProperty(KnownProperties.Resource.LaunchConfigurationType, launchConfigurationType)
-            : previous.Properties.RemoveResourceProperty(KnownProperties.Resource.LaunchConfigurationType);
+        properties = launchConfigurationType is not null
+            ? properties.SetResourceProperty(KnownProperties.Resource.LaunchConfigurationType, launchConfigurationType)
+            : properties.RemoveResourceProperty(KnownProperties.Resource.LaunchConfigurationType);
         properties = properties
             .RemoveResourceProperty(KnownProperties.Project.LaunchCommand)
             .RemoveResourceProperty(KnownProperties.Project.Configuration)
-            .RemoveResourceProperty(KnownProperties.Project.TargetFramework);
-        var dotNetLaunchProperties = GetDotNetLaunchProperties(executable, launchConfigurationType, effectiveArgs);
+            .RemoveResourceProperty(KnownProperties.Project.TargetFramework)
+            .RemoveResourceProperty(KnownProperties.Project.TargetPath)
+            .RemoveResourceProperty(KnownProperties.Project.UseAppHost);
+        var dotNetLaunchProperties = GetDotNetLaunchProperties(executable, appModelResource, launchConfigurationType, effectiveArgs);
 
         if (projectPath is not null)
         {
@@ -251,9 +262,37 @@ internal class ResourceSnapshotBuilder
 
     private static ImmutableArray<ResourcePropertySnapshot> GetDotNetLaunchProperties(
         Executable resource,
+        IResource? appModelResource,
         string? launchConfigurationType,
         IReadOnlyList<string>? effectiveArgs)
     {
+        if (resource.Spec.ExecutionType == ExecutionType.Process &&
+            launchConfigurationType == KnownLaunchConfigurationTypes.ProjectWithExternalBuild &&
+            appModelResource is not null &&
+            appModelResource.TryGetProjectMetadata(out var projectMetadata) &&
+            projectMetadata.SuppressBuild &&
+            !projectMetadata.IsFileBasedApp &&
+            projectMetadata.BuildWorkingDirectory is not null)
+        {
+            // Coordinated projects execute the SDK's RunCommand directly, which may be an apphost
+            // executable or "dotnet exec app.dll". The reported PID is the application, not a
+            // run/watch launcher, and its arguments must not be parsed as SDK build options.
+            appModelResource.TryGetLastAnnotation<ProjectLaunchDefaultsAnnotation>(out var launchDefaults);
+            var directProperties = ImmutableArray.CreateBuilder<ResourcePropertySnapshot>();
+            directProperties.Add(new(KnownProperties.Project.LaunchCommand, "direct"));
+            if (launchDefaults?.BuildConfiguration is { } directBuildConfiguration)
+            {
+                directProperties.Add(new(KnownProperties.Project.Configuration, directBuildConfiguration));
+            }
+            if (projectMetadata.BuildTarget is { } buildTarget)
+            {
+                directProperties.Add(new(KnownProperties.Project.TargetPath, buildTarget.TargetPath));
+                directProperties.Add(new(KnownProperties.Project.UseAppHost, buildTarget.UseAppHost));
+            }
+
+            return directProperties.ToImmutable();
+        }
+
         var executableName = Path.GetFileName(resource.Spec.ExecutablePath);
         if (!string.Equals(executableName, "dotnet", StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(executableName, "dotnet.exe", StringComparison.OrdinalIgnoreCase))
@@ -261,16 +300,23 @@ internal class ResourceSnapshotBuilder
             return [];
         }
 
-        // IDE launches report the application PID rather than a dotnet run/watch launcher.
-        // Their effective arguments belong to the application, so use structured project metadata.
-        if (resource.Spec.ExecutionType == ExecutionType.IDE &&
-            KnownLaunchConfigurationTypes.IsProject(launchConfigurationType) &&
-            resource.TryGetProjectLaunchConfiguration(out var launchConfiguration) &&
-            KnownLaunchConfigurationTypes.IsProject(launchConfiguration.Type))
+        // IDE launches never invoke `dotnet run` or `dotnet watch` through DCP, and their effective
+        // arguments belong to the IDE run session or application rather than the dotnet CLI. Only emit
+        // `"ide"` when the resource uses the native project PID contract (declared project launch or
+        // unannotated legacy ProjectResource); custom debugger types such as `"azure-functions"` can
+        // launch a separate host process even under project compatibility, so fail closed for them.
+        if (resource.Spec.ExecutionType == ExecutionType.IDE)
         {
-            return launchConfiguration.BuildConfiguration is { } buildConfiguration
-                ? [new(KnownProperties.Project.LaunchCommand, "ide"), new(KnownProperties.Project.Configuration, buildConfiguration)]
-                : [new(KnownProperties.Project.LaunchCommand, "ide")];
+            if ((launchConfigurationType is null || KnownLaunchConfigurationTypes.IsProject(launchConfigurationType)) &&
+                resource.TryGetProjectLaunchConfiguration(out var launchConfiguration) &&
+                KnownLaunchConfigurationTypes.IsProject(launchConfiguration.Type))
+            {
+                return launchConfiguration.BuildConfiguration is { } buildConfiguration
+                    ? [new(KnownProperties.Project.LaunchCommand, "ide"), new(KnownProperties.Project.Configuration, buildConfiguration)]
+                    : [new(KnownProperties.Project.LaunchCommand, "ide")];
+            }
+
+            return [new(KnownProperties.Project.LaunchCommand, null)];
         }
 
         if (effectiveArgs is null ||

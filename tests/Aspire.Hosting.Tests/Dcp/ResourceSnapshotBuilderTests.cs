@@ -113,15 +113,23 @@ public class ResourceSnapshotBuilderTests
     }
 
     [Theory]
-    [InlineData(KnownLaunchConfigurationTypes.Project, null)]
-    [InlineData(KnownLaunchConfigurationTypes.Project, "Release")]
-    [InlineData(KnownLaunchConfigurationTypes.ProjectWithExternalBuild, "Release")]
-    public void ProjectSnapshotIncludesIdeDotNetLaunchMetadata(string launchConfigurationType, string? configuration)
+    [InlineData(KnownLaunchConfigurationTypes.Project, null, true)]
+    [InlineData(KnownLaunchConfigurationTypes.Project, "Release", true)]
+    [InlineData(KnownLaunchConfigurationTypes.ProjectWithExternalBuild, "Release", true)]
+    [InlineData(KnownLaunchConfigurationTypes.Project, null, false)]
+    [InlineData(KnownLaunchConfigurationTypes.Project, "Release", false)]
+    public void ProjectSnapshotIncludesIdeDotNetLaunchMetadata(
+        string launchConfigurationType,
+        string? configuration,
+        bool addProjectDefaults)
     {
         var builder = DistributedApplication.CreateBuilder();
         var project = builder.AddResource(new ProjectResource("project"));
         project.Resource.Annotations.Add(new TestProjectMetadata());
-        project.WithProjectDefaults(new ProjectResourceOptions { ExcludeLaunchProfile = true });
+        if (addProjectDefaults)
+        {
+            project.WithProjectDefaults(new ProjectResourceOptions { ExcludeLaunchProfile = true });
+        }
 
         var executable = Executable.Create("project", "dotnet");
         executable.Annotate(DcpCustomResource.ResourceNameAnnotation, project.Resource.Name);
@@ -138,7 +146,7 @@ public class ResourceSnapshotBuilderTests
         });
         executable.Status = new ExecutableStatus
         {
-            EffectiveArgs = ["--configuration", "private-application-argument"],
+            EffectiveArgs = ["run", "--configuration", "private-application-argument", "--framework", "private-framework"],
             ProcessId = 1234
         };
 
@@ -156,8 +164,198 @@ public class ResourceSnapshotBuilderTests
         {
             Assert.Empty(snapshot.Properties.Where(property => property.Name == KnownProperties.Project.Configuration));
         }
+        Assert.Empty(snapshot.Properties.Where(property => property.Name == KnownProperties.Project.TargetFramework));
         Assert.False(GetProperty(snapshot, KnownProperties.Project.LaunchCommand).IsSensitive);
         Assert.True(GetProperty(snapshot, KnownProperties.Executable.Args).IsSensitive);
+    }
+
+    [Theory]
+    [InlineData(KnownLaunchConfigurationTypes.Project)]
+    [InlineData("azure-functions")]
+    public void IdeProjectSnapshotWithCustomLaunchTypeFailsClosedAndIgnoresApplicationArgs(string dcpLaunchConfigurationType)
+    {
+        var project = new ProjectResource("functions");
+        project.Annotations.Add(new TestProjectMetadata());
+        project.Annotations.Add(SupportsDebuggingAnnotation.Create<object>(
+            project.Name,
+            "azure-functions",
+            static _ => Task.FromResult<object>(new ExecutableLaunchConfiguration("azure-functions"))));
+
+        var executable = Executable.Create("functions", "dotnet");
+        executable.Annotate(DcpCustomResource.ResourceNameAnnotation, project.Name);
+        executable.Spec.ExecutionType = ExecutionType.IDE;
+        executable.SetAnnotationAsObjectList(Executable.LaunchConfigurationsAnnotation, new object[]
+        {
+            dcpLaunchConfigurationType == KnownLaunchConfigurationTypes.Project
+                ? new ProjectLaunchConfiguration
+                {
+                    Type = KnownLaunchConfigurationTypes.Project,
+                    ProjectPath = "/app/functions.csproj",
+                    Mode = ExecutableLaunchMode.NoDebug,
+                    BuildConfiguration = "Release"
+                }
+                : new ExecutableLaunchConfiguration(dcpLaunchConfigurationType)
+                {
+                    Mode = ExecutableLaunchMode.NoDebug
+                }
+        });
+        executable.Status = new ExecutableStatus
+        {
+            EffectiveArgs = ["run", "--configuration", "private-application-argument", "--framework", "private-framework"],
+            ProcessId = 1234
+        };
+
+        var snapshot = CreateSnapshotBuilder(new Dictionary<string, IResource>
+        {
+            [project.Name] = project
+        }).ToSnapshot(executable, CreatePreviousSnapshot());
+
+        Assert.Equal("azure-functions", GetProperty(snapshot, KnownProperties.Resource.LaunchConfigurationType).Value);
+        Assert.Collection(
+            snapshot.Properties.Where(property => property.Name is KnownProperties.Project.LaunchCommand
+                or KnownProperties.Project.Configuration or KnownProperties.Project.TargetFramework),
+            property =>
+            {
+                Assert.Equal(KnownProperties.Project.LaunchCommand, property.Name);
+                Assert.Null(property.Value);
+                Assert.False(property.IsSensitive);
+            });
+        Assert.True(GetProperty(snapshot, KnownProperties.Executable.Args).IsSensitive);
+    }
+
+    [Fact]
+    public void CoordinatedProjectIdeSnapshotDoesNotReportDirectLaunchMetadata()
+    {
+        var resource = new TestDotnetProjectResource("project");
+        resource.Annotations.Add(new TestProjectMetadata
+        {
+            SuppressBuild = true,
+            BuildWorkingDirectory = "/app",
+            BuildTarget = new("/app/bin/Release/net10.0/project.dll", useAppHost: false)
+        });
+        resource.Annotations.Add(SupportsDebuggingAnnotation.Create<object>(
+            resource.Name,
+            KnownLaunchConfigurationTypes.ProjectWithExternalBuild,
+            _ => Task.FromResult(new object())));
+
+        var executable = Executable.Create(resource.Name, "dotnet");
+        executable.Annotate(DcpCustomResource.ResourceNameAnnotation, resource.Name);
+        executable.Spec.ExecutionType = ExecutionType.IDE;
+        executable.SetAnnotationAsObjectList(Executable.LaunchConfigurationsAnnotation, new[]
+        {
+            new ProjectLaunchConfiguration
+            {
+                Type = KnownLaunchConfigurationTypes.ProjectWithExternalBuild,
+                ProjectPath = "/app/project.csproj",
+                Mode = ExecutableLaunchMode.NoDebug,
+                BuildConfiguration = "Release"
+            }
+        });
+        executable.Status = new ExecutableStatus
+        {
+            EffectiveArgs = ["private-application-argument"],
+            ProcessId = 1234
+        };
+
+        var snapshot = CreateSnapshotBuilder(new Dictionary<string, IResource>
+        {
+            [resource.Name] = resource
+        }).ToSnapshot(executable, CreatePreviousSnapshot(KnownResourceTypes.Project));
+
+        Assert.Equal("ide", GetProperty(snapshot, KnownProperties.Project.LaunchCommand).Value);
+        Assert.Equal("Release", GetProperty(snapshot, KnownProperties.Project.Configuration).Value);
+        Assert.Empty(snapshot.Properties.Where(property => property.Name is KnownProperties.Project.TargetPath
+            or KnownProperties.Project.UseAppHost));
+    }
+
+    [Theory]
+    [InlineData("/app/bin/Release/net10.0/project", "Release", "/app/bin/Release/net10.0/project.dll", true)]
+    [InlineData("C:\\app\\bin\\Debug\\net10.0\\project.exe", "Debug", "C:\\app\\bin\\Debug\\net10.0\\project.dll", true)]
+    [InlineData("dotnet", "Release", "/app/bin/Release/net10.0/project.dll", false)]
+    [InlineData("dotnet", null, "/app/bin/Debug/net10.0/project.dll", false)]
+    public void CoordinatedProjectSnapshotIncludesDirectLaunchMetadata(
+        string executablePath,
+        string? configuration,
+        string targetPath,
+        bool useAppHost)
+    {
+        var resource = new TestDotnetProjectResource("project");
+        resource.Annotations.Add(new TestProjectMetadata
+        {
+            SuppressBuild = true,
+            BuildWorkingDirectory = "/app",
+            BuildTarget = new(targetPath, useAppHost)
+        });
+        resource.Annotations.Add(new ProjectLaunchDefaultsAnnotation { BuildConfiguration = configuration });
+        resource.Annotations.Add(SupportsDebuggingAnnotation.Create<object>(
+            resource.Name,
+            KnownLaunchConfigurationTypes.ProjectWithExternalBuild,
+            _ => throw new InvalidOperationException("Process launches do not use the IDE configuration factory.")));
+
+        var executable = Executable.Create(resource.Name, executablePath);
+        executable.Annotate(DcpCustomResource.ResourceNameAnnotation, resource.Name);
+        executable.Spec.ExecutionType = ExecutionType.Process;
+        executable.Status = new ExecutableStatus
+        {
+            State = ExecutableState.Running,
+            EffectiveArgs = ["--configuration", "private-application-argument"],
+            ProcessId = 1234
+        };
+
+        var snapshot = CreateSnapshotBuilder(new Dictionary<string, IResource>
+        {
+            [resource.Name] = resource
+        }).ToSnapshot(executable, CreatePreviousSnapshot(KnownResourceTypes.Project));
+
+        Assert.Equal(KnownResourceTypes.Project, snapshot.ResourceType);
+        Assert.Equal("/app/project.csproj", GetProperty(snapshot, KnownProperties.Project.Path).Value);
+        Assert.Equal(executablePath, GetProperty(snapshot, KnownProperties.Executable.Path).Value);
+        Assert.Equal(1234, GetProperty(snapshot, KnownProperties.Executable.Pid).Value);
+        Assert.Equal("direct", GetProperty(snapshot, KnownProperties.Project.LaunchCommand).Value);
+        Assert.Equal(
+            configuration is null ? [] : [configuration],
+            snapshot.Properties.Where(property => property.Name == KnownProperties.Project.Configuration).Select(property => property.Value));
+        Assert.Equal(targetPath, GetProperty(snapshot, KnownProperties.Project.TargetPath).Value);
+        Assert.Equal(useAppHost, GetProperty(snapshot, KnownProperties.Project.UseAppHost).Value);
+        Assert.False(GetProperty(snapshot, KnownProperties.Project.LaunchCommand).IsSensitive);
+        Assert.True(GetProperty(snapshot, KnownProperties.Executable.Args).IsSensitive);
+    }
+
+    [Theory]
+    [InlineData(KnownLaunchConfigurationTypes.Project, true, "/app", "/app/project.csproj")]
+    [InlineData("maui", true, "/app", "/app/project.csproj")]
+    [InlineData(KnownLaunchConfigurationTypes.ProjectWithExternalBuild, false, "/app", "/app/project.csproj")]
+    [InlineData(KnownLaunchConfigurationTypes.ProjectWithExternalBuild, true, null, "/app/project.csproj")]
+    [InlineData(KnownLaunchConfigurationTypes.ProjectWithExternalBuild, true, "/app", "/app/project.cs")]
+    public void ProjectSnapshotDoesNotInferDirectLaunchFromAnArbitraryExecutable(
+        string launchConfigurationType,
+        bool suppressBuild,
+        string? buildWorkingDirectory,
+        string projectPath)
+    {
+        var resource = new TestDotnetProjectResource("project");
+        resource.Annotations.Add(new TestProjectMetadata
+        {
+            ProjectPath = projectPath,
+            SuppressBuild = suppressBuild,
+            BuildWorkingDirectory = buildWorkingDirectory
+        });
+        resource.Annotations.Add(SupportsDebuggingAnnotation.Create<object>(
+            resource.Name,
+            launchConfigurationType,
+            _ => Task.FromResult(new object())));
+        var executable = Executable.Create(resource.Name, "/app/unknown");
+        executable.Annotate(DcpCustomResource.ResourceNameAnnotation, resource.Name);
+        executable.Spec.ExecutionType = ExecutionType.Process;
+
+        var snapshot = CreateSnapshotBuilder(new Dictionary<string, IResource>
+        {
+            [resource.Name] = resource
+        }).ToSnapshot(executable, CreatePreviousSnapshot(KnownResourceTypes.Project));
+
+        Assert.Empty(snapshot.Properties.Where(property => property.Name is KnownProperties.Project.LaunchCommand
+            or KnownProperties.Project.Configuration or KnownProperties.Project.TargetFramework
+            or KnownProperties.Project.TargetPath or KnownProperties.Project.UseAppHost));
     }
 
     [Theory]
@@ -455,7 +653,7 @@ public class ResourceSnapshotBuilderTests
     }
 
     [Fact]
-    public void ExecutableSnapshotPublishesLaunchConfigurationTypeOnlyWhenInstallingDebuggerCanEnableDebugging()
+    public void ExecutableSnapshotPublishesSourcePathIndependentlyOfDebuggerEligibility()
     {
         const string propertyName = "resource.launchConfigurationType";
         var resource = new TestDotnetProjectResource("python");
@@ -474,11 +672,13 @@ public class ResourceSnapshotBuilderTests
         var snapshot = snapshotBuilder.ToSnapshot(executable, CreatePreviousSnapshot());
 
         Assert.Equal("python", GetProperty(snapshot, propertyName).Value);
+        Assert.Equal(resource.WorkingDirectory, GetProperty(snapshot, KnownProperties.Resource.SourcePath).Value);
 
         resource.Annotations.Add(new ForceProcessExecutionAnnotation());
         snapshot = snapshotBuilder.ToSnapshot(executable, snapshot);
 
         Assert.Empty(snapshot.Properties.Where(property => property.Name == propertyName));
+        Assert.Equal(resource.WorkingDirectory, GetProperty(snapshot, KnownProperties.Resource.SourcePath).Value);
 
         resource.Annotations.Remove(resource.Annotations.OfType<ForceProcessExecutionAnnotation>().Single());
         resource.Annotations.Add(new ContainerLifetimeAnnotation
@@ -487,6 +687,7 @@ public class ResourceSnapshotBuilderTests
         });
         snapshot = snapshotBuilder.ToSnapshot(executable, snapshot);
         Assert.Empty(snapshot.Properties.Where(property => property.Name == propertyName));
+        Assert.Equal(resource.WorkingDirectory, GetProperty(snapshot, KnownProperties.Resource.SourcePath).Value);
     }
 
     [Fact]
@@ -697,7 +898,13 @@ public class ResourceSnapshotBuilderTests
 
     private sealed class TestProjectMetadata : IProjectMetadata
     {
-        public string ProjectPath => "/app/project.csproj";
+        public string ProjectPath { get; init; } = "/app/project.csproj";
+
+        public bool SuppressBuild { get; init; }
+
+        public string? BuildWorkingDirectory { get; init; }
+
+        public ProjectBuildTarget? BuildTarget { get; init; }
 
         public LaunchSettings LaunchSettings { get; } = new()
         {

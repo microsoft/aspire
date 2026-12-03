@@ -199,6 +199,7 @@ public class NuGetPackageOperationConfigurationTests(ITestOutputHelper outputHel
             workloadId: "writer-test",
             PackageSourceOverrideMappings.CreateForSourceOnlyOperations("https://example.test/selected/v3/index.json"),
             restrictToSelectedSources: restricted,
+            overrideIntegrationSources: true,
             hasAuthoritativeAspirePolicy: true,
             cancellationToken: TestContext.Current.CancellationToken);
 
@@ -230,10 +231,12 @@ public class NuGetPackageOperationConfigurationTests(ITestOutputHelper outputHel
         var nuGetClient = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
         var service = new BundleNuGetService(
             NullLogger<BundleNuGetService>.Instance,
-            nuGetClient)
+            nuGetClient,
+            new TestConfigurationService(), new Aspire.Shared.TemporaryStorage())
         {
             SourceIdentityKeyFactory = static () => s_sourceIdentityKey
         };

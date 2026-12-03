@@ -6,6 +6,8 @@ This project contains end-to-end tests that deploy Aspire applications to real A
 
 These tests use the [Hex1b](https://github.com/hex1b/hex1b) terminal automation library to drive the Aspire CLI, similar to the CLI E2E tests. The key difference is that these tests actually deploy to Azure and verify the deployed applications work correctly.
 
+The deployment workflow opts out of CLI product telemetry before installing and setting up the CLI. The test host and its local child processes also opt out of CLI and dashboard product telemetry; local OTLP data remains available. This opt-out does not automatically configure dashboards deployed to Azure.
+
 ## Azure Subscription Quota Requirements
 
 The deployment tests require an Azure subscription with sufficient quota for the resources being deployed. Most scenarios, including the AKS (Azure Kubernetes Service) scenarios, deploy to `westus3`; a resource-specific test uses `eastus2`. Ensure the quotas below are available in the region noted for each section.
@@ -130,6 +132,9 @@ must use `DotnetProjectDeploymentHelpers.ReplaceExactlyOnce` (or an equivalent r
 replacement) so template drift fails during setup instead of silently dropping references,
 node-pool constraints, or image annotations. The ACA starter scenario explicitly converts
 the declarations to path-based `AddProject` to retain separate `ProjectResource` coverage.
+That is intentional legacy compatibility coverage, not guidance for new AppHosts; ordinary
+services use `AddDotnetProject` from `Aspire.Hosting.Dotnet`. See the
+[migration guide](../../docs/migrate-from-addproject.md) for retained-call warning handling.
 
 The multiple-node-pool scenario pins the API to a non-default user pool and checks both
 the live workload selectors and actual node placement. The shared-storage scenario checks

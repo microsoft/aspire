@@ -25,8 +25,16 @@ internal sealed class TestInteractionService : IInteractionService
     public Action<string>? DisplayConsoleWriteLineMessage { get; set; }
     public Func<string, bool, bool>? ConfirmCallback { get; set; }
     public Action<string>? ShowStatusCallback { get; set; }
+    public Action<string>? ShowStatusCompletedCallback { get; set; }
+
+    /// <summary>
+    /// Optional asynchronous gate awaited before a status action runs, so tests can control the order in which
+    /// concurrent operations proceed.
+    /// </summary>
+    public Func<string, Task>? ShowStatusGateAsync { get; set; }
     public Action<string>? ShowDynamicStatusCallback { get; set; }
     public Action<KnownEmoji, string, ConsoleOutput?>? DisplayMessageCallback { get; set; }
+    public Action<string>? DisplayErrorCallback { get; set; }
     public Action<string?, ConsoleOutput?>? DisplayCancellationMessageCallback { get; set; }
     public Action<string>? DisplayVersionUpdateNotificationCallback { get; set; }
     public string? LastVersionUpdateCommand { get; private set; }
@@ -49,6 +57,7 @@ internal sealed class TestInteractionService : IInteractionService
     public List<FilePathPromptCall> FilePathPromptCalls { get; } = [];
     public List<BooleanPromptCall> BooleanPromptCalls { get; } = [];
     public List<(string PromptText, string? DefaultValue, IReadOnlyList<object> PreSelected, bool Optional)> MultiSelectionPromptCalls { get; } = [];
+    public List<IReadOnlyList<(string Label, SelectionChoiceGroup? Group, string DisplayLabel)>> GroupedSelectionPromptCalls { get; } = [];
     public List<string> DisplayedErrors { get; } = [];
     public List<string> ValidationFailures { get; } = [];
     public List<(KnownEmoji Emoji, string Message, ConsoleOutput? ConsoleOverride)> DisplayedMessages { get; } = [];
@@ -76,7 +85,7 @@ internal sealed class TestInteractionService : IInteractionService
         }
     }
 
-    public Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false)
+    public async Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false)
     {
         lock (_displayLock)
         {
@@ -84,7 +93,19 @@ internal sealed class TestInteractionService : IInteractionService
         }
 
         ShowStatusCallback?.Invoke(statusText);
-        return action();
+        try
+        {
+            if (ShowStatusGateAsync is { } gate)
+            {
+                await gate(statusText).ConfigureAwait(false);
+            }
+
+            return await action().ConfigureAwait(false);
+        }
+        finally
+        {
+            ShowStatusCompletedCallback?.Invoke(statusText);
+        }
     }
 
     public List<string> DynamicStatusTexts { get; } = [];
@@ -113,7 +134,14 @@ internal sealed class TestInteractionService : IInteractionService
             ShownStatuses.Add(statusText);
         }
 
-        action();
+        try
+        {
+            action();
+        }
+        finally
+        {
+            ShowStatusCompletedCallback?.Invoke(statusText);
+        }
     }
 
     public Task<string> PromptForStringAsync(string promptText, Func<string, ValidationResult>? validator = null, bool isSecret = false, bool required = false, PromptBinding<string?>? binding = null, bool logResponse = true, CancellationToken cancellationToken = default)
@@ -166,6 +194,13 @@ internal sealed class TestInteractionService : IInteractionService
         }
 
         return Task.FromResult(binding?.DefaultValue ?? string.Empty);
+    }
+
+    public Task<T> PromptForSelectionAsync<T>(string promptText, IEnumerable<T> choices, Func<T, string> choiceFormatter, Func<T, SelectionChoiceGroup?> choiceGroup, Func<T, string> groupedChoiceFormatter, PromptBinding<string?>? binding = null, bool echoSelected = true, CancellationToken cancellationToken = default) where T : notnull
+    {
+        var choicesList = choices.ToArray();
+        GroupedSelectionPromptCalls.Add(choicesList.Select(choice => (choiceFormatter(choice), choiceGroup(choice), groupedChoiceFormatter(choice))).ToArray());
+        return PromptForSelectionAsync(promptText, choicesList, choiceFormatter, binding, echoSelected, cancellationToken);
     }
 
     public Task<T> PromptForSelectionAsync<T>(string promptText, IEnumerable<T> choices, Func<T, string> choiceFormatter, PromptBinding<string?>? binding = null, bool echoSelected = true, CancellationToken cancellationToken = default) where T : notnull
@@ -262,6 +297,8 @@ internal sealed class TestInteractionService : IInteractionService
         {
             DisplayedErrors.Add(errorMessage);
         }
+
+        DisplayErrorCallback?.Invoke(errorMessage);
     }
 
     public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)

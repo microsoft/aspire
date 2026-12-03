@@ -2,8 +2,8 @@ using Aspire.Hosting.Yarp.Transforms;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-#pragma warning disable ASPIREPERSISTENCE001 // Resource lifetime APIs are experimental.
 #pragma warning disable ASPIRETERMINAL001 // Terminal APIs are experimental.
+#pragma warning disable ASPIRERESOURCETRAITS001 // Resource tag APIs are experimental.
 
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -110,7 +110,7 @@ basketCache.WithRedisCommander(c =>
             });
 #endif
 
-var catalogDbApp = builder.AddProject<Projects.CatalogDb>("catalogdbapp")
+var catalogDbApp = builder.AddDotnetProject("catalogdbapp", "../CatalogDb/CatalogDb.csproj")
                           .WithReference(catalogDb)
                           .WaitFor(catalogDb)
                           .WithHttpHealthCheck("/health");
@@ -133,12 +133,12 @@ if (builder.Environment.IsDevelopment() && builder.ExecutionContext.IsRunMode)
                     });
 }
 
-var catalogService = builder.AddProject<Projects.CatalogService>("catalogservice")
+var catalogService = builder.AddDotnetProject("catalogservice", "../CatalogService/CatalogService.csproj")
                             .WithTags("Backend", "API")
                             .WithTrait("Owner", "Finance")
                             .WithTrait("Owner", "Platform")
                             .WithEnvironment("Inventory__LowStockThreshold", lowStockThreshold)
-                            .WithDashboardPosition(10)
+                            .WithDisplayOrder(20)
                             .WithReference(catalogDb)
                             .WaitFor(catalogDb)
                             .WaitFor(catalogDbApp)
@@ -165,19 +165,19 @@ var messaging = builder.AddRabbitMQ("messaging")
                        .WithManagementPlugin()
                        .PublishAsContainer();
 
-var basketService = builder.AddProject("basketservice", @"..\BasketService\BasketService.csproj")
+var basketService = builder.AddDotnetProject("basketservice", "../BasketService/BasketService.csproj")
                            .WithTags("Backend", "Checkout")
                            .WithEnvironment("Checkout__SigningKey", checkoutSigningKey)
-                           .WithDashboardPosition(20)
+                           .WithDisplayOrder(10)
                            .WithReference(basketCache)
                            .WaitFor(basketCache)
                            .WithReference(messaging)
                            .WaitFor(messaging);
 
-var frontend = builder.AddProject<Projects.MyFrontend>("frontend")
+var frontend = builder.AddDotnetProject("frontend", "../MyFrontend/MyFrontend.csproj")
     .WithTags("Frontend", "Storefront")
     .WithEnvironment("Storefront__Promotion", storefrontPromotion)
-    .WithDashboardPosition(0)
+    .WithDisplayOrder(30)
     .WithExternalHttpEndpoints()
     .WithReference(basketService)
     .WaitFor(basketService)
@@ -212,7 +212,7 @@ else
         .WithTerminal();
 }
 
-builder.AddProject<Projects.OrderProcessor>("orderprocessor", launchProfileName: "OrderProcessor")
+builder.AddDotnetProject("orderprocessor", "../OrderProcessor/OrderProcessor.csproj", options => options.LaunchProfileName = "OrderProcessor")
     .WithReference(messaging)
     .WaitFor(messaging);
 
@@ -240,7 +240,7 @@ yarp.WithConfiguration(builder =>
 });
 #endif
 
-builder.AddProject<Projects.ActivityGenerator>("activity-generator")
+builder.AddDotnetProject("activity-generator", "../ActivityGenerator/ActivityGenerator.csproj")
     .WithReference(frontend)
     .WaitFor(frontend)
     .WithReference(yarp)
@@ -257,7 +257,7 @@ builder.AddProject<Projects.ActivityGenerator>("activity-generator")
 // dashboard launch experience. The opt-out and project reference are defined in
 // playground/Directory.Build.targets. The repo-root Directory.Build.props sets the
 // default dashboard binary path to the Aspire.Dashboard output in the artifacts dir.
-var dashboardBuilder = builder.AddProject<Projects.Aspire_Dashboard>(KnownResourceNames.AspireDashboard);
+var dashboardBuilder = builder.AddDotnetProject(KnownResourceNames.AspireDashboard, "../../../src/Aspire.Dashboard/Aspire.Dashboard.csproj");
 if (builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"] is { Length: > 0 } dashboardOtlpEndpoint)
 {
     // The AppHost normally points every project at its own dashboard. Preserve an explicitly configured

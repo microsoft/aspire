@@ -26,8 +26,9 @@ import * as configInfoProvider from '../utils/configInfoProvider';
 import { workspaceFolderCliPathTarget } from '../utils/cliPathVariables';
 import * as workspaceModule from '../utils/workspace';
 import { AspireAppHostTreeProvider } from '../views/AspireAppHostTreeProvider';
-import { EndpointUrlItem } from '../views/treeItems/resourceItems';
+import { EndpointUrlItem, ResourceItem } from '../views/treeItems/resourceItems';
 
+import { withScopedFakeTimers } from './helpers/scopedFakeTimers';
 import { createMockExtension, createWorkspaceFolder, removeDirectorySafely } from './testHelpers';
 
 function createLaunchService(): AppHostLaunchService {
@@ -57,6 +58,138 @@ suite('E2E state file bridge', () => {
         sandbox.restore();
         removeDirectorySafely(runRoot);
     });
+
+    for (const debugType of ['coreclr', 'go'] as const) {
+        test(`waits for ${debugType} breakpoint removal and target progress before detaching`, () => withScopedFakeTimers(async clock => {
+            const sourcePath = path.join(runRoot, 'source.txt');
+            const appHostPath = path.join(runRoot, 'AppHost.csproj');
+            fs.writeFileSync(sourcePath, 'breakpoint source');
+            process.env.ASPIRE_EXTENSION_E2E_WORKSPACE_ROOT = runRoot;
+            sandbox.stub(vscode.workspace, 'workspaceFolders').value([createWorkspaceFolder('probe', runRoot)]);
+            let startListener: ((session: vscode.DebugSession) => unknown) | undefined;
+            let terminateListener: ((session: vscode.DebugSession) => unknown) | undefined;
+            let trackerFactory: vscode.DebugAdapterTrackerFactory | undefined;
+            let adapterTracker: vscode.DebugAdapterTracker | undefined;
+            let removalAcknowledged = false;
+            sandbox.stub(vscode.debug, 'onDidStartDebugSession').callsFake(listener => {
+                startListener = listener;
+                return { dispose() { } };
+            });
+            sandbox.stub(vscode.debug, 'onDidTerminateDebugSession').callsFake(listener => {
+                terminateListener = listener;
+                return { dispose() { } };
+            });
+            sandbox.stub(vscode.debug, 'registerDebugAdapterTrackerFactory').callsFake((_type, factory) => {
+                trackerFactory = factory;
+                return { dispose() { } };
+            });
+            const removeBreakpoints = sandbox.stub(vscode.debug, 'removeBreakpoints').callsFake(() => {
+                adapterTracker?.onWillReceiveMessage?.({
+                    type: 'request', command: 'setBreakpoints', seq: 2,
+                    arguments: { source: { path: sourcePath }, breakpoints: [] },
+                });
+                setTimeout(() => {
+                    removalAcknowledged = true;
+                    adapterTracker?.onDidSendMessage?.({
+                        type: 'response', command: 'setBreakpoints', request_seq: 2, success: true, body: { breakpoints: [] },
+                    });
+                }, 10);
+            });
+            sandbox.stub(vscode.debug, 'addBreakpoints');
+            const executeCommand = sandbox.stub(vscode.commands, 'executeCommand').resolves(undefined);
+            const session = createDebugSession('attach-proof', debugType, 'Attached worker', { request: 'attach' });
+            let continueAccepted = false;
+            let targetResponded = false;
+            let detached = false;
+            const customRequest = sandbox.stub().callsFake(async (request: string) => {
+                if (request === 'continue') {
+                    assert.strictEqual(removalAcknowledged, true, 'Continue must wait for the matching adapter acknowledgement.');
+                    continueAccepted = true;
+                    return { allThreadsContinued: true };
+                }
+                assert.strictEqual(request, 'stackTrace');
+                return { stackFrames: [{ source: { path: sourcePath }, line: 1 }] };
+            });
+            session.customRequest = customRequest;
+            const stopDebugging = sandbox.stub(vscode.debug, 'stopDebugging').callsFake(async stopped => {
+                assert.strictEqual(stopped, session);
+                assert.strictEqual(removeBreakpoints.called, true);
+                assert.strictEqual(targetResponded, true, 'An accepted continue request is not proof of target progress.');
+                assert.deepStrictEqual(
+                    executeCommand.getCalls().map(call => call.args),
+                    [['workbench.view.extension.aspire-panel']],
+                    'The Aspire view must be shown before detaching.');
+                detached = true;
+                terminateListener?.(session);
+            });
+            sandbox.stub(Response.prototype, 'text').resolves('ok');
+            sandbox.stub(globalThis, 'fetch').callsFake(async () => {
+                if (continueAccepted && !detached) {
+                    targetResponded = true;
+                }
+                return new Response('ok');
+            });
+            const resource = new ResourceItem({
+                name: 'worker',
+                displayName: 'worker',
+                resourceType: debugType === 'coreclr' ? 'Project' : 'Executable',
+                state: 'Running',
+                stateStyle: null,
+                healthStatus: null,
+                healthReports: null,
+                exitCode: null,
+                dashboardUrl: null,
+                urls: null,
+                commands: null,
+                properties: null,
+            }, 42, false);
+            const provider = {
+                findEndpointElement: () => new EndpointUrlItem('http://localhost:12345', 'HTTP'),
+                findResourceElement: () => resource,
+            } as unknown as AspireAppHostTreeProvider;
+            const tools = new Map([['aspire_resource_debug', {
+                registered: true,
+                tool: {
+                    invoke: async () => {
+                        const tracker = trackerFactory?.createDebugAdapterTracker(session);
+                        assert.ok(tracker && !('then' in tracker));
+                        adapterTracker = tracker;
+                        startListener?.(session);
+                        tracker.onWillReceiveMessage?.({ type: 'request', command: 'attach', arguments: {} });
+                        tracker.onDidSendMessage?.({ type: 'response', command: 'setBreakpoints', success: true, body: { breakpoints: [{ verified: true }] } });
+                        tracker.onDidSendMessage?.({ type: 'event', event: 'stopped', body: { reason: 'breakpoint', threadId: 7 } });
+                        return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(JSON.stringify({
+                            outcome: 'started', provider: debugType === 'coreclr' ? 'dotnet' : 'go',
+                        }))]);
+                    },
+                },
+            }]]);
+            const result = executeE2eControlCommand(
+                {} as vscode.ExtensionContext, {} as AspireExtensionContext,
+                {} as AppHostDataRepository, createLaunchService(), provider, {} as AspireTerminalProvider,
+                { hasSnapshot: false }, {}, tools, {
+                    name: 'proveAttachedResourceDebugging',
+                    appHostPath,
+                    sourcePath,
+                    resourceName: 'worker',
+                    breakpointLine: 0,
+                    expectedDebugType: debugType,
+                    expectedResponse: 'ok',
+                    timeoutMs: 2000,
+                }, () => { });
+            const completion = result.then(value => ({ value }), error => ({ error }));
+            await clock.tickAsync(1000);
+            const settled = await completion;
+            if ('error' in settled) {
+                throw settled.error;
+            }
+            const proof = settled.value as { resourceResponseAfterDetach: string; sessionTerminated: boolean };
+            assert.strictEqual(proof.resourceResponseAfterDetach, 'ok');
+            assert.strictEqual(proof.sessionTerminated, true);
+            assert.strictEqual(stopDebugging.callCount, 1);
+            assert.strictEqual(customRequest.withArgs('continue').callCount, 1);
+        }));
+    }
 
     for (const route of [
         { invocation: 'vscode.lm.invokeTool', direct: false, canceled: false },
@@ -291,6 +424,28 @@ suite('E2E state file bridge', () => {
         provider.dispose();
     });
 
+    test('clears notifications with the VS Code clear-all command', async () => {
+        const repository = createRepository([]);
+        const terminalProvider = {} as AspireTerminalProvider;
+        const launchService = createLaunchService();
+        const provider = {} as AspireAppHostTreeProvider;
+        const executeCommandStub = sandbox.stub(vscode.commands, 'executeCommand').resolves();
+        const markStarted = sandbox.spy();
+
+        await dispatchControlCommand(
+            { name: 'clearAllNotifications' },
+            repository,
+            launchService,
+            provider,
+            terminalProvider,
+            markStarted);
+
+        assert.deepStrictEqual(executeCommandStub.getCalls().map(call => call.args), [
+            ['notifications.clearAll'],
+        ]);
+        assert.strictEqual(markStarted.callCount, 1);
+    });
+
     test('scopes missing and exact C# extension version overrides to resource configuration creation', async () => {
         const repository = createRepository([]);
         const terminalProvider = {} as AspireTerminalProvider;
@@ -379,8 +534,7 @@ suite('E2E state file bridge', () => {
         assert.strictEqual(isBrowserDebugSessionType('coreclr'), false);
     });
 
-    test('waits for the browser command to be enabled before starting the managed proof', async () => {
-        const clock = sandbox.useFakeTimers({ shouldClearNativeTimers: true });
+    test('waits for the browser command to be enabled before starting the managed proof', () => withScopedFakeTimers(async clock => {
         const harness = createBlazorProofHarness(sandbox);
         harness.setBrowserCommandState('Disabled');
         const pending = dispatchControlCommand(
@@ -392,10 +546,9 @@ suite('E2E state file bridge', () => {
         await clock.tickAsync(500);
         await pending;
         assert.deepStrictEqual(harness.executedResourceCommands, ['debug-in-browser', 'stop-browser-debug']);
-    });
+    }));
 
-    test('reports an unavailable browser command instead of waiting for a nonexistent session', async () => {
-        const clock = sandbox.useFakeTimers({ shouldClearNativeTimers: true });
+    test('reports an unavailable browser command instead of waiting for a nonexistent session', () => withScopedFakeTimers(async clock => {
         const harness = createBlazorProofHarness(sandbox);
         harness.setBrowserCommandState('Disabled');
         const pending = captureError(() => dispatchControlCommand(
@@ -404,7 +557,7 @@ suite('E2E state file bridge', () => {
 
         assert.match((await pending).message, /enabled 'debug-in-browser' command/);
         assert.deepStrictEqual(harness.executedResourceCommands, []);
-    });
+    }));
 
     test('isolates consecutive Blazor proofs from a profile lock left by the previous browser', async () => {
         const profiles: string[] = [];
@@ -500,6 +653,53 @@ suite('E2E state file bridge', () => {
 
         assert.strictEqual(status, 'ready');
         assert.strictEqual(initializationFinished.called, false);
+    });
+
+    test('waits for C# project initialization before reporting the language server project set is fixed', async () => {
+        let finishInitialization!: () => void;
+        const initializationFinished = sandbox.stub().returns(new Promise<void>(resolve => { finishInitialization = resolve; }));
+        const extension = createMockExtension(csharpExtensionId, runRoot, { initializationFinished });
+        const activate = sandbox.spy(extension, 'activate');
+        sandbox.stub(vscode.extensions, 'getExtension').withArgs(csharpExtensionId).returns(extension);
+        let completed = false;
+
+        const wait = dispatchControlCommand(
+            { name: 'waitForCSharpProjectInitialization' },
+            createRepository([]), createLaunchService(), {} as AspireAppHostTreeProvider, {} as AspireTerminalProvider)
+            .then(result => { completed = true; return result; });
+        await new Promise(resolve => setImmediate(resolve));
+        assert.strictEqual(activate.calledOnce, true);
+        assert.strictEqual(initializationFinished.calledOnce, true);
+        assert.strictEqual(completed, false);
+
+        finishInitialization();
+
+        assert.strictEqual(await wait, 'initialized');
+    });
+
+    test('fails when C# project initialization does not finish in time', async () => {
+        const extension = createMockExtension(csharpExtensionId, runRoot, { initializationFinished: () => new Promise<void>(() => { }) });
+        sandbox.stub(vscode.extensions, 'getExtension').withArgs(csharpExtensionId).returns(extension);
+
+        await assert.rejects(dispatchControlCommand(
+            { name: 'waitForCSharpProjectInitialization', timeoutMs: 10 },
+            createRepository([]), createLaunchService(), {} as AspireAppHostTreeProvider, {} as AspireTerminalProvider),
+        /did not finish its initial project load within 10ms/);
+    });
+
+    test('rejects C# project initialization waits without an observable C# extension', async () => {
+        const getExtension = sandbox.stub(vscode.extensions, 'getExtension');
+        getExtension.withArgs(csharpExtensionId).returns(undefined);
+        await assert.rejects(dispatchControlCommand(
+            { name: 'waitForCSharpProjectInitialization' },
+            createRepository([]), createLaunchService(), {} as AspireAppHostTreeProvider, {} as AspireTerminalProvider),
+        /ms-dotnettools\.csharp is required to wait for C# project initialization/);
+
+        getExtension.withArgs(csharpExtensionId).returns(createMockExtension(csharpExtensionId, runRoot, {}));
+        await assert.rejects(dispatchControlCommand(
+            { name: 'waitForCSharpProjectInitialization' },
+            createRepository([]), createLaunchService(), {} as AspireAppHostTreeProvider, {} as AspireTerminalProvider),
+        /did not export initializationFinished\(\)/);
     });
 
     test('does not misclassify a C# activation failure as a missing component', async () => {
@@ -608,26 +808,58 @@ suite('E2E state file bridge', () => {
         });
     }
 
-    test('accepts target disconnection during Page.close only after all proof sessions terminate', async () => {
+    // js-debug v1.117.0's CDP proxy forwards Page.close with sendOrDie. When the page session ends
+    // first, it replies with this error and keeps the client socket open.
+    const targetClosedReply = '{"id":1,"error":{"code":0,"message":"Connection is closed"}}';
+
+    for (const disconnection of ['socket close', 'target-closed reply'] as const) {
+        test(`accepts target disconnection (${disconnection}) during Page.close only after all proof sessions terminate`, async () => {
+            const harness = createBlazorProofHarness(sandbox, { closeMode: 'natural' });
+            harness.cdpSocket.send.callsFake(() => {
+                harness.terminateAllSessions();
+                if (disconnection === 'socket close') {
+                    harness.cdpSocket.readyState = WebSocket.CLOSED;
+                    harness.cdpSocket.emit('close');
+                }
+                else {
+                    harness.cdpSocket.emit('message', Buffer.from(targetClosedReply));
+                }
+            });
+
+            const proof = await dispatchControlCommand(
+                harness.command, harness.repository, harness.launchService, harness.provider, harness.terminalProvider) as Record<string, any>;
+
+            assert.strictEqual(proof.commandStateAfterStop.state, 'Enabled');
+            assert.strictEqual(harness.stopDebugging.called, false);
+            assert.strictEqual(harness.cdpSocket.terminate.called, disconnection === 'target-closed reply');
+            assert.deepStrictEqual(harness.cdpSocket.eventNames(), []);
+        });
+    }
+
+    test('rejects a target-closed Page.close reply while a proof session remains active', async () => {
+        const clock = sandbox.useFakeTimers({ shouldClearNativeTimers: true });
         const harness = createBlazorProofHarness(sandbox, { closeMode: 'natural' });
         harness.cdpSocket.send.callsFake(() => {
-            harness.terminateAllSessions();
-            harness.cdpSocket.readyState = WebSocket.CLOSED;
-            harness.cdpSocket.emit('close');
+            harness.terminateSession('root');
+            harness.terminateSession('browser');
+            harness.setBrowserCommandState('Enabled');
+            harness.cdpSocket.emit('message', Buffer.from(targetClosedReply));
         });
 
-        const proof = await dispatchControlCommand(
-            harness.command, harness.repository, harness.launchService, harness.provider, harness.terminalProvider) as Record<string, any>;
+        const failure = captureError(() => dispatchControlCommand(
+            harness.command, harness.repository, harness.launchService, harness.provider, harness.terminalProvider));
+        await clock.tickAsync(1100);
+        const error = await failure;
+        const diagnostics = JSON.parse(error.message.split('\nDiagnostics:\n')[1]);
 
-        assert.strictEqual(proof.commandStateAfterStop.state, 'Enabled');
-        assert.strictEqual(harness.stopDebugging.called, false);
-        assert.strictEqual(harness.cdpSocket.terminate.called, false);
+        assert.match(error.message, /'debug-in-browser' to be enabled after natural browser close/);
+        assert.deepStrictEqual(diagnostics.activeSessionIds, ['managed']);
+        assert.strictEqual(harness.stopDebugging.callCount, 1);
         assert.deepStrictEqual(harness.cdpSocket.eventNames(), []);
     });
 
     for (const remainingSession of ['root', 'browser', 'managed']) {
-        test(`rejects acknowledged natural close while the ${remainingSession} session remains active`, async () => {
-            const clock = sandbox.useFakeTimers({ shouldClearNativeTimers: true });
+        test(`rejects acknowledged natural close while the ${remainingSession} session remains active`, () => withScopedFakeTimers(async clock => {
             const harness = createBlazorProofHarness(sandbox, { closeMode: 'natural' });
             harness.cdpSocket.send.callsFake(() => {
                 for (const sessionId of ['root', 'browser', 'managed']) {
@@ -654,11 +886,10 @@ suite('E2E state file bridge', () => {
             assert.strictEqual(harness.stopDebugging.firstCall.args[0]?.id, remainingSession);
             assert.strictEqual(harness.cdpSocket.terminate.calledOnce, true);
             assert.deepStrictEqual(harness.cdpSocket.eventNames(), []);
-        });
+        }));
     }
 
-    test('requires command reset even after every proof session terminates naturally', async () => {
-        const clock = sandbox.useFakeTimers({ shouldClearNativeTimers: true });
+    test('requires command reset even after every proof session terminates naturally', () => withScopedFakeTimers(async clock => {
         const harness = createBlazorProofHarness(sandbox, { closeMode: 'natural' });
         harness.cdpSocket.send.callsFake(() => {
             harness.terminateAllSessions();
@@ -676,7 +907,7 @@ suite('E2E state file bridge', () => {
         assert.strictEqual(diagnostics.commandStateAfterClose.state, 'Disabled');
         assert.strictEqual(harness.stopDebugging.called, false);
         assert.deepStrictEqual(harness.cdpSocket.eventNames(), []);
-    });
+    }));
 
     for (const failureKind of ['cdp', 'transport', 'send', 'malformed'] as const) {
         test(`cleans up natural-close transport and sessions after a ${failureKind} failure`, async () => {
@@ -729,8 +960,7 @@ suite('E2E state file bridge', () => {
     });
 
     for (const phase of ['connection', 'response'] as const) {
-        test(`bounds the natural-close ${phase} and releases its socket on timeout`, async () => {
-            const clock = sandbox.useFakeTimers({ shouldClearNativeTimers: true });
+        test(`bounds the natural-close ${phase} and releases its socket on timeout`, () => withScopedFakeTimers(async clock => {
             const harness = createBlazorProofHarness(sandbox, { closeMode: 'natural' });
             if (phase === 'connection') {
                 harness.createCdpSocket.callsFake(() => harness.cdpSocket as unknown as WebSocket);
@@ -753,11 +983,42 @@ suite('E2E state file bridge', () => {
             assert.deepStrictEqual(harness.cdpSocket.eventNames(), []);
             assert.strictEqual(harness.stopDebugging.callCount, 3);
             assert.strictEqual(clock.countTimers(), 0);
-        });
+        }));
     }
 
-    test('bounds the CDP proxy request without opening a socket after its deadline', async () => {
-        const clock = sandbox.useFakeTimers({ shouldClearNativeTimers: true });
+    test('does not count extension host timers scheduled while the natural-close connection times out', async () => {
+        // Bridge-level repro of the original flake in the natural-close connection test above; the helper's
+        // own isolation guarantees are covered in scopedFakeTimers.test.ts. The extension host runs other
+        // callbacks while clock.tickAsync() yields. On Windows CI one of them scheduled a timer that was
+        // still pending when the wait ended, and countTimers() reported it as the proof's own leaked timer.
+        // Model that with a host timer due after the ticked window.
+        let hostTimer: NodeJS.Timeout | undefined;
+        const hostCallbackRan = new Promise<void>(resolve => setImmediate(() => {
+            hostTimer = setTimeout(() => undefined, 5000);
+            resolve();
+        }));
+        try {
+            await withScopedFakeTimers(async clock => {
+                const harness = createBlazorProofHarness(sandbox, { closeMode: 'natural' });
+                harness.createCdpSocket.callsFake(() => harness.cdpSocket as unknown as WebSocket);
+
+                const failure = captureError(() => dispatchControlCommand(
+                    harness.command, harness.repository, harness.launchService, harness.provider, harness.terminalProvider));
+                await clock.tickAsync(1100);
+                const error = await failure;
+                await hostCallbackRan;
+
+                assert.match(error.message, /waiting for browser CDP connection/);
+                assert.strictEqual(harness.cdpSocket.terminate.calledOnce, true);
+                assert.strictEqual(clock.countTimers(), 0);
+            });
+        }
+        finally {
+            clearTimeout(hostTimer);
+        }
+    });
+
+    test('bounds the CDP proxy request without opening a socket after its deadline', () => withScopedFakeTimers(async clock => {
         const harness = createBlazorProofHarness(sandbox, { closeMode: 'natural' });
         let resolveProxy!: (proxy: { host: string; port: number; path: string }) => void;
         harness.executeCommand.withArgs('extension.js-debug.requestCDPProxy', 'browser').returns(
@@ -774,7 +1035,7 @@ suite('E2E state file bridge', () => {
         assert.strictEqual(harness.createCdpSocket.called, false);
         assert.strictEqual(harness.stopDebugging.callCount, 3);
         assert.strictEqual(clock.countTimers(), 0);
-    });
+    }));
 
     for (const proxy of [undefined, { host: '127.0.0.1', port: 9222 }, { host: '127.0.0.1', port: '9222', path: '/proxy' }]) {
         test(`rejects an incomplete CDP proxy endpoint ${JSON.stringify(proxy)}`, async () => {
@@ -888,8 +1149,7 @@ suite('E2E state file bridge', () => {
         assert.strictEqual(harness.stopDebugging.callCount, 3);
     });
 
-    test('finishes failed proof cleanup when an adapter never acknowledges stop', async () => {
-        const clock = sandbox.useFakeTimers({ shouldClearNativeTimers: true });
+    test('finishes failed proof cleanup when an adapter never acknowledges stop', () => withScopedFakeTimers(async clock => {
         const harness = createBlazorProofHarness(sandbox, { breakpointResponseSuccess: false });
         harness.stopDebugging.callsFake(() => new Promise<void>(() => undefined));
         let failure: Error | undefined;
@@ -909,7 +1169,7 @@ suite('E2E state file bridge', () => {
         assert.strictEqual(harness.terminateListenerDispose.calledOnce, true);
         assert.strictEqual(harness.trackerDispose.calledOnce, true);
         await completion;
-    });
+    }));
 
     test('requires a breakpoint stopped event with a stack frame at the requested source and line', async () => {
         const harness = createBlazorProofHarness(sandbox, { stackSourcePath: '/repo/client/Pages/Other.razor' });

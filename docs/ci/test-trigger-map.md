@@ -105,6 +105,21 @@ still select their normal validation.
 | `ALL` | every selector target; PR CI runs the full PR test matrix and all PR-gated jobs, while independently scheduled, dispatched, or outerloop targets remain advisory |
 | `<GROUP_NAME>` | a named group (see `groups:`) expanding **recursively** to its `test:`/`job:` members |
 
+Starter validation runs C#, TypeScript, and Go starters on all six native runner
+platforms. The Go scenario waits for an HTTP response from the frontend before
+stopping the first run and after restart. After restart it also checks the API
+on every platform and Redis on Linux.
+Containerless macOS/Windows runners use `--use-redis-cache false`; the default
+Redis-enabled starter remains covered by Linux runners and Docker CLI E2E tests.
+Diagnostics are archived for upload without traversing `node_modules`: `aspire stop`
+can return while npm is still rolling back an interrupted install. Dependency
+cleanup is best effort, and symbolic links are archived without being followed.
+Script changes also select the behavioral tests in `Infrastructure.Tests`.
+Changes to their hosting/code-generation packages select this lane through runtime consumer rules.
+The stabilization smoke separately scaffolds and restores Go and Java starters
+against the isolated local stable feed; it runs only when the stabilization gate
+is enabled, not through the test selector.
+
 Unconditional baseline builds are not selector targets. Gated reusable
 workflows are routed to the target they implement or serve.
 
@@ -197,10 +212,10 @@ input affects the whole regular PR-CI test matrix. Examples:
 
 ```text
 global.json, NuGet.config
-Directory.Build.*, Directory.Packages.props
+Directory.Build.*, Directory.Solution.props, Directory.Packages.props
 eng/Build.props, eng/Testing.props, eng/Versions.props, eng/*.targets
 eng/common/**, eng/OuterPreBuild.proj
-tests/Shared/**/*.props, tests/Shared/**/*.targets, tests/Shared/Dockerfile*
+tests/Shared/RepoTesting/**/*.props, tests/Shared/RepoTesting/**/*.targets
 .github/workflows/tests.yml, run-tests.yml, ...
 ```
 
@@ -249,6 +264,13 @@ The one general path-glob → targets matcher. `targets` may be `test:` / `job:`
 a group name / `ALL`. Comment headers in the YAML group the entries by intent;
 the selector treats them all identically.
 
+An optional `exclude_paths` array removes matching files from that rule only.
+It uses the same case-sensitive glob syntax as `paths`; other matching rules
+and Layer 1 remain additive. An excluded file still needs another owner,
+an explicit `ignore` classification, or it triggers the normal run-all fallback.
+Use exclusions for dedicated consumers carved out of a broad shared rule, such
+as analyzer workflow inputs owned by `AnalyzeCiFailure.Tests`.
+
 Highlights:
 
 - **RESX metadata inputs** — the resource metadata tests read seven production
@@ -281,6 +303,11 @@ Highlights:
   `Infrastructure.Tests` guard instead of the expensive extension E2E matrix.
   Dedicated package-input directories use broad `/**` rules when enumerating
   files or RIDs would let a newly added input silently miss its consumers.
+
+Some shared files are consumed at runtime or in test archives rather than as
+evaluated project inputs, so the project graph cannot infer those dependencies.
+Keep explicit routes for these non-obvious consumers. Deleted shared inputs also
+need routes because they are absent from the HEAD-only graph.
 
 Native Dashboard validation is a custom job, not an MSBuild test-project
 selection. Its path rule explicitly covers the native browser fixture's shared
