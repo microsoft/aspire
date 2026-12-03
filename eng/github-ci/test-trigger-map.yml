@@ -149,6 +149,7 @@ path_rules:
       - .gitattributes
       - Directory.Build.props
       - Directory.Build.targets
+      - Directory.Solution.props
       - Directory.Packages.props
       - build.sh
       - restore.sh
