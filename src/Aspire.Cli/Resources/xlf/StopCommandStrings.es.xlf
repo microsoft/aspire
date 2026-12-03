@@ -17,6 +17,11 @@
         <target state="translated">{0} (PID {1})</target>
         <note />
       </trans-unit>
+      <trans-unit id="AppHostLeftRunningDuringResourceTeardown">
+        <source>{0} may still be tearing down its resources, so it was left running. Run 'aspire stop' without {1} to stop it now instead of waiting for the teardown to finish.</source>
+        <target state="translated">{0} puede seguir desmontando sus recursos, por lo que se dejó en ejecución. Ejecute "aspire stop" sin {1} para detenerlo ahora, en lugar de esperar a que termine el desmontaje.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="AppHostNotRunningAtPathWithPid">
         <source>No running AppHost at '{0}' with PID {1} was found. No AppHosts were stopped.</source>
         <target state="translated">No se encontró ningún AppHost en ejecución en '{0}' con {1} PID. No se detuvo ningún AppHost.</target>
@@ -127,6 +132,31 @@
         <target state="translated">El protocolo experimental de la bandeja requiere --protocol-version 1, --format json y --apphost con una ruta de archivo absoluta, un --pid positivo y un --started-at positivo en milisegundos de Unix. No se permiten --all ni --force.</target>
         <note />
       </trans-unit>
+      <trans-unit id="ResourceTeardownMayContinue">
+        <source>Resources may still be stopping in the background. Use {0} to wait until they are torn down.</source>
+        <target state="translated">Es posible que los recursos aún se estén deteniendo en segundo plano. Use {0} para esperar hasta que se eliminen.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceTeardownNotConfirmed">
+        <source>Could not confirm that the resources of {0} were torn down. They may still be stopping in the background.</source>
+        <target state="translated">No se ha podido confirmar que los recursos de {0} se hayan eliminado. Es posible que todavía se estén deteniendo en segundo plano.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceTeardownTimedOut">
+        <source>The resources of {0} were not torn down within {1} seconds. They may still be stopping in the background.</source>
+        <target state="translated">Los recursos de {0} no se detuvieron en {1} segundos. Es posible que todavía se detengan en segundo plano.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceTeardownUnsupported">
+        <source>{0} does not support waiting for its resources to be torn down, so they may still be stopping in the background. Update the AppHost to a newer Aspire version to use {1}.</source>
+        <target state="translated">{0} no admite esperar a que se desactiven sus recursos, por lo que es posible que aún se detengan en segundo plano. Actualice AppHost a una versión más reciente de Aspire para usar {1}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourcesTornDown">
+        <source>The non-persistent resources of {0} were torn down.</source>
+        <target state="translated">Se eliminaron los recursos no persistentes de {0}.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>stop</source>
         <target state="translated">detener</target>
@@ -147,6 +177,21 @@
         <target state="translated">Las opciones {0} y {1} no se pueden usar juntas.</target>
         <note />
       </trans-unit>
+      <trans-unit id="TimeoutInvalid">
+        <source>Timeout must be between 1 and {0} seconds.</source>
+        <target state="translated">El tiempo de espera debe estar comprendido entre 1 y {0} segundos.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TimeoutOptionDescription">
+        <source>Maximum time in seconds to wait for resources to be torn down (requires --wait)</source>
+        <target state="translated">Tiempo máximo, en segundos, que se debe esperar a que se eliminen los recursos (requiere --wait)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TimeoutRequiresWait">
+        <source>The {0} option requires the {1} option.</source>
+        <target state="translated">La opción {0} requiere la opción {1}.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="UnknownAspireHostingVersion">
         <source>an unknown version</source>
         <target state="translated">una versión desconocida</target>
@@ -160,6 +205,16 @@
       <trans-unit id="VolumesRequiresForce">
         <source>The {0} option requires the {1} option.</source>
         <target state="translated">La opción {0} requiere la opción {1}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="WaitOptionDescription">
+        <source>Wait until the AppHost's non-persistent resources, such as containers, are torn down before returning. Persistent resources are kept unless --force is also specified</source>
+        <target state="translated">Espere hasta que los recursos no persistentes de AppHost, como los contenedores, se desglose antes de volver. Los recursos persistentes se conservan a menos que también se especifique --force</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="WaitingForResourceTeardown">
+        <source>Waiting for the non-persistent resources of {0} to be torn down...</source>
+        <target state="translated">Esperando a que se desmantelen los recursos no persistentes de {0}...</target>
         <note />
       </trans-unit>
     </body>
