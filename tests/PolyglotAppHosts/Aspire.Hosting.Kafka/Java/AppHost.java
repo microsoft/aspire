@@ -14,7 +14,7 @@ void main() throws Exception {
         // withDataVolume - adds a data volume
         kafkaWithUi.withDataVolume();
         // withDataBindMount - adds a data bind mount
-        var kafka2 = builder.addKafka("broker2", 19092.0);
+        var kafka2 = builder.addKafka("broker2", new AddKafkaOptions().port(19092.0));
         kafka2.withDataBindMount("/tmp/kafka-data");
         // ---- Property access on KafkaServerResource ----
         var _endpoint = kafka.primaryEndpoint();
