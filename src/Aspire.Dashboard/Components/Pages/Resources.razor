@@ -1,4 +1,5 @@
-﻿@page "/"
+@layout ResourcesLayout
+@using Aspire.Dashboard.Components.CustomIcons
 @using Aspire.Dashboard.Components.ResourcesGridColumns
 @using Aspire.Dashboard.Resources
 @using Aspire.Dashboard.Components.Controls.Grid
@@ -7,50 +8,43 @@
 @inject IStringLocalizer<ControlsStrings> ControlsStringsLoc
 @inject IStringLocalizer<Columns> ColumnsLoc
 
-<PageTitle><ApplicationName ResourceName="@nameof(Dashboard.Resources.Resources.ResourcesPageTitle)" Loc="@Loc" /></PageTitle>
+<PageTitle><ApplicationName ResourceName="@GetPageTitleResourceName()" Loc="@Loc" /></PageTitle>
 
 @{
     var showDetailsView = PageViewModel.SelectedResource is not null;
 }
 
 <div class="page-content-container">
-    <AspirePageContentLayout @ref="@_contentLayout" IsSummaryDetailsViewOpen="@showDetailsView">
+    <AspirePageContentLayout @ref="@_contentLayout"
+                             AddNewlineOnToolbar="true"
+                             IsSummaryDetailsViewOpen="@showDetailsView">
         <PageTitleSection>
-            <h1 class="page-header">@Loc[nameof(Dashboard.Resources.Resources.ResourcesHeader)]</h1>
+            <h1 class="page-header">@Loc[GetPageTitleResourceName()]</h1>
         </PageTitleSection>
 
         <ToolbarSection>
-            <FluentSearch Placeholder="@ControlsStringsLoc[nameof(ControlsStrings.FilterPlaceholder)]"
-                          Immediate="true"
-                          ImmediateDelay="@FluentUIExtensions.InputDelay"
-                          Name="resources-search"
-                          @bind-Value="PageViewModel.TextFilter"
-                          slot="end"
-                          Label="@(ViewportInformation.IsDesktop ? null : ControlsStringsLoc[nameof(ControlsStrings.FilterPlaceholder)].Value)"
-                          @bind-Value:after="HandleSearchFilterChangedAsync" />
-
-            <DesktopToolbarDivider />
-
             @if (ViewportInformation.IsDesktop)
             {
-                <FluentButton id="resourceFilterButton" slot="end"
-                              Appearance="@(NoFiltersSet ? Appearance.Stealth : Appearance.Accent)"
-                              IconEnd="@(new Icons.Regular.Size20.Filter())"
-                              @onclick="() => _isFilterPopupVisible = !_isFilterPopupVisible"
-                              Title="@(NoFiltersSet ? Loc[nameof(Dashboard.Resources.Resources.ResourcesNotFiltered)] : Loc[nameof(Dashboard.Resources.Resources.ResourcesFiltered)])"
-                              aria-label="@(NoFiltersSet ? Loc[nameof(Dashboard.Resources.Resources.ResourcesNotFiltered)] : Loc[nameof(Dashboard.Resources.Resources.ResourcesFiltered)])" />
-
-                @if (HasViewOptionsMenu())
-                {
-                    <AspireMenuButton ButtonAppearance="Appearance.Stealth"
-                                      Icon="@(new Icons.Regular.Size20.Options())"
-                                      Items="@_resourcesMenuItems"
-                                      Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesChangeViewOptions)]"
-                                      slot="end" />
-                }
+                @GetDesktopFilterControls()
             }
             else
             {
+                <FluentTextInput TextInputType="TextInputType.Search" Placeholder="@ControlsStringsLoc[nameof(ControlsStrings.FilterPlaceholder)]"
+                              Class="toolbar-search"
+                              Immediate="true"
+                              ImmediateDelay="@FluentUIExtensions.InputDelay"
+                              Name="resources-search"
+                              AutoComplete="off"
+                              @bind-Value="PageViewModel.Filters.TextFilter"
+                              Label="@ControlsStringsLoc[nameof(ControlsStrings.FilterPlaceholder)].Value"
+                              @bind-Value:after="HandleSearchFilterChangedAsync">
+                    <StartTemplate>
+                        <FluentIcon Value="@(new Icons.Regular.Size16.Search())" Color="Color.Primary" />
+                    </StartTemplate>
+                </FluentTextInput>
+
+                <DesktopToolbarDivider />
+
                 foreach (var item in _resourcesMenuItems)
                 {
                     <FluentButton IconStart="@item.Icon"
@@ -61,9 +55,9 @@
                 }
 
                 <div>
-                    <ResourceFilters ResourceStates="@PageViewModel.ResourceStatesToVisibility"
-                                     ResourceTypes="@PageViewModel.ResourceTypesToVisibility"
-                                     ResourceHealthStates="@PageViewModel.ResourceHealthStatusesToVisibility"
+                    <ResourceFilters ResourceStates="@PageViewModel.Filters.ResourceStatesToVisibility"
+                                     ResourceTypes="@PageViewModel.Filters.ResourceTypesToVisibility"
+                                     ResourceHealthStates="@PageViewModel.Filters.ResourceHealthStatusesToVisibility"
                                      OnAllFilterVisibilityCheckedChangedAsync="@OnAllFilterVisibilityCheckedChangedAsync"
                                      OnResourceFilterVisibilityChangedAsync="@OnResourceFilterVisibilityChangedAsync" />
                 </div>
@@ -71,91 +65,67 @@
         </ToolbarSection>
 
         <MainSection>
-            <FluentPopover AnchorId="resourceFilterButton"
-                           @bind-Open="_isFilterPopupVisible"
-                           AutoFocus="true"
-                           FixedPlacement="true"
-                           Class="resources-filter-popup">
-                <Body>
-                    <ResourceFilters ResourceStates="@PageViewModel.ResourceStatesToVisibility"
-                                     ResourceTypes="@PageViewModel.ResourceTypesToVisibility"
-                                     ResourceHealthStates="@PageViewModel.ResourceHealthStatusesToVisibility"
+            <div class="resources-filter-popup-container">
+                <FluentPopover AnchorId="resourceFilterButton"
+                               @bind-Opened="_isFilterPopupVisible"
+                               Class="resources-filter-popup">
+                    <ResourceFilters ResourceStates="@PageViewModel.Filters.ResourceStatesToVisibility"
+                                     ResourceTypes="@PageViewModel.Filters.ResourceTypesToVisibility"
+                                     ResourceHealthStates="@PageViewModel.Filters.ResourceHealthStatusesToVisibility"
                                      OnAllFilterVisibilityCheckedChangedAsync="@OnAllFilterVisibilityCheckedChangedAsync"
                                      OnResourceFilterVisibilityChangedAsync="@OnResourceFilterVisibilityChangedAsync" />
-                </Body>
-            </FluentPopover>
+                </FluentPopover>
+            </div>
 
-            <SummaryDetailsView DetailsTitle="@(PageViewModel.SelectedResource != null ? $"{PageViewModel.SelectedResource.ResourceType}: {GetResourceName(PageViewModel.SelectedResource)}" : null)"
+            <SummaryDetailsView DetailsTitle="@(PageViewModel.SelectedResource != null ? $"{PageViewModel.SelectedResource.GetResourceTypeDisplayName(Loc)}: {GetResourceName(PageViewModel.SelectedResource)}" : null)"
                                 ShowDetails="@showDetailsView"
                                 OnDismiss="@(() => ClearSelectedResourceAsync(causedByUserAction: true))"
                                 SelectedValue="@PageViewModel.SelectedResource"
                                 ViewKey="ResourcesList"
                                 OnResize="@(r => _manager.SetWidthFraction(r.Orientation == Orientation.Horizontal ? r.Panel1Fraction : 1))">
                 <Summary>
-                    <div id="resources-summary-layout-id" class="resources-summary-layout">
-                        <div class="@(!_hideResourceGraph ? "resource-tabs" : string.Empty)">
-                            @*
-                                Tab content isn't nested inside FluentTab elements. The tab control is just used to display the tabs.
-                                Content is located in manually created divs so they can be placed in their own CSS grid row.
-                            *@
-                            @if (!_hideResourceGraph)
-                            {
-                                <FluentTabs Class="resources-tab-header" ActiveTabId="@($"tab-{PageViewModel.SelectedViewKind}")" OnTabChange="@OnTabChangeAsync" Size="null">
-                                    <FluentTab LabelClass="tab-label"
-                                               Id="@($"tab-{ResourceViewKind.Table}")"
-                                               Label="@ControlsStringsLoc[nameof(ControlsStrings.ResourcesContainerTableTab)]"
-                                               Icon="@(new Icons.Regular.Size24.Table())">
-                                    </FluentTab>
-                                    <FluentTab LabelClass="tab-label"
-                                               Id="@($"tab-{ResourceViewKind.Parameters}")"
-                                               Label="@ControlsStringsLoc[nameof(ControlsStrings.ResourcesContainerParametersTab)]"
-                                               Icon="@(new Icons.Regular.Size24.Key())">
-                                    </FluentTab>
-                                    <FluentTab LabelClass="tab-label"
-                                               Id="@($"tab-{ResourceViewKind.Graph}")"
-                                               aria-label="@ControlsStringsLoc[nameof(ControlsStrings.ResourcesContainerGraphAccessibleLabel)]"
-                                               Label="@ControlsStringsLoc[nameof(ControlsStrings.ResourcesContainerGraphTab)]"
-                                               Icon="@(new Icons.Regular.Size24.ShareAndroid())">
-                                    </FluentTab>
-                                </FluentTabs>
-                            }
+                    <div class="resources-summary-layout">
+                        <div class="resource-views">
                             <div id="@ScrollContainerId" class="resources-grid-container" tabindex="0" role="region" aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesHeader)]" hidden="@(PageViewModel.SelectedViewKind == ResourceViewKind.Graph)">
                                 <GridColumnManager @ref="_manager" Columns="@_gridColumns">
-                                    <FluentDataGrid @ref="_dataGrid"
-                                                    ColumnResizeLabels="@_resizeLabels"
-                                                    ColumnSortLabels="@_sortLabels"
+                                    <AspireFluentDataGrid @ref="_dataGrid"
                                                     HeaderCellAsButtonWithMenu="true"
                                                     ResizeType="DataGridResizeType.Discrete"
                                                     Virtualize="true"
-                                                    GenerateHeader="GenerateHeaderOption.Sticky"
+                                                    GenerateHeader="DataGridGeneratedHeaderType.Sticky"
                                                     ItemSize="46"
-                                                    OverscanCount="100"
+                                                    OverscanCount="50"
                                                     ItemsProvider="@GetData"
                                                     ResizableColumns="true"
                                                     ResizeColumnOnAllRows="false"
+                                                    ColumnOrder="@_manager.ColumnOrder"
                                                     GridTemplateColumns="@_manager.GetGridTemplateColumns()"
                                                     RowClass="@(r => GetRowClass(r.Resource))"
                                                     Loading="!_loadingTcs.Task.IsCompleted"
                                                     ShowHover="true"
                                                     TGridItem="ResourceGridViewModel"
                                                     ItemKey="@(r => r.Resource.Name)"
+                                                    OnSortChanged="OnDataGridSortChangedAsync"
                                                     OnRowClick="@(r => r.ExecuteOnDefault(d => ShowResourceDetailsAsync(d.Resource, focusElementId: ScrollContainerId)))"
                                                     Class="main-grid enable-row-click">
                                         <ChildContent>
-                                            <AspireTemplateColumn ColumnId="@NameColumn" ColumnManager="@_manager" Title="@ControlsStringsLoc[nameof(ControlsStrings.NameColumnHeader)]" Sortable="true" SortBy="@_nameSort" Tooltip="true" TooltipText="@(c => $"{c.Resource.ResourceType}: {GetResourceName(c.Resource)}")" Class="expand-col">
+                                            @* FluentDataGrid rows activate on Enter/NumpadEnter from Blazor keydown handlers.
+                                               Stop Blazor keydown propagation from nested controls so keyboard activation doesn't
+                                               also open resource details. Browser-native keyboard behavior still runs on the control. *@
+                                            <AspireTemplateColumn ColumnId="@NameColumn" ColumnManager="@_manager" Title="@ControlsStringsLoc[nameof(ControlsStrings.NameColumnHeader)]" Sortable="true" SortBy="@_nameSort" Tooltip="true" TooltipText="@(c => $"{c.Resource.ResourceTypeDisplayName}: {GetResourceName(c.Resource)}")" Class="expand-col">
                                                 @{
                                                     var indent = context.Depth * 16;
                                                 }
                                                 <span class="resources-name-container" style="margin-left: @(indent)px;">
-                                                    <span @onclick:stopPropagation="true" class="main-grid-expand-container @(context.IsCollapsed ? "main-grid-collapsed" : "main-grid-expanded")">
+                                                    <span @onclick:stopPropagation="true" @onkeydown:stopPropagation="true" class="main-grid-expand-container @(context.IsCollapsed ? "main-grid-collapsed" : "main-grid-expanded")">
                                                         @if (context.Children.Count > 0)
                                                         {
-                                                            <FluentButton aria-label="@ControlsStringsLoc[nameof(ControlsStrings.ToggleNesting)]" Appearance="Appearance.Lightweight" Class="main-grid-expand-button" OnClick="@(() => OnToggleCollapse(context))">
-                                                                <FluentIcon Icon="Icons.Regular.Size12.ChevronRight" Color="Color.Neutral" />
+                                                            <FluentButton aria-label="@ControlsStringsLoc[nameof(ControlsStrings.ToggleNesting)]" Appearance="ButtonAppearance.Transparent" Class="main-grid-expand-button" OnClick="@(() => OnToggleCollapse(context))">
+                                                                <FluentIcon Icon="Icons.Regular.Size12.ChevronRight" Color="Color.Default" />
                                                             </FluentButton>
                                                         }
                                                     </span>
-                                                    <ResourceNameDisplay Resource="context.Resource" FilterText="@PageViewModel.TextFilter" FormatName="GetResourceName" />
+                                                    <ResourceNameDisplay Resource="context.Resource" FilterText="@PageViewModel.Filters.TextFilter" FormatName="GetResourceName" ShowHiddenIndicator="true" />
                                                 </span>
                                             </AspireTemplateColumn>
                                             <AspireTemplateColumn ColumnId="@StateColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesStateColumnHeader)]" Sortable="true" SortBy="@_stateSort" Tooltip="true" TooltipText="@(c => ResourceStateViewModel.GetResourceStateTooltip(c.Resource, ColumnsLoc, _resourceByName.Values))">
@@ -164,11 +134,13 @@
                                             <AspireTemplateColumn ColumnId="@StartTimeColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesStartTimeColumnHeader)]" Sortable="true" SortBy="@_startTimeSort" TooltipText="@(context => context.Resource.StartTimeStamp != null ? FormatHelpers.FormatDateTime(TimeProvider, context.Resource.StartTimeStamp.Value, MillisecondsDisplay.None, CultureInfo.CurrentCulture) : null)" Tooltip="true">
                                                 <StartTimeColumnDisplay Resource="@context.Resource" />
                                             </AspireTemplateColumn>
-                                            <AspirePropertyColumn ColumnId="@TypeColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesTypeColumnHeader)]" Property="@(c => c.Resource.ResourceType)" Sortable="true" SortBy="@_typeSort" IsDefaultSortColumn="true" Tooltip="true" TooltipText="@(c => c.Resource.ResourceType)" />
+                                            <AspireTemplateColumn ColumnId="@TypeColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesTypeColumnHeader)]" Sortable="true" SortBy="@_typeSort" Tooltip="true" TooltipText="@(c => c.Resource.GetResourceTypeDisplayName(Loc))">
+                                                @context.Resource.GetResourceTypeDisplayName(Loc)
+                                            </AspireTemplateColumn>
                                             <AspireTemplateColumn ColumnId="@SourceColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesSourceColumnHeader)]" Tooltip="true" TooltipText="@(ctx => ResourceSourceViewModel.GetSourceViewModel(ctx.Resource)?.Tooltip)">
                                                 @if (ResourceSourceViewModel.GetSourceViewModel(context.Resource) is { } columnDisplay)
                                                 {
-                                                    <SourceColumnDisplay FilterText="@PageViewModel.TextFilter" Value="@columnDisplay.Value" ContentAfterValue="@columnDisplay.ContentAfterValue" ValueToVisualize="@columnDisplay.ValueToVisualize" Tooltip="@columnDisplay.Tooltip" />
+                                                    <SourceColumnDisplay FilterText="@PageViewModel.Filters.TextFilter" Value="@columnDisplay.Value" ContentAfterValue="@columnDisplay.ContentAfterValue" ValueToVisualize="@columnDisplay.ValueToVisualize" Tooltip="@columnDisplay.Tooltip" />
                                                 }
                                                 else
                                                 {
@@ -184,11 +156,12 @@
                                                     <GridValue Value="@paramValue.Value"
                                                                ValueDescription="@ControlsStringsLoc[nameof(ControlsStrings.PropertyGridValueColumnHeader)]"
                                                                EnableMasking="@paramValue.IsSensitive"
-                                                               IsMasked="@paramValue.IsSensitive" />
+                                                               IsMasked="@paramValue.IsSensitive"
+                                                               StopClickPropagation="true" />
                                                 }
                                                 else if (paramValue.IsUnresolved)
                                                 {
-                                                    <span class="cellText" @onclick:stopPropagation="true">
+                                                    <span class="cellText" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
                                                         <ParameterValueDisplay Resource="context.Resource"
                                                                                OnExecuteCommandAsync="ExecuteResourceCommandAsync"
                                                                                IsCommandExecuting="@((resource, command) => DashboardCommandExecutor.IsExecuting(resource.Name, command.Name))" />
@@ -205,7 +178,7 @@
                                                                    DisplayedUrls="GetDisplayedUrls(context.Resource)" />
                                             </AspireTemplateColumn>
                                             <AspireTemplateColumn ColumnId="@ActionsColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesActionsColumnHeader)]" Class="no-ellipsis">
-                                                <div class="grid-action-container" @onclick:stopPropagation="true">
+                                                <div class="grid-action-container" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
                                                     <ResourceActions CommandSelected="async (command) => await ExecuteResourceCommandAsync(context.Resource, command)"
                                                                      IsCommandExecuting="@((resource, command) => DashboardCommandExecutor.IsExecuting(resource.Name, command.Name))"
                                                                      OnViewDetails="@((focusElementId) => ShowResourceDetailsAsync(context.Resource, focusElementId))"
@@ -216,9 +189,12 @@
                                             </AspireTemplateColumn>
                                         </ChildContent>
                                         <EmptyContent>
-                                            <FluentIcon Value="@(PageViewModel.SelectedViewKind == ResourceViewKind.Parameters ? (Icon)new Icons.Regular.Size24.Key() : new Icons.Regular.Size24.AppGeneric())" />&nbsp;@(PageViewModel.SelectedViewKind == ResourceViewKind.Parameters ? Loc[nameof(Dashboard.Resources.Resources.ResourcesNoParameters)] : Loc[nameof(Dashboard.Resources.Resources.ResourcesNoResources)])
+                                            <div class="aspire-empty-message">
+                                                <FluentIcon Value="@(PageViewModel.SelectedViewKind == ResourceViewKind.Parameters ? (Icon)new Icons.Regular.Size24.Key() : new Icons.Regular.Size24.AppGeneric())" Color="Color.Primary" />
+                                                @(PageViewModel.SelectedViewKind == ResourceViewKind.Parameters ? Loc[nameof(Dashboard.Resources.Resources.ResourcesNoParameters)] : Loc[nameof(Dashboard.Resources.Resources.ResourcesNoResources)])
+                                            </div>
                                         </EmptyContent>
-                                    </FluentDataGrid>
+                                    </AspireFluentDataGrid>
                                 </GridColumnManager>
                             </div>
                             @if (!_hideResourceGraph)
@@ -227,37 +203,51 @@
                                     <svg class="resource-graph">
                                     </svg>
                                     <div class="resource-graph-controls">
-                                        <FluentButton Appearance="Appearance.Stealth"
-                                                      Class="graph-zoom-in"
-                                                      Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomInButton)]"
+                                        <FluentButton Appearance="ButtonAppearance.Transparent"
+                                                      Class="aspire-icon-button graph-export"
+                                                      data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphExportMermaidButton)]"
+                                                      aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphExportMermaidButton)]"
+                                                      OnClick="@ExportResourceGraphAsync">
+                                            <FluentIcon Value="new Icons.Regular.Size24.ArrowDownload()" Color="Color.Primary" />
+                                        </FluentButton>
+                                        <FluentButton Appearance="ButtonAppearance.Transparent"
+                                                      Class="aspire-icon-button graph-zoom-in"
+                                                      data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomInButton)]"
                                                       aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomInButton)]">
-                                            <FluentIcon Value="new Icons.Regular.Size24.ZoomIn()" Color="Color.Accent" />
+                                            <FluentIcon Value="new Icons.Regular.Size24.ZoomIn()" Color="Color.Primary" />
                                         </FluentButton>
-                                        <FluentButton Appearance="Appearance.Stealth"
-                                                      Class="graph-zoom-out"
-                                                      Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomOutButton)]"
+                                        <FluentButton Appearance="ButtonAppearance.Transparent"
+                                                      Class="aspire-icon-button graph-zoom-out"
+                                                      data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomOutButton)]"
                                                       aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomOutButton)]">
-                                            <FluentIcon Value="new Icons.Regular.Size24.ZoomOut()" Color="Color.Accent" />
+                                            <FluentIcon Value="new Icons.Regular.Size24.ZoomOut()" Color="Color.Primary" />
                                         </FluentButton>
-                                        <FluentButton Appearance="Appearance.Stealth"
-                                                      Class="graph-reset"
-                                                      Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphResetButton)]"
+                                        <FluentButton Appearance="ButtonAppearance.Transparent"
+                                                      Class="aspire-icon-button graph-reset"
+                                                      data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphResetButton)]"
                                                       aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphResetButton)]">
-                                            <FluentIcon Value="new Icons.Regular.Size24.ArrowReset()" Color="Color.Accent" />
+                                            <FluentIcon Value="new Icons.Regular.Size24.ArrowReset()" Color="Color.Primary" />
+                                        </FluentButton>
+                                    </div>
+                                    <div class="resource-graph-controls resource-graph-game-launch">
+                                        <FluentButton Appearance="ButtonAppearance.Transparent"
+                                                      Class="aspire-icon-button graph-game"
+                                                      data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourceGraphGamePlay)]"
+                                                      aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourceGraphGamePlay)]">
+                                            <FluentIcon Value="new AspireIcons.Size24.GameBot()" Color="Color.Primary" />
                                         </FluentButton>
                                     </div>
                                 </div>
                             }
                         </div>
                     </div>
-                    <FluentOverlay @bind-Visible="_contextMenuOpen" OnClose="ContextMenuClosed" Transparent="true" FullScreen="true" />
-                    <AspireMenu @bind-Open="_contextMenuOpen" @ref="_contextMenu" Anchor="resources-summary-layout-id" Anchored="false" Items="_contextMenuItems" />
+                        <AspireMenu Open="_contextMenuOpen" OpenChanged="ContextMenuOpenChangedAsync" @ref="_contextMenu" Anchor="resources-context-menu-anchor" Anchored="false" Items="_contextMenuItems" />
                 </Summary>
                 <Details>
                     <ResourceDetails Resource="context"
                                      ResourceByName="_resourceByName"
                                      ShowSpecOnlyToggle="true"
-                                     ShowHiddenResources="@PageViewModel.ShowHiddenResources"
+                                     ShowHiddenResources="@PageViewModel.Filters.ShowHiddenResources"
                                      CommandSelected="@(command => ExecuteResourceCommandAsync(context!, command))"
                                      IsCommandExecuting="@((resource, command) => DashboardCommandExecutor.IsExecuting(resource.Name, command.Name))" />
                 </Details>
@@ -274,3 +264,41 @@
         </FooterSection>
     </AspirePageContentLayout>
 </div>
+
+@code {
+    private RenderFragment GetDesktopFilterControls()
+    {
+        return @<div class="toolbar-end">
+            <FluentTextInput TextInputType="TextInputType.Search" Placeholder="@ControlsStringsLoc[nameof(ControlsStrings.FilterPlaceholder)]"
+                          Class="toolbar-search"
+                          Immediate="true"
+                          ImmediateDelay="@FluentUIExtensions.InputDelay"
+                          Name="resources-search"
+                          AutoComplete="off"
+                          @bind-Value="PageViewModel.Filters.TextFilter"
+                          @bind-Value:after="HandleSearchFilterChangedAsync">
+                <StartTemplate>
+                    <FluentIcon Value="@(new Icons.Regular.Size16.Search())" Color="Color.Primary" />
+                </StartTemplate>
+            </FluentTextInput>
+
+            <DesktopToolbarDivider />
+
+            <FluentButton id="resourceFilterButton"
+                          Class="toolbar-button"
+                          Style="anchor-name: --resource-filter-button"
+                          Appearance="@(NoFiltersSet ? ButtonAppearance.Default : ButtonAppearance.Primary)"
+                          IconEnd="@(new Icons.Regular.Size20.Filter())"
+                          @onclick="() => _isFilterPopupVisible = !_isFilterPopupVisible"
+                          data-tooltip="@(NoFiltersSet ? Loc[nameof(Dashboard.Resources.Resources.ResourcesNotFiltered)] : Loc[nameof(Dashboard.Resources.Resources.ResourcesFiltered)])"
+                          aria-label="@(NoFiltersSet ? Loc[nameof(Dashboard.Resources.Resources.ResourcesNotFiltered)] : Loc[nameof(Dashboard.Resources.Resources.ResourcesFiltered)])" />
+
+            <AspireMenuButton ButtonAppearance="ButtonAppearance.Default"
+                              ButtonClass="toolbar-button"
+                              Icon="@(new Icons.Regular.Size20.Options())"
+                              ItemsProvider="@(() => _resourcesMenuItems)"
+                              RestoreFocusOnItemClick="true"
+                              Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesChangeViewOptions)]" />
+        </div>;
+    }
+}

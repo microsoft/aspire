@@ -1,4 +1,4 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
@@ -10,7 +10,6 @@ using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
-using Aspire.Dashboard.Model.Assistant;
 using Aspire.Dashboard.Model.Otlp;
 using Aspire.Shared.ConsoleLogs;
 using Aspire.Dashboard.Otlp.Storage;
@@ -20,7 +19,9 @@ using Aspire.Dashboard.Utils;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
+using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
+using IToastService = Microsoft.FluentUI.AspNetCore.Components.INotificationService;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace Aspire.Dashboard.Components.Pages;
@@ -82,7 +83,9 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     public required ISessionStorage SessionStorage { get; init; }
 
     [Inject]
-    public required TelemetryRepository TelemetryRepository { get; init; }
+    public required DashboardDataSource DataSource { get; init; }
+
+    public ITelemetryRepository TelemetryRepository => DataSource.TelemetryRepository;
 
     [Inject]
     public required ILogger<ConsoleLogs> Logger { get; init; }
@@ -92,12 +95,6 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
     [Inject]
     public required IStringLocalizer<Dashboard.Resources.Resources> ResourcesLoc { get; init; }
-
-    [Inject]
-    public required IStringLocalizer<Dashboard.Resources.AIAssistant> AIAssistantLoc { get; init; }
-
-    [Inject]
-    public required IStringLocalizer<Dashboard.Resources.AIPrompts> AIPromptsLoc { get; init; }
 
     [Inject]
     public required IStringLocalizer<ControlsStrings> ControlsStringsLoc { get; init; }
@@ -113,9 +110,6 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
     [Inject]
     public required BrowserTimeProvider TimeProvider { get; init; }
-
-    [Inject]
-    public required IAIContextProvider AIContextProvider { get; init; }
 
     [Inject]
     public required PauseManager PauseManager { get; init; }
@@ -135,17 +129,40 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     [Inject]
     public required ResourceMenuBuilder ResourceMenuBuilder { get; init; }
 
+    [Inject]
+    public required IToastService ToastService { get; init; }
+
     [CascadingParameter]
     public required ViewportInformation ViewportInformation { get; init; }
+
+    /// <summary>
+    /// The resources layout hosting this page. When present, the layout's resource pane selects the resource
+    /// and displays resource commands, so the page doesn't display its own resource selector.
+    /// </summary>
+    [CascadingParameter]
+    public ResourcesLayout? ResourcesLayout { get; set; }
+
+    [CascadingParameter(Name = nameof(ResourcesLayout.ShowHiddenResources))]
+    public bool? LayoutShowHiddenResources { get; set; }
 
     [Parameter]
     public string? ResourceName { get; set; }
 
-    private record struct LogEntryToWrite(string ResourceName, LogEntry LogEntry, int? LineNumber);
+    /// <summary>
+    /// Gets or sets the resources selected in the resource list when several resources are selected. Their console
+    /// logs are displayed together, like the logs of all resources.
+    /// </summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = DashboardUrls.ResourceSelectionQueryName)]
+    public string[]? SelectedResourceNames { get; set; }
+
+    // Entries keep the subscription that read them. Changing the selection cancels the old subscriptions and clears the
+    // displayed logs, but batches they already queued are still in the channel, so the reader drops those.
+    private record struct LogEntryToWrite(ConsoleLogsSubscription Subscription, LogEntry LogEntry, int? LineNumber);
 
     private readonly CancellationTokenSource _resourceSubscriptionCts = new();
     private readonly ConcurrentDictionary<string, ResourceViewModel> _resourceByName = new(StringComparers.ResourceName);
-    private readonly Channel<LogEntryToWrite> _logEntryChannel = Channel.CreateUnbounded<LogEntryToWrite>(new UnboundedChannelOptions
+    private readonly Channel<IReadOnlyList<LogEntryToWrite>> _logEntryChannel = Channel.CreateUnbounded<IReadOnlyList<LogEntryToWrite>>(new UnboundedChannelOptions
     {
         SingleReader = true,
         SingleWriter = false
@@ -156,37 +173,19 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     private Task? _logEntryChannelReaderTask;
     private readonly ConcurrentDictionary<string, ConsoleLogsSubscription> _consoleLogsSubscriptions = new(StringComparers.ResourceName);
     private bool _isSubscribedToAll;
+    // The single resource whose logs are shown, or null for every resource. It's set for a missing resource's
+    // placeholder too, so its page knows the logs it shows belong to it. See OnParametersSetAsync.
+    private string? _subscribedResourceName;
+    private IReadOnlyList<string>? _allResourcesSelection;
     internal LogEntries _logEntries = null!;
     private readonly object _updateLogsLock = new object();
     private CancellationTokenSource? _showNoLogsMessageCts;
     private Task? _showNoLogsMessageDelayTask;
-    private AIContext? _aiContext;
     private LogViewer? _logViewerRef;
-    private Controls.TerminalView? _terminalViewRef;
-    private bool _selectedResourceHasTerminal;
-    private string? _terminalResourceName;
-    private int _terminalReplicaIndex;
-    private Controls.TerminalToolbarState? _terminalToolbarState;
-    private IReadOnlyList<Controls.TerminalSizePreset> _terminalSizePresets = Array.Empty<Controls.TerminalSizePreset>();
-
-    // View toggle for terminal resources. The page surfaces both LogViewer
-    // and TerminalView in MainSection (both stay mounted so flipping does
-    // not tear down the PTY or the log subscription) and uses CSS to hide
-    // the inactive one. For non-terminal resources only LogViewer is shown
-    // and this field is unused. The view is purely user-controlled — the
-    // page defaults to Console on resource selection and only changes via
-    // the ⋯ menu picker. There is no auto-switching in either direction:
-    // hosting messages (WaitFor, startup failures, stop/exit output) stay
-    // visible on Console until the user explicitly clicks Terminal.
-    private ConsoleLogsView _activeView = ConsoleLogsView.Console;
-    // Tracks the view that was rendered to the DOM on the previous render
-    // pass. When the active view flips back to Terminal we need to nudge
-    // xterm.js to relayout because the wrapper's display:none → visible
-    // transition may not trigger ResizeObserver in every browser.
-    private ConsoleLogsView? _lastRenderedView;
 
     // UI
     private SelectViewModel<ResourceTypeDetails> _allResource = null!;
+    private SelectViewModel<ResourceTypeDetails>? _missingResource;
     private AspirePageContentLayout? _contentLayout;
     private readonly List<CommandViewModel> _highlightedCommands = new();
     private readonly List<MenuButtonItem> _logsMenuItems = new();
@@ -198,6 +197,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     private bool _isTimestampUtc;
     private bool _noWrapLogs;
     private bool _showNoLogsMessage;
+    private bool _consoleLogsWereLoaded = true;
     private string _logFilter = string.Empty;
     public ConsoleLogsViewModel PageViewModel { get; set; } = null!;
     private IDisposable? _consoleLogsFiltersChangedSubscription;
@@ -209,10 +209,9 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     {
         TelemetryContextProvider.Initialize(TelemetryContext);
         _resourceSubscriptionToken = _resourceSubscriptionCts.Token;
-        _logEntries = new(Options.Value.Frontend.MaxConsoleLogCount);
+        _logEntries = new(DashboardUIHelpers.GetVirtualizedItemCount(Options.Value.Frontend.MaxConsoleLogCount));
         _allResource = new() { Id = null, Name = ControlsStringsLoc[nameof(ControlsStrings.LabelAll)] };
-        PageViewModel = new ConsoleLogsViewModel { SelectedResource = _allResource, Status = Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsLoadingResources)] };
-        _aiContext = CreateAIContext();
+        PageViewModel = new ConsoleLogsViewModel { SelectedResource = GetFallbackOption(), Status = Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsLoadingResources)] };
         _logEntryChannelReaderTask = StartLogEntryChannelReaderTask();
 
         _consoleLogsFiltersChangedSubscription = ConsoleLogsManager.OnFiltersChanged(async () =>
@@ -223,7 +222,11 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             await SubscribeAsync(isAllSelected, selectedResourceName);
         });
 
-        var consoleSettingsResult = await LocalStorage.GetUnprotectedAsync<ConsoleLogConsoleSettings>(BrowserStorageKeys.ConsoleLogConsoleSettings);
+        var consoleSettingsTask = LocalStorage.GetUnprotectedAsync<ConsoleLogConsoleSettings>(BrowserStorageKeys.ConsoleLogConsoleSettings);
+        var showHiddenResourcesTask = SessionStorage.GetAsync<bool>(BrowserStorageKeys.ResourcesShowHiddenResources);
+        var consoleLogsManagerTask = ConsoleLogsManager.EnsureInitializedAsync();
+
+        var consoleSettingsResult = await consoleSettingsTask;
         if (consoleSettingsResult.Value is { } consoleSettings)
         {
             _showTimestamp = consoleSettings.ShowTimestamp;
@@ -231,13 +234,13 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             _noWrapLogs = consoleSettings.NoWrapLogs;
         }
 
-        var showHiddenResources = await SessionStorage.GetAsync<bool>(BrowserStorageKeys.ResourcesShowHiddenResources);
+        var showHiddenResources = await showHiddenResourcesTask;
         if (showHiddenResources.Success)
         {
             _showHiddenResources = showHiddenResources.Value;
         }
 
-        await ConsoleLogsManager.EnsureInitializedAsync();
+        await consoleLogsManagerTask;
 
         var loadingTcs = new TaskCompletionSource();
 
@@ -266,7 +269,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                 return;
             }
 
-            var (snapshot, subscription) = await DashboardClient.SubscribeResourcesAsync(_resourceSubscriptionToken);
+            var (snapshot, subscription) = await DataSource.ResourceRepository.SubscribeResourcesAsync(_resourceSubscriptionToken);
 
             Logger.LogDebug("Received initial resource snapshot with {ResourceCount} resources.", snapshot.Length);
 
@@ -316,7 +319,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                         // (selected resource modified, or resources added/removed). Frequent property
                         // updates on non-selected resources (health checks, state transitions) don't
                         // require a full page re-render. Avoiding unnecessary re-renders prevents
-                        // FluentSearch's ImmediateDelay input buffer from being clobbered by stale
+                        // FluentTextInput's ImmediateDelay input buffer from being clobbered by stale
                         // parameter values pushed during the debounce window.
                         if (changeType == ResourceViewModelChangeType.Delete ||
                             isNewResource ||
@@ -330,7 +333,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                         // so if there is no selected resource when we
                         // receive an added resource, and that added resource name == ResourceName,
                         // we should mark it as selected
-                        if (ResourceName is not null && PageViewModel.SelectedResource is null && changeType == ResourceViewModelChangeType.Upsert && string.Equals(ResourceName, resource.Name, StringComparisons.ResourceName))
+                        if (ResourceName is not null && IsMissingResourceSelected() && changeType == ResourceViewModelChangeType.Upsert && string.Equals(ResourceName, resource.Name, StringComparisons.ResourceName))
                         {
                             SetSelectedResourceOption(resource);
                             needsRender = true;
@@ -368,32 +371,57 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             var hasNewLogEntry = false;
             lock (_updateLogsLock)
             {
-                foreach (var (resourceName, logEntry, lineNumber) in batch)
+                // Insert the read entries together: initial loads of several resources interleave their histories,
+                // which LogEntries merges in one pass instead of moving the buffer for each entry.
+                var entriesToInsert = new List<LogEntry>();
+                foreach (var logBatch in batch)
                 {
-                    // Console logs are filtered in the UI by the timestamp of the log entry.
-                    var timestampFilterDate = ConsoleLogsManager.GetFilterDate(resourceName);
-
-                    if (lineNumber != null)
+                    foreach (var (subscription, logEntry, lineNumber) in logBatch)
                     {
-                        // Set the base line number using the reported line number of the first log line.
-                        _logEntries.BaseLineNumber ??= lineNumber;
-                    }
+                        // A canceled subscription's entries belong to a selection that's no longer displayed.
+                        if (subscription.CancellationToken.IsCancellationRequested)
+                        {
+                            continue;
+                        }
 
-                    // Check if log entry is not displayed because of remove.
-                    if (logEntry.Timestamp is not null && timestampFilterDate is not null && !(logEntry.Timestamp > timestampFilterDate))
-                    {
-                        continue;
-                    }
+                        var resourceName = subscription.Resource.Name;
+                        // Console logs are filtered in the UI by the timestamp of the log entry.
+                        var timestampFilterDate = ConsoleLogsManager.GetFilterDate(resourceName);
 
-                    // Check if log entry is not displayed because of pause.
-                    if (_logEntries.ProcessPauseFilters(logEntry))
-                    {
-                        continue;
-                    }
+                        if (lineNumber != null)
+                        {
+                            // Set the base line number using the reported line number of the first log line.
+                            _logEntries.BaseLineNumber ??= lineNumber;
+                        }
 
-                    _logEntries.InsertSorted(logEntry);
-                    hasNewLogEntry = true;
+                        // Check if log entry is not displayed because of remove.
+                        if (logEntry.Timestamp is not null && timestampFilterDate is not null && !(logEntry.Timestamp > timestampFilterDate))
+                        {
+                            continue;
+                        }
+
+                        // Check if log entry is not displayed because of pause.
+                        if (_logEntries.ProcessPauseFilters(logEntry))
+                        {
+                            continue;
+                        }
+
+                        if (logEntry.Type is LogEntryType.Pause)
+                        {
+                            // A pause filters the entries read after it, so it's inserted before them.
+                            _logEntries.InsertSortedRange(entriesToInsert);
+                            entriesToInsert.Clear();
+                            _logEntries.InsertSorted(logEntry);
+                        }
+                        else
+                        {
+                            entriesToInsert.Add(logEntry);
+                        }
+                        hasNewLogEntry = true;
+                    }
                 }
+
+                _logEntries.InsertSortedRange(entriesToInsert);
             }
 
             await InvokeAsync(async () =>
@@ -411,8 +439,32 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     private SelectViewModel<ResourceTypeDetails> GetSelectedOption()
     {
         Debug.Assert(_resources is not null);
-        return _resources.GetResource(Logger, ResourceName, canSelectGrouping: true, fallbackViewModel: _allResource);
+        // The visibility filter applies to the picker, not to an explicit link.
+        var options = ResourceName is not null && !_showHiddenResources
+            ? ResourceSelectHelpers.CreateOptions(_resourceByName, Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsUnknownState)], showHiddenResources: true)
+            : _resources;
+        return options.GetResource(Logger, ResourceName, canSelectGrouping: true, fallbackViewModel: GetFallbackOption());
     }
+
+    // A page about one resource never falls back to every resource's logs: when the resource isn't known, for example
+    // a replica that was replaced, the page selects a placeholder for it and shows no logs. The layout's header says
+    // the resource wasn't found. If the resource appears later, the resource subscription selects it.
+    private SelectViewModel<ResourceTypeDetails> GetFallbackOption()
+    {
+        if (ResourceName is null)
+        {
+            return _allResource;
+        }
+
+        if (_missingResource is null || !string.Equals(_missingResource.Name, ResourceName, StringComparisons.ResourceName))
+        {
+            _missingResource = new() { Id = null, Name = ResourceName };
+        }
+
+        return _missingResource;
+    }
+
+    private bool IsMissingResourceSelected() => _missingResource is not null && PageViewModel.SelectedResource == _missingResource;
 
     private void SetStatus(ConsoleLogsViewModel viewModel, string statusName)
     {
@@ -423,9 +475,27 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     protected override async Task OnParametersSetAsync()
     {
         Logger.LogDebug("Initializing console logs view model.");
-        if (await this.InitializeViewModelAsync())
+
+        var showHiddenResources = LayoutShowHiddenResources ?? _showHiddenResources;
+        var visibilityChanged = _showHiddenResources != showHiddenResources;
+        if (visibilityChanged)
         {
-            return;
+            _showHiddenResources = showHiddenResources;
+            UpdateResourcesList();
+        }
+
+        // In the resources layout, the resource list owns the selection. The page doesn't restore a resource
+        // remembered in the session, which could differ from the selection.
+        if (ResourcesLayout is null)
+        {
+            if (await this.InitializeViewModelAsync())
+            {
+                return;
+            }
+        }
+        else
+        {
+            await UpdateViewModelFromQueryAsync(PageViewModel);
         }
 
         UpdateMenuButtons();
@@ -437,9 +507,20 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         // Check if subscription needs to change
         var needsNewSubscription = false;
 
-        if (isAllSelected != _isSubscribedToAll)
+        var allResourcesSelection = SelectedResourceNames is { Length: > 1 } && ResourcesLayout is not null ? SelectedResourceNames : null;
+
+        if (visibilityChanged && isAllSelected && allResourcesSelection is null)
+        {
+            needsNewSubscription = true;
+        }
+        else if (isAllSelected != _isSubscribedToAll)
         {
             Logger.LogDebug("Switching to or from 'All' mode");
+            needsNewSubscription = true;
+        }
+        else if (isAllSelected && !(_allResourcesSelection ?? []).SequenceEqual(allResourcesSelection ?? [], StringComparers.ResourceName))
+        {
+            Logger.LogDebug("Switching the resources displayed in 'All' mode");
             needsNewSubscription = true;
         }
         else if (!string.IsNullOrEmpty(selectedResourceName) && !_consoleLogsSubscriptions.ContainsKey(selectedResourceName))
@@ -447,6 +528,16 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             Logger.LogDebug("Switching to different single resource: {ResourceName}", selectedResourceName);
             needsNewSubscription = true;
         }
+        else if (IsMissingResourceSelected() && !string.Equals(_subscribedResourceName, ResourceName, StringComparisons.ResourceName))
+        {
+            // Navigated to a resource that doesn't exist, from another resource's logs. Those logs must not keep
+            // streaming under the missing resource's header. When the shown resource is deleted instead, the
+            // placeholder replaces it without a navigation and the subscribed name matches, so its logs are kept.
+            Logger.LogDebug("Switching to missing resource: {ResourceName}", ResourceName);
+            needsNewSubscription = true;
+        }
+
+        _allResourcesSelection = allResourcesSelection;
 
         if (needsNewSubscription)
         {
@@ -456,74 +547,13 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         UpdateTelemetryProperties();
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        // After a layout transition (e.g. mobile→desktop viewport flip moves
-        // the toolbar back inline from the mobile filter dialog) the toolbar
-        // RenderFragment re-evaluates against the page's current state. If
-        // _terminalToolbarState was cleared during the transition but the
-        // JS terminal is still alive in MainSection, the toolbar would not
-        // re-render until the JS side happens to push a new snapshot — and
-        // JS suppresses no-op pushes via change detection. Ask JS to re-push
-        // so the toolbar controls reappear.
-        if (_selectedResourceHasTerminal &&
-            _terminalViewRef is { } terminalView &&
-            _terminalToolbarState is null)
-        {
-            await terminalView.RefreshToolbarStateAsync();
-        }
-
-        // Detect a view-flip TO Terminal and prod xterm to relayout. The
-        // wrapper element transitions from display:none to visible on this
-        // render and ResizeObserver is not guaranteed to fire for that
-        // box-tree change. Without this nudge xterm can stay sized to its
-        // pre-hide dimensions until the next external resize.
-        if (_selectedResourceHasTerminal &&
-            _activeView == ConsoleLogsView.Terminal &&
-            _lastRenderedView != ConsoleLogsView.Terminal &&
-            _terminalViewRef is { } terminalForLayout)
-        {
-            await terminalForLayout.RefreshLayoutAsync();
-        }
-
-        _lastRenderedView = _activeView;
-    }
-
     private async Task SubscribeAsync(bool isAllSelected, string? selectedResourceName)
     {
         Logger.LogDebug("Subscription change needed. IsAllSelected: {IsAllSelected}, SelectedResource: {SelectedResource}", isAllSelected, selectedResourceName);
-        _aiContext?.ContextHasChanged();
 
-        // Detect whether the selected resource has terminal support
-        _selectedResourceHasTerminal = false;
-        _terminalResourceName = null;
-        _terminalReplicaIndex = 0;
-        // Drop any prior terminal's toolbar state so we don't briefly render
-        // the wrong badge/dims/dropdown for the new resource while the JS
-        // terminal is initializing and pushing its first snapshot.
-        _terminalToolbarState = null;
-        // Default the view to Console on every resource change so pre-PTY
-        // hosting messages (WaitFor, startup failures) are visible immediately
-        // on selection. The user picks Terminal explicitly from the ⋯ menu.
-        _activeView = ConsoleLogsView.Console;
-
-        if (!isAllSelected && selectedResourceName is not null &&
-            _resourceByName.TryGetValue(selectedResourceName, out var selectedResource) &&
-            selectedResource.HasTerminal() &&
-            selectedResource.TryGetTerminalReplicaInfo(out var replicaIndex, out _))
-        {
-            _selectedResourceHasTerminal = true;
-            _terminalResourceName = selectedResource.DisplayName;
-            _terminalReplicaIndex = replicaIndex;
-            Logger.LogDebug("Resource '{ResourceName}' has terminal at replica {ReplicaIndex}", selectedResourceName, replicaIndex);
-            // Intentionally fall through to the normal subscription path so
-            // the resource's console log stream is collected even while the
-            // user is on the Terminal view. The Console view in the View
-            // dropdown shows these logs and they're needed for pre-PTY
-            // hosting messages (WaitFor, startup failures) and post-PTY
-            // exit messages — flipping to the Terminal view should never
-            // cause us to miss anything from the console stream.
-        }
+        var selectedResource = selectedResourceName is not null
+            ? _resourceByName.GetValueOrDefault(selectedResourceName)
+            : null;
 
         // Cancel all existing subscriptions
         await CancelAllSubscriptionsAsync();
@@ -536,23 +566,30 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         }
         ResetNoLogsMessage();
 
+        _consoleLogsWereLoaded = !DashboardClient.IsReadOnly || WereConsoleLogsLoaded(isAllSelected, selectedResource);
+
         await InvokeAsync(_logViewerRef.SafeRefreshDataAsync);
 
         if (isAllSelected)
         {
             // Subscribe to all available resources
             _isSubscribedToAll = true;
+            _subscribedResourceName = null;
             await SubscribeToAllResourcesAsync();
         }
-        else if (selectedResourceName is not null && _resourceByName.TryGetValue(selectedResourceName, out var resource))
+        else if (selectedResource is not null)
         {
             // Subscribe to single resource
             _isSubscribedToAll = false;
-            await SubscribeToSingleResourceAsync(resource);
+            _subscribedResourceName = selectedResource.Name;
+            await SubscribeToSingleResourceAsync(selectedResource);
         }
         else
         {
-            Logger.LogDebug("Unexpected state. Unknown resource '{ResourceName}' selected.", selectedResourceName);
+            // A missing resource's placeholder, or a resource that isn't known yet: no logs until the resource appears.
+            _isSubscribedToAll = false;
+            _subscribedResourceName = IsMissingResourceSelected() ? ResourceName : selectedResourceName;
+            Logger.LogDebug("No resource to subscribe to for '{ResourceName}'.", _subscribedResourceName);
         }
 
         if (!_consoleLogsSubscriptions.IsEmpty)
@@ -560,14 +597,32 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             StartNoLogsMessageDelay();
         }
 
-        // Rebuild the options menu now that _selectedResourceHasTerminal
-        // reflects the new selection. The earlier UpdateMenuButtons() call
-        // in OnParametersSetAsync ran before this method updated the flag,
-        // so without this the menu keeps the previous resource's shape —
-        // e.g. the Console/Terminal view toggle would linger on a resource
-        // that has no WithTerminal(), and be missing on the reverse switch.
         UpdateMenuButtons();
     }
+
+    private bool WereConsoleLogsLoaded(bool isAllSelected, ResourceViewModel? selectedResource)
+    {
+        if (isAllSelected)
+        {
+            return _resourceByName.Values
+                .Where(IsIncludedInAllResources)
+                .Any(resource => resource.ConsoleLogsLoaded);
+        }
+
+        return selectedResource?.ConsoleLogsLoaded == true;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether a resource's console logs are displayed in 'All' mode. When several resources
+    /// are selected in the resource list, only they are displayed.
+    /// </summary>
+    private bool IsIncludedInAllResources(ResourceViewModel resource) => _allResourcesSelection is { } selection
+        ? ResourcesLayout.IsResourceInSelection(resource, selection)
+        : !resource.IsResourceHidden(_showHiddenResources);
+
+    private string GetNoLogsMessage() => _consoleLogsWereLoaded
+        ? Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsNoLogsFound)]
+        : Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsNotCapturedForRun)];
 
     private bool IsAllSelected()
     {
@@ -582,159 +637,87 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
         var selectedResource = GetSelectedResource();
 
-        // View toggle (Console / Terminal): only meaningful for terminal-
-        // enabled resources; keeps the menu identical to today for the common
-        // no-terminal case.
-        if (_selectedResourceHasTerminal)
+        var isDownloadLogsDisabled = PageViewModel.SelectedResource is null && !_isSubscribedToAll;
+
+        _logsMenuItems.Add(new()
         {
-            _logsMenuItems.Add(new()
-            {
-                OnClick = () => HandleViewChangedAsync(nameof(ConsoleLogsView.Console)),
-                Text = Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsViewConsoleOption)],
-            });
-
-            _logsMenuItems.Add(new()
-            {
-                OnClick = () => HandleViewChangedAsync(nameof(ConsoleLogsView.Terminal)),
-                Text = Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsViewTerminalOption)],
-            });
-
-            _logsMenuItems.Add(new()
-            {
-                IsDivider = true
-            });
-        }
-
-        if (_activeView == ConsoleLogsView.Terminal)
-        {
-            // Terminal-only items: font +/- and a nested Terminal dimensions
-            // submenu carrying the same presets the old inline toolbar used.
-            // We render these unconditionally so the menu structure is stable
-            // even before the first toolbar-state snapshot arrives; enabled
-            // state and current font readout come from _terminalToolbarState
-            // when present.
-            var terminalState = _terminalToolbarState;
-            var fontPx = terminalState?.FontPx ?? 0;
-            var fontControlsEnabled = terminalState?.FontControlsEnabled ?? false;
-            var sizeSelectEnabled = terminalState?.SizeSelectEnabled ?? false;
-
-            _logsMenuItems.Add(new()
-            {
-                OnClick = TerminalFontMinusAsync,
-                Text = Loc[nameof(Dashboard.Resources.ConsoleLogs.TerminalToolbarDecreaseFontSize)],
-                Icon = new Icons.Regular.Size16.Subtract(),
-                IsDisabled = !fontControlsEnabled || fontPx <= TerminalFontMin,
-            });
-
-            _logsMenuItems.Add(new()
-            {
-                OnClick = TerminalFontPlusAsync,
-                Text = Loc[nameof(Dashboard.Resources.ConsoleLogs.TerminalToolbarIncreaseFontSize)],
-                Icon = new Icons.Regular.Size16.Add(),
-                IsDisabled = !fontControlsEnabled || fontPx >= TerminalFontMax,
-            });
-
-            if (_terminalSizePresets.Count > 0)
-            {
-                var nested = new List<MenuButtonItem>();
-                foreach (var preset in _terminalSizePresets)
+            IsDisabled = isDownloadLogsDisabled,
+            Text = Loc[nameof(Dashboard.Resources.ConsoleLogs.DownloadLogs)],
+            Icon = new Icons.Regular.Size16.ArrowDownload(),
+            NestedMenuItems =
+            [
+                new()
                 {
-                    var value = preset.Value;
-                    nested.Add(new()
-                    {
-                        OnClick = () => TerminalSizeChangedAsync(value),
-                        Text = preset.Label,
-                        IsDisabled = !sizeSelectEnabled,
-                    });
+                    IsDisabled = isDownloadLogsDisabled,
+                    OnClick = DownloadTextLogsAsync,
+                    Text = Loc[nameof(Dashboard.Resources.ConsoleLogs.DownloadLogsAsText)],
+                    Icon = new Icons.Regular.Size16.DocumentText()
+                },
+                new()
+                {
+                    IsDisabled = isDownloadLogsDisabled,
+                    OnClick = DownloadCsvLogsAsync,
+                    Text = Loc[nameof(Dashboard.Resources.ConsoleLogs.DownloadLogsAsCsv)],
+                    Icon = new Icons.Regular.Size16.DocumentTable()
                 }
+            ]
+        });
 
-                _logsMenuItems.Add(new()
-                {
-                    Text = Loc[nameof(Dashboard.Resources.ConsoleLogs.TerminalToolbarGridSize)],
-                    Icon = new Icons.Regular.Size16.ArrowExpand(),
-                    NestedMenuItems = nested,
-                });
-            }
-        }
-        else
+        _logsMenuItems.Add(new()
         {
-            // Console-view items: preserved from the original menu.
-            var isDownloadLogsDisabled = PageViewModel.SelectedResource is null && !_isSubscribedToAll;
+            IsDivider = true
+        });
 
-            _logsMenuItems.Add(new()
-            {
-                IsDisabled = isDownloadLogsDisabled,
-                Text = Loc[nameof(Dashboard.Resources.ConsoleLogs.DownloadLogs)],
-                Icon = new Icons.Regular.Size16.ArrowDownload(),
-                NestedMenuItems =
-                [
-                    new()
+        // Only show the "Hide hidden resources" menu item when viewing all resources
+        // Use IsAllSelected() instead of _isSubscribedToAll because UpdateMenuButtons()
+        // can be called before the subscription is established
+        if (IsAllSelected())
+        {
+            CommonMenuItems.AddToggleHiddenResourcesMenuItem(
+                _logsMenuItems,
+                ControlsStringsLoc,
+                _showHiddenResources,
+                _resourceByName.Values,
+                SessionStorage,
+                EventCallback.Factory.Create<bool>(this, async
+                value =>
+                {
+                    if (ResourcesLayout is { } layout)
                     {
-                        IsDisabled = isDownloadLogsDisabled,
-                        OnClick = DownloadTextLogsAsync,
-                        Text = Loc[nameof(Dashboard.Resources.ConsoleLogs.DownloadLogsAsText)],
-                        Icon = new Icons.Regular.Size16.DocumentText()
-                    },
-                    new()
-                    {
-                        IsDisabled = isDownloadLogsDisabled,
-                        OnClick = DownloadCsvLogsAsync,
-                        Text = Loc[nameof(Dashboard.Resources.ConsoleLogs.DownloadLogsAsCsv)],
-                        Icon = new Icons.Regular.Size16.DocumentTable()
+                        await layout.ShowHiddenResourcesChanged.InvokeAsync(value);
                     }
-                ]
-            });
-
-            _logsMenuItems.Add(new()
-            {
-                IsDivider = true
-            });
-
-            // Only show the "Hide hidden resources" menu item when viewing all resources
-            // Use IsAllSelected() instead of _isSubscribedToAll because UpdateMenuButtons()
-            // can be called before the subscription is established
-            if (IsAllSelected())
-            {
-                CommonMenuItems.AddToggleHiddenResourcesMenuItem(
-                    _logsMenuItems,
-                    ControlsStringsLoc,
-                    _showHiddenResources,
-                    _resourceByName.Values,
-                    SessionStorage,
-                    EventCallback.Factory.Create<bool>(this, async
-                    value =>
+                    else
                     {
                         _showHiddenResources = value;
                         UpdateResourcesList();
-                        UpdateMenuButtons();
+                        await SubscribeAsync(isAllSelected: true, selectedResourceName: null);
+                    }
 
-                        await this.RefreshIfMobileAsync(_contentLayout);
-                    }));
-            }
-
-            _logsMenuItems.Add(new()
-            {
-                OnClick = () => ToggleTimestampAsync(showTimestamp: !_showTimestamp, isTimestampUtc: _isTimestampUtc),
-                Text = _showTimestamp ? Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsTimestampHide)] : Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsTimestampShow)],
-                Icon = new Icons.Regular.Size16.CalendarClock()
-            });
-
-            _logsMenuItems.Add(new()
-            {
-                OnClick = () => ToggleTimestampAsync(showTimestamp: _showTimestamp, isTimestampUtc: !_isTimestampUtc),
-                Text = Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsTimestampShowUtc)],
-                Icon = _isTimestampUtc ? new Icons.Regular.Size16.CheckboxChecked() : new Icons.Regular.Size16.CheckboxUnchecked(),
-                IsDisabled = !_showTimestamp
-            });
-
-            _logsMenuItems.Add(new()
-            {
-                OnClick = () => ToggleWrapLogsAsync(noWrapLogs: !_noWrapLogs),
-                Text = _noWrapLogs ? Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsWrapLogs)] : Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsNoWrapLogs)],
-                Icon = _noWrapLogs ? new Icons.Regular.Size16.TextWrap() : new Icons.Regular.Size16.TextWrapOff()
-            });
+                    await this.RefreshIfMobileAsync(_contentLayout);
+                }));
         }
 
+        _logsMenuItems.Add(new()
+        {
+            OnClick = () => ToggleTimestampAsync(showTimestamp: !_showTimestamp, isTimestampUtc: _isTimestampUtc),
+            Text = _showTimestamp ? Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsTimestampHide)] : Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsTimestampShow)],
+            Icon = new Icons.Regular.Size16.CalendarClock()
+        });
+
+        _logsMenuItems.Add(new()
+        {
+            OnClick = () => ToggleTimestampAsync(showTimestamp: _showTimestamp, isTimestampUtc: !_isTimestampUtc),
+            Text = Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsTimestampShowUtc)],
+            Icon = _isTimestampUtc ? new Icons.Regular.Size16.CheckboxChecked() : new Icons.Regular.Size16.CheckboxUnchecked(),
+            IsDisabled = !_showTimestamp
+        });
+
+        _logsMenuItems.Add(new()
+        {
+            OnClick = () => ToggleWrapLogsAsync(noWrapLogs: !_noWrapLogs),
+            Text = _noWrapLogs ? Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsWrapLogs)] : Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsNoWrapLogs)],
+            Icon = _noWrapLogs ? new Icons.Regular.Size16.TextWrap() : new Icons.Regular.Size16.TextWrapOff()
+        });
         if (selectedResource != null)
         {
             if (ViewportInformation.IsDesktop)
@@ -748,12 +731,13 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                 _resourceByName,
                 EventCallback.Factory.Create(this, () =>
                 {
-                    NavigationManager.NavigateTo(DashboardUrls.ResourcesUrl(resource: selectedResource.Name));
+                    NavigationManager.NavigateTo(DashboardUrls.ResourceOverviewUrl(selectedResource.Name));
                     return Task.CompletedTask;
                 }),
                 EventCallback.Factory.Create<CommandViewModel>(this, ExecuteResourceCommandAsync),
                 (resource, command) => DashboardCommandExecutor.IsExecuting(resource.Name, command.Name),
                 showViewDetails: true,
+                showTerminalItem: true,
                 showConsoleLogsItem: false,
                 showUrls: true);
         }
@@ -833,7 +817,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     private async Task SubscribeToAllResourcesAsync()
     {
         var availableResources = _resourceByName.Values
-            .Where(r => !r.IsResourceHidden(_showHiddenResources))
+            .Where(IsIncludedInAllResources)
             .ToList();
 
         Logger.LogDebug("Subscribing to {ResourceCount} resources for 'All' view.", availableResources.Count);
@@ -938,35 +922,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         bool showHiddenResources,
         out SelectViewModel<ResourceTypeDetails>? optionToSelect)
     {
-        var builder = ImmutableList.CreateBuilder<SelectViewModel<ResourceTypeDetails>>();
-
-        foreach (var grouping in resourcesByName
-            .Where(r => !r.Value.IsResourceHidden(showHiddenResources))
-            .OrderBy(c => c.Value, ResourceViewModelNameComparer.Instance)
-            .GroupBy(r => r.Value.DisplayName, StringComparers.ResourceName))
-        {
-            string resourceName;
-
-            if (grouping.Count() > 1)
-            {
-                resourceName = grouping.Key;
-
-                builder.Add(new SelectViewModel<ResourceTypeDetails>
-                {
-                    Id = ResourceTypeDetails.CreateResourceGrouping(resourceName, true),
-                    Name = resourceName
-                });
-            }
-            else
-            {
-                resourceName = grouping.First().Value.DisplayName;
-            }
-
-            foreach (var resource in grouping.Select(g => g.Value).OrderBy(r => r, ResourceViewModelNameComparer.Instance))
-            {
-                builder.Add(ToOption(resource, grouping.Count() > 1, resourceName));
-            }
-        }
+        var builder = ResourceSelectHelpers.CreateOptions(resourcesByName, resourceUnknownStateText, showHiddenResources).ToBuilder();
 
         // If there are multiple resources, add "All" option.
         // If there is one resource then it is automatically selected.
@@ -983,44 +939,29 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
         return builder.ToImmutableList();
 
-        SelectViewModel<ResourceTypeDetails> ToOption(ResourceViewModel resource, bool isReplica, string resourceName)
-        {
-            var id = isReplica
-                ? ResourceTypeDetails.CreateReplicaInstance(resource.Name, resourceName)
-                : ResourceTypeDetails.CreateSingleton(resource.Name, resourceName);
-
-            return new SelectViewModel<ResourceTypeDetails>
-            {
-                Id = id,
-                Name = GetDisplayText()
-            };
-
-            string GetDisplayText()
-            {
-                var resourceName = ResourceViewModel.GetResourceName(resource, resourcesByName);
-
-                if (resource.HasNoState())
-                {
-                    return $"{resourceName} ({resourceUnknownStateText})";
-                }
-
-                if (resource.IsRunningState())
-                {
-                    return resourceName;
-                }
-
-                return $"{resourceName} ({resource.State})";
-            }
-        }
     }
 
     private void UpdateResourcesList()
     {
-        _resources = GetConsoleLogResourceSelectViewModels(_resourceByName, _allResource, Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsUnknownState)], _showHiddenResources, out var optionToSelect);
+        var unknownStateText = Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsUnknownState)];
+        if (ResourcesLayout is not null)
+        {
+            // The layout owns selection, and a named route isn't limited by the resource list's visibility.
+            _resources = ResourceSelectHelpers.CreateOptions(_resourceByName, unknownStateText, showHiddenResources: true);
+            return;
+        }
 
+        _resources = GetConsoleLogResourceSelectViewModels(_resourceByName, _allResource, unknownStateText, _showHiddenResources, out var optionToSelect);
         if (optionToSelect is not null)
         {
-            PageViewModel.SelectedResource = optionToSelect;
+            if (ResourcesLayout is not null || _isSubscribedToAll)
+            {
+                _resources = _resources.Insert(0, _allResource);
+            }
+            else
+            {
+                PageViewModel.SelectedResource = optionToSelect;
+            }
         }
     }
 
@@ -1056,9 +997,11 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                     var pauseIntervals = PauseManager.ConsoleLogPauseIntervals;
                     Logger.LogDebug("Adding {PauseIntervalsCount} pause intervals on initial logs load.", pauseIntervals.Length);
 
-                    foreach (var priorPause in pauseIntervals)
+                    if (pauseIntervals.Length > 0)
                     {
-                        _logEntryChannel.Writer.TryWrite(new LogEntryToWrite(subscription.Resource.Name, LogEntry.CreatePause(GetResourceName(subscription.Resource), priorPause.Start, priorPause.End), LineNumber: null));
+                        _logEntryChannel.Writer.TryWrite(pauseIntervals
+                            .Select(priorPause => new LogEntryToWrite(subscription, LogEntry.CreatePause(GetResourceName(subscription.Resource), priorPause.Start, priorPause.End), LineNumber: null))
+                            .ToArray());
                     }
                 }
 
@@ -1074,12 +1017,13 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                         continue;
                     }
 
-                    foreach (var (lineNumber, content, isErrorOutput) in batch)
-                    {
-                        var logEntry = logParser.CreateLogEntry(content, isErrorOutput, resourcePrefix);
-
-                        _logEntryChannel.Writer.TryWrite(new LogEntryToWrite(subscription.Resource.Name, logEntry, lineNumber));
-                    }
+                    // Publish the source batch atomically. Publishing each parsed line separately
+                    // lets the reader drain a partial batch and render an intermediate end anchor.
+                    var logEntries = batch.Select(line => new LogEntryToWrite(
+                        subscription,
+                        logParser.CreateLogEntry(line.Content, line.IsErrorMessage, resourcePrefix),
+                        line.LineNumber)).ToArray();
+                    _logEntryChannel.Writer.TryWrite(logEntries);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -1133,7 +1077,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
             // If we're subscribed to all resources and this is a new resource, subscribe to it
             if (_isSubscribedToAll && !_consoleLogsSubscriptions.ContainsKey(resource.Name) &&
-                !resource.IsResourceHidden(_showHiddenResources))
+                IsIncludedInAllResources(resource))
             {
                 await SubscribeToSingleResourceAsync(resource);
             }
@@ -1159,9 +1103,17 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
             if (string.Equals(PageViewModel.SelectedResource.Id?.InstanceId, resource.Name, StringComparisons.ResourceName))
             {
-                // The selected resource was deleted
-                PageViewModel.SelectedResource = _allResource;
-                await HandleSelectedOptionChangedAsync();
+                // The selected resource was deleted. A page about that resource keeps the logs it has and selects the
+                // placeholder for the missing resource, rather than switching to every resource's logs.
+                if (ResourceName is not null)
+                {
+                    PageViewModel.SelectedResource = GetFallbackOption();
+                }
+                else
+                {
+                    PageViewModel.SelectedResource = _allResource;
+                    await HandleSelectedOptionChangedAsync();
+                }
             }
 
             UpdateResourcesList();
@@ -1204,11 +1156,13 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         }
     }
 
-    private string GetFileName(string extension)
+    internal string GetFileName(string extension)
     {
+        // A missing resource's placeholder has no ID, only the requested name. Its logs can still be downloaded, for
+        // example the logs kept from a replica that was removed.
         var fileNamePrefix = _isSubscribedToAll
             ? "AllResources"
-            : string.Join("_", PageViewModel.SelectedResource.Id!.InstanceId!.Split(Path.GetInvalidFileNameChars()));
+            : string.Join("_", (PageViewModel.SelectedResource.Id?.InstanceId ?? PageViewModel.SelectedResource.Name).Split(Path.GetInvalidFileNameChars()));
 
         return $"{fileNamePrefix}-{TimeProvider.GetLocalNow().ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture)}.{extension}";
     }
@@ -1216,6 +1170,12 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     private async Task ClearConsoleLogs(ResourceKey? key)
     {
         var now = TimeProvider.GetUtcNow().UtcDateTime;
+        var resourceNames = key is null
+            ? DataSource.ResourceRepository.GetResources().Select(resource => resource.Name).ToList()
+            : [key.Value.ToString()];
+
+        await DataSource.ResourceRepository.ClearConsoleLogsAsync(resourceNames, now);
+
         var newFilters = key is null
             ? ConsoleLogsFilters.CreateClearAll(now)
             : ConsoleLogsManager.Filters.WithResourceCleared(key.Value.ToString(), now);
@@ -1224,6 +1184,10 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         // This makes remove behavior persistent which matches removing telemetry.
         await ConsoleLogsManager.UpdateFiltersAsync(newFilters);
     }
+
+    private DateTime? PausedAt => PauseManager.ConsoleLogPauseIntervals.LastOrDefault() is { End: null } pause
+        ? pause.Start
+        : null;
 
     private void OnPausedChanged(bool isPaused)
     {
@@ -1241,7 +1205,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                     foreach (var subscription in _consoleLogsSubscriptions.Values)
                     {
                         Logger.LogDebug("Inserting new pause log entry for {Resource} starting at {StartTimestamp}.", subscription.Resource.Name, timestamp);
-                        _logEntryChannel.Writer.TryWrite(new LogEntryToWrite(subscription.Resource.Name, LogEntry.CreatePause(GetResourceName(subscription.Resource), timestamp), LineNumber: null));
+                        _logEntryChannel.Writer.TryWrite([new LogEntryToWrite(subscription, LogEntry.CreatePause(GetResourceName(subscription.Resource), timestamp), LineNumber: null)]);
                     }
                 }
                 else
@@ -1267,7 +1231,6 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
     public async ValueTask DisposeAsync()
     {
-        _aiContext?.Dispose();
         ResetNoLogsMessage();
         _showNoLogsMessageCts?.Cancel();
         await TaskHelpers.WaitIgnoreCancelAsync(_showNoLogsMessageDelayTask);
@@ -1280,6 +1243,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         await TaskHelpers.WaitIgnoreCancelAsync(_logEntryChannelReaderTask);
 
         await CancelAllSubscriptionsAsync();
+
         TelemetryContext.Dispose();
     }
 
@@ -1303,7 +1267,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                 viewModel.Status ??= Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsLogsNotYetAvailable)];
                 return Task.CompletedTask;
             }
-            else if (TryGetSingleResource() is { } r)
+            else if (ResourcesLayout is null && TryGetSingleResource() is { } r)
             {
                 // If there is no resource selected and there is only one resource available, select it.
                 viewModel.SelectedResource = _resources.GetResource(Logger, r.Name, canSelectGrouping: false, fallbackViewModel: _allResource);
@@ -1324,7 +1288,8 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
     public string GetUrlFromSerializableViewModel(ConsoleLogsPageState serializable)
     {
-        return DashboardUrls.ConsoleLogsUrl(serializable.SelectedResource);
+        var url = DashboardUrls.ConsoleLogsUrl(serializable.SelectedResource);
+        return serializable.SelectedResource is null && ResourcesLayout is not null ? ResourcesLayout.AddSelectionToUrl(url) : url;
     }
 
     public ConsoleLogsPageState ConvertViewModelToSerializable()
@@ -1335,138 +1300,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         return new ConsoleLogsPageState(selectedResourceName);
     }
 
-    private AIContext CreateAIContext()
-    {
-        return AIContextProvider.AddNew(nameof(ConsoleLogs), c =>
-        {
-            c.BuildIceBreakers = (builder, context) =>
-            {
-                if (GetSelectedResource() is { } selectedResource)
-                {
-                    builder.ConsoleLogs(context, selectedResource);
-                }
-                else
-                {
-                    builder.ConsoleLogs(context);
-                }
-            };
-        });
-    }
-
-    // --- Terminal toolbar wiring -----------------------------------------
-    //
-    // The TerminalView component pushes a TerminalToolbarState snapshot up
-    // here whenever the underlying xterm/HMP1 state changes (role flips,
-    // resize, font change). Those snapshots drive the page-level toolbar
-    // that replaces the in-frame chrome the terminal used to render itself.
-    // JS remains the source of truth for terminal state; this layer just
-    // mirrors the latest snapshot and routes user actions back to JS via
-    // the TerminalView public methods.
-    private const int TerminalFontStep = 1;
-    private const int TerminalFontMin = 4;
-    private const int TerminalFontMax = 72;
-
-    private async Task OnTerminalToolbarStateChangedAsync(Controls.TerminalToolbarState state)
-    {
-        _terminalToolbarState = state;
-
-        // First snapshot after init — fetch the size preset list once so
-        // the dropdown stays in sync with whatever JS knows how to handle.
-        if (_terminalSizePresets.Count == 0 && _terminalViewRef is not null)
-        {
-            // The JS side ships labels as English string literals (it has no
-            // localization stack of its own). Numeric labels like "80×24" are
-            // language-neutral and pass through unchanged, but "Auto" is an
-            // English word and must come from the dashboard's .resx so it
-            // matches the rest of the terminal toolbar in every supported
-            // culture. Apply the localized label here, where we still have
-            // access to IStringLocalizer<Resources.ConsoleLogs>, before
-            // handing the list to FluentSelect.
-            var presets = await _terminalViewRef.GetSizePresetsAsync();
-            _terminalSizePresets = presets
-                .Select(p => p.Value == "auto"
-                    ? p with { Label = Loc[nameof(Dashboard.Resources.ConsoleLogs.TerminalToolbarGridSizeAuto)] }
-                    : p)
-                .ToList();
-        }
-
-        UpdateMenuButtons();
-        StateHasChanged();
-    }
-
-    private Task HandleViewChangedAsync(string? newView)
-    {
-        if (newView is null)
-        {
-            return Task.CompletedTask;
-        }
-
-        // Parse defensively so a bad enum value can't tear down the page.
-        // The menu-item click handlers pass nameof(...) literals today, but
-        // this indirection keeps the entry point safe if it grows a new
-        // caller.
-        if (!Enum.TryParse<ConsoleLogsView>(newView, ignoreCase: true, out var parsed))
-        {
-            return Task.CompletedTask;
-        }
-
-        // Menu items for Terminal are only rendered when the current
-        // resource supports terminal (see UpdateMenuButtons — Terminal
-        // menu items are gated on _selectedResourceHasTerminal). But
-        // a Terminal click can still land here after the selection has
-        // moved to a non-terminal resource (e.g. the user clicked
-        // Terminal on the menu, then the resource-selector re-selected
-        // a shell-less resource before this handler ran). Switching to
-        // Terminal in that state hides the search/menu toolbar (the
-        // razor markup only renders it for Console view or
-        // terminal-enabled resources) and leaves the page in a broken
-        // state until the user selects another resource. Fall back to
-        // Console when the current selection can't host a terminal.
-        if (parsed == ConsoleLogsView.Terminal && !_selectedResourceHasTerminal)
-        {
-            parsed = ConsoleLogsView.Console;
-        }
-
-        _activeView = parsed;
-        UpdateMenuButtons();
-        StateHasChanged();
-        return Task.CompletedTask;
-    }
-
-    // Test-only accessors. The view-toggle behavior is reachable from bUnit
-    // only by inspecting the internal state — the user-visible signal
-    // (display:none on a wrapper div) is awkward to assert against in
-    // bUnit. These mirror existing internal hooks (e.g. _logEntries) used
-    // by ConsoleLogsTests.
-    internal ConsoleLogsView ActiveViewForTest => _activeView;
-    internal Task HandleViewChangedForTestAsync(string? newView) => HandleViewChangedAsync(newView);
-
-    private Task TerminalFontMinusAsync()
-    {
-        if (_terminalToolbarState is not { } s || _terminalViewRef is null)
-        {
-            return Task.CompletedTask;
-        }
-        return _terminalViewRef.SetFontSizeAsync(Math.Max(TerminalFontMin, s.FontPx - TerminalFontStep));
-    }
-
-    private Task TerminalFontPlusAsync()
-    {
-        if (_terminalToolbarState is not { } s || _terminalViewRef is null)
-        {
-            return Task.CompletedTask;
-        }
-        return _terminalViewRef.SetFontSizeAsync(Math.Min(TerminalFontMax, s.FontPx + TerminalFontStep));
-    }
-
-    private Task TerminalSizeChangedAsync(string? newKey)
-    {
-        if (newKey is null || _terminalViewRef is null)
-        {
-            return Task.CompletedTask;
-        }
-        return _terminalViewRef.SetSizeModeAsync(newKey);
-    }
+    internal IReadOnlyList<MenuButtonItem> LogsMenuItemsForTest => _logsMenuItems;
 
     // IComponentWithTelemetry impl
     public ComponentTelemetryContext TelemetryContext { get; } = new(ComponentType.Page, TelemetryComponentIds.ConsoleLogs);
@@ -1478,16 +1312,4 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         ], Logger);
     }
 
-    /// <summary>
-    /// The two MainSection contents the <see cref="ConsoleLogs"/> page can show
-    /// for a resource that has <c>WithTerminal()</c> applied. Non-terminal
-    /// resources implicitly always show <see cref="Console"/>.
-    /// </summary>
-    public enum ConsoleLogsView
-    {
-        /// <summary>The resource's standard log stream (LogViewer).</summary>
-        Console,
-        /// <summary>The interactive xterm.js terminal (TerminalView).</summary>
-        Terminal,
-    }
 }

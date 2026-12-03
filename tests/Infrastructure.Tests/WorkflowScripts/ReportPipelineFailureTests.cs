@@ -15,7 +15,7 @@ public sealed class ReportPipelineFailureTests : IDisposable
 {
     private static readonly JsonSerializerOptions s_jsonOptions = new(JsonSerializerDefaults.Web);
 
-    private readonly TestTempDirectory _tempDirectory = new();
+    private readonly TemporaryWorkspace _workspace;
     private readonly string _repoRoot;
     private readonly string _harnessPath;
     private readonly ITestOutputHelper _output;
@@ -23,11 +23,12 @@ public sealed class ReportPipelineFailureTests : IDisposable
     public ReportPipelineFailureTests(ITestOutputHelper output)
     {
         _output = output;
+        _workspace = TemporaryWorkspace.Create(output);
         _repoRoot = RepoRoot.Path;
         _harnessPath = Path.Combine(_repoRoot, "tests", "Infrastructure.Tests", "WorkflowScripts", "report-pipeline-failure.harness.js");
     }
 
-    public void Dispose() => _tempDirectory.Dispose();
+    public void Dispose() => _workspace.Dispose();
 
     [Theory]
     [InlineData("deployment-tests.yml", "<!-- ci-failure:deployment-tests.yml:scheduled -->")]
@@ -44,12 +45,12 @@ public sealed class ReportPipelineFailureTests : IDisposable
     [RequiresTools(["node"])]
     public async Task BuildIssueTitleIsNeutral()
     {
-        // The title must not pre-classify the failure as test-vs-infra: a nightly
+        // The title must not pre-classify the failure as test-vs-infra: a scheduled
         // deployment/smoke failure can be either, and these pipelines do not inspect
         // results to tell them apart.
         var title = await InvokeHarnessAsync<string>("buildIssueTitle", new { displayName = "Deployment E2E Tests" });
 
-        Assert.Equal("Nightly run failing: Deployment E2E Tests", title);
+        Assert.Equal("Scheduled run failing: Deployment E2E Tests", title);
     }
 
     [Fact]
@@ -68,7 +69,7 @@ public sealed class ReportPipelineFailureTests : IDisposable
             });
 
         Assert.Contains("<!-- ci-failure:deployment-tests.yml:scheduled -->", body);
-        Assert.Contains("is failing on its nightly run", body);
+        Assert.Contains("is failing on its scheduled run", body);
         Assert.Contains("comment below", body);
         Assert.DoesNotContain("ci-failure-runs:begin", body);
         Assert.DoesNotContain("[run #", body);
@@ -135,7 +136,7 @@ public sealed class ReportPipelineFailureTests : IDisposable
 
     private async Task<T> InvokeHarnessAsync<T>(string operation, object payload)
     {
-        var requestPath = Path.Combine(_tempDirectory.Path, $"{Guid.NewGuid():N}.json");
+        var requestPath = Path.Combine(_workspace.Path, $"{Guid.NewGuid():N}.json");
         await File.WriteAllTextAsync(requestPath, JsonSerializer.Serialize(new { operation, payload }, s_jsonOptions));
 
         using var command = new NodeCommand(_output, "report-pipeline-failure");

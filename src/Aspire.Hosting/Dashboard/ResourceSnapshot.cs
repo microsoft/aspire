@@ -12,6 +12,7 @@ namespace Aspire.Hosting.Dashboard;
 internal abstract class ResourceSnapshot
 {
     public abstract string ResourceType { get; }
+    public virtual string ResourceTypeDisplayName => ResourceType;
 
     public required string Name { get; init; }
     public required string DisplayName { get; init; }
@@ -42,6 +43,10 @@ internal abstract class ResourceSnapshot
             yield return (KnownProperties.Resource.Uid, Value.ForString(Uid), IsSensitive: false, DisplayName: null, IsHighlighted: false, SortOrder: null);
             yield return (KnownProperties.Resource.Name, Value.ForString(Name), IsSensitive: false, DisplayName: null, IsHighlighted: false, SortOrder: null);
             yield return (KnownProperties.Resource.Type, Value.ForString(ResourceType), IsSensitive: false, DisplayName: null, IsHighlighted: false, SortOrder: null);
+            if (ResourceTypeDisplayName != ResourceType)
+            {
+                yield return (KnownProperties.Resource.ResourceTypeDisplayName, Value.ForString(ResourceTypeDisplayName), IsSensitive: false, DisplayName: null, IsHighlighted: false, SortOrder: null);
+            }
             yield return (KnownProperties.Resource.DisplayName, Value.ForString(DisplayName), IsSensitive: false, DisplayName: null, IsHighlighted: false, SortOrder: null);
             yield return (KnownProperties.Resource.State, State is null ? Value.ForNull() : Value.ForString(State), IsSensitive: false, DisplayName: null, IsHighlighted: false, SortOrder: null);
             yield return (KnownProperties.Resource.ExitCode, ExitCode is null ? Value.ForNull() : Value.ForString(ExitCode.Value.ToString("D", CultureInfo.InvariantCulture)), IsSensitive: false, DisplayName: null, IsHighlighted: false, SortOrder: null);
@@ -63,10 +68,22 @@ internal abstract class ResourceSnapshot
         {
             string s => Value.ForString(s),
             int i => Value.ForNumber(i),
+            IEnumerable<KeyValuePair<string, string>> properties => ConvertToValue(properties),
             IEnumerable<string> list => Value.ForList(list.Select(Value.ForString).ToArray()),
             IEnumerable<int> list => Value.ForList(list.Select(i => Value.ForNumber(i)).ToArray()),
             null => Value.ForNull(),
             _ => Value.ForString(value.ToString())
         };
+    }
+
+    private static Value ConvertToValue(IEnumerable<KeyValuePair<string, string>> properties)
+    {
+        var structValue = new Struct();
+        foreach (var property in properties)
+        {
+            structValue.Fields[property.Key] = ConvertToValue(property.Value);
+        }
+
+        return new Value { StructValue = structValue };
     }
 }

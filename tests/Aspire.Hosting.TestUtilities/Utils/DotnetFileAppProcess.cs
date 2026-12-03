@@ -12,9 +12,9 @@ internal static class DotnetFileAppProcess
     public static string ExecutablePath { get; } = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
     public static string ResolvedExecutablePath { get; } = PathLookupHelper.FindFullPathFromPath(ExecutablePath) ?? ExecutablePath;
 
-    public static string WriteApp(TestTempDirectory directory, string fileName, string content)
+    public static string WriteApp(string directoryPath, string fileName, string content)
     {
-        var appPath = Path.Combine(directory.Path, fileName);
+        var appPath = Path.Combine(directoryPath, fileName);
         File.WriteAllText(appPath, content);
 
         return appPath;
@@ -63,13 +63,15 @@ internal static class DotnetFileAppProcess
         Action<string>? onOutputData = null,
         Action<string>? onErrorData = null,
         bool throwOnNonZeroReturnCode = false,
-        int? retainedOutputLineCount = null)
+        int? retainedOutputLineCount = null,
+        Action<int>? onStart = null)
     {
         return new ProcessSpec(ExecutablePath)
         {
             ArgumentList = CreateArguments(appPath, arguments),
             OnOutputData = onOutputData,
             OnErrorData = onErrorData,
+            OnStart = onStart,
             ThrowOnNonZeroReturnCode = throwOnNonZeroReturnCode,
             ResolveExecutablePath = true,
             RetainedOutputLineCount = retainedOutputLineCount
@@ -78,9 +80,11 @@ internal static class DotnetFileAppProcess
 
     public static string[] CreateArguments(string appPath, IReadOnlyList<string>? arguments = null)
     {
+        // These fixtures run under the JIT; avoid restoring an unused AOT toolchain
+        // whose build diagnostics would contaminate the captured process output.
         return arguments is null or { Count: 0 }
-            ? ["run", "--file", appPath]
-            : ["run", "--file", appPath, "--", .. arguments];
+            ? ["run", "--file", appPath, "-p:PublishAot=false"]
+            : ["run", "--file", appPath, "-p:PublishAot=false", "--", .. arguments];
     }
 }
 

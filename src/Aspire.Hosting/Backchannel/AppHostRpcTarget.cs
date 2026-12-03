@@ -5,7 +5,9 @@ using System.Runtime.CompilerServices;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Pipelines;
+using Aspire.Hosting.Resources;
 using Aspire.Hosting.Utils;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -20,7 +22,10 @@ internal class AppHostRpcTarget(
     PipelineActivityReporter activityReporter,
     IHostApplicationLifetime lifetime,
     DistributedApplicationOptions options,
-    AppHostStartupState startupState)
+    DistributedApplicationExecutionContext executionContext,
+    AppHostStartupState startupState,
+    IInteractionFileUploadStore fileUploadStore,
+    IConfiguration configuration)
 {
     private readonly CancellationTokenSource _shutdownCts = new();
 
@@ -163,6 +168,32 @@ internal class AppHostRpcTarget(
         return Task.CompletedTask;
     }
 
+    public async Task<bool> WaitForTestCompletionAsync(CancellationToken cancellationToken)
+    {
+        if (!executionContext.IsRunMode)
+        {
+            throw new DistributedApplicationException("Test resources can only be executed in run mode.");
+        }
+
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.ApplicationStopping, _shutdownCts.Token);
+
+        return await serviceProvider.GetRequiredService<Cli.TestRunCoordinator>().WaitForCompletionAsync(linked.Token).ConfigureAwait(false);
+    }
+
+    public async IAsyncEnumerable<TestRunEvent> WatchTestRunAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        if (!executionContext.IsRunMode)
+        {
+            throw new DistributedApplicationException("Test resources can only be executed in run mode.");
+        }
+
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.ApplicationStopping, _shutdownCts.Token);
+        await foreach (var item in serviceProvider.GetRequiredService<Cli.TestRunCoordinator>().WatchAsync(linked.Token).ConfigureAwait(false))
+        {
+            yield return item;
+        }
+    }
+
     /// <summary>
     /// Cancels inflight streaming RPC calls to allow graceful shutdown.
     /// This should be called before stopping the application to prevent JSON-RPC errors on clients.
@@ -175,6 +206,13 @@ internal class AppHostRpcTarget(
     public async Task<DashboardUrlsState> GetDashboardUrlsAsync(CancellationToken cancellationToken)
     {
         using var activity = profilingTelemetry.StartJsonRpcServerCall(nameof(GetDashboardUrlsAsync), streaming: false);
+        // The run command requests dashboard readiness, but publish mode never starts the
+        // dashboard and relies on the publishing CLI to consume progress and stop the AppHost.
+        if (executionContext.IsPublishMode)
+        {
+            throw new DistributedApplicationException(MessageStrings.PublishModeNotSupportedByRunCommand);
+        }
+
         if (!options.DashboardEnabled)
         {
             logger.LogDebug("Dashboard URL requested but dashboard is disabled.");
@@ -226,7 +264,10 @@ internal class AppHostRpcTarget(
         _ = cancellationToken;
         return Task.FromResult(new string[] {
             "baseline.v2",
-            "pipeline-steps.v1"
+            "pipeline-steps.v1",
+            "pipeline-steps.v2",
+            "test-lifetime.v1",
+            "test-reporting.v1"
             });
     }
 #pragma warning restore CA1822
@@ -241,12 +282,54 @@ internal class AppHostRpcTarget(
         await activityReporter.CompleteInteractionAsync(promptId, answers, updateResponse: true, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Registers a local file in the upload store by copying it to a managed temp location.
+    /// Returns the file ID that can be used to reference the file in interaction responses.
+    /// </summary>
+    public async Task<UploadFileResponse> UploadFileAsync(UploadFileRequest request, CancellationToken cancellationToken = default)
+    {
+        var maxUploadSize = FileUploadHelpers.GetMaxFileUploadSize(configuration);
+
+        if (request.Data.Length > maxUploadSize)
+        {
+            throw new InvalidOperationException($"File '{request.FileName}' exceeds the maximum upload size of {maxUploadSize} bytes.");
+        }
+
+        if (request.InteractionId <= 0)
+        {
+            throw new InvalidOperationException("An interaction ID is required when uploading a file.");
+        }
+        if (string.IsNullOrEmpty(request.InputName))
+        {
+            throw new InvalidOperationException("An input name is required when uploading a file.");
+        }
+
+        var (fileId, filePath) = fileUploadStore.CreateEntry(request.FileName, request.InteractionId, request.InputName);
+
+        try
+        {
+            var destStream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 81920, useAsync: true);
+            await using (destStream.ConfigureAwait(false))
+            {
+                await destStream.WriteAsync(request.Data, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            fileUploadStore.RemoveEntry(request.InteractionId, fileId);
+            throw;
+        }
+
+        fileUploadStore.CompleteUpload(request.InteractionId, fileId);
+
+        return new UploadFileResponse { FileId = fileId };
+    }
+
     public async Task<GetPipelineStepsResponse> GetPipelineStepsAsync(GetPipelineStepsRequest? request = null, CancellationToken cancellationToken = default)
     {
         using var activity = profilingTelemetry.StartJsonRpcServerCall(nameof(GetPipelineStepsAsync), streaming: false, request?.TraceContext);
         logger.LogDebug("Resolving pipeline steps for list-steps request.");
 
-#pragma warning disable ASPIREPIPELINES001
         var pipeline = serviceProvider.GetRequiredService<IDistributedApplicationPipeline>() as DistributedApplicationPipeline
             ?? throw new InvalidOperationException("Pipeline is not a DistributedApplicationPipeline.");
 
@@ -274,7 +357,6 @@ internal class AppHostRpcTarget(
         }
 
         var orderedSteps = DistributedApplicationPipeline.GetTopologicalOrder(resolvedSteps);
-#pragma warning restore ASPIREPIPELINES001
 
         return new GetPipelineStepsResponse
         {

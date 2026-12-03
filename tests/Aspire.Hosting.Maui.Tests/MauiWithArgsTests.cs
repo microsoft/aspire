@@ -3,28 +3,29 @@
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Tests.Utils;
+using Microsoft.AspNetCore.InternalTesting;
 
 namespace Aspire.Hosting.Tests;
 
 /// <summary>
 /// Tests that verify the command-line arguments generated for each MAUI platform.
 /// </summary>
-public class MauiWithArgsTests
+public class MauiWithArgsTests(ITestOutputHelper outputHelper)
 {
     [Theory]
     [InlineData("net10.0-windows10.0.19041.0")]
     [InlineData("net10.0-windows10.0.22621.0")]
     public async Task WindowsDevice_Args_ContainRunAndTfm(string windowsTfm)
     {
-        using var dir = new TestTempDirectory();
-        var tempFile = Path.Combine(dir.Path, "TempMauiProject.csproj");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
         File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent(windowsTfm));
 
         var appBuilder = DistributedApplication.CreateBuilder();
         var maui = appBuilder.AddMauiProject("mauiapp", tempFile);
         var windows = maui.AddWindowsDevice();
 
-        var args = await ArgumentEvaluator.GetArgumentListAsync(windows.Resource);
+        var args = await ArgumentEvaluator.GetArgumentListAsync(windows.Resource).DefaultTimeout();
 
         Assert.Contains("run", args);
         Assert.Contains("-f", args);
@@ -34,15 +35,15 @@ public class MauiWithArgsTests
     [Fact]
     public async Task MacCatalystDevice_Args_ContainRunTfmAndOpenArguments()
     {
-        using var dir = new TestTempDirectory();
-        var tempFile = Path.Combine(dir.Path, "TempMauiProject.csproj");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
         File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent("net10.0-maccatalyst"));
 
         var appBuilder = DistributedApplication.CreateBuilder();
         var maui = appBuilder.AddMauiProject("mauiapp", tempFile);
         var macCatalyst = maui.AddMacCatalystDevice();
 
-        var args = await ArgumentEvaluator.GetArgumentListAsync(macCatalyst.Resource);
+        var args = await ArgumentEvaluator.GetArgumentListAsync(macCatalyst.Resource).DefaultTimeout();
 
         Assert.Contains("run", args);
         Assert.Contains("-f", args);
@@ -53,15 +54,15 @@ public class MauiWithArgsTests
     [Fact]
     public async Task AndroidDevice_DefaultArgs_ContainRunTfmAndAdbTargetDevice()
     {
-        using var dir = new TestTempDirectory();
-        var tempFile = Path.Combine(dir.Path, "TempMauiProject.csproj");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
         File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent("net10.0-android"));
 
         var appBuilder = DistributedApplication.CreateBuilder();
         var maui = appBuilder.AddMauiProject("mauiapp", tempFile);
         var androidDevice = maui.AddAndroidDevice();
 
-        var args = await ArgumentEvaluator.GetArgumentListAsync(androidDevice.Resource);
+        var args = await ArgumentEvaluator.GetArgumentListAsync(androidDevice.Resource).DefaultTimeout();
 
         Assert.Contains("run", args);
         Assert.Contains("-f", args);
@@ -73,15 +74,15 @@ public class MauiWithArgsTests
     [Fact]
     public async Task AndroidDevice_WithDeviceId_ContainAdbTargetWithSerial()
     {
-        using var dir = new TestTempDirectory();
-        var tempFile = Path.Combine(dir.Path, "TempMauiProject.csproj");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
         File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent("net10.0-android"));
 
         var appBuilder = DistributedApplication.CreateBuilder();
         var maui = appBuilder.AddMauiProject("mauiapp", tempFile);
         var androidDevice = maui.AddAndroidDevice("my-device", "abc12345");
 
-        var args = await ArgumentEvaluator.GetArgumentListAsync(androidDevice.Resource);
+        var args = await ArgumentEvaluator.GetArgumentListAsync(androidDevice.Resource).DefaultTimeout();
 
         Assert.Contains("-p:AdbTarget=-s abc12345", args);
         Assert.DoesNotContain("-p:AdbTarget=-d", args);
@@ -90,15 +91,15 @@ public class MauiWithArgsTests
     [Fact]
     public async Task AndroidEmulator_DefaultArgs_ContainAdbTargetEmulator()
     {
-        using var dir = new TestTempDirectory();
-        var tempFile = Path.Combine(dir.Path, "TempMauiProject.csproj");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
         File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent("net10.0-android"));
 
         var appBuilder = DistributedApplication.CreateBuilder();
         var maui = appBuilder.AddMauiProject("mauiapp", tempFile);
         var emulator = maui.AddAndroidEmulator();
 
-        var args = await ArgumentEvaluator.GetArgumentListAsync(emulator.Resource);
+        var args = await ArgumentEvaluator.GetArgumentListAsync(emulator.Resource).DefaultTimeout();
 
         Assert.Contains("run", args);
         Assert.Contains("-f", args);
@@ -110,15 +111,15 @@ public class MauiWithArgsTests
     [Fact]
     public async Task AndroidEmulator_WithEmulatorId_ContainAdbTargetWithSerial()
     {
-        using var dir = new TestTempDirectory();
-        var tempFile = Path.Combine(dir.Path, "TempMauiProject.csproj");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
         File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent("net10.0-android"));
 
         var appBuilder = DistributedApplication.CreateBuilder();
         var maui = appBuilder.AddMauiProject("mauiapp", tempFile);
         var emulator = maui.AddAndroidEmulator("my-emulator", "emulator-5554");
 
-        var args = await ArgumentEvaluator.GetArgumentListAsync(emulator.Resource);
+        var args = await ArgumentEvaluator.GetArgumentListAsync(emulator.Resource).DefaultTimeout();
 
         Assert.Contains("-p:AdbTarget=-s emulator-5554", args);
         Assert.DoesNotContain("-p:AdbTarget=-e", args);
@@ -127,15 +128,15 @@ public class MauiWithArgsTests
     [Fact]
     public async Task iOSDevice_DefaultArgs_ContainRuntimeIdentifier()
     {
-        using var dir = new TestTempDirectory();
-        var tempFile = Path.Combine(dir.Path, "TempMauiProject.csproj");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
         File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent("net10.0-ios"));
 
         var appBuilder = DistributedApplication.CreateBuilder();
         var maui = appBuilder.AddMauiProject("mauiapp", tempFile);
         var device = maui.AddiOSDevice();
 
-        var args = await ArgumentEvaluator.GetArgumentListAsync(device.Resource);
+        var args = await ArgumentEvaluator.GetArgumentListAsync(device.Resource).DefaultTimeout();
 
         Assert.Contains("run", args);
         Assert.Contains("-f", args);
@@ -146,15 +147,15 @@ public class MauiWithArgsTests
     [Fact]
     public async Task iOSDevice_WithDeviceId_ContainDeviceName()
     {
-        using var dir = new TestTempDirectory();
-        var tempFile = Path.Combine(dir.Path, "TempMauiProject.csproj");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
         File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent("net10.0-ios"));
 
         var appBuilder = DistributedApplication.CreateBuilder();
         var maui = appBuilder.AddMauiProject("mauiapp", tempFile);
         var device = maui.AddiOSDevice("my-device", "00008030-001234567890123A");
 
-        var args = await ArgumentEvaluator.GetArgumentListAsync(device.Resource);
+        var args = await ArgumentEvaluator.GetArgumentListAsync(device.Resource).DefaultTimeout();
 
         Assert.Contains("-p:RuntimeIdentifier=ios-arm64", args);
         Assert.Contains("-p:_DeviceName=00008030-001234567890123A", args);
@@ -163,15 +164,15 @@ public class MauiWithArgsTests
     [Fact]
     public async Task iOSSimulator_DefaultArgs_DoNotContainDeviceName()
     {
-        using var dir = new TestTempDirectory();
-        var tempFile = Path.Combine(dir.Path, "TempMauiProject.csproj");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
         File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent("net10.0-ios"));
 
         var appBuilder = DistributedApplication.CreateBuilder();
         var maui = appBuilder.AddMauiProject("mauiapp", tempFile);
         var simulator = maui.AddiOSSimulator();
 
-        var args = await ArgumentEvaluator.GetArgumentListAsync(simulator.Resource);
+        var args = await ArgumentEvaluator.GetArgumentListAsync(simulator.Resource).DefaultTimeout();
 
         Assert.Contains("run", args);
         Assert.Contains("-f", args);
@@ -183,15 +184,15 @@ public class MauiWithArgsTests
     [Fact]
     public async Task iOSSimulator_WithSimulatorId_ContainDeviceNameWithUdidPrefix()
     {
-        using var dir = new TestTempDirectory();
-        var tempFile = Path.Combine(dir.Path, "TempMauiProject.csproj");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
         File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent("net10.0-ios"));
 
         var appBuilder = DistributedApplication.CreateBuilder();
         var maui = appBuilder.AddMauiProject("mauiapp", tempFile);
         var simulator = maui.AddiOSSimulator("my-simulator", "E25BBE37-69BA-4720-B6FD-D54C97791E79");
 
-        var args = await ArgumentEvaluator.GetArgumentListAsync(simulator.Resource);
+        var args = await ArgumentEvaluator.GetArgumentListAsync(simulator.Resource).DefaultTimeout();
 
         Assert.Contains("-p:_DeviceName=:v2:udid=E25BBE37-69BA-4720-B6FD-D54C97791E79", args);
         // Simulator should NOT have RuntimeIdentifier=ios-arm64 (that's for devices only)
@@ -205,8 +206,8 @@ public class MauiWithArgsTests
         // only test that exercises GetPlatformTargetFramework picking the correct entry out of a
         // ';'-joined list. The per-platform tests above use single-TFM projects, so asserting the
         // exact '-f <tfm>' here catches a regression that returns the whole list or the wrong TFM.
-        using var dir = new TestTempDirectory();
-        var tempFile = Path.Combine(dir.Path, "TempMauiProject.csproj");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
         File.WriteAllText(tempFile, """
             <Project Sdk="Microsoft.NET.Sdk">
                 <PropertyGroup>
@@ -230,7 +231,7 @@ public class MauiWithArgsTests
 
         foreach (var (builder, expectedTfm) in platforms)
         {
-            var args = await ArgumentEvaluator.GetArgumentListAsync(builder.Resource);
+            var args = await ArgumentEvaluator.GetArgumentListAsync(builder.Resource).DefaultTimeout();
             Assert.True(args.Count > 0, $"Expected args for {builder.Resource.Name}");
             Assert.Equal("run", args[0]);
             AssertTfm(args, expectedTfm);

@@ -1,47 +1,67 @@
 ---
 description: |
-  Analyzes failed PR CI builds using Copilot to determine whether the failure
-  is transient (flaky test, infrastructure issue) or caused by the PR changes
-  (compilation error, test regression). For transient infrastructure failures,
-  reruns the CI build. For transient test failures, posts a comment with
-  details and suggested next steps. For non-transient failures, posts a
-  comment explaining the root cause.
-
-  NOTE: This workflow coexists with `auto-rerun-transient-ci-failures.yml`
-  which also triggers on CI failures. That workflow uses pattern-matching to
-  classify failures deterministically (currently in FORCE_RERUN_ALL mode).
-  This workflow uses Copilot for deeper analysis and provides richer PR
-  comments. When ENABLE_RERUN is 'false' (the default), this workflow only
-  observes and comments — it does not conflict with the existing rerun
-  workflow. Set ENABLE_RERUN to 'true' only after disabling
-  FORCE_RERUN_ALL in the other workflow to avoid duplicate reruns.
+  Analyzes failed CI builds using Copilot to determine whether the failure is
+  transient (flaky test, infrastructure issue), caused by pull request changes,
+  or a repository break on main. Pull request failures are reported on the PR;
+  main repository breaks create a dedicated issue.
 
 on:
-  # TODO: Enable automatic trigger after testing is complete
-  # workflow_run:
-  #   workflows: ["CI"]
-  #   types:
-  #     - completed
-  #   branches:
-  #     - main
-  #     - 'release/**'
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    # Only analyze main builds while the workflow is being validated.
+    branches: [main]
   workflow_dispatch:
     inputs:
       run_id:
         description: "CI workflow run ID to analyze"
         required: true
-        type: number
+        type: string
 
 jobs:
+  require-publication:
+    runs-on: ubuntu-latest
+    # An explicit agent dependency makes this a downstream custom job in gh-aw.
+    # always() still checks skipped/failed publication, including agent failures.
+    needs: [agent, collect-data, publish_data]
+    if: always()
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted publication gate
+        if: needs.collect-data.outputs.has-work == 'true'
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            global.json
+            NuGet.config
+            tools/AnalyzeCiFailure/
+            tools/Aspire.TestTools/
+          sparse-checkout-cone-mode: false
+      - name: Set up analyzer SDK
+        if: needs.collect-data.outputs.has-work == 'true'
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+      - name: Check completion for relevant CI failures
+        if: needs.collect-data.outputs.has-work == 'true'
+        env:
+          HAS_WORK: ${{ needs.collect-data.outputs.has-work }}
+          PUBLICATION_RESULT: ${{ needs.publish_data.result }}
+          COLLECTION_STATUS: ${{ needs.collect-data.outputs.collection-status }}
+          COLLECTION_RESULT: ${{ needs.collect-data.result }}
+        run: |
+          dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj --configuration Release -- \
+            workflow check-completion
   collect-data:
     runs-on: ubuntu-latest
     if: >-
-      github.repository_owner == 'microsoft'
+      github.repository == 'microsoft/aspire'
       && (
         github.event_name == 'workflow_dispatch'
         || (
-          github.event.workflow_run.event == 'pull_request'
-          && github.event.workflow_run.conclusion == 'failure'
+          github.event.workflow_run.conclusion == 'failure'
           && github.event.workflow_run.run_attempt <= 3
         )
       )
@@ -52,338 +72,84 @@ jobs:
       pull-requests: read
     outputs:
       has-work: ${{ steps.collect.outputs.has_work }}
+      analysis-ready: ${{ steps.collect.outputs.analysis_ready }}
+      collection-status: ${{ steps.collect.outputs.collection_status }}
       run_id: ${{ steps.collect.outputs.run_id }}
       run_attempt: ${{ steps.collect.outputs.run_attempt }}
       run_url: ${{ steps.collect.outputs.run_url }}
+      run_scope: ${{ steps.collect.outputs.run_scope }}
       pr_numbers: ${{ steps.collect.outputs.pr_numbers }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Checkout (for retry patterns)
-        uses: actions/checkout@v4
+      - name: Checkout trusted analyzer
+        uses: actions/checkout@v7.0.1
         with:
-          sparse-checkout: eng/test-retry-patterns.json
+          persist-credentials: false
+          sparse-checkout: |
+            global.json
+            NuGet.config
+            tools/AnalyzeCiFailure/
+            tools/Aspire.TestTools/
+            eng/test-retry-patterns.json
           sparse-checkout-cone-mode: false
-      - name: Collect CI failure data
+      - name: Set up analyzer SDK
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+      - name: Collect CI failure evidence and context
         id: collect
         env:
-          REPO: ${{ github.repository }}
           MANUAL_RUN_ID: ${{ inputs.run_id }}
           WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
+          WORKFLOW_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          set -euo pipefail
-
-          mkdir -p ci-failure-data
-
-          # Resolve the run ID
-          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
-            RUN_ID="${MANUAL_RUN_ID}"
+          args=(collect --repo "$GITHUB_REPOSITORY" --github-output "$GITHUB_OUTPUT")
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            args+=(--run-id "$MANUAL_RUN_ID")
+          elif [ "$EVENT_NAME" = "workflow_run" ]; then
+            args+=(--run-id "$WORKFLOW_RUN_ID" --run-attempt "$WORKFLOW_RUN_ATTEMPT")
           else
-            RUN_ID="${WORKFLOW_RUN_ID}"
+            echo "::error::Unsupported workflow event"
+            exit 1
           fi
-
-          echo "Analyzing CI run: ${RUN_ID}"
-          echo "run_id=${RUN_ID}" >> "$GITHUB_OUTPUT"
-
-          # Fetch the workflow run metadata
-          gh api "repos/${REPO}/actions/runs/${RUN_ID}" > ci-failure-data/run.json
-
-          RUN_ATTEMPT=$(jq -r '.run_attempt // 1' ci-failure-data/run.json)
-          HEAD_SHA=$(jq -r '.head_sha // ""' ci-failure-data/run.json)
-          HEAD_BRANCH=$(jq -r '.head_branch // ""' ci-failure-data/run.json)
-          RUN_URL=$(jq -r '.html_url // ""' ci-failure-data/run.json)
-          CONCLUSION=$(jq -r '.conclusion // ""' ci-failure-data/run.json)
-          echo "run_attempt=${RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
-          echo "head_sha=${HEAD_SHA}" >> "$GITHUB_OUTPUT"
-          echo "run_url=${RUN_URL}" >> "$GITHUB_OUTPUT"
-
-          # Skip analysis if the run succeeded (e.g. manual dispatch on a passing run)
-          if [ "${CONCLUSION}" = "success" ]; then
-            echo "Run concluded with success. Nothing to analyze."
-            echo "has_work=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          # Find the associated PR number
-          PR_NUMBERS=$(jq -r '[.pull_requests[]?.number] | join(",")' ci-failure-data/run.json)
-          if [ -z "${PR_NUMBERS}" ]; then
-            # Fallback: search for PRs by head branch (requires owner:branch format)
-            HEAD_OWNER=$(jq -r '.head_repository.owner.login // ""' ci-failure-data/run.json)
-            if [ -n "${HEAD_OWNER}" ] && [ -n "${HEAD_BRANCH}" ]; then
-              PR_NUMBERS=$(gh api "repos/${REPO}/pulls?state=open&head=${HEAD_OWNER}:${HEAD_BRANCH}" \
-                --jq '[.[].number] | join(",")' 2>/dev/null || echo "")
-            fi
-          fi
-          echo "pr_numbers=${PR_NUMBERS}" >> "$GITHUB_OUTPUT"
-
-          if [ -z "${PR_NUMBERS}" ]; then
-            echo "No associated PR found. Skipping analysis."
-            echo "has_work=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          # Fetch all jobs for this run attempt.
-          # Use --jq '.jobs[]' to emit individual job objects (handles pagination
-          # correctly) then jq -s collects them into a single JSON array.
-          gh api --paginate "repos/${REPO}/actions/runs/${RUN_ID}/attempts/${RUN_ATTEMPT}/jobs" \
-            --jq '.jobs[]' | jq -s '.' > ci-failure-data/all-jobs.json
-
-          # Extract failed jobs, excluding "gate" jobs that just check dependency status.
-          # Gate jobs (e.g. "Final Results", "Final Test Results") only echo "dependent jobs
-          # failed" and provide zero diagnostic value — they just inflate the logs.
-          jq '[.[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out")
-               | select(
-                   (.steps // [] | map(select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out")) | length) > 0
-                   and (
-                     (.steps // [] | map(select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out")) | .[0].name)
-                     | test("^(Fail if|Check ).*(depend|failed)"; "i") | not
-                   )
-                 )]' \
-            ci-failure-data/all-jobs.json > ci-failure-data/failed-jobs.json
-
-          FAILED_COUNT=$(jq 'length' ci-failure-data/failed-jobs.json)
-          echo "Failed jobs: ${FAILED_COUNT}"
-
-          if [ "${FAILED_COUNT}" -eq 0 ]; then
-            echo "No failed jobs found. Skipping analysis."
-            echo "has_work=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          echo "has_work=true" >> "$GITHUB_OUTPUT"
-
-          # Fetch logs for each failed job and extract only error-relevant lines.
-          # Raw logs are huge (64KB+). Instead of blindly taking the last N lines,
-          # we grep for error indicators with context to produce a focused extract.
-          jq -r '.[].id' ci-failure-data/failed-jobs.json | while read -r JOB_ID; do
-            JOB_NAME=$(jq -r ".[] | select(.id == ${JOB_ID}) | .name" ci-failure-data/failed-jobs.json)
-            echo "Fetching logs for job: ${JOB_NAME} (${JOB_ID})"
-            gh api "repos/${REPO}/actions/jobs/${JOB_ID}/logs" > "ci-failure-data/job-${JOB_ID}-raw.log" 2>/dev/null || \
-              echo "(Failed to fetch logs for job ${JOB_ID})" > "ci-failure-data/job-${JOB_ID}-raw.log"
-
-            # Extract error-relevant lines with 3 lines of context before and 5 after.
-            # Patterns: compiler errors, build failures, test failures, runtime errors,
-            # infrastructure errors, and GitHub Actions error annotations.
-            grep -n -i -B3 -A5 \
-              -e 'error [A-Z]\{2,\}[0-9]' \
-              -e '##\[error\]' \
-              -e '\bFAILED\b' \
-              -e '\bfailed!\b' \
-              -e 'Build FAILED' \
-              -e 'ECONNRESET\|ECONNREFUSED\|ENOTFOUND' \
-              -e 'Connection reset by peer' \
-              -e 'Could not resolve host' \
-              -e 'Operation timed out' \
-              -e 'The SSL connection could not be established' \
-              -e '403 Forbidden' \
-              -e 'exit code [1-9]' \
-              -e 'Process completed with exit code' \
-              "ci-failure-data/job-${JOB_ID}-raw.log" 2>/dev/null \
-              | head -150 > "ci-failure-data/job-${JOB_ID}.log" || true
-
-            # If grep found nothing, fall back to last 200 lines (job may have unusual errors)
-            if [ ! -s "ci-failure-data/job-${JOB_ID}.log" ]; then
-              tail -200 "ci-failure-data/job-${JOB_ID}-raw.log" > "ci-failure-data/job-${JOB_ID}.log"
-            fi
-            rm -f "ci-failure-data/job-${JOB_ID}-raw.log"
-          done
-
-          # Fetch annotations for each failed job
-          jq -r '.[].id' ci-failure-data/failed-jobs.json | while read -r JOB_ID; do
-            CHECK_RUN_ID=$(jq -r ".[] | select(.id == ${JOB_ID}) | .check_run_url" ci-failure-data/failed-jobs.json \
-              | grep -oP '\d+$' || echo "")
-            if [ -n "${CHECK_RUN_ID}" ]; then
-              gh api --paginate "repos/${REPO}/check-runs/${CHECK_RUN_ID}/annotations" \
-                > "ci-failure-data/annotations-${JOB_ID}.json" 2>/dev/null || \
-                echo "[]" > "ci-failure-data/annotations-${JOB_ID}.json"
-            else
-              echo "[]" > "ci-failure-data/annotations-${JOB_ID}.json"
-            fi
-          done
-
-          # Fetch the PR diff to compare against failures
-          FIRST_PR=$(echo "${PR_NUMBERS}" | cut -d',' -f1)
-          if [ -n "${FIRST_PR}" ]; then
-            gh api "repos/${REPO}/pulls/${FIRST_PR}/files" --paginate \
-              --jq '.[]' | jq -s '[.[] | {filename, status, additions, deletions, changes}]' \
-              > ci-failure-data/pr-files.json 2>/dev/null || echo "[]" > ci-failure-data/pr-files.json
-
-            # Fetch PR metadata (state, title, author) so the agent doesn't need
-            # to make MCP pull_request_read calls at runtime.
-            gh api "repos/${REPO}/pulls/${FIRST_PR}" \
-              --jq '{number, title, state, user: .user.login, head_branch: .head.ref, base_branch: .base.ref, html_url}' \
-              > ci-failure-data/pr-metadata.json 2>/dev/null || echo "{}" > ci-failure-data/pr-metadata.json
-          fi
-
-          # Load the known transient failure patterns for reference
-          if [ -f "eng/test-retry-patterns.json" ]; then
-            cp eng/test-retry-patterns.json ci-failure-data/retry-patterns.json
-          fi
-
-          # Fetch test results artifact if available and extract test failure info
-          ARTIFACT=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/artifacts" \
-            --jq '[.artifacts[] | select(.name | test("test-results|TestResults"; "i"))] | first // empty' 2>/dev/null || echo "")
-          if [ -n "${ARTIFACT}" ]; then
-            ARTIFACT_ID=$(echo "${ARTIFACT}" | jq -r '.id')
-            echo "Downloading test results artifact ${ARTIFACT_ID}..."
-            gh api "repos/${REPO}/actions/runs/${RUN_ID}/artifacts/${ARTIFACT_ID}/zip" \
-              > ci-failure-data/test-results.zip 2>/dev/null || true
-
-            # Extract failed test names and error messages from TRX files
-            if [ -f "ci-failure-data/test-results.zip" ] && [ -s "ci-failure-data/test-results.zip" ]; then
-              mkdir -p ci-failure-data/test-results
-              unzip -q -o ci-failure-data/test-results.zip -d ci-failure-data/test-results 2>/dev/null || true
-
-              # Parse TRX files for failed tests (TRX is XML with UnitTestResult elements)
-              # Produce one JSON object per line using jq for proper escaping, then
-              # combine into an array. This avoids pipe-subshell variable propagation
-              # issues and handles all JSON special characters correctly.
-              # TRX format: <UnitTestResult testName="..." outcome="Failed"><Output><ErrorInfo><Message>...</Message></ErrorInfo></Output></UnitTestResult>
-              > ci-failure-data/test-failures.jsonl
-              while IFS= read -r TRX_FILE; do
-                while IFS= read -r TEST_NAME; do
-                  ERROR_MSG=$(grep -A5 "testName=\"${TEST_NAME}\".*outcome=\"Failed\"" "${TRX_FILE}" 2>/dev/null \
-                    | grep -oP '<Message>\K[^<]+' 2>/dev/null | head -1 | cut -c1-200 || echo "")
-                  jq -n --arg test "${TEST_NAME}" --arg error "${ERROR_MSG}" \
-                    '{test: $test, error: $error}' >> ci-failure-data/test-failures.jsonl
-                done < <(grep -oP '<UnitTestResult[^>]*testName="\K[^"]+(?="[^>]*outcome="Failed")' "${TRX_FILE}" 2>/dev/null || true)
-              done < <(find ci-failure-data/test-results -name "*.trx" -type f 2>/dev/null)
-              jq -s '.' ci-failure-data/test-failures.jsonl > ci-failure-data/test-failures.json 2>/dev/null || echo "[]" > ci-failure-data/test-failures.json
-              rm -f ci-failure-data/test-failures.jsonl
-
-              # Clean up the extracted files to save space in artifact
-              rm -rf ci-failure-data/test-results
-              rm -f ci-failure-data/test-results.zip
-            fi
-          fi
-
-          echo "Data collection complete."
-
-      - name: Create analysis summary
-        if: steps.collect.outputs.has_work == 'true'
-        env:
-          RUN_ID: ${{ steps.collect.outputs.run_id }}
-          RUN_ATTEMPT: ${{ steps.collect.outputs.run_attempt }}
-          RUN_URL: ${{ steps.collect.outputs.run_url }}
-          PR_NUMBERS: ${{ steps.collect.outputs.pr_numbers }}
-        run: |
-          set -euo pipefail
-
-          # Create a structured summary of the failure data for the agent
-          {
-            echo "# CI Failure Analysis Data"
-            echo ""
-            echo "## Run Information"
-            echo "- **Run ID**: ${RUN_ID}"
-            echo "- **Run Attempt**: ${RUN_ATTEMPT}"
-            echo "- **Run URL**: ${RUN_URL}"
-            echo "- **Associated PRs**: ${PR_NUMBERS}"
-            echo ""
-
-            echo "## Failed Jobs"
-            echo ""
-            jq -r '.[] | "### Job: \(.name)\n- **ID**: \(.id)\n- **Conclusion**: \(.conclusion)\n- **URL**: \(.html_url // "N/A")\n- **Failed Steps**: \([.steps[]? | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | .name] | join(", "))\n"' \
-              ci-failure-data/failed-jobs.json
-
-            echo "## Job Logs (Error-Focused)"
-            echo ""
-            for LOG_FILE in ci-failure-data/job-*.log; do
-              if [ -f "${LOG_FILE}" ]; then
-                JOB_ID=$(basename "${LOG_FILE}" | sed 's/job-\(.*\)\.log/\1/')
-                JOB_NAME=$(jq -r ".[] | select(.id == ${JOB_ID}) | .name" ci-failure-data/failed-jobs.json 2>/dev/null || echo "Unknown")
-                echo "### Logs: ${JOB_NAME} (${JOB_ID})"
-                echo '```'
-                cat "${LOG_FILE}"
-                echo '```'
-                echo ""
-              fi
-            done
-
-            echo "## Job Annotations"
-            echo ""
-            for ANN_FILE in ci-failure-data/annotations-*.json; do
-              if [ -f "${ANN_FILE}" ]; then
-                JOB_ID=$(basename "${ANN_FILE}" | sed 's/annotations-\(.*\)\.json/\1/')
-                JOB_NAME=$(jq -r ".[] | select(.id == ${JOB_ID}) | .name" ci-failure-data/failed-jobs.json 2>/dev/null || echo "Unknown")
-                ANN_COUNT=$(jq 'length' "${ANN_FILE}" 2>/dev/null || echo "0")
-                if [ "${ANN_COUNT}" -gt 0 ]; then
-                  echo "### Annotations: ${JOB_NAME} (${JOB_ID})"
-                  jq -r '.[] | "- **\(.annotation_level // "unknown")**: \(.message // "no message")"' "${ANN_FILE}" 2>/dev/null || true
-                  echo ""
-                fi
-              fi
-            done
-
-            echo "## Test Failures (from TRX artifacts)"
-            echo ""
-            if [ -f "ci-failure-data/test-failures.json" ]; then
-              FAILURE_COUNT=$(jq 'length' ci-failure-data/test-failures.json 2>/dev/null || echo "0")
-              if [ "${FAILURE_COUNT}" -gt 0 ]; then
-                jq -r '.[] | "- `\(.test)`: \(.error)"' ci-failure-data/test-failures.json 2>/dev/null || echo "No parseable test failures."
-              else
-                echo "No test failures extracted from TRX artifacts."
-              fi
-            else
-              echo "No test results artifact available."
-            fi
-            echo ""
-
-            echo "## Pull Request"
-            echo ""
-            if [ -f "ci-failure-data/pr-metadata.json" ]; then
-              jq -r '"- **PR**: #\(.number) \(.title)\n- **Author**: @\(.user)\n- **State**: \(.state)\n- **Branch**: \(.head_branch) → \(.base_branch)\n- **URL**: \(.html_url)"' ci-failure-data/pr-metadata.json 2>/dev/null || echo "No PR metadata available."
-            else
-              echo "No PR metadata available."
-            fi
-            echo ""
-
-            echo "## PR Changed Files"
-            echo ""
-            if [ -f "ci-failure-data/pr-files.json" ]; then
-              jq -r '.[] | "- \(.filename) (\(.status), +\(.additions)/-\(.deletions))"' ci-failure-data/pr-files.json 2>/dev/null || echo "No file data available."
-            else
-              echo "No PR file data available."
-            fi
-            echo ""
-
-            echo "## Known Transient Failure Patterns"
-            echo ""
-            if [ -f "ci-failure-data/retry-patterns.json" ]; then
-              echo "### Test Failure Patterns"
-              jq -r '.testFailurePatterns[]? | "- \(.reason // "unnamed"): \(if .output | type == "string" then .output else .output.regex end)"' \
-                ci-failure-data/retry-patterns.json 2>/dev/null || echo "None loaded."
-              echo ""
-              echo "### Job Failure Patterns"
-              jq -r '.jobFailurePatterns[]? | "- \(.reason // "unnamed"): \(if .output | type == "string" then .output else .output.regex end)"' \
-                ci-failure-data/retry-patterns.json 2>/dev/null || echo "None loaded."
-            else
-              echo "No retry patterns file found."
-            fi
-          } > ci-failure-data/analysis-summary.md
-
-          echo "Analysis summary written to ci-failure-data/analysis-summary.md"
-
-      - uses: actions/upload-artifact@v4
+          dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj --configuration Release -- \
+            "${args[@]}"
+      - uses: actions/upload-artifact@v7.0.1
         if: steps.collect.outputs.has_work == 'true'
         with:
-          name: ci-failure-data
-          path: ci-failure-data/
+          name: ci-failure-evidence
+          path: ${{ steps.collect.outputs.evidence_dir }}
+          if-no-files-found: error
+      - name: Upload collection recovery diagnostics
+        if: always() && steps.collect.outputs.recovery_dir != ''
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: ci-failure-recovery-collection-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.collect.outputs.recovery_dir }}
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload collection decision summary
+        if: always() && steps.collect.outputs.diagnostics_dir != ''
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: ci-failure-diagnostics-collection-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.collect.outputs.diagnostics_dir }}
+          if-no-files-found: ignore
+          retention-days: 7
 
-if: needs.collect-data.outputs.has-work == 'true'
+if: needs.collect-data.outputs.analysis-ready == 'true'
 
 env:
-  # Set to 'true' to actually rerun failed CI jobs on transient failures.
-  # Set to 'false' for dry-run mode: the agent still analyzes and comments
-  # on the PR, but the comment will note that it was a dry run and no rerun
-  # was triggered. Comments are intentionally posted even in dry-run mode to
-  # provide visibility into CI failure classifications for debugging and
-  # validation of the analysis quality.
+  # Rerun effects remain disabled; analysis and publication still run.
   ENABLE_RERUN: 'false'
 
+# Two ordinary history pushes surround issue effects. Serialize analyses and preserve queued work.
 concurrency:
-  group: analyze-ci-failure-${{ github.event_name == 'workflow_dispatch' && inputs.run_id || github.event.workflow_run.id }}
+  group: analyze-ci-failure
   cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: read
@@ -399,17 +165,100 @@ network:
     - github
 
 safe-outputs:
-  add-comment:
-    max: 1
   jobs:
+    publish-data:
+      name: "Publish analysis data and comment on PR"
+      description: |
+        Publishes the CI failure analysis to the memory branch, then posts a PR
+        comment or updates cause issues according to trusted scope.
+        Write /tmp/gh-aw/agent/proposal.json. Emit exactly one publish_data item with string run_id
+        and, only when present in trusted context, pr_numbers.
+      runs-on: ubuntu-latest
+      needs: [safe_outputs]
+      if: needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' && needs.safe_outputs.result == 'success'
+      permissions:
+        actions: read
+        contents: write
+        issues: write
+        pull-requests: write
+      inputs:
+        run_id:
+          description: "The workflow run ID that was analyzed."
+          required: true
+          type: string
+        pr_numbers:
+          description: "The unambiguous subject PR number. Omit when absent."
+          required: false
+          type: string
+      env:
+        GH_TOKEN: ${{ github.token }}
+      steps:
+        - name: Download CI analysis files
+          id: download-analysis
+          uses: actions/download-artifact@v8.0.1
+          with:
+            name: ci-analysis-output
+            path: ${{ runner.temp }}/proposal
+        - name: Checkout trusted analyzer
+          uses: actions/checkout@v7.0.1
+          with:
+            persist-credentials: false
+            sparse-checkout: |
+              global.json
+              NuGet.config
+              tools/AnalyzeCiFailure/
+              tools/Aspire.TestTools/
+            sparse-checkout-cone-mode: false
+        - name: Set up analyzer SDK
+          uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+          with:
+            global-json-file: global.json
+        - id: download-evidence
+          uses: actions/download-artifact@v8.0.1
+          with:
+            name: ci-failure-evidence
+            path: ci-failure-analysis/evidence/
+        - name: Publish analysis history, issues, and PR comment
+          id: publish
+          env:
+            ANALYSIS_DIR: ${{ steps.download-analysis.outputs.download-path }}
+            EVIDENCE_DIR: ${{ steps.download-evidence.outputs.download-path }}
+          # Shared validation runs in this process before any publication.
+          run: |
+            dotnet run \
+              --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj \
+              --configuration Release \
+              -- \
+              publish \
+              --repo "$GITHUB_REPOSITORY" \
+              --evidence-dir "$EVIDENCE_DIR" \
+              --github-output "$GITHUB_OUTPUT" \
+              --analysis-dir "$ANALYSIS_DIR"
+        - name: Upload publication recovery diagnostics
+          if: always() && steps.publish.outputs.recovery_dir != ''
+          uses: actions/upload-artifact@v7.0.1
+          with:
+            name: ci-failure-recovery-publication-${{ github.run_id }}-${{ github.run_attempt }}
+            path: ${{ steps.publish.outputs.recovery_dir }}
+            if-no-files-found: ignore
+            retention-days: 7
+        - name: Upload publication decision summary
+          if: always() && steps.publish.outputs.diagnostics_dir != ''
+          uses: actions/upload-artifact@v7.0.1
+          with:
+            name: ci-failure-diagnostics-publication-${{ github.run_id }}-${{ github.run_attempt }}
+            path: ${{ steps.publish.outputs.diagnostics_dir }}
+            if-no-files-found: ignore
+            retention-days: 7
     rerun-failed-jobs:
       name: "Rerun failed CI jobs"
       description: |
-        Reruns the failed CI jobs when the agent determines all failures are
-        transient infrastructure issues. Emit exactly one `rerun_failed_jobs`
-        item with the run_id and pr_numbers when a rerun is warranted.
+        Reruns failed CI jobs only for pure transient infrastructure failures.
+        Emit exactly one rerun_failed_jobs item with run_id and reason. Include
+        pr_numbers only when present in trusted context.
       runs-on: ubuntu-latest
       needs: [safe_outputs]
+      if: needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' && needs.safe_outputs.result == 'success'
       permissions:
         actions: write
         contents: read
@@ -418,261 +267,179 @@ safe-outputs:
         run_id:
           description: "The workflow run ID to rerun failed jobs for."
           required: true
-          type: number
+          type: string
         pr_numbers:
-          description: "Comma-separated list of associated PR numbers."
-          required: true
+          description: "The unambiguous subject PR number. Omit when absent."
+          required: false
           type: string
         reason:
           description: "Short summary of why the rerun was requested."
           required: true
           type: string
       steps:
-        - name: Rerun failed jobs
-          uses: actions/github-script@v9
-          env:
-            ENABLE_RERUN: ${{ env.ENABLE_RERUN }}
+        - name: Download CI analysis files for rerun
+          id: download-analysis
+          uses: actions/download-artifact@v8.0.1
           with:
-            script: |
-              const fs = require('fs');
-
-              // Read inputs from the agent output artifact.
-              // gh-aw writes { "items": [ { "type": "rerun_failed_jobs", ... } ] }.
-              const outputFile = process.env.GH_AW_AGENT_OUTPUT;
-              if (!outputFile || !fs.existsSync(outputFile)) {
-                core.setFailed('Agent output file not found');
-                return;
-              }
-              const payload = JSON.parse(fs.readFileSync(outputFile, 'utf8'));
-              const items = (payload && Array.isArray(payload.items)) ? payload.items : [];
-              const item = items.find(i => i && i.type === 'rerun_failed_jobs');
-              if (!item) {
-                core.info('No rerun_failed_jobs items in agent output.');
-                return;
-              }
-
-              const owner = context.repo.owner;
-              const repo = context.repo.repo;
-              const runId = Number(item.run_id);
-              const prNumbers = String(item.pr_numbers).split(',').map(Number).filter(n => n > 0);
-              const reason = item.reason || '';
-              const enableRerun = String(process.env.ENABLE_RERUN).toLowerCase() === 'true';
-
-              if (!Number.isInteger(runId) || runId <= 0) {
-                core.setFailed(`Invalid run_id: ${item.run_id}`);
-                return;
-              }
-
-              if (!enableRerun) {
-                core.info(`Dry-run mode (ENABLE_RERUN is not 'true'). Would have rerun failed jobs for run ${runId}. Reason: ${reason}`);
-                return;
-              }
-
-              // Verify at least one PR is still open
-              let hasOpenPr = false;
-              for (const prNumber of prNumbers) {
-                try {
-                  const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
-                  if (pr.state === 'open') {
-                    hasOpenPr = true;
-                    break;
-                  }
-                } catch (e) {
-                  core.warning(`Failed to check PR #${prNumber}: ${e.message}`);
-                }
-              }
-
-              if (!hasOpenPr) {
-                core.info('All associated PRs are closed. Skipping rerun.');
-                return;
-              }
-
-              // Request rerun of failed jobs
-              await github.rest.actions.reRunWorkflowFailedJobs({
-                owner,
-                repo,
-                run_id: runId,
-              });
-
-              core.info(`Requested rerun of failed jobs for run ${runId}. Reason: ${reason}`);
+            name: ci-analysis-output
+            path: ${{ runner.temp }}/proposal
+        - name: Checkout trusted analyzer
+          uses: actions/checkout@v7.0.1
+          with:
+            persist-credentials: false
+            sparse-checkout: |
+              global.json
+              NuGet.config
+              tools/AnalyzeCiFailure/
+              tools/Aspire.TestTools/
+            sparse-checkout-cone-mode: false
+        - name: Set up analyzer SDK
+          uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+          with:
+            global-json-file: global.json
+        - id: download-evidence
+          uses: actions/download-artifact@v8.0.1
+          with:
+            name: ci-failure-evidence
+            path: ci-failure-analysis/evidence/
+        - name: Authorize and request rerun
+          env:
+            ANALYSIS_DIR: ${{ steps.download-analysis.outputs.download-path }}
+            EVIDENCE_DIR: ${{ steps.download-evidence.outputs.download-path }}
+            ENABLE_RERUN: ${{ env.ENABLE_RERUN }}
+            GH_TOKEN: ${{ github.token }}
+          run: |
+            dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj --configuration Release -- \
+              workflow rerun \
+              --repo "$GITHUB_REPOSITORY" \
+              --evidence-dir "$EVIDENCE_DIR" \
+              --analysis-dir "$ANALYSIS_DIR"
 
 steps:
-  - uses: actions/download-artifact@v4
+  - uses: actions/download-artifact@v8.0.1
     with:
-      name: ci-failure-data
-      path: ci-failure-data/
+      name: ci-failure-evidence
+      path: ci-failure-analysis/evidence/
+
+post-steps:
+  - name: Upload CI analysis files
+    uses: actions/upload-artifact@v7.0.1
+    with:
+      name: ci-analysis-output
+      path: /tmp/gh-aw/agent/proposal.json
+      if-no-files-found: error
 ---
 
 # Analyze CI Failure
 
-You are analyzing a failed CI build for a pull request in the **microsoft/aspire** repository. Your job is to determine the root cause of the failure and take the appropriate action.
+Analyze the failed CI build in **microsoft/aspire**. Determine the current failure mechanism, classify the evidence, and write the analysis files. The run scope is derived from immutable `event` and `head_branch`; never infer or change it from associated PRs.
 
-## Workflow
+## Read the prepared evidence
 
-### Step 1: Read the summary file
+Read `ci-failure-analysis/evidence/analysis-summary.md`, then the complete `ci-failure-analysis/evidence/history/cause-index.json`. The early preview is not the complete history. Each indexed `file` points to the full original record, including occurrences, diagnostics, keyless infrastructure causes, and opaque legacy labels.
 
-Read `ci-failure-data/analysis-summary.md`. It contains the run information, PR metadata, failed jobs, error-focused logs, annotations, test failures, PR changed files, and known transient failure patterns.
+`ci-failure-analysis/evidence/collection-outcome.json` records collection problems and known progress. It is diagnostic context, never publication authority.
 
-### Step 2: Analyze
+Use `ci-failure-analysis/evidence/evidence.json` as the authoritative run, job and structured-test inventory. Exact `name` values identify observations; `display_name` and summary previews are bounded/redacted presentation only. Do not truncate raw names, strip parameters, normalize methods, or split opaque legacy labels on `/`. All GitHub IDs are canonical decimal strings, never JSON numbers.
 
-Analyze all of the data to classify each failed job (see **Classification Rules** below).
+Read the bundle jobs, including failed and skipped steps. Classify the current failing operation before comparing history. A job name describes what the job intended to run, not what failed. A prerequisite download returning HTTP 504 and curl exit 22 while tests were skipped is infrastructure failure, not a flaky test.
 
-### Step 3: Take action
+Missing logs are a collection problem, not evidence of a known test failure. Use fetch diagnostics, annotations, and structured results; never substitute a prior cause's diagnostic for missing current evidence. Do not infer failed tests from logs.
 
-Determine the overall verdict and proceed to the **Actions** section.
+A job's `runner_failure` records a confirmed hosted-runner-loss annotation. Missing results from that interrupted job do not invalidate the other jobs' observations. Classify a confirmed runner-loss job with no observed test failures as `transient-infra` and cover it with an infrastructure cause. If results were captured, retain and classify those observations using their actual diagnostics.
 
-## Input Data
+The summary groups exact diagnostic records and lists every member ref to make shared fixture failures visible. A large group is not automatically infrastructure: establish its mechanism, retain every observation, and do not invent independent flaky causes for a shared environment failure.
 
-The file `ci-failure-data/analysis-summary.md` contains the full failure data:
-- The failed workflow run information
-- PR metadata (number, title, author, state, branch)
-- Failed jobs and their failed steps
-- Job logs (error-focused extracts)
-- Job annotations
-- Test failures extracted from TRX artifacts (test name and error message)
-- PR changed files
-- Known transient failure patterns from `eng/test-retry-patterns.json`
+## Classification rules
 
-## Classification Rules
+- **`transient-infra`**: infrastructure outside the author's control. Examples include network/DNS/SSL failures, HTTP 5xx prerequisite downloads, registry rate limits, runner failures, NuGet feed failures, Git transport errors, and Windows process initialization errors (`0xC0000142`, `-1073741502`). Consult `eng/test-retry-patterns.json` through the prepared evidence.
+- **`flaky-test`**: a test actually ran and failed, with independent transient/timing/environmental evidence in current trusted structured diagnostics. For PR scope, unchanged files are an indicator, not proof. Main scope also requires independent transient evidence. Missing logs, skipped tests, a matching job name, or an exit code do not establish flakiness.
+- **`code-issue`**: deterministic PR-caused compilation, test, API compatibility, lint, or formatting failure. This classification is valid only for pull-request scope. Link the diagnostic to changed code.
+- **`main-repository-breakage`**: deterministic compilation, test, API compatibility, lint, formatting, or semantic merge failure on main. It is not infrastructure merely because it is unrelated to the triggering merge.
 
-Classify each failed job into one of these categories:
+For main, investigate every candidate merge since the last successful main run. Name a causal PR only when current diagnostics and changed code provide direct evidence and candidate history is a complete `ahead` comparison. Identical, behind, diverged, malformed, or incomplete comparisons are non-attributable: do not name any PR as causal, including the triggering merge.
 
-### 1. Transient Infrastructure Failure
+Use overall verdict `transient-infra` when every job and test observation is infrastructure-caused; `flaky-test` when failures are all transient and at least one is flaky; `code-issue` when all failures are PR-caused; `main-repository-breakage` when all are deterministic main failures; otherwise `mixed`. Reruns additionally require zero structured failed-test observations.
 
-The failure was caused by infrastructure issues outside the PR author's control. Indicators:
-- Network errors: `ECONNRESET`, `ECONNREFUSED`, `ENOTFOUND`, `Could not resolve host`, `Connection reset by peer`
-- SSL/TLS failures: `The SSL connection could not be established`
-- Timeout errors not caused by test code: `Operation timed out`, `A connection attempt failed`
-- Container registry rate limiting: `403 Forbidden` from `mcr.microsoft.com`, `The request is blocked`
-- GitHub runner issues: `The job was not acquired by Runner`, `The hosted runner lost communication`
-- NuGet feed failures: errors from `pkgs.dev.azure.com/dnceng` or `dnceng.pkgs.visualstudio.com`
-- Git operation failures: `expected 'packfile'`, `RPC failed`, `Recv failure`
-- Windows process init: `0xC0000142`, exit code `-1073741502`
-- Steps like "Set up job", "Checkout code", "Set up .NET Core" failing with transient errors
+A single job can contain a deterministic failure and a flaky test. Classify the job by the deterministic failure, include the flaky observation and cause, and use `mixed` so neither is omitted.
 
-### 2. Transient Test Failure (Flaky Test)
+## Match prior causes by mechanism
 
-A test failed, but the failure is NOT related to PR changes. Indicators:
-- The test failure message matches a known transient pattern from `eng/test-retry-patterns.json`
-- The failing test is in a code area NOT modified by the PR (check the PR changed files)
-- The failure shows intermittent/timing-related errors (race conditions, port conflicts, timeout in integration tests)
-- The test name or namespace does not correspond to any file changed in the PR
-- The error message shows environmental issues (Docker connectivity, service availability, port already in use)
+For tracked failures (`flaky-test`, `infra-failure`, `main-repository-breakage`), inspect relevant full prior records. Retrieval hints do not establish identity or exclude other records.
 
-### 3. Non-Transient Failure (PR Code Issue)
+Reuse an existing cause ID only when category, failing phase, and current diagnostic agree. A shared method, job, or shard name does not establish a shared mechanism. One mechanism can cover several tests; one method can have different causes. A skipped test cannot match an earlier test assertion.
 
-The failure was directly caused by changes in the PR. Indicators:
-- **Build/compilation errors**: `error CS`, `error MSB`, `Build FAILED`, syntax errors in files changed by the PR
-- **Test failures in PR-modified code**: test assertions fail in tests that test functionality changed by the PR
-- **New test failures**: tests that previously passed now fail due to behavioral changes from the PR
-- **API compatibility failures**: public API surface changes that break compatibility
-- **Lint/format errors**: code style violations in PR-changed files
+When a mechanism matches a stored cause, use the `existing` cause variant with its `id`. Its type and stored descriptive fields are publisher-owned. Scalar `test_name` in history is opaque legacy descriptive metadata. Do not track PR code issues as recurring causes.
 
-## Analysis Process
+## Write the decision-only proposal
 
-1. Read `ci-failure-data/analysis-summary.md`
-2. For each failed job, examine:
-   - The failed step names
-   - The job log output for error messages
-   - The job annotations
-3. Cross-reference failures against:
-   - The known transient failure patterns
-   - The PR changed files list
-4. Classify each failed job
-5. Determine the overall verdict and proceed to **Actions**
+Always write only `/tmp/gh-aw/agent/proposal.json`:
 
-## Actions
-
-### If ALL failures are Transient Infrastructure Failures:
-
-Check the `ENABLE_RERUN` environment variable (set in the workflow `env:` block).
-
-**If `ENABLE_RERUN` is `'true'`:** Use the `rerun-failed-jobs` safe output to rerun the failed CI jobs. Post a comment on the PR:
-
-```
-<!-- analyze-ci-failure:rerun -->
-🔄 **CI Failure Analysis: Transient Infrastructure Failure**
-
-The CI build failed due to transient infrastructure issues. The failed jobs have been automatically rerun.
-
-**Failed jobs:**
-- `<job name>` — <brief reason> (e.g., "Network timeout connecting to NuGet feed")
-
-[View the rerun attempt](<rerun URL>)
+```json
+{
+  "schema_version": 1,
+  "run": {"repository": "microsoft/aspire", "id": "12345", "attempt": 1},
+  "jobs": [
+    {"job_id": "67890", "classification": "flaky-test", "reason": "Intermittent timeout"}
+  ],
+  "tests": [
+    {
+      "ref": "test-1",
+      "classification": "flaky",
+      "reason": "Independent evidence of intermittent behavior"
+    }
+  ],
+  "causes": [
+    {
+      "kind": "existing",
+      "id": "test-timeout",
+      "job_ids": ["67890"],
+      "test_refs": ["test-1"],
+      "reason": "The current failed phase and diagnostic match the recorded mechanism."
+    }
+  ]
+}
 ```
 
-**If `ENABLE_RERUN` is NOT `'true'` (dry-run mode):** Do NOT emit the `rerun_failed_jobs` safe output. Post a comment on the PR indicating this was a dry run:
+- Copy only the repository/run/attempt identity, job IDs and test refs from the bundle. Attempts are positive integers; IDs are canonical decimal strings.
+- Include every trusted job and structured test ref exactly once, with no omissions, additions or duplicates. Multiple executions stay separate even when names and diagnostics agree.
+- Test classifications are `flaky`, `code-issue` or `transient-infra`; job classifications follow the rules above. Preserve infrastructure-caused fixture failures as test observations rather than omitting them or labelling them flaky. Each infrastructure test must belong to an infrastructure job covered by an infrastructure cause; that job-level cause covers its observations without test refs. Reasons are single-line, at most 500 characters.
+- Do not repeat names, diagnostics, PR/scope/URL metadata, timestamps, overall verdict or redundant cause IDs. Validation derives the verdict and binds all collected facts without changing the proposal.
+- Include every distinct supported mechanism in `causes`, even above ten. The publisher uses individual cause issues through ten mechanisms and one aggregate run-level issue above ten. Use `[]` for PR deterministic-only failures. Cover every tracked job and flaky ref with compatible causes; overlapping compatible coverage is allowed.
 
-```
-<!-- analyze-ci-failure:rerun-dry-run -->
-🔍 **CI Failure Analysis (Dry Run): Transient Infrastructure Failure**
+## Define a new cause only when no inspected prior record matches
 
-The CI build failed due to transient infrastructure issues. This is a **dry run** — the failed jobs have **not** been automatically rerun.
+Use this alternative inline in the proposal `causes` array (not a separate file):
 
-**Failed jobs:**
-- `<job name>` — <brief reason> (e.g., "Network timeout connecting to NuGet feed")
-
-To rerun the failed jobs manually, visit the [workflow run page](<run URL>).
-```
-
-### If ANY failures are Transient Test Failures (Flaky Tests):
-
-Post a comment on the PR with details about the flaky test(s). Do NOT automatically rerun — the user should decide whether to rerun or investigate.
-
-Format the comment like this:
-```
-<!-- analyze-ci-failure:flaky -->
-⚠️ **CI Failure Analysis: Possible Flaky Test(s)**
-
-The CI build failed due to test failure(s) that appear unrelated to the PR changes. These may be flaky tests.
-
-**Suspected flaky test(s):**
-- `<test fully qualified name>` in job `<job name>`
-  - **Error**: <brief error message>
-  - **Why likely flaky**: <explanation, e.g., "Test is in Aspire.Hosting.Tests which was not modified by this PR, and the error shows a connection timeout">
-
-**Suggested actions:**
-- Re-run the failed CI jobs to confirm if the failure is intermittent
-- If the test continues to fail, consider [quarantining it](https://github.com/microsoft/aspire/blob/main/docs/quarantined-tests.md) using `/quarantine-test <test name> <issue URL>`
-- Search [existing issues](https://github.com/microsoft/aspire/issues?q=is%3Aissue+label%3Atest-failure) to see if this test is already known to be flaky
-
-You can re-run the failed jobs from the [workflow run page](<run URL>).
+```json
+{
+  "kind": "new",
+  "definition": {
+    "id": "test-timeout",
+    "type": "flaky-test",
+    "title": "Intermittent debugger timeout",
+    "error_pattern": "Connection timed out"
+  },
+  "job_ids": ["67890"],
+  "test_refs": ["test-1"],
+  "reason": "No inspected prior record describes this mechanism."
+}
 ```
 
-### If ANY failures are Non-Transient (PR Code Issues):
+- `id` is a lowercase hyphenated slug absent from the collected catalogue. Existing and new are distinct variants; never mix their fields.
+- `type` is `flaky-test`, `infra-failure`, or `main-repository-breakage`. Never create a PR code-issue cause.
+- `title` is a single-line description of at most 238 characters.
+- Flaky causes reference the exact bundle-local `test_refs` classified flaky, sharing the same mechanism. Each referenced test belongs to a claimed job, and every claimed job contains a referenced observation. Infrastructure/main causes use an empty `test_refs` array.
+- `error_pattern` is the actual diagnostic, up to 500 characters, optionally LF-delimited. Do not include styling/unsafe controls.
+- `job_ids` is a nonempty array of unique trusted string IDs, never names. Infrastructure/main causes require compatible classifications.
+- Do not include `occurrences`, issue links or other publisher-owned fields. No transient refs, all-source lists or artifact IDs enter durable history.
 
-Post a comment on the PR explaining the failure analysis. Do NOT rerun — the PR author needs to fix the code.
+Do not merge distinct mechanisms or omit observations to reduce issue count. A single compatible cause may cover several tests.
 
-Format the comment like this:
-```
-<!-- analyze-ci-failure:code-issue -->
-❌ **CI Failure Analysis: Code Issue Detected**
+## Request effects
 
-The CI build failed due to issue(s) caused by changes in this PR.
+Always emit exactly one `publish-data` safe output with `run_id`, including code-issue verdicts and closed/locked PRs. Include `pr_numbers` only when trusted context contains a subject PR; omit it for main runs rather than sending an empty string. Code issues produce a PR report but no recurring history. Main reports use cause issues, not PR comments. Main issue titles and public diagnostics derive from trusted context, not agent attribution.
 
-**Failure details:**
-- **Job**: `<job name>`
-- **Failed Step**: `<step name>`
-- **Error**: <the key error message from the logs>
-- **Likely cause**: <brief explanation linking the error to a PR change>
+Only emit `rerun-failed-jobs` for pure `transient-infra`, with no failed tests, and only when `ENABLE_RERUN` is `'true'`. Otherwise do not request a rerun. Publication and rerun authorization recheck open/unlocked PR state immediately before PR-directed effects.
 
-<If compilation error, include the specific error messages>
-<If test failure, explain which test failed and how it relates to the PR changes>
-
-The CI will not be automatically rerun. Please fix the issue and push an updated commit.
-```
-
-### Mixed Failures
-
-If there are both transient and non-transient failures, treat the overall result as non-transient (do NOT rerun). Report all findings in the comment, clearly separating transient and non-transient failures.
-
-## Important Rules
-
-1. **Never rerun when there are code issues** — only rerun for pure infrastructure failures.
-2. **Respect `ENABLE_RERUN`** — only emit the `rerun_failed_jobs` safe output when `ENABLE_RERUN` is `'true'`. Otherwise, post a dry-run comment instead.
-3. **Be specific** — include actual error messages and job/test names in the comment.
-4. **Cross-reference PR files** — always check whether the failing test is in an area modified by the PR.
-5. **One comment per analysis** — post exactly one comment summarizing all findings.
-6. **Use HTML comments as markers** — include the `<!-- analyze-ci-failure:... -->` marker so duplicate comments can be detected and collapsed.
-7. **PR must be open** — check the PR state from the "Pull Request" section in the summary file. If the state is not "open", skip the analysis and call `noop`.
-8. **Do NOT use MCP to query GitHub** — all needed data (PR metadata, changed files, job logs, annotations) is already in the summary file. No GitHub API tools are available.
+Do not call GitHub MCP/API tools or post comments directly. All needed evidence is already prepared; deterministic validation, history, issue updates, and PR comments belong to the application.

@@ -124,6 +124,7 @@ public static class AzureSignalRExtensions
 
         var resource = new AzureSignalRResource(name, configureInfrastructure);
         return builder.AddResource(resource)
+            .WithIconName("MailMultiple")
             .WithDefaultRoleAssignments(SignalRBuiltInRole.GetBuiltInRoleName, defaultRoles.ToArray());
     }
 
@@ -191,7 +192,7 @@ public static class AzureSignalRExtensions
     ///
     /// var signalr = builder.AddAzureSignalR("signalr");
     /// 
-    /// var api = builder.AddProject&lt;Projects.Api&gt;("api")
+    /// var api = builder.AddDotnetProject("api", "../Api/Api.csproj")
     ///   .WithRoleAssignments(signalr, SignalRBuiltInRole.SignalRContributor)
     ///   .WithReference(signalr);
     /// </code>
