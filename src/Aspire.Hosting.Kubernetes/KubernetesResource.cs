@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIRECOMPUTE002 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIREPROJECTS001 // ProjectLaunchDefaultsAnnotation is experimental.
 
@@ -55,9 +54,7 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
     internal List<string> Commands { get; } = [];
     internal List<VolumeMountV1> Volumes { get; } = [];
     internal List<PersistentVolumeClaim> PersistentVolumeClaims { get; } = [];
-#pragma warning disable ASPIREPROBES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
     internal List<(ProbeType Type, ProbeV1 Probe)> Probes { get; } = [];
-#pragma warning restore ASPIREPROBES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
     /// <summary>
     /// </summary>
@@ -321,7 +318,6 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
         }
     }
 
-#pragma warning disable ASPIREPROBES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
     private void ProcessProbes()
     {
         if (!resource.TryGetAnnotationsOfType<ProbeAnnotation>(out var probeAnnotations))
@@ -358,7 +354,6 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
             }
         }
     }
-#pragma warning restore ASPIREPROBES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
     private async Task ProcessArgumentsAsync(KubernetesEnvironmentContext environmentContext, DistributedApplicationExecutionContext executionContext, CancellationToken cancellationToken)
     {
@@ -376,14 +371,25 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
 
             foreach (var arg in context.Args)
             {
-                var value = await ProcessValueAsync(environmentContext, executionContext, arg).ConfigureAwait(false);
+                // Args are rendered inline in the pod spec, so resolve them as embedded values. Parameters
+                // become Helm values expressions (and are allocated into values.yaml) instead of HelmValue objects.
+                var value = await ProcessValueAsync(environmentContext, executionContext, arg, embedded: true).ConfigureAwait(false);
 
-                if (value is not string str)
+                var str = value switch
                 {
-                    throw new NotSupportedException("Command line args must be strings");
+                    string s => s,
+                    HelmValue { ParameterSource: not null, Expression: { } expression } => expression,
+                    HelmValue { Expression: null, ValueString: { } literal } => literal,
+                    _ => throw new NotSupportedException("Command line args must be strings")
+                };
+
+                // Helm substitutes values without YAML escaping, so quote the complete argument after evaluation.
+                if (str.ContainsHelmExpression())
+                {
+                    str = str.ToQuotedHelmTemplateExpression();
                 }
 
-                Commands.Add(new(str));
+                Commands.Add(str);
             }
         }
     }
@@ -398,6 +404,8 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
             {
                 await c.Callback(context).ConfigureAwait(false);
             }
+
+            RemoveGeneratedOriginalConnectionStringAliases(context.EnvironmentVariables);
 
             // Remove HTTPS service discovery variables — containers in Kubernetes don't have TLS certificates.
             // TLS termination is handled externally by ingress controllers or service mesh.
@@ -433,6 +441,28 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
                         ProcessEnvironmentDefaultValue(value, key, resource.Name);
                         break;
                 }
+            }
+        }
+    }
+
+    private static void RemoveGeneratedOriginalConnectionStringAliases(Dictionary<string, object> environmentVariables)
+    {
+        // Snapshot the references before projecting aliases in the same dictionary.
+        foreach (var reference in environmentVariables.Values.OfType<ConnectionStringReference>().Distinct().ToArray())
+        {
+            if (reference.EnvironmentVariableNames is not { } names ||
+                string.Equals(names.OriginalName, names.PortableName, StringComparison.OrdinalIgnoreCase) ||
+                !environmentVariables.ContainsKey(names.PortableName))
+            {
+                continue;
+            }
+
+            // Kubernetes projects environment values through normalized Helm paths. Keeping both generated
+            // aliases would map them to the same values key, so deploy only the portable physical name. The
+            // original name wins when both aliases are present, so retain any later override of its value.
+            if (environmentVariables.Remove(names.OriginalName, out var originalValue))
+            {
+                environmentVariables[names.PortableName] = originalValue;
             }
         }
     }
@@ -556,7 +586,7 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
 
             if (value is ConnectionStringReference cs)
             {
-                value = cs.Resource.ConnectionStringExpression;
+                value = cs.ConnectionStringExpression;
                 continue;
             }
 
@@ -575,15 +605,24 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
                     continue;
                 }
 
+                // TLS state comes from the endpoint annotation; the Kubernetes endpoint mapping does not track it.
+                if (epExpr.Property == EndpointProperty.TlsEnabled)
+                {
+                    return epExpr.Endpoint.TlsEnabled ? bool.TrueString : bool.FalseString;
+                }
+
                 var referencedResource = epExpr.Endpoint.Resource == this
                     ? this
                     : await context.CreateKubernetesResourceAsync(epExpr.Endpoint.Resource, executionContext, default).ConfigureAwait(false);
 
                 var mapping = referencedResource.EndpointMappings[epExpr.Endpoint.EndpointName];
 
-                var val = GetEndpointValue(mapping, epExpr.Property, embedded && epExpr.Property is EndpointProperty.Port or EndpointProperty.TargetPort);
-
-                return val;
+                return epExpr.Property switch
+                {
+                    EndpointProperty.BrowserOrigins or EndpointProperty.PrimaryBrowserOrigin =>
+                        await ProcessValueAsync(context, executionContext, context.GetEndpointInput(epExpr, executionContext), embedded).ConfigureAwait(false),
+                    _ => GetEndpointValue(mapping, epExpr.Property, embedded && epExpr.Property is EndpointProperty.Port or EndpointProperty.TargetPort)
+                };
             }
 
             if (value is ReferenceExpression expr)
@@ -609,11 +648,11 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
 
                 if (expr is { Format: "{0}", ValueProviders.Count: 1 })
                 {
-                    var inner = await ProcessValueAsync(context, executionContext, expr.ValueProviders[0], embedded).ConfigureAwait(false);
-                    // When embedded in a larger format string, convert to string for interpolation.
-                    // When at the top level, preserve the original object (e.g., HelmValue with ValuesKey)
-                    // so ProcessEnvironmentHelmExpression handles it correctly.
-                    return embedded ? inner?.ToString() ?? string.Empty : inner;
+                    // Preserve the original object (e.g., HelmValue with ValuesKey) so callers can validate it:
+                    // ProcessEnvironmentHelmExpression needs it at the top level, and container args must reject
+                    // unsupported providers instead of emitting their placeholder. Embedded callers that
+                    // interpolate the value stringify it themselves.
+                    return await ProcessValueAsync(context, executionContext, expr.ValueProviders[0], embedded).ConfigureAwait(false);
                 }
 
                 var args = new object[expr.ValueProviders.Count];
@@ -853,7 +892,7 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
             EndpointReference => false,
             EndpointReferenceExpression => false,
             ParameterResource => false,
-            ConnectionStringReference cs => IsUnresolvedAtPublishTime(cs.Resource.ConnectionStringExpression),
+            ConnectionStringReference cs => IsUnresolvedAtPublishTime(cs.ConnectionStringExpression),
             IResourceWithConnectionString csrs => IsUnresolvedAtPublishTime(csrs.ConnectionStringExpression),
             ReferenceExpression expr => expr.ValueProviders.Any(IsUnresolvedAtPublishTime),
             // Any other IManifestExpressionProvider that also implements IValueProvider

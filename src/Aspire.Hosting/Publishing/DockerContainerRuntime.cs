@@ -4,6 +4,7 @@
 #pragma warning disable ASPIREPIPELINES003
 #pragma warning disable ASPIRECONTAINERRUNTIME001
 
+using System.Formats.Tar;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dcp.Process;
 using Aspire.Shared;
@@ -13,9 +14,6 @@ namespace Aspire.Hosting.Publishing;
 
 internal sealed class DockerContainerRuntime : ContainerRuntimeBase<DockerContainerRuntime>
 {
-    private const string LocalImageOciArchiveNotSupportedMessage =
-        "Docker cannot export an OCI archive when container-file layering references locally built images. " +
-        "Use ContainerImageFormat.Docker for this archive or run the publish with Podman.";
     private readonly ILogger<DockerContainerRuntime> _logger;
 
     public DockerContainerRuntime(ILogger<DockerContainerRuntime> logger, IProcessRunner processRunner) : base(logger, processRunner)
@@ -64,17 +62,17 @@ internal sealed class DockerContainerRuntime : ContainerRuntimeBase<DockerContai
 
         try
         {
-            var arguments = $"buildx build --file \"{dockerfilePath}\" --tag \"{imageName}\"";
+            var arguments = new List<string> { "buildx", "build", "--file", dockerfilePath, "--tag", imageName };
 
             if (!string.IsNullOrEmpty(selectedBuilderName))
             {
-                arguments += $" --builder \"{selectedBuilderName}\"";
+                arguments.AddRange(["--builder", selectedBuilderName]);
             }
 
             // Add platform support if specified
             if (options?.TargetPlatform is not null)
             {
-                arguments += $" --platform \"{options.TargetPlatform.Value.ToRuntimePlatformString()}\"";
+                arguments.AddRange(["--platform", options.TargetPlatform.Value.ToRuntimePlatformString()]);
             }
 
             // Add output format support if specified
@@ -95,19 +93,19 @@ internal sealed class DockerContainerRuntime : ContainerRuntimeBase<DockerContai
                     outputType += $",dest={archivePath}";
                 }
 
-                arguments += $" --output \"{outputType}\"";
+                arguments.AddRange(["--output", outputType]);
             }
 
             // Add build arguments if specified
-            arguments += BuildArgumentsString(buildArguments);
+            arguments.AddRange(BuildArguments(buildArguments));
 
             // Add build secrets if specified
-            arguments += BuildSecretsString(buildSecrets);
+            arguments.AddRange(BuildSecrets(buildSecrets, useCsv: true));
 
             // Add stage if specified
-            arguments += BuildStageString(stage);
+            arguments.AddRange(BuildStage(stage));
 
-            arguments += $" \"{contextPath}\"";
+            arguments.Add(contextPath);
 
             // Prepare environment variables for build secrets
             var environmentVariables = new Dictionary<string, string>();
@@ -159,7 +157,6 @@ internal sealed class DockerContainerRuntime : ContainerRuntimeBase<DockerContai
             switch (options.ImageFormat)
             {
                 case ContainerImageFormat.Oci:
-                    throw new DistributedApplicationException(LocalImageOciArchiveNotSupportedMessage);
                 case ContainerImageFormat.Docker:
                 case null:
                     break;
@@ -179,7 +176,7 @@ internal sealed class DockerContainerRuntime : ContainerRuntimeBase<DockerContai
         }
 
         // Normalize the context path to handle trailing slashes and relative paths
-        var normalizedContextPath = Path.GetFullPath(contextPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var normalizedContextPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(contextPath));
 
         await RunDockerBuildAsync(
             normalizedContextPath,
@@ -234,10 +231,60 @@ internal sealed class DockerContainerRuntime : ContainerRuntimeBase<DockerContai
                 processResult.ProcessOutput,
                 processResult.TotalProcessOutputLineCount);
         }
+
+        if (options.ImageFormat == ContainerImageFormat.Oci)
+        {
+            EnsureOciImageLayout(
+                ResourceExtensions.GetContainerImageArchivePath(options.OutputPath!, imageName),
+                imageName);
+        }
     }
 
     /// <summary>
-    /// Builds the arguments that save a locally built image as a Docker archive.
+    /// Verifies that a <c>docker image save</c> archive is also an OCI image layout.
+    /// </summary>
+    private static void EnsureOciImageLayout(string archivePath, string imageName)
+    {
+        // Docker has no separate OCI save format. Docker Engine 25+ writes an OCI image layout
+        // alongside the legacy Docker metadata, so the same archive serves both consumers:
+        //   blobs/sha256/<digest>
+        //   index.json
+        //   manifest.json
+        //   oci-layout
+        //   repositories   (classic image store only)
+        // Older engines write only manifest.json and repositories, which OCI consumers cannot read.
+        // https://docs.docker.com/engine/release-notes/25.0/
+        // https://github.com/opencontainers/image-spec/blob/v1.1.1/image-layout.md
+        var hasLayoutFile = false;
+        var hasIndex = false;
+        using (var archive = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (var reader = new TarReader(archive))
+        {
+            while ((!hasLayoutFile || !hasIndex) && reader.GetNextEntry(copyData: false) is { } entry)
+            {
+                var entryName = entry.Name;
+                while (entryName.StartsWith("./", StringComparison.Ordinal))
+                {
+                    entryName = entryName[2..];
+                }
+
+                hasLayoutFile |= string.Equals(entryName, "oci-layout", StringComparison.Ordinal);
+                hasIndex |= string.Equals(entryName, "index.json", StringComparison.Ordinal);
+            }
+        }
+
+        if (!hasLayoutFile || !hasIndex)
+        {
+            throw new DistributedApplicationException(
+                $"Docker did not write an OCI image layout when saving '{imageName}'. Exporting a ContainerImageFormat.Oci archive " +
+                "for container-file layering requires Docker Engine 25 or later. Upgrade Docker, use ContainerImageFormat.Docker " +
+                "for this archive, or run the publish with a container runtime that can save OCI archives, such as Podman.");
+        }
+    }
+
+    /// <summary>
+    /// Builds the arguments that save a locally built image as a Docker archive. Docker Engine 25+
+    /// writes an archive that is also an OCI image layout.
     /// </summary>
     internal static string BuildSaveArguments(string imageName, ContainerImageBuildOptions options)
     {

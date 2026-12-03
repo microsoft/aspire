@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { dayMs, hourMs, personalPickActions, reviewDebtSignalLabel } from "./constants.mjs";
+import { dayMs, hourMs, personalPickActions, reviewDebtSignalLabel, urgentReviewLabel } from "./constants.mjs";
 import {
   actorIdentityKey,
   computeCommunityItems,
@@ -16,6 +16,7 @@ import {
   filterCheckFailureRules,
   isChecksFailing,
   isReviewDebt,
+  isUrgentPullRequest,
   shouldHideFromSharedPullRequestLists,
   visibleCheckState,
 } from "./model.mjs";
@@ -71,6 +72,7 @@ function makePr(overrides = {}) {
     authorAvatarUrl: null,
     createdAt: isoAgo(2 * dayMs),
     readyForReviewAt: null,
+    firstReadyForReviewAt: isoAgo(2 * dayMs),
     updatedAt: isoAgo(dayMs),
     baseRef: "main",
     milestone: null,
@@ -175,6 +177,147 @@ test("computeFocusItems keys focus identity by host so same-slug PRs on differen
     "https://ghe.example.com/microsoft/aspire/pull/500",
     "https://github.com/microsoft/aspire/pull/500",
   ]);
+});
+
+test("computeFocusItems breaks first-readiness ties by ordinal host, repository, and PR number", () => {
+  const firstReadyForReviewAt = isoAgo(3 * dayMs);
+  const make = (host, repository, number) => makePr({
+    firstReadyForReviewAt, repository, number, url: `https://${host}/${repository}/pull/${number}`,
+  });
+  const ordered = [
+    make("ghe.example.com", "microsoft/aspire", 1),
+    make("github.com", "Microsoft/Aspire", 2),
+    make("github.com", "microsoft/aspire", 10),
+    make("github.com", "microsoft/dcp", 1),
+  ];
+  for (const urgentIndexes of [[], [1, 3], [0, 1, 2, 3]]) {
+    const prs = ordered.map((pr, index) => ({ ...pr, labels: urgentIndexes.includes(index) ? [urgentReviewLabel] : [] }));
+    const expected = [...prs.filter(isUrgentPullRequest), ...prs.filter((pr) => !isUrgentPullRequest(pr))];
+    for (const input of [prs, [...prs].reverse(), [prs[2], prs[0], prs[3], prs[1]]]) {
+      const focus = computeFocusItems(createAttentionBuckets(input, "joperezr"));
+      assert.deepEqual(focus.map((item) => item.pullRequest.url), expected.map((pr) => pr.url));
+    }
+  }
+});
+
+test("urgency matches the complete label case-insensitively, not similar labels", () => {
+  for (const label of [urgentReviewLabel, "REVIEW-urgent"]) {
+    assert.equal(isUrgentPullRequest(makePr({ labels: [label] })), true);
+  }
+  for (const labels of [[], ["urgent"], ["review-urgent-later"], ["not-review-urgent"], ["PR review urgent"]]) {
+    assert.equal(isUrgentPullRequest(makePr({ labels })), false);
+  }
+});
+
+test("urgency does not bypass shared-queue eligibility or specialize other lanes", () => {
+  const regular = makePr({ number: 2, url: "https://github.com/microsoft/aspire/pull/2" });
+  const blockers = [
+    { state: "closed" },
+    { draft: true },
+    { mergeableState: "dirty" },
+    { labels: ["needs-author-action"] },
+    { labels: ["no-merge"] },
+    { checks: { state: "failure" } },
+    { review: { state: "changes_requested", lastReviewedAt: isoAgo(hourMs) } },
+    { review: { state: "reviewed", unresolvedThreadCount: 1, lastReviewedAt: isoAgo(hourMs) } },
+    { firstReadyForReviewAt: null },
+    { author: "external-contributor" },
+    { author: "dependabot[bot]", authorType: "Bot" },
+    { repository: "microsoft/aspire.dev", labels: ["docs-from-code"] },
+    { repository: "CommunityToolkit/Aspire" },
+    { updatedAt: isoAgo(20 * dayMs), review: { state: "approved", lastApprovedAt: isoAgo(20 * dayMs) } },
+  ];
+  for (const blocker of blockers) {
+    const urgent = makePr({ ...blocker, labels: [urgentReviewLabel, ...(blocker.labels ?? [])] });
+    const focus = computeFocusItems(createAttentionBuckets([urgent, regular], "joperezr"));
+    assert.deepEqual(focus.map((item) => item.pullRequest.number), [2], JSON.stringify(blocker));
+  }
+});
+
+test("computeFocusItems promotes exact case-insensitive priority labels", () => {
+  for (const label of ["fixes-ci", "urgent-review", "FiXeS-CI", "URGENT-REVIEW"]) {
+    const older = makePr({ number: 1, firstReadyForReviewAt: isoAgo(5 * dayMs) });
+    const priority = makePr({ number: 2, labels: [label], firstReadyForReviewAt: isoAgo(dayMs) });
+    const lookalikes = ["fixes-ci-extra", "not-urgent-review", " fixes-ci", "urgent-review "]
+      .map((label, index) => makePr({ number: index + 3, labels: [label], firstReadyForReviewAt: older.firstReadyForReviewAt }));
+
+    const focus = computeFocusItems(createAttentionBuckets([older, ...lookalikes, priority]));
+
+    assert.deepEqual(focus.map((item) => item.pullRequest.number), [2, 1, 3, 4, 5, 6], label);
+  }
+});
+
+test("computeFocusItems preserves deterministic readiness order within equal priority groups", () => {
+  const firstReadyForReviewAt = isoAgo(3 * dayMs);
+  const ordered = [
+    makePr({ number: 9, labels: ["urgent-review"], firstReadyForReviewAt: isoAgo(4 * dayMs) }),
+    makePr({ number: 10, labels: ["fixes-ci"], firstReadyForReviewAt, url: "https://ghe.example.com/microsoft/aspire/pull/10" }),
+    makePr({ number: 2, labels: ["fixes-ci", "urgent-review"], firstReadyForReviewAt }),
+    makePr({ number: 3, labels: ["urgent-review"], firstReadyForReviewAt }),
+    makePr({ number: 1, repository: "microsoft/dcp", url: "https://github.com/microsoft/dcp/pull/1", labels: ["fixes-ci"], firstReadyForReviewAt }),
+    makePr({ number: 8, firstReadyForReviewAt: isoAgo(5 * dayMs) }),
+    makePr({ number: 6, firstReadyForReviewAt }),
+    makePr({ number: 7, firstReadyForReviewAt }),
+  ];
+  for (const input of [ordered, ordered.toReversed()]) {
+    const focus = computeFocusItems(createAttentionBuckets(input));
+    assert.deepEqual(focus.map((item) => [item.pullRequest.repository, item.pullRequest.number]),
+      ordered.map((pr) => [pr.repository, pr.number]));
+  }
+});
+
+test("priority labels do not bypass PR queue eligibility", () => {
+  const blockers = [
+    { draft: true },
+    { mergeableState: "dirty" },
+    { labels: ["needs-author-action"] },
+    { labels: ["no-merge"] },
+    { checks: { state: "failure" } },
+    { review: { state: "changes_requested", lastReviewedAt: isoAgo(hourMs) } },
+    { review: { state: "reviewed", unresolvedThreadCount: 1, lastReviewedAt: isoAgo(hourMs) } },
+    { author: "external-contributor" },
+    { author: "dependabot[bot]", authorType: "Bot" },
+    { firstReadyForReviewAt: null },
+  ];
+  for (const label of ["fixes-ci", "urgent-review"]) {
+    for (const blocker of blockers) {
+      const blocked = makePr({ ...blocker, labels: [label, ...(blocker.labels ?? [])] });
+      const eligible = makePr({ number: 2 });
+      const focus = computeFocusItems(createAttentionBuckets([blocked, eligible]));
+      assert.deepEqual(focus.map((item) => item.pullRequest.number), [2], `${label}: ${JSON.stringify(blocker)}`);
+    }
+  }
+});
+
+test("blocked PRs return at their original first-readiness priority", () => {
+  const older = makePr({ number: 1, firstReadyForReviewAt: isoAgo(5 * dayMs) });
+  const newer = makePr({ number: 2, url: "https://github.com/microsoft/aspire/pull/2", firstReadyForReviewAt: isoAgo(3 * dayMs) });
+  const blockers = [
+    { draft: true },
+    { mergeableState: "dirty" },
+    { labels: ["needs-author-action"] },
+    { labels: ["no-merge"] },
+    { checks: { state: "failure" } },
+    { review: { state: "changes_requested", lastReviewedAt: isoAgo(hourMs) } },
+    { review: { state: "reviewed", unresolvedThreadCount: 1, lastReviewedAt: isoAgo(hourMs) } },
+  ];
+  for (const blocker of blockers) {
+    const blocked = makePr({ ...older, ...blocker });
+    const focus = computeFocusItems(createAttentionBuckets([newer, blocked], "joperezr"));
+    assert.deepEqual(focus.map((item) => item.pullRequest.number), [2]);
+    const returned = makePr({ ...older, updatedAt: new Date().toISOString() });
+    const restored = computeFocusItems(createAttentionBuckets([newer, returned], "joperezr"));
+    assert.deepEqual(restored.map((item) => item.pullRequest.number), [1, 2]);
+  }
+});
+
+test("focus omits unavailable first readiness and explains it without using updatedAt or PR age", () => {
+  const unavailable = makePr({ firstReadyForReviewAt: null, isMine: true });
+  const buckets = createAttentionBuckets([unavailable], "davidfowl");
+  const focus = computeFocusItems(buckets);
+  assert.deepEqual(focus, []);
+  const exclusions = computeFocusExclusionItems([unavailable], buckets, focus, "davidfowl");
+  assert.equal(exclusions[0].reason.kind, "readiness-unavailable");
 });
 
 test("computeFocusItems retains review-debt PRs through the full createAttentionBuckets pipeline", () => {
@@ -384,23 +527,24 @@ test("visibleCheckState and isChecksFailing honor non-blocking check rules", () 
   assert.equal(visibleCheckState(normalFailure), "failure");
   assert.equal(isChecksFailing(normalFailure), true);
 
+  const repository = "coreai/aspire-1p";
   // aspire-1p reports a bare aggregate "failure" before per-check detail is fetched. With a
   // non-blocking rule for that repo and zero per-check detail, it is indeterminate, not red.
-  const aggregateFailure = makePr({ repository: "devdiv-microsoft/aspire-1p", checks: { state: "failure" } });
-  assert.equal(visibleCheckState(aggregateFailure), "unknown");
-  assert.equal(isChecksFailing(aggregateFailure), false);
+  const aggregateFailure = makePr({ repository, checks: { state: "failure" } });
+  assert.equal(visibleCheckState(aggregateFailure), "unknown", repository);
+  assert.equal(isChecksFailing(aggregateFailure), false, repository);
 
   // A failure whose only failing check matches the rule downgrades to success (nothing pending).
   const nonBlockingOnly = makePr({
-    repository: "devdiv-microsoft/aspire-1p",
+    repository,
     checks: { state: "failure", totalCount: 1, failureCount: 1, failingChecks: [{ name: "GitOps/GitHubPop" }] },
   });
-  assert.equal(visibleCheckState(nonBlockingOnly), "success");
-  assert.equal(isChecksFailing(nonBlockingOnly), false);
+  assert.equal(visibleCheckState(nonBlockingOnly), "success", repository);
+  assert.equal(isChecksFailing(nonBlockingOnly), false, repository);
 });
 
 test("filterCheckFailureRules drops rules missing a repository, label, or concrete matcher", () => {
-  const valid = { repository: "devdiv-microsoft/aspire-1p", label: "proof of presence", checkNames: ["GitOps/GitHubPop"], checkNameContains: [] };
+  const valid = { repository: "coreai/aspire-1p", label: "proof of presence", checkNames: ["GitOps/GitHubPop"], checkNameContains: [] };
   const containsOnly = { repository: "org/repo", label: "informational", checkNames: [], checkNameContains: ["proof of presence"] };
   const noMatchers = { repository: "org/repo", label: "informational", checkNames: [], checkNameContains: [] };
   const noRepo = { repository: "", label: "informational", checkNames: ["x"], checkNameContains: [] };
@@ -472,4 +616,12 @@ test("createIssueSignals leads with the highest-priority action pill", () => {
   // login has no "bot" substring (normalizeIssue now carries authorType for issues).
   const botTyped = makeIssue({ number: 6, author: "dependa", authorType: "Bot" });
   assert.ok(createIssueSignals(botTyped).some((s) => s.label === "bot"));
+});
+
+test("issue repository labels retain their kind for tooltip explanations", () => {
+  const signals = createIssueSignals(makeIssue({ labels: ["review debt", "custom"] }));
+  assert.deepEqual(signals.filter((signal) => signal.kind === "repo-label"), [
+    { label: "review debt", tone: "accent", kind: "repo-label" },
+    { label: "custom", tone: "accent", kind: "repo-label" },
+  ]);
 });

@@ -46,7 +46,8 @@ public static class RabbitMQBuilderExtensions
 
         builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(rabbitMq, async (@event, ct) =>
         {
-            connectionString = await rabbitMq.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+            connectionString = await rabbitMq.ConnectionStringExpression.GetValueAsync(
+                ValueProviderContext.ForHost(builder.ExecutionContext, rabbitMq), ct).ConfigureAwait(false);
 
             if (connectionString == null)
             {
@@ -226,7 +227,12 @@ public static class RabbitMQBuilderExtensions
 
         if (handled)
         {
-            builder.WithHttpEndpoint(port: port, targetPort: 15672, name: RabbitMQServerResource.ManagementEndpointName);
+            builder.WithHttpEndpoint(port: port, targetPort: 15672, name: RabbitMQServerResource.ManagementEndpointName)
+                   .WithUrlForEndpoint(RabbitMQServerResource.ManagementEndpointName, c =>
+                   {
+                       c.DisplayText = "Manage";
+                       c.DisplayOrder = 1;
+                   });
             return builder;
         }
 

@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.IO.Pipelines;
-using Aspire.Hosting.Terminals;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Hex1b;
@@ -451,6 +450,6 @@ public class InteractionServiceTerminalTests
         }
         return new InteractionService(
             NullLogger<InteractionService>.Instance, new DistributedApplicationOptions(), services.BuildServiceProvider(),
-            new ConfigurationBuilder().Build(), new TestInteractionFileUploadStore());
+            new ConfigurationBuilder().Build(), new TestInteractionFileUploadStore(), new InteractionServiceConsumerState());
     }
 }
