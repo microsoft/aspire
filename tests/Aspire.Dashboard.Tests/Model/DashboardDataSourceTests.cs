@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Dashboard.Configuration;
@@ -9,6 +10,7 @@ using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.DashboardService.Proto.V1;
 using Aspire.Dashboard.Tests.Shared;
+using Aspire.Dashboard.Utils;
 using Aspire.Shared;
 using Google.Protobuf.Collections;
 using Google.Protobuf.WellKnownTypes;
@@ -120,16 +122,59 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    public void RunMode_RejectsConcurrentTimestampCollision()
+    public void RunMode_ConcurrentTimestampCollision_AllocatesNextRunId()
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);
         var timeProvider = new FixedTimeProvider(new DateTimeOffset(2026, 7, 20, 12, 34, 56, 789, TimeSpan.Zero));
         var options = CreateOptions(workspace);
         using var firstRunStore = CreateRunStore(options, timeProvider);
 
-        var exception = Assert.Throws<InvalidOperationException>(() => CreateRunStore(options, timeProvider));
+        using var secondRunStore = CreateRunStore(options, timeProvider);
 
-        Assert.Equal($"Dashboard run '{firstRunStore.RunId}' is already in use by another dashboard process.", exception.Message);
+        Assert.Equal("20260720T123456789Z", firstRunStore.RunId);
+        Assert.Equal("20260720T123456790Z", secondRunStore.RunId);
+        Assert.Equal(secondRunStore.RunId, Path.GetFileName(secondRunStore.CurrentWorkingDirectory));
+        Assert.NotEqual(firstRunStore.DatabasePath, secondRunStore.DatabasePath);
+        var applicationDirectoryName = DashboardRunStore.GetApplicationDirectoryName("TestApp");
+        Assert.True(File.Exists(Path.Combine(secondRunStore.CurrentWorkingDirectory, applicationDirectoryName)));
+    }
+
+    [Fact]
+    public void RunMode_ExistingRunDirectoryWithSameTimestamp_IsNotReused()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var timeProvider = new FixedTimeProvider(new DateTimeOffset(2026, 7, 20, 12, 34, 56, 789, TimeSpan.Zero));
+        var existingRunDirectory = Path.Combine(DashboardRunStore.GetRunsDirectory(workspace.Path), "20260720T123456789Z");
+        Directory.CreateDirectory(existingRunDirectory);
+        var existingFilePath = Path.Combine(existingRunDirectory, "existing.txt");
+        File.WriteAllText(existingFilePath, "existing");
+
+        using var runStore = CreateRunStore(CreateOptions(workspace), timeProvider);
+
+        Assert.Equal("20260720T123456790Z", runStore.RunId);
+        Assert.Equal("existing", File.ReadAllText(existingFilePath));
+        Assert.Equal(["existing.txt"], Directory.EnumerateFileSystemEntries(existingRunDirectory).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void RunMode_RunIdAllocationExhausted_PreservesLockAcquisitionError()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var startedAt = new DateTimeOffset(2026, 7, 20, 12, 34, 56, 789, TimeSpan.Zero);
+        var timeProvider = new FixedTimeProvider(startedAt);
+        var runsDirectory = DashboardRunStore.GetRunsDirectory(workspace.Path);
+
+        // A directory at each lock path makes opening the lock fail with a non-contention error.
+        for (var i = 0; i < DashboardRunStore.MaxRunIdAttempts; i++)
+        {
+            var runId = startedAt.AddMilliseconds(i).ToString("yyyyMMddTHHmmssfffZ", CultureInfo.InvariantCulture);
+            Directory.CreateDirectory(DashboardRunStore.GetRunLockPath(Path.Combine(runsDirectory, runId)));
+        }
+
+        var exception = Assert.Throws<InvalidOperationException>(() => CreateRunStore(CreateOptions(workspace), timeProvider));
+
+        Assert.StartsWith($"Could not allocate a dashboard run in '{runsDirectory}' after {DashboardRunStore.MaxRunIdAttempts} attempts.", exception.Message);
+        Assert.IsType<UnauthorizedAccessException>(exception.InnerException);
     }
 
     [Fact]
@@ -158,6 +203,81 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
 
         Assert.Equal(DashboardRunStore.SchemaVersion, metadata.RootElement.GetProperty("SchemaVersion").GetInt32());
         Assert.Equal(DashboardRunStore.SchemaVersion, Assert.Single(runStore.GetRuns()).SchemaVersion);
+    }
+
+    [Theory]
+    [InlineData(null, "Aspire")]
+    [InlineData("", "Aspire")]
+    [InlineData(" ", "Aspire")]
+    [InlineData("Aspire", "Aspire")]
+    [InlineData("My Dashboard", "My Dashboard")]
+    public async Task RunMetadata_UsesEffectiveApplicationName(string? applicationName, string expectedName)
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        using var runStore = CreateRunStore(CreateOptions(workspace, applicationName));
+        await InitializeAndPublishRunAsync(runStore);
+
+        using var metadata = JsonDocument.Parse(File.ReadAllText(Path.Combine(runStore.CurrentWorkingDirectory, "run.json")));
+
+        Assert.Equal(expectedName, metadata.RootElement.GetProperty("ApplicationName").GetString());
+        Assert.Equal(expectedName, runStore.GetCurrentRun().ApplicationName);
+    }
+
+    [Theory]
+    [InlineData(null, "Aspire")]
+    [InlineData("", "Aspire")]
+    [InlineData(" ", "Aspire")]
+    [InlineData("Aspire", "Aspire")]
+    [InlineData("My Dashboard", "My Dashboard")]
+    public async Task SelectedRun_ApplicationName_NormalizesLegacyMetadataAndPreservesCurrentClientName(string? applicationName, string expectedName)
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var options = CreateOptions(workspace, expectedName);
+        var startedAt = new DateTimeOffset(2026, 7, 20, 12, 34, 56, TimeSpan.Zero);
+        string historicalRunId;
+        string metadataPath;
+
+        using (var historicalRunStore = CreateRunStore(options, new FixedTimeProvider(startedAt)))
+        {
+            historicalRunId = historicalRunStore.RunId;
+            metadataPath = Path.Combine(historicalRunStore.CurrentWorkingDirectory, "run.json");
+            await InitializeAndPublishRunAsync(historicalRunStore);
+        }
+
+        // Older run.json files store the raw configured name, e.g. {"ApplicationName": ""}, rather than "Aspire".
+        var metadata = JsonNode.Parse(File.ReadAllText(metadataPath))!.AsObject();
+        metadata["ApplicationName"] = applicationName;
+        File.WriteAllText(metadataPath, metadata.ToJsonString());
+
+        using var currentRunStore = CreateRunStore(options, new FixedTimeProvider(startedAt.AddSeconds(1)));
+        using var dataSourcePool = new DashboardDataSourcePool(currentRunStore, CreateRepositoryFactory(options));
+        using var dataSource = CreateDataSource(currentRunStore, dataSourcePool);
+        using var activitySource = new DashboardActivitySource();
+        await using var currentClient = new DashboardClient(
+            activitySource,
+            NullLoggerFactory.Instance,
+            new ConfigurationManager(),
+            Options.Create(new DashboardOptions { ApplicationName = "Live application" }),
+            new MockKnownPropertyLookup(),
+            new TestStringLocalizer<Resources.Resources>(),
+            (IResourceRepositoryWriter)dataSource.ResourceRepository);
+        IDashboardClient selectedClient = new SelectedDashboardClient(currentClient, dataSource);
+
+        Assert.Equal("Live application", selectedClient.ApplicationName);
+
+        dataSource.SelectRun(historicalRunId);
+
+        Assert.True(dataSource.IsReadOnly);
+        Assert.Equal(expectedName, dataSource.SelectedRun.ApplicationName);
+        Assert.Equal(expectedName, selectedClient.ApplicationName);
+        Assert.Equal(
+            BrowserStorageKeys.CollapsedResourceNamesKey(expectedName),
+            BrowserStorageKeys.CollapsedResourceNamesKey(selectedClient.ApplicationName));
+
+        dataSource.SelectRun(runId: null);
+
+        Assert.False(dataSource.IsReadOnly);
+        Assert.Equal("Live application", selectedClient.ApplicationName);
     }
 
     [Fact]
@@ -221,7 +341,8 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
         using var runStore = new DashboardRunStore(
             CreateOptions(workspace),
             loggerFactory.CreateLogger<DashboardRunStore>(),
-            TimeProvider.System);
+            TimeProvider.System,
+            new Aspire.Shared.TemporaryStorage());
 
         Assert.Single(runStore.GetRuns());
 
@@ -283,6 +404,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
             .AddSingleton(TimeProvider.System)
             .AddSingleton<PauseManager>()
             .AddSingleton<IKnownPropertyLookup, MockKnownPropertyLookup>()
+            .AddSingleton<Aspire.Shared.ITemporaryStorage, Aspire.Shared.TemporaryStorage>()
             .AddSingleton<DashboardRunStore>()
             .AddSingleton<IDashboardRunStore>(serviceProvider => serviceProvider.GetRequiredService<DashboardRunStore>())
             .AddSingleton<IRepositoryFactory, RepositoryFactory>()
@@ -345,6 +467,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
     public void NoneMode_DeletesOnlyUnheldTemporaryLocks()
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var now = DateTimeOffset.UtcNow;
         var temporaryRoot = Path.GetTempPath();
         var abandonedLockPath = Path.Combine(temporaryRoot, $"aspire-dashboard-{Guid.NewGuid():N}.lock");
         var activeLockPath = Path.Combine(temporaryRoot, $"aspire-dashboard-{Guid.NewGuid():N}.lock");
@@ -352,11 +475,15 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
         File.WriteAllText(abandonedLockPath, string.Empty);
         File.WriteAllText(activeLockPath, string.Empty);
         File.WriteAllText(unrelatedLockPath, string.Empty);
+        File.SetLastWriteTimeUtc(abandonedLockPath, now.AddDays(-2).UtcDateTime);
+        File.SetLastWriteTimeUtc(activeLockPath, now.AddDays(-2).UtcDateTime);
 
         try
         {
             using var activeLock = new FileStream(activeLockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-            using var runStore = CreateRunStore(CreateOptions(workspace, persistenceMode: DashboardPersistenceMode.None));
+            using var runStore = CreateRunStore(
+                CreateOptions(workspace, persistenceMode: DashboardPersistenceMode.None),
+                new FixedTimeProvider(now));
 
             Assert.False(File.Exists(abandonedLockPath));
             Assert.True(File.Exists(activeLockPath));
@@ -368,6 +495,38 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
             File.Delete(abandonedLockPath);
             File.Delete(activeLockPath);
             File.Delete(unrelatedLockPath);
+        }
+    }
+
+    [Fact]
+    public void NoneMode_DelaysDeletingLockForInitializingTemporaryDirectory()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var now = DateTimeOffset.UtcNow;
+        var initializingDirectory = Directory.CreateTempSubdirectory("aspire-dashboard-").FullName;
+        var initializingLockPath = DashboardRunStore.GetRunLockPath(initializingDirectory);
+        File.WriteAllText(initializingLockPath, string.Empty);
+        File.SetLastWriteTimeUtc(initializingLockPath, now.UtcDateTime);
+
+        try
+        {
+            using var runStore = CreateRunStore(
+                CreateOptions(workspace, persistenceMode: DashboardPersistenceMode.None),
+                new FixedTimeProvider(now));
+
+            Assert.True(File.Exists(initializingLockPath));
+
+            File.SetLastWriteTimeUtc(initializingLockPath, now.AddDays(-2).UtcDateTime);
+            using var nextRunStore = CreateRunStore(
+                CreateOptions(workspace, persistenceMode: DashboardPersistenceMode.None),
+                new FixedTimeProvider(now));
+
+            Assert.False(File.Exists(initializingLockPath));
+        }
+        finally
+        {
+            File.Delete(initializingLockPath);
+            Directory.Delete(initializingDirectory, recursive: true);
         }
     }
 
@@ -418,7 +577,8 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
         using var runStore = new DashboardRunStore(
             CreateOptions(workspace, $"Create-{Guid.NewGuid():N}", DashboardPersistenceMode.Resume),
             logger,
-            TimeProvider.System);
+            TimeProvider.System,
+            new Aspire.Shared.TemporaryStorage());
 
         var creationLog = Assert.Single(
             testSink.Writes,
@@ -442,7 +602,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
 
         var testSink = new TestSink();
         var logger = new TestLogger<DashboardRunStore>(new TestLoggerFactory(testSink, enabled: true));
-        using var secondRunStore = new DashboardRunStore(options, logger, TimeProvider.System);
+        using var secondRunStore = new DashboardRunStore(options, logger, TimeProvider.System, new Aspire.Shared.TemporaryStorage());
 
         Assert.Equal(firstDatabasePath, secondRunStore.DatabasePath);
         Assert.False(secondRunStore.SupportsRunSelection);
@@ -468,8 +628,10 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
             exception.Message);
     }
 
-    [Fact]
-    public async Task ResumeMode_DeletesIncompatibleDatabase()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(DashboardSqliteDatabase.SchemaVersion - 1)]
+    public async Task ResumeMode_DeletesIncompatibleDatabase(int schemaVersion)
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);
         var options = CreateOptions(workspace, persistenceMode: DashboardPersistenceMode.Resume);
@@ -481,13 +643,14 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
             using var connection = new SqliteConnection($"Data Source={databasePath};Pooling=False");
             connection.Open();
             using var command = connection.CreateCommand();
-            command.CommandText = "CREATE TABLE dashboard_schema (version INTEGER NOT NULL); INSERT INTO dashboard_schema VALUES (1);";
+            command.CommandText = "CREATE TABLE dashboard_schema (version INTEGER NOT NULL); INSERT INTO dashboard_schema VALUES (@SchemaVersion);";
+            command.Parameters.AddWithValue("@SchemaVersion", schemaVersion);
             command.ExecuteNonQuery();
         }
 
         var testSink = new TestSink();
         var logger = new TestLogger<DashboardRunStore>(new TestLoggerFactory(testSink, enabled: true));
-        using var secondRunStore = new DashboardRunStore(options, logger, TimeProvider.System);
+        using var secondRunStore = new DashboardRunStore(options, logger, TimeProvider.System, new Aspire.Shared.TemporaryStorage());
 
         Assert.Equal(databasePath, secondRunStore.DatabasePath);
         Assert.False(File.Exists(databasePath));
@@ -831,6 +994,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
     public async Task RunMode_PruningDeletesOnlyUnheldRunLocks()
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var now = DateTimeOffset.UtcNow;
         var options = CreateOptions(workspace);
         var runsDirectory = DashboardRunStore.GetRunsDirectory(workspace.Path);
         Directory.CreateDirectory(runsDirectory);
@@ -838,9 +1002,11 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
         var activeLockPath = Path.Combine(runsDirectory, "active.lock");
         File.WriteAllText(abandonedLockPath, string.Empty);
         File.WriteAllText(activeLockPath, string.Empty);
+        File.SetLastWriteTimeUtc(abandonedLockPath, now.AddDays(-2).UtcDateTime);
+        File.SetLastWriteTimeUtc(activeLockPath, now.AddDays(-2).UtcDateTime);
 
         using var activeLock = new FileStream(activeLockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-        using var runStore = CreateRunStore(options);
+        using var runStore = CreateRunStore(options, new FixedTimeProvider(now));
         await InitializeAndPublishRunAsync(runStore);
 
         Assert.False(File.Exists(abandonedLockPath));
@@ -1002,6 +1168,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
             options,
             NullLogger<DashboardRunStore>.Instance,
             new FixedTimeProvider(startedAt.AddMilliseconds(2)),
+            new Aspire.Shared.TemporaryStorage(),
             deletedRunDirectories.Add);
         await InitializeAndPublishRunAsync(pruningRunStore);
 
@@ -1013,6 +1180,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
             options,
             NullLogger<DashboardRunStore>.Instance,
             new FixedTimeProvider(startedAt.AddMilliseconds(3)),
+            new Aspire.Shared.TemporaryStorage(),
             deletedRunDirectories.Add);
         await InitializeAndPublishRunAsync(nextPruningRunStore);
 
@@ -1122,6 +1290,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
             options,
             logger,
             new FixedTimeProvider(startedAt),
+            new Aspire.Shared.TemporaryStorage(),
             directory => throw new IOException($"The directory '{directory}' is in use."));
         await InitializeAndPublishRunAsync(currentRunStore);
 
@@ -1370,6 +1539,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
 
         Assert.True(selectedClient.IsEnabled);
         Assert.True(selectedClient.WhenConnected.IsCompletedSuccessfully);
+        Assert.True(selectedClient.WhenResourcesReady.IsCompletedSuccessfully);
         Assert.Equal(DashboardConnectionState.Connected, selectedClient.ConnectionState);
         Assert.Equal(0, connectionStateChangedCount);
         await selectedClient.ReconnectAsync();
@@ -1486,7 +1656,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
 
     private static IOptions<DashboardOptions> CreateOptions(
         TemporaryWorkspace workspace,
-        string applicationName = "TestApp",
+        string? applicationName = "TestApp",
         DashboardPersistenceMode persistenceMode = DashboardPersistenceMode.Run)
     {
         return Options.Create(new DashboardOptions
@@ -1539,7 +1709,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
 
     private static DashboardRunStore CreateRunStore(IOptions<DashboardOptions> options, TimeProvider? timeProvider = null)
     {
-        return new DashboardRunStore(options, NullLogger<DashboardRunStore>.Instance, timeProvider ?? TimeProvider.System);
+        return new DashboardRunStore(options, NullLogger<DashboardRunStore>.Instance, timeProvider ?? TimeProvider.System, new Aspire.Shared.TemporaryStorage());
     }
 
     private static DashboardDataSource CreateDataSource(

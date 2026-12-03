@@ -25,6 +25,18 @@ public partial class FoundryModel
         public static readonly FoundryModel ClaudeFable51 = new() { Name = "claude-fable-5-1", Version = "1", Format = "Anthropic" };
 
         /// <summary>
+        /// Claude Fable 5.2 is Anthropic's frontier model for technical work, setting a new bar in coding, finance, and the sciences.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel ClaudeFable52 = new() { Name = "claude-fable-5-2", Version = "1", Format = "Anthropic" };
+
+        /// <summary>
+        /// Claude Fable 5.2 Fast is Anthropic's frontier model for technical work, setting a new bar in coding, finance, and the sciences in Anthropic's Fast mode.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel ClaudeFable52Fast = new() { Name = "claude-fable-5-2-fast", Version = "1", Format = "Anthropic" };
+
+        /// <summary>
         /// Claude Haiku 4.5 delivers near-frontier performance for a wide range of use cases, and stands out as one of the best coding and agent models – with the right speed and cost to power free products and scaled sub-agents.
         /// </summary>
         [AspireValue("FoundryModels")]
@@ -41,6 +53,18 @@ public partial class FoundryModel
         /// </summary>
         [AspireValue("FoundryModels")]
         public static readonly FoundryModel ClaudeMythos51 = new() { Name = "claude-mythos-5-1", Version = "1", Format = "Anthropic" };
+
+        /// <summary>
+        /// Claude Mythos 5.2 is Anthropic's frontier model for cybersecurity and life sciences research, available through Anthropic's verification programs.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel ClaudeMythos52 = new() { Name = "claude-mythos-5-2", Version = "1", Format = "Anthropic" };
+
+        /// <summary>
+        /// Claude Mythos 5.2 Fast is Anthropic's frontier model for cybersecurity and life sciences research in Anthropic's fast mode, available through Anthropic's verification programs
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel ClaudeMythos52Fast = new() { Name = "claude-mythos-5-2-fast", Version = "1", Format = "Anthropic" };
 
         /// <summary>
         /// Claude Mythos Preview (gated research preview) is a new class of intelligence for cybersecurity, coding, and long-running agents. Only available as a gated research preview with access prioritized for defensive cybersecurity use cases
@@ -79,6 +103,18 @@ public partial class FoundryModel
         public static readonly FoundryModel ClaudeOpus5 = new() { Name = "claude-opus-5", Version = "2", Format = "Anthropic" };
 
         /// <summary>
+        /// Claude Opus 5.5 is Anthropic's most capable Opus modeland a better collaborator. It handles long-running coding and knowledge work, and reports back clearly on what it did, what it found, and what it needs next.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel ClaudeOpus55 = new() { Name = "claude-opus-5-5", Version = "2", Format = "Anthropic" };
+
+        /// <summary>
+        /// Claude Opus 5.5 Fast is Claude Opus 5.5 running in Anthropic's fast mode, with the same model weights and capabilities and up to 2.5x higher output tokens per second at fast-mode pricing. Deploy it when output speed matters more than per-token cost.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel ClaudeOpus55Fast = new() { Name = "claude-opus-5-5-fast", Version = "2", Format = "Anthropic" };
+
+        /// <summary>
         /// Claude Sonnet 4.5 is Anthropic's most capable model for complex agents and an industry leader for coding and computer use.
         /// </summary>
         [AspireValue("FoundryModels")]
@@ -95,6 +131,12 @@ public partial class FoundryModel
         /// </summary>
         [AspireValue("FoundryModels")]
         public static readonly FoundryModel ClaudeSonnet5 = new() { Name = "claude-sonnet-5", Version = "2", Format = "Anthropic" };
+
+        /// <summary>
+        /// Claude Sonnet 5.5 is Anthropic's most capable Sonnet model yet, built for coding, agents, and professional work at scale. It brings near-Opus intelligence to the model teams run every day, with the same balance of capability, cost, and speed teams already
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel ClaudeSonnet55 = new() { Name = "claude-sonnet-5-5", Version = "2", Format = "Anthropic" };
     }
 
     /// <summary>
@@ -157,6 +199,18 @@ public partial class FoundryModel
         public static readonly FoundryModel CohereEmbedV3Multilingual = new() { Name = "Cohere-embed-v3-multilingual", Version = "1", Format = "Cohere" };
 
         /// <summary>
+        /// Embed V5 Fast is SOTA on search &amp; retrieval benchmarks,establishing itself as the leader in performance for embedding models.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel CohereEmbedV5Fast = new() { Name = "Cohere-Embed-V5-Fast", Version = "1", Format = "Cohere" };
+
+        /// <summary>
+        /// Embed V5 Pro is SOTA on search &amp; retrieval benchmarks,establishing itself as the leader in performance for embedding models.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel CohereEmbedV5Pro = new() { Name = "Cohere-Embed-V5-Pro", Version = "1", Format = "Cohere" };
+
+        /// <summary>
         /// Cohere Parse 5 is a high-performance document vision parser.
         /// </summary>
         [AspireValue("FoundryModels")]
@@ -166,13 +220,25 @@ public partial class FoundryModel
         /// Rerank improves search systems by sorting documents based on their semantic similarity to a query
         /// </summary>
         [AspireValue("FoundryModels")]
-        public static readonly FoundryModel CohereRerankV40Fast = new() { Name = "Cohere-rerank-v4.0-fast", Version = "2", Format = "Cohere" };
+        public static readonly FoundryModel CohereRerankV40Fast = new() { Name = "Cohere-rerank-v4.0-fast", Version = "1", Format = "Cohere" };
 
         /// <summary>
         /// Rerank improves search systems by sorting documents based on their semantic similarity to a query
         /// </summary>
         [AspireValue("FoundryModels")]
         public static readonly FoundryModel CohereRerankV40Pro = new() { Name = "Cohere-rerank-v4.0-pro", Version = "1", Format = "Cohere" };
+
+        /// <summary>
+        /// Rerank V5 improves search systems by sorting documents based on their semantic similarity to a query
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel CohereRerankV5Fast = new() { Name = "Cohere-rerank-v5-fast", Version = "1", Format = "Cohere" };
+
+        /// <summary>
+        /// Rerank V5 improves search systems by sorting documents based on their semantic similarity to a query
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel CohereRerankV5Pro = new() { Name = "Cohere-rerank-v5-pro", Version = "1", Format = "Cohere" };
 
         /// <summary>
         /// Embed 4 transforms texts and images into numerical vectors
@@ -215,6 +281,18 @@ public partial class FoundryModel
         /// </summary>
         [AspireValue("FoundryModels")]
         public static readonly FoundryModel DeepSeekV4Pro = new() { Name = "DeepSeek-V4-Pro", Version = "2026-04-23", Format = "DeepSeek" };
+
+        /// <summary>
+        /// DeepSeek-V4.1-Flash, a multimodal Mixture-of-Experts (MoE) model with 552B backbone parameters and support for contexts of up to one million tokens.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel DeepSeekV41Flash = new() { Name = "DeepSeek-V4.1-Flash", Version = "2026-09-10", Format = "DeepSeek" };
+
+        /// <summary>
+        /// DeepSeek-V4.1-Flash-1017, a multimodal Mixture-of-Experts (MoE) model with 552B backbone parameters and support for contexts of up to one million tokens.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel DeepSeekV41Flash1017 = new() { Name = "DeepSeek-V4.1-Flash-1017", Version = "2026-10-17", Format = "DeepSeek" };
     }
 
     /// <summary>
@@ -265,10 +343,10 @@ public partial class FoundryModel
         public static readonly FoundryModel MetaLlama318BInstruct = new() { Name = "Meta-Llama-3.1-8B-Instruct", Version = "6", Format = "Meta" };
 
         /// <summary>
-        /// Muse-Spark is a Meta text-generation model for conversational experiences, drafting, summarization, and question answering.
+        /// Muse-Glimmer-30B is Meta's dense multimodal language model distilled from Muse Spark for autonomous agentic work, multi-step reasoning, schema-based tool calling, and failure recovery.
         /// </summary>
         [AspireValue("FoundryModels")]
-        public static readonly FoundryModel MuseSpark = new() { Name = "Muse-Spark", Version = "1", Format = "Meta" };
+        public static readonly FoundryModel MuseGlimmer30B = new() { Name = "Muse-Glimmer-30B", Version = "1", Format = "Meta" };
     }
 
     /// <summary>
@@ -1417,10 +1495,40 @@ public partial class FoundryModel
         public static readonly FoundryModel MaiVoice2Flash = new() { Name = "MAI-Voice-2-Flash", Version = "2026-07-22", Format = "Microsoft" };
 
         /// <summary>
+        /// MAI-Voice-2.1 is a prompted text-to-speech (TTS) model that generates high-fidelity, natural, and expressive speech across 10+ languages. It captures human-like intonation, rhythm, and emotional nuance for engaging conversational experiences.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel MaiVoice21 = new() { Name = "MAI-Voice-2.1", Version = "2026-09-19", Format = "Microsoft" };
+
+        /// <summary>
+        /// MAI-Voice-2.1-Flash is a text-to-speech (TTS) model built for ultra-fast, low-latency generation. It delivers high-fidelity, natural, and expressive speech across 15 languages, while being optimized for real-time responsiveness for voice agents, assistants
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel MaiVoice21Flash = new() { Name = "MAI-Voice-2.1-Flash", Version = "2026-09-19", Format = "Microsoft" };
+
+        /// <summary>
+        /// Decision-scoring model that returns calibrated probability scores for fixed answer options instead of generated text.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel MicrosoftDecision1 = new() { Name = "Microsoft-Decision-1", Version = "1", Format = "Microsoft" };
+
+        /// <summary>
+        /// Decision-scoring model that returns calibrated probability scores for fixed answer options instead of generated text.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel MicrosoftDecision11 = new() { Name = "Microsoft-Decision-1.1", Version = "1", Format = "Microsoft" };
+
+        /// <summary>
         /// Model router is a deployable AI model that is trained to select the most suitable large language model (LLM) for a given prompt.
         /// </summary>
         [AspireValue("FoundryModels")]
         public static readonly FoundryModel ModelRouter = new() { Name = "model-router", Version = "2025-11-18", Format = "Microsoft" };
+
+        /// <summary>
+        /// Model router is a deployable AI model that is trained to select the most suitable large language model (LLM) for a given prompt.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel ModelRouterDev = new() { Name = "model-router-dev", Version = "2025-11-18", Format = "Microsoft" };
 
         /// <summary>
         /// A 7B parameters model, proves better quality than Phi-3-mini, with a focus on high-quality, reasoning-dense data.
@@ -1908,6 +2016,12 @@ public partial class FoundryModel
         public static readonly FoundryModel MistralLarge3 = new() { Name = "Mistral-Large-3", Version = "1", Format = "Mistral AI" };
 
         /// <summary>
+        /// Mistral Large 4 is an open-weight model optimized for long-context, multimodal, and instruction reliability.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel MistralLarge4Latest = new() { Name = "mistral-large-4-latest", Version = "1", Format = "Mistral AI" };
+
+        /// <summary>
         /// Mistral Medium 3 is an advanced Large Language Model (LLM) with state-of-the-art reasoning, knowledge, coding and vision capabilities.
         /// </summary>
         [AspireValue("FoundryModels")]
@@ -1930,6 +2044,24 @@ public partial class FoundryModel
         /// </summary>
         [AspireValue("FoundryModels")]
         public static readonly FoundryModel MistralSmall2503 = new() { Name = "mistral-small-2503", Version = "1", Format = "Mistral AI" };
+    }
+
+    /// <summary>
+    /// Models published by Nvidia.
+    /// </summary>
+    public static partial class Nvidia
+    {
+        /// <summary>
+        /// NVIDIA's BF16 language model with 120B total parameters and 12B active parameters, designed for reasoning, conversation, and tool use.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel Nemotron3Super120BA12BBF16 = new() { Name = "Nemotron-3-Super-120B-A12B-BF16", Version = "1", Format = "Nvidia" };
+
+        /// <summary>
+        /// NVIDIA's BF16 language model with 550B total parameters and 55B active parameters, designed for reasoning, conversation, and tool use.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel Nemotron3Ultra550BA55BBF16 = new() { Name = "Nemotron-3-Ultra-550B-A55B-BF16", Version = "1", Format = "Nvidia" };
     }
 
     /// <summary>
@@ -2130,6 +2262,42 @@ public partial class FoundryModel
         public static readonly FoundryModel Gpt6Astra = new() { Name = "gpt-6-astra", Version = "2026-09-03", Format = "OpenAI" };
 
         /// <summary>
+        /// GPT‑6 Luna is OpenAI’s efficient GPT‑6 reasoning model, designed for high-volume workloads where responsiveness and cost efficiency matter.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel Gpt6Luna = new() { Name = "gpt-6-luna", Version = "2026-09-22", Format = "OpenAI" };
+
+        /// <summary>
+        /// GPT‑6 Sol is OpenAI's production-ready frontier model for enterprise agents, coding, complex knowledge work, and multi-step reasoning.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel Gpt6Sol = new() { Name = "gpt-6-sol", Version = "2026-09-22", Format = "OpenAI" };
+
+        /// <summary>
+        /// GPT‑6.1 Sol is OpenAI’s efficient frontier reasoning model, designed for complex professional and enterprise workloads.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel Gpt61Sol = new() { Name = "gpt-6.1-sol", Version = "2026-09-29", Format = "OpenAI" };
+
+        /// <summary>
+        /// GPT-6.1 Terra is a fast, efficient model for professional work that combines strong visual reasoning, precise computer use, and clear, natural writing.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel Gpt61Terra = new() { Name = "gpt-6.1-terra", Version = "2026-10-26", Format = "OpenAI" };
+
+        /// <summary>
+        /// GPT-6.2-Astra is OpenAI’s frontier model for the most difficult professional projects, including coding, tool use, and creating documents, spreadsheets, and presentations.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel Gpt62Astra = new() { Name = "gpt-6.2-astra", Version = "2026-11-17", Format = "OpenAI" };
+
+        /// <summary>
+        /// GPT-6.2 Sol is a more efficient and capable model in areas like technical writing, agentic professional work, coding, and everyday interaction style.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel Gpt62Sol = new() { Name = "gpt-6.2-sol", Version = "2026-11-17", Format = "OpenAI" };
+
+        /// <summary>
         /// Best suited for rich, asynchronous audio input/output interactions, such as creating spoken summaries from text.
         /// </summary>
         [AspireValue("FoundryModels")]
@@ -2151,7 +2319,7 @@ public partial class FoundryModel
         /// gpt-chat-latest (preview) is an advanced, natural, multimodal, and context-aware conversations for enterprise applications.
         /// </summary>
         [AspireValue("FoundryModels")]
-        public static readonly FoundryModel GptChatLatest = new() { Name = "gpt-chat-latest", Version = "2026-08-06", Format = "OpenAI" };
+        public static readonly FoundryModel GptChatLatest = new() { Name = "gpt-chat-latest", Version = "2026-10-07", Format = "OpenAI" };
 
         /// <summary>
         /// An efficient AI solution for diverse text and image tasks, including high quality, cheap text to image generation
@@ -2184,16 +2352,16 @@ public partial class FoundryModel
         public static readonly FoundryModel GptImage25Sunburst = new() { Name = "gpt-image-2.5-sunburst", Version = "2026-09-08", Format = "OpenAI" };
 
         /// <summary>
+        /// Gpt-live-1 is a bidirectional voice API that lets applications listen and speak simultaneously instead of forcing rigid turn boundaries. It is being developed as a new specialized API surface rather than a small extension of the current Realtime S2S deploy
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel GptLive1 = new() { Name = "gpt-live-1", Version = "2026-09-10", Format = "OpenAI" };
+
+        /// <summary>
         /// A new real-time speech-to-text (STT) model with enhanced transcription accuracy and low-latency streaming capabilities.
         /// </summary>
         [AspireValue("FoundryModels")]
         public static readonly FoundryModel GptLiveTranscribe = new() { Name = "gpt-live-transcribe", Version = "2026-07-28", Format = "OpenAI" };
-
-        /// <summary>
-        /// Push the open model frontier with GPT-OSS models, released under the permissive Apache 2.0 license, allowing anyone to use, modify, and deploy them freely.
-        /// </summary>
-        [AspireValue("FoundryModels")]
-        public static readonly FoundryModel GptOss120b = new() { Name = "gpt-oss-120b", Version = "4", Format = "OpenAI" };
 
         /// <summary>
         /// Push the open model frontier with GPT-OSS models, released under the permissive Apache 2.0 license, allowing anyone to use, modify, and deploy them freely.
@@ -3384,6 +3552,12 @@ public partial class FoundryModel
         /// </summary>
         [AspireValue("FoundryModels")]
         public static readonly FoundryModel Grok46 = new() { Name = "grok-4.6", Version = "1", Format = "xAI" };
+
+        /// <summary>
+        /// Grok 4.7 is a multimodal large language model from xAI designed for advanced coding, engineering, knowledge work, research, and agentic workflows, with strong capabilities for complex, long-horizon task execution.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel Grok47 = new() { Name = "grok-4.7", Version = "1", Format = "xAI" };
 
         /// <summary>
         /// Grok Code Fast 1 is a fast, economical AI model for agentic coding, built from scratch with a new architecture, trained on programming-rich data, and fine-tuned for real-world coding tasks like bug fixes and project setup.

@@ -1,7 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
+using Aspire.Dashboard.Components.Dialogs;
 using Aspire.Dashboard.Resources;
+using Aspire.Dashboard.Utils;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Localization;
 using Microsoft.FluentUI.AspNetCore.Components;
@@ -17,6 +20,9 @@ public sealed class DashboardDialogService(
     IStringLocalizer<Dialogs> dialogsLoc,
     DimensionManager dimensionManager)
 {
+    private readonly AsyncLock _confirmationLock = new();
+    private int _confirmationGeneration;
+
     private string CloseButtonText => dialogsLoc[nameof(Dialogs.DialogCloseButtonText)];
 
     /// <summary>
@@ -29,6 +35,15 @@ public sealed class DashboardDialogService(
     /// </summary>
     public bool IsDesktop => dimensionManager.ViewportInformation.IsDesktop;
 
+    public Task<DashboardDialogReference> ShowManageDataAsync() =>
+        ShowDialogAsync<ManageDataDialog>(new DialogParameters
+        {
+            Title = dialogsLoc[nameof(Dialogs.ManageDataDialogTitle)],
+            PrimaryAction = CloseButtonText,
+            SecondaryAction = string.Empty,
+            Width = "800px"
+        });
+
     /// <summary>
     /// Shows a dialog with the specified content and parameters.
     /// Automatically sets the dismiss title to the localized close button text if not specified.
@@ -37,7 +52,7 @@ public sealed class DashboardDialogService(
     /// <param name="content">The content to pass to the dialog.</param>
     /// <param name="parameters">The dialog parameters.</param>
     /// <returns>A reference to the opened dialog.</returns>
-    public Task<DashboardDialogReference> ShowDialogAsync<TDialog>(object content, DialogParameters parameters)
+    public Task<DashboardDialogReference> ShowDialogAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TDialog>(object content, DialogParameters parameters)
         where TDialog : ComponentBase
     {
         return ShowAsync<TDialog>(content, parameters, drawer: false);
@@ -50,7 +65,7 @@ public sealed class DashboardDialogService(
     /// <typeparam name="TDialog">The type of dialog component to show.</typeparam>
     /// <param name="parameters">The dialog parameters.</param>
     /// <returns>A reference to the opened dialog.</returns>
-    public Task<DashboardDialogReference> ShowDialogAsync<TDialog>(DialogParameters parameters)
+    public Task<DashboardDialogReference> ShowDialogAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TDialog>(DialogParameters parameters)
         where TDialog : ComponentBase
     {
         return ShowAsync<TDialog>(content: null, parameters, drawer: false);
@@ -64,7 +79,7 @@ public sealed class DashboardDialogService(
     /// <param name="content">The content to pass to the dialog.</param>
     /// <param name="parameters">The dialog parameters.</param>
     /// <returns>A reference to the opened dialog.</returns>
-    public Task<DashboardDialogReference> ShowPanelAsync<TDialog>(object content, DialogParameters parameters)
+    public Task<DashboardDialogReference> ShowPanelAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TDialog>(object content, DialogParameters parameters)
         where TDialog : ComponentBase
     {
         return ShowAsync<TDialog>(content, parameters, drawer: true);
@@ -77,7 +92,7 @@ public sealed class DashboardDialogService(
     /// <typeparam name="TDialog">The type of dialog component to show.</typeparam>
     /// <param name="parameters">The dialog parameters.</param>
     /// <returns>A reference to the opened dialog.</returns>
-    public Task<DashboardDialogReference> ShowPanelAsync<TDialog>(DialogParameters parameters)
+    public Task<DashboardDialogReference> ShowPanelAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TDialog>(DialogParameters parameters)
         where TDialog : ComponentBase
     {
         return ShowAsync<TDialog>(content: null, parameters, drawer: true);
@@ -90,7 +105,20 @@ public sealed class DashboardDialogService(
     /// <returns>The dialog result.</returns>
     public async Task<DialogResult> ShowConfirmationAsync(string message)
     {
+        // Commands can run concurrently, but their confirmation dialogs must not stack.
+        var generation = Volatile.Read(ref _confirmationGeneration);
+        using var confirmation = await _confirmationLock.LockAsync().ConfigureAwait(true);
+        if (generation != Volatile.Read(ref _confirmationGeneration))
+        {
+            return DialogResult.Cancel();
+        }
+
         return await dialogService.ShowConfirmationAsync(message).ConfigureAwait(false);
+    }
+
+    internal void CancelPendingConfirmations()
+    {
+        Interlocked.Increment(ref _confirmationGeneration);
     }
 
     /// <summary>
@@ -104,7 +132,7 @@ public sealed class DashboardDialogService(
         return EventCallback.Factory.Create(receiver, callback);
     }
 
-    private async Task<DashboardDialogReference> ShowAsync<TDialog>(object? content, DialogParameters parameters, bool drawer)
+    private async Task<DashboardDialogReference> ShowAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TDialog>(object? content, DialogParameters parameters, bool drawer)
         where TDialog : ComponentBase
     {
         var opened = new TaskCompletionSource<IDialogInstance>(TaskCreationOptions.RunContinuationsAsynchronously);
