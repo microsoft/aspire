@@ -7,6 +7,8 @@ namespace Aspire.Cli.Utils;
 
 internal static class StringUtils
 {
+    public static string TrimEndLine(this string value) => value.TrimEnd('\r', '\n');
+
     public static string RemoveMarkup(string input)
     {
         if (string.IsNullOrEmpty(input))
@@ -62,7 +64,7 @@ internal static class StringUtils
         }
 
         // Starts with (high priority)
-        if (targetLower.StartsWith(searchLower))
+        if (targetLower.StartsWith(searchLower, StringComparison.Ordinal))
         {
             return 0.95;
         }

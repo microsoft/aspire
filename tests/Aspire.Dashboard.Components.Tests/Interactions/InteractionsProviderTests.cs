@@ -2,20 +2,21 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Threading.Channels;
-using Aspire.Dashboard.Components.Pages;
 using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
+using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.Interaction;
 using Aspire.Dashboard.Telemetry;
-using Aspire.Dashboard.Tests;
 using Aspire.Dashboard.Tests.Shared;
+using Aspire.Dashboard.Utils;
 using Aspire.DashboardService.Proto.V1;
 using Aspire.Tests.Shared;
 using Bunit;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Xunit;
 
@@ -25,10 +26,44 @@ namespace Aspire.Dashboard.Components.Tests.Interactions;
 public partial class InteractionsProviderTests : DashboardTestContext
 {
     private readonly ITestOutputHelper _testOutputHelper;
+    private IRenderedComponent<FluentMessageBarProvider>? _messageBarProvider;
 
     public InteractionsProviderTests(ITestOutputHelper testOutputHelper)
     {
         _testOutputHelper = testOutputHelper;
+    }
+
+    [Theory]
+    [InlineData(FrontendAuthMode.BrowserToken)]
+    [InlineData(FrontendAuthMode.OpenIdConnect)]
+    public void Initialize_SecuredModeUnauthenticatedUser_Throws(FrontendAuthMode authMode)
+    {
+        var authorizationContext = this.AddAuthorization();
+        authorizationContext.SetNotAuthorized();
+        SetupInteractionProviderServices(new TestDashboardClient(isEnabled: true));
+        Services.GetRequiredService<IOptions<DashboardOptions>>().Value.Frontend.AuthMode = authMode;
+
+        var exception = Assert.Throws<InvalidOperationException>(() => Render<Components.Interactions.InteractionsProvider>());
+        Assert.Equal("Dashboard authentication is required, but the current user is not authenticated.", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(FrontendAuthMode.BrowserToken)]
+    [InlineData(FrontendAuthMode.OpenIdConnect)]
+    public async Task Initialize_SecuredModeAuthenticatedUser_ProviderEnabledAsync(FrontendAuthMode authMode)
+    {
+        var authorizationContext = this.AddAuthorization();
+        authorizationContext.SetAuthorized("test-user");
+        var interactionsChannel = Channel.CreateUnbounded<WatchInteractionsResponseUpdate>();
+        var dashboardClient = new TestDashboardClient(isEnabled: true, interactionChannelProvider: () => interactionsChannel);
+        SetupInteractionProviderServices(dashboardClient);
+        Services.GetRequiredService<IOptions<DashboardOptions>>().Value.Frontend.AuthMode = authMode;
+
+        var cut = Render<Components.Interactions.InteractionsProvider>(builder => builder
+            .Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false)));
+
+        cut.WaitForAssertion(() => Assert.True(cut.Instance._enabled));
+        await cut.Instance.DisposeAsync().DefaultTimeout();
     }
 
     [Fact]
@@ -40,7 +75,7 @@ public partial class InteractionsProviderTests : DashboardTestContext
         SetupInteractionProviderServices(dashboardClient);
 
         // Act
-        var cut = RenderComponent<Components.Interactions.InteractionsProvider>();
+        var cut = Render<Components.Interactions.InteractionsProvider>();
 
         var instance = cut.Instance;
 
@@ -64,7 +99,7 @@ public partial class InteractionsProviderTests : DashboardTestContext
         SetupInteractionProviderServices(dashboardClient);
 
         // Act
-        var cut = RenderComponent<Components.Interactions.InteractionsProvider>(builder =>
+        var cut = Render<Components.Interactions.InteractionsProvider>(builder =>
         {
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
@@ -81,19 +116,80 @@ public partial class InteractionsProviderTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task Initialize_InteractionsUseLiveDashboardClientAsync()
+    {
+        var liveInteractionsChannel = Channel.CreateUnbounded<WatchInteractionsResponseUpdate>();
+        var liveRequestsChannel = Channel.CreateUnbounded<WatchInteractionsRequestUpdate>();
+        var selectedInteractionsChannel = Channel.CreateUnbounded<WatchInteractionsResponseUpdate>();
+        var selectedRequestsChannel = Channel.CreateUnbounded<WatchInteractionsRequestUpdate>();
+        var liveSubscriptionStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var liveSubscriptionCount = 0;
+        var selectedSubscriptionCount = 0;
+
+        var liveDashboardClient = new TestDashboardClient(
+            isEnabled: true,
+            interactionChannelProvider: () =>
+            {
+                Interlocked.Increment(ref liveSubscriptionCount);
+                liveSubscriptionStarted.TrySetResult();
+                return liveInteractionsChannel;
+            },
+            sendInteractionUpdateChannel: liveRequestsChannel);
+        var selectedDashboardClient = new TestDashboardClient(
+            isEnabled: true,
+            interactionChannelProvider: () =>
+            {
+                Interlocked.Increment(ref selectedSubscriptionCount);
+                return selectedInteractionsChannel;
+            },
+            sendInteractionUpdateChannel: selectedRequestsChannel,
+            isReadOnly: true);
+
+        SetupInteractionProviderServices(liveDashboardClient, selectedDashboardClient: selectedDashboardClient);
+
+        var cut = Render<Components.Interactions.InteractionsProvider>(builder =>
+        {
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+
+        Assert.Same(liveDashboardClient, cut.Instance.DashboardClient);
+        await liveSubscriptionStarted.Task.DefaultTimeout();
+        Assert.Equal(1, Volatile.Read(ref liveSubscriptionCount));
+        Assert.Equal(0, Volatile.Read(ref selectedSubscriptionCount));
+
+        var request = new WatchInteractionsRequestUpdate();
+        await cut.Instance.DashboardClient.SendInteractionRequestAsync(request, CancellationToken.None);
+
+        Assert.Same(request, await liveRequestsChannel.Reader.ReadAsync().AsTask().DefaultTimeout());
+        Assert.False(selectedRequestsChannel.Reader.TryRead(out _));
+
+        await cut.Instance.DisposeAsync().DefaultTimeout();
+    }
+
+    [Fact]
     public async Task ReceiveData_MessageBoxOpen_OpenDialog()
     {
         // Arrange
         var interactionsChannel = Channel.CreateUnbounded<WatchInteractionsResponseUpdate>();
+        var sendInteractionUpdatesChannel = Channel.CreateUnbounded<WatchInteractionsRequestUpdate>();
 
-        var dialogReference = new DialogReference("abc", null!);
-        var dashboardClient = new TestDashboardClient(isEnabled: true, interactionChannelProvider: () => interactionsChannel);
-        var dialogService = new TestDialogService(onShowDialog: (data, parameters) => Task.FromResult<IDialogReference>(dialogReference));
+        var dashboardClient = new TestDashboardClient(
+            isEnabled: true,
+            interactionChannelProvider: () => interactionsChannel,
+            sendInteractionUpdateChannel: sendInteractionUpdatesChannel);
+        object? dialogContent = null;
+        DialogParameters? dialogParameters = null;
+        var dialogService = new TestDialogService(onShowDialog: (data, parameters) =>
+        {
+            dialogContent = data;
+            dialogParameters = parameters;
+            return Task.CompletedTask;
+        });
 
         SetupInteractionProviderServices(dashboardClient: dashboardClient, dialogService: dialogService);
 
         // Act 1
-        var cut = RenderComponent<Components.Interactions.InteractionsProvider>(builder =>
+        var cut = Render<Components.Interactions.InteractionsProvider>(builder =>
         {
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
@@ -103,7 +199,8 @@ public partial class InteractionsProviderTests : DashboardTestContext
         await interactionsChannel.Writer.WriteAsync(new WatchInteractionsResponseUpdate
         {
             InteractionId = 1,
-            MessageBox = new InteractionMessageBox()
+            Title = "Confirm <script>alert('title')</script>",
+            MessageBox = new InteractionMessageBox { Intent = MessageIntent.Confirmation }
         });
 
         // Assert 1
@@ -115,11 +212,17 @@ public partial class InteractionsProviderTests : DashboardTestContext
                 return false;
             }
 
-            return dialogReference == reference.Dialog && reference.InteractionId == 1;
+            return dialogService.LastInstance == reference.Dialog.Instance && reference.InteractionId == 1;
         }, "Wait for dialog reference created.");
 
+        Assert.Equal("Confirm &lt;script&gt;alert(&#39;title&#39;)&lt;/script&gt;", dialogParameters!.Title);
+        Assert.Equal(MessageIntent.Confirmation, Assert.IsType<InteractionMessageBoxContent>(dialogContent).Intent);
+
         // Act 2
-        dialogReference.Dismiss(DialogResult.Ok(true));
+        var dashboardDialogReference = instance._interactionDialogReference!.Dialog;
+        await dialogService.LastInstance!.CloseAsync(DialogResult.Ok(true));
+        await sendInteractionUpdatesChannel.Reader.ReadAsync();
+        await dashboardDialogReference.Result.DefaultTimeout();
 
         // Assert 2
         await AsyncTestHelpers.AssertIsTrueRetryAsync(() => instance._interactionDialogReference == null, "Wait for dialog reference dismissed.");
@@ -133,14 +236,13 @@ public partial class InteractionsProviderTests : DashboardTestContext
         // Arrange
         var interactionsChannel = Channel.CreateUnbounded<WatchInteractionsResponseUpdate>();
 
-        var dialogReference = new DialogReference("abc", null!);
         var dashboardClient = new TestDashboardClient(isEnabled: true, interactionChannelProvider: () => interactionsChannel);
-        var dialogService = new TestDialogService(onShowDialog: (data, parameters) => Task.FromResult<IDialogReference>(dialogReference));
+        var dialogService = new TestDialogService(onShowDialog: (data, parameters) => Task.CompletedTask);
 
         SetupInteractionProviderServices(dashboardClient: dashboardClient, dialogService: dialogService);
 
         // Act 1
-        var cut = RenderComponent<Components.Interactions.InteractionsProvider>(builder =>
+        var cut = Render<Components.Interactions.InteractionsProvider>(builder =>
         {
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
@@ -162,7 +264,7 @@ public partial class InteractionsProviderTests : DashboardTestContext
                 return false;
             }
 
-            return dialogReference == reference.Dialog && reference.InteractionId == 1;
+            return dialogService.LastInstance == reference.Dialog.Instance && reference.InteractionId == 1;
         }, "Wait for dialog reference created.");
 
         // Act 2
@@ -186,20 +288,19 @@ public partial class InteractionsProviderTests : DashboardTestContext
         var sendInteractionUpdatesChannel = Channel.CreateUnbounded<WatchInteractionsRequestUpdate>();
 
         DialogParameters? dialogParameters = null;
-        var dialogReference = new DialogReference("abc", null!);
         var dashboardClient = new TestDashboardClient(isEnabled: true,
             interactionChannelProvider: () => interactionsChannel,
             sendInteractionUpdateChannel: sendInteractionUpdatesChannel);
         var dialogService = new TestDialogService(onShowDialog: (data, parameters) =>
         {
             dialogParameters = parameters;
-            return Task.FromResult<IDialogReference>(dialogReference);
+            return Task.CompletedTask;
         });
 
         SetupInteractionProviderServices(dashboardClient: dashboardClient, dialogService: dialogService);
 
         // Act 1
-        var cut = RenderComponent<Components.Interactions.InteractionsProvider>(builder =>
+        var cut = Render<Components.Interactions.InteractionsProvider>(builder =>
         {
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
@@ -221,7 +322,7 @@ public partial class InteractionsProviderTests : DashboardTestContext
                 return false;
             }
 
-            return dialogReference == reference.Dialog && reference.InteractionId == 1;
+            return dialogService.LastInstance == reference.Dialog.Instance && reference.InteractionId == 1;
         }, "Wait for dialog reference created.");
 
         // Act 2
@@ -246,21 +347,20 @@ public partial class InteractionsProviderTests : DashboardTestContext
 
         InteractionsInputsDialogViewModel? vm = null;
         DialogParameters? dialogParameters = null;
-        var dialogReference = new DialogReference("abc", null!);
         var dashboardClient = new TestDashboardClient(isEnabled: true,
             interactionChannelProvider: () => interactionsChannel,
             sendInteractionUpdateChannel: sendInteractionUpdatesChannel);
         var dialogService = new TestDialogService(onShowDialog: (data, parameters) =>
         {
-            vm = (InteractionsInputsDialogViewModel)data;
+            vm = Assert.IsType<InteractionsInputsDialogViewModel>(data);
             dialogParameters = parameters;
-            return Task.FromResult<IDialogReference>(dialogReference);
+            return Task.CompletedTask;
         });
 
         SetupInteractionProviderServices(dashboardClient: dashboardClient, dialogService: dialogService);
 
         // Act 1
-        var cut = RenderComponent<Components.Interactions.InteractionsProvider>(builder =>
+        var cut = Render<Components.Interactions.InteractionsProvider>(builder =>
         {
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
@@ -283,12 +383,13 @@ public partial class InteractionsProviderTests : DashboardTestContext
                 return false;
             }
 
-            return dialogReference == reference.Dialog && reference.InteractionId == 1;
+            return dialogService.LastInstance == reference.Dialog.Instance && reference.InteractionId == 1;
         }, "Wait for dialog reference created.");
 
         // Act 2
         Assert.NotNull(dialogParameters);
         Assert.NotNull(vm);
+        Assert.Same(dashboardClient, vm.DashboardClient);
 
         await vm.OnSubmitCallback(response, false).DefaultTimeout();
 
@@ -301,25 +402,201 @@ public partial class InteractionsProviderTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task ReceiveData_ParameterInputsShownInlineAndFormRemoved_SendCompletion()
+    {
+        var interactionsChannel = Channel.CreateUnbounded<WatchInteractionsResponseUpdate>();
+        var sendInteractionUpdatesChannel = Channel.CreateUnbounded<WatchInteractionsRequestUpdate>();
+        var dashboardClient = new TestDashboardClient(isEnabled: true,
+            interactionChannelProvider: () => interactionsChannel,
+            sendInteractionUpdateChannel: sendInteractionUpdatesChannel);
+        var dialogService = new TestDialogService(onShowDialog: (data, parameters) => Task.CompletedTask);
+
+        SetupInteractionProviderServices(dashboardClient: dashboardClient, dialogService: dialogService);
+
+        var cut = Render<Components.Interactions.InteractionsProvider>(builder =>
+        {
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+        var instance = cut.Instance;
+        var state = Services.GetRequiredService<ParameterInteractionState>();
+
+        ParameterInteractionState.PanelRegistration? panel = null;
+        await cut.InvokeAsync(() =>
+        {
+            panel = state.RegisterPanel();
+            panel.SetParameterNames(["first"]);
+        });
+
+        var inputsDialog = new InteractionInputsDialog();
+        inputsDialog.InputItems.Add(new InteractionInput { Name = "first", InputType = InputType.Text, RelatedResourceName = "first" });
+        await interactionsChannel.Writer.WriteAsync(new WatchInteractionsResponseUpdate
+        {
+            InteractionId = 1,
+            InputsDialog = inputsDialog
+        });
+
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(
+            () => state.Current?.Interaction.InteractionId == 1,
+            "Wait for the prompt to be shown in the parameter form.");
+        Assert.Null(instance._interactionDialogReference);
+
+        // Navigating away removes the form. Leaving is a choice to enter the values later, so the prompt is cancelled
+        // rather than moved to a dialog, and the AppHost shows its notification again.
+        await cut.InvokeAsync(() => panel!.Dispose());
+
+        var update = await sendInteractionUpdatesChannel.Reader.ReadAsync().AsTask().DefaultTimeout();
+        Assert.Equal(1, update.InteractionId);
+        Assert.Equal(WatchInteractionsRequestUpdate.KindOneofCase.Complete, update.KindCase);
+        Assert.Null(instance._interactionDialogReference);
+        Assert.Null(state.Current);
+
+        await instance.DisposeAsync().DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task ReceiveData_ParameterFormReplacedAndPromptShownAgain_DoesNotSendCompletion()
+    {
+        var interactionsChannel = Channel.CreateUnbounded<WatchInteractionsResponseUpdate>();
+        var sendInteractionUpdatesChannel = Channel.CreateUnbounded<WatchInteractionsRequestUpdate>();
+        var dashboardClient = new TestDashboardClient(isEnabled: true,
+            interactionChannelProvider: () => interactionsChannel,
+            sendInteractionUpdateChannel: sendInteractionUpdatesChannel);
+        var dialogService = new TestDialogService(onShowDialog: (data, parameters) => Task.CompletedTask);
+
+        SetupInteractionProviderServices(dashboardClient: dashboardClient, dialogService: dialogService);
+
+        var cut = Render<Components.Interactions.InteractionsProvider>(builder =>
+        {
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+        var instance = cut.Instance;
+        var state = Services.GetRequiredService<ParameterInteractionState>();
+
+        ParameterInteractionState.PanelRegistration? panel = null;
+        await cut.InvokeAsync(() =>
+        {
+            panel = state.RegisterPanel();
+            panel.SetParameterNames(["first"]);
+        });
+
+        var inputsDialog = new InteractionInputsDialog();
+        inputsDialog.InputItems.Add(new InteractionInput { Name = "first", InputType = InputType.Text, RelatedResourceName = "first" });
+        await interactionsChannel.Writer.WriteAsync(new WatchInteractionsResponseUpdate
+        {
+            InteractionId = 1,
+            InputsDialog = inputsDialog
+        });
+
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(
+            () => state.Current?.Interaction.InteractionId == 1,
+            "Wait for the prompt to be shown in the parameter form.");
+        var prompt = state.Current!;
+
+        // The form is replaced, and the prompt is shown in the new one before the released form's cancellation runs,
+        // as when an AppHost update or a reconnection replays it. The cancellation runs after this renderer turn.
+        await cut.InvokeAsync(() =>
+        {
+            panel!.Dispose();
+            var replacement = state.RegisterPanel();
+            replacement.SetParameterNames(["first"]);
+            Assert.True(state.TrySetCurrent(prompt));
+        });
+
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(
+            () => instance._releasedInteractionIds.IsEmpty,
+            "Wait for the released form's cancellation to run.");
+        Assert.False(sendInteractionUpdatesChannel.Reader.TryRead(out _));
+        Assert.Equal(1, state.Current?.Interaction.InteractionId);
+
+        await instance.DisposeAsync().DefaultTimeout();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReceiveData_UnresolvedParametersNotification_OnlyPrimaryActionStartsPrompt(bool singleParameter)
+    {
+        var interactionsChannel = Channel.CreateUnbounded<WatchInteractionsResponseUpdate>();
+        var sendInteractionUpdatesChannel = Channel.CreateUnbounded<WatchInteractionsRequestUpdate>();
+        var dashboardClient = new TestDashboardClient(
+            isEnabled: true,
+            interactionChannelProvider: () => interactionsChannel,
+            sendInteractionUpdateChannel: sendInteractionUpdatesChannel);
+
+        SetupInteractionProviderServices(dashboardClient: dashboardClient);
+
+        var cut = Render<Components.Interactions.InteractionsProvider>(builder =>
+        {
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+        var instance = cut.Instance;
+        var state = Services.GetRequiredService<ParameterInteractionState>();
+        var navigationManager = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+
+        var notification = new InteractionNotification { Intent = MessageIntent.Warning };
+        string[] parameterNames = singleParameter ? ["first"] : ["first", "second"];
+        notification.RelatedResourceNames.Add(parameterNames);
+        var formUrl = singleParameter ? DashboardUrls.ResourceOverviewUrl("first") : "/resources?resource=first&resource=second";
+        await interactionsChannel.Writer.WriteAsync(new WatchInteractionsResponseUpdate
+        {
+            InteractionId = 1,
+            PrimaryButtonText = "Enter values",
+            Notification = notification
+        });
+
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(
+            () => instance.OpenMessageBars.SingleOrDefault()?.InteractionId == 1,
+            "Wait for message created.");
+
+        await cut.InvokeAsync(async () =>
+        {
+            navigationManager.NavigateTo(formUrl);
+            using (var panel = state.RegisterPanel())
+            {
+                panel.SetParameterNames(parameterNames);
+                await state.BeginInteractionAsync(panel);
+                Assert.False(sendInteractionUpdatesChannel.Reader.TryRead(out _));
+                Assert.Equal(1, instance.OpenMessageBars.Single().InteractionId);
+            }
+            navigationManager.NavigateTo("/");
+        });
+
+        _messageBarProvider!.WaitForElement(".dashboard-message-bar-action").Click();
+
+        Assert.Equal(navigationManager.ToAbsoluteUri(formUrl).AbsoluteUri, navigationManager.Uri);
+        Assert.Equal(1, instance.OpenMessageBars.Single().InteractionId);
+        Assert.False(sendInteractionUpdatesChannel.Reader.TryRead(out _));
+
+        await cut.InvokeAsync(async () =>
+        {
+            using var panel = state.RegisterPanel();
+            panel.SetParameterNames(parameterNames);
+            await state.BeginInteractionAsync(panel);
+        });
+
+        var update = await sendInteractionUpdatesChannel.Reader.ReadAsync().AsTask().DefaultTimeout();
+        Assert.Equal(1, update.InteractionId);
+        Assert.Equal(WatchInteractionsRequestUpdate.KindOneofCase.Notification, update.KindCase);
+        Assert.True(update.Notification.Result);
+
+        await instance.DisposeAsync().DefaultTimeout();
+    }
+
+    [Fact]
     public async Task ReceiveData_NotificationReceivedTwice_IgnoreReplayedNotification()
     {
         // Arrange
         var interactionsChannel = Channel.CreateUnbounded<WatchInteractionsResponseUpdate>();
         var sendInteractionUpdatesChannel = Channel.CreateUnbounded<WatchInteractionsRequestUpdate>();
 
-        var message = new Message();
         var dashboardClient = new TestDashboardClient(isEnabled: true,
             interactionChannelProvider: () => interactionsChannel,
             sendInteractionUpdateChannel: sendInteractionUpdatesChannel);
-        var messageService = new TestMessageService(options =>
-        {
-            return Task.FromResult(message);
-        });
 
-        SetupInteractionProviderServices(dashboardClient: dashboardClient, messageService: messageService);
+        SetupInteractionProviderServices(dashboardClient: dashboardClient);
 
         // Act 1
-        var cut = RenderComponent<Components.Interactions.InteractionsProvider>(builder =>
+        var cut = Render<Components.Interactions.InteractionsProvider>(builder =>
         {
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
@@ -329,6 +606,7 @@ public partial class InteractionsProviderTests : DashboardTestContext
         var response = new WatchInteractionsResponseUpdate
         {
             InteractionId = 1,
+            Title = "Special characters: < > &",
             Notification = new InteractionNotification()
         };
         await interactionsChannel.Writer.WriteAsync(response);
@@ -342,13 +620,15 @@ public partial class InteractionsProviderTests : DashboardTestContext
                 return false;
             }
 
-            if (message != reference.Message || reference.InteractionId != 1)
+            if (reference.InteractionId != 1)
             {
                 return false;
             }
 
             return await instance.GetMessagesProcessedAsync() == 1;
         }, "Wait for message created.");
+        var message = instance.OpenMessageBars.Single().Message;
+        Assert.Equal(response.Title, _messageBarProvider!.Find(".dashboard-message-bar-title").TextContent);
 
         // Act 2
         await interactionsChannel.Writer.WriteAsync(response);
@@ -362,7 +642,7 @@ public partial class InteractionsProviderTests : DashboardTestContext
                 return false;
             }
 
-            if (message != reference.Message || reference.InteractionId != 1)
+            if (!ReferenceEquals(message, reference.Message) || reference.InteractionId != 1)
             {
                 return false;
             }
@@ -374,25 +654,62 @@ public partial class InteractionsProviderTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task ReceiveData_NotificationDismissed_SendCompletionAndRemoveMessage()
+    {
+        var interactionsChannel = Channel.CreateUnbounded<WatchInteractionsResponseUpdate>();
+        var sendInteractionUpdatesChannel = Channel.CreateUnbounded<WatchInteractionsRequestUpdate>();
+        var dashboardClient = new TestDashboardClient(
+            isEnabled: true,
+            interactionChannelProvider: () => interactionsChannel,
+            sendInteractionUpdateChannel: sendInteractionUpdatesChannel);
+
+        SetupInteractionProviderServices(dashboardClient: dashboardClient);
+
+        var cut = Render<Components.Interactions.InteractionsProvider>(builder =>
+        {
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+        var instance = cut.Instance;
+
+        await interactionsChannel.Writer.WriteAsync(new WatchInteractionsResponseUpdate
+        {
+            InteractionId = 1,
+            Notification = new InteractionNotification()
+        });
+
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(
+            () => instance.OpenMessageBars.SingleOrDefault()?.InteractionId == 1,
+            "Wait for message created.");
+
+        await instance.OpenMessageBars.Single().Message.CloseAsync();
+
+        var update = await sendInteractionUpdatesChannel.Reader.ReadAsync().AsTask().DefaultTimeout();
+        Assert.Equal(1, update.InteractionId);
+        Assert.Equal(WatchInteractionsRequestUpdate.KindOneofCase.Complete, update.KindCase);
+        Assert.Empty(instance.OpenMessageBars);
+
+        await instance.DisposeAsync().DefaultTimeout();
+    }
+
+    [Fact]
     public async Task ReceiveData_MessageBoxReceivedTwice_IgnoreReplayedNotification()
     {
         // Arrange
         var interactionsChannel = Channel.CreateUnbounded<WatchInteractionsResponseUpdate>();
         var sendInteractionUpdatesChannel = Channel.CreateUnbounded<WatchInteractionsRequestUpdate>();
 
-        var dialogReference = new DialogReference("abc", null!);
         var dashboardClient = new TestDashboardClient(isEnabled: true,
             interactionChannelProvider: () => interactionsChannel,
             sendInteractionUpdateChannel: sendInteractionUpdatesChannel);
         var dialogService = new TestDialogService(onShowDialog: (data, parameters) =>
         {
-            return Task.FromResult<IDialogReference>(dialogReference);
+            return Task.CompletedTask;
         });
 
         SetupInteractionProviderServices(dashboardClient: dashboardClient, dialogService: dialogService);
 
         // Act 1
-        var cut = RenderComponent<Components.Interactions.InteractionsProvider>(builder =>
+        var cut = Render<Components.Interactions.InteractionsProvider>(builder =>
         {
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
@@ -415,7 +732,7 @@ public partial class InteractionsProviderTests : DashboardTestContext
                 return false;
             }
 
-            if (dialogReference != reference.Dialog || reference.InteractionId != 1)
+            if (dialogService.LastInstance != reference.Dialog.Instance || reference.InteractionId != 1)
             {
                 return false;
             }
@@ -435,7 +752,7 @@ public partial class InteractionsProviderTests : DashboardTestContext
                 return false;
             }
 
-            if (dialogReference != reference.Dialog || reference.InteractionId != 1)
+            if (dialogService.LastInstance != reference.Dialog.Instance || reference.InteractionId != 1)
             {
                 return false;
             }
@@ -460,21 +777,20 @@ public partial class InteractionsProviderTests : DashboardTestContext
 
         InteractionsInputsDialogViewModel? vm = null;
         DialogParameters? dialogParameters = null;
-        var dialogReference = new DialogReference("abc", null!);
         var dashboardClient = new TestDashboardClient(isEnabled: true,
             interactionChannelProvider: () => interactionsChannel,
             sendInteractionUpdateChannel: sendInteractionUpdatesChannel);
         var dialogService = new TestDialogService(onShowDialog: (data, parameters) =>
         {
-            vm = (InteractionsInputsDialogViewModel)data;
+            vm = Assert.IsType<InteractionsInputsDialogViewModel>(data);
             dialogParameters = parameters;
-            return Task.FromResult<IDialogReference>(dialogReference);
+            return Task.CompletedTask;
         });
 
         SetupInteractionProviderServices(dashboardClient: dashboardClient, dialogService: dialogService);
 
         // Act
-        var cut = RenderComponent<Components.Interactions.InteractionsProvider>(builder =>
+        var cut = Render<Components.Interactions.InteractionsProvider>(builder =>
         {
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
@@ -499,7 +815,7 @@ public partial class InteractionsProviderTests : DashboardTestContext
                 return false;
             }
 
-            return dialogReference == reference.Dialog && reference.InteractionId == 1;
+            return dialogService.LastInstance == reference.Dialog.Instance && reference.InteractionId == 1;
         }, "Wait for dialog reference created.");
 
         Assert.NotNull(vm);
@@ -509,20 +825,142 @@ public partial class InteractionsProviderTests : DashboardTestContext
         await instance.DisposeAsync().DefaultTimeout();
     }
 
-    private void SetupInteractionProviderServices(TestDashboardClient? dashboardClient = null, TestDialogService? dialogService = null, TestMessageService? messageService = null)
+    [Fact]
+    public async Task ReceiveData_ProgressDialogOpenAndCancel_OpenDialogAndSendResult()
+    {
+        // Arrange
+        var interactionsChannel = Channel.CreateUnbounded<WatchInteractionsResponseUpdate>();
+        var sendInteractionUpdatesChannel = Channel.CreateUnbounded<WatchInteractionsRequestUpdate>();
+
+        DialogParameters? dialogParameters = null;
+        var dashboardClient = new TestDashboardClient(isEnabled: true,
+            interactionChannelProvider: () => interactionsChannel,
+            sendInteractionUpdateChannel: sendInteractionUpdatesChannel);
+        var dialogService = new TestDialogService(onShowDialog: (data, parameters) =>
+        {
+            dialogParameters = parameters;
+            return Task.CompletedTask;
+        });
+
+        SetupInteractionProviderServices(dashboardClient: dashboardClient, dialogService: dialogService);
+
+        // Act 1
+        var cut = Render<Components.Interactions.InteractionsProvider>(builder =>
+        {
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+
+        var instance = cut.Instance;
+
+        await interactionsChannel.Writer.WriteAsync(new WatchInteractionsResponseUpdate
+        {
+            InteractionId = 1,
+            PrimaryButtonText = "Cancel",
+            PromptProgress = new InteractionPromptProgress()
+        });
+
+        // Assert 1
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(() =>
+        {
+            var reference = instance._interactionDialogReference;
+            if (reference == null)
+            {
+                return false;
+            }
+
+            return dialogService.LastInstance == reference.Dialog.Instance && reference.InteractionId == 1;
+        }, "Wait for dialog reference created.");
+
+        // Act 2 - click the cancel button
+        Assert.NotNull(dialogParameters);
+
+        await cut.InvokeAsync(() => dialogParameters.OnDialogResult.InvokeAsync(DialogResult.Ok(true))).DefaultTimeout();
+
+        var update = await sendInteractionUpdatesChannel.Reader.ReadAsync();
+
+        // Assert 2 - verify the server is notified with PromptProgress and Result = false
+        Assert.Equal(1, update.InteractionId);
+        Assert.Equal(WatchInteractionsRequestUpdate.KindOneofCase.PromptProgress, update.KindCase);
+        Assert.False(update.PromptProgress.Result);
+
+        await instance.DisposeAsync().DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task ReceiveData_ProgressDialogOpenAndCompletion_OpenAndCloseDialog()
+    {
+        // Arrange
+        var interactionsChannel = Channel.CreateUnbounded<WatchInteractionsResponseUpdate>();
+
+        var dashboardClient = new TestDashboardClient(isEnabled: true, interactionChannelProvider: () => interactionsChannel);
+        var dialogService = new TestDialogService(onShowDialog: (data, parameters) => Task.CompletedTask);
+
+        SetupInteractionProviderServices(dashboardClient: dashboardClient, dialogService: dialogService);
+
+        // Act 1
+        var cut = Render<Components.Interactions.InteractionsProvider>(builder =>
+        {
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+
+        var instance = cut.Instance;
+
+        await interactionsChannel.Writer.WriteAsync(new WatchInteractionsResponseUpdate
+        {
+            InteractionId = 1,
+            PromptProgress = new InteractionPromptProgress()
+        });
+
+        // Assert 1
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(() =>
+        {
+            var reference = instance._interactionDialogReference;
+            if (reference == null)
+            {
+                return false;
+            }
+
+            return dialogService.LastInstance == reference.Dialog.Instance && reference.InteractionId == 1;
+        }, "Wait for dialog reference created.");
+
+        // Act 2 - server completes the interaction
+        await interactionsChannel.Writer.WriteAsync(new WatchInteractionsResponseUpdate
+        {
+            InteractionId = 1,
+            Complete = new InteractionComplete()
+        });
+
+        // Assert 2
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(() => instance._interactionDialogReference == null, "Wait for dialog reference dismissed.");
+
+        await instance.DisposeAsync().DefaultTimeout();
+    }
+
+    private void SetupInteractionProviderServices(
+        TestDashboardClient? dashboardClient = null,
+        TestDialogService? dialogService = null,
+        TestDashboardClient? selectedDashboardClient = null)
     {
         var loggerFactory = IntegrationTestHelpers.CreateLoggerFactory(_testOutputHelper);
 
         Services.AddLocalization();
+        Services.AddFluentUIComponents();
         Services.AddSingleton<ILoggerFactory>(loggerFactory);
 
         Services.AddSingleton<IDialogService>(dialogService ?? new TestDialogService());
-        Services.AddSingleton<IMessageService>(messageService ?? new TestMessageService());
-        Services.AddSingleton<IDashboardClient>(dashboardClient ?? new TestDashboardClient());
+        Services.AddSingleton<IDashboardClient>(selectedDashboardClient ?? new TestDashboardClient());
+        Services.AddKeyedSingleton<IDashboardClient>(DashboardClient.LiveAppHostServiceKey, dashboardClient ?? new TestDashboardClient());
         Services.AddSingleton<DashboardTelemetryService>();
-        Services.AddSingleton<IDashboardTelemetrySender, TestDashboardTelemetrySender>();
+        Services.AddSingleton(new DashboardTelemetryConfiguration { ReportedTelemetryEnabled = false });
         Services.AddSingleton<ComponentTelemetryContextProvider>();
         Services.AddSingleton<DimensionManager>();
         Services.AddScoped<DashboardDialogService>();
+        Services.AddScoped<DashboardMessageBarService>();
+        Services.AddScoped<ParameterInteractionState>();
+
+        _messageBarProvider = Render<FluentMessageBarProvider>(builder =>
+        {
+            builder.Add(p => p.Section, DashboardUIHelpers.MessageBarSection);
+        });
     }
 }

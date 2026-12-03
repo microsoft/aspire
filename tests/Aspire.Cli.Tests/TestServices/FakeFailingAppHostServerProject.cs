@@ -1,10 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Diagnostics;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Projects;
-using Aspire.Cli.Utils;
 
 namespace Aspire.Cli.Tests.TestServices;
 
@@ -21,6 +19,8 @@ internal sealed class FakeFailingAppHostServerProject(string appDirectoryPath) :
 
     public bool Disposed { get; private set; }
 
+    public string? RequestedChannel { get; private set; }
+
     public string GetInstanceIdentifier() => AppDirectoryPath;
 
     public Task<AppHostServerPrepareResult> PrepareAsync(
@@ -28,14 +28,19 @@ internal sealed class FakeFailingAppHostServerProject(string appDirectoryPath) :
         IEnumerable<IntegrationReference> integrations,
         string? requestedChannel = null,
         string? packageSourceOverride = null,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult(new AppHostServerPrepareResult(Success: false, Output: null));
+        string? packageSourceOverridePattern = null,
+        CancellationToken cancellationToken = default)
+    {
+        RequestedChannel = requestedChannel;
+        return Task.FromResult(new AppHostServerPrepareResult(Success: false, Output: null));
+    }
 
-    public (string SocketPath, Process Process, OutputCollector OutputCollector) Run(
+    public Task<AppHostServerRunResult> RunAsync(
         int hostPid,
-        IReadOnlyDictionary<string, string>? environmentVariables = null,
-        string[]? additionalArgs = null,
-        bool debug = false) =>
+        IReadOnlyDictionary<string, string>? environmentVariables,
+        string[]? additionalArgs,
+        bool debug,
+        AppHostServerRunControl? runControl) =>
         throw new NotSupportedException("Run should not be invoked when PrepareAsync fails.");
 
     public void Dispose()

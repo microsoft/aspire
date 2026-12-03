@@ -12,8 +12,8 @@ namespace Aspire.Cli.Tests.Bundles;
 /// The matrix locks in the contract: the reader walks the sidecar's
 /// <c>source</c> field — and nothing else — to decide between
 /// <c>binaryDir</c> (winget / brew / dotnet-tool) and the parent of
-/// <c>binaryDir</c> (script / pr / localhive). Missing, invalid, or unknown sidecars fall
-/// through to the default Aspire home.
+/// <c>binaryDir</c> (script / pr / localhive). Nix disables runtime extraction.
+/// Missing, invalid, or unknown sidecars fall through to the default Aspire home.
 /// </summary>
 public class BundleServiceCrossRouteExtractionTests
 {
@@ -40,28 +40,30 @@ public class BundleServiceCrossRouteExtractionTests
     [InlineData("pr", ".aspire/dogfood/pr-16817/bin/aspire", ".aspire/dogfood/pr-16817")]
     // 6) localhive canonical: local dev hive with the same bin layout as script.
     [InlineData("localhive", ".aspire/local/bin/aspire", ".aspire/local")]
-    // 7) Cross-route smuggle case: a brew-source sidecar dropped into a
+    // 7) Nix owns the expanded and patched payload in its immutable store.
+    [InlineData("nix", "nix/store/abcd1234-aspire-cli-13.4.6/lib/aspire-cli/aspire", null)]
+    // 8) Cross-route smuggle case: a brew-source sidecar dropped into a
     //    script-layout prefix MUST resolve to binaryDir per the switch — the
     //    reader is honest about whatever the producer put on disk. When the
     //    producer side correctly suppresses the smuggled sidecar, this row's
     //    input condition never arises in practice; the test verifies the
     //    reader's behavior is well-defined and consistent for all inputs.
     [InlineData("brew", ".aspire/dogfood/pr-16817/bin/aspire", ".aspire/dogfood/pr-16817/bin")]
-    // 8) script source dropped at a flat-cellar layout (misuse, but defined):
+    // 9) script source dropped at a flat-cellar layout (misuse, but defined):
     //    script maps to parent-of-binary, so the result is one level above the
     //    cask version dir. Not a real install pattern; locks in determinism.
     [InlineData("script", "Caskroom/aspire/13.2.0/aspire", "Caskroom/aspire")]
-    // 9) No sidecar at all: fallback to default Aspire home.
+    // 10) No sidecar at all: fallback to default Aspire home.
     [InlineData(null, ".aspire/bin/aspire", DefaultAspireHome)]
-    // 10) Sidecar with invalid JSON: parser throws, treated as no sidecar.
+    // 11) Sidecar with invalid JSON: parser throws, treated as no sidecar.
     [InlineData("__invalid__", ".aspire/bin/aspire", DefaultAspireHome)]
-    // 11) Sidecar with an unknown source value: switch default arm, same as
+    // 12) Sidecar with an unknown source value: switch default arm, same as
     //     missing sidecar — default Aspire home.
     [InlineData("github-actions", ".aspire/bin/aspire", DefaultAspireHome)]
     public void ComputeDefaultExtractDir_RouteAndPrefixCombinations_ProduceExpectedExtractDir(
         string? sourceField,
         string relativeProcessPath,
-        string relativeExpectedExtractDir)
+        string? relativeExpectedExtractDir)
     {
         var root = Directory.CreateTempSubdirectory("aspire-extract-dir-").FullName;
         try
@@ -82,9 +84,12 @@ public class BundleServiceCrossRouteExtractionTests
                 File.WriteAllText(sidecarPath, content);
             }
 
-            var expected = relativeExpectedExtractDir == DefaultAspireHome
-                ? CliPathHelper.GetDefaultAspireHomeDirectory()
-                : Path.Combine(root, ToNativePath(relativeExpectedExtractDir));
+            var expected = relativeExpectedExtractDir switch
+            {
+                null => null,
+                DefaultAspireHome => CliPathHelper.GetDefaultAspireHomeDirectory(),
+                _ => Path.Combine(root, ToNativePath(relativeExpectedExtractDir))
+            };
 
             var actual = BundleService.ComputeDefaultExtractDir(processPath);
 

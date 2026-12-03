@@ -10,12 +10,36 @@ let currentMode = "none";
 // Set up event handlers
 const reconnectModal = document.getElementById("components-reconnect-modal");
 reconnectModal.addEventListener("components-reconnect-state-changed", handleReconnectStateChanged);
+// "toggle" reports a dialog opening or closing; it doesn't toggle the dialog itself.
+// Capture native dialog events because they don't bubble. Fluent's composed host
+// events also reach this listener across the shadow-DOM boundary.
+// https://developer.mozilla.org/en-US/docs/Web/API/HTMLDialogElement/toggle_event
+document.addEventListener("toggle", keepReconnectModalOnTop, true);
 
 const retryButton = document.getElementById("components-reconnect-button");
 retryButton.addEventListener("click", retryCircuit);
 
 const resourceServiceRetryButton = document.getElementById("components-reconnect-resource-service-button");
 resourceServiceRetryButton.addEventListener("click", retryResourceService);
+
+function keepReconnectModalOnTop(event) {
+    if (!reconnectModal.open || event.target === reconnectModal || !(event.target instanceof HTMLElement)) {
+        return;
+    }
+
+    // Fluent dialogs emit a composed toggle event from their host because the native
+    // dialog's toggle event doesn't escape its shadow root.
+    const dialog = event.target instanceof HTMLDialogElement
+        ? event.target
+        : event.target.shadowRoot?.querySelector("dialog");
+    if (dialog?.matches(":modal")) {
+        // Modal dialogs are ordered in the top layer, independently of z-index.
+        // Reopening promotes the reconnect UI without dismissing the other dialog.
+        // https://developer.mozilla.org/en-US/docs/Glossary/Top_layer
+        reconnectModal.close();
+        reconnectModal.showModal();
+    }
+}
 
 function handleReconnectStateChanged(event) {
     if (event.detail.state === "show") {
@@ -41,11 +65,12 @@ function handleReconnectStateChanged(event) {
 }
 
 // Called from C# JS interop when the resource service connection state changes.
-// "disconnected" and "connected" are the two states. The initial "connecting" state
+// "disconnected", "unsupported" and "connected" are the supported states. The initial "connecting" state
 // does not show a modal — it's normal startup behavior, just like Blazor's circuit
 // doesn't show a reconnect dialog on initial page load.
 // The optional "show-retry" flag adds the retry button after repeated failures.
-window.updateResourceServiceConnectionState = function (state, showRetry) {
+// The optional "appName" and "requiredVersion" parameters are used for the unsupported state.
+window.updateResourceServiceConnectionState = function (state, showRetry, appName, requiredVersion) {
     if (state === "disconnected") {
         // Only show resource service modal if we're not already in circuit mode.
         if (currentMode === "circuit") {
@@ -57,6 +82,25 @@ window.updateResourceServiceConnectionState = function (state, showRetry) {
             className += " components-reconnect-resource-service-show-retry";
         }
         setModalClass(className);
+        if (!reconnectModal.open) {
+            reconnectModal.showModal();
+        }
+    } else if (state === "unsupported") {
+        // Only show resource service modal if we're not already in circuit mode.
+        if (currentMode === "circuit") {
+            return;
+        }
+        currentMode = "resource-service";
+        // Set the application name and required version in the DOM before showing the modal.
+        const appNameSpan = document.getElementById("reconnect-unsupported-app-name");
+        if (appNameSpan) {
+            appNameSpan.textContent = appName || "";
+        }
+        const versionSpan = document.getElementById("reconnect-unsupported-required-version");
+        if (versionSpan) {
+            versionSpan.textContent = requiredVersion || "";
+        }
+        setModalClass("components-reconnect-resource-service-unsupported");
         if (!reconnectModal.open) {
             reconnectModal.showModal();
         }

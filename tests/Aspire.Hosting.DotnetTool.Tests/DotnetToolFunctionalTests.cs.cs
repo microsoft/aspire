@@ -4,6 +4,8 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
 
+#pragma warning disable CS0618 // Verify legacy tool execution remains supported.
+
 namespace Aspire.Hosting.DotnetTool.Tests;
 
 public class DotnetToolFunctionalTests(ITestOutputHelper testOutputHelper)
@@ -35,7 +37,7 @@ public class DotnetToolFunctionalTests(ITestOutputHelper testOutputHelper)
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
         var resource = builder
-            .AddDotnetTool("tool", "dotnet-ef")
+            .AddDotnetTool("tool", "aspire-nonexistent-dotnet-tool")
             .WithArgs("--help")
             .WithToolSource("./fake-package-feed")
             .WithToolIgnoreExistingFeeds();

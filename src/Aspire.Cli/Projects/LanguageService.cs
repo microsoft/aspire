@@ -18,19 +18,22 @@ internal sealed class LanguageService : ILanguageService
     private readonly IAppHostProjectFactory _projectFactory;
     private readonly ILanguageDiscovery _languageDiscovery;
     private readonly CliExecutionContext _executionContext;
+    private readonly IEnvironment _environment;
 
     public LanguageService(
         IConfigurationService configurationService,
         IInteractionService interactionService,
         IAppHostProjectFactory projectFactory,
         ILanguageDiscovery languageDiscovery,
-        CliExecutionContext executionContext)
+        CliExecutionContext executionContext,
+        IEnvironment environment)
     {
         _configurationService = configurationService;
         _interactionService = interactionService;
         _projectFactory = projectFactory;
         _languageDiscovery = languageDiscovery;
         _executionContext = executionContext;
+        _environment = environment;
     }
 
     /// <inheritdoc />
@@ -112,7 +115,7 @@ internal sealed class LanguageService : ILanguageService
     private string GetLanguageDisplayName(LanguageInfo language)
     {
         return TypeScriptAppHostToolchainResolver.IsTypeScriptLanguage(language)
-            ? TypeScriptAppHostToolchainResolver.GetTypeScriptDisplayName(_executionContext.WorkingDirectory)
+            ? TypeScriptAppHostToolchainResolver.GetTypeScriptDisplayName(_executionContext.WorkingDirectory, _environment)
             : language.DisplayName;
     }
 

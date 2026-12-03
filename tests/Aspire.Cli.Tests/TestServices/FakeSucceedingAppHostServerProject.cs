@@ -1,21 +1,30 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Diagnostics;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Projects;
-using Aspire.Cli.Utils;
 
 namespace Aspire.Cli.Tests.TestServices;
 
 /// <summary>
 /// <see cref="IAppHostServerProject"/> whose <see cref="PrepareAsync"/> returns success.
-/// Used with a fake <see cref="IAppHostServerSessionFactory"/> that bypasses
-/// <see cref="AppHostServerSession"/> so <see cref="Run"/> is never called.
+/// Used with a fake codegen session (<see cref="FakeAppHostServerSession"/> via an injected
+/// <see cref="IAppHostServerSessionFactory"/>) that bypasses <see cref="AppHostServerSession"/>,
+/// so <see cref="RunAsync"/> is only supported when a callback is supplied.
 /// </summary>
 internal sealed class FakeSucceedingAppHostServerProject(string appDirectoryPath) : IAppHostServerProject, IDisposable
 {
     public string AppDirectoryPath { get; } = appDirectoryPath;
+
+    public string? RequestedChannel { get; private set; }
+
+    public string? PackageSourceOverride { get; private set; }
+
+    public string? PackageSourceOverridePattern { get; private set; }
+
+    public IReadOnlyList<IntegrationReference> Integrations { get; private set; } = [];
+
+    public Func<Task<AppHostServerRunResult>>? RunAsyncCallback { get; init; }
 
     public string GetInstanceIdentifier() => AppDirectoryPath;
 
@@ -24,15 +33,23 @@ internal sealed class FakeSucceedingAppHostServerProject(string appDirectoryPath
         IEnumerable<IntegrationReference> integrations,
         string? requestedChannel = null,
         string? packageSourceOverride = null,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult(new AppHostServerPrepareResult(Success: true, Output: null));
+        string? packageSourceOverridePattern = null,
+        CancellationToken cancellationToken = default)
+    {
+        Integrations = integrations.ToList();
+        RequestedChannel = requestedChannel;
+        PackageSourceOverride = packageSourceOverride;
+        PackageSourceOverridePattern = packageSourceOverridePattern;
+        return Task.FromResult(new AppHostServerPrepareResult(Success: true, Output: null));
+    }
 
-    public (string SocketPath, Process Process, OutputCollector OutputCollector) Run(
+    public Task<AppHostServerRunResult> RunAsync(
         int hostPid,
-        IReadOnlyDictionary<string, string>? environmentVariables = null,
-        string[]? additionalArgs = null,
-        bool debug = false) =>
-        throw new NotSupportedException("Run should not be invoked when using a fake session starter.");
+        IReadOnlyDictionary<string, string>? environmentVariables,
+        string[]? additionalArgs,
+        bool debug,
+        AppHostServerRunControl? runControl) =>
+        RunAsyncCallback?.Invoke() ?? throw new NotSupportedException("Run should not be invoked when using a fake codegen session.");
 
     public void Dispose()
     {

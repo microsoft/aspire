@@ -8,11 +8,11 @@ inputs:
   checkout:
     required: false
     default: 'true'
-    description: 'Whether to check out the repo. Set false when the caller has already checked out and the same working tree must be reused by a later step (e.g. enumerate-tests with checkout=false).'
+    description: 'Whether to check out the repo. Set false when the caller has already checked out full history (fetch-depth: 0) and the same working tree must be reused by a later step (e.g. enumerate-tests with checkout=false).'
   setupDotNet:
     required: false
     default: 'true'
-    description: 'Whether to bootstrap the .NET SDK (./dotnet.sh --version). Set false when the caller already installed the SDK in the same job. Selection only needs the SDK -- not a full repo restore -- because it builds an MSBuild ProjectGraph, which auto-resolves SDKs.'
+    description: 'Whether to bootstrap the .NET SDK and the runtime required by SelectTests. Set false when the caller already installed the toolchain in the same job. Selection does not require a full repo restore because it builds an MSBuild ProjectGraph, which auto-resolves SDKs.'
   enforce:
     required: false
     default: 'false'
@@ -44,11 +44,16 @@ inputs:
   prBaseSha:
     required: false
     default: ''
-    description: 'The PR base SHA. When set, selection diffs base..head; the base commit is fetched first. Empty (non-PR events) selects everything.'
+    description: 'The event base SHA. On PRs, the verified checkout merge parent supplies the pinned comparison base instead. On other events, an explicit base is used as supplied. Empty selects everything.'
   headSha:
     required: false
-    default: ${{ github.sha }}
-    description: 'The head SHA to diff to.'
+    # The PR's REAL head, NOT github.sha (the synthetic refs/pull/N/merge commit, regenerated as the base
+    # advances -- feeding it lets base-branch churn leak into the diff and over-select). Only consumed when
+    # prBaseSha is set (PR events), where pull_request.head.sha is populated; empty on non-PR events, where
+    # headSha is unused because prBaseSha is empty too. Default kept correct so a caller can't reintroduce
+    # the github.sha bug by omitting it.
+    default: ${{ github.event.pull_request.head.sha }}
+    description: 'The PR head SHA to diff to (the PR''s real head, not the synthetic merge ref).'
 
 outputs:
   project_override_props:
@@ -73,19 +78,29 @@ runs:
       if: ${{ inputs.checkout == 'true' }}
       uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       # This action runs PR-authored code (the SelectTests build); don't leave the checkout's
-      # GITHUB_TOKEN persisted in .git/config where that code could read it. The base-commit fetch
-      # below is unauthenticated (public repo) and nothing here pushes, so dropping it is safe.
+      # GITHUB_TOKEN persisted in .git/config where that code could read it.
       with:
+        fetch-depth: 0
         persist-credentials: false
 
-    # Minimal SDK bootstrap -- not a full ./restore.sh. dotnet.sh -> InitializeDotNetCli installs only
-    # the SDK into repo-local .dotnet (no runtime toolsets, no project restore). SelectTests then builds
-    # its MSBuild ProjectGraph over the solution on this SDK (MSBuild SDKs auto-resolve) -- selection
-    # does not need the repo restored.
-    - name: Install SDK (minimal)
+    # Minimal toolchain bootstrap -- not a full ./restore.sh. The repo SDK is .NET 11 while
+    # SelectTests intentionally targets .NET 10 for its Microsoft.Build ProjectGraph dependency.
+    # Install a .NET 10 SDK because MSBuildLocator needs its MSBuild assemblies; a runtime alone can
+    # execute SelectTests but leaves RegisterDefaults with no MSBuild instance to discover.
+    - name: Install toolchain (minimal)
       if: ${{ inputs.setupDotNet == 'true' }}
       shell: bash
-      run: ./dotnet.sh --version
+      run: |
+        set -euo pipefail
+        ./dotnet.sh --version
+        sdk_version="$(sed -n 's:.*<DotNetSdkNet10VersionForTesting>\(.*\)</DotNetSdkNet10VersionForTesting>.*:\1:p' eng/Versions.props)"
+        if [ -z "$sdk_version" ]; then
+          echo "::error::Could not read DotNetSdkNet10VersionForTesting from eng/Versions.props." >&2
+          exit 1
+        fi
+        ./eng/common/dotnet-install.sh \
+          -runtime sdk \
+          -version "$sdk_version"
 
     - name: Select relevant tests
       id: select
@@ -124,19 +139,19 @@ runs:
         if [ "$FORCE_ALL" = "true" ]; then
           args+=(--force-all)
         elif [ -n "$PR_BASE_SHA" ]; then
-          # Pull requests diff base..head. This job's checkout is shallow, so fetch the base commit.
-          # If it can't be made available we FAIL rather than fall back to --force-all: base.sha is
-          # always reachable on origin, so a failure here is a real problem (a bad fetch or a
-          # rewritten base), and masking it with run-all would teach the audit nothing.
-          if ! git fetch --no-tags --depth=1 origin "$PR_BASE_SHA"; then
-            echo "::error::Failed to fetch PR base commit $PR_BASE_SHA; cannot compute the changed-file diff." >&2
-            exit 1
+          # Verify the checkout identity and pinned history in the same helper as the
+          # top-level skip gate. Always diff to the real PR head, never the synthetic merge tree.
+          if comparison_base=$(bash eng/github-ci/resolve-comparison-base.sh "$PR_BASE_SHA" "$HEAD_SHA"); then
+            args+=(--from "$comparison_base" --to "$HEAD_SHA")
+          else
+            resolution_status=$?
+            if [ "$resolution_status" -ne 1 ]; then
+              echo "::error::Comparison history is unavailable; cannot select tests." >&2
+              exit "$resolution_status"
+            fi
+            echo "::warning::PR comparison identity or merge-base could not be verified; running ALL tests." >&2
+            args+=(--force-all --force-all-reason "PR comparison identity or merge-base could not be verified; see comparison-base diagnostics")
           fi
-          if ! git cat-file -e "${PR_BASE_SHA}^{commit}" 2>/dev/null; then
-            echo "::error::PR base commit $PR_BASE_SHA is unavailable after fetch; cannot compute the changed-file diff." >&2
-            exit 1
-          fi
-          args+=(--from "$PR_BASE_SHA" --to "$HEAD_SHA")
         else
           # Non-PR events (e.g. push to main) have no reliable base -> run everything.
           args+=(--force-all)

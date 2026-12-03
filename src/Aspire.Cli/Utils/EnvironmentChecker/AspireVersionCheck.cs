@@ -223,7 +223,7 @@ internal sealed class AspireVersionCheck(
         {
             appHostFiles = await ResolveAppHostFilesAsync(cancellationToken);
         }
-        catch (ProjectLocatorException ex) when (ex.FailureReason is ProjectLocatorFailureReason.NoProjectFileFound or ProjectLocatorFailureReason.ProjectFileDoesntExist)
+        catch (ProjectLocatorException ex) when (ex.IsAppHostNotFound)
         {
             // Doctor is useful outside an Aspire app too; no AppHost simply means there is
             // no AppHost version check to include.

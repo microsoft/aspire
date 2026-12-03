@@ -71,6 +71,14 @@ namespace Aspire.Hosting
         [AspireExport]
         public static Orleans.OrleansService WithMemoryStreaming(this Orleans.OrleansService orleansServiceBuilder, string name) { throw null; }
 
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithOrleansAdoNetInvariant<T>(this ApplicationModel.IResourceBuilder<T> builder, string invariant)
+            where T : ApplicationModel.IResourceWithConnectionString { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithOrleansProviderType<T>(this ApplicationModel.IResourceBuilder<T> builder, string providerType)
+            where T : ApplicationModel.IResourceWithConnectionString { throw null; }
+
         [AspireExport("withOrleansReference")]
         public static ApplicationModel.IResourceBuilder<T> WithReference<T>(this ApplicationModel.IResourceBuilder<T> builder, Orleans.OrleansService orleansService)
             where T : ApplicationModel.IResourceWithEnvironment, ApplicationModel.IResourceWithEndpoints { throw null; }

@@ -4,6 +4,7 @@
 using Aspire.TestUtilities;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.Utils;
+using Aspire.Hosting.Tests.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -16,7 +17,7 @@ namespace Aspire.Hosting.Tests;
 public class WaitForTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task ResourceThatFailsToStartDueToExceptionDoesNotCauseStartAsyncToThrow()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
@@ -81,7 +82,7 @@ public class WaitForTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task WaitingForParameterResourceCompletesImmediately()
     {
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
@@ -119,7 +120,7 @@ public class WaitForTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task WaitingForConnectionStringResourceWaitsForReferencedResources()
     {
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
@@ -149,7 +150,7 @@ public class WaitForTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task EnsureDependentResourceMovesIntoWaitingState()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
@@ -197,7 +198,7 @@ public class WaitForTests(ITestOutputHelper testOutputHelper)
     [InlineData(nameof(KnownResourceStates.FailedToStart))]
     [InlineData(nameof(KnownResourceStates.RuntimeUnhealthy))]
     [InlineData(nameof(KnownResourceStates.Finished))]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task WaitForBehaviorStopOnResourceUnavailable(string status)
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
@@ -227,7 +228,7 @@ public class WaitForTests(ITestOutputHelper testOutputHelper)
     }
 
    [Fact]
-   [RequiresFeature(TestFeature.Docker)]
+   [RequiresFeature(TestFeature.ContainerRuntime)]
    public async Task WhenWaitBehaviorIsStopOnResourceUnavailableWaitForResourceHealthyAsyncShouldThrowWhenResourceFailsToStart()
    {
       using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
@@ -251,7 +252,7 @@ public class WaitForTests(ITestOutputHelper testOutputHelper)
    }
 
    [Fact]
-   [RequiresFeature(TestFeature.Docker)]
+   [RequiresFeature(TestFeature.ContainerRuntime)]
    public async Task WhenWaitBehaviorIsWaitOnResourceUnavailableWaitForResourceHealthyAsyncShouldThrowWhenResourceFailsToStart()
    {
       using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
@@ -275,7 +276,7 @@ public class WaitForTests(ITestOutputHelper testOutputHelper)
    }
 
     [Theory]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     [InlineData(WaitBehavior.WaitOnResourceUnavailable, typeof(TimeoutException), "The operation has timed out.")]
     [InlineData(WaitBehavior.StopOnResourceUnavailable, typeof(DistributedApplicationException), "Stopped waiting for resource 'redis' to become healthy because it failed to start.")]
     public async Task WhenWaitBehaviorIsMissingWaitForResourceHealthyAsyncShouldUseDefaultWaitBehavior(WaitBehavior defaultWaitBehavior, Type exceptionType, string exceptionMessage)
@@ -308,7 +309,7 @@ public class WaitForTests(ITestOutputHelper testOutputHelper)
     [InlineData(nameof(KnownResourceStates.FailedToStart))]
     [InlineData(nameof(KnownResourceStates.RuntimeUnhealthy))]
     [InlineData(nameof(KnownResourceStates.Finished))]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task WaitForBehaviorStopOnDependencyIsDefaultWithNoDashboardFailure(string status)
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
@@ -342,7 +343,7 @@ public class WaitForTests(ITestOutputHelper testOutputHelper)
     [InlineData(nameof(KnownResourceStates.FailedToStart))]
     [InlineData(nameof(KnownResourceStates.RuntimeUnhealthy))]
     [InlineData(nameof(KnownResourceStates.Finished))]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task WaitForBehaviorWaitOnResourceUnavailable(string status)
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
@@ -384,7 +385,7 @@ public class WaitForTests(ITestOutputHelper testOutputHelper)
     [InlineData(nameof(KnownResourceStates.FailedToStart))]
     [InlineData(nameof(KnownResourceStates.RuntimeUnhealthy))]
     [InlineData(nameof(KnownResourceStates.Finished))]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task WaitForBehaviorWaitOnResourceUnavailableViaOptions(string status)
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
@@ -427,7 +428,7 @@ public class WaitForTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task WaitForCompletionWaitsForTerminalStateOfDependencyResource()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
@@ -474,7 +475,7 @@ public class WaitForTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task WaitForThrowsIfResourceMovesToTerminalStateBeforeRunning()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
@@ -521,7 +522,7 @@ public class WaitForTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task WaitForObservedResultOfResourceReadyEvent()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
@@ -583,7 +584,7 @@ public class WaitForTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task EnsureDependencyResourceThatReturnsNonMatchingExitCodeResultsInDependentResourceFailingToStart()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
@@ -629,7 +630,7 @@ public class WaitForTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task DependencyWithGreaterThan1ReplicaAnnotationWaitsForAll()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
@@ -682,7 +683,7 @@ public class WaitForTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task DependencyWithGreaterThan1ReplicaAnnotationWaitsForAllToComplete()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
@@ -735,7 +736,7 @@ public class WaitForTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task WaitForCompletionSucceedsIfDependentResourceEntersTerminalStateWithoutAnExitCode()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
@@ -799,6 +800,100 @@ public class WaitForTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task WaitForOnMultipleChildResourcesWaitsForSharedParentOnce()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var parentResource = builder.AddResource(new CustomResource("parent"));
+        var child1 = builder.AddResource(new CustomChildResource("child1", parentResource.Resource));
+        var child2 = builder.AddResource(new CustomChildResource("child2", parentResource.Resource));
+        var containerResource = builder.AddContainer("container", "image", "tag")
+                                       .WaitFor(child1)
+                                       .WaitFor(child2)
+                                       .WaitFor(child2);
+
+        using var resourceLoggerService = new ResourceLoggerService();
+        var notificationService = ResourceNotificationServiceTestHelpers.Create(resourceLoggerService: resourceLoggerService);
+
+        var logLines = new List<string>();
+        using var subscription = resourceLoggerService.Subscribe(containerResource.Resource.Name, lines =>
+        {
+            lock (logLines)
+            {
+                logLines.AddRange(lines.Select(l => l.Content));
+            }
+        });
+
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        var waitTask = notificationService.WaitForDependenciesAsync(containerResource.Resource, cts.Token);
+
+        foreach (var dependency in new IResource[] { parentResource.Resource, child1.Resource, child2.Resource })
+        {
+            await notificationService.PublishUpdateAsync(dependency, s => s with
+            {
+                State = KnownResourceStates.Running,
+                ResourceReadyEvent = new EventSnapshot(Task.CompletedTask)
+            }).DefaultTimeout();
+        }
+
+        await waitTask.DefaultTimeout();
+
+        string[] snapshot;
+        lock (logLines)
+        {
+            snapshot = [.. logLines];
+        }
+
+        foreach (var name in new[] { "parent", "child1", "child2" })
+        {
+            Assert.Single(snapshot, l => l.EndsWith($"Waiting for resource '{name}' to enter the 'Running' state.", StringComparison.Ordinal));
+            Assert.Single(snapshot, l => l.EndsWith($"Waiting for resource ready to execute for '{name}'.", StringComparison.Ordinal));
+            Assert.Single(snapshot, l => l.EndsWith($"Finished waiting for resource '{name}'.", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task WaitForDependenciesKeepsWaitsWithDifferentWaitTypesOrBehaviors()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var dependency = builder.AddResource(new CustomResource("dependency"));
+        var containerResource = builder.AddContainer("container", "image", "tag")
+                                       .WaitFor(dependency)
+                                       .WaitFor(dependency, WaitBehavior.WaitOnResourceUnavailable)
+                                       .WaitForStart(dependency);
+
+        using var resourceLoggerService = new ResourceLoggerService();
+        var notificationService = ResourceNotificationServiceTestHelpers.Create(resourceLoggerService: resourceLoggerService);
+
+        var logLines = new List<string>();
+        using var subscription = resourceLoggerService.Subscribe(containerResource.Resource.Name, lines =>
+        {
+            lock (logLines)
+            {
+                logLines.AddRange(lines.Select(l => l.Content));
+            }
+        });
+
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        var waitTask = notificationService.WaitForDependenciesAsync(containerResource.Resource, cts.Token);
+
+        await notificationService.PublishUpdateAsync(dependency.Resource, s => s with
+        {
+            State = KnownResourceStates.Running,
+            ResourceReadyEvent = new EventSnapshot(Task.CompletedTask)
+        }).DefaultTimeout();
+
+        await waitTask.DefaultTimeout();
+
+        string[] snapshot;
+        lock (logLines)
+        {
+            snapshot = [.. logLines];
+        }
+
+        Assert.Equal(3, snapshot.Count(l => l.EndsWith("Waiting for resource 'dependency' to enter the 'Running' state.", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void WaitForStartRegistersCorrectWaitAnnotation()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
@@ -845,7 +940,7 @@ public class WaitForTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task WaitForStartOnlyWaitsForRunningState()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);

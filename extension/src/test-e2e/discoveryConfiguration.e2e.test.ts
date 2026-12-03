@@ -42,8 +42,11 @@ suite('Aspire workspace discovery and configuration E2E', function () {
         await waitForCommandOutcome('aspire-vscode.refreshAppHosts', 'success', 60000, refreshWithSecondCandidateBefore);
 
         const multipleCandidates = await waitForExtensionState(
-            file => file.state.workspaceAppHostCandidatePaths.some(candidate => isSamePath(candidate, secondaryAppHostPath)),
-            'secondary AppHost candidate',
+            file => file.state.isWorkspaceAppHostDiscoveryComplete
+                && !file.state.isRepositoryLoading
+                && file.state.workspaceAppHostCandidatePaths.length >= 2
+                && file.state.workspaceAppHostCandidatePaths.some(candidate => isSamePath(candidate, secondaryAppHostPath)),
+            'completed discovery with multiple AppHost candidates',
             60000);
         assert.ok(multipleCandidates.state.workspaceAppHostCandidatePaths.length >= 2);
 
@@ -61,6 +64,27 @@ suite('Aspire workspace discovery and configuration E2E', function () {
             'restored primary AppHost without stale secondary candidate',
             60000);
         assert.ok(restored.state.workspaceAppHostCandidatePaths.some(candidate => isSamePath(candidate, getPrimaryAppHostProjectPath())));
+    });
+
+    test('does not show a nonexistent configured AppHost omitted by aspire ls', async () => {
+        await openAspireView();
+        await waitForRepositoryIdle();
+        await waitForSelectedWorkspaceAppHost();
+
+        const missingAppHostPath = path.join(getWorkspaceRoot(), 'AspireE2E.AppHost', 'AspireE2E_AppHost.csproj');
+        assert.strictEqual(fs.existsSync(missingAppHostPath), false);
+        writeWorkspaceAppHostConfig({ appHost: { path: path.relative(getWorkspaceRoot(), missingAppHostPath) } });
+
+        const before = getCommandInvocationCount('aspire-vscode.refreshAppHosts');
+        await executeE2eControlCommand({ name: 'refreshAppHosts' });
+        await waitForCommandOutcome('aspire-vscode.refreshAppHosts', 'success', 60000, before);
+        const discovered = await waitForRepositoryIdle(60000);
+
+        assert.strictEqual(discovered.state.hasError, false);
+        assert.deepStrictEqual(
+            discovered.state.workspaceAppHostCandidatePaths.map(candidate => path.normalize(candidate).toLowerCase()),
+            [path.normalize(getPrimaryAppHostProjectPath()).toLowerCase()]);
+        assert.ok(isSamePath(discovered.state.workspaceAppHostPath ?? '', getPrimaryAppHostProjectPath()));
     });
 
     test('handles malformed, JSONC, absolute, and legacy AppHost configuration files', async () => {
@@ -167,15 +191,10 @@ suite('Aspire workspace discovery and configuration E2E', function () {
                 }
             }
 
-            try {
-                restoreWorkspaceAppHostConfig();
-            } catch (error) {
-                failures.push(error);
-            }
-
-            if (failures.length > 0) {
-                throw new AggregateError(failures, 'Discovery configuration E2E test or cleanup failed.');
-            }
+            await runE2eTeardown([
+                ...failures.map(failure => () => { throw failure; }),
+                () => restoreWorkspaceAppHostConfig(),
+            ], 'Discovery configuration E2E test or cleanup failed.');
         }
     });
 });

@@ -10,7 +10,7 @@
 
 namespace Aspire.Hosting.Azure.Resources {
     using System;
-    
+
 
     /// <summary>
     ///   A strongly-typed resource class, for looking up localized strings, etc.
@@ -19,19 +19,19 @@ namespace Aspire.Hosting.Azure.Resources {
     // class via a tool like ResGen or Visual Studio.
     // To add or remove a member, edit your .ResX file then rerun ResGen
     // with the /str option, or rebuild your VS project.
-    [global::System.CodeDom.Compiler.GeneratedCodeAttribute("System.Resources.Tools.StronglyTypedResourceBuilder", "17.0.0.0")]
+    [global::System.CodeDom.Compiler.GeneratedCodeAttribute("System.Resources.Tools.StronglyTypedResourceBuilder", "18.0.0.0")]
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
     [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute()]
     internal class AzureProvisioningStrings {
-        
+
         private static global::System.Resources.ResourceManager resourceMan;
-        
+
         private static global::System.Globalization.CultureInfo resourceCulture;
-        
+
         [global::System.Diagnostics.CodeAnalysis.SuppressMessageAttribute("Microsoft.Performance", "CA1811:AvoidUncalledPrivateCode")]
         internal AzureProvisioningStrings() {
         }
-        
+
         /// <summary>
         ///   Returns the cached ResourceManager instance used by this class.
         /// </summary>
@@ -45,7 +45,7 @@ namespace Aspire.Hosting.Azure.Resources {
                 return resourceMan;
             }
         }
-        
+
         /// <summary>
         ///   Overrides the current thread's CurrentUICulture property for all
         ///   resource lookups using this strongly typed resource class.
@@ -59,258 +59,40 @@ namespace Aspire.Hosting.Azure.Resources {
                 resourceCulture = value;
             }
         }
-        
+
         /// <summary>
-        ///   Looks up a localized string similar to The model contains Azure resources that require an Azure Subscription.
-        ///
-        ///To learn more, see the [Azure provisioning docs](https://aka.ms/aspire/azure/provisioning)..
+        ///   Looks up a localized string similar to This requests cancellation of the active Azure operation that includes this resource, or the active Azure deployment for this resource. If the operation includes other Azure resources, they will be canceled too. Azure may continue work that cannot be canceled immediately, and resources already created are not deleted. Do you want to continue?.
         /// </summary>
-        internal static string InputsMessage {
+        internal static string CancelCommandConfirmation {
             get {
-                return ResourceManager.GetString("InputsMessage", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Azure provisioning.
-        /// </summary>
-        internal static string InputsTitle {
-            get {
-                return ResourceManager.GetString("InputsTitle", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Location.
-        /// </summary>
-        internal static string LocationLabel {
-            get {
-                return ResourceManager.GetString("LocationLabel", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Select location.
-        /// </summary>
-        internal static string LocationPlaceholder {
-            get {
-                return ResourceManager.GetString("LocationPlaceholder", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to The model contains Azure resources that require an Azure Subscription..
-        /// </summary>
-        internal static string NotificationMessage {
-            get {
-                return ResourceManager.GetString("NotificationMessage", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Configure.
-        /// </summary>
-        internal static string NotificationPrimaryButtonText {
-            get {
-                return ResourceManager.GetString("NotificationPrimaryButtonText", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Azure provisioning.
-        /// </summary>
-        internal static string NotificationTitle {
-            get {
-                return ResourceManager.GetString("NotificationTitle", resourceCulture);
+                return ResourceManager.GetString("CancelCommandConfirmation", resourceCulture);
             }
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Save.
+        ///   Looks up a localized string similar to Requests cancellation of the active Azure operation or deployment for this resource..
         /// </summary>
-        internal static string InputsPrimaryButtonText {
+        internal static string CancelCommandDescription {
             get {
-                return ResourceManager.GetString("InputsPrimaryButtonText", resourceCulture);
+                return ResourceManager.GetString("CancelCommandDescription", resourceCulture);
             }
         }
 
         /// <summary>
         ///   Looks up a localized string similar to Cancel.
         /// </summary>
-        internal static string InputsSecondaryButtonText {
+        internal static string CancelCommandName {
             get {
-                return ResourceManager.GetString("InputsSecondaryButtonText", resourceCulture);
+                return ResourceManager.GetString("CancelCommandName", resourceCulture);
             }
         }
-        
+
         /// <summary>
-        ///   Looks up a localized string similar to Resource group.
+        ///   Looks up a localized string similar to Azure cancellation requested..
         /// </summary>
-        internal static string ResourceGroupLabel {
+        internal static string CancelCommandSuccess {
             get {
-                return ResourceManager.GetString("ResourceGroupLabel", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Subscription ID.
-        /// </summary>
-        internal static string SubscriptionIdLabel {
-            get {
-                return ResourceManager.GetString("SubscriptionIdLabel", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Select subscription ID.
-        /// </summary>
-        internal static string SubscriptionIdPlaceholder {
-            get {
-                return ResourceManager.GetString("SubscriptionIdPlaceholder", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Resource group name must be a valid Azure resource group name..
-        /// </summary>
-        internal static string ValidationResourceGroupNameInvalid {
-            get {
-                return ResourceManager.GetString("ValidationResourceGroupNameInvalid", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Subscription ID must be a valid GUID..
-        /// </summary>
-        internal static string ValidationSubscriptionIdInvalid {
-            get {
-                return ResourceManager.GetString("ValidationSubscriptionIdInvalid", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Azure subscription.
-        /// </summary>
-        internal static string SubscriptionDialogTitle {
-            get {
-                return ResourceManager.GetString("SubscriptionDialogTitle", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Select your Azure subscription:.
-        /// </summary>
-        internal static string SubscriptionSelectionMessage {
-            get {
-                return ResourceManager.GetString("SubscriptionSelectionMessage", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Enter your Azure subscription ID:.
-        /// </summary>
-        internal static string SubscriptionManualEntryMessage {
-            get {
-                return ResourceManager.GetString("SubscriptionManualEntryMessage", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Azure location and resource group.
-        /// </summary>
-        internal static string LocationDialogTitle {
-            get {
-                return ResourceManager.GetString("LocationDialogTitle", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Select your Azure location and specify resource group:.
-        /// </summary>
-        internal static string LocationSelectionMessage {
-            get {
-                return ResourceManager.GetString("LocationSelectionMessage", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Azure tenant.
-        /// </summary>
-        internal static string TenantDialogTitle {
-            get {
-                return ResourceManager.GetString("TenantDialogTitle", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Select your Azure tenant:.
-        /// </summary>
-        internal static string TenantSelectionMessage {
-            get {
-                return ResourceManager.GetString("TenantSelectionMessage", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Enter your Azure tenant ID:.
-        /// </summary>
-        internal static string TenantManualEntryMessage {
-            get {
-                return ResourceManager.GetString("TenantManualEntryMessage", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Tenant ID.
-        /// </summary>
-        internal static string TenantLabel {
-            get {
-                return ResourceManager.GetString("TenantLabel", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Select tenant ID.
-        /// </summary>
-        internal static string TenantPlaceholder {
-            get {
-                return ResourceManager.GetString("TenantPlaceholder", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Tenant ID must be a valid GUID.
-        /// </summary>
-        internal static string ValidationTenantIdInvalid {
-            get {
-                return ResourceManager.GetString("ValidationTenantIdInvalid", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Select or enter resource group.
-        /// </summary>
-        internal static string ResourceGroupPlaceholder {
-            get {
-                return ResourceManager.GetString("ResourceGroupPlaceholder", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Azure resource group.
-        /// </summary>
-        internal static string ResourceGroupDialogTitle {
-            get {
-                return ResourceManager.GetString("ResourceGroupDialogTitle", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Select your Azure resource group or enter a new name:.
-        /// </summary>
-        internal static string ResourceGroupSelectionMessage {
-            get {
-                return ResourceManager.GetString("ResourceGroupSelectionMessage", resourceCulture);
+                return ResourceManager.GetString("CancelCommandSuccess", resourceCulture);
             }
         }
 
@@ -351,79 +133,7 @@ namespace Aspire.Hosting.Azure.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to This deletes the current Azure resource group and every Azure resource inside it for this AppHost, then clears the cached deployment state. Do you want to continue?.
-        /// </summary>
-        internal static string DeleteAzureResourcesCommandConfirmation {
-            get {
-                return ResourceManager.GetString("DeleteAzureResourcesCommandConfirmation", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Deletes the current Azure resource group for this AppHost, clears cached deployment state, and leaves the Azure context intact for reprovisioning..
-        /// </summary>
-        internal static string DeleteAzureResourcesCommandDescription {
-            get {
-                return ResourceManager.GetString("DeleteAzureResourcesCommandDescription", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Delete Azure resources.
-        /// </summary>
-        internal static string DeleteAzureResourcesCommandName {
-            get {
-                return ResourceManager.GetString("DeleteAzureResourcesCommandName", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Azure resources deleted and provisioning state reset..
-        /// </summary>
-        internal static string DeleteAzureResourcesCommandSuccess {
-            get {
-                return ResourceManager.GetString("DeleteAzureResourcesCommandSuccess", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to This clears the cached Azure deployment state for this resource and resets its provisioning snapshot..
-        /// </summary>
-        internal static string ForgetStateCommandConfirmation {
-            get {
-                return ResourceManager.GetString("ForgetStateCommandConfirmation", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Clears the cached Azure deployment state for this resource so it can be provisioned again using the current Azure context..
-        /// </summary>
-        internal static string ForgetStateCommandDescription {
-            get {
-                return ResourceManager.GetString("ForgetStateCommandDescription", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Forget state.
-        /// </summary>
-        internal static string ForgetStateCommandName {
-            get {
-                return ResourceManager.GetString("ForgetStateCommandName", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Azure resource provisioning state reset..
-        /// </summary>
-        internal static string ForgetStateCommandSuccess {
-            get {
-                return ResourceManager.GetString("ForgetStateCommandSuccess", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Overrides the Azure location for this resource and reprovisions it using that location..
+        ///   Looks up a localized string similar to Changes the Azure location for this resource. If Aspire must delete and recreate the existing Azure resource, any data in it may be permanently lost..
         /// </summary>
         internal static string ChangeResourceLocationCommandDescription {
             get {
@@ -450,106 +160,43 @@ namespace Aspire.Hosting.Azure.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Returns cached deployment state and live Azure existence information for this resource..
+        ///   Looks up a localized string similar to Allow Aspire to delete and recreate the existing Azure resource when changing its location. Any data in the deleted resource may be permanently lost..
         /// </summary>
-        internal static string GetAzureResourceCommandDescription {
+        internal static string ChangeResourceLocationConfirmDeleteDescription {
             get {
-                return ResourceManager.GetString("GetAzureResourceCommandDescription", resourceCulture);
+                return ResourceManager.GetString("ChangeResourceLocationConfirmDeleteDescription", resourceCulture);
             }
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Get Azure resource.
+        ///   Looks up a localized string similar to Allow deletion and possible permanent data loss.
         /// </summary>
-        internal static string GetAzureResourceCommandName {
+        internal static string ChangeResourceLocationConfirmDeleteLabel {
             get {
-                return ResourceManager.GetString("GetAzureResourceCommandName", resourceCulture);
+                return ResourceManager.GetString("ChangeResourceLocationConfirmDeleteLabel", resourceCulture);
             }
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Azure resource information retrieved..
+        ///   Looks up a localized string similar to Changing the location of Azure resource &apos;{0}&apos; requires deleting and recreating it. Any data in the deleted resource may be permanently lost. Set the &apos;{1}&apos; command argument to true to continue..
         /// </summary>
-        internal static string GetAzureResourceCommandSuccess {
+        internal static string ChangeResourceLocationDeleteConfirmationRequiredFormat {
             get {
-                return ResourceManager.GetString("GetAzureResourceCommandSuccess", resourceCulture);
+                return ResourceManager.GetString("ChangeResourceLocationDeleteConfirmationRequiredFormat", resourceCulture);
             }
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to This requests cancellation of the cached Azure deployment for this resource. Any Azure resources already created by the deployment are not deleted. Do you want to continue?.
+        ///   Looks up a localized string similar to Azure Key Vault resources cannot change location because soft-deleted vault names remain reserved globally. Use delete, reprovision, or forget state to recover this resource..
         /// </summary>
-        internal static string CancelDeploymentCommandConfirmation {
+        internal static string ChangeResourceLocationKeyVaultUnsupported {
             get {
-                return ResourceManager.GetString("CancelDeploymentCommandConfirmation", resourceCulture);
+                return ResourceManager.GetString("ChangeResourceLocationKeyVaultUnsupported", resourceCulture);
             }
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Requests cancellation of the cached Azure deployment for this resource..
-        /// </summary>
-        internal static string CancelDeploymentCommandDescription {
-            get {
-                return ResourceManager.GetString("CancelDeploymentCommandDescription", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Cancel deployment.
-        /// </summary>
-        internal static string CancelDeploymentCommandName {
-            get {
-                return ResourceManager.GetString("CancelDeploymentCommandName", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Azure deployment cancellation requested..
-        /// </summary>
-        internal static string CancelDeploymentCommandSuccess {
-            get {
-                return ResourceManager.GetString("CancelDeploymentCommandSuccess", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to This cancels the cached Azure deployment, deletes Azure resources targeted by this resource's deployment, and clears cached deployment state. Do you want to continue?.
-        /// </summary>
-        internal static string DeleteAzureResourceCommandConfirmation {
-            get {
-                return ResourceManager.GetString("DeleteAzureResourceCommandConfirmation", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Cancels the cached Azure deployment, deletes Azure resources targeted by the deployment, and clears cached deployment state for this resource..
-        /// </summary>
-        internal static string DeleteAzureResourceCommandDescription {
-            get {
-                return ResourceManager.GetString("DeleteAzureResourceCommandDescription", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Delete Azure resource.
-        /// </summary>
-        internal static string DeleteAzureResourceCommandName {
-            get {
-                return ResourceManager.GetString("DeleteAzureResourceCommandName", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Azure resources deleted and provisioning state reset..
-        /// </summary>
-        internal static string DeleteAzureResourceCommandSuccess {
-            get {
-                return ResourceManager.GetString("DeleteAzureResourceCommandSuccess", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Select or enter a new Azure location for '{0}'. The resource will then be reprovisioned using that location..
+        ///   Looks up a localized string similar to Select or enter a new Azure location for &apos;{0}&apos;. If Aspire must delete and recreate the existing Azure resource, any data in it may be permanently lost..
         /// </summary>
         internal static string ChangeResourceLocationPromptMessage {
             get {
@@ -563,114 +210,6 @@ namespace Aspire.Hosting.Azure.Resources {
         internal static string ChangeResourceLocationPromptTitle {
             get {
                 return ResourceManager.GetString("ChangeResourceLocationPromptTitle", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to This only clears the cached Azure tenant, subscription, resource group, location, and deployment state stored for this AppHost. Live Azure resources are not deleted and may be left orphaned. Do you want to continue?.
-        /// </summary>
-        internal static string ResetProvisioningStateCommandConfirmation {
-            get {
-                return ResourceManager.GetString("ResetProvisioningStateCommandConfirmation", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Clears the cached Azure context and deployment state for this AppHost. This does not delete live Azure resources and may leave them orphaned..
-        /// </summary>
-        internal static string ResetProvisioningStateCommandDescription {
-            get {
-                return ResourceManager.GetString("ResetProvisioningStateCommandDescription", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Reset provisioning state.
-        /// </summary>
-        internal static string ResetProvisioningStateCommandName {
-            get {
-                return ResourceManager.GetString("ResetProvisioningStateCommandName", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Azure provisioning state reset..
-        /// </summary>
-        internal static string ResetProvisioningStateCommandSuccess {
-            get {
-                return ResourceManager.GetString("ResetProvisioningStateCommandSuccess", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to This clears the cached Azure deployment state for this AppHost and reprovisions all Azure resources again using the current Azure tenant, subscription, resource group, and location..
-        /// </summary>
-        internal static string ReprovisionAllCommandConfirmation {
-            get {
-                return ResourceManager.GetString("ReprovisionAllCommandConfirmation", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Clears the cached Azure deployment state for this AppHost and provisions all Azure resources again using the current Azure context..
-        /// </summary>
-        internal static string ReprovisionAllCommandDescription {
-            get {
-                return ResourceManager.GetString("ReprovisionAllCommandDescription", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Reprovision all.
-        /// </summary>
-        internal static string ReprovisionAllCommandName {
-            get {
-                return ResourceManager.GetString("ReprovisionAllCommandName", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Azure reprovisioning completed..
-        /// </summary>
-        internal static string ReprovisionAllCommandSuccess {
-            get {
-                return ResourceManager.GetString("ReprovisionAllCommandSuccess", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to This clears the cached Azure deployment state for this resource and reprovisions it again using the current Azure tenant, subscription, resource group, and location..
-        /// </summary>
-        internal static string ReprovisionResourceCommandConfirmation {
-            get {
-                return ResourceManager.GetString("ReprovisionResourceCommandConfirmation", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Clears the cached Azure deployment state for this resource and provisions it again using the current Azure context..
-        /// </summary>
-        internal static string ReprovisionResourceCommandDescription {
-            get {
-                return ResourceManager.GetString("ReprovisionResourceCommandDescription", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Reprovision.
-        /// </summary>
-        internal static string ReprovisionResourceCommandName {
-            get {
-                return ResourceManager.GetString("ReprovisionResourceCommandName", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Azure resource reprovisioning completed..
-        /// </summary>
-        internal static string ReprovisionResourceCommandSuccess {
-            get {
-                return ResourceManager.GetString("ReprovisionResourceCommandSuccess", resourceCulture);
             }
         }
 
@@ -720,6 +259,132 @@ namespace Aspire.Hosting.Azure.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to This cancels the cached Azure deployment, deletes Azure resources targeted by this resource&apos;s deployment, purges recoverable Key Vaults so their names can be reused, and clears cached deployment state. Do you want to continue?.
+        /// </summary>
+        internal static string DeleteAzureResourceCommandConfirmation {
+            get {
+                return ResourceManager.GetString("DeleteAzureResourceCommandConfirmation", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Cancels the cached Azure deployment, deletes Azure resources targeted by the deployment, purges recoverable Key Vaults so their names can be reused, and clears cached deployment state for this resource..
+        /// </summary>
+        internal static string DeleteAzureResourceCommandDescription {
+            get {
+                return ResourceManager.GetString("DeleteAzureResourceCommandDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Delete Azure resource.
+        /// </summary>
+        internal static string DeleteAzureResourceCommandName {
+            get {
+                return ResourceManager.GetString("DeleteAzureResourceCommandName", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure resources deleted and provisioning state reset..
+        /// </summary>
+        internal static string DeleteAzureResourceCommandSuccess {
+            get {
+                return ResourceManager.GetString("DeleteAzureResourceCommandSuccess", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to This deletes the current Azure resource group and every Azure resource inside it for this AppHost, then clears the cached deployment state. Do you want to continue?.
+        /// </summary>
+        internal static string DeleteAzureResourcesCommandConfirmation {
+            get {
+                return ResourceManager.GetString("DeleteAzureResourcesCommandConfirmation", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Deletes the current Azure resource group for this AppHost, clears cached deployment state, and leaves the Azure context intact for reprovisioning..
+        /// </summary>
+        internal static string DeleteAzureResourcesCommandDescription {
+            get {
+                return ResourceManager.GetString("DeleteAzureResourcesCommandDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Delete Azure resources.
+        /// </summary>
+        internal static string DeleteAzureResourcesCommandName {
+            get {
+                return ResourceManager.GetString("DeleteAzureResourcesCommandName", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure resources deleted and provisioning state reset..
+        /// </summary>
+        internal static string DeleteAzureResourcesCommandSuccess {
+            get {
+                return ResourceManager.GetString("DeleteAzureResourcesCommandSuccess", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Resource-group deletion completed. These resources were not deleted: {0}..
+        /// </summary>
+        internal static string DeleteAzureResourcesRemainingResourcesFormat {
+            get {
+                return ResourceManager.GetString("DeleteAzureResourcesRemainingResourcesFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The listed resources were not deleted because they exist outside the resource group. Delete them separately using their service&apos;s portal or API..
+        /// </summary>
+        internal static string DeleteAzureResourcesRemainingResourcesWarning {
+            get {
+                return ResourceManager.GetString("DeleteAzureResourcesRemainingResourcesWarning", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Canceled Azure resources: {0}.
+        /// </summary>
+        internal static string DeploymentOperationCanceledResourcesFormat {
+            get {
+                return ResourceManager.GetString("DeploymentOperationCanceledResourcesFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Failed Azure resources: {0}.
+        /// </summary>
+        internal static string DeploymentOperationFailedResourcesFormat {
+            get {
+                return ResourceManager.GetString("DeploymentOperationFailedResourcesFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Provisioning Azure resources: {0}.
+        /// </summary>
+        internal static string DeploymentOperationRunningResourcesFormat {
+            get {
+                return ResourceManager.GetString("DeploymentOperationRunningResourcesFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure deployment diagnostics.
+        /// </summary>
+        internal static string DeploymentOperationSummaryDisplayName {
+            get {
+                return ResourceManager.GetString("DeploymentOperationSummaryDisplayName", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Azure error code.
         /// </summary>
         internal static string FailurePropertyCodeDisplayName {
@@ -743,6 +408,15 @@ namespace Aspire.Hosting.Azure.Resources {
         internal static string FailurePropertyCurrentLocationDisplayName {
             get {
                 return ResourceManager.GetString("FailurePropertyCurrentLocationDisplayName", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Failed Azure resources.
+        /// </summary>
+        internal static string FailurePropertyFailedResourcesDisplayName {
+            get {
+                return ResourceManager.GetString("FailurePropertyFailedResourcesDisplayName", resourceCulture);
             }
         }
 
@@ -833,6 +507,809 @@ namespace Aspire.Hosting.Azure.Resources {
         internal static string FailurePropertyTargetResourceIdDisplayName {
             get {
                 return ResourceManager.GetString("FailurePropertyTargetResourceIdDisplayName", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to This clears the cached Azure deployment state for this resource and resets its provisioning snapshot..
+        /// </summary>
+        internal static string ForgetStateCommandConfirmation {
+            get {
+                return ResourceManager.GetString("ForgetStateCommandConfirmation", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Clears the cached Azure deployment state for this resource so it can be provisioned again using the current Azure context..
+        /// </summary>
+        internal static string ForgetStateCommandDescription {
+            get {
+                return ResourceManager.GetString("ForgetStateCommandDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Forget state.
+        /// </summary>
+        internal static string ForgetStateCommandName {
+            get {
+                return ResourceManager.GetString("ForgetStateCommandName", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure resource provisioning state reset..
+        /// </summary>
+        internal static string ForgetStateCommandSuccess {
+            get {
+                return ResourceManager.GetString("ForgetStateCommandSuccess", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Returns cached deployment state and live Azure existence information for this resource..
+        /// </summary>
+        internal static string GetAzureResourceCommandDescription {
+            get {
+                return ResourceManager.GetString("GetAzureResourceCommandDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Get Azure resource.
+        /// </summary>
+        internal static string GetAzureResourceCommandName {
+            get {
+                return ResourceManager.GetString("GetAzureResourceCommandName", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure resource information retrieved..
+        /// </summary>
+        internal static string GetAzureResourceCommandSuccess {
+            get {
+                return ResourceManager.GetString("GetAzureResourceCommandSuccess", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Select the Azure tenant, subscription, resource group, and location Aspire should use for provisioning.
+        ///
+        ///To learn more, see the [Azure provisioning docs](https://aka.ms/aspire/azure/provisioning)..
+        /// </summary>
+        internal static string InputsMessage {
+            get {
+                return ResourceManager.GetString("InputsMessage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Save.
+        /// </summary>
+        internal static string InputsPrimaryButtonText {
+            get {
+                return ResourceManager.GetString("InputsPrimaryButtonText", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Cancel.
+        /// </summary>
+        internal static string InputsSecondaryButtonText {
+            get {
+                return ResourceManager.GetString("InputsSecondaryButtonText", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Configure Azure context.
+        /// </summary>
+        internal static string InputsTitle {
+            get {
+                return ResourceManager.GetString("InputsTitle", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure location and resource group.
+        /// </summary>
+        internal static string LocationDialogTitle {
+            get {
+                return ResourceManager.GetString("LocationDialogTitle", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Location.
+        /// </summary>
+        internal static string LocationLabel {
+            get {
+                return ResourceManager.GetString("LocationLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Select location.
+        /// </summary>
+        internal static string LocationPlaceholder {
+            get {
+                return ResourceManager.GetString("LocationPlaceholder", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Select your Azure location and specify resource group:.
+        /// </summary>
+        internal static string LocationSelectionMessage {
+            get {
+                return ResourceManager.GetString("LocationSelectionMessage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The model contains Azure resources that require an Azure Subscription..
+        /// </summary>
+        internal static string NotificationMessage {
+            get {
+                return ResourceManager.GetString("NotificationMessage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Configure.
+        /// </summary>
+        internal static string NotificationPrimaryButtonText {
+            get {
+                return ResourceManager.GetString("NotificationPrimaryButtonText", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure provisioning.
+        /// </summary>
+        internal static string NotificationTitle {
+            get {
+                return ResourceManager.GetString("NotificationTitle", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure operation &apos;{0}&apos; is already running or queued for the same resource scope. Wait for it to finish or run &apos;{2}&apos; before starting &apos;{1}&apos;..
+        /// </summary>
+        internal static string OperationAlreadyRunningOrQueued {
+            get {
+                return ResourceManager.GetString("OperationAlreadyRunningOrQueued", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Applying Azure context.
+        /// </summary>
+        internal static string OperationPhaseApplyingAzureContext {
+            get {
+                return ResourceManager.GetString("OperationPhaseApplyingAzureContext", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Changing Azure context.
+        /// </summary>
+        internal static string OperationPhaseChangingAzureContext {
+            get {
+                return ResourceManager.GetString("OperationPhaseChangingAzureContext", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Changing location to {0}.
+        /// </summary>
+        internal static string OperationPhaseChangingLocationToFormat {
+            get {
+                return ResourceManager.GetString("OperationPhaseChangingLocationToFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Deleting Azure resource.
+        /// </summary>
+        internal static string OperationPhaseDeletingAzureResource {
+            get {
+                return ResourceManager.GetString("OperationPhaseDeletingAzureResource", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Deleting Azure resources.
+        /// </summary>
+        internal static string OperationPhaseDeletingAzureResources {
+            get {
+                return ResourceManager.GetString("OperationPhaseDeletingAzureResources", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Deleting existing Azure resource before changing location to {0}.
+        /// </summary>
+        internal static string OperationPhaseDeletingExistingAzureResourceBeforeChangingLocationFormat {
+            get {
+                return ResourceManager.GetString("OperationPhaseDeletingExistingAzureResourceBeforeChangingLocationFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Provisioning Azure resources.
+        /// </summary>
+        internal static string OperationPhaseProvisioningAzureResources {
+            get {
+                return ResourceManager.GetString("OperationPhaseProvisioningAzureResources", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Purging deleted Key Vault.
+        /// </summary>
+        internal static string OperationPhasePurgingDeletedKeyVault {
+            get {
+                return ResourceManager.GetString("OperationPhasePurgingDeletedKeyVault", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Purging recoverable Key Vault {0}.
+        /// </summary>
+        internal static string OperationPhasePurgingRecoverableKeyVaultFormat {
+            get {
+                return ResourceManager.GetString("OperationPhasePurgingRecoverableKeyVaultFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Reprovisioning.
+        /// </summary>
+        internal static string OperationPhaseReprovisioning {
+            get {
+                return ResourceManager.GetString("OperationPhaseReprovisioning", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Reprovisioning Azure resources.
+        /// </summary>
+        internal static string OperationPhaseReprovisioningAzureResources {
+            get {
+                return ResourceManager.GetString("OperationPhaseReprovisioningAzureResources", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Reprovisioning in {0}.
+        /// </summary>
+        internal static string OperationPhaseReprovisioningInLocationFormat {
+            get {
+                return ResourceManager.GetString("OperationPhaseReprovisioningInLocationFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Resetting provisioning state.
+        /// </summary>
+        internal static string OperationPhaseResettingProvisioningState {
+            get {
+                return ResourceManager.GetString("OperationPhaseResettingProvisioningState", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure operation.
+        /// </summary>
+        internal static string OperationPropertyNameDisplayName {
+            get {
+                return ResourceManager.GetString("OperationPropertyNameDisplayName", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure operation phase.
+        /// </summary>
+        internal static string OperationPropertyPhaseDisplayName {
+            get {
+                return ResourceManager.GetString("OperationPropertyPhaseDisplayName", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure operation started.
+        /// </summary>
+        internal static string OperationPropertyStartedAtDisplayName {
+            get {
+                return ResourceManager.GetString("OperationPropertyStartedAtDisplayName", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure operation status.
+        /// </summary>
+        internal static string OperationPropertyStatusDisplayName {
+            get {
+                return ResourceManager.GetString("OperationPropertyStatusDisplayName", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure operation target location.
+        /// </summary>
+        internal static string OperationPropertyTargetLocationDisplayName {
+            get {
+                return ResourceManager.GetString("OperationPropertyTargetLocationDisplayName", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to This clears the cached Azure deployment state for this AppHost and reprovisions all Azure resources again using the current Azure tenant, subscription, resource group, and location..
+        /// </summary>
+        internal static string ReprovisionAllCommandConfirmation {
+            get {
+                return ResourceManager.GetString("ReprovisionAllCommandConfirmation", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Clears the cached Azure deployment state for this AppHost and provisions all Azure resources again using the current Azure context..
+        /// </summary>
+        internal static string ReprovisionAllCommandDescription {
+            get {
+                return ResourceManager.GetString("ReprovisionAllCommandDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Reprovision all.
+        /// </summary>
+        internal static string ReprovisionAllCommandName {
+            get {
+                return ResourceManager.GetString("ReprovisionAllCommandName", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure reprovisioning completed..
+        /// </summary>
+        internal static string ReprovisionAllCommandSuccess {
+            get {
+                return ResourceManager.GetString("ReprovisionAllCommandSuccess", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to This clears the cached Azure deployment state for this resource and reprovisions it again using the current Azure tenant, subscription, resource group, and location..
+        /// </summary>
+        internal static string ReprovisionResourceCommandConfirmation {
+            get {
+                return ResourceManager.GetString("ReprovisionResourceCommandConfirmation", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Clears the cached Azure deployment state for this resource and provisions it again using the current Azure context..
+        /// </summary>
+        internal static string ReprovisionResourceCommandDescription {
+            get {
+                return ResourceManager.GetString("ReprovisionResourceCommandDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Reprovision.
+        /// </summary>
+        internal static string ReprovisionResourceCommandName {
+            get {
+                return ResourceManager.GetString("ReprovisionResourceCommandName", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure resource reprovisioning completed..
+        /// </summary>
+        internal static string ReprovisionResourceCommandSuccess {
+            get {
+                return ResourceManager.GetString("ReprovisionResourceCommandSuccess", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to This only clears the cached Azure tenant, subscription, resource group, location, and deployment state stored for this AppHost. Live Azure resources are not deleted and may be left orphaned. Do you want to continue?.
+        /// </summary>
+        internal static string ResetProvisioningStateCommandConfirmation {
+            get {
+                return ResourceManager.GetString("ResetProvisioningStateCommandConfirmation", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Clears the cached Azure context and deployment state for this AppHost. This does not delete live Azure resources and may leave them orphaned..
+        /// </summary>
+        internal static string ResetProvisioningStateCommandDescription {
+            get {
+                return ResourceManager.GetString("ResetProvisioningStateCommandDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Reset provisioning state.
+        /// </summary>
+        internal static string ResetProvisioningStateCommandName {
+            get {
+                return ResourceManager.GetString("ResetProvisioningStateCommandName", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure provisioning state reset..
+        /// </summary>
+        internal static string ResetProvisioningStateCommandSuccess {
+            get {
+                return ResourceManager.GetString("ResetProvisioningStateCommandSuccess", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure resource group.
+        /// </summary>
+        internal static string ResourceGroupDialogTitle {
+            get {
+                return ResourceManager.GetString("ResourceGroupDialogTitle", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Resource group.
+        /// </summary>
+        internal static string ResourceGroupLabel {
+            get {
+                return ResourceManager.GetString("ResourceGroupLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Select or enter resource group.
+        /// </summary>
+        internal static string ResourceGroupPlaceholder {
+            get {
+                return ResourceManager.GetString("ResourceGroupPlaceholder", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Select your Azure resource group or enter a new name:.
+        /// </summary>
+        internal static string ResourceGroupSelectionMessage {
+            get {
+                return ResourceManager.GetString("ResourceGroupSelectionMessage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure deployment canceled.
+        /// </summary>
+        internal static string ResourceStateAzureDeploymentCanceled {
+            get {
+                return ResourceManager.GetString("ResourceStateAzureDeploymentCanceled", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure deployment failed.
+        /// </summary>
+        internal static string ResourceStateAzureDeploymentFailed {
+            get {
+                return ResourceManager.GetString("ResourceStateAzureDeploymentFailed", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Canceled.
+        /// </summary>
+        internal static string ResourceStateCanceled {
+            get {
+                return ResourceManager.GetString("ResourceStateCanceled", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Canceling.
+        /// </summary>
+        internal static string ResourceStateCanceling {
+            get {
+                return ResourceManager.GetString("ResourceStateCanceling", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Changing location.
+        /// </summary>
+        internal static string ResourceStateChangingLocation {
+            get {
+                return ResourceManager.GetString("ResourceStateChangingLocation", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Compiling ARM template.
+        /// </summary>
+        internal static string ResourceStateCompilingArmTemplate {
+            get {
+                return ResourceManager.GetString("ResourceStateCompilingArmTemplate", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Creating ARM Deployment.
+        /// </summary>
+        internal static string ResourceStateCreatingArmDeployment {
+            get {
+                return ResourceManager.GetString("ResourceStateCreatingArmDeployment", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Deleting.
+        /// </summary>
+        internal static string ResourceStateDeleting {
+            get {
+                return ResourceManager.GetString("ResourceStateDeleting", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Drifted.
+        /// </summary>
+        internal static string ResourceStateDrifted {
+            get {
+                return ResourceManager.GetString("ResourceStateDrifted", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Failed to Delete.
+        /// </summary>
+        internal static string ResourceStateFailedToDelete {
+            get {
+                return ResourceManager.GetString("ResourceStateFailedToDelete", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Failed to Provision.
+        /// </summary>
+        internal static string ResourceStateFailedToProvision {
+            get {
+                return ResourceManager.GetString("ResourceStateFailedToProvision", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Missing in Azure.
+        /// </summary>
+        internal static string ResourceStateMissingInAzure {
+            get {
+                return ResourceManager.GetString("ResourceStateMissingInAzure", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Missing subscription configuration.
+        /// </summary>
+        internal static string ResourceStateMissingSubscriptionConfiguration {
+            get {
+                return ResourceManager.GetString("ResourceStateMissingSubscriptionConfiguration", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Provisioned.
+        /// </summary>
+        internal static string ResourceStateProvisioned {
+            get {
+                return ResourceManager.GetString("ResourceStateProvisioned", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Provisioned {0} Azure resources.
+        /// </summary>
+        internal static string ResourceStateProvisionedMultipleAzureResourcesFormat {
+            get {
+                return ResourceManager.GetString("ResourceStateProvisionedMultipleAzureResourcesFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Provisioning {0} Azure resources.
+        /// </summary>
+        internal static string ResourceStateProvisioningMultipleAzureResourcesFormat {
+            get {
+                return ResourceManager.GetString("ResourceStateProvisioningMultipleAzureResourcesFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Provisioning .
+        /// </summary>
+        internal static string ResourceStateProvisioningPrefix {
+            get {
+                return ResourceManager.GetString("ResourceStateProvisioningPrefix", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Provisioning {0}.
+        /// </summary>
+        internal static string ResourceStateProvisioningResourceFormat {
+            get {
+                return ResourceManager.GetString("ResourceStateProvisioningResourceFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Starting.
+        /// </summary>
+        internal static string ResourceStateStarting {
+            get {
+                return ResourceManager.GetString("ResourceStateStarting", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Waiting for Deployment.
+        /// </summary>
+        internal static string ResourceStateWaitingForDeployment {
+            get {
+                return ResourceManager.GetString("ResourceStateWaitingForDeployment", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure subscription.
+        /// </summary>
+        internal static string SubscriptionDialogTitle {
+            get {
+                return ResourceManager.GetString("SubscriptionDialogTitle", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Subscription ID.
+        /// </summary>
+        internal static string SubscriptionIdLabel {
+            get {
+                return ResourceManager.GetString("SubscriptionIdLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Select subscription ID.
+        /// </summary>
+        internal static string SubscriptionIdPlaceholder {
+            get {
+                return ResourceManager.GetString("SubscriptionIdPlaceholder", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Enter your Azure subscription ID:.
+        /// </summary>
+        internal static string SubscriptionManualEntryMessage {
+            get {
+                return ResourceManager.GetString("SubscriptionManualEntryMessage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Select your Azure subscription:.
+        /// </summary>
+        internal static string SubscriptionSelectionMessage {
+            get {
+                return ResourceManager.GetString("SubscriptionSelectionMessage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Azure tenant.
+        /// </summary>
+        internal static string TenantDialogTitle {
+            get {
+                return ResourceManager.GetString("TenantDialogTitle", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Tenant ID.
+        /// </summary>
+        internal static string TenantLabel {
+            get {
+                return ResourceManager.GetString("TenantLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Enter your Azure tenant ID:.
+        /// </summary>
+        internal static string TenantManualEntryMessage {
+            get {
+                return ResourceManager.GetString("TenantManualEntryMessage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Select tenant ID.
+        /// </summary>
+        internal static string TenantPlaceholder {
+            get {
+                return ResourceManager.GetString("TenantPlaceholder", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Optional. Appended to the names of tenant-wide resources created by this AppHost. Leave empty to use the names from AppHost code unchanged. Changing the suffix targets different resources; previous resources are not renamed or deleted..
+        /// </summary>
+        internal static string TenantResourceSuffixDescription {
+            get {
+                return ResourceManager.GetString("TenantResourceSuffixDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Tenant-scoped resource suffix.
+        /// </summary>
+        internal static string TenantResourceSuffixLabel {
+            get {
+                return ResourceManager.GetString("TenantResourceSuffixLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Add a suffix to tenant-wide resources created by this AppHost (optional)..
+        /// </summary>
+        internal static string TenantResourceSuffixSelectionMessage {
+            get {
+                return ResourceManager.GetString("TenantResourceSuffixSelectionMessage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Select your Azure tenant:.
+        /// </summary>
+        internal static string TenantSelectionMessage {
+            get {
+                return ResourceManager.GetString("TenantSelectionMessage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Resource group name must be a valid Azure resource group name..
+        /// </summary>
+        internal static string ValidationResourceGroupNameInvalid {
+            get {
+                return ResourceManager.GetString("ValidationResourceGroupNameInvalid", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Subscription ID must be a valid GUID..
+        /// </summary>
+        internal static string ValidationSubscriptionIdInvalid {
+            get {
+                return ResourceManager.GetString("ValidationSubscriptionIdInvalid", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Tenant ID must be a valid GUID..
+        /// </summary>
+        internal static string ValidationTenantIdInvalid {
+            get {
+                return ResourceManager.GetString("ValidationTenantIdInvalid", resourceCulture);
             }
         }
     }

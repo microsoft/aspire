@@ -10,6 +10,7 @@ using System.Threading.Channels;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Diagnostics;
+using Aspire.Hosting.Orchestrator;
 using Aspire.Shared;
 using Aspire.Shared.ConsoleLogs;
 using Microsoft.Extensions.Configuration;
@@ -19,6 +20,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
+
+#pragma warning disable ASPIRETERMINAL001 // Internal consumer of the experimental AppHost terminal API.
 
 namespace Aspire.Hosting.Backchannel;
 
@@ -32,6 +35,17 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     IServiceProvider serviceProvider)
 {
     private static readonly TimeSpan s_mcpDiscoveryTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Gets the token that is canceled when the backchannel stops serving the client connection of this target.
+    /// </summary>
+    /// <remarks>
+    /// The connection stops being served when the client disconnects, and also when the AppHost shuts down while the
+    /// client is still connected. A request bound to this token can therefore still have a client to reply to.
+    /// <see cref="CancellationToken.None"/> when the target is not bound to a connection, for example when it is
+    /// invoked directly in-process.
+    /// </remarks>
+    public CancellationToken ConnectionClosed { get; init; }
 
     #region V2 API Methods
 
@@ -50,7 +64,15 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
         return Task.FromResult(new GetCapabilitiesResponse
         {
-            Capabilities = [AuxiliaryBackchannelCapabilities.V1, AuxiliaryBackchannelCapabilities.V2, AuxiliaryBackchannelCapabilities.V3, AuxiliaryBackchannelCapabilities.Terminals_V1]
+            Capabilities =
+            [
+                AuxiliaryBackchannelCapabilities.V1,
+                AuxiliaryBackchannelCapabilities.V2,
+                AuxiliaryBackchannelCapabilities.V3,
+                AuxiliaryBackchannelCapabilities.Terminals_V1,
+                AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1,
+                AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1
+            ]
         });
     }
 
@@ -254,8 +276,56 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     public async Task<StopAppHostResponse> StopAsync(StopAppHostRequest? request = null, CancellationToken cancellationToken = default)
     {
         using var activity = profilingTelemetry.StartJsonRpcServerCall(nameof(StopAsync), streaming: false, request?.TraceContext);
-        await StopAppHostAsync(cancellationToken).ConfigureAwait(false);
-        return new StopAppHostResponse();
+        if (request?.WaitForResourceCleanup is not true)
+        {
+            await StopAppHostAsync(cancellationToken).ConfigureAwait(false);
+            return new StopAppHostResponse();
+        }
+
+        var orchestrator = serviceProvider.GetService<ApplicationOrchestrator>();
+        if (orchestrator is null)
+        {
+            // The orchestrator only exists in run mode. Without it the AppHost created no resources to tear down.
+            await StopAppHostAsync(cancellationToken).ConfigureAwait(false);
+            return new StopAppHostResponse { ResourcesCleanedUp = true };
+        }
+
+        // The regular stop returns immediately and the resources are torn down by DCP after the AppHost
+        // process has exited, so a caller has no way to know when they are gone. Tear them down here,
+        // before responding, so the response can report that the application resources (for example,
+        // fixed-name containers) no longer exist. The caller bounds the wait with its cancellation token.
+        //
+        // Concurrent callers share one cleanup, and the AppHost stop is scheduled once, when that cleanup
+        // completes, rather than by each caller. Otherwise a caller that gives up early would stop the AppHost
+        // and close the connections of callers that are still waiting for the result. The AppHost still always
+        // stops: when the last waiter gives up, the cleanup is canceled, completes, and schedules the stop.
+        //
+        // A client that disconnects must stop counting as a waiter, or a stalled cleanup it was waiting for could
+        // never be canceled. The connection does not cancel this method when it closes (StreamJsonRpc's
+        // CancelLocallyInvokedMethodsWhenConnectionIsClosed is off), and a client that exits while waiting, for
+        // example a CLI killed with Ctrl+C, may never send its $/cancelRequest, so the wait is also bound to the
+        // connection's lifetime.
+        logger.LogDebug("Tearing down application resources before stopping the AppHost");
+        using var waitCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, ConnectionClosed);
+        try
+        {
+            var resourcesCleanedUp = await orchestrator.StopAndWaitForResourceCleanupAsync(
+                () => _ = StopAppHostAsync(CancellationToken.None),
+                waitCancellation.Token).ConfigureAwait(false);
+
+            return new StopAppHostResponse { ResourcesCleanedUp = resourcesCleanedUp };
+        }
+        catch (OperationCanceledException) when (ConnectionClosed.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            // The connection stopped being served while the client was still waiting. That also happens when the AppHost
+            // shuts down with the client connected (for example after Ctrl+C in `aspire run`, an IDE stop, or a plain
+            // `aspire stop` sent by another client), and that client is then still there to receive a reply. Throwing
+            // would make StreamJsonRpc reply that the request was canceled, which the client did not ask for. The
+            // cleanup was not confirmed, so say that instead. The reply is best effort: the connection is about to be
+            // closed and may not carry it, which the client reports the same way.
+            logger.LogDebug("Stopped waiting for the application resource cleanup because the connection is no longer served.");
+            return new StopAppHostResponse { ResourcesCleanedUp = false };
+        }
     }
 
     /// <summary>
@@ -571,8 +641,9 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     }
 
     /// <summary>
-    /// Lists every <c>WithTerminal</c>-enabled resource in the AppHost, with current grid size and
-    /// attached-peer details. Used by <c>aspire terminal ps</c>. Each per-resource snapshot is
+    /// Lists every terminal in the AppHost. Resource terminals are reported with current grid size and
+    /// attached-peer details; AppHost-owned terminals are reported separately because they have no
+    /// replicas or terminal host. Used by <c>aspire terminal ps</c>. Each per-resource snapshot is
     /// independent: a resource whose terminal host hasn't started yet (or whose control RPC times
     /// out) is reported with <see cref="TerminalSummary.IsHostReachable"/> = false rather than
     /// failing the whole listing.
@@ -617,8 +688,27 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
         return new ListTerminalsResponse
         {
-            Terminals = [.. terminals],
+            ResourceTerminals = [.. terminals],
+            AppHostTerminals = CollectAppHostTerminals(),
         };
+    }
+
+    /// <summary>
+    /// Projects the terminals the AppHost itself owns — dock tabs, terminals shown in an interaction dialog,
+    /// and terminals driven only through automation — into the listing.
+    /// </summary>
+    private AppHostTerminalSummary[] CollectAppHostTerminals()
+    {
+        var terminalService = serviceProvider.GetRequiredService<TerminalService>();
+
+        return [.. terminalService.ListAll()
+            .Where(t => t.Owner == TerminalOwner.AppHost)
+            .Select(t => new AppHostTerminalSummary
+            {
+                TerminalId = t.Id,
+                Title = t.Title,
+                Placement = t.Placement.ToString(),
+            })];
     }
 
     /// <summary>
@@ -877,13 +967,33 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             cliStartedAt = DateTimeOffset.FromUnixTimeSeconds(parsedCliStartedAt);
         }
 
+        // ASPIRE_CLI_STARTED_STABLE is the stable launcher-CLI identity time that current CLIs stamp
+        // alongside the legacy value, in Unix milliseconds. It survives wall-clock steps, so surfacing it
+        // lets the CLI-side orphan collector verify the launching CLI with an exact PID-reuse check
+        // instead of the drift-prone legacy value. Older CLIs do not stamp it, so it stays null for them.
+        DateTimeOffset? cliStableStartedAt = null;
+        var cliStableStartedAtString = configuration[KnownConfigNames.CliProcessStartedStable];
+        if (!string.IsNullOrEmpty(cliStableStartedAtString) && long.TryParse(cliStableStartedAtString, out var parsedCliStableStartedAt))
+        {
+            cliStableStartedAt = DateTimeOffset.FromUnixTimeMilliseconds(parsedCliStableStartedAt);
+        }
+
+        using var currentProcess = Process.GetCurrentProcess();
+
         return Task.FromResult(new AppHostInformation
         {
             AppHostPath = appHostPath,
             ProcessId = Environment.ProcessId,
             CliProcessId = cliProcessId,
-            StartedAt = new DateTimeOffset(Process.GetCurrentProcess().StartTime),
+
+            // StartedAt is the legacy backchannel field, and released AppHosts populate it from Process.StartTime. 
+            // Keep doing for mixed-version CLI compatibility.
+            // StableStartedAt carries millisecond-precision, stable process identity time for exact reuse checks.
+            StartedAt = new DateTimeOffset(currentProcess.StartTime),
+            StableStartedAt = ProcessStartTimeHelper.TryGetProcessStartTime(Environment.ProcessId),
             CliStartedAt = cliStartedAt,
+            CliStableStartedAt = cliStableStartedAt,
+
             CliLogFilePath = configuration[KnownConfigNames.CliLogFilePath]
         });
     }
@@ -953,10 +1063,6 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         var notificationService = serviceProvider.GetRequiredService<ResourceNotificationService>();
         var results = new List<ResourceSnapshot>();
 
-        // This is a point-in-time batch, so the set of resolved secret values is identical for
-        // every resource. Compute it once here rather than once per resource.
-        var secretParameterValues = GetResolvedSecretParameterValues();
-
         // Get current state for each resource directly using TryGetCurrentState
         foreach (var resource in appModel.Resources)
         {
@@ -972,7 +1078,12 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         {
             if (notificationService.TryGetCurrentState(resourceName, out var resourceEvent))
             {
-                var snapshot = await CreateResourceSnapshotFromEventAsync(resourceEvent, resourcePropertiesAsJson, secretParameterValues, cancellationToken).ConfigureAwait(false);
+                // The secret redaction set is resolved per snapshot inside CreateResourceSnapshotFromEventAsync,
+                // not once for the whole batch. Building each snapshot can await MCP tool discovery for up to
+                // s_mcpDiscoveryTimeout, and a parameter can resolve during that window, so a set computed once up
+                // front could miss a secret that a later resource's snapshot already carries and leak it in
+                // plaintext. Resolving per snapshot keeps redaction bound to each snapshot.
+                var snapshot = await CreateResourceSnapshotFromEventAsync(resourceEvent, resourcePropertiesAsJson, cancellationToken).ConfigureAwait(false);
                 if (snapshot is not null)
                 {
                     results.Add(snapshot);
@@ -1004,11 +1115,10 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
         await foreach (var resourceEvent in resourceEvents.WithCancellation(cancellationToken).ConfigureAwait(false))
         {
-            // Recompute the resolved secret values for every event. Secrets can be resolved between
-            // events (e.g. interactive parameter entry after the watch starts), so caching the set
-            // once outside the loop would let a value that becomes secret later bypass redaction.
-            var secretParameterValues = GetResolvedSecretParameterValues();
-            var snapshot = await CreateResourceSnapshotFromEventAsync(resourceEvent, resourcePropertiesAsJson, secretParameterValues, cancellationToken).ConfigureAwait(false);
+            // The secret redaction set is resolved per event inside CreateResourceSnapshotFromEventAsync, so a
+            // secret resolved (or replaced, or newly referenced after a resource restart) while the watch is open
+            // is reflected on later events rather than fixed to when the watch started.
+            var snapshot = await CreateResourceSnapshotFromEventAsync(resourceEvent, resourcePropertiesAsJson, cancellationToken).ConfigureAwait(false);
             if (snapshot is not null)
             {
                 yield return snapshot;
@@ -1019,7 +1129,6 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     private async Task<ResourceSnapshot?> CreateResourceSnapshotFromEventAsync(
         ResourceEvent resourceEvent,
         bool resourcePropertiesAsJson,
-        HashSet<string> secretParameterValues,
         CancellationToken cancellationToken)
     {
         var resource = resourceEvent.Resource;
@@ -1092,11 +1201,17 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             })
             .ToArray();
 
-        // Build environment variables. Values that match a secret parameter's value are
+        // Resolve the secret redaction set for THIS snapshot, after the MCP discovery await above. The snapshot's
+        // environment values were captured before that await, so any secret they carry was already resolved by the
+        // time we get here. Resolving now (rather than once for a whole describe batch) keeps redaction bound to
+        // the snapshot even though building each snapshot can block on MCP discovery for up to s_mcpDiscoveryTimeout,
+        // during which another parameter can resolve. The redaction history is add-only and AppHost-scoped (see
+        // GetResolvedSecretParameterValuesAsync), so resolving per snapshot only ever grows the set and also keeps
+        // redacting a secret whose value has since been replaced or whose owning resource has restarted.
+        var secretParameterValues = await GetResolvedSecretParameterValuesAsync(cancellationToken).ConfigureAwait(false);
+
+        // Build environment variables. Values that match a known resolved secret value are
         // redacted so secrets don't leak through clients (e.g. aspire describe --format json).
-        // The secret values are computed by the caller: once per batch for the one-shot
-        // GetResourceSnapshotsAsync, but per event for the streaming WatchResourceSnapshotsAsync
-        // so that secrets resolved mid-stream are still redacted.
         var environmentVariables = snapshot.EnvironmentVariables
             .Select(e => new ResourceSnapshotEnvironmentVariable
             {
@@ -1108,9 +1223,17 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
         // Build properties dictionary from ResourcePropertySnapshot
         // Redact sensitive property values to avoid leaking secrets
+        //
+        // Stamp the per-replica terminal properties (terminal.enabled, terminal.replicaIndex,
+        // terminal.replicaCount) the same way the dashboard gRPC path does so that `aspire describe`
+        // and the VS Code extension can detect terminal availability and target the right replica.
+        // The sensitive terminal.consumerUdsPath is redacted to null below by the IsSensitive check,
+        // which is intentional: the CLI resolves the real socket path via GetTerminalInfoAsync.
+        var stampedProperties = TerminalResourceSnapshotProperties.AddTerminalProperties(resource, resourceEvent.ResourceId,
+            ResourceTraitSnapshotProperties.AddTraitProperties(resource, snapshot.Properties));
         var properties = new Dictionary<string, JsonNode?>();
         string[]? waitingFor = null;
-        foreach (var prop in snapshot.Properties)
+        foreach (var prop in stampedProperties)
         {
             // Redact sensitive property values
             if (prop.IsSensitive)
@@ -1145,8 +1268,10 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         return new ResourceSnapshot
         {
             Name = resourceEvent.ResourceId,
+            Version = snapshot.Version,
             DisplayName = resource.Name,
             ResourceType = snapshot.ResourceType,
+            ResourceTypeDisplayName = snapshot.ResourceTypeDisplayName,
             State = snapshot.State?.Text,
             WaitingFor = waitingFor,
             StateStyle = snapshot.State?.Style,
@@ -1168,15 +1293,15 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     }
 
     /// <summary>
-    /// Redacts an environment variable value when it matches a secret parameter's resolved value
+    /// Redacts an environment variable value when it matches a known resolved secret value
     /// so secrets don't leak through clients (e.g. <c>aspire describe --format json</c>).
     /// </summary>
     /// <remarks>
-    /// Matching is value-based: a value is redacted only when it is exactly equal to a resolved secret
-    /// parameter value. This has two known limitations:
+    /// Matching is value-based: a value is redacted only when it is exactly equal to a known resolved
+    /// secret value. This has two known limitations:
     /// <list type="bullet">
     /// <item>A non-secret value that coincidentally equals a secret value is also redacted (false positive).</item>
-    /// <item>A secret embedded as a substring of a larger composed value (e.g. a connection string) is not
+    /// <item>A secret embedded in a larger string without expression sensitivity metadata is not
     /// detected, because only exact-equality matches are redacted.</item>
     /// </list>
     /// </remarks>
@@ -1184,33 +1309,28 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         => value is not null && secretParameterValues.Contains(value) ? null : value;
 
     /// <summary>
-    /// Collects the resolved values of secret parameters in the application model so they can
-    /// be redacted from data sent to clients. Only values that have already been resolved are
-    /// returned; this never blocks waiting for interactive parameter resolution.
+    /// Collects the resolved values of secret parameters reachable from the application model so they can be
+    /// redacted from data sent to clients. Only values that have already been resolved are included; this never
+    /// blocks waiting for interactive parameter resolution. Resolved values are accumulated add-only in the
+    /// AppHost-scoped <see cref="SecretRedactionHistory"/> (which <c>ParameterProcessor</c> also populates at
+    /// assignment time), so a value a parameter has since been reassigned away from stays redacted while an older
+    /// snapshot can still carry it.
     /// </summary>
-    private HashSet<string> GetResolvedSecretParameterValues()
+    private async Task<HashSet<string>> GetResolvedSecretParameterValuesAsync(CancellationToken cancellationToken)
     {
-        var secretValues = new HashSet<string>(StringComparer.Ordinal);
+        // Resolve the current value of each accumulated secret parameter (peek-only; never blocks on interactive
+        // resolution), then merge into the AppHost-scoped add-only value history below.
+        var resolvedThisPass = new List<string>();
 
-        if (serviceProvider.GetService<DistributedApplicationModel>() is not { } appModel)
+        foreach (var parameter in await GetSecretParametersAsync(cancellationToken).ConfigureAwait(false))
         {
-            return secretValues;
-        }
-
-        foreach (var parameter in appModel.Resources.OfType<ParameterResource>())
-        {
-            if (!parameter.Secret)
-            {
-                continue;
-            }
-
             if (parameter.WaitForValueTcs is { } waitForValueTcs)
             {
                 // Run mode: peek at the resolved value without waiting for resolution.
                 if (waitForValueTcs.Task is { IsCompletedSuccessfully: true } valueTask &&
                     valueTask.Result is { Length: > 0 } value)
                 {
-                    secretValues.Add(value);
+                    resolvedThisPass.Add(value);
                 }
             }
             else
@@ -1219,7 +1339,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                 {
                     if (parameter.ValueInternal is { Length: > 0 } value)
                     {
-                        secretValues.Add(value);
+                        resolvedThisPass.Add(value);
                     }
                 }
                 catch
@@ -1229,7 +1349,103 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             }
         }
 
-        return secretValues;
+        // Accumulate this pass's resolved secret strings add-only and return everything seen so far. A parameter's
+        // value can be replaced in place (the runtime "Set parameter" path swaps its completed WaitForValueTcs),
+        // so re-resolving a retained parameter later yields only the new value; keeping every value we have ever
+        // resolved ensures a still-current snapshot carrying the previous value is still redacted.
+        return serviceProvider.GetRequiredService<SecretRedactionHistory>().AddValuesAndSnapshot(resolvedThisPass);
+    }
+
+    /// <summary>
+    /// Gets the set of secret <see cref="ParameterResource"/> instances reachable from the application
+    /// model, including parameters that are only referenced by another resource rather than registered
+    /// as a top-level resource.
+    /// </summary>
+    /// <remarks>
+    /// The set includes generated parameters (such as the password created by <c>AddPostgres</c>) that are
+    /// referenced by a resource but never registered in the model, which enumerating
+    /// <c>appModel.Resources.OfType&lt;ParameterResource&gt;()</c> alone would miss and leak in plaintext
+    /// (https://github.com/microsoft/aspire/issues/19241).
+    /// <para>
+    /// Discovery is <em>peek-only</em>: it reads callback results that DCP already resolved and cached while
+    /// starting the resource (<see cref="ResourceDependencyDiscoveryOptions.PeekCachedCallbackResultsOnly"/>) and
+    /// never invokes a callback itself. This matters because <c>aspire describe</c> observes live resource
+    /// snapshots concurrently with DCP's own cache lifecycle: DCP forgets and re-evaluates a resource's callbacks
+    /// on restart (see <c>DcpExecutor.ForgetCachedCallbackResults</c>). Invoking a callback from here would run it
+    /// with the client's cancellation token and could cache a canceled or faulted task that DCP would then reuse on
+    /// the resource's execution path. A running resource can only appear in a snapshot after DCP has resolved and
+    /// cached its values, so peeking still observes every secret that a snapshot could expose.
+    /// </para>
+    /// <para>
+    /// The discovered set is merged into the AppHost-scoped, add-only <see cref="SecretRedactionHistory"/>: it only
+    /// ever grows for the life of the AppHost and is shared across connections. A restart can change which secret a
+    /// resource references, and a still-in-flight snapshot from the prior incarnation can carry the previous value,
+    /// so the redaction set must never shrink or that value would be emitted in plaintext.
+    /// </para>
+    /// </remarks>
+    private async Task<IReadOnlyList<ParameterResource>> GetSecretParametersAsync(CancellationToken cancellationToken)
+    {
+        var history = serviceProvider.GetRequiredService<SecretRedactionHistory>();
+
+        if (serviceProvider.GetService<DistributedApplicationModel>() is not { } appModel)
+        {
+            // No model resolved yet; return the secrets accumulated so far without adding any.
+            return history.AddParametersAndSnapshot([]);
+        }
+
+        var executionContext = serviceProvider.GetRequiredService<DistributedApplicationExecutionContext>();
+
+        // Peek at the callback results DCP cached while starting each resource; never invoke a callback. This
+        // observes the same referenced resources that produced the running snapshot without racing DCP's cache
+        // lifecycle or running stateful callbacks with the client's cancellation token.
+        var discoveryOptions = new ResourceDependencyDiscoveryOptions
+        {
+            DiscoveryMode = ResourceDependencyDiscoveryMode.Recursive,
+            PeekCachedCallbackResultsOnly = true
+        };
+
+        // Parameter resources referenced by annotations are not registered in the model, so they are not
+        // subject to its unique-name constraint. Collect by reference to preserve distinct same-named secrets.
+        var secretParameters = new HashSet<ParameterResource>(ReferenceEqualityComparer.Instance);
+
+        foreach (var parameter in appModel.Resources.OfType<ParameterResource>())
+        {
+            if (parameter.Secret)
+            {
+                secretParameters.Add(parameter);
+            }
+        }
+
+        // Compute the transitive dependency closure of every resource in a single multi-root walk. It shares
+        // one visited set across all roots, so each resource's (execution-cached) callbacks are read at most
+        // once. Discovering per resource instead would repeat the traversal for every resource and make the
+        // initial WatchAsync stream — which emits one event per resource — do quadratic work.
+        IReadOnlySet<IResource> dependencies;
+        try
+        {
+            dependencies = await ResourceExtensions.GetDependenciesAsync(appModel.Resources, executionContext, discoveryOptions, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Fail closed at this confidentiality boundary. Peek-only discovery does not invoke callbacks, so a
+            // failure here is unexpected; if it does happen the redaction set is incomplete and a snapshot built
+            // from it could expose a secret in plaintext, so propagate instead of continuing with a partial set.
+            // Cancellation is intentionally not caught here so it surfaces as cancellation rather than a leak.
+            logger.LogDebug(ex, "Failed to compute resource dependencies while collecting secret parameters for redaction.");
+            throw;
+        }
+
+        foreach (var parameter in dependencies.OfType<ParameterResource>())
+        {
+            if (parameter.Secret)
+            {
+                secretParameters.Add(parameter);
+            }
+        }
+
+        // Merge this pass's discoveries into the add-only history and return everything seen so far, so a secret
+        // referenced by an earlier incarnation stays redacted even after a restart re-points the resource.
+        return history.AddParametersAndSnapshot(secretParameters);
     }
 
     private static ResourceSnapshotCommandArgument CreateCommandArgument(InteractionInput input)
@@ -1271,9 +1487,21 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             float floatValue => JsonValue.Create(floatValue),
             double doubleValue => JsonValue.Create(doubleValue),
             decimal decimalValue => JsonValue.Create(decimalValue),
+            IEnumerable<KeyValuePair<string, string>> properties => ConvertNameValuePropertyToJsonObject(properties),
             System.Collections.IEnumerable enumerable => ConvertEnumerablePropertyValueToJsonArray(enumerable),
             _ => JsonValue.Create(value.ToString())
         };
+    }
+
+    private static JsonObject ConvertNameValuePropertyToJsonObject(IEnumerable<KeyValuePair<string, string>> properties)
+    {
+        var jsonObject = new JsonObject();
+        foreach (var property in properties)
+        {
+            jsonObject[property.Key] = property.Value;
+        }
+
+        return jsonObject;
     }
 
     private static JsonNode? ConvertPropertyValueToLegacyJsonNode(object? value)

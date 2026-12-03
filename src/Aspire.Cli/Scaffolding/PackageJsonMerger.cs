@@ -12,7 +12,7 @@ namespace Aspire.Cli.Scaffolding;
 /// <summary>
 /// Merges scaffold-generated package.json with an existing one on disk.
 /// Handles script name conflicts by adding Aspire-specific scripts under the <c>aspire:</c>
-/// namespace prefix, and creates convenience aliases for non-conflicting names.
+/// namespace prefix, and creates toolchain-specific convenience aliases for non-conflicting names.
 /// </summary>
 internal static class PackageJsonMerger
 {
@@ -51,8 +51,8 @@ internal static class PackageJsonMerger
     /// Preserves all existing properties and scripts. Scaffold scripts that conflict
     /// with existing names are added under the <c>aspire:</c> prefix. Existing scripts,
     /// including <c>aspire:</c>-prefixed scripts, are preserved. Non-conflicting
-    /// <c>aspire:X</c> scripts get a convenience alias <c>X</c> pointing to
-    /// <c>{toolchain} run aspire:X</c>.
+    /// <c>aspire:X</c> scripts get a convenience alias <c>X</c> that invokes the script with the
+    /// selected toolchain.
     /// </summary>
     /// <returns>The merged package.json content as a JSON string.</returns>
     internal static string Merge(string existingContent, string scaffoldContent, ILogger logger, string toolchainCommand = "npm")
@@ -153,8 +153,8 @@ internal static class PackageJsonMerger
     /// <item>Not prefixed, conflicts with existing → added as <c>aspire:{name}</c></item>
     /// <item>Not prefixed, no conflict → added with the original name</item>
     /// </list>
-    /// After processing, for each <c>aspire:X</c> script where no non-prefixed <c>X</c> exists,
-    /// a convenience alias is added: <c>"X": "{toolchain} run aspire:X"</c>.
+    /// After processing, each <c>aspire:X</c> script without a non-prefixed <c>X</c> gets a
+    /// convenience alias using the selected toolchain's script command.
     /// </remarks>
     internal static void MergeScripts(JsonObject existingScripts, JsonObject scaffoldScripts, string toolchainCommand = "npm")
     {
@@ -187,7 +187,7 @@ internal static class PackageJsonMerger
 
     /// <summary>
     /// For each <c>aspire:X</c> script, if no script named <c>X</c> exists,
-    /// adds <c>"X": "{toolchain} run aspire:X"</c> as a convenience alias.
+    /// adds a convenience alias that invokes <c>aspire:X</c> with the selected toolchain.
     /// </summary>
     private static void AddConvenienceAliases(JsonObject scripts, string toolchainCommand)
     {
@@ -218,11 +218,15 @@ internal static class PackageJsonMerger
 
     // Builds the "run a package.json script" invocation for the detected toolchain. For Bun we pass
     // the --bun flag so the script and any Node-targeted tools it spawns (eslint, tsc) run on Bun's
-    // runtime instead of falling back to Node via the node shim. The other package managers have no
-    // equivalent flag and run scripts under Node. https://bun.sh/docs/cli/run#bun
+    // runtime instead of using the Node.js shebang. https://bun.sh/docs/cli/run#bun
     private static string GetRunScriptCommand(string toolchainCommand, string scriptName)
     {
-        return string.Equals(toolchainCommand, BunCommand, StringComparison.Ordinal)
+        if (toolchainCommand.Equals("deno", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"deno task {scriptName}";
+        }
+
+        return toolchainCommand == BunCommand
             ? $"{BunCommand} run --bun {scriptName}"
             : $"{toolchainCommand} run {scriptName}";
     }

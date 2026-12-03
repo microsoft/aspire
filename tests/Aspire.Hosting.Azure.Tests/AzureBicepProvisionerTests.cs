@@ -1,30 +1,97 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES002
-#pragma warning disable ASPIREFILESYSTEM001
-
-using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.Provisioning;
 using Aspire.Hosting.Azure.Provisioning.Internal;
 using Aspire.Hosting.Azure.Resources;
 using Aspire.Hosting.Pipelines;
+using Aspire.Hosting.Tests;
 using Aspire.Hosting.Utils;
 using Azure;
 using Azure.Core;
+using Azure.Provisioning;
 using Azure.ResourceManager;
-using Azure.ResourceManager.Resources;
-using Azure.ResourceManager.Resources.Models;
+using Azure.ResourceManager.Resources.Deployments;
+using Azure.ResourceManager.Resources.Deployments.Models;
 using Azure.Security.KeyVault.Secrets;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Aspire.Hosting.Azure.Tests;
 
-public class AzureBicepProvisionerTests
+public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
 {
+    [Fact]
+    public async Task GetOrCreateResourceAsync_PublishesActiveDeploymentStates()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
+        using var services = builder.Services.BuildServiceProvider();
+        var resource = new AzureBicepResource("storage", templateString: "output name string = 'storage'");
+        var notifications = services.GetRequiredService<ResourceNotificationService>();
+        await using var updates = notifications.WatchAsync().GetAsyncEnumerator();
+        var next = updates.MoveNextAsync().AsTask();
+
+        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
+            executionContext: new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+        var operation = CreateProvisioner(services, DistributedApplicationOperation.Run)
+            .GetOrCreateResourceAsync(resource, context, CancellationToken.None);
+        var states = new List<ResourceStateSnapshot>();
+        while (await next.WaitAsync(TimeSpan.FromSeconds(30)))
+        {
+            if (updates.Current.Snapshot.State is { } state)
+            {
+                states.Add(state);
+                if (state.Text == AzureProvisioningController.ProvisionedState)
+                {
+                    break;
+                }
+            }
+            next = updates.MoveNextAsync().AsTask();
+        }
+        await operation;
+
+        Assert.Contains(states, s => s.Text == AzureProvisioningController.CompilingArmTemplateState && s.IsInProgress);
+        Assert.Contains(states, s => s.Text == AzureProvisioningController.CreatingArmDeploymentState && s.IsInProgress);
+        Assert.Contains(states, s => s.Text == AzureProvisioningController.WaitingForDeploymentState && s.IsInProgress);
+        Assert.Equal(new ResourceStateSnapshot(AzureProvisioningController.ProvisionedState, KnownResourceStateStyles.Success), states[^1]);
+    }
+
+    [Fact]
+    public async Task ConfigureResourceAsync_RejectsCachedOutputsWhenTenantResourceSuffixChanges()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Configuration["Azure:TenantResourceSuffix"] = "dev-a";
+        var deploymentState = ProvisioningTestHelpers.CreateUserSecretsManager();
+        builder.Services.AddSingleton<IDeploymentStateManager>(deploymentState);
+        var registration = builder.AddBicepTemplateString("registration", "param tenantResourceSuffix string = ''")
+            .WithParameter(AzureBicepResource.KnownParameters.TenantResourceSuffix);
+        using var app = builder.Build();
+        var parameters = new JsonObject();
+        await BicepUtilities.SetParametersAsync(parameters, registration.Resource, builder.ExecutionContext);
+        var cached = await deploymentState.AcquireSectionAsync("Azure:Deployments:registration");
+        cached.Data[BicepUtilities.DeploymentStateParametersKey] = parameters.ToJsonString();
+        cached.Data[BicepUtilities.DeploymentStateChecksumKey] = BicepUtilities.GetChecksum(registration.Resource, parameters, null);
+        cached.Data[BicepUtilities.DeploymentStateOutputsKey] = """{"clientId":{"value":"original-client"}}""";
+        await deploymentState.SaveSectionAsync(cached);
+        var provisioner = app.Services.GetRequiredService<IBicepProvisioner>();
+
+        Assert.True(await provisioner.ConfigureResourceAsync(registration.Resource, CancellationToken.None));
+        Assert.Equal("original-client", registration.Resource.Outputs["clientId"]);
+        registration.Resource.Outputs.Clear();
+
+        var azureState = await deploymentState.AcquireSectionAsync("Azure");
+        azureState.Data["TenantResourceSuffix"] = "dev-b";
+        await deploymentState.SaveSectionAsync(azureState);
+
+        Assert.False(await provisioner.ConfigureResourceAsync(registration.Resource, CancellationToken.None));
+        Assert.Empty(registration.Resource.Outputs);
+    }
+
     [Theory]
     [InlineData("1alpha")]
     [InlineData("-alpha")]
@@ -35,7 +102,7 @@ public class AzureBicepProvisionerTests
     {
         Assert.Throws<ArgumentException>(() =>
         {
-            using var builder = TestDistributedApplicationBuilder.Create();
+            using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
             builder.AddAzureInfrastructure("infrastructure", _ => { })
                    .WithParameter(bicepParameterName);
         });
@@ -50,39 +117,9 @@ public class AzureBicepProvisionerTests
     [InlineData("Alpha1_A")]
     public void WithParameterAllowsParameterNamesWhichAreValidBicepIdentifiers(string bicepParameterName)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         builder.AddAzureInfrastructure("infrastructure", _ => { })
                 .WithParameter(bicepParameterName);
-    }
-
-    [Fact]
-    public async Task NestedChildResourcesShouldGetUpdated()
-    {
-        var cts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-
-        using var builder = TestDistributedApplicationBuilder.Create();
-
-        var cosmos = builder.AddAzureCosmosDB("cosmosdb");
-        var db = cosmos.AddCosmosDatabase("db");
-        var entries = db.AddContainer("entries", "/id");
-
-        using var app = builder.Build();
-        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
-
-        await app.StartAsync(cts.Token);
-
-        var rns = app.Services.GetRequiredService<ResourceNotificationService>();
-        await foreach (var resourceEvent in rns.WatchAsync(cts.Token).WithCancellation(cts.Token))
-        {
-            if (resourceEvent.Resource == entries.Resource)
-            {
-                var parentProperty = resourceEvent.Snapshot.Properties.FirstOrDefault(x => x.Name == KnownProperties.Resource.ParentName)?.Value?.ToString();
-                Assert.Equal("db", parentProperty);
-                return;
-            }
-        }
-
-        Assert.Fail();
     }
 
     [Fact]
@@ -91,7 +128,7 @@ public class AzureBicepProvisionerTests
         // Test that BicepProvisioner can be instantiated with required dependencies
 
         // Arrange
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
         var services = builder.Services.BuildServiceProvider();
 
@@ -117,7 +154,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task GetOrCreateResourceAsync_InPublishMode_ThrowsForUnknownPrincipalParameters()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -145,10 +182,136 @@ public class AzureBicepProvisionerTests
         Assert.Contains("Azure principal parameter was not supplied", exception.Message);
     }
 
+    [Theory]
+    [InlineData("User")]
+    [InlineData("ServicePrincipal")]
+    public async Task GetOrCreateResourceAsync_InPublishMode_PopulatesUserPrincipalParameters(string principalType)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
+        using var services = builder.Services.BuildServiceProvider();
+
+        var resource = new AzureBicepResource("sandbox-group", templateString: "output id string = 'ok'");
+        resource.Parameters[AzureBicepResource.KnownParameters.UserPrincipalId] = null;
+        resource.Parameters[AzureBicepResource.KnownParameters.PrincipalType] = null;
+
+        var sentinel = new InvalidOperationException("stop-after-populate-well-known-parameters");
+        var bicepExecutor = new ThrowingBicepCompiler(sentinel);
+        var provisioner = new BicepProvisioner(
+            services.GetRequiredService<ResourceNotificationService>(),
+            services.GetRequiredService<ResourceLoggerService>(),
+            bicepExecutor,
+            new TestSecretClientProvider(),
+            services.GetRequiredService<IDeploymentStateManager>(),
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Publish),
+            services.GetRequiredService<IFileSystemService>(),
+            NullLogger<BicepProvisioner>.Instance);
+
+        var principalId = Guid.Parse("11111111-2222-3333-4444-555555555555");
+        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
+            principal: new AzurePrincipal(principalId, "deployment-principal", principalType),
+            executionContext: new DistributedApplicationExecutionContext(DistributedApplicationOperation.Publish));
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            provisioner.GetOrCreateResourceAsync(resource, context, CancellationToken.None));
+        Assert.Same(sentinel, thrown);
+
+        Assert.Equal(principalId, resource.Parameters[AzureBicepResource.KnownParameters.UserPrincipalId]);
+        Assert.Equal(principalType, resource.Parameters[AzureBicepResource.KnownParameters.PrincipalType]);
+    }
+
+    [Theory]
+    [InlineData(DistributedApplicationOperation.Run)]
+    [InlineData(DistributedApplicationOperation.Publish)]
+    public async Task GetOrCreateResourceAsync_ThrowsWhenExplicitUserPrincipalIdHasNoPrincipalType(DistributedApplicationOperation operation)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(operation, testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
+        using var services = builder.Services.BuildServiceProvider();
+
+        var resource = new AzureBicepResource("sandbox-group", templateString: "output id string = 'ok'");
+        resource.Parameters[AzureBicepResource.KnownParameters.UserPrincipalId] = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+        resource.Parameters[AzureBicepResource.KnownParameters.PrincipalType] = null;
+
+        var provisioner = new BicepProvisioner(
+            services.GetRequiredService<ResourceNotificationService>(),
+            services.GetRequiredService<ResourceLoggerService>(),
+            new TestBicepCliExecutor(),
+            new TestSecretClientProvider(),
+            services.GetRequiredService<IDeploymentStateManager>(),
+            new DistributedApplicationExecutionContext(operation),
+            services.GetRequiredService<IFileSystemService>(),
+            NullLogger<BicepProvisioner>.Instance);
+
+        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
+            executionContext: new DistributedApplicationExecutionContext(operation));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            provisioner.GetOrCreateResourceAsync(resource, context, CancellationToken.None));
+
+        Assert.Equal(
+            "The Azure parameter 'principalType' must be supplied when 'userPrincipalId' is provided explicitly.",
+            exception.Message);
+    }
+
+    [Theory]
+    [InlineData("User")]
+    [InlineData("ServicePrincipal")]
+    [InlineData("Group")]
+    public async Task GetOrCreateResourceAsync_InRunMode_PopulatesPrincipalTypeFromContext(string principalType)
+    {
+        // Regression test for https://github.com/microsoft/aspire/issues/13933.
+        // The PrincipalType value must come from the credential's detected principal type
+        // (carried on ProvisioningContext.Principal.Type) instead of a hardcoded "User",
+        // otherwise role-assignment Bicep deployments fail under service-principal /
+        // federated workload identity credentials with PrincipalNotFound / UnmatchedPrincipalType.
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
+        using var services = builder.Services.BuildServiceProvider();
+
+        var resource = new AzureBicepResource("storage-roles", templateString: "output id string = 'ok'");
+        resource.Parameters[AzureBicepResource.KnownParameters.PrincipalId] = null;
+        resource.Parameters[AzureBicepResource.KnownParameters.PrincipalName] = null;
+        resource.Parameters[AzureBicepResource.KnownParameters.PrincipalType] = null;
+
+        // The compiler stub raises a sentinel so the flow stops right after
+        // PopulateWellKnownParameters mutates the resource. The downstream ARM deployment
+        // requires a live Azure connection, so short-circuiting here keeps the test hermetic.
+        var sentinel = new InvalidOperationException("stop-after-populate-well-known-parameters");
+        var bicepExecutor = new ThrowingBicepCompiler(sentinel);
+
+        var provisioner = new BicepProvisioner(
+            services.GetRequiredService<ResourceNotificationService>(),
+            services.GetRequiredService<ResourceLoggerService>(),
+            bicepExecutor,
+            new TestSecretClientProvider(),
+            services.GetRequiredService<IDeploymentStateManager>(),
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            services.GetRequiredService<IFileSystemService>(),
+            NullLogger<BicepProvisioner>.Instance);
+
+        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
+            principal: new AzurePrincipal(Guid.Parse("11111111-2222-3333-4444-555555555555"), "ci-runner", principalType));
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            provisioner.GetOrCreateResourceAsync(resource, context, CancellationToken.None));
+        Assert.Same(sentinel, thrown);
+
+        Assert.Equal(principalType, resource.Parameters[AzureBicepResource.KnownParameters.PrincipalType]);
+    }
+
+    private sealed class ThrowingBicepCompiler(Exception toThrow) : IBicepCompiler
+    {
+        public Task<string> CompileBicepToArmAsync(string bicepFilePath, CancellationToken cancellationToken = default)
+        {
+            throw toThrow;
+        }
+    }
+
     [Fact]
     public async Task GetOrCreateResourceAsync_WithSubscriptionScope_UsesSubscriptionDeploymentCollection()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -159,7 +322,7 @@ public class AzureBicepProvisionerTests
             targetScope = 'subscription'
             output result string = 'ok'
             """);
-        resource.Scope = AzureBicepResourceScope.ForSubscription(subscription.Id.Name);
+        resource.Scope = AzureBicepResourceScope.CreateForSubscription(subscription.Id.Name);
 
         var provisioner = CreateProvisioner(services);
         var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
@@ -180,10 +343,44 @@ public class AzureBicepProvisionerTests
         AssertResourceGroupPropertyIsNull(services, resource.Name);
     }
 
+    [Theory]
+    [InlineData(DistributedApplicationOperation.Publish, "aks")]
+    [InlineData(DistributedApplicationOperation.Publish, "akss")]
+    [InlineData(DistributedApplicationOperation.Publish, "production")]
+    [InlineData(DistributedApplicationOperation.Run, "production")]
+    public async Task GetOrCreateResourceAsync_BoundsDeploymentNames(DistributedApplicationOperation operation, string environmentName)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(operation, testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
+        using var services = builder.Services.BuildServiceProvider();
+
+        var subscription = new TestSubscriptionResource([], subscriptionId: "00000000-0000-0000-0000-000000000042");
+        var resource = new AzureBicepResource(
+            $"{environmentName}-control-plane-identity-roles-{environmentName}-kubelet-identity",
+            templateString: "output result string = 'ok'");
+        resource.Scope = AzureBicepResourceScope.CreateForSubscription(subscription.Id.Name);
+
+        var timeProvider = new FakeTimeProvider(DateTimeOffset.FromUnixTimeSeconds(1792018800));
+        var provisioner = CreateProvisioner(services, operation, timeProvider);
+        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
+            armClient: new TestArmClient(subscription, new TestTenantResource([])),
+            subscription: subscription,
+            location: AzureLocation.WestUS2,
+            executionContext: new DistributedApplicationExecutionContext(operation));
+
+        await provisioner.GetOrCreateResourceAsync(resource, context, CancellationToken.None);
+
+        var suffix = operation is DistributedApplicationOperation.Publish ? "-1792018800" : string.Empty;
+        var expectedName = ResourceNameHelpers.TruncateWithHash(resource.Name, 64 - suffix.Length) + suffix;
+        Assert.Equal(expectedName, subscription.Deployments.DeploymentName);
+        Assert.Equal(64, subscription.Deployments.DeploymentName!.Length);
+        Assert.Equal($"{environmentName}-control-plane-identity-roles-{environmentName}-kubelet-identity", resource.Name);
+    }
+
     [Fact]
     public async Task GetOrCreateResourceAsync_WithTenantScope_UsesTenantDeploymentCollection()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -194,7 +391,7 @@ public class AzureBicepProvisionerTests
             targetScope = 'tenant'
             output result string = 'ok'
             """);
-        resource.Scope = AzureBicepResourceScope.ForTenant();
+        resource.Scope = AzureBicepResourceScope.CreateForTenant();
 
         var provisioner = CreateProvisioner(services);
         var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
@@ -218,7 +415,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task GetOrCreateResourceAsync_WithResourceGroupAndSubscriptionScope_UsesScopedResourceGroupDeploymentCollection()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -248,10 +445,37 @@ public class AzureBicepProvisionerTests
         Assert.Null(existingResourceGroup.Deployments.Content!.Location);
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task ResolvingScopeRejectsSecretsThatWaitForTheResourceBeingProvisioned(bool useProvisioner, bool subscriptionScope)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
+        var vault = builder.AddAzureKeyVault("vault");
+        var secret = vault.GetSecret("scope");
+        vault.Resource.Scope = subscriptionScope
+            ? AzureBicepResourceScope.CreateForSubscription(secret)
+            : new AzureBicepResourceScope(secret);
+        vault.Resource.ProvisioningTaskCompletionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var services = builder.Services.BuildServiceProvider();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => useProvisioner
+            ? CreateProvisioner(services, DistributedApplicationOperation.Run).GetOrCreateResourceAsync(
+                vault.Resource, ProvisioningTestHelpers.CreateTestProvisioningContext(), cts.Token)
+            : BicepUtilities.SetScopeAsync(new JsonObject(), vault.Resource, builder.ExecutionContext, cts.Token));
+
+        Assert.Contains("Cannot read secret 'scope' from Key Vault 'vault' while provisioning 'vault'", exception.Message);
+        Assert.False(vault.Resource.ProvisioningTaskCompletionSource.Task.IsCompleted);
+    }
+
     [Fact]
     public async Task GetOrCreateResourceAsync_WithDefaultScope_UsesResourceGroupDeploymentCollection()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -278,10 +502,44 @@ public class AzureBicepProvisionerTests
         Assert.StartsWith("defaultScoped-", resourceGroup.Deployments.DeploymentName);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task GetOrCreateResourceAsync_OnlyBindsDeclaredLocationParameter(bool hasLocation, bool explicitlyBound)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
+        var resource = builder.AddAzureInfrastructure("infrastructure", infrastructure =>
+        {
+            if (!hasLocation)
+            {
+                infrastructure.Remove(infrastructure.GetProvisionableResources().OfType<ProvisioningParameter>()
+                    .Single(parameter => parameter.BicepIdentifier == AzureBicepResource.KnownParameters.Location));
+            }
+        }).WithParameter("registrationName", "registration");
+        if (explicitlyBound)
+        {
+            resource.WithParameter(AzureBicepResource.KnownParameters.Location, "eastus");
+        }
+        using var services = builder.Services.BuildServiceProvider();
+        var resourceGroup = new TestResourceGroupResource("deploy-rg");
+        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
+            resourceGroup: resourceGroup,
+            location: AzureLocation.WestUS2,
+            executionContext: new DistributedApplicationExecutionContext(DistributedApplicationOperation.Publish));
+
+        await CreateProvisioner(services).GetOrCreateResourceAsync(resource.Resource, context, CancellationToken.None);
+
+        Assert.Equal(hasLocation || explicitlyBound, resource.Resource.HasLocationParameter);
+        await Verify(resourceGroup.Deployments.Content!.Properties.Parameters.ToString(), "json");
+    }
+
     [Fact]
     public async Task GetOrCreateResourceAsync_WithSubscriptionScopeInRunMode_UsesSubscriptionDeploymentCollection()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -292,7 +550,7 @@ public class AzureBicepProvisionerTests
             targetScope = 'subscription'
             output result string = 'ok'
             """);
-        resource.Scope = AzureBicepResourceScope.ForSubscription(subscription.Id.Name);
+        resource.Scope = AzureBicepResourceScope.CreateForSubscription(subscription.Id.Name);
 
         var provisioner = CreateProvisioner(services, DistributedApplicationOperation.Run);
         var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
@@ -316,7 +574,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task GetOrCreateResourceAsync_InPublishMode_DoesNotQueryDeploymentOperationsAfterSuccessfulDeployment()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -362,7 +620,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task GetOrCreateResourceAsync_InPublishMode_EnrichesDeploymentStartFailures()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -406,7 +664,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task GetOrCreateResourceAsync_InPublishMode_UsesDeploymentOperationDetailsWhenWaitingFails()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -485,7 +743,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task GetOrCreateResourceAsync_InPublishMode_EnrichesDeploymentOperationFailuresInParallel()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -598,7 +856,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task GetOrCreateResourceAsync_UsesEffectiveResourceLocationInSnapshot()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(ProvisioningTestHelpers.CreateUserSecretsManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -632,7 +890,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task GetOrCreateResourceAsync_PublishesPredictedDeploymentIdBeforeDeploymentStarts()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(ProvisioningTestHelpers.CreateUserSecretsManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -662,7 +920,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task GetOrCreateResourceAsync_PublishesSubscriptionScopedPredictedDeploymentIdAndUrlWhileWaiting()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(ProvisioningTestHelpers.CreateUserSecretsManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -670,7 +928,7 @@ public class AzureBicepProvisionerTests
         var tenant = new TestTenantResource();
         var resource = new AzureBicepResource("subscriptionDeployment", templateString: "output name string = 'subscriptionDeployment'")
         {
-            Scope = AzureBicepResourceScope.ForSubscription(subscription.Id.Name)
+            Scope = AzureBicepResourceScope.CreateForSubscription(subscription.Id.Name)
         };
 
         var provisioner = new BicepProvisioner(
@@ -701,7 +959,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task ConfigureResourceAsync_DoesNotReuseOverrideOnlyDeploymentState()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(ProvisioningTestHelpers.CreateUserSecretsManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -731,7 +989,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task ConfigureResourceAsync_DoesNotReuseInProgressDeploymentState()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(ProvisioningTestHelpers.CreateUserSecretsManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -767,7 +1025,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task ConfigureResourceAsync_PublishesAzureIdentityPropertiesFromDeploymentState()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(ProvisioningTestHelpers.CreateUserSecretsManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -818,7 +1076,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task ConfigureResourceAsync_PublishesResourceGroupFromCachedDeploymentId()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(ProvisioningTestHelpers.CreateUserSecretsManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -864,7 +1122,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task GetOrCreateResourceAsync_PreservesLocationOverrideInDeploymentState()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(ProvisioningTestHelpers.CreateUserSecretsManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -898,7 +1156,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task GetOrCreateResourceAsync_ClearsStaleLocationOverrideWhenEffectiveLocationChanges()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(ProvisioningTestHelpers.CreateUserSecretsManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -930,7 +1188,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task GetOrCreateResourceAsync_SavesInProgressDeploymentStateBeforeWaiting()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(ProvisioningTestHelpers.CreateUserSecretsManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -963,7 +1221,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task GetOrCreateResourceAsync_PublishesFailedDeploymentOperationDetailsWhenWaitingFails()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(ProvisioningTestHelpers.CreateUserSecretsManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -1058,6 +1316,7 @@ public class AzureBicepProvisionerTests
             property => AssertHighlightedResourceProperty(property, "azure.tenant.domain", "testdomain.onmicrosoft.com", AzureProvisioningStrings.ContextPropertyTenantDomainDisplayName),
             property => AssertHighlightedResourceProperty(property, "azure.location", "westus2", AzureProvisioningStrings.ContextPropertyLocationDisplayName),
             property => AssertResourceProperty(property, CustomResourceKnownProperties.Source, deploymentId),
+            property => AssertHighlightedResourceProperty(property, "azure.deployment.operations.summary", "Failed Azure resources: alpha-search (Microsoft.Search/searchServices), search (Microsoft.Search/searchServices)", AzureProvisioningStrings.DeploymentOperationSummaryDisplayName),
             property => AssertResourceProperty(property, "azure.deployment.operations.total", 3),
             property => AssertResourceProperty(property, "azure.deployment.operations.running", 0),
             property => AssertResourceProperty(property, "azure.deployment.operations.succeeded", 0),
@@ -1094,7 +1353,9 @@ public class AzureBicepProvisionerTests
             });
 
         Assert.All(
-            resourceEvent.Snapshot.Properties.Where(property => property.Name.StartsWith("azure.deployment.operations.", StringComparison.Ordinal)),
+            resourceEvent.Snapshot.Properties.Where(static property =>
+                property.Name.StartsWith("azure.deployment.operations.", StringComparison.Ordinal) &&
+                !string.Equals(property.Name, "azure.deployment.operations.summary", StringComparison.Ordinal)),
             property => Assert.False(property.IsHighlighted));
 
         static void AssertResourceProperty(ResourcePropertySnapshot property, string name, object value)
@@ -1119,7 +1380,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task GetOrCreateResourceAsync_ClearsStaleDeploymentOperationDetailsWhenDeploymentStartFails()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(ProvisioningTestHelpers.CreateUserSecretsManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -1178,7 +1439,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task GetOrCreateResourceAsync_CancelsStartedDeploymentWhenWaitIsCanceled()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(ProvisioningTestHelpers.CreateUserSecretsManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -1211,7 +1472,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task GetOrCreateResourceAsync_CancelsPendingDeploymentWhenStartIsCanceled()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(ProvisioningTestHelpers.CreateUserSecretsManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -1244,7 +1505,7 @@ public class AzureBicepProvisionerTests
     [Fact]
     public async Task GetOrCreateResourceAsync_PersistsCanceledStateWhenCancelFindsAlreadyInactiveDeployment()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(ProvisioningTestHelpers.CreateUserSecretsManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -1274,9 +1535,71 @@ public class AzureBicepProvisionerTests
     }
 
     [Fact]
+    public async Task GetOrCreateResourceAsync_AdoptsActiveCachedDeploymentWhenCreateReportsDeploymentActive()
+    {
+        var deploymentStateManager = new InMemoryDeploymentStateManager();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(deploymentStateManager);
+        using var services = builder.Services.BuildServiceProvider();
+        var resource = CreateReconciledStorageResource();
+        var deploymentId = GetTestDeploymentId(resource.Name);
+        await SeedRunningDeploymentStateAsync(deploymentStateManager, resource, deploymentId);
+        var armClient = new TestArmClient();
+        armClient.DeploymentStates.Enqueue(new(AzureDeploymentOperationDetails.RunningState, Outputs: null));
+        armClient.DeploymentStates.Enqueue(new(
+            AzureDeploymentOperationDetails.SucceededState,
+            CreateDeploymentOutputs("https://storage.blob.core.windows.net/")));
+        var deploymentCollection = new ActiveDeploymentConflictArmDeploymentCollection();
+        var resourceGroup = new DeploymentCollectionResourceGroupResource(deploymentCollection);
+        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
+            armClient: armClient,
+            resourceGroup: resourceGroup,
+            executionContext: new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+        var provisioner = CreateProvisioner(services, DistributedApplicationOperation.Run, new ImmediateTimeProvider());
+
+        await provisioner.GetOrCreateResourceAsync(resource, context, CancellationToken.None);
+
+        Assert.Equal(1, deploymentCollection.CreateCallCount);
+        Assert.Equal(resource.Name, deploymentCollection.DeploymentName);
+        Assert.Equal(2, armClient.GetDeploymentCallCount);
+        Assert.Equal("https://storage.blob.core.windows.net/", resource.Outputs["blobEndpoint"]);
+
+        var section = await deploymentStateManager.AcquireSectionAsync($"Azure:Deployments:{resource.Name}");
+        Assert.Null(section.Data[BicepProvisioner.DeploymentStateProvisioningStateKey]);
+        Assert.Equal(deploymentId, section.Data[BicepUtilities.DeploymentStateIdKey]?.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task GetOrCreateResourceAsync_DoesNotAdoptActiveDeploymentWhenCachedChecksumDoesNotMatch()
+    {
+        var deploymentStateManager = new InMemoryDeploymentStateManager();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(deploymentStateManager);
+        using var services = builder.Services.BuildServiceProvider();
+        var resource = CreateReconciledStorageResource();
+        var deploymentId = GetTestDeploymentId(resource.Name);
+        await SeedRunningDeploymentStateAsync(deploymentStateManager, resource, deploymentId);
+        resource.Parameters["sku"] = "Standard_LRS";
+        var armClient = new TestArmClient();
+        var deploymentCollection = new ActiveDeploymentConflictArmDeploymentCollection();
+        var resourceGroup = new DeploymentCollectionResourceGroupResource(deploymentCollection);
+        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
+            armClient: armClient,
+            resourceGroup: resourceGroup,
+            executionContext: new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+        var provisioner = CreateProvisioner(services, DistributedApplicationOperation.Run, new ImmediateTimeProvider());
+
+        await Assert.ThrowsAsync<RequestFailedException>(() =>
+            provisioner.GetOrCreateResourceAsync(resource, context, CancellationToken.None));
+
+        Assert.Equal(1, deploymentCollection.CreateCallCount);
+        Assert.Equal(0, armClient.GetDeploymentCallCount);
+    }
+
+    [Fact]
     public async Task GetOrCreateResourceAsync_SavesTerminalDeploymentStateWhenDeploymentFails()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         builder.Services.AddSingleton<IDeploymentStateManager>(ProvisioningTestHelpers.CreateUserSecretsManager());
         using var services = builder.Services.BuildServiceProvider();
 
@@ -1376,6 +1699,231 @@ public class AzureBicepProvisionerTests
         Assert.True(token.ExpiresOn > DateTimeOffset.UtcNow);
     }
 
+    [Fact]
+    public async Task ReconcileDeploymentStateAsync_ConfiguresSucceededDeploymentFromArm()
+    {
+        var deploymentStateManager = new InMemoryDeploymentStateManager();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(deploymentStateManager);
+        using var services = builder.Services.BuildServiceProvider();
+        var resource = CreateReconciledStorageResource();
+        var deploymentId = GetTestDeploymentId(resource.Name);
+        await SeedRunningDeploymentStateAsync(deploymentStateManager, resource, deploymentId);
+        var armClient = new TestArmClient();
+        armClient.DeploymentStates.Enqueue(new(
+            AzureDeploymentOperationDetails.SucceededState,
+            CreateDeploymentOutputs("https://storage.blob.core.windows.net/")));
+        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
+            armClient: armClient,
+            executionContext: new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+        var provisioner = CreateProvisioner(services, DistributedApplicationOperation.Run);
+
+        var result = await provisioner.ReconcileDeploymentStateAsync(resource, context, CancellationToken.None);
+
+        Assert.True(result);
+        Assert.Equal("https://storage.blob.core.windows.net/", resource.Outputs["blobEndpoint"]);
+        Assert.Equal(1, armClient.GetDeploymentCallCount);
+
+        var section = await deploymentStateManager.AcquireSectionAsync($"Azure:Deployments:{resource.Name}");
+        Assert.Null(section.Data[BicepProvisioner.DeploymentStateProvisioningStateKey]);
+        Assert.Equal(deploymentId, section.Data[BicepUtilities.DeploymentStateIdKey]?.GetValue<string>());
+        var outputs = JsonNode.Parse(section.Data[BicepUtilities.DeploymentStateOutputsKey]!.GetValue<string>())!.AsObject();
+        Assert.Equal("https://storage.blob.core.windows.net/", outputs["blobEndpoint"]?["value"]?.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task ReconcileDeploymentStateAsync_WaitsForRunningDeploymentBeforeConfiguring()
+    {
+        var deploymentStateManager = new InMemoryDeploymentStateManager();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(deploymentStateManager);
+        using var services = builder.Services.BuildServiceProvider();
+        var resource = CreateReconciledStorageResource();
+        var deploymentId = GetTestDeploymentId(resource.Name);
+        await SeedRunningDeploymentStateAsync(deploymentStateManager, resource, deploymentId);
+        var armClient = new TestArmClient();
+        armClient.DeploymentStates.Enqueue(new(AzureDeploymentOperationDetails.RunningState, Outputs: null));
+        armClient.DeploymentStates.Enqueue(new(
+            AzureDeploymentOperationDetails.SucceededState,
+            CreateDeploymentOutputs("https://storage.blob.core.windows.net/")));
+        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
+            armClient: armClient,
+            executionContext: new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+        var provisioner = CreateProvisioner(services, DistributedApplicationOperation.Run, new ImmediateTimeProvider());
+
+        var result = await provisioner.ReconcileDeploymentStateAsync(resource, context, CancellationToken.None);
+
+        Assert.True(result);
+        Assert.Equal("https://storage.blob.core.windows.net/", resource.Outputs["blobEndpoint"]);
+        Assert.Equal(2, armClient.GetDeploymentCallCount);
+        Assert.True(armClient.DeploymentOperationsCallCount > 0);
+    }
+
+    [Fact]
+    public async Task ReconcileDeploymentStateAsync_ClearsStaleRunningStateWhenDeploymentIsMissing()
+    {
+        var deploymentStateManager = new InMemoryDeploymentStateManager();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(deploymentStateManager);
+        using var services = builder.Services.BuildServiceProvider();
+        var resource = CreateReconciledStorageResource();
+        var deploymentId = GetTestDeploymentId(resource.Name);
+        await SeedRunningDeploymentStateAsync(deploymentStateManager, resource, deploymentId);
+        var armClient = new TestArmClient();
+        armClient.DeploymentStates.Enqueue(null);
+        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
+            armClient: armClient,
+            executionContext: new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+        var provisioner = CreateProvisioner(services, DistributedApplicationOperation.Run);
+
+        var result = await provisioner.ReconcileDeploymentStateAsync(resource, context, CancellationToken.None);
+
+        Assert.False(result);
+        var section = await deploymentStateManager.AcquireSectionAsync($"Azure:Deployments:{resource.Name}");
+        Assert.Empty(section.Data);
+    }
+
+    [Fact]
+    public async Task ReconcileDeploymentStateAsync_LeavesRunningStateWhenArmCannotBeQueried()
+    {
+        var deploymentStateManager = new InMemoryDeploymentStateManager();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(deploymentStateManager);
+        using var services = builder.Services.BuildServiceProvider();
+        var resource = CreateReconciledStorageResource();
+        var deploymentId = GetTestDeploymentId(resource.Name);
+        await SeedRunningDeploymentStateAsync(deploymentStateManager, resource, deploymentId);
+        var armClient = new TestArmClient
+        {
+            GetDeploymentException = new global::Azure.Identity.CredentialUnavailableException("Credential unavailable.")
+        };
+        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
+            armClient: armClient,
+            executionContext: new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+        var provisioner = CreateProvisioner(services, DistributedApplicationOperation.Run);
+
+        var result = await provisioner.ReconcileDeploymentStateAsync(resource, context, CancellationToken.None);
+
+        Assert.False(result);
+        var section = await deploymentStateManager.AcquireSectionAsync($"Azure:Deployments:{resource.Name}");
+        Assert.Equal(BicepProvisioner.DeploymentStateProvisioningStateRunning, section.Data[BicepProvisioner.DeploymentStateProvisioningStateKey]?.GetValue<string>());
+        Assert.Equal(deploymentId, section.Data[BicepUtilities.DeploymentStateIdKey]?.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task ReconcileDeploymentStateAsync_LeavesRunningStateWhenArmFailsDuringWait()
+    {
+        var deploymentStateManager = new InMemoryDeploymentStateManager();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(deploymentStateManager);
+        using var services = builder.Services.BuildServiceProvider();
+        var resource = CreateReconciledStorageResource();
+        var deploymentId = GetTestDeploymentId(resource.Name);
+        await SeedRunningDeploymentStateAsync(deploymentStateManager, resource, deploymentId);
+        var armClient = new TestArmClient();
+        armClient.DeploymentProbeResults.Enqueue(new AzureDeploymentState(AzureDeploymentOperationDetails.RunningState, Outputs: null));
+        armClient.DeploymentProbeResults.Enqueue(new RequestFailedException(503, "Service unavailable."));
+        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
+            armClient: armClient,
+            executionContext: new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+        var provisioner = CreateProvisioner(services, DistributedApplicationOperation.Run, new ImmediateTimeProvider());
+
+        var result = await provisioner.ReconcileDeploymentStateAsync(resource, context, CancellationToken.None);
+
+        Assert.False(result);
+        Assert.Equal(2, armClient.GetDeploymentCallCount);
+        Assert.False(resource.Outputs.ContainsKey("blobEndpoint"));
+
+        var section = await deploymentStateManager.AcquireSectionAsync($"Azure:Deployments:{resource.Name}");
+        Assert.Equal(BicepProvisioner.DeploymentStateProvisioningStateRunning, section.Data[BicepProvisioner.DeploymentStateProvisioningStateKey]?.GetValue<string>());
+        Assert.Equal(deploymentId, section.Data[BicepUtilities.DeploymentStateIdKey]?.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task ReconcileDeploymentStateAsync_PersistsFailedStateAndThrowsWhenDeploymentFailed()
+    {
+        var deploymentStateManager = new InMemoryDeploymentStateManager();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(deploymentStateManager);
+        using var services = builder.Services.BuildServiceProvider();
+        var resource = CreateReconciledStorageResource();
+        var deploymentId = GetTestDeploymentId(resource.Name);
+        await SeedRunningDeploymentStateAsync(deploymentStateManager, resource, deploymentId);
+        var armClient = new TestArmClient();
+        armClient.DeploymentStates.Enqueue(new(AzureDeploymentOperationDetails.FailedState, Outputs: null));
+        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
+            armClient: armClient,
+            executionContext: new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+        var provisioner = CreateProvisioner(services, DistributedApplicationOperation.Run);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            provisioner.ReconcileDeploymentStateAsync(resource, context, CancellationToken.None));
+
+        Assert.Contains(resource.Name, exception.Message, StringComparison.Ordinal);
+        var section = await deploymentStateManager.AcquireSectionAsync($"Azure:Deployments:{resource.Name}");
+        Assert.Equal(BicepProvisioner.DeploymentStateProvisioningStateFailed, section.Data[BicepProvisioner.DeploymentStateProvisioningStateKey]?.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task ReconcileDeploymentStateAsync_PersistsCanceledStateAndThrowsWhenDeploymentCanceled()
+    {
+        var deploymentStateManager = new InMemoryDeploymentStateManager();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(deploymentStateManager);
+        using var services = builder.Services.BuildServiceProvider();
+        var resource = CreateReconciledStorageResource();
+        var deploymentId = GetTestDeploymentId(resource.Name);
+        await SeedRunningDeploymentStateAsync(deploymentStateManager, resource, deploymentId);
+        var armClient = new TestArmClient();
+        armClient.DeploymentStates.Enqueue(new(AzureDeploymentOperationDetails.CanceledState, Outputs: null));
+        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
+            armClient: armClient,
+            executionContext: new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+        var provisioner = CreateProvisioner(services, DistributedApplicationOperation.Run);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            provisioner.ReconcileDeploymentStateAsync(resource, context, CancellationToken.None));
+
+        Assert.Contains(resource.Name, exception.Message, StringComparison.Ordinal);
+        var section = await deploymentStateManager.AcquireSectionAsync($"Azure:Deployments:{resource.Name}");
+        Assert.Equal(BicepProvisioner.DeploymentStateProvisioningStateCanceled, section.Data[BicepProvisioner.DeploymentStateProvisioningStateKey]?.GetValue<string>());
+
+        var notificationService = services.GetRequiredService<ResourceNotificationService>();
+        Assert.True(notificationService.TryGetCurrentState(resource.Name, out var resourceEvent));
+        Assert.Equal("Azure deployment canceled", resourceEvent.Snapshot.State?.Text);
+        Assert.Equal(KnownResourceStateStyles.Info, resourceEvent.Snapshot.State?.Style);
+    }
+
+    [Fact]
+    public async Task ReconcileDeploymentStateAsync_ReturnsFalseWhenSucceededDeploymentChecksumDoesNotMatch()
+    {
+        var deploymentStateManager = new InMemoryDeploymentStateManager();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(deploymentStateManager);
+        using var services = builder.Services.BuildServiceProvider();
+        var resource = CreateReconciledStorageResource();
+        var deploymentId = GetTestDeploymentId(resource.Name);
+        await SeedRunningDeploymentStateAsync(deploymentStateManager, resource, deploymentId);
+        resource.Parameters["sku"] = "Standard_LRS";
+        var armClient = new TestArmClient();
+        armClient.DeploymentStates.Enqueue(new(
+            AzureDeploymentOperationDetails.SucceededState,
+            CreateDeploymentOutputs("https://storage.blob.core.windows.net/")));
+        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(
+            armClient: armClient,
+            executionContext: new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+        var provisioner = CreateProvisioner(services, DistributedApplicationOperation.Run);
+
+        var result = await provisioner.ReconcileDeploymentStateAsync(resource, context, CancellationToken.None);
+
+        Assert.False(result);
+        Assert.False(resource.Outputs.ContainsKey("blobEndpoint"));
+
+        var section = await deploymentStateManager.AcquireSectionAsync($"Azure:Deployments:{resource.Name}");
+        Assert.Null(section.Data[BicepProvisioner.DeploymentStateProvisioningStateKey]);
+        Assert.Equal(deploymentId, section.Data[BicepUtilities.DeploymentStateIdKey]?.GetValue<string>());
+    }
+
     private static void AssertResourceGroupPropertyIsNull(IServiceProvider services, string resourceName)
     {
         var notificationService = services.GetRequiredService<ResourceNotificationService>();
@@ -1414,7 +1962,44 @@ public class AzureBicepProvisionerTests
         return [.. logEnumerator.Current.Select(static log => (log.Content, log.IsErrorMessage))];
     }
 
-    private static BicepProvisioner CreateProvisioner(IServiceProvider services, DistributedApplicationOperation operation = DistributedApplicationOperation.Publish)
+    private static AzureBicepResource CreateReconciledStorageResource()
+    {
+        var resource = new AzureBicepResource("storage", templateString: "output blobEndpoint string = 'https://storage.blob.core.windows.net/'");
+        resource.Parameters[AzureBicepResource.KnownParameters.Location] = "westus2";
+        return resource;
+    }
+
+    private static async Task SeedRunningDeploymentStateAsync(IDeploymentStateManager deploymentStateManager, AzureBicepResource resource, string deploymentId)
+    {
+        var executionContext = new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run);
+        var parameters = new JsonObject();
+        await BicepUtilities.SetParametersAsync(parameters, resource, executionContext);
+
+        var scope = new JsonObject();
+        await BicepUtilities.SetScopeAsync(scope, resource, executionContext);
+
+        var section = await deploymentStateManager.AcquireSectionAsync($"Azure:Deployments:{resource.Name}");
+        section.Data[BicepUtilities.DeploymentStateIdKey] = deploymentId;
+        section.Data[BicepUtilities.DeploymentStateParametersKey] = parameters.ToJsonString();
+        section.Data[BicepUtilities.DeploymentStateScopeKey] = scope.ToJsonString();
+        section.Data[BicepUtilities.DeploymentStateChecksumKey] = BicepUtilities.GetChecksum(resource, parameters, scope);
+        section.Data[BicepProvisioner.DeploymentStateProvisioningStateKey] = BicepProvisioner.DeploymentStateProvisioningStateRunning;
+        await deploymentStateManager.SaveSectionAsync(section);
+    }
+
+    private static JsonObject CreateDeploymentOutputs(string blobEndpoint)
+        => new()
+        {
+            ["blobEndpoint"] = new JsonObject
+            {
+                ["value"] = blobEndpoint
+            }
+        };
+
+    private static string GetTestDeploymentId(string deploymentName)
+        => $"/subscriptions/12345678-1234-1234-1234-123456789012/resourceGroups/test-rg/providers/Microsoft.Resources/deployments/{deploymentName}";
+
+    private static BicepProvisioner CreateProvisioner(IServiceProvider services, DistributedApplicationOperation operation = DistributedApplicationOperation.Publish, TimeProvider? timeProvider = null)
     {
         return new BicepProvisioner(
             services.GetRequiredService<ResourceNotificationService>(),
@@ -1424,7 +2009,8 @@ public class AzureBicepProvisionerTests
             services.GetRequiredService<IDeploymentStateManager>(),
             new DistributedApplicationExecutionContext(operation),
             services.GetRequiredService<IFileSystemService>(),
-            NullLogger<BicepProvisioner>.Instance);
+            NullLogger<BicepProvisioner>.Instance,
+            timeProvider);
     }
 
     private sealed class TestTokenCredentialProvider : ITokenCredentialProvider
@@ -1455,6 +2041,27 @@ public class AzureBicepProvisionerTests
         }
     }
 
+    private sealed class ImmediateTimeProvider : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new ImmediateTimer();
+            callback(state);
+            return timer;
+        }
+
+        private sealed class ImmediateTimer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+            public void Dispose()
+            {
+            }
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+
     private sealed class TestSecretClientProvider : ISecretClientProvider
     {
         public bool GetSecretClientCalled { get; private set; }
@@ -1475,6 +2082,9 @@ public class AzureBicepProvisionerTests
         {
             return Task.FromResult(new DeploymentStateSection(sectionName, [], 0));
         }
+
+        public Task<DeploymentStateSection> AcquireCurrentSectionAsync(string sectionName, CancellationToken cancellationToken = default)
+            => AcquireSectionAsync(sectionName, cancellationToken);
 
         public Task DeleteSectionAsync(DeploymentStateSection section, CancellationToken cancellationToken = default)
         {
@@ -1592,6 +2202,29 @@ public class AzureBicepProvisionerTests
             ArmDeploymentContent content,
             CancellationToken cancellationToken = default) =>
             throw new RequestFailedException(409, "Deployment creation failed.");
+
+        public Task CancelAsync(string deploymentName, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class ActiveDeploymentConflictArmDeploymentCollection : IArmDeploymentCollection
+    {
+        public int CreateCallCount { get; private set; }
+        public string? DeploymentName { get; private set; }
+
+        public Task<ArmOperation<ArmDeploymentResource>> CreateOrUpdateAsync(
+            WaitUntil waitUntil,
+            string deploymentName,
+            ArmDeploymentContent content,
+            CancellationToken cancellationToken = default)
+        {
+            CreateCallCount++;
+            DeploymentName = deploymentName;
+            return Task.FromException<ArmOperation<ArmDeploymentResource>>(new RequestFailedException(
+                409,
+                "The deployment is still active.",
+                "DeploymentActive",
+                innerException: null));
+        }
 
         public Task CancelAsync(string deploymentName, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }

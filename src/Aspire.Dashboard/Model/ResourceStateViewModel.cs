@@ -20,15 +20,15 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
     /// <summary>
     /// Gets data needed to populate the content of the state column.
     /// </summary>
-    internal static ResourceStateViewModel GetStateViewModel(ResourceViewModel resource, IStringLocalizer<Columns> loc)
+    internal static ResourceStateViewModel GetStateViewModel(ResourceViewModel resource, IStringLocalizer<Columns> loc, bool showCustomProgress = false)
     {
-        var (icon, color) = GetStateIcon(resource);
+        var (icon, color) = GetStateIcon(resource, showCustomProgress);
         var text = GetStateText(resource, loc);
 
         return new ResourceStateViewModel(text, icon, color);
     }
 
-    private static (Icon icon, Color color) GetStateIcon(ResourceViewModel resource)
+    private static (Icon icon, Color color) GetStateIcon(ResourceViewModel resource, bool showCustomProgress)
     {
         // Browse the icon library at: https://aka.ms/fluentui-system-icons
         Icon icon;
@@ -55,7 +55,13 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
                 color = Color.Warning;
             }
         }
-        else if (resource.IsUnusableTransitoryState() || resource.IsUnknownState() || resource.IsNotStarted())
+        else if (resource.KnownState is KnownResourceState.UnresolvedParameters)
+        {
+            icon = new Icons.Filled.Size16.Warning();
+            color = Color.Warning;
+        }
+        else if (resource.IsUnusableTransitoryState() || resource.IsUnknownState() || resource.IsNotStarted() ||
+            (showCustomProgress && resource is { KnownState: null, IsStateInProgress: true, StateStyle: not ("error" or "warning" or "success") }))
         {
             icon = new Icons.Filled.Size16.CircleHint(); // A dashed, hollow circle.
             color = Color.Info;
@@ -78,7 +84,7 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
                 "error" => (new Icons.Filled.Size16.ErrorCircle(), Color.Error),
                 "success" => (new Icons.Filled.Size16.CheckmarkCircle(), Color.Success),
                 "info" => (new Icons.Filled.Size16.Info(), Color.Info),
-                _ => (new Icons.Filled.Size16.Circle(), Color.Neutral)
+                _ => (new Icons.Filled.Size16.Circle(), Color.Default)
             };
         }
         else if (resource.HealthStatus is HealthStatus.Unhealthy or HealthStatus.Degraded)
@@ -105,19 +111,19 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
     {
         if (resource.IsFailedToStart())
         {
-            return loc.GetString(nameof(Columns.StateColumnResourceFailedToStart), resource.ResourceType);
+            return loc.GetString(nameof(Columns.StateColumnResourceFailedToStart), resource.ResourceTypeDisplayName);
         }
         else if (resource.IsStopped())
         {
             if (resource.TryGetExitCode(out var exitCode) && exitCode is not 0)
             {
                 // Process completed unexpectedly, hence the non-zero code. This is almost certainly an error, so warn users.
-                return loc.GetString(nameof(Columns.StateColumnResourceExitedUnexpectedly), resource.ResourceType, exitCode);
+                return loc.GetString(nameof(Columns.StateColumnResourceExitedUnexpectedly), resource.ResourceTypeDisplayName, exitCode);
             }
             else
             {
                 // Process completed, which may not have been unexpected.
-                return loc.GetString(nameof(Columns.StateColumnResourceExited), resource.ResourceType);
+                return loc.GetString(nameof(Columns.StateColumnResourceExited), resource.ResourceTypeDisplayName);
             }
         }
         else if (resource is { KnownState: KnownResourceState.Running, HealthStatus: not HealthStatus.Healthy })
@@ -129,6 +135,11 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
         {
             // DCP reports the container runtime is unhealthy. Most likely the container runtime (e.g. Docker) isn't running.
             return loc[nameof(Columns.StateColumnResourceContainerRuntimeUnhealthy)];
+        }
+        else if (resource.KnownState is KnownResourceState.UnresolvedParameters &&
+            resource.TryGetUnresolvedParameters(out var parameters))
+        {
+            return loc.GetString(nameof(Columns.StateColumnResourceWaitingForParameters), string.Join(", ", parameters));
         }
         else if (resource.IsWaiting())
         {

@@ -3,13 +3,18 @@
 
 using System.CommandLine;
 using System.CommandLine.Help;
+using System.Diagnostics;
 using System.Globalization;
 using Aspire.Cli.Interaction;
+using Aspire.Cli.Configuration;
+using Aspire.Cli.NuGet;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Secrets;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
 using Microsoft.Extensions.Logging;
+using Spectre.Console;
 
 namespace Aspire.Cli.Commands;
 
@@ -20,169 +25,300 @@ internal abstract class BaseCommand : Command
 
     protected virtual bool UpdateNotificationsEnabled { get; }
 
+    // Commands that only conditionally emit telemetry can defer provider creation and enrichment
+    // until they have work to report, rather than paying that startup cost on every invocation.
+    internal virtual bool InitializeTelemetryOnStartup => true;
+
+    internal virtual bool PrefetchesTemplatePackageMetadata => false;
+
+    internal bool PrefetchesTemplatePackageMetadataForInvocation
+        => _prefetchesTemplatePackageMetadataForInvocation ?? PrefetchesTemplatePackageMetadata;
+
+    // Machine-readable output cannot display update notifications, so apply this invocation-level gate outside
+    // the overridable command policy to prevent metadata-only consumers from bypassing it.
+    internal bool PrefetchesCliPackageMetadata => (UpdateNotificationsEnabled || RequiresCliPackageMetadata) && !_isMachineReadableFormatRequested;
+
+    internal virtual bool RequiresCliPackageMetadata => false;
+
+    internal bool ShouldPrefetchCliPackageMetadata(bool updateNotificationsEnabled)
+        => PrefetchesCliPackageMetadata && (updateNotificationsEnabled || RequiresCliPackageMetadata);
+
     /// <summary>
     /// Gets the help group for this command.
     /// When null, the command appears in the "Other Commands:" catch-all section.
     /// </summary>
     internal virtual HelpGroup HelpGroup => HelpGroup.None;
 
+    /// <summary>
+    /// The graceful-shutdown budget this command grants its child processes before shutdown ladders
+    /// escalate to forceful termination. <see cref="BaseCommand"/> reads this and configures the
+    /// shared <see cref="ConsoleCancellationManager"/> centrally before invoking <see cref="ExecuteAsync"/>.
+    /// The default of zero preserves force-kill-on-cancel behavior for every command that does not opt in;
+    /// <c>aspire run</c> overrides it to give the AppHost a real cooperative-shutdown window.
+    /// </summary>
+    protected virtual TimeSpan GracefulShutdownBudget => TimeSpan.Zero;
+
     private readonly CliExecutionContext _executionContext;
+    private readonly ILogger<BaseCommand> _logger;
+    private bool _isMachineReadableFormatRequested;
+    private bool? _prefetchesTemplatePackageMetadataForInvocation;
 
     protected CliExecutionContext ExecutionContext => _executionContext;
 
     protected IInteractionService InteractionService { get; }
 
     protected AspireCliTelemetry Telemetry { get; }
+    protected ConfigSourceService ConfigSources { get; }
+    protected ICliHostEnvironment HostEnvironment { get; }
+
+    // Commands that start an AppHost or dashboard provide their own stopping message.
+    // Other commands report a neutral cancellation.
+    protected virtual string? CancellationMessage => null;
+
+    private void DisplayCancellationMessage(ConsoleOutput? consoleOverride = null)
+    {
+        InteractionService.DisplayCancellationMessage(CancellationMessage, consoleOverride);
+    }
 
     protected BaseCommand(string name, string description, CommonCommandServices services) : base(name, description)
     {
-        var features = services.Features;
-        var updateNotifier = services.UpdateNotifier;
-
         _executionContext = services.ExecutionContext;
+        _logger = services.LoggerFactory.CreateLogger<BaseCommand>();
         InteractionService = services.InteractionService;
         Telemetry = services.Telemetry;
+        ConfigSources = services.ConfigSources;
+        HostEnvironment = services.HostEnvironment;
         SetAction((Func<ParseResult, CancellationToken, Task<int>>)(async (parseResult, cancellationToken) =>
         {
-            // Set the command on the execution context so background services can access it
-            _executionContext.Command = this;
+            _executionContext.ResetSourceTrustWarning();
+            SelectForExecution(parseResult);
 
-            // Route human-readable output to stderr when JSON is requested so
+            // Route human-readable output to stderr when a machine-readable format is requested so
             // that only machine-readable data appears on stdout.
-            if (IsJsonFormatRequested(parseResult))
+            if (_isMachineReadableFormatRequested)
             {
                 InteractionService.Console = ConsoleOutput.Error;
             }
 
-            // TODO: SDK install goes here in the future.
-
-            CommandResult result;
-            var stoppingMessageShown = false;
             try
             {
-                var handlerTask = ExecuteAsync(parseResult, cancellationToken);
-                services.CancellationManager.SetStartedHandler(handlerTask);
+                return await HandleCommandAsync(parseResult, cancellationToken, services).ConfigureAwait(false);
+            }
+            finally
+            {
+                await ConfigSources.StopChecksAsync().ConfigureAwait(false);
+                await FlushExtensionInteractionServiceAsync(InteractionService).ConfigureAwait(false);
+            }
+        }));
+    }
 
-                // Wait for either the handler to complete or a termination signal to trigger cancellation and timeout.
-                var terminationTask = services.CancellationManager.ProcessTerminationCompletionSource.Task;
+    internal void SelectForExecution(ParseResult parseResult)
+    {
+        _isMachineReadableFormatRequested = IsMachineReadableFormatRequested(parseResult);
+        _prefetchesTemplatePackageMetadataForInvocation = PrefetchesTemplatePackageMetadata;
+        PrepareForExecution(parseResult);
+        _executionContext.Command = this;
+    }
 
-                // After cancellation is triggered, show "Stopping Aspire..." after 200ms if the
-                // handler hasn't completed yet, so the user knows shutdown is in progress.
-                var stoppingMessageTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                using var stoppingMessageRegistration = cancellationToken.Register(() =>
-                    Task.Delay(200).ContinueWith(_ => stoppingMessageTcs.TrySetResult(), TaskScheduler.Default));
+    protected void DisableTemplatePackageMetadataPrefetchingForInvocation()
+    {
+        _prefetchesTemplatePackageMetadataForInvocation = false;
+    }
 
-                var tasksToAwait = new List<Task> { handlerTask, terminationTask, stoppingMessageTcs.Task };
-                while (true)
+    internal virtual void PrepareForExecution(ParseResult parseResult)
+    {
+    }
+
+    private async Task<int> HandleCommandAsync(ParseResult parseResult, CancellationToken cancellationToken, CommonCommandServices services)
+    {
+        // Check for miscased options that would be silently ignored as unmatched tokens
+        // when TreatUnmatchedTokensAsErrors is false (e.g. --AppHost instead of --apphost).
+        // This intentionally also applies to resource command: users who want to pass arguments
+        // that collide with CLI option names to the resource command's second-pass parser should
+        // use the "--" separator (e.g. "aspire resource mydb cmd -- --AppHost primary").
+        var miscasedOptionError = ParseResultHelper.CheckForMiscasedOptions(this, parseResult);
+        if (miscasedOptionError is not null)
+        {
+            InteractionService.DisplayError(miscasedOptionError);
+            return CliExitCodes.InvalidCommand;
+        }
+
+        CommandResult result;
+        var stoppingMessageShown = false;
+        try
+        {
+            // Configure the shared shutdown manager with this command's graceful-shutdown budget
+            // before the handler starts spawning child processes, so every per-child shutdown
+            // ladder observes the correct window from the first user signal. Commands that don't
+            // override GracefulShutdownBudget get the zero default (force-kill on cancel).
+            services.CancellationManager.ConfigureForCommand(GracefulShutdownBudget);
+
+            ConfigSources.ValidateOptIn(parseResult);
+            var handlerTask = ExecuteAsync(parseResult, cancellationToken);
+            services.CancellationManager.SetStartedHandler(handlerTask);
+
+            // Wait for either the handler to complete or a termination signal to trigger cancellation and timeout.
+            var terminationTask = services.CancellationManager.ProcessTerminationCompletionSource.Task;
+
+            // After cancellation is triggered, show the command's cancellation message after
+            // 200ms if the handler hasn't completed yet, so the user knows shutdown is in progress.
+            var stoppingMessageTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var stoppingMessageRegistration = cancellationToken.Register(() =>
+                Task.Delay(200).ContinueWith(_ => stoppingMessageTcs.TrySetResult(), TaskScheduler.Default));
+
+            var tasksToAwait = new List<Task> { handlerTask, terminationTask, stoppingMessageTcs.Task };
+            while (true)
+            {
+                var firstCompletedTask = await Task.WhenAny(tasksToAwait);
+                if (firstCompletedTask == handlerTask)
                 {
-                    var firstCompletedTask = await Task.WhenAny(tasksToAwait);
-                    if (firstCompletedTask == handlerTask)
-                    {
-                        result = await handlerTask;
-                        break;
-                    }
-                    else if (firstCompletedTask == terminationTask)
-                    {
-                        // ProcessTerminationCompletionSource was signaled — either the graceful-shutdown
-                        // timeout elapsed, or a second signal forced immediate termination.
-                        // handlerTask is not awaited because the process is shutting down and we assume the task is hung.
-                        services.LoggerFactory.CreateLogger<BaseCommand>().LogWarning("Termination signal forced process exit.");
-                        var exitCode = await terminationTask;
-                        result = CommandResult.FromExitCode(exitCode);
-                        break;
-                    }
-                    else
-                    {
-                        // 200ms elapsed after cancellation — show stopping message and continue waiting.
-                        stoppingMessageShown = true;
-                        InteractionService.DisplayCancellationMessage();
-                        tasksToAwait.Remove(stoppingMessageTcs.Task);
-                    }
+                    result = await handlerTask;
+                    break;
+                }
+                else if (firstCompletedTask == terminationTask)
+                {
+                    // ProcessTerminationCompletionSource was signaled — either the graceful-shutdown
+                    // timeout elapsed, or a second signal forced immediate termination.
+                    // handlerTask is not awaited because the process is shutting down and we assume the task is hung.
+                    services.LoggerFactory.CreateLogger<BaseCommand>().LogWarning("Termination signal forced process exit.");
+                    var exitCode = await terminationTask;
+                    result = CommandResult.FromExitCode(exitCode);
+                    break;
+                }
+                else
+                {
+                    // 200ms elapsed after cancellation — show stopping message and continue waiting.
+                    stoppingMessageShown = true;
+                    DisplayCancellationMessage();
+                    tasksToAwait.Remove(stoppingMessageTcs.Task);
                 }
             }
-            catch (NonInteractiveException)
+        }
+        catch (InvalidSecretsFileException ex)
+        {
+            result = CommandResult.Failure(CliExitCodes.InvalidCommand, ex.Message);
+        }
+        catch (ConfigSourceException ex)
+        {
+            ConfigSourceService.DisplayGitOutput(InteractionService, ex.GitOutput);
+            var errorMessage = ex.Message;
+            if (ex.ReadmeUrl is { } readmeUrl)
             {
-                // Error messages have already been displayed by the interaction service.
-                result = CommandResult.Failure(CliExitCodes.MissingRequiredArgument);
+                errorMessage = ex.Message.EscapeMarkup() + Environment.NewLine
+                    + string.Format(CultureInfo.CurrentCulture, ConfigSourceStrings.AccessHelp,
+                        MarkupHelpers.SafeLink(InteractionService, readmeUrl));
             }
-            catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested || ex is ExtensionOperationCanceledException)
-            {
-                result = CommandResult.Cancelled();
-            }
-            catch (Exception ex)
-            {
-                var errorMessage = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.UnexpectedErrorOccurred, ex.Message);
-                Telemetry.RecordError(errorMessage, ex);
-                result = CommandResult.Failure(CliExitCodes.InvalidCommand, errorMessage);
-            }
+            result = CommandResult.Failure(CliExitCodes.InvalidCommand, errorMessage, errorMessageHasMarkup: ex.ReadmeUrl is not null);
+        }
+        catch (NonInteractiveException)
+        {
+            // Error messages have already been displayed by the interaction service.
+            result = CommandResult.Failure(CliExitCodes.MissingRequiredArgument);
+        }
+        catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested || ex is ExtensionOperationCanceledException)
+        {
+            result = CommandResult.Cancelled();
+        }
+        catch (PackageMetadataPrefetchingValidationException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            var errorMessage = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.UnexpectedErrorOccurred, ex.Message);
+            Telemetry.RecordError(errorMessage, ex);
+            result = CommandResult.Failure(CliExitCodes.InvalidCommand, errorMessage);
+        }
 
-            var isErrorExitCode = result.ExitCode != CliExitCodes.Success;
+        var isErrorExitCode = result.ExitCode != CliExitCodes.Success;
+        var shouldDisplayDiagnosticLogs = isErrorExitCode
+            && !result.ShouldDisplayHelp
+            && !s_suppressErrorLogsMessageExitCodes.Contains(result.ExitCode);
+        var displayedActionableFailure = shouldDisplayDiagnosticLogs
+            && ExtensionHelper.IsExtensionHost(InteractionService, out var extensionInteractionService, out _)
+            && await extensionInteractionService.TryDisplayCommandFailureAsync(
+                result.ErrorMessage,
+                _executionContext.LogFilePath,
+                ExecutionContext.AppHostCliLogFilePath,
+                result.ErrorMessageHasMarkup,
+                CancellationToken.None).ConfigureAwait(false);
 
-            if (result.ErrorMessage is not null)
-            {
-                InteractionService.DisplayError(result.ErrorMessage);
-            }
+        if (!displayedActionableFailure && result.ErrorMessage is not null)
+        {
+            InteractionService.DisplayError(result.ErrorMessage, allowMarkup: result.ErrorMessageHasMarkup);
+        }
 
-            if (result.ShouldDisplayHelp)
-            {
-                new HelpAction().Invoke(parseResult);
-                await FlushExtensionInteractionServiceAsync(InteractionService).ConfigureAwait(false);
+        if (result.ShouldDisplayHelp)
+        {
+            new HelpAction().Invoke(parseResult);
+            return result.ExitCode;
+        }
 
-                return result.ExitCode;
-            }
+        if (result.ShouldDisplayCancellationMessage && !stoppingMessageShown)
+        {
+            DisplayCancellationMessage(isErrorExitCode ? ConsoleOutput.Error : null);
+        }
 
-            if (result.ShouldDisplayCancellationMessage && !stoppingMessageShown)
-            {
-                InteractionService.DisplayCancellationMessage(isErrorExitCode ? ConsoleOutput.Error : null);
-            }
+        // Display the CLI log file path on non-zero exit codes so the user knows
+        // where to find diagnostic details. Suppress for user-input errors where
+        // the log wouldn't contain useful context (e.g., missing required arguments).
+        if (!displayedActionableFailure && shouldDisplayDiagnosticLogs)
+        {
+            InteractionService.DisplayMessage(
+                KnownEmojis.PageFacingUp,
+                string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.SeeLogsAt, MarkupHelpers.SafeFileLink(InteractionService, _executionContext.LogFilePath)),
+                allowMarkup: true,
+                consoleOverride: ConsoleOutput.Error);
 
-            // Display the CLI log file path on non-zero exit codes so the user knows
-            // where to find diagnostic details. Suppress for user-input errors where
-            // the log wouldn't contain useful context (e.g., missing required arguments).
-            if (isErrorExitCode && !s_suppressErrorLogsMessageExitCodes.Contains(result.ExitCode))
+            // If we connected to a running app host, also display the log file path of
+            // the CLI process that launched it so users can diagnose issues in both processes.
+            if (ExecutionContext.AppHostCliLogFilePath is not null)
             {
                 InteractionService.DisplayMessage(
-                    KnownEmojis.PageFacingUp,
-                    string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.SeeLogsAt, MarkupHelpers.SafeFileLink(InteractionService, _executionContext.LogFilePath)),
+                    KnownEmojis.MagnifyingGlassTiltedLeft,
+                    string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.SeeAppHostLogsAt, MarkupHelpers.SafeFileLink(InteractionService, ExecutionContext.AppHostCliLogFilePath)),
                     allowMarkup: true,
                     consoleOverride: ConsoleOutput.Error);
-
-                // If we connected to a running app host, also display the log file path of
-                // the CLI process that launched it so users can diagnose issues in both processes.
-                if (ExecutionContext.AppHostCliLogFilePath is not null)
-                {
-                    InteractionService.DisplayMessage(
-                        KnownEmojis.MagnifyingGlassTiltedLeft,
-                        string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.SeeAppHostLogsAt, MarkupHelpers.SafeFileLink(InteractionService, ExecutionContext.AppHostCliLogFilePath)),
-                        allowMarkup: true,
-                        consoleOverride: ConsoleOutput.Error);
-                }
             }
+        }
 
-            if (UpdateNotificationsEnabled && !IsJsonFormatRequested(parseResult) && features.IsFeatureEnabled(KnownFeatures.UpdateNotificationsEnabled, true))
+        await ConfigSources.StopChecksAsync().ConfigureAwait(false);
+
+        if (UpdateNotificationsEnabled && !_isMachineReadableFormatRequested && services.Features.IsFeatureEnabled(KnownFeatures.UpdateNotificationsEnabled, true))
+        {
+            try
             {
-                try
-                {
-                    updateNotifier.NotifyIfUpdateAvailable();
-                }
-                catch
-                {
-                    // Ignore any errors during update check to avoid impacting the main command
-                }
+                services.UpdateNotifier.NotifyIfUpdateAvailable();
             }
+            catch (PackageMetadataPrefetchingValidationException)
+            {
+                throw;
+            }
+            catch
+            {
+                // Ignore any errors during update check to avoid impacting the main command
+            }
+        }
 
-            await FlushExtensionInteractionServiceAsync(InteractionService).ConfigureAwait(false);
+        if (!_isMachineReadableFormatRequested)
+        {
+            ConfigSources.NotifyIfUpdateAvailable();
+        }
 
-            return result.ExitCode;
-        }));
+        return result.ExitCode;
     }
 
     protected abstract Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Checks whether this command requests output that must not be mixed with human-readable messages.
+    /// </summary>
+    protected virtual bool IsMachineReadableFormatRequested(ParseResult parseResult) => IsJsonFormatRequested(parseResult);
+
+    /// <summary>
     /// Checks whether this command has a --format option whose parsed value is <see cref="OutputFormat.Json"/>.
     /// </summary>
-    private bool IsJsonFormatRequested(ParseResult parseResult)
+    protected virtual bool IsJsonFormatRequested(ParseResult parseResult)
     {
         foreach (var option in Options)
         {
@@ -217,14 +353,35 @@ internal abstract class BaseCommand : Command
         }
     }
 
-    internal static CommandResult HandleProjectLocatorException(ProjectLocatorException ex, IInteractionService InteractionService, AspireCliTelemetry telemetry)
+    protected CommandResult HandleProjectLocatorException(ProjectLocatorException ex, Activity? activity = null)
+        => HandleProjectLocatorException(ex, Telemetry, _logger, activity);
+
+    internal static CommandResult HandleProjectLocatorException(ProjectLocatorException ex, AspireCliTelemetry telemetry, ILogger logger, Activity? activity = null)
     {
         ArgumentNullException.ThrowIfNull(ex);
-        ArgumentNullException.ThrowIfNull(InteractionService);
 
         var (exitCode, errorMessage) = ProjectLocatorErrorHelper.GetExitCodeAndMessage(ex);
 
-        telemetry.RecordError(errorMessage, ex);
+        var outcomeReason = ex.FailureReason switch
+        {
+            ProjectLocatorFailureReason.ProjectFileDoesntExist => "missing_path",
+            ProjectLocatorFailureReason.NoProjectFileFound or ProjectLocatorFailureReason.NoProjectFileFoundInDirectory => "no_candidates",
+            ProjectLocatorFailureReason.MultipleProjectFilesFound => "selection_required",
+            ProjectLocatorFailureReason.ProjectFileNotAppHostProject => "not_an_apphost",
+            ProjectLocatorFailureReason.UnsupportedProjects or ProjectLocatorFailureReason.UnsupportedProjectFile => "unsupported_prerequisites",
+            _ => null
+        };
+        if (outcomeReason is not null)
+        {
+            // Known discovery outcomes can stop the command without indicating a product error, so log them only locally.
+            logger.LogInformation("AppHost discovery outcome ({Reason}): {Message}", outcomeReason, errorMessage);
+        }
+        else
+        {
+            telemetry.SetActivityProperty(activity, TelemetryConstants.Tags.ErrorType, "project_not_found");
+            telemetry.RecordError(errorMessage, ex);
+        }
+
         return CommandResult.Failure(exitCode, errorMessage);
     }
 

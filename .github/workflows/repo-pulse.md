@@ -17,6 +17,10 @@ on:
     - cron: "0 16 * * *"   # 16:00 UTC daily (08:00 PT in PST / 09:00 PT in PDT)
   workflow_dispatch:
 
+# Only run in the canonical repository. Forks don't have the required
+# secrets/permissions for this report workflow.
+if: github.repository == 'microsoft/aspire'
+
 permissions:
   contents: read
   issues: read
@@ -26,6 +30,9 @@ permissions:
 network: defaults
 
 tools:
+  # Shell access is explicit because the unfiltered GitHub integrity setting
+  # requires an intentional allowlist for reading the preloaded data bundle.
+  bash: ["cat", "ls", "grep", "head", "tail", "wc"]
   github:
     # Data collection runs in pre-agent-steps via `gh api`; the agent
     # does not need to search GitHub itself.
@@ -447,4 +454,4 @@ Emit exactly one safe-output of type `update_issue`:
 **Always emit exactly one `update_issue` output.** If the data files are
 unexpectedly missing or empty, still emit the body with every section
 header present and the appropriate empty-state message under each.
-**Never emit** `missing_tool`, `missing_data`, or `noop`.
+**Never emit** `report_missing_tool`, `report_missing_data`, or `noop`.

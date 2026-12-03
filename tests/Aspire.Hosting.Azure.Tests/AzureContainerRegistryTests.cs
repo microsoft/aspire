@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.AppContainers;
 using Aspire.Hosting.Pipelines;
@@ -13,12 +11,12 @@ using static Aspire.Hosting.Utils.AzureManifestUtils;
 
 namespace Aspire.Hosting.Azure.Tests;
 
-public class AzureContainerRegistryTests
+public class AzureContainerRegistryTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
     public async Task AddAzureContainerRegistry_AddsResourceAndImplementsIContainerRegistry()
     {
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         _ = builder.AddAzureContainerRegistry("acr");
 
@@ -36,10 +34,121 @@ public class AzureContainerRegistryTests
         Assert.NotNull(registryInterface.Endpoint);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AddAzureContainerRegistry_DeploymentOnlyInRunMode(bool existing)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
+        var registry = builder.AddAzureContainerRegistry("registry");
+        if (existing)
+        {
+            var registryName = builder.AddParameter("registryName", "existingRegistry");
+            var registryResourceGroup = builder.AddParameter("registryResourceGroup", "existingResourceGroup");
+            registry.AsExisting(registryName, registryResourceGroup);
+        }
+
+        var workload = builder.AddContainer("workload", "unused");
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        Assert.Empty(model.Resources.OfType<AzureContainerRegistryResource>());
+#pragma warning disable ASPIRECOMPUTE003 // Registry targeting is an experimental API.
+        var target = Assert.Single(workload.Resource.Annotations.OfType<RegistryTargetAnnotation>());
+        Assert.Same(registry.Resource, target.Registry);
+#pragma warning restore ASPIRECOMPUTE003
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WithRunMode_AddsNonProvisionableRegistryReference(bool useAsExisting)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
+        var registryName = builder.AddParameter("registryName", "existingRegistry");
+        var registryResourceGroup = builder.AddParameter("registryResourceGroup", "existingResourceGroup");
+
+        var registry = builder.AddAzureContainerRegistry("registry");
+        if (useAsExisting)
+        {
+            registry.AsExisting(registryName, registryResourceGroup);
+        }
+        else
+        {
+            registry.RunAsExisting(registryName, registryResourceGroup);
+        }
+
+        Assert.Same(registry, registry.WithRunMode("myregistry.azurecr.io").WithRunMode("myregistry.azurecr.io"));
+        var workload = builder.AddContainer("workload", "unused");
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        Assert.Empty(model.Resources.OfType<AzureContainerRegistryResource>());
+        Assert.Empty(model.Resources.OfType<AzureProvisioningResource>());
+#pragma warning disable ASPIRECOMPUTE003 // Container registry facades and target metadata are experimental.
+        var runModeResource = Assert.Single(model.Resources.OfType<ContainerRegistryResource>());
+        Assert.Equal("Azure Container Registry", runModeResource.ResourceTypeDisplayName);
+        var icon = Assert.Single(runModeResource.Annotations.OfType<ResourceIconAnnotation>());
+        Assert.Equal("Archive", icon.IconName);
+        var target = Assert.Single(workload.Resource.Annotations.OfType<RegistryTargetAnnotation>());
+        Assert.Same(runModeResource, target.Registry);
+        Assert.Equal("myregistry.azurecr.io", await target.Registry.Endpoint.GetValueAsync(default));
+        Assert.Equal("registry", await target.Registry.Name.GetValueAsync(default));
+#pragma warning restore ASPIRECOMPUTE003
+    }
+
+    [Fact]
+    public void WithRunMode_RequiresExistingResource()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
+        var registry = builder.AddAzureContainerRegistry("registry");
+
+        var exception = Assert.Throws<InvalidOperationException>(() => registry.WithRunMode("myregistry.azurecr.io"));
+
+        Assert.Contains("must be marked as existing", exception.Message, StringComparison.Ordinal);
+#pragma warning disable ASPIRECOMPUTE003 // ContainerRegistryResource is experimental.
+        Assert.Empty(builder.Resources.OfType<ContainerRegistryResource>());
+#pragma warning restore ASPIRECOMPUTE003
+    }
+
+    [Fact]
+    public void WithRunMode_RejectsDifferentEndpointOnRepeatedCalls()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run, testOutputHelper);
+        var registry = builder.AddAzureContainerRegistry("registry")
+            .RunAsExisting("existingRegistry", "existingResourceGroup")
+            .WithRunMode("myregistry.azurecr.io");
+
+        var exception = Assert.Throws<InvalidOperationException>(() => registry.WithRunMode("another.azurecr.io"));
+
+        Assert.Contains("already configured with a different run-mode endpoint", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WithRunMode_DoesNotChangePublishOutput()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        var registry = builder.AddAzureContainerRegistry("registry");
+        var (originalManifest, originalBicep) = await GetManifestWithBicep(registry.Resource);
+        var originalAnnotations = registry.Resource.Annotations.ToArray();
+
+        Assert.Same(registry, registry.WithRunMode("registry.azurecr.io").WithRunMode("registry.azurecr.io"));
+        Assert.Equal(originalAnnotations, registry.Resource.Annotations.ToArray());
+        Assert.Same(registry.Resource, Assert.Single(builder.Resources.OfType<AzureContainerRegistryResource>()));
+        var (manifest, bicep) = await GetManifestWithBicep(registry.Resource);
+
+        Assert.Equal(originalManifest.ToString(), manifest.ToString());
+        Assert.Equal(originalBicep, bicep);
+    }
+
     [Fact]
     public async Task WithRegistry_AttachesContainerRegistryReferenceAnnotation()
     {
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var registryBuilder = builder.AddAzureContainerRegistry("acr");
         _ = builder.AddAzureContainerAppEnvironment("env")
@@ -58,7 +167,7 @@ public class AzureContainerRegistryTests
     [Fact]
     public async Task AddAzureContainerRegistry_GeneratesCorrectManifestAndBicep()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var acr = builder.AddAzureContainerRegistry("acr");
 
@@ -71,14 +180,16 @@ public class AzureContainerRegistryTests
     [Fact]
     public async Task WithRoleAssignments_GeneratesCorrectRoleAssignmentBicep()
     {
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         // Add container app environment since it's required for role assignments
         builder.AddAzureContainerAppEnvironment("env");
 
         // Create a container registry and assign roles to a project
         var acr = builder.AddAzureContainerRegistry("acr");
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         builder.AddProject<Project>("api", launchProfileName: null)
+#pragma warning restore CS0618
             .WithRoleAssignments(acr, ContainerRegistryBuiltInRole.AcrPull, ContainerRegistryBuiltInRole.AcrPush);
 
         using var app = builder.Build();
@@ -112,7 +223,7 @@ public class AzureContainerRegistryTests
     [Fact]
     public async Task AddAsExistingResource_RespectsExistingAzureResourceAnnotation_ForAzureContainerRegistryResource()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var existingName = builder.AddParameter("existing-acr-name");
         var existingResourceGroup = builder.AddParameter("existing-acr-rg");
 
@@ -133,7 +244,7 @@ public class AzureContainerRegistryTests
     [Fact]
     public async Task AzureContainerRegistryHasLoginStep()
     {
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var acr = builder.AddAzureContainerRegistry("acr");
 
@@ -163,7 +274,7 @@ public class AzureContainerRegistryTests
     [Fact]
     public async Task LoginStepRequiredByPushPrereq()
     {
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var acr = builder.AddAzureContainerRegistry("acr");
 
@@ -192,7 +303,7 @@ public class AzureContainerRegistryTests
     [Fact]
     public async Task AzureContainerRegistryHasProvisionStep()
     {
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var acr = builder.AddAzureContainerRegistry("acr");
 
@@ -221,7 +332,7 @@ public class AzureContainerRegistryTests
     [Fact]
     public void LoginStepDependsOnProvisionStep()
     {
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var acr = builder.AddAzureContainerRegistry("acr");
 
@@ -232,7 +343,7 @@ public class AzureContainerRegistryTests
     [Fact]
     public async Task WithPurgeTask_GeneratesCorrectBicep()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var acr = builder.AddAzureContainerRegistry("acr")
             .WithPurgeTask("0 1 * * *", ago: TimeSpan.FromDays(7), keep: 5);
@@ -243,9 +354,25 @@ public class AzureContainerRegistryTests
     }
 
     [Fact]
+    public async Task WithPurgeTask_ZeroAgo_MatchesDefaultCountRetention()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var acr = builder.AddAzureContainerRegistry("acr")
+            .WithPurgeTask("0 1 * * *", ago: TimeSpan.Zero);
+        using var defaultBuilder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var defaultAcr = defaultBuilder.AddAzureContainerRegistry("acr")
+            .WithPurgeTask("0 1 * * *");
+
+        var (_, bicep) = await GetManifestWithBicep(acr.Resource);
+        var (_, defaultBicep) = await GetManifestWithBicep(defaultAcr.Resource);
+
+        Assert.Equal(defaultBicep, bicep);
+    }
+
+    [Fact]
     public async Task WithPurgeTask_MultipleTasks_GeneratesUniqueNames()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var acr = builder.AddAzureContainerRegistry("acr")
             .WithPurgeTask("0 1 * * *", filter: "app1:.*", keep: 3)
@@ -259,7 +386,7 @@ public class AzureContainerRegistryTests
     [Fact]
     public async Task WithPurgeTask_CustomTaskName_UsedInBicep()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var acr = builder.AddAzureContainerRegistry("acr")
             .WithPurgeTask("0 3 * * *", taskName: "myCustomPurge");
@@ -275,7 +402,7 @@ public class AzureContainerRegistryTests
     [InlineData("  ")]
     public void WithPurgeTask_InvalidSchedule_Throws(string schedule)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var acr = builder.AddAzureContainerRegistry("acr");
 
@@ -285,7 +412,7 @@ public class AzureContainerRegistryTests
     [Fact]
     public void WithPurgeTask_NullSchedule_Throws()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var acr = builder.AddAzureContainerRegistry("acr");
 
@@ -297,7 +424,7 @@ public class AzureContainerRegistryTests
     [InlineData(-1)]
     public void WithPurgeTask_InvalidKeep_Throws(int keep)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var acr = builder.AddAzureContainerRegistry("acr");
 
@@ -310,17 +437,18 @@ public class AzureContainerRegistryTests
     [InlineData("00:00:59")]
     public void WithPurgeTask_InvalidAgo_Throws(string ago)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var acr = builder.AddAzureContainerRegistry("acr");
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => acr.WithPurgeTask("0 1 * * *", ago: TimeSpan.Parse(ago)));
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => acr.WithPurgeTask("0 1 * * *", ago: TimeSpan.Parse(ago)));
+        Assert.Equal("ago", exception.ParamName);
     }
 
     [Fact]
     public async Task WithPurgeTask_DuplicateTaskName_Throws()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var acr = builder.AddAzureContainerRegistry("acr")
             .WithPurgeTask("0 1 * * *", taskName: "myPurge")
@@ -332,7 +460,7 @@ public class AzureContainerRegistryTests
     [Fact]
     public async Task WithPurgeTask_WithHoursAndMinutesAgo_FormatsCorrectly()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var acr = builder.AddAzureContainerRegistry("acr")
             .WithPurgeTask("0 0 * * *", ago: new TimeSpan(2, 3, 6, 0));
@@ -345,7 +473,7 @@ public class AzureContainerRegistryTests
     [Fact]
     public void GetAzureContainerRegistry_ReturnsRegistryFromEnvironment()
     {
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var acr = builder.AddAzureContainerRegistry("acr");
         var env = builder.AddAzureContainerAppEnvironment("env")
@@ -359,7 +487,7 @@ public class AzureContainerRegistryTests
     [Fact]
     public void GetAzureContainerRegistry_ReturnsDefaultRegistryWhenNoExplicitRegistry()
     {
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var env = builder.AddAzureContainerAppEnvironment("env");
 
@@ -372,7 +500,7 @@ public class AzureContainerRegistryTests
     [Fact]
     public void GetAzureContainerRegistry_ThrowWhenExplicitNoRegistry()
     {
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
 #pragma warning disable ASPIRECOMPUTE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
         var registry = builder.AddContainerRegistry("ghcr", "ghcr.io", "owner/repo");

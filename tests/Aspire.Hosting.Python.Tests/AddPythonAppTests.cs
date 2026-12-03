@@ -3,7 +3,6 @@
 
 #pragma warning disable CS0612
 #pragma warning disable CS0618 // Type or member is obsolete
-#pragma warning disable ASPIREDOCKERFILEBUILDER001 // Type is for evaluation purposes only
 #pragma warning disable ASPIREEXTENSION001 // SupportsDebuggingAnnotation is experimental
 
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +14,8 @@ using Aspire.Hosting.ApplicationModel;
 using System.Text.Json;
 using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.Eventing;
+using Aspire.Hosting.Pipelines;
+using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.Python.Tests;
 
@@ -101,7 +102,8 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     [RequiresTools(["python"])]
     public async Task PythonResourceFinishesSuccessfully()
     {
-        var (projectDirectory, _, scriptName) = CreateTempPythonProject(outputHelper);
+        // Starting the app runs the pip installer resource, which uses the venv's pip.
+        var (projectDirectory, _, scriptName) = CreateTempPythonProject(outputHelper, withPip: true);
 
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
         builder.AddPythonApp("pyproj", projectDirectory, scriptName);
@@ -262,17 +264,35 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         Directory.Delete(projectDirectory, true);
     }
 
-    private static (string projectDirectory, string pythonExecutable, string scriptName) CreateTempPythonProject(ITestOutputHelper outputHelper, bool instrument = false)
+    [Fact]
+    [RequiresTools(["python"])]
+    public void CreateTempPythonProject_ForModelOnlyTests_CreatesVirtualEnvironmentWithoutBootstrappingPip()
+    {
+        var (projectDirectory, pythonExecutable, _) = CreateTempPythonProject(outputHelper);
+
+        Assert.True(File.Exists(pythonExecutable), $"Expected virtual environment interpreter at '{pythonExecutable}'.");
+
+        var pipPath = Path.Combine(projectDirectory, ".venv", OperatingSystem.IsWindows() ? "Scripts" : "bin", OperatingSystem.IsWindows() ? "pip.exe" : "pip");
+        Assert.False(File.Exists(pipPath), $"Model-only test projects should not bootstrap pip, but found '{pipPath}'.");
+
+        // If we don't throw, clean up the directories.
+        Directory.Delete(projectDirectory, true);
+    }
+
+    // Most tests only build the app model, which needs the .venv directory to exist but never runs pip.
+    // Bootstrapping pip (ensurepip) is by far the slowest part of venv creation, so only do it when the
+    // test actually runs pip (installing requirements or starting the app, whose installer runs .venv pip).
+    private static (string projectDirectory, string pythonExecutable, string scriptName) CreateTempPythonProject(ITestOutputHelper outputHelper, bool instrument = false, bool withPip = false)
     {
         var projectDirectory = Directory.CreateTempSubdirectory().FullName;
 
         if (instrument)
         {
-            PreparePythonProject(outputHelper, projectDirectory, PythonApp, InstrumentedPythonAppRequirements);
+            PreparePythonProject(outputHelper, projectDirectory, PythonApp, InstrumentedPythonAppRequirements, withPip: true);
         }
         else
         {
-            PreparePythonProject(outputHelper, projectDirectory, PythonApp);
+            PreparePythonProject(outputHelper, projectDirectory, PythonApp, withPip: withPip);
         }
 
         var pythonExecutable = Path.Combine(projectDirectory,
@@ -284,7 +304,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         return (projectDirectory, pythonExecutable, "main.py");
     }
 
-    private static void PreparePythonProject(ITestOutputHelper outputHelper, string projectDirectory, string scriptContent, string? requirementsContent = null)
+    private static void PreparePythonProject(ITestOutputHelper outputHelper, string projectDirectory, string scriptContent, string? requirementsContent = null, bool withPip = true)
     {
         var scriptPath = Path.Combine(projectDirectory, "main.py");
         File.WriteAllText(scriptPath, scriptContent);
@@ -307,7 +327,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         var prepareVirtualEnvironmentStartInfo = new ProcessStartInfo()
         {
             FileName = "python",
-            Arguments = $"-m venv .venv",
+            Arguments = withPip ? "-m venv .venv" : "-m venv --without-pip .venv",
             WorkingDirectory = projectDirectory,
             RedirectStandardOutput = true,
             RedirectStandardError = true
@@ -316,15 +336,25 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         var createVirtualEnvironmentProcess = Process.Start(prepareVirtualEnvironmentStartInfo);
         var createVirtualEnvironmentProcessResult = createVirtualEnvironmentProcess!.WaitForExit(TimeSpan.FromMinutes(2));
 
-        outputHelper.WriteLine("Create Virtual Environment Standard Output:");
-
-        CopyStreamToTestOutput("python -m venv .venv (Standard Output)", createVirtualEnvironmentProcess.StandardOutput, outputHelper);
-        CopyStreamToTestOutput("python -m venv .venv (Standard Error)", createVirtualEnvironmentProcess.StandardError, outputHelper);
-
+        // Kill before draining the redirected streams; reading them to the end would otherwise block until a hung process exits.
         if (!createVirtualEnvironmentProcessResult)
         {
             createVirtualEnvironmentProcess.Kill(true);
+        }
+
+        outputHelper.WriteLine("Create Virtual Environment Standard Output:");
+
+        CopyStreamToTestOutput($"python {prepareVirtualEnvironmentStartInfo.Arguments} (Standard Output)", createVirtualEnvironmentProcess.StandardOutput, outputHelper);
+        CopyStreamToTestOutput($"python {prepareVirtualEnvironmentStartInfo.Arguments} (Standard Error)", createVirtualEnvironmentProcess.StandardError, outputHelper);
+
+        if (!createVirtualEnvironmentProcessResult)
+        {
             throw new InvalidOperationException("Failed to create virtual environment.");
+        }
+
+        if (!withPip)
+        {
+            return;
         }
 
         var relativePipPath = Path.Combine(
@@ -346,12 +376,16 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         var installRequirementsProcess = Process.Start(installRequirementsStartInfo);
         var installRequirementsProcessResult = installRequirementsProcess!.WaitForExit(TimeSpan.FromMinutes(2));
 
+        if (!installRequirementsProcessResult)
+        {
+            installRequirementsProcess.Kill(true);
+        }
+
         CopyStreamToTestOutput("pip install -r requirements.txt (Standard Output)", installRequirementsProcess.StandardOutput, outputHelper);
         CopyStreamToTestOutput("pip install -r requirements.txt (Standard Error)", installRequirementsProcess.StandardError, outputHelper);
 
         if (!installRequirementsProcessResult)
         {
-            installRequirementsProcess.Kill(true);
             throw new InvalidOperationException("Failed to install requirements.");
         }
     }
@@ -390,11 +424,11 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void AddPythonApp_DoesNotThrowOnMissingVirtualEnvironment()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         // Should not throw - validation is deferred until runtime
         var exception = Record.Exception(() =>
-            builder.AddPythonApp("pythonProject", tempDir.Path, "main.py"));
+            builder.AddPythonApp("pythonProject", workspace.Path, "main.py"));
 
         Assert.Null(exception);
     }
@@ -403,11 +437,11 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public async Task WithVirtualEnvironment_UpdatesCommandToUseNewVirtualEnvironment()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var scriptName = "main.py";
 
-        builder.AddPythonApp("pythonProject", tempDir.Path, scriptName)
+        builder.AddPythonApp("pythonProject", workspace.Path, scriptName)
             .WithVirtualEnvironment("custom-venv");
 
         var app = builder.Build();
@@ -416,7 +450,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
 
         var pythonProjectResource = Assert.Single(executableResources.OfType<PythonAppResource>());
 
-        var expectedProjectDirectory = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, tempDir.Path));
+        var expectedProjectDirectory = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, workspace.Path));
 
         if (OperatingSystem.IsWindows())
         {
@@ -435,13 +469,13 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public async Task WithVirtualEnvironment_SupportsAbsolutePath()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
-        using var tempVenvDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var venvDir = workspace.CreateDirectory("venv");
 
         var scriptName = "main.py";
 
-        builder.AddPythonApp("pythonProject", tempDir.Path, scriptName)
-            .WithVirtualEnvironment(tempVenvDir.Path);
+        builder.AddPythonApp("pythonProject", workspace.Path, scriptName)
+            .WithVirtualEnvironment(venvDir.FullName);
 
         var app = builder.Build();
         var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -451,11 +485,11 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
 
         if (OperatingSystem.IsWindows())
         {
-            Assert.Equal(Path.Join(tempVenvDir.Path, "Scripts", "python.exe"), pythonProjectResource.Command);
+            Assert.Equal(Path.Join(venvDir.FullName, "Scripts", "python.exe"), pythonProjectResource.Command);
         }
         else
         {
-            Assert.Equal(Path.Join(tempVenvDir.Path, "bin", "python"), pythonProjectResource.Command);
+            Assert.Equal(Path.Join(venvDir.FullName, "bin", "python"), pythonProjectResource.Command);
         }
 
         var commandArguments = await ArgumentEvaluator.GetArgumentListAsync(pythonProjectResource, TestServiceProvider.Instance);
@@ -477,10 +511,10 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void WithVirtualEnvironment_ThrowsOnNullOrEmptyPath()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var scriptName = "main.py";
-        var resourceBuilder = builder.AddPythonApp("pythonProject", tempDir.Path, scriptName);
+        var resourceBuilder = builder.AddPythonApp("pythonProject", workspace.Path, scriptName);
 
         var nullException = Assert.Throws<ArgumentNullException>(() =>
             resourceBuilder.WithVirtualEnvironment(null!));
@@ -495,11 +529,11 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public async Task WithVirtualEnvironment_CanBeChainedWithOtherExtensions()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var scriptName = "main.py";
 
-        var resourceBuilder = builder.AddPythonApp("pythonProject", tempDir.Path, scriptName)
+        var resourceBuilder = builder.AddPythonApp("pythonProject", workspace.Path, scriptName)
             .WithVirtualEnvironment(".venv")
             .WithArgs("arg1", "arg2")
             .WithEnvironment("TEST_VAR", "test_value");
@@ -525,14 +559,15 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void WithVirtualEnvironment_UsesAppDirectoryWhenVenvExistsThere()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempAppDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var appDir = workspace.CreateDirectory("app");
 
         // Create .venv in the app directory
-        var appVenvPath = Path.Combine(tempAppDir.Path, ".venv");
+        var appVenvPath = Path.Combine(appDir.FullName, ".venv");
         Directory.CreateDirectory(appVenvPath);
 
         var scriptName = "main.py";
-        var resourceBuilder = builder.AddPythonApp("pythonProject", tempAppDir.Path, scriptName);
+        var resourceBuilder = builder.AddPythonApp("pythonProject", appDir.FullName, scriptName);
 
         var app = builder.Build();
         var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -541,7 +576,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         var pythonProjectResource = Assert.Single(executableResources.OfType<PythonAppResource>());
 
         // Should use the app directory .venv since it exists there
-        var expectedProjectDirectory = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, tempAppDir.Path));
+        var expectedProjectDirectory = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, appDir.FullName));
         var expectedVenvPath = Path.Combine(expectedProjectDirectory, ".venv");
 
         AssertPythonCommandPath(expectedVenvPath, pythonProjectResource.Command);
@@ -550,10 +585,10 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     [Fact]
     public void WithVirtualEnvironment_UsesAppHostDirectoryWhenVenvOnlyExistsThere()
     {
-        using var tempProjectDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
         using var builder = TestDistributedApplicationBuilder.Create(options =>
         {
-            options.ProjectDirectory = tempProjectDir.Path;
+            options.ProjectDirectory = workspace.Path;
         }).WithTestAndResourceLogging(outputHelper);
         
         // Create app directory as a subdirectory of AppHost (realistic scenario)
@@ -596,10 +631,10 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     [Fact]
     public void WithVirtualEnvironment_PrefersAppDirectoryWhenVenvExistsInBoth()
     {
-        using var tempProjectDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
         using var builder = TestDistributedApplicationBuilder.Create(options =>
         {
-            options.ProjectDirectory = tempProjectDir.Path;
+            options.ProjectDirectory = workspace.Path;
         }).WithTestAndResourceLogging(outputHelper);
         
         // Create app directory as a subdirectory of AppHost (realistic scenario)
@@ -646,12 +681,13 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void WithVirtualEnvironment_DefaultsToAppDirectoryWhenVenvExistsInNeither()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempAppDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var appDir = workspace.CreateDirectory("app");
 
         // Don't create .venv in either directory
 
         var scriptName = "main.py";
-        var resourceBuilder = builder.AddPythonApp("pythonProject", tempAppDir.Path, scriptName);
+        var resourceBuilder = builder.AddPythonApp("pythonProject", appDir.FullName, scriptName);
 
         var app = builder.Build();
         var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -660,7 +696,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         var pythonProjectResource = Assert.Single(executableResources.OfType<PythonAppResource>());
 
         // Should default to app directory when it doesn't exist in either location
-        var expectedProjectDirectory = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, tempAppDir.Path));
+        var expectedProjectDirectory = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, appDir.FullName));
         var expectedVenvPath = Path.Combine(expectedProjectDirectory, ".venv");
 
         AssertPythonCommandPath(expectedVenvPath, pythonProjectResource.Command);
@@ -669,10 +705,10 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     [Fact]
     public void WithVirtualEnvironment_ExplicitPath_UsesVerbatim()
     {
-        using var tempProjectDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
         using var builder = TestDistributedApplicationBuilder.Create(options =>
         {
-            options.ProjectDirectory = tempProjectDir.Path;
+            options.ProjectDirectory = workspace.Path;
         }).WithTestAndResourceLogging(outputHelper);
         
         // Create app directory as a subdirectory of AppHost
@@ -723,11 +759,11 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void WithUv_CreatesUvEnvironmentResource()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var scriptName = "main.py";
 
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, scriptName)
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, scriptName)
             .WithUv();
 
         var app = builder.Build();
@@ -737,7 +773,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         var installerResource = appModel.Resources.OfType<PythonInstallerResource>().Single();
         Assert.Equal("pythonProject-installer", installerResource.Name);
 
-        var expectedProjectDirectory = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, tempDir.Path));
+        var expectedProjectDirectory = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, workspace.Path));
         Assert.Equal(expectedProjectDirectory, installerResource.WorkingDirectory);
 
         // Verify the package manager annotation
@@ -754,11 +790,11 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public async Task WithUv_AddsUvSyncArgument()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var scriptName = "main.py";
 
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, scriptName)
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, scriptName)
             .WithUv();
 
         var app = builder.Build();
@@ -774,11 +810,11 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public async Task WithUv_AddsWaitForCompletionRelationship()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var scriptName = "main.py";
 
-        builder.AddPythonApp("pythonProject", tempDir.Path, scriptName)
+        builder.AddPythonApp("pythonProject", workspace.Path, scriptName)
             .WithUv();
 
         var app = builder.Build();
@@ -811,12 +847,12 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void WithUv_IsIdempotent()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var scriptName = "main.py";
 
         // Call WithUv twice
-        var pythonBuilder = builder.AddPythonApp("pythonProject", tempDir.Path, scriptName)
+        var pythonBuilder = builder.AddPythonApp("pythonProject", workspace.Path, scriptName)
             .WithUv()
             .WithUv();
 
@@ -832,11 +868,11 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void InstallerResourceHasCertificateTrustScopeNone()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var scriptName = "main.py";
 
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, scriptName)
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, scriptName)
             .WithPip();
 
         var app = builder.Build();
@@ -852,15 +888,39 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public void InstallerResourceHasHiddenOnCompletionAnnotation()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        var scriptName = "main.py";
+
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, scriptName)
+            .WithPip();
+
+        var app = builder.Build();
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        // Verify the installer resource exists
+        var installerResource = appModel.Resources.OfType<PythonInstallerResource>().Single();
+        Assert.Equal("pythonProject-installer", installerResource.Name);
+
+        // Verify the installer has HiddenBehavior.OnCompletion and exit code 0
+        Assert.True(installerResource.TryGetLastAnnotation<HiddenAnnotation>(out var hiddenAnnotation));
+        Assert.Equal(HiddenBehavior.OnCompletion, hiddenAnnotation.Behavior);
+        Assert.Contains(0, hiddenAnnotation.SuccessfulExitCodes);
+    }
+
+    [Fact]
     public void WithPip_AfterWithUv_ReplacesPackageManager()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var scriptName = "main.py";
 
         // Call WithUv then WithPip - WithPip should replace WithUv
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, scriptName)
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, scriptName)
             .WithUv()
             .WithPip();
 
@@ -886,12 +946,12 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void WithUv_AfterWithPip_ReplacesPackageManager()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var scriptName = "main.py";
 
         // Call WithPip then WithUv - WithUv should replace WithPip
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, scriptName)
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, scriptName)
             .WithPip()
             .WithUv();
 
@@ -916,9 +976,9 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void AddPythonApp_CreatesResourceWithScriptEntrypoint()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var pythonBuilder = builder.AddPythonApp("python-script", tempDir.Path, "main.py");
+        var pythonBuilder = builder.AddPythonApp("python-script", workspace.Path, "main.py");
 
         var app = builder.Build();
         var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -935,9 +995,9 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void AddPythonModule_CreatesResourceWithModuleEntrypoint()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var pythonBuilder = builder.AddPythonModule("flask-app", tempDir.Path, "flask");
+        var pythonBuilder = builder.AddPythonModule("flask-app", workspace.Path, "flask");
 
         var app = builder.Build();
         var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -954,9 +1014,9 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void AddPythonExecutable_CreatesResourceWithExecutableEntrypoint()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var pythonBuilder = builder.AddPythonExecutable("pytest", tempDir.Path, "pytest");
+        var pythonBuilder = builder.AddPythonExecutable("pytest", workspace.Path, "pytest");
 
         var app = builder.Build();
         var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -973,11 +1033,11 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public async Task AddPythonApp_SetsCorrectCommandAndArguments()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var scriptName = "main.py";
 
-        builder.AddPythonApp("pythonProject", tempDir.Path, scriptName);
+        builder.AddPythonApp("pythonProject", workspace.Path, scriptName);
 
         var app = builder.Build();
         var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -987,7 +1047,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
 
         Assert.Equal("pythonProject", pythonProjectResource.Name);
 
-        var expectedProjectDirectory = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, tempDir.Path));
+        var expectedProjectDirectory = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, workspace.Path));
         Assert.Equal(expectedProjectDirectory, pythonProjectResource.WorkingDirectory);
 
         if (OperatingSystem.IsWindows())
@@ -1009,11 +1069,11 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public async Task AddPythonModule_SetsCorrectCommandAndArguments()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var moduleName = "flask";
 
-        builder.AddPythonModule("pythonProject", tempDir.Path, moduleName);
+        builder.AddPythonModule("pythonProject", workspace.Path, moduleName);
 
         var app = builder.Build();
         var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -1021,7 +1081,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
 
         var pythonProjectResource = Assert.Single(executableResources.OfType<PythonAppResource>());
 
-        var expectedProjectDirectory = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, tempDir.Path));
+        var expectedProjectDirectory = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, workspace.Path));
 
         if (OperatingSystem.IsWindows())
         {
@@ -1043,11 +1103,11 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public async Task AddPythonExecutable_SetsCorrectCommandAndArguments()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var executableName = "pytest";
 
-        builder.AddPythonExecutable("pythonProject", tempDir.Path, executableName);
+        builder.AddPythonExecutable("pythonProject", workspace.Path, executableName);
 
         var app = builder.Build();
         var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -1055,7 +1115,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
 
         var pythonProjectResource = Assert.Single(executableResources.OfType<PythonAppResource>());
 
-        var expectedProjectDirectory = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, tempDir.Path));
+        var expectedProjectDirectory = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, workspace.Path));
 
         if (OperatingSystem.IsWindows())
         {
@@ -1076,9 +1136,9 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public async Task AddPythonModule_WithArgs_AddsArgumentsCorrectly()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var pythonBuilder = builder.AddPythonModule("flask-app", tempDir.Path, "flask")
+        var pythonBuilder = builder.AddPythonModule("flask-app", workspace.Path, "flask")
             .WithArgs("run", "--debug", "--host=0.0.0.0");
 
         var app = builder.Build();
@@ -1100,9 +1160,9 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public async Task AddPythonApp_WithArgs_AddsArgumentsCorrectly()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var pythonBuilder = builder.AddPythonApp("python-app", tempDir.Path, "main.py")
+        var pythonBuilder = builder.AddPythonApp("python-app", workspace.Path, "main.py")
             .WithArgs("arg1", "arg2");
 
         var app = builder.Build();
@@ -1122,9 +1182,9 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public async Task AddPythonExecutable_WithArgs_AddsArgumentsCorrectly()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var pythonBuilder = builder.AddPythonExecutable("pytest", tempDir.Path, "pytest")
+        var pythonBuilder = builder.AddPythonExecutable("pytest", workspace.Path, "pytest")
             .WithArgs("-q", "--verbose");
 
         var app = builder.Build();
@@ -1143,10 +1203,10 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public async Task WithEntrypoint_ChangesEntrypointTypeAndValue()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         // Start with a script
-        var pythonBuilder = builder.AddPythonApp("python-app", tempDir.Path, "main.py")
+        var pythonBuilder = builder.AddPythonApp("python-app", workspace.Path, "main.py")
             .WithArgs("arg1", "arg2");
 
         // Change to a module
@@ -1163,24 +1223,20 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         Assert.Equal(EntrypointType.Module, entrypointAnnotation.Type);
         Assert.Equal("uvicorn", entrypointAnnotation.Entrypoint);
 
-        // Verify arguments
+        // Arguments for the previous entrypoint are cleared, while arguments added after the switch remain.
         var commandArguments = await ArgumentEvaluator.GetArgumentListAsync(resource, TestServiceProvider.Instance);
 
-        Assert.Equal(4, commandArguments.Count);
-        Assert.Equal("-m", commandArguments[0]);
-        Assert.Equal("uvicorn", commandArguments[1]);
-        Assert.Equal("main:app", commandArguments[2]);
-        Assert.Equal("--reload", commandArguments[3]);
+        Assert.Equal(["-m", "uvicorn", "main:app", "--reload"], commandArguments);
     }
 
     [Fact]
     public void WithEntrypoint_UpdatesCommandForExecutableType()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         // Start with a script
-        var pythonBuilder = builder.AddPythonApp("python-app", tempDir.Path, "main.py");
+        var pythonBuilder = builder.AddPythonApp("python-app", workspace.Path, "main.py");
 
         // Get the initial command (should be python executable)
         var initialCommand = pythonBuilder.Resource.Command;
@@ -1225,9 +1281,9 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void WithEntrypoint_ThrowsOnNullOrEmptyEntrypoint()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var resourceBuilder = builder.AddPythonApp("pythonProject", tempDir.Path, "main.py");
+        var resourceBuilder = builder.AddPythonApp("pythonProject", workspace.Path, "main.py");
 
         var nullException = Assert.Throws<ArgumentNullException>(() =>
             resourceBuilder.WithEntrypoint(EntrypointType.Module, null!));
@@ -1238,12 +1294,297 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         Assert.Equal("entrypoint", emptyException.ParamName);
     }
 
+    [Theory]
+    [InlineData(EntrypointType.Script, "other.py", "script")]
+    [InlineData(EntrypointType.Script, "./other.py", "script")]
+    [InlineData(EntrypointType.Module, "mymodule", "module")]
+    [InlineData(EntrypointType.Executable, "pytest", "executable")]
+    public async Task PublishWithExistingDockerfileThrowsWhenEntrypointIsChanged(EntrypointType entrypointType, string entrypoint, string expectedKind)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path);
+
+        var sourceDir = CreatePythonAppDirectoryWithDockerfile(workspace);
+        var app = builder.AddPythonApp("api", sourceDir, "main.py")
+            .WithEntrypoint(entrypointType, entrypoint);
+
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => ManifestUtils.GetManifest(app.Resource, workspace.Path));
+
+        Assert.Equal(
+            $"Python app resource 'api' is configured to run {expectedKind} '{entrypoint}', but publish is using the existing Dockerfile '{Path.Combine(sourceDir, "Dockerfile")}'. " +
+            "An existing Dockerfile entrypoint cannot be changed automatically from WithEntrypoint. " +
+            "Remove or rename the Dockerfile so Aspire can generate one, or call PublishAsDockerFile(...) and set the container entrypoint explicitly.",
+            exception.Message);
+    }
+
+    [Fact]
+    public async Task PublishModelWithExistingDockerfileThrowsWhenEntrypointIsChanged()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path);
+
+        builder.AddPythonApp("api", CreatePythonAppDirectoryWithDockerfile(workspace), "main.py")
+            .WithEntrypoint(EntrypointType.Module, "mymodule");
+
+        using var app = builder.Build();
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => ManifestUtils.GetManifestForModel(appModel, workspace.Path));
+
+        Assert.Contains("module 'mymodule'", exception.Message);
+        Assert.Contains("WithEntrypoint", exception.Message);
+        Assert.Contains("Dockerfile", exception.Message);
+    }
+
+    [Fact]
+    public async Task PublishPipelineWithExistingDockerfileThrowsFromValidationStepWhenEntrypointIsChanged()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: "validate-python-dockerfile-entrypoint-api");
+        builder.Services.AddSingleton<IPipelineActivityReporter, NullPublishingActivityReporter>();
+
+        builder.AddPythonApp("api", CreatePythonAppDirectoryWithDockerfile(workspace), "main.py")
+            .WithEntrypoint(EntrypointType.Module, "mymodule");
+
+        using var app = builder.Build();
+        var pipeline = app.Services.GetRequiredService<IDistributedApplicationPipeline>();
+        var context = CreatePipelineContext(app);
+
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => pipeline.ExecuteAsync(context));
+
+        Assert.Contains("module 'mymodule'", exception.Message);
+        Assert.Contains("WithEntrypoint", exception.Message);
+        Assert.Contains("Dockerfile", exception.Message);
+    }
+
+    [Fact]
+    public async Task PublishWithExistingDockerfileAllowsEntrypointFromAddMethod()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path);
+
+        var sourceDir = CreatePythonAppDirectoryWithDockerfile(workspace);
+        IResource[] resources =
+        [
+            builder.AddPythonApp("script-app", sourceDir, "main.py").Resource,
+            builder.AddPythonModule("module-app", sourceDir, "mymodule").Resource,
+            builder.AddPythonExecutable("executable-app", sourceDir, "pytest").Resource,
+            builder.AddUvicornApp("uvicorn-app", sourceDir, "main:app").Resource
+        ];
+
+        foreach (var resource in resources)
+        {
+            var manifest = await ManifestUtils.GetManifest(resource, workspace.Path);
+
+            Assert.Equal("container.v1", manifest["type"]?.ToString());
+        }
+    }
+
+    [Fact]
+    public async Task PublishWithExistingDockerfileAllowsRestatedEntrypoint()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path);
+
+        var app = builder.AddPythonApp("api", CreatePythonAppDirectoryWithDockerfile(workspace), "main.py")
+            .WithEntrypoint(EntrypointType.Script, "main.py");
+
+        var manifest = await ManifestUtils.GetManifest(app.Resource, workspace.Path);
+
+        Assert.Equal("container.v1", manifest["type"]?.ToString());
+    }
+
+    [Fact]
+    public async Task PublishWithExistingDockerfileAllowsRestatedScriptEntrypointWithRelativePrefix()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path);
+
+        // Script entrypoints are relative to the app directory, so "./main.py" names the same file as "main.py".
+        var app = builder.AddPythonApp("api", CreatePythonAppDirectoryWithDockerfile(workspace), "main.py")
+            .WithEntrypoint(EntrypointType.Script, "./main.py");
+
+        var manifest = await ManifestUtils.GetManifest(app.Resource, workspace.Path);
+
+        Assert.Equal("container.v1", manifest["type"]?.ToString());
+    }
+
+    [Fact]
+    public async Task PublishWithExistingDockerfileAllowsExplicitEntrypointOverride()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path);
+
+        var app = builder.AddPythonApp("api", CreatePythonAppDirectoryWithDockerfile(workspace), "main.py")
+            .WithEntrypoint(EntrypointType.Module, "mymodule")
+            .PublishAsDockerFile(container => container.WithEntrypoint("/app/run"));
+
+        var manifest = await ManifestUtils.GetManifest(app.Resource, workspace.Path);
+
+        Assert.Equal("container.v1", manifest["type"]?.ToString());
+        Assert.Equal("/app/run", manifest["entrypoint"]?.ToString());
+    }
+
+    [Fact]
+    public async Task PublishWithoutDockerfileGeneratesDockerfileWhenEntrypointIsChanged()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var sourceDir = workspace.CreateDirectory("source");
+        var outputDir = workspace.CreateDirectory("output");
+
+        File.WriteAllText(Path.Combine(sourceDir.FullName, "main.py"), "print('Hello from Python!')");
+
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputDir.FullName, step: "publish-manifest");
+        builder.AddPythonApp("api", sourceDir.FullName, "main.py")
+            .WithEntrypoint(EntrypointType.Module, "mymodule");
+
+        builder.Build().Run();
+
+        var content = await File.ReadAllTextAsync(Path.Combine(outputDir.FullName, "api.Dockerfile"));
+
+        await Verify(content);
+    }
+
+    [Fact]
+    public async Task PublishPipelineWithoutDockerfileDoesNotFailValidationStepWhenEntrypointIsChanged()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: "validate-python-dockerfile-entrypoint-api");
+        builder.Services.AddSingleton<IPipelineActivityReporter, NullPublishingActivityReporter>();
+
+        // Without an existing Dockerfile Aspire generates one that runs the requested entrypoint,
+        // which PublishWithoutDockerfileGeneratesDockerfileWhenEntrypointIsChanged covers through the manifest.
+        builder.AddPythonApp("api", workspace.CreateDirectory("source").FullName, "main.py")
+            .WithEntrypoint(EntrypointType.Module, "mymodule");
+
+        using var app = builder.Build();
+        var pipeline = app.Services.GetRequiredService<IDistributedApplicationPipeline>();
+
+        await pipeline.ExecuteAsync(CreatePipelineContext(app));
+    }
+
+    [Fact]
+    public async Task PublishAsDockerFileWithDockerfileThrowsFromValidationStepWhenEntrypointIsChanged()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: "validate-python-dockerfile-entrypoint-api");
+        builder.Services.AddSingleton<IPipelineActivityReporter, NullPublishingActivityReporter>();
+
+        var sourceDir = CreatePythonAppDirectoryWithDockerfile(workspace);
+        var publishDockerfile = CreateDockerfile(sourceDir, "Dockerfile.prod");
+        builder.AddPythonApp("api", sourceDir, "main.py")
+            .WithEntrypoint(EntrypointType.Module, "mymodule")
+            .PublishAsDockerFile(container => container.WithDockerfile(sourceDir, publishDockerfile));
+
+        using var app = builder.Build();
+        var pipeline = app.Services.GetRequiredService<IDistributedApplicationPipeline>();
+        var context = CreatePipelineContext(app);
+
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => pipeline.ExecuteAsync(context));
+
+        Assert.Contains("module 'mymodule'", exception.Message);
+        Assert.Contains(publishDockerfile, exception.Message);
+    }
+
+    [Fact]
+    public async Task PublishAsDockerFileWithDockerfileAndExplicitEntrypointPassesValidationStep()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: "validate-python-dockerfile-entrypoint-api");
+        builder.Services.AddSingleton<IPipelineActivityReporter, NullPublishingActivityReporter>();
+
+        var sourceDir = CreatePythonAppDirectoryWithDockerfile(workspace);
+        var publishDockerfile = CreateDockerfile(sourceDir, "Dockerfile.prod");
+        builder.AddPythonApp("api", sourceDir, "main.py")
+            .WithEntrypoint(EntrypointType.Module, "mymodule")
+            .PublishAsDockerFile(container => container.WithDockerfile(sourceDir, publishDockerfile).WithEntrypoint("/app/run"));
+
+        using var app = builder.Build();
+        var pipeline = app.Services.GetRequiredService<IDistributedApplicationPipeline>();
+
+        await pipeline.ExecuteAsync(CreatePipelineContext(app));
+    }
+
+    [Fact]
+    public async Task PublishPipelineValidationStepIsNoOpForResourceExcludedFromManifest()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        builder.Services.AddSingleton<IPipelineActivityReporter, NullPublishingActivityReporter>();
+
+        var sourceDir = CreatePythonAppDirectoryWithDockerfile(workspace);
+        builder.AddPythonApp("excluded", sourceDir, "main.py")
+            .WithEntrypoint(EntrypointType.Module, "mymodule")
+            .ExcludeFromManifest();
+        builder.AddPythonApp("sibling", sourceDir, "main.py");
+
+        using var app = builder.Build();
+        var pipeline = (DistributedApplicationPipeline)app.Services.GetRequiredService<IDistributedApplicationPipeline>();
+        var context = CreatePipelineContext(app);
+
+        var validationStepNames = (await pipeline.ResolveStepsAsync(context))
+            .Select(step => step.Name)
+            .Where(name => name.StartsWith("validate-python-dockerfile-entrypoint-", StringComparison.Ordinal))
+            .ToList();
+
+        foreach (var stepName in validationStepNames)
+        {
+            await pipeline.ExecuteStepSequentiallyAsync(stepName, context);
+        }
+
+        Assert.Equal(
+            ["validate-python-dockerfile-entrypoint-excluded", "validate-python-dockerfile-entrypoint-sibling"],
+            validationStepNames.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task PublishPipelineRunsValidationStepBeforeImageBuildStep()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        builder.Services.AddSingleton<IPipelineActivityReporter, NullPublishingActivityReporter>();
+
+        builder.AddPythonApp("api", CreatePythonAppDirectoryWithDockerfile(workspace), "main.py")
+            .WithEntrypoint(EntrypointType.Module, "mymodule");
+
+        using var app = builder.Build();
+        var pipeline = (DistributedApplicationPipeline)app.Services.GetRequiredService<IDistributedApplicationPipeline>();
+
+        var steps = (await pipeline.ResolveStepsAsync(CreatePipelineContext(app)))
+            .ToDictionary(step => step.Name, StringComparer.Ordinal);
+
+        // Compute environments such as Azure Container Apps depend on the image build step without the aggregate Build step.
+        var buildStepClosure = DistributedApplicationPipeline.ComputeTransitiveDependencies(steps["build-api"], steps);
+
+        Assert.Contains(buildStepClosure, step => step.Name == "validate-python-dockerfile-entrypoint-api");
+    }
+
+    [Fact]
+    public async Task PublishManifestOmitsResourceExcludedFromManifestWithExistingDockerfileAndChangedEntrypoint()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path);
+
+        var sourceDir = CreatePythonAppDirectoryWithDockerfile(workspace);
+        builder.AddPythonApp("excluded", sourceDir, "main.py")
+            .WithEntrypoint(EntrypointType.Module, "mymodule")
+            .ExcludeFromManifest();
+        builder.AddPythonApp("sibling", sourceDir, "main.py");
+
+        using var app = builder.Build();
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        var manifest = await ManifestUtils.GetManifestForModel(appModel, workspace.Path);
+
+        Assert.Equal(["sibling"], manifest["resources"]!.AsObject().Select(resource => resource.Key));
+    }
+
     [Fact]
     public async Task WithUv_GeneratesDockerfileInPublishMode()
     {
-        using var sourceDir = new TestTempDirectory();
-        using var outputDir = new TestTempDirectory();
-        var projectDirectory = sourceDir.Path;
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var sourceDir = workspace.CreateDirectory("source");
+        var outputDir = workspace.CreateDirectory("output");
+        var projectDirectory = sourceDir.FullName;
 
         // Create a UV-based Python project with pyproject.toml and uv.lock
         var pyprojectContent = """
@@ -1273,7 +1614,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
 
         var manifestPath = Path.Combine(projectDirectory, "aspire-manifest.json");
 
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputDir.Path, step: "publish-manifest");
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputDir.FullName, step: "publish-manifest");
 
         // Add Python resources with different entrypoint types
         builder.AddPythonApp("script-app", projectDirectory, "main.py")
@@ -1290,13 +1631,13 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         app.Run();
 
         // Verify that Dockerfiles were generated for each entrypoint type
-        var scriptDockerfilePath = Path.Combine(outputDir.Path, "script-app.Dockerfile");
+        var scriptDockerfilePath = Path.Combine(outputDir.FullName, "script-app.Dockerfile");
         Assert.True(File.Exists(scriptDockerfilePath), "Dockerfile should be generated for script entrypoint");
 
-        var moduleDockerfilePath = Path.Combine(outputDir.Path, "module-app.Dockerfile");
+        var moduleDockerfilePath = Path.Combine(outputDir.FullName, "module-app.Dockerfile");
         Assert.True(File.Exists(moduleDockerfilePath), "Dockerfile should be generated for module entrypoint");
 
-        var executableDockerfilePath = Path.Combine(outputDir.Path, "executable-app.Dockerfile");
+        var executableDockerfilePath = Path.Combine(outputDir.FullName, "executable-app.Dockerfile");
         Assert.True(File.Exists(executableDockerfilePath), "Dockerfile should be generated for executable entrypoint");
 
         var scriptDockerfileContent = File.ReadAllText(scriptDockerfilePath);
@@ -1311,9 +1652,10 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task WithUv_GeneratesDockerfileInPublishMode_WithoutUvLock()
     {
-        using var sourceDir = new TestTempDirectory();
-        using var outputDir = new TestTempDirectory();
-        var projectDirectory = sourceDir.Path;
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var sourceDir = workspace.CreateDirectory("source");
+        var outputDir = workspace.CreateDirectory("output");
+        var projectDirectory = sourceDir.FullName;
 
         // Create a UV-based Python project with pyproject.toml but NO uv.lock
         var pyprojectContent = """
@@ -1338,7 +1680,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
 
         var manifestPath = Path.Combine(projectDirectory, "aspire-manifest.json");
 
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputDir.Path, step: "publish-manifest");
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputDir.FullName, step: "publish-manifest");
 
         // Add Python resources with different entrypoint types
         builder.AddPythonApp("script-app", projectDirectory, "main.py")
@@ -1355,13 +1697,13 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         app.Run();
 
         // Verify that Dockerfiles were generated for each entrypoint type
-        var scriptDockerfilePath = Path.Combine(outputDir.Path, "script-app.Dockerfile");
+        var scriptDockerfilePath = Path.Combine(outputDir.FullName, "script-app.Dockerfile");
         Assert.True(File.Exists(scriptDockerfilePath), "Dockerfile should be generated for script entrypoint");
 
-        var moduleDockerfilePath = Path.Combine(outputDir.Path, "module-app.Dockerfile");
+        var moduleDockerfilePath = Path.Combine(outputDir.FullName, "module-app.Dockerfile");
         Assert.True(File.Exists(moduleDockerfilePath), "Dockerfile should be generated for module entrypoint");
 
-        var executableDockerfilePath = Path.Combine(outputDir.Path, "executable-app.Dockerfile");
+        var executableDockerfilePath = Path.Combine(outputDir.FullName, "executable-app.Dockerfile");
         Assert.True(File.Exists(executableDockerfilePath), "Dockerfile should be generated for executable entrypoint");
 
         var scriptDockerfileContent = File.ReadAllText(scriptDockerfilePath);
@@ -1379,10 +1721,10 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task WithDebugSupport_RemovesScriptArgumentForScriptEntrypoint()
+    public async Task WithDebugSupport_KeepsScriptArgumentInTheAppModelForScriptEntrypoint()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var runSessionInfo = new RunSessionInfo
         {
@@ -1394,9 +1736,9 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         builder.Configuration["DEBUG_SESSION_INFO"] = JsonSerializer.Serialize(runSessionInfo);
         builder.Configuration["DEBUG_SESSION_PORT"] = "5678";
 
-        var appDirectory = Path.Combine(tempDir.Path, "myapp");
+        var appDirectory = Path.Combine(workspace.Path, "myapp");
         Directory.CreateDirectory(appDirectory);
-        var virtualEnvironmentPath = Path.Combine(tempDir.Path, ".venv");
+        var virtualEnvironmentPath = Path.Combine(workspace.Path, ".venv");
         Directory.CreateDirectory(virtualEnvironmentPath);
         var scriptPath = "main.py";
 
@@ -1411,17 +1753,23 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         // Use ArgumentEvaluator to get the resolved argument list (after callbacks are applied)
         var commandArguments = await ArgumentEvaluator.GetArgumentListAsync(resource, app.Services);
 
-        // Verify the script path was removed but other args remain
+        // The entrypoint stays in the app model even during a debug session; withholding it from the launched
+        // program is handled when the DCP executable is created (see DcpExecutorTests).
         Assert.Collection(commandArguments,
+            arg => Assert.Equal("main.py", arg),
             arg => Assert.Equal("arg1", arg),
             arg => Assert.Equal("arg2", arg));
+
+        // The "python" launch configuration owns the launch tool arguments, which is what makes DCP withhold them.
+        var debugAnnotation = resource.Annotations.OfType<SupportsDebuggingAnnotation>().Last();
+        Assert.True(resource.HasLaunchToolArgsOwnedBy(debugAnnotation));
     }
 
     [Fact]
     public async Task WithDebugSupport_DoesntRemoveScriptArgumentForScriptEntrypoint_WhenResourceTypeNotSupported()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         // Set DEBUG_SESSION_INFO to trigger VS Code debug support callback
         var runSessionInfo = new RunSessionInfo
@@ -1432,9 +1780,9 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         builder.Configuration["DEBUG_SESSION_INFO"] = JsonSerializer.Serialize(runSessionInfo);
         builder.Configuration["DEBUG_SESSION_PORT"] = "5678";
 
-        var appDirectory = Path.Combine(tempDir.Path, "myapp");
+        var appDirectory = Path.Combine(workspace.Path, "myapp");
         Directory.CreateDirectory(appDirectory);
-        var virtualEnvironmentPath = Path.Combine(tempDir.Path, ".venv");
+        var virtualEnvironmentPath = Path.Combine(workspace.Path, ".venv");
         Directory.CreateDirectory(virtualEnvironmentPath);
         var scriptPath = "main.py";
 
@@ -1457,10 +1805,10 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task WithDebugSupport_RemovesModuleArgumentsForModuleEntrypoint()
+    public async Task WithDebugSupport_KeepsModuleArgumentsInTheAppModelForModuleEntrypoint()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var runSessionInfo = new RunSessionInfo
         {
@@ -1472,9 +1820,9 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         builder.Configuration["DEBUG_SESSION_INFO"] = JsonSerializer.Serialize(runSessionInfo);
         builder.Configuration["DEBUG_SESSION_PORT"] = "5678";
 
-        var appDirectory = Path.Combine(tempDir.Path, "myapp");
+        var appDirectory = Path.Combine(workspace.Path, "myapp");
         Directory.CreateDirectory(appDirectory);
-        var virtualEnvironmentPath = Path.Combine(tempDir.Path, ".venv");
+        var virtualEnvironmentPath = Path.Combine(workspace.Path, ".venv");
         Directory.CreateDirectory(virtualEnvironmentPath);
         var moduleName = "flask";
 
@@ -1489,26 +1837,33 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         // Use ArgumentEvaluator to get the resolved argument list (after callbacks are applied)
         var commandArguments = await ArgumentEvaluator.GetArgumentListAsync(resource, app.Services);
 
-        // Verify "-m" and module name were removed but other args remain
+        // The entrypoint stays in the app model even during a debug session; withholding it from the launched
+        // program is handled when the DCP executable is created (see DcpExecutorTests).
         Assert.Collection(commandArguments,
+            arg => Assert.Equal("-m", arg),
+            arg => Assert.Equal("flask", arg),
             arg => Assert.Equal("run", arg));
+
+        // The "python" launch configuration owns the launch tool arguments, which is what makes DCP withhold them.
+        var debugAnnotation = resource.Annotations.OfType<SupportsDebuggingAnnotation>().Last();
+        Assert.True(resource.HasLaunchToolArgsOwnedBy(debugAnnotation));
     }
 
     [Fact]
-    public void WithDebugSupport_PopulatesWorkingDirectory_ForScriptEntrypoint()
+    public async Task WithDebugSupport_PopulatesWorkingDirectory_ForScriptEntrypoint()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var appDirectory = Path.Combine(tempDir.Path, "myapp");
+        var appDirectory = Path.Combine(workspace.Path, "myapp");
         Directory.CreateDirectory(appDirectory);
-        var virtualEnvironmentPath = Path.Combine(tempDir.Path, ".venv");
+        var virtualEnvironmentPath = Path.Combine(workspace.Path, ".venv");
         Directory.CreateDirectory(virtualEnvironmentPath);
 
         var pythonApp = builder.AddPythonApp("myapp", appDirectory, "main.py")
             .WithVirtualEnvironment(virtualEnvironmentPath);
 
-        var launchConfig = InvokeLaunchConfigurationAnnotator(pythonApp.Resource);
+        var launchConfig = await CreateLaunchConfigurationAsync(pythonApp.Resource);
 
         Assert.Equal(appDirectory, launchConfig.WorkingDirectory);
         Assert.Equal(Path.Combine(appDirectory, "main.py"), launchConfig.ProgramPath);
@@ -1516,20 +1871,20 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void WithDebugSupport_PopulatesWorkingDirectory_ForModuleEntrypoint()
+    public async Task WithDebugSupport_PopulatesWorkingDirectory_ForModuleEntrypoint()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var appDirectory = Path.Combine(tempDir.Path, "myapp");
+        var appDirectory = Path.Combine(workspace.Path, "myapp");
         Directory.CreateDirectory(appDirectory);
-        var virtualEnvironmentPath = Path.Combine(tempDir.Path, ".venv");
+        var virtualEnvironmentPath = Path.Combine(workspace.Path, ".venv");
         Directory.CreateDirectory(virtualEnvironmentPath);
 
         var pythonApp = builder.AddPythonModule("myapp", appDirectory, "flask")
             .WithVirtualEnvironment(virtualEnvironmentPath);
 
-        var launchConfig = InvokeLaunchConfigurationAnnotator(pythonApp.Resource);
+        var launchConfig = await CreateLaunchConfigurationAsync(pythonApp.Resource);
 
         Assert.Equal(appDirectory, launchConfig.WorkingDirectory);
         Assert.Equal("flask", launchConfig.Module);
@@ -1540,21 +1895,21 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void WithDebugSupport_PopulatesWorkingDirectory_ForExecutableEntrypoint()
+    public async Task WithDebugSupport_PopulatesWorkingDirectory_ForExecutableEntrypoint()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var appDirectory = Path.Combine(tempDir.Path, "myapp");
+        var appDirectory = Path.Combine(workspace.Path, "myapp");
         Directory.CreateDirectory(appDirectory);
-        var virtualEnvironmentPath = Path.Combine(tempDir.Path, ".venv");
+        var virtualEnvironmentPath = Path.Combine(workspace.Path, ".venv");
         Directory.CreateDirectory(virtualEnvironmentPath);
 
         var pythonApp = builder.AddPythonExecutable("myapp", appDirectory, "uvicorn")
             .WithVirtualEnvironment(virtualEnvironmentPath)
             .WithDebugging();
 
-        var launchConfig = InvokeLaunchConfigurationAnnotator(pythonApp.Resource);
+        var launchConfig = await CreateLaunchConfigurationAsync(pythonApp.Resource);
 
         Assert.Equal(appDirectory, launchConfig.WorkingDirectory);
         Assert.Equal("uvicorn", launchConfig.Module);
@@ -1564,16 +1919,16 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void WithDebugSupport_PropagatesWorkingDirectoryOverride_ForExecutableEntrypoint()
+    public async Task WithDebugSupport_PropagatesWorkingDirectoryOverride_ForExecutableEntrypoint()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var appDirectory = Path.Combine(tempDir.Path, "myapp");
+        var appDirectory = Path.Combine(workspace.Path, "myapp");
         Directory.CreateDirectory(appDirectory);
-        var virtualEnvironmentPath = Path.Combine(tempDir.Path, ".venv");
+        var virtualEnvironmentPath = Path.Combine(workspace.Path, ".venv");
         Directory.CreateDirectory(virtualEnvironmentPath);
-        var customWorkingDirectory = Path.Combine(tempDir.Path, "custom");
+        var customWorkingDirectory = Path.Combine(workspace.Path, "custom");
         Directory.CreateDirectory(customWorkingDirectory);
 
         var pythonApp = builder.AddPythonExecutable("myapp", appDirectory, "uvicorn")
@@ -1581,7 +1936,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
             .WithDebugging()
             .WithWorkingDirectory(customWorkingDirectory);
 
-        var launchConfig = InvokeLaunchConfigurationAnnotator(pythonApp.Resource);
+        var launchConfig = await CreateLaunchConfigurationAsync(pythonApp.Resource);
 
         var expectedWorkingDirectory = PathNormalizer.NormalizePathForCurrentPlatform(
             Path.Combine(builder.AppHostDirectory, customWorkingDirectory));
@@ -1591,23 +1946,23 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void WithDebugSupport_PropagatesWorkingDirectoryOverride()
+    public async Task WithDebugSupport_PropagatesWorkingDirectoryOverride()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var appDirectory = Path.Combine(tempDir.Path, "myapp");
+        var appDirectory = Path.Combine(workspace.Path, "myapp");
         Directory.CreateDirectory(appDirectory);
-        var virtualEnvironmentPath = Path.Combine(tempDir.Path, ".venv");
+        var virtualEnvironmentPath = Path.Combine(workspace.Path, ".venv");
         Directory.CreateDirectory(virtualEnvironmentPath);
-        var customWorkingDirectory = Path.Combine(tempDir.Path, "custom");
+        var customWorkingDirectory = Path.Combine(workspace.Path, "custom");
         Directory.CreateDirectory(customWorkingDirectory);
 
         var pythonApp = builder.AddPythonApp("myapp", appDirectory, "main.py")
             .WithVirtualEnvironment(virtualEnvironmentPath)
             .WithWorkingDirectory(customWorkingDirectory);
 
-        var launchConfig = InvokeLaunchConfigurationAnnotator(pythonApp.Resource);
+        var launchConfig = await CreateLaunchConfigurationAsync(pythonApp.Resource);
 
         var expectedWorkingDirectory = PathNormalizer.NormalizePathForCurrentPlatform(
             Path.Combine(builder.AppHostDirectory, customWorkingDirectory));
@@ -1615,24 +1970,18 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         Assert.Equal(Path.Combine(expectedWorkingDirectory, "main.py"), launchConfig.ProgramPath);
     }
 
-    private static PythonLaunchConfiguration InvokeLaunchConfigurationAnnotator(IResource resource)
+    private static async Task<PythonLaunchConfiguration> CreateLaunchConfigurationAsync(IResource resource)
     {
-        Assert.True(resource.TryGetLastAnnotation<SupportsDebuggingAnnotation>(out var supportsDebugging));
-
-        var exe = Executable.Create("test", "python");
-        supportsDebugging.LaunchConfigurationAnnotator(exe, ExecutableLaunchMode.Debug);
-
-        Assert.True(exe.TryGetAnnotationAsObjectList<PythonLaunchConfiguration>(
-            Executable.LaunchConfigurationsAnnotation,
-            out var launchConfigs));
-        return Assert.Single(launchConfigs);
+        var callbackContext = LaunchConfigurationTestHelpers.CreateCallbackContext(resource);
+        return Assert.IsType<PythonLaunchConfiguration>(
+            await LaunchConfigurationTestHelpers.InvokeLaunchConfigurationProducerAsync(resource, callbackContext));
     }
 
     [Fact]
     public async Task WithDebugSupport_DoesntRemoveModuleArgumentsForModuleEntrypoint_WhenResourceTypeNotSupported()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var runSessionInfo = new RunSessionInfo
         {
@@ -1643,9 +1992,9 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         builder.Configuration["DEBUG_SESSION_INFO"] = JsonSerializer.Serialize(runSessionInfo);
         builder.Configuration["DEBUG_SESSION_PORT"] = "5678";
 
-        var appDirectory = Path.Combine(tempDir.Path, "myapp");
+        var appDirectory = Path.Combine(workspace.Path, "myapp");
         Directory.CreateDirectory(appDirectory);
-        var virtualEnvironmentPath = Path.Combine(tempDir.Path, ".venv");
+        var virtualEnvironmentPath = Path.Combine(workspace.Path, ".venv");
         Directory.CreateDirectory(virtualEnvironmentPath);
         var moduleName = "flask";
 
@@ -1671,14 +2020,14 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public async Task WithDebugSupport_ExecutableTypeDoesNotModifyArgs()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         // Set DEBUG_SESSION_INFO to trigger VS Code debug support callback
         builder.Configuration["DEBUG_SESSION_INFO"] = "{}";
 
-        var appDirectory = Path.Combine(tempDir.Path, "myapp");
+        var appDirectory = Path.Combine(workspace.Path, "myapp");
         Directory.CreateDirectory(appDirectory);
-        var virtualEnvironmentPath = Path.Combine(tempDir.Path, ".venv");
+        var virtualEnvironmentPath = Path.Combine(workspace.Path, ".venv");
         Directory.CreateDirectory(virtualEnvironmentPath);
         var executableName = "myexe";
 
@@ -1703,9 +2052,9 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public async Task PythonApp_SetsPythonUtf8EnvironmentVariable_OnWindowsInRunMode()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run).WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, "main.py");
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, "main.py");
 
         var app = builder.Build();
         var environmentVariables = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(
@@ -1725,9 +2074,9 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public async Task PythonApp_DoesNotSetPythonUtf8EnvironmentVariable_OnNonWindowsPlatforms()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run).WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, "main.py");
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, "main.py");
 
         var app = builder.Build();
         var environmentVariables = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(
@@ -1743,9 +2092,9 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public async Task PythonApp_DoesNotSetPythonUtf8EnvironmentVariable_InPublishMode()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish).WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, "main.py");
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, "main.py");
 
         var app = builder.Build();
         var environmentVariables = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(
@@ -1758,9 +2107,10 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task WithUv_CustomBaseImages_GeneratesDockerfileWithCustomImages()
     {
-        using var sourceDir = new TestTempDirectory();
-        using var outputDir = new TestTempDirectory();
-        var projectDirectory = sourceDir.Path;
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var sourceDir = workspace.CreateDirectory("source");
+        var outputDir = workspace.CreateDirectory("output");
+        var projectDirectory = sourceDir.FullName;
 
         // Create a UV-based Python project with pyproject.toml and uv.lock
         var pyprojectContent = """
@@ -1788,7 +2138,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         File.WriteAllText(Path.Combine(projectDirectory, "uv.lock"), uvLockContent);
         File.WriteAllText(Path.Combine(projectDirectory, "main.py"), scriptContent);
 
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputDir.Path, step: "publish-manifest");
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputDir.FullName, step: "publish-manifest");
 
         // Add Python resource with custom base images
         builder.AddPythonApp("custom-images-app", projectDirectory, "main.py")
@@ -1801,7 +2151,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         app.Run();
 
         // Verify that Dockerfile was generated
-        var dockerfilePath = Path.Combine(outputDir.Path, "custom-images-app.Dockerfile");
+        var dockerfilePath = Path.Combine(outputDir.FullName, "custom-images-app.Dockerfile");
         Assert.True(File.Exists(dockerfilePath), "Dockerfile should be generated");
 
         var dockerfileContent = File.ReadAllText(dockerfilePath);
@@ -1816,9 +2166,10 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task FallbackDockerfile_GeneratesDockerfileWithoutUv_WithRequirementsTxt()
     {
-        using var sourceDir = new TestTempDirectory();
-        using var outputDir = new TestTempDirectory();
-        var projectDirectory = sourceDir.Path;
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var sourceDir = workspace.CreateDirectory("source");
+        var outputDir = workspace.CreateDirectory("output");
+        var projectDirectory = sourceDir.FullName;
 
         // Create a Python project without UV but with requirements.txt
         var requirementsContent = """
@@ -1833,7 +2184,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         File.WriteAllText(Path.Combine(projectDirectory, "requirements.txt"), requirementsContent);
         File.WriteAllText(Path.Combine(projectDirectory, "main.py"), scriptContent);
 
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputDir.Path, step: "publish-manifest");
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputDir.FullName, step: "publish-manifest");
 
         // Add Python resources without UV environment
         builder.AddPythonApp("script-app", projectDirectory, "main.py");
@@ -1842,7 +2193,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         app.Run();
 
         // Verify that Dockerfile was generated
-        var dockerfilePath = Path.Combine(outputDir.Path, "script-app.Dockerfile");
+        var dockerfilePath = Path.Combine(outputDir.FullName, "script-app.Dockerfile");
         Assert.True(File.Exists(dockerfilePath), "Dockerfile should be generated for non-UV Python app");
 
         var dockerfileContent = File.ReadAllText(dockerfilePath);
@@ -1863,9 +2214,10 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task FallbackDockerfile_GeneratesDockerfileWithPyprojectToml()
     {
-        using var sourceDir = new TestTempDirectory();
-        using var outputDir = new TestTempDirectory();
-        var projectDirectory = sourceDir.Path;
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var sourceDir = workspace.CreateDirectory("source");
+        var outputDir = workspace.CreateDirectory("output");
+        var projectDirectory = sourceDir.FullName;
 
         // Create a Python project without UV but with pyproject.toml
         var scriptContent = """
@@ -1882,7 +2234,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         File.WriteAllText(Path.Combine(projectDirectory, "main.py"), scriptContent);
         File.WriteAllText(Path.Combine(projectDirectory, "pyproject.toml"), pyprojectContent);
 
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputDir.Path, step: "publish-manifest");
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputDir.FullName, step: "publish-manifest");
 
         // Add Python resources without UV environment
         builder.AddPythonApp("script-app", projectDirectory, "main.py");
@@ -1891,7 +2243,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         app.Run();
 
         // Verify that Dockerfile was generated
-        var dockerfilePath = Path.Combine(outputDir.Path, "script-app.Dockerfile");
+        var dockerfilePath = Path.Combine(outputDir.FullName, "script-app.Dockerfile");
         Assert.True(File.Exists(dockerfilePath), "Dockerfile should be generated for non-UV Python app");
 
         var dockerfileContent = File.ReadAllText(dockerfilePath);
@@ -1902,9 +2254,10 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task FallbackDockerfile_GeneratesDockerfileWithoutAnyDependencyFiles()
     {
-        using var sourceDir = new TestTempDirectory();
-        using var outputDir = new TestTempDirectory();
-        var projectDirectory = sourceDir.Path;
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var sourceDir = workspace.CreateDirectory("source");
+        var outputDir = workspace.CreateDirectory("output");
+        var projectDirectory = sourceDir.FullName;
 
         // Create a Python project with NO pyproject.toml and NO requirements.txt
         var scriptContent = """
@@ -1913,7 +2266,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
 
         File.WriteAllText(Path.Combine(projectDirectory, "main.py"), scriptContent);
 
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputDir.Path, step: "publish-manifest");
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputDir.FullName, step: "publish-manifest");
 
         // Add Python resources without UV environment
         builder.AddPythonApp("script-app", projectDirectory, "main.py");
@@ -1922,7 +2275,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         app.Run();
 
         // Verify that Dockerfile was generated
-        var dockerfilePath = Path.Combine(outputDir.Path, "script-app.Dockerfile");
+        var dockerfilePath = Path.Combine(outputDir.FullName, "script-app.Dockerfile");
         Assert.True(File.Exists(dockerfilePath), "Dockerfile should be generated for Python app");
 
         var dockerfileContent = File.ReadAllText(dockerfilePath);
@@ -1933,9 +2286,10 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task FallbackDockerfile_GeneratesDockerfileForAllEntrypointTypes()
     {
-        using var sourceDir = new TestTempDirectory();
-        using var outputDir = new TestTempDirectory();
-        var projectDirectory = sourceDir.Path;
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var sourceDir = workspace.CreateDirectory("source");
+        var outputDir = workspace.CreateDirectory("output");
+        var projectDirectory = sourceDir.FullName;
 
         // Create a Python project without UV
         var scriptContent = """
@@ -1947,7 +2301,7 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         File.WriteAllText(Path.Combine(projectDirectory, "main.py"), scriptContent);
         File.WriteAllText(Path.Combine(projectDirectory, ".python-version"), pythonVersionContent);
 
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputDir.Path, step: "publish-manifest");
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputDir.FullName, step: "publish-manifest");
 
         // Add Python resources with different entrypoint types, none using UV
         builder.AddPythonApp("script-app", projectDirectory, "main.py");
@@ -1958,13 +2312,13 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         app.Run();
 
         // Verify that Dockerfiles were generated for each entrypoint type
-        var scriptDockerfilePath = Path.Combine(outputDir.Path, "script-app.Dockerfile");
+        var scriptDockerfilePath = Path.Combine(outputDir.FullName, "script-app.Dockerfile");
         Assert.True(File.Exists(scriptDockerfilePath), "Dockerfile should be generated for script entrypoint");
 
-        var moduleDockerfilePath = Path.Combine(outputDir.Path, "module-app.Dockerfile");
+        var moduleDockerfilePath = Path.Combine(outputDir.FullName, "module-app.Dockerfile");
         Assert.True(File.Exists(moduleDockerfilePath), "Dockerfile should be generated for module entrypoint");
 
-        var executableDockerfilePath = Path.Combine(outputDir.Path, "executable-app.Dockerfile");
+        var executableDockerfilePath = Path.Combine(outputDir.FullName, "executable-app.Dockerfile");
         Assert.True(File.Exists(executableDockerfilePath), "Dockerfile should be generated for executable entrypoint");
 
         var scriptDockerfileContent = File.ReadAllText(scriptDockerfilePath);
@@ -1990,17 +2344,17 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void AutoDetection_PyprojectToml_AddsPip()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var scriptName = "main.py";
-        var scriptPath = Path.Combine(tempDir.Path, scriptName);
+        var scriptPath = Path.Combine(workspace.Path, scriptName);
         File.WriteAllText(scriptPath, "print('Hello')");
 
         // Create a pyproject.toml file
-        var pyprojectPath = Path.Combine(tempDir.Path, "pyproject.toml");
+        var pyprojectPath = Path.Combine(workspace.Path, "pyproject.toml");
         File.WriteAllText(pyprojectPath, "[project]\nname = \"test\"");
 
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, scriptName);
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, scriptName);
 
         var app = builder.Build();
 
@@ -2024,17 +2378,17 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void AutoDetection_RequirementsTxt_AddsPip()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var scriptName = "main.py";
-        var scriptPath = Path.Combine(tempDir.Path, scriptName);
+        var scriptPath = Path.Combine(workspace.Path, scriptName);
         File.WriteAllText(scriptPath, "print('Hello')");
 
         // Create a requirements.txt file
-        var requirementsPath = Path.Combine(tempDir.Path, "requirements.txt");
+        var requirementsPath = Path.Combine(workspace.Path, "requirements.txt");
         File.WriteAllText(requirementsPath, "requests==2.31.0");
 
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, scriptName);
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, scriptName);
 
         var app = builder.Build();
 
@@ -2059,19 +2413,19 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void AutoDetection_PyprojectToml_TakesPrecedenceOverRequirementsTxt()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var scriptName = "main.py";
-        var scriptPath = Path.Combine(tempDir.Path, scriptName);
+        var scriptPath = Path.Combine(workspace.Path, scriptName);
         File.WriteAllText(scriptPath, "print('Hello')");
 
         // Create both pyproject.toml and requirements.txt
-        var pyprojectPath = Path.Combine(tempDir.Path, "pyproject.toml");
+        var pyprojectPath = Path.Combine(workspace.Path, "pyproject.toml");
         File.WriteAllText(pyprojectPath, "[project]\nname = \"test\"");
-        var requirementsPath = Path.Combine(tempDir.Path, "requirements.txt");
+        var requirementsPath = Path.Combine(workspace.Path, "requirements.txt");
         File.WriteAllText(requirementsPath, "requests==2.31.0");
 
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, scriptName);
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, scriptName);
 
         var app = builder.Build();
 
@@ -2089,13 +2443,13 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void AutoDetection_NoConfigFile_DoesNotAddPackageManager()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var scriptName = "main.py";
-        var scriptPath = Path.Combine(tempDir.Path, scriptName);
+        var scriptPath = Path.Combine(workspace.Path, scriptName);
         File.WriteAllText(scriptPath, "print('Hello')");
 
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, scriptName);
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, scriptName);
 
         var app = builder.Build();
 
@@ -2112,16 +2466,16 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void WithVirtualEnvironment_DisableCreation_DoesNotCreateVenvCreator()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
-        using var tempVenvDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var venvDir = workspace.CreateDirectory("venv");
 
         var scriptName = "main.py";
-        var scriptPath = Path.Combine(tempDir.Path, scriptName);
+        var scriptPath = Path.Combine(workspace.Path, scriptName);
         File.WriteAllText(scriptPath, "print('Hello')");
 
         // Add Python script with venv but disable automatic creation
-        builder.AddPythonApp("pythonProject", tempDir.Path, scriptName)
-            .WithVirtualEnvironment(tempVenvDir.Path, createIfNotExists: false);
+        builder.AddPythonApp("pythonProject", workspace.Path, scriptName)
+            .WithVirtualEnvironment(venvDir.FullName, createIfNotExists: false);
 
         var app = builder.Build();
         var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -2135,20 +2489,20 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void WithVirtualEnvironment_EnableCreation_CreatesVenvCreator()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
-        using var tempVenvDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var venvDir = workspace.CreateDirectory("venv");
 
         var scriptName = "main.py";
-        var scriptPath = Path.Combine(tempDir.Path, scriptName);
+        var scriptPath = Path.Combine(workspace.Path, scriptName);
         File.WriteAllText(scriptPath, "print('Hello')");
 
         // Create a requirements.txt to trigger pip installation
-        var requirementsPath = Path.Combine(tempDir.Path, "requirements.txt");
+        var requirementsPath = Path.Combine(workspace.Path, "requirements.txt");
         File.WriteAllText(requirementsPath, "requests");
 
         // Add Python script with venv and enable automatic creation (default)
-        builder.AddPythonApp("pythonProject", tempDir.Path, scriptName)
-            .WithVirtualEnvironment(tempVenvDir.Path, createIfNotExists: true);
+        builder.AddPythonApp("pythonProject", workspace.Path, scriptName)
+            .WithVirtualEnvironment(venvDir.FullName, createIfNotExists: true);
 
         var app = builder.Build();
         var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -2163,20 +2517,20 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void WithVirtualEnvironment_DefaultBehavior_CreatesVenvCreator()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
-        using var tempVenvDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var venvDir = workspace.CreateDirectory("venv");
 
         var scriptName = "main.py";
-        var scriptPath = Path.Combine(tempDir.Path, scriptName);
+        var scriptPath = Path.Combine(workspace.Path, scriptName);
         File.WriteAllText(scriptPath, "print('Hello')");
 
         // Create a requirements.txt to trigger pip installation
-        var requirementsPath = Path.Combine(tempDir.Path, "requirements.txt");
+        var requirementsPath = Path.Combine(workspace.Path, "requirements.txt");
         File.WriteAllText(requirementsPath, "requests");
 
         // Add Python script with venv using default behavior (createIfNotExists defaults to true)
-        builder.AddPythonApp("pythonProject", tempDir.Path, scriptName)
-            .WithVirtualEnvironment(tempVenvDir.Path);
+        builder.AddPythonApp("pythonProject", workspace.Path, scriptName)
+            .WithVirtualEnvironment(venvDir.FullName);
 
         var app = builder.Build();
         var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -2194,12 +2548,12 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void WithUv_DisablesVenvCreation_And_SetsPackageManager()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var scriptPath = Path.Combine(tempDir.Path, "main.py");
+        var scriptPath = Path.Combine(workspace.Path, "main.py");
         File.WriteAllText(scriptPath, "print('Hello')");
 
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, "main.py")
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, "main.py")
             .WithUv();
 
         var app = builder.Build();
@@ -2222,16 +2576,16 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public async Task WithPip_CreatesDefaultVenv_And_WaitsForVenvCreation()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var scriptPath = Path.Combine(tempDir.Path, "main.py");
+        var scriptPath = Path.Combine(workspace.Path, "main.py");
         File.WriteAllText(scriptPath, "print('Hello')");
 
         // Create requirements.txt
-        var requirementsPath = Path.Combine(tempDir.Path, "requirements.txt");
+        var requirementsPath = Path.Combine(workspace.Path, "requirements.txt");
         File.WriteAllText(requirementsPath, "requests");
 
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, "main.py")
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, "main.py")
             .WithPip();
 
         var app = builder.Build();
@@ -2264,18 +2618,18 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void WithPip_ThenWithVirtualEnvironment_CreateIfNotExistsTrue_CreatesVenv()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
-        using var tempVenvDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var venvDir = workspace.CreateDirectory("venv");
 
-        var scriptPath = Path.Combine(tempDir.Path, "main.py");
+        var scriptPath = Path.Combine(workspace.Path, "main.py");
         File.WriteAllText(scriptPath, "print('Hello')");
 
-        var requirementsPath = Path.Combine(tempDir.Path, "requirements.txt");
+        var requirementsPath = Path.Combine(workspace.Path, "requirements.txt");
         File.WriteAllText(requirementsPath, "requests");
 
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, "main.py")
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, "main.py")
             .WithPip()
-            .WithVirtualEnvironment(tempVenvDir.Path, createIfNotExists: true);
+            .WithVirtualEnvironment(venvDir.FullName, createIfNotExists: true);
 
         var app = builder.Build();
         var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -2294,18 +2648,18 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void WithPip_ThenWithVirtualEnvironment_CreateIfNotExistsFalse_DoesNotCreateVenv()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
-        using var tempVenvDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var venvDir = workspace.CreateDirectory("venv");
 
-        var scriptPath = Path.Combine(tempDir.Path, "main.py");
+        var scriptPath = Path.Combine(workspace.Path, "main.py");
         File.WriteAllText(scriptPath, "print('Hello')");
 
-        var requirementsPath = Path.Combine(tempDir.Path, "requirements.txt");
+        var requirementsPath = Path.Combine(workspace.Path, "requirements.txt");
         File.WriteAllText(requirementsPath, "requests");
 
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, "main.py")
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, "main.py")
             .WithPip()
-            .WithVirtualEnvironment(tempVenvDir.Path, createIfNotExists: false);
+            .WithVirtualEnvironment(venvDir.FullName, createIfNotExists: false);
 
         var app = builder.Build();
         var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -2328,19 +2682,19 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public async Task MethodOrdering_WithPip_WithVirtualEnvironment_CreateTrue_WithPip_CreatesVenv()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
-        using var tempVenvDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var venvDir = workspace.CreateDirectory("venv");
 
-        var scriptPath = Path.Combine(tempDir.Path, "main.py");
+        var scriptPath = Path.Combine(workspace.Path, "main.py");
         File.WriteAllText(scriptPath, "print('Hello')");
 
-        var requirementsPath = Path.Combine(tempDir.Path, "requirements.txt");
+        var requirementsPath = Path.Combine(workspace.Path, "requirements.txt");
         File.WriteAllText(requirementsPath, "requests");
 
         // WithPip → WithVirtualEnvironment(createIfNotExists: true) → WithPip again
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, "main.py")
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, "main.py")
             .WithPip()
-            .WithVirtualEnvironment(tempVenvDir.Path, createIfNotExists: true)
+            .WithVirtualEnvironment(venvDir.FullName, createIfNotExists: true)
             .WithPip();
 
         var app = builder.Build();
@@ -2364,19 +2718,19 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void MethodOrdering_WithPip_WithVirtualEnvironment_CreateFalse_WithPip_DoesNotCreateVenv()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
-        using var tempVenvDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var venvDir = workspace.CreateDirectory("venv");
 
-        var scriptPath = Path.Combine(tempDir.Path, "main.py");
+        var scriptPath = Path.Combine(workspace.Path, "main.py");
         File.WriteAllText(scriptPath, "print('Hello')");
 
-        var requirementsPath = Path.Combine(tempDir.Path, "requirements.txt");
+        var requirementsPath = Path.Combine(workspace.Path, "requirements.txt");
         File.WriteAllText(requirementsPath, "requests");
 
         // WithPip → WithVirtualEnvironment(createIfNotExists: false) → WithPip again
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, "main.py")
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, "main.py")
             .WithPip()
-            .WithVirtualEnvironment(tempVenvDir.Path, createIfNotExists: false)
+            .WithVirtualEnvironment(venvDir.FullName, createIfNotExists: false)
             .WithPip();
 
         var app = builder.Build();
@@ -2395,16 +2749,16 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void MethodOrdering_WithPip_ThenWithUv_ReplacesPackageManager_And_DisablesVenvCreation()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var scriptPath = Path.Combine(tempDir.Path, "main.py");
+        var scriptPath = Path.Combine(workspace.Path, "main.py");
         File.WriteAllText(scriptPath, "print('Hello')");
 
-        var requirementsPath = Path.Combine(tempDir.Path, "requirements.txt");
+        var requirementsPath = Path.Combine(workspace.Path, "requirements.txt");
         File.WriteAllText(requirementsPath, "requests");
 
         // WithPip → WithUv (uv should replace pip and disable venv creation)
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, "main.py")
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, "main.py")
             .WithPip()
             .WithUv();
 
@@ -2427,16 +2781,16 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void MethodOrdering_WithUv_ThenWithPip_ReplacesPackageManager_And_EnablesVenvCreation()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var scriptPath = Path.Combine(tempDir.Path, "main.py");
+        var scriptPath = Path.Combine(workspace.Path, "main.py");
         File.WriteAllText(scriptPath, "print('Hello')");
 
-        var requirementsPath = Path.Combine(tempDir.Path, "requirements.txt");
+        var requirementsPath = Path.Combine(workspace.Path, "requirements.txt");
         File.WriteAllText(requirementsPath, "requests");
 
         // WithUv → WithPip (pip should replace uv and enable venv creation)
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, "main.py")
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, "main.py")
             .WithUv()
             .WithPip();
 
@@ -2459,15 +2813,15 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public async Task WithPip_InstallFalse_CreatesInstallerWithExplicitStart()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var scriptPath = Path.Combine(tempDir.Path, "main.py");
+        var scriptPath = Path.Combine(workspace.Path, "main.py");
         File.WriteAllText(scriptPath, "print('Hello')");
 
-        var requirementsPath = Path.Combine(tempDir.Path, "requirements.txt");
+        var requirementsPath = Path.Combine(workspace.Path, "requirements.txt");
         File.WriteAllText(requirementsPath, "requests");
 
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, "main.py")
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, "main.py")
             .WithPip(install: false);
 
         var app = builder.Build();
@@ -2495,12 +2849,12 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public async Task WithUv_InstallFalse_CreatesInstallerWithExplicitStart()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var scriptPath = Path.Combine(tempDir.Path, "main.py");
+        var scriptPath = Path.Combine(workspace.Path, "main.py");
         File.WriteAllText(scriptPath, "print('Hello')");
 
-        var pythonApp = builder.AddPythonApp("pythonProject", tempDir.Path, "main.py")
+        var pythonApp = builder.AddPythonApp("pythonProject", workspace.Path, "main.py")
             .WithUv(install: false);
 
         var app = builder.Build();
@@ -2528,11 +2882,11 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void InstallerResourceHasNameValidationPolicyAnnotation()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
 
         var scriptName = "main.py";
 
-        builder.AddPythonApp("pythonProject", tempDir.Path, scriptName)
+        builder.AddPythonApp("pythonProject", workspace.Path, scriptName)
             .WithPip();
 
         var app = builder.Build();
@@ -2547,18 +2901,18 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
     public void VenvCreatorResourceHasNameValidationPolicyAnnotation()
     {
         using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(outputHelper);
-        using var tempDir = new TestTempDirectory();
-        using var tempVenvDir = new TestTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var venvDir = workspace.CreateDirectory("venv");
 
         var scriptName = "main.py";
-        var scriptPath = Path.Combine(tempDir.Path, scriptName);
+        var scriptPath = Path.Combine(workspace.Path, scriptName);
         File.WriteAllText(scriptPath, "print('Hello')");
 
-        var requirementsPath = Path.Combine(tempDir.Path, "requirements.txt");
+        var requirementsPath = Path.Combine(workspace.Path, "requirements.txt");
         File.WriteAllText(requirementsPath, "requests");
 
-        builder.AddPythonApp("pythonProject", tempDir.Path, scriptName)
-            .WithVirtualEnvironment(tempVenvDir.Path, createIfNotExists: true);
+        builder.AddPythonApp("pythonProject", workspace.Path, scriptName)
+            .WithVirtualEnvironment(venvDir.FullName, createIfNotExists: true);
 
         var app = builder.Build();
         var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -2568,6 +2922,32 @@ public class AddPythonAppTests(ITestOutputHelper outputHelper)
         Assert.True(venvCreatorResource.TryGetLastAnnotation<NameValidationPolicyAnnotation>(out var policy));
         Assert.Same(NameValidationPolicyAnnotation.None, policy);
     }
+
+    private static string CreatePythonAppDirectoryWithDockerfile(TemporaryWorkspace workspace)
+    {
+        var sourceDir = workspace.CreateDirectory("source");
+
+        File.WriteAllText(Path.Combine(sourceDir.FullName, "main.py"), "print('Hello from Python!')");
+        File.WriteAllText(Path.Combine(sourceDir.FullName, "Dockerfile"), "FROM scratch\nENTRYPOINT [\"python\", \"main.py\"]\n");
+
+        return sourceDir.FullName;
+    }
+
+    private static string CreateDockerfile(string directory, string fileName)
+    {
+        var dockerfilePath = Path.Combine(directory, fileName);
+
+        File.WriteAllText(dockerfilePath, "FROM scratch\nENTRYPOINT [\"python\", \"main.py\"]\n");
+
+        return dockerfilePath;
+    }
+
+    private static PipelineContext CreatePipelineContext(DistributedApplication app) => new(
+        app.Services.GetRequiredService<DistributedApplicationModel>(),
+        app.Services.GetRequiredService<DistributedApplicationExecutionContext>(),
+        app.Services,
+        app.Services.GetRequiredService<ILogger<AddPythonAppTests>>(),
+        CancellationToken.None);
 
     /// <summary>
     /// Helper method to manually trigger BeforeStartEvent for tests.

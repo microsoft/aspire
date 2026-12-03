@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Aspire.Dashboard.Model.Assistant;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
@@ -9,6 +8,8 @@ namespace Aspire.Dashboard.Components.Resize;
 
 public class BrowserDimensionWatcher : ComponentBase, IDisposable
 {
+    private DotNetObjectReference<BrowserDimensionWatcher>? _dotNetRef;
+
     [Parameter]
     public ViewportInformation? ViewportInformation { get; set; }
 
@@ -21,36 +22,19 @@ public class BrowserDimensionWatcher : ComponentBase, IDisposable
     [Inject]
     public required DimensionManager DimensionManager { get; init; }
 
-    [Inject]
-    public required IAIContextProvider AIContextProvider { get; init; }
-
-    private IDisposable? _aiDisplayChangedSubscription;
-
-    protected override void OnInitialized()
-    {
-        _aiDisplayChangedSubscription = AIContextProvider.OnDisplayChanged(() =>
-        {
-            DimensionManager.InvokeOnViewportSizeChanged(
-                DimensionManager.ViewportSize,
-                AIContextProvider.ShowAssistantSidebarDialog);
-            return Task.CompletedTask;
-        });
-    }
-
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
             try
             {
-                var viewportSize = await JS.InvokeAsync<ViewportSize>("window.getWindowDimensions");
-                DimensionManager.InvokeOnViewportSizeChanged(viewportSize, AIContextProvider.ShowAssistantSidebarDialog);
+                _dotNetRef = DotNetObjectReference.Create(this);
+                var viewportSize = await JS.InvokeAsync<ViewportSize>("window.initializeWindowDimensions", _dotNetRef);
+                DimensionManager.InvokeOnViewportSizeChanged(viewportSize);
                 ViewportInformation = ViewportInformation.GetViewportInformation(viewportSize);
                 DimensionManager.InvokeOnViewportInformationChanged(ViewportInformation);
 
                 await ViewportInformationChanged.InvokeAsync(ViewportInformation);
-
-                await JS.InvokeVoidAsync("window.listenToWindowResize", DotNetObjectReference.Create(this));
             }
             catch (JSDisconnectedException)
             {
@@ -65,11 +49,12 @@ public class BrowserDimensionWatcher : ComponentBase, IDisposable
     [JSInvokable]
     public async Task OnResizeAsync(ViewportSize viewportSize)
     {
-        DimensionManager.InvokeOnViewportSizeChanged(viewportSize, AIContextProvider.ShowAssistantSidebarDialog);
+        DimensionManager.InvokeOnViewportSizeChanged(viewportSize);
 
         var newViewportInformation = ViewportInformation.GetViewportInformation(viewportSize);
 
-        if (newViewportInformation.IsDesktop != ViewportInformation!.IsDesktop
+        if (ViewportInformation is null
+            || newViewportInformation.IsDesktop != ViewportInformation.IsDesktop
             || newViewportInformation.IsUltraLowHeight != ViewportInformation.IsUltraLowHeight
             || newViewportInformation.IsUltraLowWidth != ViewportInformation.IsUltraLowWidth)
         {
@@ -85,7 +70,7 @@ public class BrowserDimensionWatcher : ComponentBase, IDisposable
 
     public void Dispose()
     {
-        _aiDisplayChangedSubscription?.Dispose();
+        _dotNetRef?.Dispose();
     }
 }
 
