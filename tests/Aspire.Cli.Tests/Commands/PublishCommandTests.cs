@@ -136,22 +136,78 @@ public class PublishCommandTests(ITestOutputHelper outputHelper)
         // The backchannel connection loop and the run task race to observe an AppHost that exits
         // before the handshake. Keep the run task pending so the connection loop deterministically wins.
         var appHostExit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var result = await RunPublishWithStartupFailureAsync(runner =>
+        var backchannelFailed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var publishTask = RunPublishWithStartupFailureAsync(runner =>
         {
             runner.RunAsyncCallback = (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, cancellationToken) =>
             {
                 options.StandardErrorCallback?.Invoke("Unhandled exception. System.InvalidOperationException: Missing configuration.");
                 backchannelCompletionSource!.SetException(
-                    new FailedToConnectBackchannelConnection("The AppHost process exited unexpectedly with exit code 42", new InvalidOperationException(), exitCode: 42));
+                    new FailedToConnectBackchannelConnection(
+                        "The AppHost process exited unexpectedly with exit code 42",
+                        new InvalidOperationException(),
+                        exitCode: 42,
+                        requiresProcessOutputDrain: true));
+                backchannelFailed.TrySetResult();
                 return appHostExit.Task;
             };
         });
+        await backchannelFailed.Task.DefaultTimeout();
         appHostExit.SetResult(42);
+        var result = await publishTask.DefaultTimeout();
 
         Assert.Equal(CliExitCodes.FailedToBuildArtifacts, result.ExitCode);
         Assert.Equal([string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.PipelineAppHostExitedWithExitCode, 42)], result.Interaction.DisplayedErrors);
         Assert.Equal([(OutputLineStream.StdErr, "Unhandled exception. System.InvalidOperationException: Missing configuration.")], result.Interaction.DisplayedLines);
         AssertSingleStartupErrorEvent(result.TelemetryLogger, "The AppHost process exited before the CLI connected to it.");
+    }
+
+    [Fact]
+    public async Task PublishCommandWaitsForProcessOutputAfterConnectionFailure()
+    {
+        var backchannelFailed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowRunToFinish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var publishTask = RunPublishWithStartupFailureAsync(runner =>
+        {
+            runner.RunAsyncCallback = async (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, cancellationToken) =>
+            {
+                backchannelCompletionSource!.SetException(
+                    new FailedToConnectBackchannelConnection(
+                        "The AppHost process exited unexpectedly with exit code 42",
+                        new InvalidOperationException(),
+                        exitCode: 42,
+                        requiresProcessOutputDrain: true));
+                backchannelFailed.TrySetResult();
+                await allowRunToFinish.Task.WaitAsync(cancellationToken);
+                options.StandardErrorCallback?.Invoke("Final diagnostic after backchannel failure.");
+                return 42;
+            };
+        });
+
+        await backchannelFailed.Task.DefaultTimeout();
+        allowRunToFinish.TrySetResult();
+        var result = await publishTask.DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, result.ExitCode);
+        Assert.Equal([string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.PipelineAppHostExitedWithExitCode, 42)], result.Interaction.DisplayedErrors);
+        Assert.Equal([(OutputLineStream.StdErr, "Final diagnostic after backchannel failure.")], result.Interaction.DisplayedLines);
+    }
+
+    [Fact]
+    public async Task PublishCommandTreatsCancellationSentinelAsCancellationBeforeHandshake()
+    {
+        using var cancellationSource = new CancellationTokenSource();
+        var result = await RunPublishWithStartupFailureAsync(runner =>
+        {
+            runner.RunAsyncCallback = (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, cancellationToken) =>
+            {
+                cancellationSource.Cancel();
+                return Task.FromResult(CliExitCodes.Cancelled);
+            };
+        }, cancellationSource.Token);
+
+        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, result.ExitCode);
+        Assert.Empty(result.Interaction.DisplayedErrors);
     }
 
     [Fact]
@@ -244,7 +300,9 @@ public class PublishCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(0, exitCode); // Ensure the command succeeds
     }
 
-    private async Task<PublishStartupFailureResult> RunPublishWithStartupFailureAsync(Action<TestDotNetCliRunner> configureRunner)
+    private async Task<PublishStartupFailureResult> RunPublishWithStartupFailureAsync(
+        Action<TestDotNetCliRunner> configureRunner,
+        CancellationToken cancellationToken = default)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
@@ -269,7 +327,7 @@ public class PublishCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
 
-        var exitCode = await command.Parse("publish --apphost valid.csproj").InvokeAsync().DefaultTimeout();
+        var exitCode = await command.Parse("publish --apphost valid.csproj").InvokeAsync(cancellationToken: cancellationToken).DefaultTimeout();
 
         return new PublishStartupFailureResult(exitCode, interaction, telemetryLogger);
     }

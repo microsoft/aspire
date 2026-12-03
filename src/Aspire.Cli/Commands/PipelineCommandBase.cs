@@ -319,7 +319,7 @@ internal abstract class PipelineCommandBase : BaseCommand
 
             var backchannel = await InteractionService.ShowStatusAsync(
                 GetProgressMessage(parseResult),
-                (Func<Task<IAppHostCliBackchannel>>)(() => WaitForBackchannelAsync(backchannelCompletionSource.Task, runTask)),
+                (Func<Task<IAppHostCliBackchannel>>)(() => WaitForBackchannelAsync(backchannelCompletionSource.Task, runTask, cancellationToken)),
                 emoji: KnownEmojis.HammerAndWrench);
 
             // If --list-steps was specified, get pipeline steps and print them instead of executing
@@ -489,7 +489,10 @@ internal abstract class PipelineCommandBase : BaseCommand
     /// Waits for the AppHost backchannel, converting each way the AppHost can fail before the handshake
     /// into an <see cref="AppHostStartupException"/> that identifies the failed phase.
     /// </summary>
-    private async Task<IAppHostCliBackchannel> WaitForBackchannelAsync(Task<IAppHostCliBackchannel> backchannelTask, Task<int> pendingRun)
+    private async Task<IAppHostCliBackchannel> WaitForBackchannelAsync(
+        Task<IAppHostCliBackchannel> backchannelTask,
+        Task<int> pendingRun,
+        CancellationToken cancellationToken)
     {
         await Task.WhenAny(backchannelTask, pendingRun);
 
@@ -501,6 +504,7 @@ internal abstract class PipelineCommandBase : BaseCommand
         {
             // Awaiting rethrows a faulted or canceled run as-is, e.g. DotNetSdkNotInstalledException.
             var exitCode = await pendingRun;
+            cancellationToken.ThrowIfCancellationRequested();
 
             // When running in extension context, the extension takes over apphost management.
             // DotNetCliRunner returns Success immediately after delegating to LaunchAppHostAsync,
@@ -518,6 +522,15 @@ internal abstract class PipelineCommandBase : BaseCommand
         }
         catch (FailedToConnectBackchannelConnection ex)
         {
+            if (ex.RequiresProcessOutputDrain)
+            {
+                // This flag is set only when a local .NET AppHost process exited. Its run task also
+                // drains redirected output; guest/helper failures and extension-owned processes do
+                // not set it because their run tasks may still be active.
+                await pendingRun;
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             throw new AppHostStartupException(AppHostStartupPhase.ProcessExited, ex.ExitCode, ex);
         }
         catch (TimeoutException ex)

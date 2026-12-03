@@ -601,7 +601,11 @@ internal sealed class DotNetCliRunner(
                 var message = execution.ExitCode == CliExitCodes.Success
                     ? "The AppHost process exited"
                     : $"The AppHost process exited unexpectedly with exit code {execution.ExitCode}";
-                var backchannelException = new FailedToConnectBackchannelConnection(message, ex, execution.ExitCode);
+                var backchannelException = new FailedToConnectBackchannelConnection(
+                    message,
+                    ex,
+                    execution.ExitCode,
+                    requiresProcessOutputDrain: true);
                 backchannelCompletionSource.SetException(backchannelException);
                 return;
             }
