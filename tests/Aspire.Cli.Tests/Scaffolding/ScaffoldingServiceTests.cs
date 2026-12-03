@@ -188,9 +188,9 @@ public class ScaffoldingServiceTests
         Assert.Empty(preservedScriptNames);
         Assert.Equal("vitest", scripts["test"]?.GetValue<string>());
         // Bun root delegates pass --bun so the AppHost (and the tools it spawns) run on Bun's runtime.
-        Assert.Equal("bun --cwd apps/web/aspire-apphost run --bun aspire:start", scripts["aspire:start"]?.GetValue<string>());
-        Assert.Equal("bun --cwd apps/web/aspire-apphost run --bun aspire:build", scripts["aspire:build"]?.GetValue<string>());
-        Assert.Equal("bun --cwd apps/web/aspire-apphost run --bun aspire:dev", scripts["aspire:dev"]?.GetValue<string>());
+        Assert.Equal("bun run --cwd apps/web/aspire-apphost --bun aspire:start", scripts["aspire:start"]?.GetValue<string>());
+        Assert.Equal("bun run --cwd apps/web/aspire-apphost --bun aspire:build", scripts["aspire:build"]?.GetValue<string>());
+        Assert.Equal("bun run --cwd apps/web/aspire-apphost --bun aspire:dev", scripts["aspire:dev"]?.GetValue<string>());
     }
 
     [Fact]

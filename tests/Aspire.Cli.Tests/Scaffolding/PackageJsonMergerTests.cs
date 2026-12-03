@@ -1546,6 +1546,34 @@ public class PackageJsonMergerTests
     }
 
     [Fact]
+    public void ApplyToolchainToScripts_WhenBun_RewritesDirectScaffoldAliasesAndKeepsLint()
+    {
+        var scaffold = """
+            {
+              "scripts": {
+                "aspire:lint": "eslint apphost.mts",
+                "aspire:start": "aspire run",
+                "aspire:build": "tsc -p tsconfig.apphost.json",
+                "aspire:dev": "tsc --watch -p tsconfig.apphost.json",
+                "lint": "eslint apphost.mts",
+                "dev": "eslint apphost.mts && aspire run",
+                "build": "eslint apphost.mts && tsc -p tsconfig.apphost.json",
+                "watch": "tsc --watch -p tsconfig.apphost.json",
+                "test": "vitest"
+              }
+            }
+            """;
+
+        var scripts = GetScripts(PackageJsonMerger.ApplyToolchainToScripts(scaffold, "bun"));
+
+        Assert.Equal("bun run --bun aspire:lint", scripts["lint"]?.GetValue<string>());
+        Assert.Equal("bun run --bun aspire:lint && bun run --bun aspire:start", scripts["dev"]?.GetValue<string>());
+        Assert.Equal("bun run --bun aspire:lint && bun run --bun aspire:build", scripts["build"]?.GetValue<string>());
+        Assert.Equal("bun run --bun aspire:dev", scripts["watch"]?.GetValue<string>());
+        Assert.Equal("vitest", scripts["test"]?.GetValue<string>());
+    }
+
+    [Fact]
     public void ApplyToolchainToScripts_WhenPnpm_RewritesNpmRunPrefixes()
     {
         var scaffold = """

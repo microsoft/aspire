@@ -1140,6 +1140,57 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         Assert.DoesNotContain(KnownLanguageId.RustDisplayName, promptedLanguages);
     }
 
+    [Theory]
+    [InlineData(true, "TypeScript (Bun)")]
+    [InlineData(false, "TypeScript")]
+    public async Task NewCommandWithEmptyTemplateOnlyNamesTypeScriptToolchainWhenOutputIsKnown(bool explicitOutput, string expectedLabel)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var bunWorkspace = workspace.WorkspaceRoot.CreateSubdirectory("bun-workspace");
+        File.WriteAllText(Path.Combine(bunWorkspace.FullName, "bun.lock"), "{}");
+        var output = Path.Combine(bunWorkspace.FullName, "apps", "output");
+        string? selectedLanguage = null;
+        var interaction = new TestInteractionService
+        {
+            PromptForSelectionCallback = (promptText, choices, choiceFormatter, cancellationToken) =>
+                promptText == "Which language would you like to use?"
+                    ? choices.Cast<object>().Single(choice => choiceFormatter(choice) == expectedLabel)
+                    : choices.Cast<object>().First()
+        };
+        var services = CreateServiceCollection(workspace, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
+            options.InteractionServiceFactory = _ => interaction;
+            options.NewCommandPrompterFactory = _ => new TestNewCommandPrompter(interaction)
+            {
+                PromptForOutputPathCallback = _ => output
+            };
+        });
+        services.AddSingleton<IScaffoldingService>(new TestScaffoldingService
+        {
+            ScaffoldAsyncCallback = (context, cancellationToken) =>
+            {
+                selectedLanguage = context.Language.LanguageId.Value;
+                Assert.Equal(output, context.TargetDirectory.FullName);
+                File.WriteAllText(Path.Combine(output, "apphost.mts"), "");
+                return Task.FromResult(true);
+            }
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<NewCommand>();
+        var arguments = "new aspire-empty --name TestApp --localhost-tld false --suppress-agent-init";
+        if (explicitOutput)
+        {
+            arguments += " --output ./bun-workspace/apps/output";
+        }
+
+        var exitCode = await command.Parse(arguments).InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(KnownLanguageId.TypeScript, selectedLanguage);
+    }
+
     [Fact]
     public async Task NewCommandWithEmptyTemplatePromptsForEnabledLanguages()
     {

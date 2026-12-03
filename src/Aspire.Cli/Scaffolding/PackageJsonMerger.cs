@@ -232,17 +232,8 @@ internal static class PackageJsonMerger
     }
 
     /// <summary>
-    /// Rewrites the leading package-manager token of convenience scripts in scaffold-generated
-    /// package.json content so they invoke the selected <paramref name="toolchainCommand"/>.
+    /// Adapts the convenience scripts in a fresh scaffold to the selected package manager.
     /// </summary>
-    /// <remarks>
-    /// The scaffold codegen emits these scripts with an <c>npm run</c> prefix because it runs
-    /// server-side without knowledge of the detected toolchain. This is only needed on the
-    /// greenfield write path (no existing package.json to merge into); the brownfield merge path
-    /// produces toolchain-aware aliases directly via <see cref="AddConvenienceAliases"/>. Returns
-    /// the content unchanged when the toolchain is npm, when there are no matching scripts, or when
-    /// the content cannot be parsed.
-    /// </remarks>
     internal static string ApplyToolchainToScripts(string packageJsonContent, string toolchainCommand)
     {
         const string npmRunPrefix = "npm run ";
@@ -280,6 +271,16 @@ internal static class PackageJsonMerger
             }
         }
 
+        if (toolchainCommand == BunCommand)
+        {
+            // Current scaffolds run tools directly (e.g. "eslint apphost.mts && tsc -p tsconfig.apphost.json").
+            // Delegate to the corresponding Aspire scripts under Bun, preserving lint before dev and build.
+            AddBunAlias("lint", "aspire:lint", lintFirst: false);
+            AddBunAlias("dev", "aspire:start", lintFirst: true);
+            AddBunAlias("build", "aspire:build", lintFirst: true);
+            AddBunAlias("watch", "aspire:dev", lintFirst: false);
+        }
+
         if (updates.Count == 0)
         {
             return packageJsonContent;
@@ -291,6 +292,23 @@ internal static class PackageJsonMerger
         }
 
         return packageJson.ToJsonString(s_jsonOptions);
+
+        void AddBunAlias(string alias, string target, bool lintFirst)
+        {
+            // Legacy aliases were handled above along with their separate predev/prebuild hooks.
+            if (scripts[alias] is JsonValue value &&
+                value.TryGetValue<string>(out var command) &&
+                !command.StartsWith(npmRunPrefix, StringComparison.Ordinal) &&
+                scripts[target] is not null &&
+                (!lintFirst || scripts["aspire:lint"] is not null))
+            {
+                var runScript = GetRunScriptCommand(BunCommand, target);
+                var aliasCommand = lintFirst
+                    ? $"{GetRunScriptCommand(BunCommand, "aspire:lint")} && {runScript}"
+                    : runScript;
+                updates.Add((alias, aliasCommand));
+            }
+        }
     }
 
     /// <summary>

@@ -237,11 +237,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
                 }
                 else
                 {
-                    // Fresh package.json (no existing file to merge into): the scaffold codegen emits the
-                    // convenience scripts with an "npm run" prefix because it runs server-side without
-                    // knowledge of the detected toolchain. Rewrite them to the selected toolchain so a
-                    // Bun/pnpm/Yarn AppHost does not shell out to npm. The brownfield merge path above
-                    // already produces toolchain-aware aliases (see PackageJsonMerger.AddConvenienceAliases).
+                    // Code generation does not know the selected toolchain; adapt fresh aliases here.
                     contentToWrite = PackageJsonMerger.ApplyToolchainToScripts(packageJsonContent, packageManagerCommand);
                 }
             }
@@ -436,7 +432,8 @@ internal sealed class ScaffoldingService : IScaffoldingService
             TypeScriptAppHostToolchain.Npm => $"npm --prefix {relativeAppHostDirectory} run {scriptName}",
             TypeScriptAppHostToolchain.Pnpm => $"pnpm --dir {relativeAppHostDirectory} run {scriptName}",
             TypeScriptAppHostToolchain.Yarn => $"yarn --cwd {relativeAppHostDirectory} run {scriptName}",
-            TypeScriptAppHostToolchain.Bun => $"bun --cwd {relativeAppHostDirectory} run --bun {scriptName}",
+            // Bun requires the run subcommand before --cwd to execute a package script in that directory.
+            TypeScriptAppHostToolchain.Bun => $"bun run --cwd {relativeAppHostDirectory} --bun {scriptName}",
             // Deno has no `run <script>` for package.json scripts; `deno task` runs them and `--cwd`
             // scopes the task to the nested AppHost package, mirroring npm's `--prefix`.
             TypeScriptAppHostToolchain.Deno => $"deno task --cwd {relativeAppHostDirectory} {scriptName}",

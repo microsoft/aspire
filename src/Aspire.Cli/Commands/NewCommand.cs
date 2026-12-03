@@ -181,14 +181,14 @@ internal sealed class NewCommand : BaseCommand
             : languageId;
     }
 
-    private string GetLanguageDisplayName(string languageId, DirectoryInfo targetDirectory)
+    private string GetLanguageDisplayName(string languageId, DirectoryInfo? targetDirectory)
     {
         return NormalizeLanguageId(languageId) switch
         {
             KnownLanguageId.CSharp => KnownLanguageId.CSharpDisplayName,
-            // Resolve the TypeScript label against the target directory so it names the package manager
-            // that will actually be used (e.g. "TypeScript (Bun)") rather than the static "(Node.js)".
-            KnownLanguageId.TypeScript => TypeScriptAppHostToolchainResolver.GetTypeScriptDisplayName(targetDirectory, _environment),
+            KnownLanguageId.TypeScript => targetDirectory is null
+                ? "TypeScript"
+                : TypeScriptAppHostToolchainResolver.GetTypeScriptDisplayName(targetDirectory, _environment),
             KnownLanguageId.Python => KnownLanguageId.PythonDisplayName,
             KnownLanguageId.Go => KnownLanguageId.GoDisplayName,
             KnownLanguageId.Java => KnownLanguageId.JavaDisplayName,
@@ -197,7 +197,7 @@ internal sealed class NewCommand : BaseCommand
         };
     }
 
-    private async Task<string> PromptForAppHostLanguageAsync(IReadOnlyList<string> selectableLanguages, DirectoryInfo targetDirectory, CancellationToken cancellationToken)
+    private async Task<string> PromptForAppHostLanguageAsync(IReadOnlyList<string> selectableLanguages, DirectoryInfo? targetDirectory, CancellationToken cancellationToken)
     {
         var choices = selectableLanguages
             .Select(NormalizeLanguageId)
@@ -290,12 +290,10 @@ internal sealed class NewCommand : BaseCommand
             return (true, NormalizeLanguageId(template.SelectableAppHostLanguages[0]));
         }
 
-        // Resolve the prompt label against the directory the project will be created in (the --output
-        // path when supplied, otherwise the working directory) so a TypeScript option reflects the
-        // detected workspace toolchain (e.g. "TypeScript (Bun)") instead of the static "(Node.js)".
+        // Without --output the destination is prompted for later and can be in a different workspace.
         var outputPath = parseResult.GetValue(s_outputOption);
         var targetDirectory = string.IsNullOrWhiteSpace(outputPath)
-            ? ExecutionContext.WorkingDirectory
+            ? null
             : new DirectoryInfo(Path.GetFullPath(outputPath, ExecutionContext.WorkingDirectory.FullName));
 
         var selectedLanguageId = await PromptForAppHostLanguageAsync(template.SelectableAppHostLanguages, targetDirectory, cancellationToken);
