@@ -291,7 +291,7 @@
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
         <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
-        <target state="needs-review-translation">仅当在所选范围内为每个所选智能体配置和启用 Aspire 技能插件时，才会移除副本。</target>
+        <target state="new">Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</target>
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesSettingsUnreadable">
