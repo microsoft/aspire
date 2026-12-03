@@ -12,6 +12,7 @@ using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using StreamJsonRpc;
 using StreamJsonRpc.Protocol;
 
@@ -20,22 +21,72 @@ namespace Aspire.Cli.Tests.Commands.Sdk;
 public class SdkExportCommandTests(ITestOutputHelper outputHelper)
 {
     [Theory]
-    [InlineData("staging")]
-    [InlineData("stable")]
-    [InlineData("daily")]
-    [InlineData("pr-12345")]
-    [InlineData("local")]
-    public async Task SdkExportRestoresFromTheCliIdentityChannel(string channel)
+    [InlineData("staging", "staging")]
+    [InlineData("stable", null)]
+    [InlineData("daily", "daily")]
+    [InlineData("pr-12345", "pr-12345")]
+    [InlineData("pr-54321", null)]
+    [InlineData("local", null)]
+    public async Task SdkExportRestoresFromTheRegisteredCliIdentityChannel(string channel, string? expectedChannel)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var project = new CapturingAppHostServerProject();
+        IEnumerable<PackageChannel> channels = channel == "pr-54321"
+            ? []
+            :
+            [
+                PackageChannel.CreateExplicitChannel(
+                    channel,
+                    PackageChannelQuality.Both,
+                    channel == PackageChannelNames.Stable
+                        ? null
+                        : [new PackageMapping("Aspire*", "https://example.invalid/nuget/v3/index.json")],
+                    new FakeNuGetPackageCache(),
+                    new TestFeatures(),
+                    NullLogger.Instance)
+            ];
+        var packagingService = new TestPackagingService
+        {
+            GetChannelsAsyncCallback = _ => Task.FromResult(channels)
+        };
         using var provider = CreateProvider(new TestInteractionService(), workspace,
-            new StubExportRpcClient(), project, identityChannel: channel);
+            new StubExportRpcClient(), project, identityChannel: channel, packagingService: packagingService);
 
         var exitCode = await InvokeAsync(provider, "sdk export --language go");
 
         Assert.Equal(CliExitCodes.Success, exitCode);
-        Assert.Equal(channel == PackageChannelNames.Local ? null : channel, project.RequestedChannel);
+        Assert.Equal(expectedChannel, project.RequestedChannel);
+    }
+
+    [Fact]
+    public async Task SdkExportUsesAmbientSourcesWhenStagingIsUnavailable()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var project = new CapturingAppHostServerProject();
+        var stagingChannel = PackageChannel.CreateExplicitChannel(
+            PackageChannelNames.Staging,
+            PackageChannelQuality.Both,
+            [new PackageMapping("Aspire*", "https://example.invalid/nuget/v3/index.json")],
+            new FakeNuGetPackageCache(),
+            new TestFeatures(),
+            NullLogger.Instance);
+        var packagingService = new TestPackagingService
+        {
+            GetChannelsAsyncCallback = _ => Task.FromResult<IEnumerable<PackageChannel>>([stagingChannel]),
+            GetStagingChannelUnavailableReasonCallback = () => "Staging is unavailable."
+        };
+        using var provider = CreateProvider(
+            new TestInteractionService(),
+            workspace,
+            new StubExportRpcClient(),
+            project,
+            identityChannel: PackageChannelNames.Staging,
+            packagingService: packagingService);
+
+        var exitCode = await InvokeAsync(provider, "sdk export --language go");
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Null(project.RequestedChannel);
     }
 
     [Fact]
@@ -413,7 +464,8 @@ public class SdkExportCommandTests(ITestOutputHelper outputHelper)
         IAppHostServerProject appHostServerProject,
         string? identityVersion = null,
         IFeatures? features = null,
-        string identityChannel = PackageChannelNames.Local)
+        string identityChannel = PackageChannelNames.Local,
+        TestPackagingService? packagingService = null)
     {
         var testWorkspace = workspace;
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
@@ -430,6 +482,11 @@ public class SdkExportCommandTests(ITestOutputHelper outputHelper)
             if (features is not null)
             {
                 options.FeatureFlagsFactory = _ => features;
+            }
+
+            if (packagingService is not null)
+            {
+                options.PackagingServiceFactory = _ => packagingService;
             }
         });
 

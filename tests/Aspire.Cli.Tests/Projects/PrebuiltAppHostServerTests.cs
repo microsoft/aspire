@@ -1387,6 +1387,31 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ResolveIntegrationRestorePlan_UnregisteredIdentityChannel_FallsBackToAmbientSources()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        const string identityVersion = "13.4.0";
+        var packagingService = new TestPackagingService
+        {
+            GetChannelsAsyncCallback = _ => Task.FromResult<IEnumerable<PackageChannel>>([])
+        };
+        using var server = CreatePrebuiltAppHostServer(
+            workspace,
+            packagingService: packagingService,
+            executionContext: CreateContextWithIdentityChannel("pr-12345", identityVersion));
+
+        var restorePlan = await server.ResolveIntegrationRestorePlanAsync(
+            identityVersion,
+            requestedChannel: null,
+            packageSourceOverride: null,
+            packageSourceOverridePattern: null,
+            TestContext.Current.CancellationToken);
+
+        Assert.Null(restorePlan.EffectivePackageSourceOverride);
+        Assert.Empty(restorePlan.AdditionalSources);
+    }
+
+    [Fact]
     public async Task CreateRestoreOverlay_LocalIdentity_StagingRequested_EmitsOverlayWithGlobalPackagesFolder()
     {
         // The policy overlay is temporary, so the source-specific package cache must use a stable
