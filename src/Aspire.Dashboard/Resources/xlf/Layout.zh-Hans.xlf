@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="BrowserStorageSaveFailed">
         <source>Couldn't save the change. Check that browser storage is available and try again.</source>
-        <target state="new">Couldn't save the change. Check that browser storage is available and try again.</target>
+        <target state="translated">无法保存更改。请检查浏览器存储是否可用，然后重试。</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardRunMenuAccessibleLabel">
@@ -339,38 +339,43 @@
       </trans-unit>
       <trans-unit id="ResourcePaneActivityFailedSingleTooltip">
         <source>{0} failed trace in the last {1} minutes</source>
-        <target state="new">{0} failed trace in the last {1} minutes</target>
+        <target state="translated">过去 {1} 分钟内有 {0} 个失败跟踪</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneActivityFailedTooltip">
         <source>{0} failed traces in the last {1} minutes</source>
-        <target state="new">{0} failed traces in the last {1} minutes</target>
+        <target state="translated">过去 {1} 分钟内有 {0} 个失败跟踪</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneActivityIncomingSingleTooltip">
         <source>{0} incoming trace in the last {1} minutes</source>
-        <target state="new">{0} incoming trace in the last {1} minutes</target>
+        <target state="translated">过去 {1} 分钟内有 {0} 个传入跟踪</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneActivityIncomingTooltip">
         <source>{0} incoming traces in the last {1} minutes</source>
-        <target state="new">{0} incoming traces in the last {1} minutes</target>
+        <target state="translated">过去 {1} 分钟内有 {0} 个传入跟踪</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneActivityP95Tooltip">
         <source>P95 latency: {0} in the last {1} minutes</source>
-        <target state="new">P95 latency: {0} in the last {1} minutes</target>
+        <target state="translated">P95 延迟: 过去 {1} 分钟内为 {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneActivitySampledP95Tooltip">
         <source>Sample p95 latency: {0} in the last {1} minutes</source>
-        <target state="new">Sample p95 latency: {0} in the last {1} minutes</target>
+        <target state="translated">采样 p95 延迟: 过去 {1} 分钟内为 {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneChildOf">
         <source>Child of {0}</source>
         <target state="translated">{0} 的子级</target>
         <note>{0} is the parent resource name. This is hierarchy, not a dependency.</note>
+      </trans-unit>
+      <trans-unit id="ResourcePaneChildResources">
+        <source>Child resources</source>
+        <target state="new">Child resources</target>
+        <note />
       </trans-unit>
       <trans-unit id="ResourcePaneClose">
         <source>Hide resource list</source>
@@ -418,8 +423,8 @@
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGrouping">
-        <source>Group resources</source>
-        <target state="translated">组资源</target>
+        <source>Group by</source>
+        <target state="needs-review-translation">组资源</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGroupingNone">
@@ -547,41 +552,6 @@
         <target state="translated">针对 {0} 的操作</target>
         <note />
       </trans-unit>
-      <trans-unit id="ResourcePaneSelectionAddHint">
-        <source>Add/remove</source>
-        <target state="translated">添加/移除</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionCommandChord">
-        <source>⌘ + click</source>
-        <target state="translated">⌘ + 单击</target>
-        <note>Resource selection gesture, displayed in a keycap. The symbol refers to the macOS Command key.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionCommandDescription">
-        <source>To add or remove a resource, hold Command while clicking. To select a range, hold Shift while clicking.</source>
-        <target state="translated">要添加或移除资源，请在单击时按住 Command。要选择范围，请在单击时按住 Shift。</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionControlChord">
-        <source>Ctrl + click</source>
-        <target state="translated">Ctrl + 单击</target>
-        <note>Resource selection gesture, displayed in a keycap.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionControlDescription">
-        <source>To add or remove a resource, hold Control while clicking. To select a range, hold Shift while clicking.</source>
-        <target state="translated">要添加或移除资源，请在单击时按住 Control。要选择范围，请在单击时按住 Shift。</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionRangeChord">
-        <source>Shift + click</source>
-        <target state="translated">Shift + 单击</target>
-        <note>Resource range selection gesture, displayed in a keycap.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionRangeHint">
-        <source>Select range</source>
-        <target state="translated">选择范围</target>
-        <note />
-      </trans-unit>
       <trans-unit id="ResourcePaneTagGroupLabel">
         <source>{0}, {1}</source>
         <target state="translated">{0}，{1}</target>
@@ -592,14 +562,14 @@
         <target state="translated">展开或折叠 {0}</target>
         <note>{0} is the group name</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneTelemetryOnly">
+      <trans-unit id="ResourcePaneTelemetryOnlyGroup">
         <source>Telemetry sources</source>
         <target state="translated">遥测源</target>
         <note />
       </trans-unit>
-      <trans-unit id="ResourcePaneTelemetryOnlyGroup">
-        <source>Telemetry sources</source>
-        <target state="translated">遥测源</target>
+      <trans-unit id="ResourcePaneTelemetrySourceNoConsoleLogs">
+        <source>Telemetry sources do not produce console logs.</source>
+        <target state="new">Telemetry sources do not produce console logs.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneUntaggedGroup">
