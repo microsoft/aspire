@@ -177,6 +177,11 @@
         <target state="translated">Supprimer une valeur</target>
         <note />
       </trans-unit>
+      <trans-unit id="ParameterEditValueAction">
+        <source>Edit value</source>
+        <target state="new">Edit value</target>
+        <note />
+      </trans-unit>
       <trans-unit id="PauseWarningText">
         <source>{0} capture paused</source>
         <target state="translated">{0} capture suspendue</target>

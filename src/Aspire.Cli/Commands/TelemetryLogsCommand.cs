@@ -122,7 +122,7 @@ internal sealed class TelemetryLogsCommand : BaseCommand
                 string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.InvalidSearchSeverity, invalidSearchSeverity, string.Join(", ", TelemetryLogSeverity.Names)));
         }
 
-        var dashboardApi = await TelemetryCommandHelpers.GetDashboardApiAsync(
+        await using var dashboardApi = await TelemetryCommandHelpers.GetDashboardApiAsync(
             _connectionResolver, _interactionService, _httpClientFactory, _logger, passedAppHostProjectFile, dashboardUrl, apiKey, requireDashboard: true, cancellationToken);
 
         if (!dashboardApi.Success)
