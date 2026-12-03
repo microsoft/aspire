@@ -4542,7 +4542,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         }
 
         var (emoji, message) = Assert.Single(displayed);
-        Assert.Equal(KnownEmojis.Warning, emoji);
+        Assert.Equal(KnownEmojis.PoliceCarLight, emoji);
         Assert.Equal("The Aspire dashboard stopped unexpectedly (state: Finished, exit code: -1).", message);
         Assert.Contains("[WARN] [AppHost/DistributedApplication] The Aspire dashboard stopped unexpectedly", await File.ReadAllTextAsync(logFilePath));
 

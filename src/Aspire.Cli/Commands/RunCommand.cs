@@ -1309,7 +1309,7 @@ internal sealed class RunCommand : BaseCommand
                         if (extensionInteractionService is null &&
                             string.Equals(entry.EventName, BackchannelLogEventNames.DashboardStoppedUnexpectedly, StringComparison.Ordinal))
                         {
-                            interactionService.DisplayMessage(KnownEmojis.Warning, entry.Message);
+                            interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, entry.Message);
                         }
 
                         // Preserve the previous RPC volume. Trace and Debug still arrive through the
