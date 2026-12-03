@@ -851,8 +851,12 @@ public static class ResourceExtensions
             var publicPort = EndpointAnnotation.NormalizePort(endpoint.Port);
             var configuredTargetPort = EndpointAnnotation.NormalizePort(endpoint.TargetPort);
 
-            var isProjectAnnotated = !resource.IsContainer() &&
-                (resource is IDotnetProgramResource || resource.TryGetProjectAnnotation(out _));
+            // Project metadata takes precedence over a container image annotation: a project can carry a
+            // pre-built image for publishing (for example Radius WithContainerImage) and must keep project
+            // endpoint semantics. Substitution helpers that turn a project into a container remove its
+            // project metadata, so only fall back to the CLR type when no container image is attached.
+            var isProjectAnnotated = resource.TryGetProjectAnnotation(out _) ||
+                (resource is IDotnetProgramResource && !resource.IsContainer());
 
             ResolvedPort targetPort = ResolveTargetPort(endpoint.UriScheme, configuredTargetPort, publicPort, isProjectAnnotated);
 

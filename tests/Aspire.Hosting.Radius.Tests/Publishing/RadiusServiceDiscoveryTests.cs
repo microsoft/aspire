@@ -82,6 +82,22 @@ public class RadiusServiceDiscoveryTests
         Assert.Null(RadiusServiceDiscovery.ResolveServicePort(resource, "https"));
     }
 
+    [Fact]
+    public void ResolveServicePort_ProjectWithPrebuiltImageKeepsStandardContainerPort()
+    {
+        // WithContainerImage attaches a ContainerImageAnnotation to a .NET project so Radius can deploy a
+        // pre-built image. The project must keep project endpoint semantics (the standard container port)
+        // instead of being treated as a container that gets an allocated port its Service cannot reach.
+        using var builder = Aspire.Hosting.Utils.TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+#pragma warning disable ASPIRERADIUS057 // WithContainerImage is experimental.
+        var project = builder.AddDotnetProject("webapp", "webapp.csproj", options => options.ExcludeLaunchProfile = true)
+            .WithHttpEndpoint()
+            .WithContainerImage("localhost:5001/webapp:v1");
+#pragma warning restore ASPIRERADIUS057
+
+        Assert.Equal(RadiusServiceDiscovery.DefaultProjectContainerPort, RadiusServiceDiscovery.ResolveServicePort(project.Resource, "http"));
+    }
+
     private sealed class TestProjectMetadata : IProjectMetadata
     {
         public string ProjectPath => "/app/webapp.csproj";
