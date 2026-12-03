@@ -2452,8 +2452,8 @@ public static class AzureApiManagementExtensions
         catch (NotSupportedException ex)
         {
             var guidance = isOpenApiImport
-                ? "For API Management OpenAPI import, use WithOpenApiDocument for the document and configure the backend separately with AddBackend and WithBackend."
-                : "For API Management, provide an explicit backend URL with AddBackend and WithBackend.";
+                ? "For API Management OpenAPI import, use WithOpenApiDocument with a document file, declare the API with the targetless AddApi overload, and configure the backend separately with AddBackend and WithBackend."
+                : "For API Management, declare the API with the targetless AddApi overload, then configure an explicit backend with AddBackend and WithBackend.";
             throw new NotSupportedException(
                 $"{ex.Message} {guidance}", ex);
         }
