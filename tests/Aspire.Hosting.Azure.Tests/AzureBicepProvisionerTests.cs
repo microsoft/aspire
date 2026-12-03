@@ -16,6 +16,7 @@ using Azure.ResourceManager.Resources.Deployments;
 using Azure.ResourceManager.Resources.Deployments.Models;
 using Azure.Security.KeyVault.Secrets;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
@@ -442,6 +443,33 @@ public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
         Assert.False(scopedSubscription.Deployments.WasCreateOrUpdateCalled);
         Assert.False(deploymentResourceGroup.Deployments.WasCreateOrUpdateCalled);
         Assert.Null(existingResourceGroup.Deployments.Content!.Location);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task ResolvingScopeRejectsSecretsThatWaitForTheResourceBeingProvisioned(bool useProvisioner, bool subscriptionScope)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(new MockDeploymentStateManager());
+        var vault = builder.AddAzureKeyVault("vault");
+        var secret = vault.GetSecret("scope");
+        vault.Resource.Scope = subscriptionScope
+            ? AzureBicepResourceScope.CreateForSubscription(secret)
+            : new AzureBicepResourceScope(secret);
+        vault.Resource.ProvisioningTaskCompletionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var services = builder.Services.BuildServiceProvider();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => useProvisioner
+            ? CreateProvisioner(services, DistributedApplicationOperation.Run).GetOrCreateResourceAsync(
+                vault.Resource, ProvisioningTestHelpers.CreateTestProvisioningContext(), cts.Token)
+            : BicepUtilities.SetScopeAsync(new JsonObject(), vault.Resource, builder.ExecutionContext, cts.Token));
+
+        Assert.Contains("Cannot read secret 'scope' from Key Vault 'vault' while provisioning 'vault'", exception.Message);
+        Assert.False(vault.Resource.ProvisioningTaskCompletionSource.Task.IsCompleted);
     }
 
     [Fact]
@@ -1943,11 +1971,12 @@ public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
 
     private static async Task SeedRunningDeploymentStateAsync(IDeploymentStateManager deploymentStateManager, AzureBicepResource resource, string deploymentId)
     {
+        var executionContext = new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run);
         var parameters = new JsonObject();
-        await BicepUtilities.SetParametersAsync(parameters, resource, new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+        await BicepUtilities.SetParametersAsync(parameters, resource, executionContext);
 
         var scope = new JsonObject();
-        await BicepUtilities.SetScopeAsync(scope, resource);
+        await BicepUtilities.SetScopeAsync(scope, resource, executionContext);
 
         var section = await deploymentStateManager.AcquireSectionAsync($"Azure:Deployments:{resource.Name}");
         section.Data[BicepUtilities.DeploymentStateIdKey] = deploymentId;

@@ -514,16 +514,17 @@ internal sealed class BicepProvisioner(
         var isSubscriptionScoped = !isTenantScoped &&
             targetScope is { Subscription: not null, HasResourceGroup: false };
 
+        var valueProviderContext = new ValueProviderContext { ExecutionContext = executionContext, Caller = resource };
         if (targetScope?.Subscription is { } existingSubscription)
         {
-            var existingSubscriptionId = await ResolveScopeValueAsync(existingSubscription, cancellationToken).ConfigureAwait(false);
+            var existingSubscriptionId = await ResolveScopeValueAsync(existingSubscription, valueProviderContext, cancellationToken).ConfigureAwait(false);
             subscription = await context.ArmClient.GetSubscriptionAsync(existingSubscriptionId, cancellationToken).ConfigureAwait(false);
         }
 
         if (targetScope?.HasResourceGroup == true)
         {
             var existingResourceGroup = targetScope.ResourceGroup;
-            var existingResourceGroupName = await ResolveScopeValueAsync(existingResourceGroup, cancellationToken).ConfigureAwait(false);
+            var existingResourceGroupName = await ResolveScopeValueAsync(existingResourceGroup, valueProviderContext, cancellationToken).ConfigureAwait(false);
             var response = await subscription.GetResourceGroups().GetAsync(existingResourceGroupName, cancellationToken).ConfigureAwait(false);
             resourceGroup = response.Value;
         }
@@ -570,7 +571,7 @@ internal sealed class BicepProvisioner(
         await BicepUtilities.SetParametersAsync(parameters, resource, executionContext, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         var scope = new JsonObject();
-        await BicepUtilities.SetScopeAsync(scope, resource, cancellationToken: cancellationToken).ConfigureAwait(false);
+        await BicepUtilities.SetScopeAsync(scope, resource, executionContext, cancellationToken).ConfigureAwait(false);
 
         var deployments = isTenantScoped
             ? context.Tenant.GetArmDeployments()
@@ -1286,12 +1287,12 @@ internal sealed class BicepProvisioner(
         }
     }
 
-    private static async Task<string> ResolveScopeValueAsync(object scopeValue, CancellationToken cancellationToken)
+    private static async Task<string> ResolveScopeValueAsync(object scopeValue, ValueProviderContext context, CancellationToken cancellationToken)
     {
         return scopeValue switch
         {
             string value => value,
-            IValueProvider valueProvider => await valueProvider.GetValueAsync(cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException("The Azure resource scope value cannot be null."),
+            IValueProvider valueProvider => await valueProvider.GetValueAsync(context, cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException("The Azure resource scope value cannot be null."),
             _ => throw new NotSupportedException($"The scope value type {scopeValue.GetType()} is not supported.")
         };
     }
