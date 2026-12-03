@@ -11,6 +11,8 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Backchannel;
+using Aspire.Hosting.Dcp;
 using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Eventing;
@@ -33,6 +35,8 @@ namespace Aspire.Hosting.Dotnet.Tests;
 
 public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
 {
+    private static string CoordinatedProjectBuildMode => OperatingSystem.IsWindows() ? "-mt:false" : "-mt";
+
     static DotnetProjectBuildCoordinatorTests()
     {
         EmptyFiles.FileExtensions.AddTextExtension("proj");
@@ -89,7 +93,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         Assert.StartsWith(buildResource.BuildDirectory, buildProjectPath, StringComparison.Ordinal);
         Assert.True(File.Exists(buildProjectPath));
 
-        var expected = new List<string> { "build", buildProjectPath, "-mt" };
+        var expected = new List<string> { "build", buildProjectPath, CoordinatedProjectBuildMode };
         AddExpectedConfiguration(builder, expected);
         Assert.Equal(expected, args);
         Assert.Equal(1, versionProvider.CallCount);
@@ -167,7 +171,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var firstExpected = new List<string> { "build", Assert.IsType<string>(firstArgs[1]) };
         if (firstSupportsMultiThreadedBuild)
         {
-            firstExpected.Add("-mt");
+            firstExpected.Add(CoordinatedProjectBuildMode);
         }
 
         AddExpectedConfiguration(builder, firstExpected);
@@ -184,7 +188,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var secondExpected = new List<string> { "build", Assert.IsType<string>(secondArgs[1]) };
         if (secondSupportsMultiThreadedBuild)
         {
-            secondExpected.Add("-mt");
+            secondExpected.Add(CoordinatedProjectBuildMode);
         }
 
         AddExpectedConfiguration(builder, secondExpected);
@@ -228,7 +232,9 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var buildArguments = await ArgumentEvaluator.GetArgumentListAsync(
             buildResource,
             app.Services);
-        Assert.Equal(1, buildArguments.Count(argument => argument == "-mt"));
+        var expectedBuildArguments = new List<string> { "build", projectPath, "-mt" };
+        AddExpectedConfiguration(builder, expectedBuildArguments);
+        Assert.Equal(expectedBuildArguments, buildArguments.Where(argument => !argument.StartsWith('@')));
         await app.ResourceNotifications.PublishUpdateAsync(
             buildResource,
             snapshot => snapshot with
@@ -245,7 +251,9 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var rebuildArguments = await ArgumentEvaluator.GetArgumentListAsync(
             rebuilder,
             app.Services);
-        Assert.Equal(0, rebuildArguments.Count(argument => argument == "-mt"));
+        var expectedRebuildArguments = new List<string> { "build", projectPath };
+        AddExpectedConfiguration(builder, expectedRebuildArguments);
+        Assert.Equal(expectedRebuildArguments, rebuildArguments.Where(argument => !argument.StartsWith('@')));
         await app.ResourceNotifications.PublishUpdateAsync(
             rebuilder,
             snapshot => snapshot with
@@ -260,10 +268,87 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             processSpec => Assert.Equal(secondDotnetPath, processSpec.EnvironmentVariables["PATH"]));
     }
 
+    [Fact]
+    public void LegacyVisualStudioProjectDebugSessionCreatesBuildWithoutSuppressingIdeBuild()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path,
+            outputHelper);
+        builder.Configuration["DEBUG_SESSION_PORT"] = "localhost:12345";
+
+        var projectPath = CreateProject(workspace.Path, "Api", "Api.csproj");
+        var project = builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true);
+
+        var buildResource = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
+        AssertBuildDependency(project.Resource, buildResource);
+        Assert.Single(project.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
+        Assert.False(Assert.Single(project.Resource.Annotations.OfType<DotnetProjectMetadata>()).SuppressBuild);
+        Assert.Equal(
+            KnownLaunchConfigurationTypes.Project,
+            Assert.Single(project.Resource.Annotations.OfType<SupportsDebuggingAnnotation>()).LaunchConfigurationType);
+        Assert.True(project.Resource.SupportsDebugging(builder.Configuration, out _));
+    }
+
+    [Fact]
+    [RequiresTools(["dotnet"])]
+    public async Task LegacyVisualStudioBuildProducesProjectOutputBeforeIdeLaunch()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var sharedProject = CreateSharedProject(workspace.Path);
+        var projectPath = CreateConsoleProject(workspace.Path, "Api", sharedProject);
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path,
+            outputHelper);
+        builder.Configuration["DEBUG_SESSION_PORT"] = "localhost:12345";
+        var project = builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true);
+        await using var app = builder.Build();
+
+        await EventingTestHelpers.SubscribeEventingSubscribersAsync(
+            app,
+            TestContext.Current.CancellationToken);
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+
+        var buildResource = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
+        await builder.Eventing.PublishAsync(
+            new BeforeResourceStartedEvent(buildResource, app.Services),
+            TestContext.Current.CancellationToken);
+        var buildArguments = await ArgumentEvaluator.GetArgumentListAsync(buildResource, app.Services);
+        var buildEnvironment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(
+            buildResource,
+            serviceProvider: app.Services);
+        var buildResult = await new DefaultProcessRunner().RunAndCaptureTextAsync(
+            buildResource.Command,
+            buildArguments,
+            buildResource.WorkingDirectory,
+            buildEnvironment,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.True(
+            buildResult.ExitCode == 0,
+            $"{buildResult.StandardOutput}{Environment.NewLine}{buildResult.StandardError}");
+        Assert.True(File.Exists(Path.Combine(
+            Path.GetDirectoryName(projectPath)!,
+            "bin",
+            string.IsNullOrEmpty(buildResource.BuildConfiguration) ? "Debug" : buildResource.BuildConfiguration,
+            "net10.0",
+            "Api.dll")));
+
+        var launchConfiguration = Assert.IsType<ProjectLaunchConfiguration>(
+            await project.Resource.CreateLaunchConfigurationAsync(
+                LaunchConfigurationTestHelpers.CreateCallbackContext(
+                    project.Resource,
+                    ExecutableLaunchMode.Debug)));
+        Assert.Equal(KnownLaunchConfigurationTypes.Project, launchConfiguration.Type);
+        Assert.False(launchConfiguration.SuppressBuild);
+        Assert.Null(launchConfiguration.BuildEnvironment);
+        Assert.Null(launchConfiguration.BuildWorkingDirectory);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void LegacyProjectDebugSessionDoesNotCreateCoordinatedBuild(bool advertisesProjectCapability)
+    public async Task LegacyIdeProjectWithBuildEnvironmentFailsBeforeBuild(bool advertisesProjectCapability)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         using var builder = TestDistributedApplicationBuilder.Create(
@@ -280,15 +365,109 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         }
 
         var projectPath = CreateProject(workspace.Path, "Api", "Api.csproj");
+        builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true)
+            .WithBuildEnvironment("OutputPath", "bin/custom/");
+        await using var app = builder.Build();
+
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
+            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(
+            $"The .NET project resource 'api' uses WithBuildEnvironment, but Aspire can use only the legacy " +
+            $"'{KnownLaunchConfigurationTypes.Project}' launch contract for the active IDE session and cannot reliably " +
+            $"launch output produced with project-specific build settings. Use an IDE that advertises " +
+            $"'{KnownLaunchConfigurationTypes.ProjectWithExternalBuild}', run the application outside this IDE, or " +
+            "remove the build customization.",
+            exception.Message);
+    }
+
+    [Fact]
+    public void ProjectCapabilityWithoutExternalBuildCreatesBuildWithoutSuppressingIdeBuild()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path,
+            outputHelper);
+        builder.Configuration["DEBUG_SESSION_PORT"] = "localhost:12345";
+        builder.Configuration[KnownConfigNames.DebugSessionInfo] = JsonSerializer.Serialize(new RunSessionInfo
+        {
+            ProtocolsSupported = ["test"],
+            SupportedLaunchConfigurations = [KnownLaunchConfigurationTypes.Project]
+        });
+
+        var projectPath = CreateProject(workspace.Path, "Api", "Api.csproj");
         var project = builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true);
 
-        Assert.Empty(builder.Resources.OfType<DotnetProjectBuildResource>());
-        Assert.Empty(project.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
+        var buildResource = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
+        AssertBuildDependency(project.Resource, buildResource);
+        Assert.Single(project.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
         Assert.False(Assert.Single(project.Resource.Annotations.OfType<DotnetProjectMetadata>()).SuppressBuild);
         Assert.Equal(
             KnownLaunchConfigurationTypes.Project,
             Assert.Single(project.Resource.Annotations.OfType<SupportsDebuggingAnnotation>()).LaunchConfigurationType);
         Assert.True(project.Resource.SupportsDebugging(builder.Configuration, out _));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task LegacyIdeFileAppWaitsForFinalProjectBuild(
+        bool advertisesProjectCapability,
+        bool fileFirst)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path,
+            outputHelper);
+        builder.Configuration["DEBUG_SESSION_PORT"] = "localhost:12345";
+        if (advertisesProjectCapability)
+        {
+            builder.Configuration[KnownConfigNames.DebugSessionInfo] = JsonSerializer.Serialize(new RunSessionInfo
+            {
+                ProtocolsSupported = ["test"],
+                SupportedLaunchConfigurations = [KnownLaunchConfigurationTypes.Project]
+            });
+        }
+
+        var sharedProject = CreateSharedProject(workspace.Path);
+        var projectPath = CreateConsoleProject(workspace.Path, "Api", sharedProject);
+        var filePath = CreateFileApp(workspace.Path, "Worker", sharedProject);
+        IResourceBuilder<DotnetProjectResource> project;
+        IResourceBuilder<DotnetProjectResource> fileApp;
+        if (fileFirst)
+        {
+            fileApp = builder.AddDotnetProject("worker", filePath, options => options.ExcludeLaunchProfile = true);
+            project = builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true);
+        }
+        else
+        {
+            project = builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true);
+            fileApp = builder.AddDotnetProject("worker", filePath, options => options.ExcludeLaunchProfile = true);
+        }
+
+        await using var app = builder.Build();
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+
+        var buildResource = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
+        Assert.Equal([NormalizeProjectPath(projectPath)], buildResource.ProjectPaths);
+        AssertBuildDependency(project.Resource, buildResource);
+        AssertBuildDependency(fileApp.Resource, buildResource);
+        Assert.False(Assert.Single(fileApp.Resource.Annotations.OfType<DotnetProjectMetadata>()).SuppressBuild);
+
+        var fileArgs = await ArgumentEvaluator.GetArgumentListAsync(fileApp.Resource, app.Services);
+        if (advertisesProjectCapability)
+        {
+            Assert.Empty(fileArgs);
+        }
+        else
+        {
+            var expectedFileArgs = new List<string> { "run", "--file", filePath, "--no-cache" };
+            AddExpectedConfiguration(builder, expectedFileArgs);
+            expectedFileArgs.Add("--no-launch-profile");
+            Assert.Equal(expectedFileArgs, fileArgs);
+        }
     }
 
     [Fact]
@@ -366,7 +545,10 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var projectPath = CreateProject(workspace.Path, "Api", "Api.csproj");
         var project = builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true);
 
-        Assert.Empty(builder.Resources.OfType<DotnetProjectBuildResource>());
+        var buildResource = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
+        AssertBuildDependency(project.Resource, buildResource);
+        Assert.Single(project.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
+        Assert.False(Assert.Single(project.Resource.Annotations.OfType<DotnetProjectMetadata>()).SuppressBuild);
         Assert.Equal(
             KnownLaunchConfigurationTypes.Project,
             Assert.Single(project.Resource.Annotations.OfType<SupportsDebuggingAnnotation>()).LaunchConfigurationType);
@@ -389,7 +571,9 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var projectPath = CreateProject(workspace.Path, "Api", "Api.csproj");
         var project = builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true);
 
-        Assert.Empty(builder.Resources.OfType<DotnetProjectBuildResource>());
+        var buildResource = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
+        AssertBuildDependency(project.Resource, buildResource);
+        Assert.Single(project.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
         Assert.False(Assert.Single(project.Resource.Annotations.OfType<DotnetProjectMetadata>()).SuppressBuild);
         Assert.Equal(
             KnownLaunchConfigurationTypes.Project,
@@ -710,7 +894,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             new BeforeResourceStartedEvent(fileBuild, app.Services),
             TestContext.Current.CancellationToken);
         var projectBuildArgs = await ArgumentEvaluator.GetArgumentListAsync(projectBuild, app.Services);
-        var expectedProjectBuildArgs = new List<string> { "build", projectBuildTarget, "-mt" };
+        var expectedProjectBuildArgs = new List<string> { "build", projectBuildTarget, CoordinatedProjectBuildMode };
         AddExpectedConfiguration(builder, expectedProjectBuildArgs);
         Assert.Equal(expectedProjectBuildArgs, projectBuildArgs);
         var fileBuildArgs = await ArgumentEvaluator.GetArgumentListAsync(fileBuild, app.Services);
@@ -874,16 +1058,29 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void PublishModeDoesNotCreateCoordinatedBuildOrSuppressProjectBuild()
+    public async Task PublishModeDoesNotCreateCoordinatedBuildOrSuppressProjectBuild()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
 
-        var project = builder.AddDotnetProject("api", "Api.csproj", options => options.ExcludeLaunchProfile = true);
+        var project = builder.AddDotnetProject("api", "Api.csproj", options => options.ExcludeLaunchProfile = true)
+            .WithBuildEnvironment(MsBuildNodeReuseIsolation.HandshakeSaltEnvironmentVariable, "configured");
 
         Assert.Empty(builder.Resources.OfType<DotnetProjectBuildResource>());
         var metadata = Assert.Single(project.Resource.Annotations.OfType<DotnetProjectMetadata>());
         Assert.False(metadata.SuppressBuild);
         Assert.Empty(project.Resource.Annotations.OfType<WaitAnnotation>());
+        var callback = Assert.Single(project.Resource.Annotations.OfType<DotnetProgramBuildEnvironmentCallbackAnnotation>());
+        var environment = new Dictionary<string, object>();
+        await callback.ApplyAsync(new EnvironmentCallbackContext(
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Publish),
+            project.Resource,
+            environment,
+            TestContext.Current.CancellationToken));
+        Assert.Collection(environment, variable =>
+        {
+            Assert.Equal(MsBuildNodeReuseIsolation.HandshakeSaltEnvironmentVariable, variable.Key);
+            Assert.Equal("configured", variable.Value);
+        });
     }
 
     [Theory]
@@ -1316,6 +1513,94 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             });
         AssertBuildDependency(api.Resource, buildResources[1]);
         AssertBuildDependency(worker.Resource, buildResources[1]);
+    }
+
+    [Fact]
+    public async Task HandshakeSaltIsolationDoesNotChangeBuildPropertiesOrProjectMetadata()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path,
+            outputHelper);
+        var saltName = MsBuildNodeReuseIsolation.HandshakeSaltEnvironmentVariable;
+        var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
+        var project = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true)
+            .WithBuildEnvironment(saltName, "configured")
+            .WithEnvironment(saltName, "runtime");
+        var metadata = Assert.Single(project.Resource.Annotations.OfType<DotnetProjectMetadata>());
+        IReadOnlyDictionary<string, string>? resolverEnvironment = null;
+        metadata.RunPropertiesResolver = (_, _, environment, _, _, _, _) =>
+        {
+            resolverEnvironment = environment;
+            return Task.FromResult(new DotnetProjectRunProperties(
+                "resolved-command",
+                "--from-resolver",
+                WorkingDirectory: null,
+                Path.Combine(Path.GetDirectoryName(projectPath)!, "bin", "Worker.dll"),
+                UseAppHost: false));
+        };
+        await using var app = builder.Build();
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+
+        var buildResource = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
+        var rebuilder = Assert.Single(builder.Resources.OfType<ProjectRebuilderResource>());
+        await builder.Eventing.PublishAsync(
+            new BeforeResourceStartedEvent(buildResource, app.Services),
+            TestContext.Current.CancellationToken);
+        var executionConfiguration = await ExecutionConfigurationBuilder.Create(buildResource)
+            .WithArgumentsConfig()
+            .WithEnvironmentVariablesConfig()
+            .BuildAsync(
+                app.Services.GetRequiredService<DistributedApplicationExecutionContext>(),
+                NullLogger.Instance,
+                TestContext.Current.CancellationToken);
+        Assert.Null(executionConfiguration.Exception);
+        var responseFile = Assert.Single(executionConfiguration.Arguments, argument => argument.Value.StartsWith('@')).Value[1..];
+        Assert.Equal($"\"--property:{saltName}=configured\"{Environment.NewLine}", File.ReadAllText(responseFile));
+
+        var isolation = new MsBuildNodeReuseIsolation();
+        isolation.StartDcpRun([new(saltName, "inherited")]);
+        var history = new SecretRedactionHistory();
+        var buildExecutable = await RenderBuildAsync(buildResource, executionConfiguration);
+        var rebuildConfiguration = await EvaluateEnvironmentAsync(rebuilder, app.Services, TestContext.Current.CancellationToken);
+        var rebuildExecutable = await RenderBuildAsync(rebuilder, rebuildConfiguration);
+        var effectiveSalt = Assert.Single(buildExecutable.Spec.Env!, variable => variable.Name == saltName).Value!;
+        Assert.StartsWith("configured:", effectiveSalt, StringComparison.Ordinal);
+        Assert.Equal(effectiveSalt, Assert.Single(rebuildExecutable.Spec.Env!, variable => variable.Name == saltName).Value);
+        Assert.Equal("configured", Assert.Single(executionConfiguration.EnvironmentVariables, variable => variable.Key == saltName).Value);
+        Assert.Equal("configured", metadata.BuildEnvironment[saltName]);
+
+        var runtimeEnvironment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(project.Resource, serviceProvider: app.Services);
+        Assert.Equal("runtime", runtimeEnvironment[saltName]);
+        var launchConfiguration = Assert.IsType<ProjectLaunchConfiguration>(
+            await project.Resource.CreateLaunchConfigurationAsync(
+                LaunchConfigurationTestHelpers.CreateCallbackContext(project.Resource, ExecutableLaunchMode.Debug)));
+        Assert.NotNull(launchConfiguration.BuildEnvironment);
+        Assert.Equal("configured", launchConfiguration.BuildEnvironment[saltName]);
+
+        await app.ResourceNotifications.PublishUpdateAsync(
+            buildResource,
+            snapshot => snapshot with { State = KnownResourceStates.Finished, ExitCode = 0 });
+        await ArgumentEvaluator.GetArgumentListAsync(project.Resource, app.Services);
+        Assert.NotNull(resolverEnvironment);
+        Assert.Equal("configured", resolverEnvironment[saltName]);
+
+        async Task<Executable> RenderBuildAsync(ExecutableResource resource, IExecutionConfigurationResult configuration)
+        {
+            Assert.Null(configuration.Exception);
+            var plan = await ExecutableCreator.ResolveLaunchPlanAsync(
+                resource,
+                configuration,
+                builder.Configuration,
+                app.Services.GetRequiredService<DistributedApplicationOptions>(),
+                new ExecutableLaunchPolicy(builder.Configuration),
+                NullLogger.Instance,
+                TestContext.Current.CancellationToken);
+            var executable = Executable.Create(resource.Name, resource.Command);
+            var rendered = new RenderedModelResource<Executable>(resource, executable);
+            ExecutableCreator.Render(rendered, plan, null, isolation, history, NullLogger<ExecutableCreator>.Instance);
+            return executable;
+        }
     }
 
     [Fact]
@@ -2444,7 +2729,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             .WithEnvironment(context => context.EnvironmentVariables["RUNTIME_ONLY"] = "runtime");
         var metadata = Assert.Single(project.Resource.Annotations.OfType<DotnetProjectMetadata>());
         var resolverBuildEnvironment = string.Empty;
-        metadata.RunPropertiesResolver = (_, _, buildEnvironment, _, _, _) =>
+        metadata.RunPropertiesResolver = (_, _, buildEnvironment, _, _, _, _) =>
         {
             resolverBuildEnvironment = buildEnvironment["BUILD_FLAVOR"];
             return Task.FromResult(new DotnetProjectRunProperties(
@@ -2833,7 +3118,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var project = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true)
             .WithWorkingDirectory(runtimeWorkingDirectory);
         var metadata = Assert.Single(project.Resource.Annotations.OfType<DotnetProjectMetadata>());
-        metadata.RunPropertiesResolver = (_, _, _, _, _, _) =>
+        metadata.RunPropertiesResolver = (_, _, _, _, _, _, _) =>
             Task.FromResult(new DotnetProjectRunProperties(
                 "resolved-command",
                 "--from-resolver",
@@ -2887,7 +3172,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var sdkWorkingDirectory = firstSdkWorkingDirectory;
         var project = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true);
         var metadata = Assert.Single(project.Resource.Annotations.OfType<DotnetProjectMetadata>());
-        metadata.RunPropertiesResolver = (_, _, _, _, _, _) =>
+        metadata.RunPropertiesResolver = (_, _, _, _, _, _, _) =>
             Task.FromResult(new DotnetProjectRunProperties(
                 "resolved-command",
                 "--from-resolver",
@@ -3708,6 +3993,8 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             <Target Name="ValidateBuildOrder" BeforeTargets="CoreCompile">
               <Error Condition="!Exists('$(MSBuildProjectDirectory)/../First/first-built.txt')" Text="The first build group has not completed." />
               <Error Condition="'$(BUILD_FLAVOR)' != 'custom'" Text="The direct build environment was not applied." />
+              <Error Condition="'$(MSBUILDNODEHANDSHAKESALT)' != 'configured'" Text="The configured build property was changed." />
+              <WriteLinesToFile File="$(MSBuildProjectDirectory)/handshake-salt.txt" Lines="$([System.Environment]::GetEnvironmentVariable('MSBUILDNODEHANDSHAKESALT'))" Overwrite="true" />
             </Target>
             """);
         var firstSentinel = Path.Combine(workspace.Path, "first-ran.txt");
@@ -3720,6 +4007,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             .WithArgs(firstSentinel);
         builder.AddDotnetProject("second", secondProject, options => options.ExcludeLaunchProfile = true)
             .WithBuildEnvironment("BUILD_FLAVOR", "custom")
+            .WithBuildEnvironment(MsBuildNodeReuseIsolation.HandshakeSaltEnvironmentVariable, "configured")
             .WithArgs(secondSentinel);
         await using var app = builder.Build();
 
@@ -3744,6 +4032,74 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         Assert.Equal(2, builder.Resources.OfType<DotnetProjectBuildResource>().Count());
         Assert.Equal("started", File.ReadAllText(firstSentinel));
         Assert.Equal("started", File.ReadAllText(secondSentinel));
+
+        var executables = await app.Services.GetRequiredService<IKubernetesService>()
+            .ListAsync<Executable>(cancellationToken: TestContext.Current.CancellationToken);
+        var traversal = Assert.Single(executables, executable => executable.AppModelResourceName == DotnetProjectBuildCoordinator.BuildResourceName);
+        var direct = Assert.Single(executables, executable => executable.AppModelResourceName == $"{DotnetProjectBuildCoordinator.BuildResourceName}-2");
+        var saltName = MsBuildNodeReuseIsolation.HandshakeSaltEnvironmentVariable;
+        var directSalt = Assert.Single(direct.Spec.Env!, variable => variable.Name == saltName).Value!;
+        Assert.Equal(directSalt, File.ReadAllText(Path.Combine(Path.GetDirectoryName(secondProject)!, "handshake-salt.txt")).TrimEnd('\r', '\n'));
+        if (OperatingSystem.IsWindows())
+        {
+            var traversalSalt = Assert.Single(traversal.Spec.Env!, variable => variable.Name == saltName).Value!;
+            Assert.StartsWith("configured:", directSalt, StringComparison.Ordinal);
+            Assert.EndsWith(directSalt["configured".Length..], traversalSalt, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Equal("configured", directSalt);
+        }
+
+        using var stopCts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
+        await app.StopAsync(stopCts.Token);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [RequiresTools(["dotnet"])]
+    public async Task HandshakeSaltIsolationDoesNotChangeEvaluatedLaunchTargetPath(bool projectAssignsSalt)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        // The output path depends on the evaluated salt property. The build and the TargetPath query must evaluate it
+        // to the same value, whether it comes from the environment (where the build sees the composed per-run salt) or
+        // from the project itself. Otherwise the build writes to a different directory than the one the query
+        // reports, and the launched project fails to start.
+        var saltAssignment = projectAssignsSalt
+            ? "<MSBUILDNODEHANDSHAKESALT>assigned-by-project</MSBUILDNODEHANDSHAKESALT>"
+            : string.Empty;
+        var project = CreateSentinelProject(workspace.Path, "Worker", $$"""
+            <PropertyGroup>
+              {{saltAssignment}}
+              <OutputPath>bin/salt-length-$(MSBUILDNODEHANDSHAKESALT.Length)/</OutputPath>
+            </PropertyGroup>
+            """);
+        var sentinel = Path.Combine(workspace.Path, "worker-ran.txt");
+
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path,
+            outputHelper).WithResourceCleanUp(true);
+        builder.AddDotnetProject("worker", project, options => options.ExcludeLaunchProfile = true)
+            .WithArgs(sentinel);
+        await using var app = builder.Build();
+
+        using (var startCts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan))
+        {
+            await app.StartAsync(startCts.Token);
+        }
+
+        string workerState;
+        using (var completionCts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan))
+        {
+            workerState = await app.ResourceNotifications.WaitForResourceAsync(
+                "worker",
+                [KnownResourceStates.FailedToStart, KnownResourceStates.Exited, KnownResourceStates.Finished],
+                completionCts.Token);
+        }
+
+        Assert.Equal(KnownResourceStates.Finished, workerState);
+        Assert.Equal("started", File.ReadAllText(sentinel));
 
         using var stopCts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
         await app.StopAsync(stopCts.Token);
@@ -4029,14 +4385,12 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
-#pragma warning disable ASPIREPERSISTENCE001
         var project = builder.AddDotnetProject("persistent-project", projectPath, options => options.ExcludeLaunchProfile = true)
             .WithPersistentLifetime()
             .WithExplicitStart();
-#pragma warning restore ASPIREPERSISTENCE001
         var metadata = Assert.Single(project.Resource.Annotations.OfType<DotnetProjectMetadata>());
         var resolverCallCount = 0;
-        metadata.RunPropertiesResolver = (_, _, _, _, _, _) =>
+        metadata.RunPropertiesResolver = (_, _, _, _, _, _, _) =>
         {
             Interlocked.Increment(ref resolverCallCount);
             Assert.True(File.Exists(sentinelPath));
