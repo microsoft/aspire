@@ -158,7 +158,7 @@ internal sealed class TelemetrySpansCommand : BaseCommand
         }
         catch (TaskCanceledException ex) when (TelemetryCommandHelpers.IsHttpClientTimeout(ex, cancellationToken))
         {
-            _logger.LogError(ex, "Timed out fetching spans from Dashboard API");
+            Telemetry.RecordError("Timed out fetching spans from Dashboard API", ex);
             TelemetryCommandHelpers.DisplayTelemetryError(InteractionService, TelemetryCommandHelpers.GetTimeoutError(baseUrl));
             return CliExitCodes.DashboardFailure;
         }

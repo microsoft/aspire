@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading.Channels;
 using Aspire.Dashboard.Model;
@@ -222,15 +221,16 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
     }
 
     /// <summary>
-    /// Streams span updates as they arrive in OTLP JSON format.
-    /// Supports multiple resource names.
+    /// Watches span updates in OTLP JSON format.
+    /// Supports multiple resource names. If a named resource doesn't exist yet, this waits for it to appear.
+    /// The snapshot query has completed when the watch is returned. The caller reads and disposes the watch.
     /// </summary>
-    public async IAsyncEnumerable<string> FollowSpansAsync(
+    public async Task<TelemetryWatch<string>> FollowSpansAsync(
         string[]? resourceNames,
         string? traceId,
         bool? hasError,
         string? search,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default)
     {
         // Resolve resource keys, waiting for the resource to appear if it doesn't exist yet.
         // Throws OperationCanceledException if the client disconnects before the resource appears.
@@ -250,24 +250,23 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
             TextFragments = searchTextFragments
         };
 
-        // Watch spans with filtering done inside the repository
-        await foreach (var span in telemetryRepository.WatchSpansAsync(watchRequest, cancellationToken).ConfigureAwait(false))
-        {
-            // Use compact JSON for NDJSON streaming (no indentation)
-            yield return TelemetryExportService.ConvertSpanToJson(span, logs: null, indent: false);
-        }
+        // Watch spans with filtering done inside the repository.
+        // Use compact JSON for NDJSON streaming (no indentation).
+        var watch = await telemetryRepository.WatchSpansAsync(watchRequest, cancellationToken).ConfigureAwait(false);
+        return watch.Select(span => TelemetryExportService.ConvertSpanToJson(span, logs: null, indent: false));
     }
 
     /// <summary>
-    /// Streams log updates as they arrive in OTLP JSON format.
-    /// Supports multiple resource names.
+    /// Watches log updates in OTLP JSON format.
+    /// Supports multiple resource names. If a named resource doesn't exist yet, this waits for it to appear.
+    /// The snapshot query has completed when the watch is returned. The caller reads and disposes the watch.
     /// </summary>
-    public async IAsyncEnumerable<string> FollowLogsAsync(
+    public async Task<TelemetryWatch<string>> FollowLogsAsync(
         string[]? resourceNames,
         string? traceId,
         string? severity,
         string? search,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
         // Resolve resource keys, waiting for the resource to appear if it doesn't exist yet.
         // Throws OperationCanceledException if the client disconnects before the resource appears.
@@ -311,11 +310,12 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
         };
 
         // Watch logs with filtering done inside the repository
-        await foreach (var log in telemetryRepository.WatchLogsAsync(watchRequest, cancellationToken).ConfigureAwait(false))
+        var watch = await telemetryRepository.WatchLogsAsync(watchRequest, cancellationToken).ConfigureAwait(false);
+        return watch.Select(log =>
         {
             var otlpData = TelemetryExportService.ConvertLogsToOtlpJson([log]);
-            yield return JsonSerializer.Serialize(otlpData, OtlpJsonSerializerContext.DefaultContext.OtlpTelemetryDataJson);
-        }
+            return JsonSerializer.Serialize(otlpData, OtlpJsonSerializerContext.DefaultContext.OtlpTelemetryDataJson);
+        });
     }
 
     /// <summary>

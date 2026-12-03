@@ -214,9 +214,7 @@ public sealed partial class SqliteTelemetryRepository
         RaiseSubscriptionChanged(_resourceSubscriptions);
     }
 
-    public async IAsyncEnumerable<OtlpSpan> WatchSpansAsync(
-        WatchSpansRequest request,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
+    public async Task<TelemetryWatch<OtlpSpan>> WatchSpansAsync(WatchSpansRequest request, CancellationToken cancellationToken)
     {
         var channel = Channel.CreateBounded<OtlpSpan>(new BoundedChannelOptions(1000)
         {
@@ -230,6 +228,7 @@ public sealed partial class SqliteTelemetryRepository
             _spanWatchers.Add(watcher);
         }
 
+        // The snapshot query runs before the watch is returned so query errors are thrown to the caller before it starts streaming.
         try
         {
             var existingSpans = await GetSpansAsync(new GetSpansRequest
@@ -242,8 +241,18 @@ public sealed partial class SqliteTelemetryRepository
                 HasError = request.HasError,
                 TextFragments = request.TextFragments
             }, cancellationToken).ConfigureAwait(false);
+            return new TelemetryWatch<OtlpSpan>(ReadAllAsync(existingSpans.PagedResult.Items, CancellationToken.None), Unregister);
+        }
+        catch
+        {
+            Unregister();
+            throw;
+        }
+
+        async IAsyncEnumerable<OtlpSpan> ReadAllAsync(IEnumerable<OtlpSpan> existingSpans, [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
             var seenSpans = new HashSet<(string TraceId, string SpanId)>();
-            foreach (var span in existingSpans.PagedResult.Items.OrderBy(span => span.StartTime))
+            foreach (var span in existingSpans.OrderBy(span => span.StartTime))
             {
                 seenSpans.Add((span.TraceId, span.SpanId));
                 yield return span;
@@ -261,7 +270,8 @@ public sealed partial class SqliteTelemetryRepository
                 yield return span;
             }
         }
-        finally
+
+        void Unregister()
         {
             lock (_watchersLock)
             {
@@ -271,9 +281,7 @@ public sealed partial class SqliteTelemetryRepository
         }
     }
 
-    public async IAsyncEnumerable<OtlpLogEntry> WatchLogsAsync(
-        WatchLogsRequest request,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
+    public async Task<TelemetryWatch<OtlpLogEntry>> WatchLogsAsync(WatchLogsRequest request, CancellationToken cancellationToken)
     {
         var channel = Channel.CreateBounded<OtlpLogEntry>(new BoundedChannelOptions(1000)
         {
@@ -287,6 +295,7 @@ public sealed partial class SqliteTelemetryRepository
             _logWatchers.Add(watcher);
         }
 
+        // The snapshot query runs before the watch is returned so query errors are thrown to the caller before it starts streaming.
         try
         {
             var existingLogs = await GetLogsAsync(new GetLogsContext
@@ -297,8 +306,18 @@ public sealed partial class SqliteTelemetryRepository
                 Filters = request.Filters,
                 TextFragments = request.TextFragments
             }, cancellationToken).ConfigureAwait(false);
+            return new TelemetryWatch<OtlpLogEntry>(ReadAllAsync(existingLogs.Items, CancellationToken.None), Unregister);
+        }
+        catch
+        {
+            Unregister();
+            throw;
+        }
+
+        async IAsyncEnumerable<OtlpLogEntry> ReadAllAsync(IEnumerable<OtlpLogEntry> existingLogs, [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
             long maxYieldedLogId = 0;
-            foreach (var log in existingLogs.Items)
+            foreach (var log in existingLogs)
             {
                 maxYieldedLogId = Math.Max(maxYieldedLogId, log.InternalId);
                 yield return log;
@@ -321,7 +340,8 @@ public sealed partial class SqliteTelemetryRepository
                 }
             }
         }
-        finally
+
+        void Unregister()
         {
             lock (_watchersLock)
             {

@@ -74,7 +74,16 @@ public interface ITelemetryRepository : IDisposable
     Task<OtlpInstrumentData?> GetInstrumentAsync(GetInstrumentRequest request, CancellationToken cancellationToken);
     DateTime? GetInstrumentLatestEndTime(ResourceKey resourceKey, string meterName, string instrumentName);
 
-    IAsyncEnumerable<OtlpSpan> WatchSpansAsync(WatchSpansRequest request, CancellationToken cancellationToken);
-    IAsyncEnumerable<OtlpLogEntry> WatchLogsAsync(WatchLogsRequest request, CancellationToken cancellationToken);
+    /// <summary>
+    /// Watches spans that match <paramref name="request"/>. The snapshot query has completed when the watch is returned,
+    /// so query errors are thrown from this method. The caller reads and disposes the watch.
+    /// </summary>
+    Task<TelemetryWatch<OtlpSpan>> WatchSpansAsync(WatchSpansRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Watches logs that match <paramref name="request"/>. The snapshot query has completed when the watch is returned,
+    /// so query errors are thrown from this method. The caller reads and disposes the watch.
+    /// </summary>
+    Task<TelemetryWatch<OtlpLogEntry>> WatchLogsAsync(WatchLogsRequest request, CancellationToken cancellationToken);
 
 }

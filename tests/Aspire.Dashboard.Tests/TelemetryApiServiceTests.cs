@@ -30,7 +30,7 @@ public class TelemetryApiServiceTests
         var service = CreateService(repository);
 
         var receivedItems = new List<string>();
-        await foreach (var item in service.FollowSpansAsync(null, null, null, null).DefaultTimeout())
+        await foreach (var item in service.FollowSpansAsync(null, null, null, null).ReadAllAsync().DefaultTimeout())
         {
             receivedItems.Add(item);
             if (receivedItems.Count >= 5)
@@ -52,7 +52,7 @@ public class TelemetryApiServiceTests
         var service = CreateService(repository);
 
         var receivedItems = new List<string>();
-        await foreach (var item in service.FollowLogsAsync(null, null, null, null, default).DefaultTimeout())
+        await foreach (var item in service.FollowLogsAsync(null, null, null, null, default).ReadAllAsync().DefaultTimeout())
         {
             receivedItems.Add(item);
             if (receivedItems.Count >= 5)
@@ -77,7 +77,7 @@ public class TelemetryApiServiceTests
 
         var service = CreateService(repository);
         using var cancellation = new CancellationTokenSource();
-        await using var enumerator = service.FollowLogsAsync(null, null, "error", null, cancellation.Token).GetAsyncEnumerator();
+        await using var enumerator = service.FollowLogsAsync(null, null, "error", null, cancellation.Token).ReadAllAsync(cancellation.Token).GetAsyncEnumerator();
         Assert.True(await enumerator.MoveNextAsync().DefaultTimeout());
         Assert.Contains("snapshot-error", enumerator.Current);
 
@@ -125,7 +125,7 @@ public class TelemetryApiServiceTests
         var service = CreateService(repository);
 
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        await using var enumerator = service.FollowSpansAsync(["nonexistent-service"], null, null, null, cancellation.Token).GetAsyncEnumerator();
+        await using var enumerator = service.FollowSpansAsync(["nonexistent-service"], null, null, null, cancellation.Token).ReadAllAsync(cancellation.Token).GetAsyncEnumerator();
         var next = enumerator.MoveNextAsync().AsTask();
         Assert.False(next.IsCompleted);
         await cancellation.CancelAsync();
@@ -142,7 +142,7 @@ public class TelemetryApiServiceTests
         var service = CreateService(repository);
 
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        await using var enumerator = service.FollowLogsAsync(["nonexistent-service"], null, null, null, cancellation.Token).GetAsyncEnumerator();
+        await using var enumerator = service.FollowLogsAsync(["nonexistent-service"], null, null, null, cancellation.Token).ReadAllAsync(cancellation.Token).GetAsyncEnumerator();
         var next = enumerator.MoveNextAsync().AsTask();
         Assert.False(next.IsCompleted);
         await cancellation.CancelAsync();
@@ -194,7 +194,7 @@ public class TelemetryApiServiceTests
         var service = CreateService(repository);
 
         var receivedItems = new List<string>();
-        await foreach (var streamedItem in service.FollowSpansAsync(null, "7472616", null, null).DefaultTimeout())
+        await foreach (var streamedItem in service.FollowSpansAsync(null, "7472616", null, null).ReadAllAsync().DefaultTimeout())
         {
             receivedItems.Add(streamedItem);
             break;
@@ -964,7 +964,7 @@ public class TelemetryApiServiceTests
         var service = CreateService(repository);
 
         // Start enumerating - MoveNextAsync will block until data arrives.
-        var enumerator = service.FollowSpansAsync(["service1"], null, null, null).GetAsyncEnumerator();
+        var enumerator = service.FollowSpansAsync(["service1"], null, null, null).ReadAllAsync().GetAsyncEnumerator();
         var moveNextTask = enumerator.MoveNextAsync();
 
         // The task should not complete yet because the resource doesn't exist.
@@ -987,7 +987,7 @@ public class TelemetryApiServiceTests
         var service = CreateService(repository);
 
         // Start enumerating - MoveNextAsync will block until data arrives.
-        var enumerator = service.FollowLogsAsync(["service1"], null, null, null, default).GetAsyncEnumerator();
+        var enumerator = service.FollowLogsAsync(["service1"], null, null, null, default).ReadAllAsync().GetAsyncEnumerator();
         var moveNextTask = enumerator.MoveNextAsync();
 
         // The task should not complete yet because the resource doesn't exist.

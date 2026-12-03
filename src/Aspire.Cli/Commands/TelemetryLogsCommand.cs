@@ -163,7 +163,7 @@ internal sealed class TelemetryLogsCommand : BaseCommand
         }
         catch (TaskCanceledException ex) when (TelemetryCommandHelpers.IsHttpClientTimeout(ex, cancellationToken))
         {
-            _logger.LogError(ex, "Timed out fetching logs from Dashboard API");
+            Telemetry.RecordError("Timed out fetching logs from Dashboard API", ex);
             TelemetryCommandHelpers.DisplayTelemetryError(_interactionService, TelemetryCommandHelpers.GetTimeoutError(baseUrl));
             return CliExitCodes.DashboardFailure;
         }

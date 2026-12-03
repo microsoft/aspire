@@ -11,11 +11,14 @@ using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Telemetry;
+using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging.Testing;
 
 namespace Aspire.Cli.Tests.Commands;
 
@@ -111,17 +114,28 @@ public class TelemetryFollowTests(ITestOutputHelper outputHelper)
     [InlineData("spans", false)]
     public async Task TelemetryRequest_HttpClientTimeout_ReturnsDashboardFailureWithGuidance(string commandName, bool follow)
     {
+        var logger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetryFixture = new TelemetryFixture(logger: logger);
+
         // HttpClient reports its own timeout as a TaskCanceledException that wraps a TimeoutException.
         var (exitCode, interactionService) = await InvokeAsync(commandName, standalone: true, follow, (_, _) =>
             Task.FromException<HttpResponseMessage>(new TaskCanceledException(
                 "The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing.",
-                new TimeoutException("The operation was canceled."))));
+                new TimeoutException("The operation was canceled."))),
+            telemetryFixture: telemetryFixture);
 
         Assert.Equal(CliExitCodes.DashboardFailure, exitCode);
         Assert.Equal(
             [string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardRequestTimedOut, "http://localhost:18888")],
             interactionService.DisplayedErrors);
         Assert.Equal([TelemetryCommandStrings.DashboardRequestTimedOutHint], interactionService.DisplayedMessages.Where(m => m.Emoji.Equals(KnownEmojis.Information)).Select(m => m.Message));
+
+        var errorEvent = Assert.Single(logger.Collector.GetSnapshot(), log => log.Id.Name == TelemetryConstants.Events.Error);
+        Assert.NotNull(errorEvent.StructuredState);
+        Assert.Equal(typeof(TaskCanceledException).FullName,
+            errorEvent.StructuredState.Single(t => t.Key == TelemetryConstants.Tags.ExceptionType).Value);
+        Assert.Equal("The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing.",
+            errorEvent.StructuredState.Single(t => t.Key == TelemetryConstants.Tags.ExceptionMessage).Value);
     }
 
     [Theory]
@@ -130,16 +144,19 @@ public class TelemetryFollowTests(ITestOutputHelper outputHelper)
     public async Task Follow_UserCancellationWhileWaitingForHeaders_ReturnsCancelled(string commandName)
     {
         using var cts = new CancellationTokenSource();
+        var logger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetryFixture = new TelemetryFixture(logger: logger);
 
         var (exitCode, interactionService) = await InvokeAsync(commandName, standalone: true, follow: true, async (_, cancellationToken) =>
         {
             cts.Cancel();
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             throw new UnreachableException();
-        }, cts.Token);
+        }, cts.Token, telemetryFixture);
 
         Assert.Equal(CliExitCodes.Cancelled, exitCode);
         Assert.Empty(interactionService.DisplayedErrors);
+        Assert.Equal(0, logger.Collector.GetSnapshot().Count(log => log.Id.Name == TelemetryConstants.Events.Error));
     }
 
     [Theory]
@@ -283,7 +300,8 @@ public class TelemetryFollowTests(ITestOutputHelper outputHelper)
         bool standalone,
         bool follow,
         Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> telemetryResponseFactory,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        TelemetryFixture? telemetryFixture = null)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var interactionService = new TestInteractionService();
@@ -321,6 +339,10 @@ public class TelemetryFollowTests(ITestOutputHelper outputHelper)
         {
             options.InteractionServiceFactory = _ => interactionService;
             options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            if (telemetryFixture is not null)
+            {
+                options.TelemetryFactory = _ => telemetryFixture.Telemetry;
+            }
         });
         services.Replace(ServiceDescriptor.Singleton<IHttpClientFactory>(new MockHttpClientFactory(handler)));
         using var provider = services.BuildServiceProvider();
