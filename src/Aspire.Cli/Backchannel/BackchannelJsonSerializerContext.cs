@@ -132,6 +132,7 @@ internal partial class BackchannelJsonSerializerContext : JsonSerializerContext
         formatter.RegisterGenericType<ResourceSnapshot>();
         formatter.RegisterGenericType<ResourceLogLine>();
         formatter.RegisterGenericType<ResourceLogBatch>();
+        formatter.RegisterGenericType<TestRunEvent>();
         return formatter;
     }
 
