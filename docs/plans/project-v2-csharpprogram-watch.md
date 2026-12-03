@@ -130,12 +130,13 @@ statement; a design decision in section 4 can change it).
 | D40 | **The next SDK major's watcher ships in daily builds from its first release candidate; stable builds carry GA watchers only.** When `main` moves to the next major's RC1 SDK (as [#19999][aspire-19999] did for .NET 11, two days after RC1), it adds that major's RC watcher as one more payload, restored from `dotnet-public` (which carries every released .NET 11 preview and RC watcher), bumps it with each RC, and switches to the GA watcher when that .NET version ships (as [#22070][aspire-22070] did the day after GA). A build check fails any build that produces stable package versions (`StabilizePackageVersion=true`) while a prerelease payload is pinned, so a release branch cut during the RCs switches to the GA watcher, or drops that major, before it stabilizes. Prerelease payloads keep their own runtimeconfig: D39's `<major>.0.0` floor cannot apply to them, and they need their own prerelease runtime or a newer one (they roll forward to later RCs and to GA). Earlier previews, and RC SDKs with stable-versioned Aspire packages, run unwatched with the unsupported-major notice (D6, D13), which in the spike tells users to select a supported SDK in `global.json`. This follows the Blazor gateway tool, pinned to `11.0.0-rc.1` on `main` ([#19432][aspire-19432]) until GA. | Decision review, 2026-12-02 (DQ-1 new SDK majors, option N3) | Agreed |
 | D41 | **A major's watcher payload is removed in the first Aspire release after that .NET major's end of support.** Removal also drops the major's SDK from CI, its contract tests, and any version-specific evaluation-adapter code, and the release notes list it as a breaking change. .NET 10 and 11 both leave support on 2028-11-14, so their payloads leave together; in 2026, Aspire's November major followed .NET 8 and 9 leaving support and carried the matching baseline change ([#20614][aspire-20614]). Projects that still select a removed SDK run unwatched with the unsupported-major notice, and `WithWatch(true)` fails startup (D13). From a new major's GA until the older pair leaves support (November 2027 to November 2028), stable packages carry three GA payloads (10, 11, and 12; about 31 MB compressed after D38 if 12's payload is similar), and daily builds add the next major's RC from RC1 (D40). | Decision review, 2026-12-02 (DQ-1 payload removal, option R2) | Agreed |
 | D42 | **In runs that watch C# AppHost edits, every AppHost generation, the first included, runs from a private copy of the AppHost's build output, on every OS.** Windows locks the files that a running .NET application has loaded, so D29's rebuild into the output folder fails while the old generation runs from it (DQ-16). With copies, the rebuild writes to an output folder that no generation runs from; after it succeeds, the CLI copies the output for the next generation while the old one still runs, so copying adds to edit-to-new-generation latency but not to downtime, and the first copy adds to startup time. A copy is deleted when its generation exits, and copies left behind by a killed CLI are removed at the next start. Runs without AppHost-edit watching start the AppHost as today. The D29 gate measures the copy on Linux and Windows; if copying is too slow, DQ-16 is revisited. Generations start from their copies through the normal direct launch (D43), copies live under the AppHost's `obj` folder (D44), and `AddProject` services, which copies do not cover, keep their last build (D45). | Decision review, 2026-12-02 (DQ-16, option B), after review of the plan | Agreed (follow-ups: D43, D44, D45) |
-| D43 | **Each generation starts from its copy through the CLI's normal direct launch.** For a built C# AppHost, the CLI reads `RunCommand`, `RunArguments`, `TargetPath`, and `RunWorkingDirectory` from a cached MSBuild probe, applies `Project` launch profiles itself (`DOTNET_LAUNCH_PROFILE`, `applicationUrl` as `ASPNETCORE_URLS`, environment variables, `commandLineArgs`), and starts the AppHost directly, with `dotnet run` only as a fallback. A generation uses the same launch with the paths into `TargetPath`'s folder pointing to the copy, so its environment, launch profile, working directory, and process lifetime match a normal run. AppHosts that the direct launch cannot start (file-based or multi-targeted AppHosts, custom run commands, launch profiles other than `Project`, or the `dotnetAppHostDirectLaunchDisabled` setting) are not AppHost-watched: they start as without watching, and a notice says why AppHost edits need a restart. Covering them later extends the direct launch instead of adding a second launch path. | Decision review, 2026-12-02 (DQ-16 follow-up 1, option L1) | Agreed |
+| D43 | **Each generation starts from its copy through the CLI's normal direct launch.** For a built C# AppHost, the CLI reads `RunCommand`, `RunArguments`, `TargetPath`, and `RunWorkingDirectory` from a cached MSBuild probe, applies `Project` launch profiles itself (`DOTNET_LAUNCH_PROFILE`, `applicationUrl` as `ASPNETCORE_URLS`, environment variables, `commandLineArgs`), and starts the AppHost directly, with `dotnet run` only as a fallback. A generation uses the same launch with the paths into `TargetPath`'s folder pointing to the copy, so its environment, launch profile, working directory, and process lifetime match a normal run. The launch must also be copy-safe: `RunCommand` is the SDK's launcher executable next to `TargetPath`, or `dotnet` with `exec "<TargetPath>"`, because the direct launch otherwise accepts any existing command, which could start the normal output instead of the copy. After each successful rebuild, the CLI queries this launch metadata again, bypassing its in-memory and disk caches: the in-memory cache is keyed only by the project file's path and modification time, so it misses changes to imported files such as `Directory.Build.props`. The query runs before the old generation stops, so it adds latency, not downtime. AppHosts that the direct launch cannot start (file-based or multi-targeted AppHosts, launch profiles other than `Project`, or the `dotnetAppHostDirectLaunchDisabled` setting), and AppHosts without a copy-safe launch, are not AppHost-watched: they start as without watching, and a notice says why AppHost edits need a restart. Covering them later extends the direct launch instead of adding a second launch path. | Decision review, 2026-12-02 (DQ-16 follow-up 1, option L1); copy-safe launch and metadata refresh added after review of the plan, 2026-12-03 | Agreed |
 | D44 | **Generation copies live under the AppHost's intermediate folder (`obj`).** Aspire already keeps files there: `Aspire:Store:Path` is the AppHost's `BaseIntermediateOutputPath`, and coordinated builds use its `.aspire/build` folder. That keeps them on the build output's volume, where `File.Copy` clones instead of copying bytes if the file system supports it (`copy_file_range` on Linux from .NET 7, `clonefile` on macOS from .NET 8, ReFS and Dev Drive volumes on Windows 11 with KB5034848 and later); on NTFS it copies bytes. Copies are protected like the build output, the SDK excludes the intermediate folder from default item globs, and the fixed location lets the next run remove copies that a killed CLI left behind. The CLI's AppHost probe also reports the intermediate path. | Decision review, 2026-12-02 (DQ-16 follow-up 2, option P1) | Agreed |
-| D45 | **AppHost rebuilds during a watched run do not build the `AddProject` services that the AppHost references; those services keep their last build until the run restarts.** The AppHost's build builds them (the obsolete `Aspire.AppHost.Sdk` marks them `ReferenceOutputAssembly=false`, which still builds them), and they run from their own output folders with `dotnet run --no-build`, so on Windows rebuilding an edited one while it runs fails; copies (D42) cover only the AppHost's own output. A watched rebuild therefore skips the references that the AppHost does not compile against (`IsAspireProjectResource` with `ReferenceOutputAssembly=false`, through a private build property), replacements relaunch those services from their existing build, and the CLI says once per run that `AddProject` services pick up edits only after a restart, pointing to `AddDotnetProject` (D34). The first build of each run still builds them. | Decision review, 2026-12-02 (DQ-16 follow-up 3, option R3) | Agreed |
+| D45 | **AppHost rebuilds during a watched run do not build the `AddProject` services that the AppHost references; those services keep their last build until the run restarts.** The AppHost's build builds them (the obsolete `Aspire.AppHost.Sdk` marks them `ReferenceOutputAssembly=false`, which still builds them), and they run from their own output folders with `dotnet run --no-build`, so on Windows rebuilding an edited one while it runs fails; copies (D42) cover only the AppHost's own output. A watched rebuild therefore skips the references that the AppHost does not compile against (`IsAspireProjectResource` with `ReferenceOutputAssembly=false`, through a private build property), replacements relaunch those services from their existing build, and the CLI says once per run that `AddProject` services pick up edits only after a restart, pointing to `AddDotnetProject` (D34). The first build of each run still builds them. | Decision review, 2026-12-02 (DQ-16 follow-up 3, option R3) | Agreed (references that the AppHost compiles against: D49) |
 | D46 | **Watched services receive the variables of their final resolved configuration.** Core gets a public experimental hook that runs after an executable's configuration is fully resolved (environment callbacks, certificate trust, HTTPS certificate configuration, and preparation), reviewed with W3's other seams; `Aspire.Hosting.Dotnet` uses it to compute the names that the proxy forwards (D24), so variables added late, such as the Kestrel certificate path and password, reach watched services. Values still travel only on the private pipe, never on command lines. | Decision review, 2026-12-02 (DQ-17, option E1), after review of the plan | Agreed |
 | D47 | **A generation is replaced only after its resources are confirmed cleaned up.** An ordinary AppHost shutdown cleans up resources in the background (`DcpOptions.WaitForResourceCleanup` defaults to `false`, and the CLI does not set it), so a replacement could collide with the old generation's containers or ports. The CLI therefore stops the old AppHost with `StopAppHostRequest { WaitForResourceCleanup = true }`, as `aspire stop` does, and starts the replacement only after `ResourcesCleanedUp`. If cleanup is not confirmed within the timeout, the run ends with an error, as `aspire stop` reports it; starting the replacement anyway with a warning was rejected because of those collisions. AppHosts that cannot confirm cleanup (no `SupportsStopResourceCleanupV1` capability) are not AppHost-watched. | Decision review, 2026-12-02, after review of the plan | Agreed |
 | D48 | **`AddMsTest` test projects count as unwatched build owners.** `AddMsTest` starts with the app and builds its test project inside its own `dotnet run`, outside coordinated builds, so its build can overlap the watcher's build of projects that the test project shares (for example the service it tests, or ServiceDefaults). W8 and W11 therefore evaluate each `AddMsTest` project graph and count it as an unwatched member of the components it touches: under D16, services that share a project or output folder with it run unwatched, with the notice that names the shared project. Bringing `AddMsTest` into coordinated builds, and exempting it from D16, is left to the testing feature's owners. | Decision review, 2026-12-02 (DQ-18, option K1), after review of the plan | Agreed |
+| D49 | **AppHosts whose compiled build graph overlaps running services are not AppHost-watched.** A watched AppHost rebuild builds every project that the AppHost compiles against. When that graph includes a project that a running service builds or runs from (an `AddProject` or `AddDotnetProject` service, or a library such as ServiceDefaults that one of them uses), the rebuild would write outputs that the service has loaded (Windows locks) and that its watcher builds at the same time; copies (D42) protect only the AppHost's own output, and D45 skips only references that the AppHost does not compile against. Such AppHosts start as without watching, with a notice that names the shared project and how to fix it (`ReferenceOutputAssembly="false"` on a service reference; otherwise, removing the reference); their services stay watched. The current templates' AppHosts reference no projects. | Decision review, 2026-12-03 (DQ-19, option G1), after review of the plan | Agreed |
 
 **API maturity.** `DotnetProjectResource`, `AddDotnetProject`, and the package's ordinary consumer APIs are
 stable, and the package follows normal repository versioning from Aspire 17.0 ([#21703][aspire-21703]).
@@ -157,7 +158,7 @@ question say so and must not start the dependent part until it is settled.
 **Status:** every design decision is made. Decided: DQ-8 (D19, D34), DQ-6 (D20, D30, D31, D33), DQ-5 (D21,
 D22), DQ-13 (D23), DQ-2 (D24), DQ-3 (D7, D25), DQ-9 (D16), DQ-14 (D26), DQ-1 (D6, D38, D39, D40, D41), DQ-4
 (D27, D28), DQ-7 (D29), DQ-15 (D32), DQ-11 (D35), DQ-12 (D36), DQ-10 (D37), DQ-16 (D42, D43, D44, D45),
-DQ-17 (D46), and DQ-18 (D48).
+DQ-17 (D46), DQ-18 (D48), and DQ-19 (D49).
 
 ### DQ-1 Where do watcher payloads come from?
 
@@ -796,8 +797,8 @@ were decided the same day.
 
 **Starting a generation from its copy.** `main` starts a built C# AppHost directly: it reads `RunCommand`,
 `RunArguments`, `TargetPath`, and `RunWorkingDirectory` from a cached MSBuild probe and applies `Project`
-launch profiles itself. It falls back to `dotnet run` for file-based and multi-targeted AppHosts, custom run
-commands, other profile types (such as `Executable`), unreadable launch settings, and the
+launch profiles itself. It falls back to `dotnet run` for file-based and multi-targeted AppHosts, `dotnet`
+run commands without `exec`, other profile types (such as `Executable`), unreadable launch settings, and the
 `dotnetAppHostDirectLaunchDisabled` setting; a direct launch joins the CLI's job object, while `dotnet run`
 nests its own. Starting from a copy means the same launch with the paths into `TargetPath`'s folder
 rewritten.
@@ -808,7 +809,12 @@ rewritten.
 | **L2. L1, plus `dotnet run --no-build` redirected to the copy** for those AppHosts | Every AppHost covered | A second launch path with a different process lifetime; redirecting through a global `OutDir` is unverified |
 | **L3. L1, plus stop-first** for those AppHosts | Every AppHost covered without a new launch mechanism | Those AppHosts are down for every build, and nothing runs after a failed build |
 
-**Decided (2026-12-02): L1** (D43).
+**Decided (2026-12-02): L1** (D43). Review of the plan (2026-12-03) added two conditions. Generations need a
+copy-safe launch, because the direct launch accepts any existing run command and a custom one could start
+the normal output; rewriting custom commands was rejected, because a custom executable can load anything.
+The CLI also queries the launch metadata again after every successful rebuild, because its in-memory cache
+misses changes to imported files; querying only after observed changes, or reading the metadata from the
+build, were not chosen.
 
 **Where copies live.** `File.Copy` clones instead of copying bytes only within one volume: on Linux through
 `copy_file_range` (.NET 7, on file systems such as Btrfs and XFS), on macOS APFS through `clonefile`
@@ -883,6 +889,29 @@ component on ordinary builds, and an MSTest resource is never watched. Raised in
 **Decided (2026-12-02): K1** (D48).
 
 **Affects:** W8 (evaluation), W11 (component analysis), W24 (docs).
+
+### DQ-19 What does a watched AppHost rebuild do when the AppHost compiles against projects that services use?
+
+**Context.** D45 skips the `AddProject` references that the AppHost does not compile against. Plain
+`Microsoft.NET.Sdk` AppHosts do not get the obsolete SDK's `ReferenceOutputAssembly=false`, so they can
+compile against service projects. In this repository, `Terminals.AppHost` references `Terminals.Repl`, which
+it also runs with `AddDotnetProject`; `Mongo.AppHost` references `Mongo.ApiService`, also run with
+`AddDotnetProject`, and ServiceDefaults, which that service uses. A watched AppHost rebuild then writes
+outputs that running services have loaded (Windows locks) and that service watchers build at the same time.
+Copies (D42) protect only the AppHost's own output. The current templates' AppHosts reference no projects.
+Raised in review of the plan.
+
+| Option | Pros | Cons |
+|---|---|---|
+| **G1. Exclude these AppHosts from AppHost-edit watching**, with a notice that names the shared project and the fix | Services stay watched; small; only unusual AppHosts are affected | Those AppHosts lose AppHost-edit watching until the reference changes |
+| **G2. Skip those references too**, compiling against their existing outputs | Everything stays watched | The AppHost can compile against outdated code |
+| **G3. Count the AppHost's graph as an unwatched build owner** (D16) | Removes the race between builds | Shared services run unwatched; running services still hold Windows locks; couples the two features |
+| **G4. Build watched AppHosts into a private artifacts tree** (`ArtifactsPath`) | No shared writes; both features stay on | A full first build and extra disk; Aspire's store folder in `obj` moves unless overridden; repositories with their own output paths still need G1; not verified for AppHosts |
+| **G5. Document it as a known limitation** | No work | Rebuilds can fail on Windows and race with service watchers |
+
+**Decided (2026-12-03): G1** (D49).
+
+**Affects:** W19 (qualifying AppHosts), PR 7's docs.
 
 ## 5. Work breakdown - pull requests
 
@@ -1427,8 +1456,9 @@ W21-W25. Land the flip as the last commit of PR 6, so it can be reverted alone.
 W18-W20 start after W26 ships in PR 6 (D20), follow D29 (the CLI detects AppHost edits and rebuilds), and
 depend on DQ-6. Before AppHost-edit watching covers C# AppHosts, they repeat for the AppHost what W21-W24
 do for services: Windows and macOS validation, performance budgets for replacements, a threat-model
-update (including the generation copies, D42), and docs. If the D29 re-estimate grows this PR well past the
-size guideline, land the inert controller (W18) as its own PR first.
+update (including the generation copies, D42), and docs (including which AppHosts are not AppHost-watched,
+D43, D47, D49). If the D29 re-estimate grows this PR well past the size guideline, land the inert
+controller (W18) as its own PR first.
 
 #### W18 - AppHost generation controller and change detection (inert)
 
@@ -1446,22 +1476,25 @@ size guideline, land the inert controller (W18) as its own PR first.
   a `host`-based source (DQ-7 option C) can be added later. No AppHost-side code: no module initializer,
   `MetadataUpdateHandler`, or private notification protocol in `Aspire.Hosting`. Splittable into change
   source and controller.
-- **Fix while landing.** Consider skipping a replacement when the rebuilt AppHost assembly is unchanged (for
-  example, an edit to a comment); sweep stale generation state, including copies left behind by a killed
-  CLI; define how many edits a pending rebuild coalesces.
+- **Fix while landing.** Do not skip a replacement when the rebuilt AppHost assembly is unchanged:
+  referenced libraries and configuration read while building the model can change the model without
+  changing that assembly; sweep stale generation state, including copies left behind by a killed CLI;
+  define how many edits a pending rebuild coalesces.
 
 #### W19 - C# AppHost watching by rebuild and replacement
 
 - **Scope.** Turn on D29 for project-based C# AppHosts per DQ-6: which AppHosts qualify (without hot reload,
-  fewer than `host` required; AppHosts that the direct launch cannot start, file-based ones included, do not
-  qualify, D43, nor do AppHosts that cannot confirm resource cleanup, D47; decide whether a plain
-  `dotnet run` with `defaultWatchEnabled` watches AppHost edits: the run hook hands the CLI an AppHost that
-  is already built (W16), and on `main` that run fails with `NoBuildNotSupportedWithWatchMode`); launching
-  each generation from its copy through the normal direct launch (D42, D43); accepting each generation's
-  backchannel; detecting early exit of the AppHost; replacement after a successful rebuild and confirmed
-  resource cleanup (D47); the once-per-run notice that `AddProject` services pick up edits only after a
-  restart (D45); removing the restart notice that W16 added (D33) for qualifying AppHosts, and saying why
-  for the others (D43, D47).
+  fewer than `host` required; AppHosts do not qualify if the direct launch cannot start them, file-based
+  ones included, or if their launch is not copy-safe (D43), if they cannot confirm resource cleanup (D47),
+  or if their compiled build graph includes a project that a running service builds or runs from (D49);
+  decide whether a plain `dotnet run` with `defaultWatchEnabled` watches AppHost edits: the run hook hands
+  the CLI an AppHost that is already built (W16), and on `main` that run fails with
+  `NoBuildNotSupportedWithWatchMode`); querying the launch metadata again after each successful rebuild,
+  bypassing the CLI's caches, and launching each generation from its copy through the normal direct launch
+  (D42, D43); accepting each generation's backchannel; detecting early exit of the AppHost; replacement
+  after a successful rebuild and confirmed resource cleanup (D47); the once-per-run notice that
+  `AddProject` services pick up edits only after a restart (D45); removing the restart notice that W16
+  added (D33) for qualifying AppHosts, and saying why for the others (D43, D47, D49).
 - **Fix while landing.** Define behavior when the AppHost exits after startup in a watch run (the spike
   keeps waiting silently); make the summary row correct for `--detach`, and stop showing its "model changes
   replace the AppHost generation" wording for polyglot language-native watching, where it is inaccurate;
@@ -1683,7 +1716,7 @@ semantics are established; do not silently fall back after handoff.
 | Pipes, startup, cleanup | Current-user pipes on every OS; timeouts; disconnects; restarts; cleanup acknowledgements (U16); no orphan processes. | W9, W12, W21 |
 | Test and CI hosts | `Aspire.Hosting.Testing` and `aspire test` default to no resource watching; CI runs of `aspire run` and `aspire start` watch unless they opt out or pass `--no-watch` (D21, D22, D30). | W11, W16, W26 |
 | Interplay with other features | VS Code resource debugging ([#18602][aspire-18602]) needs the real application PID (U4); stable ports ([#21013][aspire-21013]) across generation replacement; `aspire stop` and `--detach` during replacement. | W14, W19, W21 |
-| C# AppHost composition | Run-hook recursion, and backchannel authentication and reconnection for each generation. Rebuilds succeed while the previous generation runs, on Windows too, because each generation runs from its own copy (D42, D44) and rebuilds skip running `AddProject` services (D45); copies are removed after their generation exits. AppHosts that the direct launch cannot start are not AppHost-watched (D43). Replacement waits for confirmed resource cleanup (D47). The AppHost does not run under `host` (D29), so U3 and U13 apply to it only if DQ-7 option C is adopted later. | W18, W19 |
+| C# AppHost composition | Run-hook recursion, and backchannel authentication and reconnection for each generation. Rebuilds succeed while the previous generation runs, on Windows too, because each generation runs from its own copy (D42, D44) and rebuilds skip running `AddProject` services (D45); copies are removed after their generation exits. AppHosts that the direct launch cannot start, or that lack a copy-safe launch, are not AppHost-watched (D43), nor are AppHosts whose compiled build graph overlaps running services (D49). Replacement waits for confirmed resource cleanup (D47). The AppHost does not run under `host` (D29), so U3 and U13 apply to it only if DQ-7 option C is adopted later. | W18, W19 |
 | Tool upgrades | Re-run contract tests and re-verify runtime, protocol, and build semantics before changing a pin. | W9, W25, W27 |
 
 **Roadmap boundaries (not in this slice)**
