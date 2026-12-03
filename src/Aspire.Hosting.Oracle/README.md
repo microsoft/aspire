@@ -19,7 +19,7 @@ In the AppHost, add an Oracle database resource and reference it from another re
 **C#**
 
 ```csharp
-var db = builder.AddOracle("oracle").AddDatabase("db");
+var db = builder.AddOracle("oracle").AddDatabase("mydb");
 
 var myService = builder.AddProject<Projects.MyService>()
                        .WithReference(db);
@@ -28,13 +28,13 @@ var myService = builder.AddProject<Projects.MyService>()
 **TypeScript**
 
 ```typescript
-const db = await builder.addOracle("oracle").addDatabase("db");
+const db = await builder.addOracle("oracle").addDatabase("mydb");
 
 const myService = await builder.addNodeApp("myService", "../my-service", "server.js")
                        .withReference(db);
 ```
 
-By default, `AddDatabase` connects to the Oracle Free container's default pluggable database, `FREEPDB1`. To connect to a different service or pluggable database that your container creates, pass it with the `databaseName` parameter.
+When the Oracle server is ready, `AddDatabase` creates the named pluggable database if it does not already exist. Pass `databaseName` when the resource name and database name should differ.
 
 ## Connection Properties
 

@@ -145,9 +145,9 @@ public class AddOracleTests
         var oracleDatabaseConnectionStringResource = (IResourceWithConnectionString)oracleDatabaseResource;
         var dbConnectionString = await oracleDatabaseConnectionStringResource.GetConnectionStringAsync();
 
-        Assert.Equal("FREEPDB1", oracleDatabaseResource.DatabaseName);
-        Assert.Equal("{orcl.connectionString}/FREEPDB1", oracleDatabaseConnectionStringResource.ConnectionStringExpression.ValueExpression);
-        Assert.Equal(oracleConnectionString + "/FREEPDB1", dbConnectionString);
+        Assert.Equal("db", oracleDatabaseResource.DatabaseName);
+        Assert.Equal("{orcl.connectionString}/db", oracleDatabaseConnectionStringResource.ConnectionStringExpression.ValueExpression);
+        Assert.Equal(oracleConnectionString + "/db", dbConnectionString);
     }
 
     [Fact]
@@ -223,7 +223,7 @@ public class AddOracleTests
         expectedManifest = """
             {
               "type": "value.v0",
-              "connectionString": "{oracle.connectionString}/FREEPDB1"
+              "connectionString": "{oracle.connectionString}/db"
             }
             """;
         Assert.Equal(expectedManifest, dbManifest.ToString());
@@ -300,7 +300,7 @@ public class AddOracleTests
     }
 
     [Fact]
-    public void AddDatabaseDefaultsToOracleFreePluggableDatabase()
+    public void AddDatabaseDefaultsToResourceName()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
 
@@ -308,8 +308,8 @@ public class AddOracleTests
             .AddDatabase("appdb");
 
         Assert.Equal("appdb", db.Resource.Name);
-        Assert.Equal("FREEPDB1", db.Resource.DatabaseName);
-        Assert.Equal("{oracle.connectionString}/FREEPDB1", db.Resource.ConnectionStringExpression.ValueExpression);
+        Assert.Equal("appdb", db.Resource.DatabaseName);
+        Assert.Equal("{oracle.connectionString}/appdb", db.Resource.ConnectionStringExpression.ValueExpression);
     }
 
     [Fact]

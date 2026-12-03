@@ -37,7 +37,7 @@ public class OracleFunctionalTests(ITestOutputHelper testOutputHelper)
 
         var oracle = builder.AddOracle("oracle");
 
-        var db = oracle.AddDatabase("db");
+        var db = oracle.AddDatabase("db", "appdb");
 
         using var app = builder.Build();
 
