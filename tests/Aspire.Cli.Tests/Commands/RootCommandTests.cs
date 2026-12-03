@@ -12,6 +12,31 @@ namespace Aspire.Cli.Tests.Commands;
 
 public class RootCommandTests(ITestOutputHelper outputHelper)
 {
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void TestCommandRequiresFeatureOptIn(bool? enabled, bool expected)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ConfigurationCallback = configuration =>
+            {
+                if (enabled is { } value)
+                {
+                    configuration[$"{KnownFeatures.FeaturePrefix}:{KnownFeatures.TestCommandEnabled}"] = value.ToString();
+                }
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+
+        Assert.Equal(expected, command.Subcommands.Any(c => c.Name == "test"));
+        Assert.Equal(expected, command.Parse("test --help").Errors.Count == 0);
+        Assert.Empty(command.Parse("run --help").Errors);
+    }
+
     [Fact]
     public async Task RootCommandVersionOption_PrintsIdentityVersion_WhenIdentityOverridden()
     {
@@ -227,6 +252,7 @@ public class RootCommandTests(ITestOutputHelper outputHelper)
         Assert.DoesNotContain("--capture-profile", help, StringComparison.Ordinal);
         Assert.DoesNotContain("--capture-profile-output", help, StringComparison.Ordinal);
         Assert.DoesNotContain("--capture-profile-delay", help, StringComparison.Ordinal);
+        Assert.DoesNotContain("--log-file", help, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -244,6 +270,28 @@ public class RootCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal("profile.zip", result.GetValue(RootCommand.CaptureProfileOutputOption)?.Name);
         Assert.Equal(1, result.GetValue(RootCommand.CaptureProfileDelayOption));
         Assert.DoesNotContain("--capture-profile", result.UnmatchedTokens);
+    }
+
+    [Fact]
+    public void InternalLogFileOption_IsConsumedOnSubcommands()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse(
+        [
+            "run",
+            "--log-file", "child.log",
+            "--launch-profile=E2E",
+            "--",
+            "--from-profile", "value"
+        ]);
+
+        Assert.Empty(result.Errors);
+        Assert.Equal("E2E", result.GetValue(AppHostLauncher.s_launchProfileOption));
+        Assert.Equal(["--from-profile", "value"], result.UnmatchedTokens);
     }
 
     [Fact]
@@ -581,6 +629,13 @@ public class RootCommandTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData("ps", "--format", "json")]
     [InlineData("ps", "--format=json")]
+    [InlineData("resources", "--format", "mermaid")]
+    [InlineData("resources", "--format=Mermaid")]
+    [InlineData("describe", "--format", "MERMAID")]
+    [InlineData("ps", "--output", "snapshot", "--banner")]
+    [InlineData("ps", "--output=snapshot", "--banner")]
+    [InlineData("ps", "--output=SNAPSHOT", "--banner")]
+    [InlineData("stop", "--protocol-version=1", "--banner")]
     [InlineData("config", "info", "--json")]
     [InlineData("resource", "database", "reset-password", "--load-arguments")]
     [InlineData("extension", "get-apphosts")]
@@ -608,6 +663,7 @@ public class RootCommandTests(ITestOutputHelper outputHelper)
     [InlineData("--json")]
     [InlineData("--nologo")]
     [InlineData("--help")]
+    [InlineData("--output=snapshot")]
     public async Task ArgumentsAfterDelimiter_DoNotSuppressFirstRunNotice(string appArg)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

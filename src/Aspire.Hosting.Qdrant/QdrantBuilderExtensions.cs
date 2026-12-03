@@ -53,7 +53,8 @@ public static class QdrantBuilderExtensions
 
         builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(qdrant, async (@event, ct) =>
         {
-            var connectionString = await qdrant.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false)
+            var connectionString = await qdrant.ConnectionStringExpression.GetValueAsync(
+                ValueProviderContext.ForHost(builder.ExecutionContext, qdrant), ct).ConfigureAwait(false)
             ?? throw new DistributedApplicationException($"ConnectionStringAvailableEvent was published for the '{qdrant.Name}' resource but the connection string was null.");
 
             qdrantClient = CreateQdrantClient(connectionString);
@@ -97,7 +98,7 @@ public static class QdrantBuilderExtensions
                 c.DisplayLocation = UrlDisplayLocation.DetailsOnly;
             })
             .WithUrlForEndpoint(QdrantServerResource.HttpEndpointName, c => c.DisplayText = "Qdrant (HTTP)")
-            .WithUrlForEndpoint(QdrantServerResource.HttpEndpointName, e => new ResourceUrlAnnotation() { Url = "/dashboard", DisplayText = "Qdrant Dashboard" });
+            .WithUrlForEndpoint(QdrantServerResource.HttpEndpointName, e => new ResourceUrlAnnotation() { Url = "/dashboard", DisplayText = "Manage", DisplayOrder = 1 });
     }
 
     /// <summary>
@@ -155,7 +156,11 @@ public static class QdrantBuilderExtensions
     /// </summary>
     /// <param name="builder">The resource builder for the destination resource.</param>
     /// <param name="qdrantResource">The Qdrant server resource.</param>
-    /// <param name="connectionName">An override of the source resource's name for the connection string. The resulting connection string will be "ConnectionStrings__connectionName" if this is not null.</param>
+    /// <param name="connectionName">
+    /// An override of the source resource's logical connection name. Physical environment-variable names are derived from this value when it is not <see langword="null"/>,
+    /// unless the source resource specifies <see cref="IResourceWithConnectionString.ConnectionStringEnvironmentVariable"/>, in which case that explicit physical name is preserved
+    /// for the gRPC connection and used with an <c>_http</c> suffix for the HTTP connection.
+    /// </param>
     /// <returns>The <see cref="IResourceBuilder{T}"/>.</returns>
     [AspireExportIgnore(Reason = "Polyglot AppHosts use the generic withReference export.")]
     public static IResourceBuilder<TDestination> WithReference<TDestination>(this IResourceBuilder<TDestination> builder, IResourceBuilder<QdrantServerResource> qdrantResource, string? connectionName = null)
@@ -170,7 +175,22 @@ public static class QdrantBuilderExtensions
         var resource = (IResourceWithConnectionString)qdrantResource.Resource;
         connectionName ??= resource.Name;
 
-        var connectionStringName = resource.ConnectionStringEnvironmentVariable ?? $"ConnectionStrings__{connectionName}";
+        var connectionStringNames = ConnectionStringEnvironmentVariableNames.Create(resource, connectionName);
+        var httpLogicalName = $"{connectionName}_{QdrantServerResource.HttpEndpointName}";
+        var httpConnectionStringNames = connectionStringNames.IsExplicit
+            ? new ConnectionStringEnvironmentVariableNames(
+                httpLogicalName,
+                $"{connectionStringNames.OriginalName}_{QdrantServerResource.HttpEndpointName}",
+                $"{connectionStringNames.PortableName}_{QdrantServerResource.HttpEndpointName}",
+                isExplicit: true)
+            : ConnectionStringEnvironmentVariableNames.Create(resource, httpLogicalName);
+        var httpConnectionStringExpression = qdrantResource.Resource.HttpConnectionStringExpression;
+        var httpReference = new ConnectionStringReference(
+            resource,
+            optional: false,
+            httpConnectionStringNames,
+            nameof(QdrantServerResource.HttpConnectionStringExpression),
+            httpConnectionStringExpression);
 
         // Determine what to inject based on the annotation on the destination resource
         var injectionAnnotation = builder.Resource.TryGetLastAnnotation<ReferenceEnvironmentInjectionAnnotation>(out var annotation) ? annotation : null;
@@ -180,11 +200,13 @@ public static class QdrantBuilderExtensions
         {
             builder.WithEnvironment(context =>
             {
-                // primary endpoint (gRPC)
-                context.EnvironmentVariables[$"{connectionStringName}"] = qdrantResource.Resource.ConnectionStringExpression;
+                ResourceBuilderExtensions.ValidateConnectionStringReference(context, httpReference);
+                context.EnvironmentVariables[httpConnectionStringNames.OriginalName] = httpReference;
 
-                // HTTP endpoint
-                context.EnvironmentVariables[$"{connectionStringName}_{QdrantServerResource.HttpEndpointName}"] = qdrantResource.Resource.HttpConnectionStringExpression;
+                if (!string.Equals(httpConnectionStringNames.OriginalName, httpConnectionStringNames.PortableName, StringComparison.OrdinalIgnoreCase))
+                {
+                    context.EnvironmentVariables[httpConnectionStringNames.PortableName] = httpReference;
+                }
             });
         }
 

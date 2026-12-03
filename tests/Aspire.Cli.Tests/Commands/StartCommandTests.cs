@@ -6,12 +6,15 @@ using System.Globalization;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
 using Aspire.Cli.DotNet;
+using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
 using Aspire.Hosting;
+using Aspire.Hosting.Backchannel;
+using Aspire.Hosting.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,6 +24,38 @@ namespace Aspire.Cli.Tests.Commands;
 
 public class StartCommandTests(ITestOutputHelper outputHelper)
 {
+    [Fact]
+    public async Task StartCommand_WhenCancelled_DisplaysStoppingAspire()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var cts = new CancellationTokenSource();
+        var testInteractionService = new TestInteractionService();
+        var projectLocator = new TestProjectLocator
+        {
+            UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, cancellationToken) =>
+            {
+                cts.Cancel();
+                throw new OperationCanceledException(cancellationToken);
+            }
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => testInteractionService;
+            options.ProjectLocatorFactory = _ => projectLocator;
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("start");
+
+        var exitCode = await result.InvokeAsync(cancellationToken: cts.Token).DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Cancelled, exitCode);
+        var cancellation = Assert.Single(testInteractionService.DisplayedCancellations);
+        Assert.Equal(InteractionServiceStrings.StoppingAspire, cancellation.Message);
+        Assert.Equal(ConsoleOutput.Error, cancellation.ConsoleOverride);
+    }
+
     [Fact]
     public async Task StartCommand_Help_Works()
     {
@@ -100,6 +135,67 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
     }
 
+    [Theory]
+    [InlineData("--launch-profile")]
+    [InlineData("-lp")]
+    public void StartCommand_ParsesLaunchProfileOption(string optionName)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse(["start", optionName, "E2E"]);
+
+        Assert.Empty(result.Errors);
+        Assert.Equal("E2E", result.GetValue(AppHostLauncher.s_launchProfileOption));
+        Assert.Empty(result.UnmatchedTokens);
+    }
+
+    [Fact]
+    public async Task StartCommand_RejectsLaunchProfileForUnsupportedAppHostBeforeStoppingOrLaunching()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = CreateAppHostFile(workspace);
+        var interactionService = new TestInteractionService();
+        var projectLocator = new TestProjectLocator
+        {
+            UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, _) =>
+                Task.FromResult(new AppHostProjectSearchResult(appHostFile, [appHostFile]))
+        };
+        var projectFactory = new TestAppHostProjectFactory
+        {
+            DisplayName = "TypeScript (Node.js)",
+            SupportsLaunchProfiles = false
+        };
+        var processFactory = new TestProcessExecutionFactory
+        {
+            DefaultExitCode = CliExitCodes.FailedToDotnetRunAppHost
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interactionService;
+            options.ProjectLocatorFactory = _ => projectLocator;
+            options.AppHostProjectFactory = _ => projectFactory;
+        });
+        services.Replace(ServiceDescriptor.Singleton<IProcessExecutionFactory>(processFactory));
+        using var provider = services.BuildServiceProvider();
+        var executionContext = provider.GetRequiredService<CliExecutionContext>();
+        var socketPath = CreateMatchingSocketFile(appHostFile, executionContext.HomeDirectory);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse(["start", "--apphost", appHostFile.FullName, "--launch-profile", "E2E"]);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.True(File.Exists(socketPath), "Validation should happen before existing AppHost instances are stopped.");
+        Assert.Equal(0, processFactory.AttemptCount);
+        Assert.Contains(
+            string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.LaunchProfileNotSupported, projectFactory.DisplayName),
+            interactionService.DisplayedErrors);
+    }
+
     [Fact]
     public async Task StartCommand_RejectsInvalidStartupTimeoutEnvironmentVariable()
     {
@@ -134,18 +230,33 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
 
         var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse("start -- --custom-arg value");
+        var result = command.Parse("start -- --custom-arg value --launch-profile E2E");
 
         Assert.Empty(result.Errors);
+        Assert.Null(result.GetValue(AppHostLauncher.s_launchProfileOption));
         Assert.Contains("--custom-arg", result.UnmatchedTokens);
         Assert.Contains("value", result.UnmatchedTokens);
+        Assert.Contains("--launch-profile", result.UnmatchedTokens);
+        Assert.Contains("E2E", result.UnmatchedTokens);
     }
 
-    [Fact]
-    public async Task StartCommand_DetachedChild_PreservesAppHostArgumentsAfterSingleSeparator()
+    [Theory]
+    [InlineData("--launch-profile")]
+    [InlineData("-lp")]
+    public async Task StartCommand_DetachedChild_PreservesOptionShapedLaunchProfileAndAppHostArguments(string launchProfileOption)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var appHostFile = CreateAppHostFile(workspace);
+        var propertiesDirectory = Directory.CreateDirectory(Path.Combine(appHostFile.DirectoryName!, "Properties"));
+        File.WriteAllText(Path.Combine(propertiesDirectory.FullName, "launchSettings.json"), """
+            {
+              "profiles": {
+                "--no-build": {
+                  "commandName": "Project"
+                }
+              }
+            }
+            """);
         var expectedAppHostArguments = new[] { "true", "false", string.Empty, "--detach", "--option-shaped" };
         var projectLocator = new TestProjectLocator
         {
@@ -170,6 +281,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
             "start",
             "--apphost", appHostFile.FullName,
             "--no-build",
+            $"{launchProfileOption}=--no-build",
             "--",
             .. expectedAppHostArguments
         ]);
@@ -177,7 +289,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
         Assert.Empty(result.Errors);
         Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, await result.InvokeAsync().DefaultTimeout());
 
-        AssertDetachedChildArguments(command, processFactory.LastArguments, expectedAppHostArguments);
+        AssertDetachedChildArguments(command, processFactory.LastArguments, "--no-build", expectedAppHostArguments);
     }
 
     [Fact]
@@ -328,6 +440,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
             "--capture-profile",
             "--format=table",
             "--no-build",
+            "--launch-profile", "E2E",
             "--isolated=false",
             "--wait-for-debugger",
             "--non-interactive=false",
@@ -353,6 +466,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
                 "--debug",
                 "--capture-profile",
                 "--no-build",
+                "--launch-profile", "E2E",
                 "--isolated", "false",
                 "--wait-for-debugger",
                 "--log-level", "Debug",
@@ -530,23 +644,26 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void ResolveIsolated_LinkedWorktree_RequiresExplicitIsolation()
+    public void ResolveIsolated_LinkedWorktree_UsesFeatureAndHonorsExplicitOverride()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         TestGitWorktree.WriteLinkedWorktreeMetadata(
             workspace.WorkspaceRoot.FullName,
             Path.Combine(workspace.WorkspaceRoot.FullName, "common", ".git"));
+        var appHostFile = CreateAppHostFile(workspace);
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
+        var features = new TestFeatures().SetFeature(KnownFeatures.GitWorktreeIsolationEnabled, true);
 
-        Assert.False(AppHostLauncher.ResolveIsolated(command.Parse("start")));
-        Assert.True(AppHostLauncher.ResolveIsolated(command.Parse("start --isolated")));
-        Assert.False(AppHostLauncher.ResolveIsolated(command.Parse("start --isolated false")));
-        Assert.False(AppHostLauncher.ResolveIsolated(command.Parse("run")));
-        Assert.True(AppHostLauncher.ResolveIsolated(command.Parse("run --isolated")));
-        Assert.False(AppHostLauncher.ResolveIsolated(command.Parse("run --isolated false")));
+        Assert.False(AppHostLauncher.ResolveIsolated(command.Parse("start"), appHostFile, new TestFeatures()));
+        Assert.True(AppHostLauncher.ResolveIsolated(command.Parse("start"), appHostFile, features));
+        Assert.True(AppHostLauncher.ResolveIsolated(command.Parse("start --isolated"), appHostFile, features));
+        Assert.False(AppHostLauncher.ResolveIsolated(command.Parse("start --isolated false"), appHostFile, features));
+        Assert.True(AppHostLauncher.ResolveIsolated(command.Parse("run"), appHostFile, features));
+        Assert.True(AppHostLauncher.ResolveIsolated(command.Parse("run --isolated"), appHostFile, features));
+        Assert.False(AppHostLauncher.ResolveIsolated(command.Parse("run --isolated false"), appHostFile, features));
     }
 
     [Theory]
@@ -568,17 +685,19 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         Directory.CreateDirectory(Path.Combine(workspace.WorkspaceRoot.FullName, ".git"));
+        var appHostFile = CreateAppHostFile(workspace);
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
+        var features = new TestFeatures().SetFeature(KnownFeatures.GitWorktreeIsolationEnabled, true);
 
-        Assert.False(AppHostLauncher.ResolveIsolated(command.Parse("start")));
-        Assert.True(AppHostLauncher.ResolveIsolated(command.Parse("start --isolated")));
-        Assert.False(AppHostLauncher.ResolveIsolated(command.Parse("start --isolated false")));
-        Assert.False(AppHostLauncher.ResolveIsolated(command.Parse("run")));
-        Assert.True(AppHostLauncher.ResolveIsolated(command.Parse("run --isolated")));
-        Assert.False(AppHostLauncher.ResolveIsolated(command.Parse("run --isolated false")));
+        Assert.False(AppHostLauncher.ResolveIsolated(command.Parse("start"), appHostFile, features));
+        Assert.True(AppHostLauncher.ResolveIsolated(command.Parse("start --isolated"), appHostFile, features));
+        Assert.False(AppHostLauncher.ResolveIsolated(command.Parse("start --isolated false"), appHostFile, features));
+        Assert.False(AppHostLauncher.ResolveIsolated(command.Parse("run"), appHostFile, features));
+        Assert.True(AppHostLauncher.ResolveIsolated(command.Parse("run --isolated"), appHostFile, features));
+        Assert.False(AppHostLauncher.ResolveIsolated(command.Parse("run --isolated false"), appHostFile, features));
     }
 
     private static FileInfo CreateAppHostFile(TemporaryWorkspace workspace)
@@ -590,7 +709,22 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
         return appHostFile;
     }
 
-    private static void AssertDetachedChildArguments(RootCommand command, string[]? childArguments, string[] expectedAppHostArguments)
+    private static string CreateMatchingSocketFile(FileInfo appHostFile, DirectoryInfo homeDirectory)
+    {
+        var backchannelsDirectory = Path.Combine(homeDirectory.FullName, ".aspire", "cli", "bch");
+        Directory.CreateDirectory(backchannelsDirectory);
+
+        var resolvedAppHostPath = PathNormalizer.ResolveSymlinks(appHostFile.FullName);
+        var prefix = BackchannelConstants.ComputeSocketPrefix(resolvedAppHostPath, homeDirectory.FullName);
+        var appHostId = Path.GetFileName(prefix);
+        var socketPath = Path.Combine(
+            backchannelsDirectory,
+            $"{appHostId}a1b2C3d4.{(int.MaxValue - 1).ToString(CultureInfo.InvariantCulture)}");
+        File.WriteAllText(socketPath, "");
+        return socketPath;
+    }
+
+    private static void AssertDetachedChildArguments(RootCommand command, string[]? childArguments, string expectedLaunchProfile, string[] expectedAppHostArguments)
     {
         var forwardedArguments = ExtractForwardedRunArguments(Assert.IsType<string[]>(childArguments));
         var separatorIndex = Array.IndexOf(forwardedArguments, "--");
@@ -600,11 +734,12 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
         Assert.True(separatorIndex > 0, "Expected a single child/AppHost separator.");
         Assert.True(noBuildIndex > 0, "Expected detached child arguments to include --no-build.");
         Assert.Equal(1, forwardedArguments.Count(argument => argument == "--no-build"));
-        Assert.Equal(["--no-build", "--", .. expectedAppHostArguments], forwardedArguments[noBuildIndex..]);
+        Assert.Equal(["--no-build", $"--launch-profile={expectedLaunchProfile}", "--", .. expectedAppHostArguments], forwardedArguments[noBuildIndex..]);
         Assert.DoesNotContain("--detach", forwardedArguments.Take(separatorIndex));
-        var childParseResult = command.Parse(["run", .. forwardedArguments[noBuildIndex..]]);
+        var childParseResult = command.Parse(forwardedArguments);
 
         Assert.Empty(childParseResult.Errors);
+        Assert.Equal(expectedLaunchProfile, childParseResult.GetValue(AppHostLauncher.s_launchProfileOption));
         Assert.Equal(expectedAppHostArguments, childParseResult.UnmatchedTokens);
     }
 

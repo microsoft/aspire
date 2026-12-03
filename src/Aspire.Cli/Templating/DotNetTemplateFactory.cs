@@ -63,8 +63,13 @@ internal class DotNetTemplateFactory(
         return GetTemplatesCore(showAllTemplates);
     }
 
-    public async Task<IEnumerable<ITemplate>> GetTemplatesAsync(CancellationToken cancellationToken = default)
+    public async Task<IEnumerable<ITemplate>> GetTemplatesAsync(TemplateSource? source, CancellationToken cancellationToken = default)
     {
+        if (source is not null)
+        {
+            return [];
+        }
+
         if (!await IsDotNetSdkAvailableAsync(cancellationToken))
         {
             return [];
@@ -553,11 +558,11 @@ internal class DotNetTemplateFactory(
             // For channels that route Aspire packages to a custom feed, optionally create or update
             // a NuGet.config. If none exists in the current working directory, create one in the
             // newly created project's output directory. The `stable` channel is skipped inside
-            // PromptToCreateOrUpdateNuGetConfigAsync (ShouldCreateNuGetConfig) because its packages
+            // PromptToCreateNuGetConfigAsync (ShouldCreateNuGetConfig) because its packages
             // are on nuget.org and a <clear/>-based config would clobber the user's ambient sources.
-            if (!await TemplateNuGetConfigService.CreateOrUpdateNuGetConfigForSourceOverrideAsync(inputs.Source, selectedTemplateDetails.Channel, outputPath, cancellationToken, executionContext.NuGetServiceIndexOverride))
+            if (!await templateNuGetConfigService.CreateNuGetConfigForSourceOverrideAsync(inputs.Source, selectedTemplateDetails.Channel, outputPath, cancellationToken))
             {
-                await templateNuGetConfigService.PromptToCreateOrUpdateNuGetConfigAsync(selectedTemplateDetails.Channel, outputPath, cancellationToken);
+                await templateNuGetConfigService.PromptToCreateNuGetConfigAsync(selectedTemplateDetails.Channel, outputPath, cancellationToken);
             }
 
             interactionService.DisplaySuccess(string.Format(CultureInfo.CurrentCulture, TemplatingStrings.ProjectCreatedSuccessfully, outputPath));
@@ -567,11 +572,6 @@ internal class DotNetTemplateFactory(
         catch (OperationCanceledException)
         {
             return new TemplateResult(CliExitCodes.Cancelled);
-        }
-        catch (CertificateServiceException ex)
-        {
-            interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture, TemplatingStrings.CertificateTrustError, ex.Message));
-            return new TemplateResult(CliExitCodes.FailedToTrustCertificates);
         }
         catch (Exceptions.ChannelNotFoundException ex)
         {
