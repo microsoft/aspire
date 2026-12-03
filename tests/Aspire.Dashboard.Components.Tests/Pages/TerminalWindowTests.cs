@@ -27,6 +27,28 @@ namespace Aspire.Dashboard.Components.Tests.Pages;
 public class TerminalWindowTests : DashboardTestContext
 {
     [Theory]
+    [InlineData(FrontendAuthMode.BrowserToken)]
+    [InlineData(FrontendAuthMode.OpenIdConnect)]
+    public void Initialize_SecuredModeUnauthenticatedUser_Throws(FrontendAuthMode authMode)
+    {
+        var authorizationContext = this.AddAuthorization();
+        authorizationContext.SetNotAuthorized();
+        var client = new TestDashboardClient(isEnabled: true,
+            terminalChannelProvider: () => Channel.CreateUnbounded<WatchTerminalsUpdate>());
+        TerminalSetupHelpers.SetupTerminalComponents(this, client);
+        Services.GetRequiredService<IOptions<DashboardOptions>>().Value.Frontend.AuthMode = authMode;
+
+        var exception = Assert.Throws<InvalidOperationException>(() => Render<RouteView>(builder => builder
+            .Add(p => p.RouteData, new RouteData(typeof(TerminalWindow), new Dictionary<string, object?>
+            {
+                [nameof(TerminalWindow.TerminalId)] = "shell"
+            }))));
+        Assert.Equal("Dashboard authentication is required, but the current user is not authenticated.", exception.Message);
+        Assert.Equal(0, client.TerminalSubscriptionCount);
+        Assert.Equal([], JSInterop.Invocations.Where(i => i.Identifier == "initTerminal"));
+    }
+
+    [Theory]
     [InlineData("shell")]
     [InlineData("shell-instance")]
     public void InitialResources_WaitsBeforeResolvingResourceWithoutSubscription(string resourceName)
@@ -292,23 +314,32 @@ public class TerminalWindowTests : DashboardTestContext
     [Theory]
     [InlineData(FrontendAuthMode.BrowserToken)]
     [InlineData(FrontendAuthMode.OpenIdConnect)]
-    public void Initialize_SecuredModeUnauthenticatedUser_Throws(FrontendAuthMode authMode)
+    public async Task Initialize_SecuredModeAuthenticatedUser_ShowsTerminal(FrontendAuthMode authMode)
     {
         var authorizationContext = this.AddAuthorization();
-        authorizationContext.SetNotAuthorized();
+        authorizationContext.SetAuthorized("test-user");
+        var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
+        var subscriptionStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var client = new TestDashboardClient(isEnabled: true,
-            terminalChannelProvider: () => Channel.CreateUnbounded<WatchTerminalsUpdate>());
+            terminalChannelProvider: () =>
+            {
+                subscriptionStarted.TrySetResult();
+                return updates;
+            });
         TerminalSetupHelpers.SetupTerminalComponents(this, client);
         Services.GetRequiredService<IOptions<DashboardOptions>>().Value.Frontend.AuthMode = authMode;
 
-        var exception = Assert.Throws<InvalidOperationException>(() => Render<RouteView>(builder => builder
+        var cut = Render<RouteView>(builder => builder
             .Add(p => p.RouteData, new RouteData(typeof(TerminalWindow), new Dictionary<string, object?>
             {
                 [nameof(TerminalWindow.TerminalId)] = "shell"
-            }))));
-        Assert.Equal("Dashboard authentication is required, but the current user is not authenticated.", exception.Message);
-        Assert.Equal(0, client.TerminalSubscriptionCount);
-        Assert.Equal([], JSInterop.Invocations.Where(i => i.Identifier == "initTerminal"));
+            })));
+
+        Assert.Equal("api/apphost-terminal?terminalId=shell", cut.FindComponent<TerminalView>().Instance.EndpointPathAndQuery);
+        // Subscription starts on a background task without triggering a render.
+        await subscriptionStarted.Task.DefaultTimeout();
+        Assert.Equal(1, client.TerminalSubscriptionCount);
+        TerminalSetupHelpers.AssertSingleTerminalConnection(this, "ws://localhost/api/apphost-terminal?terminalId=shell");
     }
 
     [Theory]
@@ -387,29 +418,6 @@ public class TerminalWindowTests : DashboardTestContext
         Assert.Equal("shell", head.Find("title").TextContent);
         Assert.Equal("shell", cut.Find(".terminal-title").TextContent);
         Assert.Empty(cut.FindAll("[role=progressbar]"));
-    }
-
-    [Theory]
-    [InlineData(FrontendAuthMode.BrowserToken)]
-    [InlineData(FrontendAuthMode.OpenIdConnect)]
-    public void Initialize_SecuredModeAuthenticatedUser_ShowsTerminal(FrontendAuthMode authMode)
-    {
-        var authorizationContext = this.AddAuthorization();
-        authorizationContext.SetAuthorized("test-user");
-        var client = new TestDashboardClient(isEnabled: true,
-            terminalChannelProvider: () => Channel.CreateUnbounded<WatchTerminalsUpdate>());
-        TerminalSetupHelpers.SetupTerminalComponents(this, client);
-        Services.GetRequiredService<IOptions<DashboardOptions>>().Value.Frontend.AuthMode = authMode;
-
-        var cut = Render<RouteView>(builder => builder
-            .Add(p => p.RouteData, new RouteData(typeof(TerminalWindow), new Dictionary<string, object?>
-            {
-                [nameof(TerminalWindow.TerminalId)] = "shell"
-            })));
-
-        Assert.Equal("api/apphost-terminal?terminalId=shell", cut.FindComponent<TerminalView>().Instance.EndpointPathAndQuery);
-        cut.WaitForAssertion(() => Assert.Equal(1, client.TerminalSubscriptionCount));
-        TerminalSetupHelpers.AssertSingleTerminalConnection(this, "ws://localhost/api/apphost-terminal?terminalId=shell");
     }
 
     [Theory]

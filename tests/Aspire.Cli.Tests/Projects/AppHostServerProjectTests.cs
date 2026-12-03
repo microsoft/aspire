@@ -47,15 +47,6 @@ public class AppHostServerProjectTests(ITestOutputHelper outputHelper) : IDispos
     }
 
     [Fact]
-    public void DiscoveryIdentityMatchesTheExistingProjectPath()
-    {
-        var path = _workspace.CreateDirectory("App Path With Spaces").FullName;
-        var project = CreateProject(path);
-
-        Assert.Equal(project.GetInstanceIdentifier(), DotNetBasedAppHostServerProject.GetDefaultInstanceIdentifier(path));
-    }
-
-    [Fact]
     public async Task BuildAsync_DisablesAutomaticResponseFiles()
     {
         var buildCount = 0;
@@ -79,6 +70,15 @@ public class AppHostServerProjectTests(ITestOutputHelper outputHelper) : IDispos
 
         Assert.True(success);
         Assert.Equal(1, buildCount);
+    }
+
+    [Fact]
+    public void DiscoveryIdentityMatchesTheExistingProjectPath()
+    {
+        var path = _workspace.CreateDirectory("App Path With Spaces").FullName;
+        var project = CreateProject(path);
+
+        Assert.Equal(project.GetInstanceIdentifier(), DotNetBasedAppHostServerProject.GetDefaultInstanceIdentifier(path));
     }
 
         [Fact]
