@@ -232,6 +232,11 @@
         <target state="translated">Adım Özeti:</target>
         <note />
       </trans-unit>
+      <trans-unit id="RunningAppHostSelectionUnavailable">
+        <source>Cannot show the running AppHost picker. Pass --apphost to specify which AppHost to use.</source>
+        <target state="new">Cannot show the running AppHost picker. Pass --apphost to specify which AppHost to use.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ScanningForRunningAppHosts">
         <source>Scanning for running AppHosts...</source>
         <target state="translated">Çalışan AppHost'lar taranıyor...</target>

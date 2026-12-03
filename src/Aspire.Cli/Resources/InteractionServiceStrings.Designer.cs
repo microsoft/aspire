@@ -436,6 +436,15 @@ namespace Aspire.Cli.Resources {
             get {
                 return ResourceManager.GetString("SelectAppHostToUse", resourceCulture);
             }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Cannot show a selection prompt. Run the command in an interactive terminal with ANSI support, or specify the selection on the command line if supported..
+        /// </summary>
+        internal static string SelectionPromptUnavailable {
+            get {
+                return ResourceManager.GetString("SelectionPromptUnavailable", resourceCulture);
+            }
+        }
         }
 
         /// <summary>

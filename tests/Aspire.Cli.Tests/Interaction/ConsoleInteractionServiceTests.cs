@@ -1010,30 +1010,35 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         Assert.Contains(InteractionServiceStrings.InteractiveInputNotSupported, exception.Message);
     }
 
-    [Fact]
-    public async Task PromptForSelectionAsync_WhenInteractiveInputNotSupported_ThrowsInvalidOperationException()
+    [Theory]
+    [InlineData(true, InteractionSupport.No, AnsiSupport.Yes)]
+    [InlineData(true, InteractionSupport.Yes, AnsiSupport.No)]
+    [InlineData(false, InteractionSupport.Yes, AnsiSupport.Yes)]
+    public async Task SelectionPrompts_WhenUnavailable_ThrowActionableError(bool allowInput, InteractionSupport interactive, AnsiSupport ansi)
     {
-        // Arrange
-        var interactionService = CreateInteractionService(AnsiConsole.Console, hostEnvironment: TestHelpers.CreateNonInteractiveHostEnvironment());
-        var choices = new[] { "option1", "option2" };
+        using var output = new StringWriter();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Interactive = interactive,
+            Ansi = ansi,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(output),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
+        });
+        console.Profile.Width = int.MaxValue;
+        var interaction = CreateInteractionService(console, hostEnvironment: allowInput
+            ? TestHelpers.CreateInteractiveHostEnvironment()
+            : TestHelpers.CreateNonInteractiveHostEnvironment());
+        string[] choices = ["option1", "option2"];
 
-        // Act & Assert
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            interactionService.PromptForSelectionAsync("Select an item:", choices, x => x, cancellationToken: CancellationToken.None));
-        Assert.Contains(InteractionServiceStrings.InteractiveInputNotSupported, exception.Message);
-    }
-
-    [Fact]
-    public async Task PromptForSelectionsAsync_WhenInteractiveInputNotSupported_ThrowsInvalidOperationException()
-    {
-        // Arrange
-        var interactionService = CreateInteractionService(AnsiConsole.Console, hostEnvironment: TestHelpers.CreateNonInteractiveHostEnvironment());
-        var choices = new[] { "option1", "option2" };
-
-        // Act & Assert
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            interactionService.PromptForSelectionsAsync("Select items:", choices, x => x, cancellationToken: CancellationToken.None));
-        Assert.Contains(InteractionServiceStrings.InteractiveInputNotSupported, exception.Message);
+        Assert.False(interaction.SupportsSelectionPrompts);
+        await Assert.ThrowsAsync<NonInteractiveException>(() =>
+            interaction.PromptForSelectionAsync("Select an item:", choices, x => x, cancellationToken: TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<NonInteractiveException>(() =>
+            interaction.PromptForSelectionsAsync("Select items:", choices, x => x, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Collection(output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries),
+            line => Assert.Contains(InteractionServiceStrings.SelectionPromptUnavailable, line),
+            line => Assert.Contains(InteractionServiceStrings.SelectionPromptUnavailable, line));
     }
 
     [Fact]

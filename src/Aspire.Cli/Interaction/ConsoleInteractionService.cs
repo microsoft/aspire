@@ -60,6 +60,11 @@ internal class ConsoleInteractionService : IInteractionService
 
     public bool SupportsLinks => MessageConsole.Profile.Capabilities.Links;
 
+    internal bool AllowsInteractiveInput => _hostEnvironment.SupportsInteractiveInput;
+
+    public bool SupportsSelectionPrompts => AllowsInteractiveInput &&
+        MessageConsole.Profile.Capabilities is { Interactive: true, Ansi: true };
+
     private bool UsesConsoleLogging => _executionContext.ConsoleLogLevel is not null and not LogLevel.None;
 
     private bool ShouldShowInteractiveStatus(string statusText)
@@ -305,25 +310,19 @@ internal class ConsoleInteractionService : IInteractionService
             return MatchChoiceOrThrow(value, binding!, choicesList, choiceFormatter);
         }
 
-        if (!_hostEnvironment.SupportsInteractiveInput)
-        {
-            if (binding != null)
-            {
-                if (binding.NonInteractiveDefaultValue != null)
-                {
-                    return MatchChoiceOrThrow(binding.NonInteractiveDefaultValue, binding, choicesList, choiceFormatter);
-                }
-
-                ThrowNonInteractiveError(binding.SymbolDisplayName);
-            }
-
-            throw new InvalidOperationException(InteractionServiceStrings.InteractiveInputNotSupported);
-        }
-
-        // Check if the choices collection is empty to avoid throwing an InvalidOperationException
-        if (choicesList.Count == 0)
+        if (AllowsInteractiveInput && choicesList.Count == 0)
         {
             throw new EmptyChoicesException(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NoItemsAvailableForSelection, promptText));
+        }
+
+        if (!SupportsSelectionPrompts)
+        {
+            if (binding?.NonInteractiveDefaultValue is { } nonInteractiveDefault)
+            {
+                return MatchChoiceOrThrow(nonInteractiveDefault, binding, choicesList, choiceFormatter);
+            }
+
+            ThrowNonInteractiveError(binding?.SymbolDisplayName);
         }
 
         // Buffer console logs while interactive prompts are active so
@@ -455,24 +454,19 @@ internal class ConsoleInteractionService : IInteractionService
             return MatchChoicesOrThrow(value, binding!, bindingChoicesList, choiceFormatter);
         }
 
-        if (!_hostEnvironment.SupportsInteractiveInput)
-        {
-            if (binding != null)
-            {
-                if (binding.NonInteractiveDefaultValue != null)
-                {
-                    return MatchChoicesOrThrow(binding.NonInteractiveDefaultValue, binding, bindingChoicesList, choiceFormatter);
-                }
-
-                ThrowNonInteractiveError(binding.SymbolDisplayName);
-            }
-
-            throw new InvalidOperationException(InteractionServiceStrings.InteractiveInputNotSupported);
-        }
-
-        if (choicesList.Count == 0)
+        if (AllowsInteractiveInput && choicesList.Count == 0)
         {
             throw new EmptyChoicesException(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NoItemsAvailableForSelection, promptText));
+        }
+
+        if (!SupportsSelectionPrompts)
+        {
+            if (binding?.NonInteractiveDefaultValue is { } nonInteractiveDefault)
+            {
+                return MatchChoicesOrThrow(nonInteractiveDefault, binding, bindingChoicesList, choiceFormatter);
+            }
+
+            ThrowNonInteractiveError(binding?.SymbolDisplayName);
         }
 
         // Buffer console logs while interactive prompts are active so
@@ -892,10 +886,13 @@ internal class ConsoleInteractionService : IInteractionService
     }
 
     [DoesNotReturn]
-    private void ThrowNonInteractiveError(string symbolDisplayName)
+    private void ThrowNonInteractiveError(string? symbolDisplayName)
     {
-        DisplayError(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveOptionRequired, symbolDisplayName));
-        throw new NonInteractiveException(symbolDisplayName);
+        var exception = new NonInteractiveException(symbolDisplayName);
+        DisplayError(symbolDisplayName is null
+            ? exception.Message
+            : string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveOptionRequired, symbolDisplayName));
+        throw exception;
     }
 
     internal void ValidateResolvedStringValue(string value, bool required, Func<string, ValidationResult>? validator, string symbolDisplayName)

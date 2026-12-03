@@ -9,6 +9,8 @@ using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Telemetry;
+using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
@@ -17,6 +19,8 @@ using Aspire.Otlp.Serialization;
 using Aspire.Shared.Model.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Logging.Testing;
+using Spectre.Console;
 
 namespace Aspire.Cli.Tests.Commands;
 
@@ -1385,6 +1389,57 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         // "Stopping Aspire." implies the AppHost is being stopped, but describe never owns the AppHost.
         var cancellation = Assert.Single(interactionService.DisplayedCancellations);
         Assert.Null(cancellation.Message);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DescribeCommand_JsonFormat_WhenAppHostPickerIsUnavailable_ReturnsActionableError(bool inScope)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        foreach (var pid in new[] { 1234, 5678 })
+        {
+            monitor.AddConnection($"socket-{pid}", new TestAppHostAuxiliaryBackchannel
+            {
+                IsInScope = inScope,
+                AppHostInfo = new AppHostInformation
+                {
+                    AppHostPath = Path.Combine(workspace.Path, $"AppHost-{pid}", "apphost.cs"),
+                    ProcessId = pid
+                }
+            });
+        }
+
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetry = new TelemetryFixture(logger: telemetryLogger, executionContext: workspace.CreateExecutionContext());
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
+            options.TelemetryFactory = _ => telemetry.Telemetry;
+        });
+
+        var errorConsole = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.Yes,
+            Interactive = InteractionSupport.No,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(stderr),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
+        });
+        errorConsole.Profile.Width = int.MaxValue;
+        services.AddSingleton(new ConsoleEnvironment(CliServiceCollectionTestOptions.CreateAnsiConsole(stdout), errorConsole, TextReader.Null));
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("describe --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
+        Assert.Empty(stdout.ToString());
+        Assert.Contains(SharedCommandStrings.RunningAppHostSelectionUnavailable, stderr.ToString());
+        Assert.DoesNotContain(telemetryLogger.Collector.GetSnapshot(), record => record.Id.Name == TelemetryConstants.Events.Error);
     }
 
     [Fact]

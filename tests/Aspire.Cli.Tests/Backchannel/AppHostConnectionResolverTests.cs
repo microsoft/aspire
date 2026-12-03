@@ -145,7 +145,7 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
         using var sources = TestConfigSourceServices.Create(executionContext);
         var resolver = new AppHostConnectionResolver(
             new TestAuxiliaryBackchannelMonitor(),
-            new TestInteractionService(),
+            new TestInteractionService { SupportsSelectionPrompts = false },
             new TestProjectLocator(),
             executionContext,
             TestHelpers.CreateInteractiveHostEnvironment(),

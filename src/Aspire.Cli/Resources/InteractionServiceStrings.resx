@@ -266,6 +266,9 @@
   <data name="InteractiveInputNotSupported" xml:space="preserve">
     <value>This prompt requires interactive input but the CLI is running in non-interactive mode. This operation does not yet support non-interactive execution.</value>
   </data>
+  <data name="SelectionPromptUnavailable" xml:space="preserve">
+    <value>Cannot show a selection prompt. Run the command in an interactive terminal with ANSI support, or specify the selection on the command line if supported.</value>
+  </data>
   <data name="InvalidSelection" xml:space="preserve">
     <value>Invalid selection.</value>
   </data>

@@ -212,6 +212,11 @@
         <target state="translated">Vyberte AppHost, který se má použít:</target>
         <note />
       </trans-unit>
+      <trans-unit id="SelectionPromptUnavailable">
+        <source>Cannot show a selection prompt. Run the command in an interactive terminal with ANSI support, or specify the selection on the command line if supported.</source>
+        <target state="new">Cannot show a selection prompt. Run the command in an interactive terminal with ANSI support, or specify the selection on the command line if supported.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="SpecifiedProjectFileNotAppHostProject">
         <source>The specified project file is not an Aspire AppHost project.</source>
         <target state="translated">Zadaný soubor projektu není projekt Aspire AppHost.</target>
