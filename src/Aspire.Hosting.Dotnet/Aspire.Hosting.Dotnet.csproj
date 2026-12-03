@@ -22,7 +22,6 @@
     <Compile Include="$(SharedDir)DotnetSdkVersionProbe.cs" Link="Utils\DotnetSdkVersionProbe.cs" />
     <Compile Include="$(SharedDir)DotnetToolHelpers.cs" Link="Utils\DotnetToolHelpers.cs" />
     <Compile Include="$(SharedDir)CustomResourceSnapshotExtensions.cs" Link="Utils\CustomResourceSnapshotExtensions.cs" />
-    <Compile Include="$(SharedDir)StringComparers.cs" Link="Utils\StringComparers.cs" />
     <Compile Include="$(SharedDir)Model\KnownProperties.cs" Link="Utils\KnownProperties.cs" />
     <Compile Include="$(SharedDir)Model\KnownResourceTypes.cs" Link="Utils\KnownResourceTypes.cs" />
     <Compile Include="$(SharedDir)PathLookupHelper.cs" Link="Utils\PathLookupHelper.cs" />
