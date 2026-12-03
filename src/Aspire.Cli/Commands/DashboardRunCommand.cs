@@ -261,12 +261,10 @@ internal sealed class DashboardRunCommand : BaseCommand
                 return true;
             }
 
-            // Also handle bare "--KEY" (boolean flag) or "--KEY value" (space-separated) forms.
-            // A bare key is treated as present because it will be forwarded to the
-            // child process via AddRange(unmatchedTokens), which uses last-wins
-            // semantics. For booleans (e.g. "--ALLOW_ANONYMOUS") it means true;
-            // for strings the bare key overrides our default regardless.
-            if (unmatchedTokens[i].Equals($"--{envVarName}", StringComparison.OrdinalIgnoreCase))
+            // Mirror CommandLineConfigurationProvider: "--KEY value" sets KEY when a next token exists,
+            // whereas a trailing bare "--KEY" with no value is silently ignored.
+            if (unmatchedTokens[i].Equals($"--{envVarName}", StringComparison.OrdinalIgnoreCase) &&
+                i + 1 < unmatchedTokens.Count)
             {
                 return true;
             }
@@ -319,14 +317,12 @@ internal sealed class DashboardRunCommand : BaseCommand
             }
             else if (arg.Equals(bareKey, StringComparison.OrdinalIgnoreCase))
             {
-                if (i + 1 < combined.Count && !combined[i + 1].StartsWith("--", StringComparison.Ordinal))
+                // Mirror CommandLineConfigurationProvider: always consume the next token as the value
+                // (even if it starts with "--"), and silently ignore a trailing bare key with no value.
+                if (i + 1 < combined.Count)
                 {
                     result = combined[i + 1];
                     i++;
-                }
-                else
-                {
-                    result = "true";
                 }
             }
         }

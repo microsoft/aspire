@@ -366,6 +366,7 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.NotNull(capturedArgs);
         Assert.DoesNotContain(capturedArgs, arg => arg.StartsWith("--ASPIRE_DASHBOARD_APPLICATION_NAME=", StringComparison.Ordinal));
+        Assert.Equal("EnvApp", DashboardRunCommand.ResolveSettingValue([.. capturedArgs], [], environment, DashboardConfigNames.DashboardApplicationName.EnvVarName));
     }
 
     [Fact]
@@ -466,6 +467,59 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         Assert.NotNull(capturedEnv);
         // The later space-separated unmatched token makes the effective value false,
         // so the dashboard runs secured — credentials MUST be generated or it's unreachable.
+        Assert.True(capturedEnv.ContainsKey("DASHBOARD__FRONTEND__BROWSERTOKEN"));
+        Assert.False(string.IsNullOrEmpty(capturedEnv["DASHBOARD__FRONTEND__BROWSERTOKEN"]));
+        Assert.True(capturedEnv.ContainsKey("DASHBOARD__API__PRIMARYAPIKEY"));
+        Assert.False(string.IsNullOrEmpty(capturedEnv["DASHBOARD__API__PRIMARYAPIKEY"]));
+    }
+
+    [Fact]
+    public async Task DashboardRunCommand_TrailingBareAllowAnonymousKey_IgnoredAndStillGeneratesCredentials()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var environment = CreateEnvironment([]);
+        Assert.False(DashboardRunCommand.ConfigSettingHasValue(["--ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS"], environment, KnownConfigNames.DashboardUnsecuredAllowAnonymous));
+        Assert.Null(DashboardRunCommand.ResolveSettingValue([], ["--ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS"], environment, KnownConfigNames.DashboardUnsecuredAllowAnonymous));
+
+        IDictionary<string, string>? capturedEnv = null;
+        var (services, _, executionFactory) = CreateServicesWithLayout(workspace, environment: environment);
+        executionFactory.AssertionCallback = (_, env, _, _) => { capturedEnv = env; };
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("dashboard run --ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.NotNull(capturedEnv);
+        Assert.True(capturedEnv.ContainsKey("DASHBOARD__FRONTEND__BROWSERTOKEN"));
+        Assert.False(string.IsNullOrEmpty(capturedEnv["DASHBOARD__FRONTEND__BROWSERTOKEN"]));
+        Assert.True(capturedEnv.ContainsKey("DASHBOARD__API__PRIMARYAPIKEY"));
+        Assert.False(string.IsNullOrEmpty(capturedEnv["DASHBOARD__API__PRIMARYAPIKEY"]));
+    }
+
+    [Fact]
+    public async Task DashboardRunCommand_BareAllowAnonymousFollowedByFlag_ConsumesNextTokenAndStillGeneratesCredentials()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var environment = CreateEnvironment([]);
+        Assert.Equal("--other", DashboardRunCommand.ResolveSettingValue([], ["--ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "--other"], environment, KnownConfigNames.DashboardUnsecuredAllowAnonymous));
+
+        IDictionary<string, string>? capturedEnv = null;
+        var (services, _, executionFactory) = CreateServicesWithLayout(workspace, environment: environment);
+        executionFactory.AssertionCallback = (_, env, _, _) => { capturedEnv = env; };
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("dashboard run --ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS --other");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.NotNull(capturedEnv);
         Assert.True(capturedEnv.ContainsKey("DASHBOARD__FRONTEND__BROWSERTOKEN"));
         Assert.False(string.IsNullOrEmpty(capturedEnv["DASHBOARD__FRONTEND__BROWSERTOKEN"]));
         Assert.True(capturedEnv.ContainsKey("DASHBOARD__API__PRIMARYAPIKEY"));
