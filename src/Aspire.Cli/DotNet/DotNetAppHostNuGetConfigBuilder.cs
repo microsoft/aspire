@@ -57,28 +57,23 @@ internal static class DotNetAppHostNuGetConfigBuilder
             ambientPatterns[group.Key] = [.. group.SelectMany(static mapping => mapping.Patterns)];
         }
         var ambientMapping = new PackageSourceMapping(ambientPatterns);
-        // Persist explicit named integration routing even when this introduces the first
-        // mapping. Keep dependencies eligible on previously enabled ambient sources,
-        // without making a newly selected integration feed an unrestricted fallback.
-        // https://learn.microsoft.com/nuget/consume-packages/package-source-mapping#package-pattern-requirements
-        var introduceMappings = settings.PackageSourceMappings.Count == 0 &&
-            integrationMappings.Any(static mapping => mapping.SourceKey is not null &&
-                PackageSourceOverrideMappings.IsExactPackagePattern(mapping.PackageFilter));
-        var mappings = settings.PackageSourceMappings.Count == 0 && !introduceMappings
+        // Keep NuGet's ambient all-sources policy when the user has not enabled package source
+        // mapping. Do not broaden an existing mapping when adding a named integration source.
+        var mappings = settings.PackageSourceMappings.Count == 0
             ? []
-            : integrationSources.Select(source => new NuGetPackageSourceMapping(source.Key,
-                [.. integrationMappings
+            : integrationSources.Select(source =>
+            {
+                var patterns = integrationMappings
                     .Where(mapping => PackageSourceIdentity.Comparer.Equals(mapping.Source, source.Source))
                     .Select(static mapping => mapping.PackageFilter)
                     .Where(pattern => !IsAlreadyRoutedToIntegrationSource(settings, workloadId, ambientMapping, source, pattern))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)]))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+
+                return new NuGetPackageSourceMapping(source.Key, patterns);
+            })
                 .Where(static mapping => mapping.Patterns.Count > 0)
                 .ToArray();
-        if (introduceMappings)
-        {
-            mappings = [.. mappings, .. settings.Sources.Where(static source => source.IsEnabled)
-                .Select(static source => new NuGetPackageSourceMapping(source.Name, [PackageMapping.AllPackages]))];
-        }
         var selectedPatterns = selectedMappings.Count == 0
             ? [PackageSourceOverrideMappings.DefaultPackagePattern]
             : integrationMappings.Select(static mapping => mapping.PackageFilter)

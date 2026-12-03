@@ -557,7 +557,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             outputDirectory.FullName, projectFileName + ".nuget.dgspec.json", SearchOption.AllDirectories).Single())!;
 
     [Fact]
-    public async Task NamedIntegrationMappingWithoutAmbientMappings_PersistsAcrossNativeRestores()
+    public async Task NamedIntegrationFeedWithoutAmbientMappingRestoresPrivateTransitiveDependencies()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var ambientFeed = workspace.CreateDirectory("ambient-feed");
@@ -565,17 +565,16 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var suffix = Guid.NewGuid().ToString("N");
         var integrationPackage = $"Contoso.Hosting.{suffix}";
         var dependencyPackage = $"Other.Dependency.{suffix}";
-        foreach (var feed in new[] { ambientFeed, selectedFeed })
+        NuGetTestHelper.CreatePackage(selectedFeed, integrationPackage, "1.0.0", new Dictionary<string, string>
         {
-            foreach (var package in new[] { integrationPackage, dependencyPackage })
-            {
-                NuGetTestHelper.CreatePackage(feed, package, "1.0.0", new Dictionary<string, string>
-                {
-                    ["lib/net10.0/_._"] = "",
-                    ["content/origin.txt"] = feed.Name
-                });
-            }
-        }
+            ["lib/net10.0/_._"] = "",
+            ["content/origin.txt"] = selectedFeed.Name
+        }, [(dependencyPackage, "[1.0.0]")]);
+        NuGetTestHelper.CreatePackage(selectedFeed, dependencyPackage, "1.0.0", new Dictionary<string, string>
+        {
+            ["lib/net10.0/_._"] = "",
+            ["content/origin.txt"] = selectedFeed.Name
+        });
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, "NuGet.Config"), $$"""
             <configuration>
               <packageSources><clear /><add key="company" value="{{ambientFeed.FullName}}" /></packageSources>
@@ -589,10 +588,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
                 <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
                 <NuGetAudit>false</NuGetAudit>
               </PropertyGroup>
-              <ItemGroup>
-                <PackageReference Include="{{integrationPackage}}" Version="1.0.0" />
-                <PackageReference Include="{{dependencyPackage}}" Version="1.0.0" />
-              </ItemGroup>
+              <ItemGroup><PackageReference Include="{{integrationPackage}}" Version="1.0.0" /></ItemGroup>
             </Project>
             """);
         var service = NuGetTestHelper.CreateService();
@@ -603,8 +599,14 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             workspace.WorkspaceRoot, configuration, createIfMissing: true, globalPackagesFolder: null,
             confirmationCallback: null, TestContext.Current.CancellationToken);
 
-        Assert.Equal([selectedFeed.FullName], NuGetTestHelper.GetEligiblePackageSources(workspace.Path, integrationPackage));
-        Assert.Equal([ambientFeed.FullName], NuGetTestHelper.GetEligiblePackageSources(workspace.Path, dependencyPackage));
+        var eligibleIntegrationSources = NuGetTestHelper.GetEligiblePackageSources(workspace.Path, integrationPackage);
+        Assert.Contains(ambientFeed.FullName, eligibleIntegrationSources);
+        Assert.Contains(selectedFeed.FullName, eligibleIntegrationSources);
+        Assert.Equal(2, eligibleIntegrationSources.Length);
+        var eligibleDependencySources = NuGetTestHelper.GetEligiblePackageSources(workspace.Path, dependencyPackage);
+        Assert.Contains(ambientFeed.FullName, eligibleDependencySources);
+        Assert.Contains(selectedFeed.FullName, eligibleDependencySources);
+        Assert.Equal(2, eligibleDependencySources.Length);
         for (var attempt = 0; attempt < 2; attempt++)
         {
             var cache = workspace.CreateDirectory($"package-cache-{attempt}");
@@ -612,7 +614,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
                 workspace.WorkspaceRoot, cache.FullName, ["restore", project.FullName, "--force"]);
             Assert.True(exitCode == 0, stdout + stderr);
             Assert.Equal(selectedFeed.Name, await ReadOriginAsync(integrationPackage));
-            Assert.Equal(ambientFeed.Name, await ReadOriginAsync(dependencyPackage));
+            Assert.Equal(selectedFeed.Name, await ReadOriginAsync(dependencyPackage));
 
             Task<string> ReadOriginAsync(string package) => File.ReadAllTextAsync(
                 Path.Combine(cache.FullName, package.ToLowerInvariant(), "1.0.0", "content", "origin.txt"));
