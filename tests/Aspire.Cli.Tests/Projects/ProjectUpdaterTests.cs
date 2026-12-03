@@ -3042,11 +3042,12 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("The SDK 'Aspire.AppHost.Sdk' could not be found. [C:\\projects\\AppHost.csproj]", "error MSB4236: The SDK was not found.")]
-    [InlineData("A compatible .NET SDK was not found. [C:\\projects\\global.json]", "")]
-    [InlineData("", "Requested SDK version [10.0.300-preview.0.26177.108] was not found.")]
-    [InlineData("", "")]
-    public async Task UpdateProjectFileAsync_ReferencedProjectEvaluationFailure_PreservesDiagnostics(string standardOutput, string standardError)
+    [InlineData("The SDK 'Aspire.AppHost.Sdk' could not be found. [C:\\projects\\AppHost.csproj]", "error MSB4236: The SDK was not found.", false)]
+    [InlineData("A compatible .NET SDK was not found. [C:\\projects\\global.json]", "", false)]
+    [InlineData("", "Requested SDK version [10.0.300-preview.0.26177.108] was not found.", false)]
+    [InlineData("", "", false)]
+    [InlineData("Failed to load the service index for source", "error NU1301: Unable to load the service index for source", true)]
+    public async Task UpdateProjectFileAsync_ReferencedProjectEvaluationFailure_PreservesDiagnostics(string standardOutput, string standardError, bool includeSensitiveSources)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
@@ -3067,9 +3068,33 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
             """);
         await File.WriteAllTextAsync(referencedProjectFile.FullName, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
 
+        var expectedOutput = standardOutput;
+        var expectedError = standardError;
+        if (includeSensitiveSources)
+        {
+            const string stdoutSource = "https://dummy-stdout-user:dummy-stdout-password@stdout.example/v3/index.json?sig=dummy-stdout-token";
+            const string stderrSource = "https://dummy-stderr-user:dummy-stderr-password@stderr.example/v3/index.json?sig=dummy-stderr-token";
+            // Only the referenced project's hierarchy contains these sources, so resolving
+            // settings relative to the AppHost would leave the credentials in the diagnostics.
+            await File.WriteAllTextAsync(Path.Combine(referencedFolder.FullName, "NuGet.Config"), $$"""
+                <configuration>
+                    <packageSources>
+                        <clear />
+                        <add key="stdout" value="{{stdoutSource}}" />
+                        <add key="stderr" value="{{stderrSource}}" />
+                    </packageSources>
+                </configuration>
+                """);
+            standardOutput += $" {stdoutSource}";
+            standardError += $" {stderrSource}";
+            expectedOutput += " https://***@stdout.example/v3/index.json";
+            expectedError += " https://***@stderr.example/v3/index.json";
+        }
+
         var referencedProjectEvaluationCount = 0;
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, config =>
         {
+            config.NuGetClientFactory = _ => NuGetTestHelper.CreateClient();
             config.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
             {
                 SearchPackagesAsyncCallback = (_, query, _, _, _, _, _, _, _, _) =>
@@ -3124,16 +3149,9 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
         Assert.Equal(1, referencedProjectEvaluationCount);
         Assert.Equal(firstException.Message, secondException.Message);
         var genericMessage = $"Failed to fetch items and properties for project: {referencedProjectFile.FullName}";
-        if (string.IsNullOrWhiteSpace(standardOutput) && string.IsNullOrWhiteSpace(standardError))
-        {
-            Assert.Equal(genericMessage, firstException.Message);
-        }
-        else
-        {
-            Assert.StartsWith(genericMessage + Environment.NewLine, firstException.Message, StringComparison.Ordinal);
-            Assert.Contains(standardOutput, firstException.Message, StringComparison.Ordinal);
-            Assert.Contains(standardError, firstException.Message, StringComparison.Ordinal);
-        }
+        var expectedMessage = string.Join(Environment.NewLine,
+            new[] { genericMessage, expectedOutput, expectedError }.Where(line => !string.IsNullOrWhiteSpace(line)));
+        Assert.Equal(expectedMessage, firstException.Message);
     }
 
     [Fact]
