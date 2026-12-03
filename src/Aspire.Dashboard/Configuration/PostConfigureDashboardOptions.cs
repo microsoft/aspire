@@ -38,11 +38,11 @@ public sealed class PostConfigureDashboardOptions : IPostConfigureOptions<Dashbo
 
         if (_configuration[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName] is { Length: > 0 } persistenceMode)
         {
-            if (!int.TryParse(persistenceMode, out _) &&
-               Enum.TryParse<DashboardPersistenceMode>(persistenceMode, ignoreCase: true, out var parsedPersistenceMode) &&
-               Enum.IsDefined(parsedPersistenceMode))
+            // Match against exact enum names rather than calling Enum.TryParse directly, because
+            // Enum.TryParse accepts numeric strings and comma-separated flag lists.
+            if (Enum.GetNames<DashboardPersistenceMode>().FirstOrDefault(n => string.Equals(n, persistenceMode.Trim(), StringComparison.OrdinalIgnoreCase)) is { } matchedName)
             {
-                options.Data.PersistenceMode = parsedPersistenceMode;
+                options.Data.PersistenceMode = Enum.Parse<DashboardPersistenceMode>(matchedName);
                 options.Data.PersistenceModeParseError = null;
             }
             else

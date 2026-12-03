@@ -131,13 +131,18 @@ public sealed class DashboardOptionsTests
         Assert.Equal(DashboardPersistenceMode.Resume, options.Data.PersistenceMode);
     }
 
-    [Fact]
-    public void PostConfigure_InvalidDashboardPersistenceMode_IsInvalid()
+    [Theory]
+    [InlineData("invalid")]
+    [InlineData("1")]
+    [InlineData("None, Run")]
+    [InlineData("Run,Run")]
+    [InlineData("run , none")]
+    public void PostConfigure_InvalidDashboardPersistenceMode_IsInvalid(string persistenceMode)
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                [DashboardConfigNames.DashboardPersistenceModeName.EnvVarName] = "invalid"
+                [DashboardConfigNames.DashboardPersistenceModeName.EnvVarName] = persistenceMode
             })
             .Build();
         var options = GetValidOptions();
@@ -147,30 +152,10 @@ public sealed class DashboardOptionsTests
 
         Assert.False(result.Succeeded);
         Assert.Equal(
-            "Failed to parse dashboard persistence mode 'invalid'. Possible values: None, Run, Resume.",
+            $"Failed to parse dashboard persistence mode '{persistenceMode}'. Possible values: None, Run, Resume.",
             result.FailureMessage);
     }
 
-    [Fact]
-    public void PostConfigure_NumericDashboardPersistenceMode_IsInvalid()
-    {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                [DashboardConfigNames.DashboardPersistenceModeName.EnvVarName] = "1"
-            })
-            .Build();
-        var options = GetValidOptions();
-
-        new PostConfigureDashboardOptions(configuration).PostConfigure(null, options);
-        var result = new ValidateDashboardOptions().Validate(null, options);
-
-        Assert.False(result.Succeeded);
-        Assert.Equal(
-            "Failed to parse dashboard persistence mode '1'. Possible values: None, Run, Resume.",
-            result.FailureMessage);
-    }
-  
     [Theory]
     [InlineData(null, "Aspire")]
     [InlineData("", "Aspire")]
