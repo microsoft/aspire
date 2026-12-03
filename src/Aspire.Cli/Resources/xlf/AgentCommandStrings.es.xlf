@@ -290,9 +290,14 @@
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
-        <source>Copies are only removed when the Aspire skills plugin is configured and enabled at the selected scope for every selected agent.</source>
-        <target state="translated">Solo se quitan las copias cuando el complemento de aptitudes de Aspire está configurado y habilitado en el ámbito seleccionado para cada agente seleccionado.</target>
+        <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
+        <target state="new">Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</target>
         <note />
+      </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesSettingsUnreadable">
+        <source>Copies were kept because agent settings could not be read: {0}</source>
+        <target state="new">Copies were kept because agent settings could not be read: {0}</target>
+        <note>{0} is the error message, which usually names the settings file.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopyBehindLink">
         <source>It is reached through a linked folder that may be shared. Remove it manually if it is no longer needed.</source>

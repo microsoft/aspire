@@ -99,20 +99,19 @@ internal sealed class ListTracesTool(IDashboardInfoProvider dashboardInfoProvide
             // Resolve resource name to specific instances (handles replicas)
             var resources = await TelemetryCommandHelpers.GetAllResourcesAsync(client, apiBaseUrl, cancellationToken).ConfigureAwait(false);
             Func<IOtlpResource, string> getResourceName = s => OtlpHelpers.GetResourceName(s, resources.Select(r => new SimpleOtlpResource(r.Name, r.InstanceId)).ToList());
+            var excludedNames = auxiliaryBackchannelMonitor is not null
+                ? await McpToolHelpers.GetExcludedResourceNamesAsync(auxiliaryBackchannelMonitor, cancellationToken).ConfigureAwait(false)
+                : [];
 
             if (traceId is not null)
             {
-                return await GetTraceAsync(client, apiBaseUrl, dashboardBaseUrl, traceId, getResourceName, cancellationToken).ConfigureAwait(false);
+                return await GetTraceAsync(client, apiBaseUrl, dashboardBaseUrl, traceId, excludedNames, getResourceName, cancellationToken).ConfigureAwait(false);
             }
 
             // If a specific resource was requested, check if it's excluded from MCP.
-            if (!string.IsNullOrEmpty(resourceName) && auxiliaryBackchannelMonitor is not null)
+            if (!string.IsNullOrEmpty(resourceName) && McpToolHelpers.CheckResourceExcluded(excludedNames, resourceName) is { } excludedResult)
             {
-                var excludedResult = await McpToolHelpers.CheckResourceExcludedAsync(auxiliaryBackchannelMonitor, resourceName, cancellationToken).ConfigureAwait(false);
-                if (excludedResult is not null)
-                {
-                    return excludedResult;
-                }
+                return excludedResult;
             }
 
             // If a resource was specified but not found, return error
@@ -125,25 +124,26 @@ internal sealed class ListTracesTool(IDashboardInfoProvider dashboardInfoProvide
                 };
             }
 
-            // Fetch all traces from the API. Limiting of returned telemetry to the MCP caller happens later
-            // so the response can report how many traces were not returned.
-            var url = DashboardUrls.TelemetryTracesApiUrl(apiBaseUrl, resolvedResources, limit: TelemetryCommandHelpers.MaxTelemetryLimit, search: search);
+            // Without a requested resource, query only the traces that have spans from resources that are not
+            // excluded from MCP, so the dashboard applies the limit to traces that can be returned.
+            var query = McpToolHelpers.GetTelemetryListQuery(resolvedResources, resources, excludedNames, limit);
 
-            logger.LogDebug(
-                "Fetching traces from {Url}",
-                McpToolHelpers.SanitizeDashboardRequestUrl(url));
-
-            var response = await client.GetAsync(url, cancellationToken).ConfigureAwait(false);
-            TelemetryCommandHelpers.EnsureTelemetryApiResponse(response);
-
-            var apiResponse = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryApiResponse, cancellationToken).ConfigureAwait(false);
-            IList<OtlpResourceSpansJson>? resourceSpans = apiResponse?.Data?.ResourceSpans;
-
-            // Filter out spans from resources that are excluded from MCP, even when a resource was requested:
-            // the API selects whole traces that contain the resource, so they can still include spans (and
-            // their error and exception details) owned by excluded resources. A trace whose spans all belong
-            // to excluded resources drops out of the results.
-            resourceSpans = await FilterExcludedResourcesAsync(resourceSpans, cancellationToken).ConfigureAwait(false);
+            // Only the requested number of the latest traces is fetched. The response size budget is applied below, and
+            // the API's total count of matching traces reports how many were not returned.
+            var (resourceSpans, totalCount) = await McpToolHelpers.GetTelemetryListAsync(
+                client,
+                query,
+                "traces",
+                (queryResources, queryLimit) => DashboardUrls.TelemetryTracesApiUrl(apiBaseUrl, queryResources, limit: queryLimit, search: search),
+                data => data?.ResourceSpans,
+                // Filter out spans from resources that are excluded from MCP, even when a resource was requested:
+                // the API selects whole traces that contain the resource, so they can still include spans (and
+                // their error and exception details) owned by excluded resources.
+                spans => FilterExcludedResources(spans, excludedNames),
+                // Count traces rather than resources: a trace that only lost its excluded spans is still returned.
+                CountTraces,
+                logger,
+                cancellationToken).ConfigureAwait(false);
 
             string tracesData;
             string limitMessage;
@@ -153,6 +153,7 @@ internal sealed class ListTracesTool(IDashboardInfoProvider dashboardInfoProvide
                 // The full shape keeps the larger token budget it has always had; callers opt into it explicitly.
                 (tracesData, limitMessage) = SharedAIHelpers.GetTracesJson(
                     resourceSpans,
+                    totalCount,
                     limit,
                     SharedAIHelpers.MaximumListTokenLength,
                     getResourceName,
@@ -163,6 +164,7 @@ internal sealed class ListTracesTool(IDashboardInfoProvider dashboardInfoProvide
             {
                 (tracesData, limitMessage) = SharedAIHelpers.GetTraceSummariesJson(
                     resourceSpans,
+                    totalCount,
                     limit,
                     getResourceName,
                     dashboardBaseUrl: dashboardBaseUrl);
@@ -224,6 +226,7 @@ internal sealed class ListTracesTool(IDashboardInfoProvider dashboardInfoProvide
         string apiBaseUrl,
         string? dashboardBaseUrl,
         string traceId,
+        HashSet<string> excludedNames,
         Func<IOtlpResource, string> getResourceName,
         CancellationToken cancellationToken)
     {
@@ -240,7 +243,7 @@ internal sealed class ListTracesTool(IDashboardInfoProvider dashboardInfoProvide
         {
             TelemetryCommandHelpers.EnsureTelemetryApiResponse(response);
             var apiResponse = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryApiResponse, cancellationToken).ConfigureAwait(false);
-            resourceSpans = await FilterExcludedResourcesAsync(apiResponse?.Data?.ResourceSpans, cancellationToken).ConfigureAwait(false);
+            resourceSpans = FilterExcludedResources(apiResponse?.Data?.ResourceSpans, excludedNames);
         }
 
         var trace = SharedAIHelpers.GetTracesFromOtlpData(resourceSpans).FirstOrDefault();
@@ -272,15 +275,19 @@ internal sealed class ListTracesTool(IDashboardInfoProvider dashboardInfoProvide
         };
     }
 
-    private async Task<IList<OtlpResourceSpansJson>?> FilterExcludedResourcesAsync(IList<OtlpResourceSpansJson>? resourceSpans, CancellationToken cancellationToken)
+    private static int CountTraces(IList<OtlpResourceSpansJson>? resourceSpans)
     {
-        if (resourceSpans is null || auxiliaryBackchannelMonitor is null)
-        {
-            return resourceSpans;
-        }
+        return (resourceSpans ?? [])
+            .SelectMany(rs => rs.ScopeSpans ?? [])
+            .SelectMany(ss => ss.Spans ?? [])
+            .Select(s => s.TraceId)
+            .Distinct()
+            .Count();
+    }
 
-        var excludedNames = await McpToolHelpers.GetExcludedResourceNamesAsync(auxiliaryBackchannelMonitor, cancellationToken).ConfigureAwait(false);
-        if (excludedNames.Count == 0)
+    private static IList<OtlpResourceSpansJson>? FilterExcludedResources(IList<OtlpResourceSpansJson>? resourceSpans, HashSet<string> excludedNames)
+    {
+        if (resourceSpans is null || excludedNames.Count == 0)
         {
             return resourceSpans;
         }

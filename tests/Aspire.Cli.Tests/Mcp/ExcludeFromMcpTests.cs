@@ -13,6 +13,7 @@ using Aspire.Dashboard.Otlp.Model;
 using Aspire.Otlp.Serialization;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Logging.Abstractions;
+using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 
 namespace Aspire.Cli.Tests.Mcp;
@@ -529,6 +530,328 @@ public class ExcludeFromMcpTests
         Assert.Contains(SecretServiceName, textContent.Text);
     }
 
+    [Fact]
+    public async Task ListTracesTool_QueriesOnlyResourcesNotExcluded_WhenNoResourceSpecified()
+    {
+        // The dashboard returns the latest traces for the requested resources. If the excluded resource were part of
+        // the query, its newer traces would fill the limit and hide the older traces of the other resources.
+        Uri? tracesRequestUri = null;
+        var resources = new[]
+        {
+            new ResourceInfoJson { Name = ApiServiceName, InstanceId = "abc", HasLogs = true, HasTraces = true, HasMetrics = true },
+            new ResourceInfoJson { Name = ApiServiceName, InstanceId = "def", HasLogs = true, HasTraces = true, HasMetrics = true },
+            new ResourceInfoJson { Name = SecretServiceName, HasLogs = true, HasTraces = true, HasMetrics = true }
+        };
+        var (mockHttpClientFactory, _) = CreateMockHttp(
+            resources,
+            new TelemetryApiResponse
+            {
+                Data = new OtlpTelemetryDataJson
+                {
+                    ResourceSpans =
+                    [
+                        CreateResourceSpans(ApiServiceName,
+                            new OtlpSpanJson { Name = "GET /first", TraceId = "trace1", SpanId = "span1", StartTimeUnixNano = 1706540400000000001, EndTimeUnixNano = 1706540400100000000 },
+                            new OtlpSpanJson { Name = "GET /second", TraceId = "trace2", SpanId = "span2", StartTimeUnixNano = 1706540400000000002, EndTimeUnixNano = 1706540400100000000 })
+                    ]
+                },
+                TotalCount = 7,
+                ReturnedCount = 2
+            },
+            request =>
+            {
+                if (!request.RequestUri!.AbsolutePath.EndsWith("/resources", StringComparison.Ordinal))
+                {
+                    tracesRequestUri = request.RequestUri;
+                }
+            });
+
+        var tool = CreateTracesTool(CreateMonitorWithDashboardAndExcludedResource(), mockHttpClientFactory);
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["limit"] = JsonSerializer.SerializeToElement(2)
+        };
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
+
+        Assert.True(result.IsError is null or false);
+        Assert.NotNull(tracesRequestUri);
+        Assert.Equal($"?resource={ApiServiceName}-abc&resource={ApiServiceName}-def&limit=2", tracesRequestUri.Query);
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.StartsWith("Returned latest 2 traces. Earlier 5 traces not returned because of the limit of 2.", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ListTracesTool_FetchesEveryTraceAndFiltersResponse_WhenResourcesCannotBeListedInQuery(bool tooManyResources)
+    {
+        // When the resources that are not excluded can't be listed in the request, the tool falls back to fetching
+        // every trace and filtering the excluded resource out of the response:
+        // - A dashboard that has seen many resource instances can't take every instance in the request URL.
+        // - A service that sent telemetry both with and without service.instance.id has a resource without an
+        //   instance ID whose name also matches its other instances, and the dashboard rejects an ambiguous name.
+        Uri? tracesRequestUri = null;
+        var apiResources = tooManyResources
+            ? Enumerable.Range(0, 200).Select(i => new ResourceInfoJson { Name = ApiServiceName, InstanceId = $"instance-{i:000}", HasLogs = true, HasTraces = true, HasMetrics = true })
+            : [new ResourceInfoJson { Name = ApiServiceName, HasLogs = true, HasTraces = true, HasMetrics = true }, new ResourceInfoJson { Name = ApiServiceName, InstanceId = "instance-000", HasLogs = true, HasTraces = true, HasMetrics = true }];
+        var resources = apiResources
+            .Append(new ResourceInfoJson { Name = SecretServiceName, HasLogs = true, HasTraces = true, HasMetrics = true })
+            .ToArray();
+        var (mockHttpClientFactory, _) = CreateMockHttp(
+            resources,
+            new TelemetryApiResponse
+            {
+                Data = new OtlpTelemetryDataJson
+                {
+                    ResourceSpans =
+                    [
+                        CreateResourceSpans(ApiServiceName,
+                            new OtlpSpanJson { Name = "GET /first", TraceId = "trace1", SpanId = "span1", StartTimeUnixNano = 1706540400000000001, EndTimeUnixNano = 1706540400100000000 },
+                            new OtlpSpanJson { Name = "GET /second", TraceId = "trace2", SpanId = "span2", StartTimeUnixNano = 1706540400000000002, EndTimeUnixNano = 1706540400100000000 }),
+                        CreateResourceSpans(SecretServiceName,
+                            new OtlpSpanJson { Name = "GET /secret", TraceId = "trace3", SpanId = "span3", StartTimeUnixNano = 1706540400000000003, EndTimeUnixNano = 1706540400100000000 })
+                    ]
+                },
+                // The total includes the excluded resource's trace, so the tool must count the traces it keeps instead.
+                TotalCount = 3,
+                ReturnedCount = 3
+            },
+            request =>
+            {
+                if (!request.RequestUri!.AbsolutePath.EndsWith("/resources", StringComparison.Ordinal))
+                {
+                    tracesRequestUri = request.RequestUri;
+                }
+            });
+
+        var tool = CreateTracesTool(CreateMonitorWithDashboardAndExcludedResource(), mockHttpClientFactory);
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["limit"] = JsonSerializer.SerializeToElement(1)
+        };
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
+
+        Assert.True(result.IsError is null or false);
+        Assert.NotNull(tracesRequestUri);
+        Assert.Equal($"?limit={int.MaxValue}", tracesRequestUri.Query);
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.StartsWith("Returned latest 1 trace. Earlier 1 trace not returned because of the limit of 1.", text, StringComparison.Ordinal);
+        Assert.Equal(["trace2"], GetTraceIds(text));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(ApiServiceName)]
+    public async Task ListTracesTool_FetchesEveryTrace_WhenExcludedTraceTakesPlaceInLimit(string? resourceName)
+    {
+        // The dashboard also matches a trace to the resource that a client span calls, so a trace with only spans from
+        // the excluded resource is selected when it calls the API service and the API service recorded no span.
+        var peerOnlyTrace = CreateResourceSpans(SecretServiceName,
+            new OtlpSpanJson { Name = "GET /health", TraceId = "trace3", SpanId = "span3", StartTimeUnixNano = 1706540400000000003, EndTimeUnixNano = 1706540400100000000 });
+        var apiTraces = CreateResourceSpans(ApiServiceName,
+            new OtlpSpanJson { Name = "GET /first", TraceId = "trace1", SpanId = "span1", StartTimeUnixNano = 1706540400000000001, EndTimeUnixNano = 1706540400100000000 },
+            new OtlpSpanJson { Name = "GET /second", TraceId = "trace2", SpanId = "span2", StartTimeUnixNano = 1706540400000000002, EndTimeUnixNano = 1706540400100000000 });
+        var (factory, queries) = CreateMockHttpWithTelemetryResponses(
+            [CreateResourceInfo(ApiServiceName), CreateResourceInfo(SecretServiceName)],
+            CreateTracesResponse(totalCount: 3, peerOnlyTrace),
+            CreateTracesResponse(totalCount: 3, apiTraces, peerOnlyTrace));
+        var tool = CreateTracesTool(CreateMonitorWithDashboardAndExcludedResource(), factory);
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["limit"] = JsonSerializer.SerializeToElement(1)
+        };
+        if (resourceName is not null)
+        {
+            arguments["resourceName"] = JsonSerializer.SerializeToElement(resourceName);
+        }
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
+
+        Assert.True(result.IsError is null or false);
+        // A resource the caller requested is still part of the second query.
+        var secondQuery = resourceName is null ? $"?limit={int.MaxValue}" : $"?resource={ApiServiceName}&limit={int.MaxValue}";
+        Assert.Equal([$"?resource={ApiServiceName}&limit=1", secondQuery], queries);
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.StartsWith("Returned latest 1 trace. Earlier 1 trace not returned because of the limit of 1.", text, StringComparison.Ordinal);
+        Assert.Equal(["trace2"], GetTraceIds(text));
+    }
+
+    [Fact]
+    public async Task ListTracesTool_DoesNotRepeatQuery_WhenReturnedTraceLosesOnlyItsExcludedSpans()
+    {
+        var (factory, queries) = CreateMockHttpWithTelemetryResponses(
+            [CreateResourceInfo(ApiServiceName), CreateResourceInfo(SecretServiceName)],
+            CreateTracesResponse(totalCount: 4, CreateTraceWithExcludedFailingSpan()));
+        var tool = CreateTracesTool(CreateMonitorWithDashboardAndExcludedResource(), factory);
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["limit"] = JsonSerializer.SerializeToElement(1)
+        };
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
+
+        Assert.True(result.IsError is null or false);
+        Assert.Equal([$"?resource={ApiServiceName}&limit=1"], queries);
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.StartsWith("Returned latest 1 trace. Earlier 3 traces not returned because of the limit of 1.", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ListTracesTool_FetchesEveryTrace_WhenDashboardRejectsListedResources()
+    {
+        // A new instance of the API service sent telemetry after the resources were read, so its name without an
+        // instance ID is ambiguous when the dashboard resolves it.
+        var (factory, queries) = CreateMockHttpWithTelemetryResponses(
+            [CreateResourceInfo(ApiServiceName), CreateResourceInfo(SecretServiceName)],
+            null,
+            CreateTracesResponse(
+                totalCount: 2,
+                CreateResourceSpans(ApiServiceName, new OtlpSpanJson { Name = "GET /first", TraceId = "trace1", SpanId = "span1", StartTimeUnixNano = 1706540400000000001, EndTimeUnixNano = 1706540400100000000 }),
+                CreateResourceSpans(SecretServiceName, new OtlpSpanJson { Name = "GET /secret", TraceId = "trace2", SpanId = "span2", StartTimeUnixNano = 1706540400000000002, EndTimeUnixNano = 1706540400100000000 })));
+        var tool = CreateTracesTool(CreateMonitorWithDashboardAndExcludedResource(), factory);
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).DefaultTimeout();
+
+        Assert.True(result.IsError is null or false);
+        Assert.Equal([$"?resource={ApiServiceName}&limit={ListTracesTool.DefaultLimit}", $"?limit={int.MaxValue}"], queries);
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.Equal(["trace1"], GetTraceIds(text));
+    }
+
+    [Fact]
+    public async Task ListTracesTool_ReportsError_WhenDashboardRejectsRequestedResource()
+    {
+        var (factory, queries) = CreateMockHttpWithTelemetryResponses(
+            [CreateResourceInfo(ApiServiceName), CreateResourceInfo(SecretServiceName)],
+            [null]);
+        var tool = CreateTracesTool(CreateMonitorWithDashboardAndExcludedResource(), factory);
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["resourceName"] = JsonSerializer.SerializeToElement(ApiServiceName)
+        };
+
+        await Assert.ThrowsAsync<McpProtocolException>(() => tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).AsTask()).DefaultTimeout();
+
+        Assert.Equal([$"?resource={ApiServiceName}&limit={ListTracesTool.DefaultLimit}"], queries);
+    }
+
+    [Fact]
+    public async Task ListTracesTool_DoesNotQueryTraces_WhenEveryResourceIsExcluded()
+    {
+        // An empty resource filter means every resource to the dashboard, so the tool must not send one.
+        var requestedPaths = new List<string>();
+        var (mockHttpClientFactory, _) = CreateMockHttp(
+            [new ResourceInfoJson { Name = SecretServiceName, HasLogs = true, HasTraces = true, HasMetrics = true }],
+            new TelemetryApiResponse
+            {
+                Data = new OtlpTelemetryDataJson { ResourceSpans = CreateTraceWithExcludedFailingSpan()[1..] },
+                TotalCount = 1,
+                ReturnedCount = 1
+            },
+            request => requestedPaths.Add(request.RequestUri!.AbsolutePath));
+        var tool = CreateTracesTool(CreateMonitorWithDashboardAndExcludedResource(), mockHttpClientFactory);
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).DefaultTimeout();
+
+        Assert.True(result.IsError is null or false);
+        Assert.Equal(["/api/telemetry/resources"], requestedPaths);
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.StartsWith("Returned 0 traces.", text, StringComparison.Ordinal);
+        Assert.Empty(GetTraceIds(text));
+    }
+
+    [Fact]
+    public async Task ListStructuredLogsTool_QueriesOnlyResourcesNotExcluded_WhenNoResourceSpecified()
+    {
+        // The dashboard returns the latest logs for the requested resources. If the excluded resource were part of
+        // the query, its newer logs would fill the limit and hide the older logs of the other resources.
+        Uri? logsRequestUri = null;
+        var (mockHttpClientFactory, _) = CreateMockHttpWithLogs(
+            [ApiServiceName, SecretServiceName],
+            returnedServiceNames: [ApiServiceName],
+            totalCount: 4,
+            onRequest: request =>
+            {
+                if (!request.RequestUri!.AbsolutePath.EndsWith("/resources", StringComparison.Ordinal))
+                {
+                    logsRequestUri = request.RequestUri;
+                }
+            });
+
+        var tool = CreateStructuredLogsTool(CreateMonitorWithDashboardAndExcludedResource(), mockHttpClientFactory);
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["limit"] = JsonSerializer.SerializeToElement(1)
+        };
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
+
+        Assert.True(result.IsError is null or false);
+        Assert.NotNull(logsRequestUri);
+        Assert.Equal($"?resource={ApiServiceName}&limit=1", logsRequestUri.Query);
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.StartsWith("Returned latest 1 log entry. Earlier 3 log entries not returned because of the limit of 1.", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ListStructuredLogsTool_FetchesEveryLog_WhenQueryIsNotLimitedToResourcesNotExcluded(bool rejected)
+    {
+        // The resources changed after they were read. Either the dashboard rejects a name that became ambiguous, or
+        // the excluded resource first sent telemetry, so the query had no filter and its log takes a place in the limit.
+        ResourceInfoJson[] resources = rejected
+            ? [CreateResourceInfo(ApiServiceName), CreateResourceInfo(SecretServiceName)]
+            : [CreateResourceInfo(ApiServiceName)];
+        var (factory, queries) = CreateMockHttpWithTelemetryResponses(
+            resources,
+            rejected ? null : CreateLogsResponse(totalCount: 2, SecretServiceName),
+            CreateLogsResponse(totalCount: 2, ApiServiceName, SecretServiceName));
+        var tool = CreateStructuredLogsTool(CreateMonitorWithDashboardAndExcludedResource(), factory);
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["limit"] = JsonSerializer.SerializeToElement(1)
+        };
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
+
+        Assert.True(result.IsError is null or false);
+        Assert.Equal([rejected ? $"?resource={ApiServiceName}&limit=1" : "?limit=1", $"?limit={int.MaxValue}"], queries);
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.StartsWith("Returned 1 log entry.", text, StringComparison.Ordinal);
+        Assert.Contains($"Log from {ApiServiceName}", text);
+    }
+
+    [Fact]
+    public async Task ListStructuredLogsTool_DoesNotQueryLogs_WhenEveryResourceIsExcluded()
+    {
+        // An empty resource filter means every resource to the dashboard, so the tool must not send one.
+        var requestedPaths = new List<string>();
+        var (mockHttpClientFactory, _) = CreateMockHttpWithLogs(
+            [SecretServiceName],
+            returnedServiceNames: [SecretServiceName],
+            totalCount: 1,
+            onRequest: request => requestedPaths.Add(request.RequestUri!.AbsolutePath));
+
+        var tool = CreateStructuredLogsTool(CreateMonitorWithDashboardAndExcludedResource(), mockHttpClientFactory);
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).DefaultTimeout();
+
+        Assert.True(result.IsError is null or false);
+        Assert.Equal(["/api/telemetry/resources"], requestedPaths);
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.StartsWith("Returned 0 log entries.", text, StringComparison.Ordinal);
+        Assert.Empty(JsonNode.Parse(text[text.LastIndexOf('[')..])!.AsArray());
+    }
+
+    private static IEnumerable<string> GetTraceIds(string text)
+    {
+        return JsonNode.Parse(text[text.IndexOf('[')..(text.LastIndexOf(']') + 1)])!.AsArray()
+            .Select(trace => trace!["traceId"]!.GetValue<string>());
+    }
+
     private static TestAuxiliaryBackchannelMonitor CreateMonitorWithDashboardAndExcludedResource()
     {
         var monitor = new TestAuxiliaryBackchannelMonitor();
@@ -568,6 +891,37 @@ public class ExcludeFromMcpTests
 
     private static (MockHttpClientFactory factory, MockHttpMessageHandler handler) CreateMockHttpWithLogs(params string[] serviceNames)
     {
+        return CreateMockHttpWithLogs(serviceNames, returnedServiceNames: serviceNames, totalCount: serviceNames.Length, onRequest: null);
+    }
+
+    private static (MockHttpClientFactory factory, MockHttpMessageHandler handler) CreateMockHttpWithLogs(
+        string[] serviceNames,
+        string[] returnedServiceNames,
+        int totalCount,
+        Action<HttpRequestMessage>? onRequest)
+    {
+        var resources = serviceNames.Select(CreateResourceInfo).ToArray();
+
+        return CreateMockHttp(resources, CreateLogsResponse(totalCount, returnedServiceNames), onRequest);
+    }
+
+    private static ResourceInfoJson CreateResourceInfo(string name)
+    {
+        return new ResourceInfoJson { Name = name, HasLogs = true, HasTraces = true, HasMetrics = true };
+    }
+
+    private static TelemetryApiResponse CreateTracesResponse(int totalCount, params OtlpResourceSpansJson[] resourceSpans)
+    {
+        return new TelemetryApiResponse
+        {
+            Data = new OtlpTelemetryDataJson { ResourceSpans = resourceSpans },
+            TotalCount = totalCount,
+            ReturnedCount = totalCount
+        };
+    }
+
+    private static TelemetryApiResponse CreateLogsResponse(int totalCount, params string[] serviceNames)
+    {
         var resourceLogs = serviceNames.Select(name => new OtlpResourceLogsJson
         {
             Resource = new OtlpResourceJson
@@ -594,21 +948,12 @@ public class ExcludeFromMcpTests
             ]
         }).ToArray();
 
-        var resources = serviceNames.Select(name => new ResourceInfoJson
-        {
-            Name = name,
-            InstanceId = null,
-            HasLogs = true,
-            HasTraces = true,
-            HasMetrics = true
-        }).ToArray();
-
-        return CreateMockHttp(resources, new TelemetryApiResponse
+        return new TelemetryApiResponse
         {
             Data = new OtlpTelemetryDataJson { ResourceLogs = resourceLogs },
-            TotalCount = resourceLogs.Length,
+            TotalCount = totalCount,
             ReturnedCount = resourceLogs.Length
-        });
+        };
     }
 
     private static (MockHttpClientFactory factory, MockHttpMessageHandler handler) CreateMockHttpWithTraces(params string[] serviceNames)
@@ -761,6 +1106,41 @@ public class ExcludeFromMcpTests
         });
 
         return (new MockHttpClientFactory(handler), handler);
+    }
+
+    /// <summary>
+    /// Creates a dashboard that answers successive telemetry queries with <paramref name="responses"/>, where
+    /// <see langword="null"/> is a 404 response, and records the query string of each one.
+    /// </summary>
+    private static (MockHttpClientFactory factory, List<string> queries) CreateMockHttpWithTelemetryResponses(
+        ResourceInfoJson[] resources,
+        params TelemetryApiResponse?[] responses)
+    {
+        var queries = new List<string>();
+        var handler = new MockHttpMessageHandler(request =>
+        {
+            string json;
+            if (request.RequestUri!.AbsolutePath.EndsWith("/resources", StringComparison.Ordinal))
+            {
+                json = JsonSerializer.Serialize(resources, OtlpJsonSerializerContext.Default.ResourceInfoJsonArray);
+            }
+            else
+            {
+                queries.Add(request.RequestUri.Query);
+                if (responses[queries.Count - 1] is not { } response)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.NotFound);
+                }
+                json = JsonSerializer.Serialize(response, OtlpJsonSerializerContext.Default.TelemetryApiResponse);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json")
+            };
+        });
+
+        return (new MockHttpClientFactory(handler), queries);
     }
 
     private static ListStructuredLogsTool CreateStructuredLogsTool(

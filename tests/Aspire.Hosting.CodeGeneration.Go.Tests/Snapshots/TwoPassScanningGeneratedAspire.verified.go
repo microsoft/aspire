@@ -2614,6 +2614,19 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	// Returns: The resource builder.
 	OnResourceStopped(callback func(arg ResourceStoppedEvent)) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
+	// PublishAsConnectionString changes the resource to be published as a
+	// connection string reference in the manifest.
+	//
+	// This API only changes the manifest representation; it does not change the
+	// resource model used by other publishers.
+	//
+	// Returns: The resource builder.
+	//
+	// Deprecated: PublishAsConnectionString only works with the manifest publisher
+	// and is obsolete. Use AddConnectionString in publish-mode app model code
+	// instead.
+	PublishAsConnectionString() Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
+
 	// PublishAsContainer changes the resource to be published as a container in the
 	// manifest.
 	//
@@ -3259,11 +3272,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -3507,12 +3515,22 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithReference adds a reference to another resource
 	//
@@ -3794,11 +3812,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -4080,6 +4093,22 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) OnResourceStop
 		reqArgs["callback"] = s.client.registerCallback(shim)
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/onResourceStopped", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// PublishAsConnectionString changes the resource to be published as a
+// connection string reference in the manifest.
+func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) PublishAsConnectionString() Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/publishAsConnectionString", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -6150,6 +6179,42 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithProcessCom
 	return s
 }
 
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithReference adds a reference to another resource
 // Allowed types for parameter source: Resource, EndpointReference, string.
 func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithReference(source any, options ...WithReferenceOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
@@ -7526,11 +7591,6 @@ type CSharpAppResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) CSharpAppResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -7716,12 +7776,22 @@ type CSharpAppResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) CSharpAppResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) CSharpAppResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) CSharpAppResource
 
 	// WithReference adds a reference to another resource
 	//
@@ -8003,11 +8073,6 @@ type CSharpAppResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() CSharpAppResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -9987,6 +10052,42 @@ func (s *cSharpAppResource) WithProcessCommand(commandName string, displayName s
 	return s
 }
 
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *cSharpAppResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) CSharpAppResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithReference adds a reference to another resource
 // Allowed types for parameter source: Resource, EndpointReference, string.
 func (s *cSharpAppResource) WithReference(source any, options ...WithReferenceOption) CSharpAppResource {
@@ -11112,6 +11213,12 @@ type ContainerBuildOptionsCallbackContext interface {
 
 	// LocalImageName gets the local image name for the built container.
 	//
+	// For Dockerfile builds, this name applies when the image is written to an
+	// archive (OutputPath is set). It names the built image, the archive file and
+	// the image reference recorded in the archive. Builds that load the image into
+	// the container runtime keep the resource's container image name, which
+	// deployment and push steps rely on.
+	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
@@ -11119,6 +11226,9 @@ type ContainerBuildOptionsCallbackContext interface {
 	LocalImageName() (*string, error)
 
 	// LocalImageTag gets the local image tag for the built container.
+	//
+	// For Dockerfile builds, this tag applies under the same conditions as
+	// LocalImageName.
 	//
 	// # Experimental
 	//
@@ -11136,12 +11246,12 @@ type ContainerBuildOptionsCallbackContext interface {
 
 	// OutputPath gets the output path for the container archive.
 	//
-	// For .NET SDK publishing, a non-existent path with any filename extension is
-	// an archive filename. End a directory path with the platform's directory
-	// separator to make directory intent explicit, especially when its name
-	// contains a period. Prefer an explicit archive filename to avoid ambiguity.
-	// Other container image builders may interpret this path as an output
-	// directory.
+	// A non-existent path with any filename extension is an archive filename;
+	// otherwise the path is a directory that receives an archive named after the
+	// image. This applies to .NET SDK publishing and to Dockerfile builds. End a
+	// directory path with the platform's directory separator to make directory
+	// intent explicit, especially when its name contains a period. Prefer an
+	// explicit archive filename to avoid ambiguity.
 	//
 	// # Experimental
 	//
@@ -11183,6 +11293,12 @@ type ContainerBuildOptionsCallbackContext interface {
 
 	// SetLocalImageName sets the local image name for the built container.
 	//
+	// For Dockerfile builds, this name applies when the image is written to an
+	// archive (OutputPath is set). It names the built image, the archive file and
+	// the image reference recorded in the archive. Builds that load the image into
+	// the container runtime keep the resource's container image name, which
+	// deployment and push steps rely on.
+	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
@@ -11190,6 +11306,9 @@ type ContainerBuildOptionsCallbackContext interface {
 	SetLocalImageName(value *string) ContainerBuildOptionsCallbackContext
 
 	// SetLocalImageTag sets the local image tag for the built container.
+	//
+	// For Dockerfile builds, this tag applies under the same conditions as
+	// LocalImageName.
 	//
 	// # Experimental
 	//
@@ -11199,12 +11318,12 @@ type ContainerBuildOptionsCallbackContext interface {
 
 	// SetOutputPath sets the output path for the container archive.
 	//
-	// For .NET SDK publishing, a non-existent path with any filename extension is
-	// an archive filename. End a directory path with the platform's directory
-	// separator to make directory intent explicit, especially when its name
-	// contains a period. Prefer an explicit archive filename to avoid ambiguity.
-	// Other container image builders may interpret this path as an output
-	// directory.
+	// A non-existent path with any filename extension is an archive filename;
+	// otherwise the path is a directory that receives an archive named after the
+	// image. This applies to .NET SDK publishing and to Dockerfile builds. End a
+	// directory path with the platform's directory separator to make directory
+	// intent explicit, especially when its name contains a period. Prefer an
+	// explicit archive filename to avoid ambiguity.
 	//
 	// # Experimental
 	//
@@ -12635,12 +12754,22 @@ type ContainerRegistryResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ContainerRegistryResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ContainerRegistryResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ContainerRegistryResource
 
 	// WithRelationship adds a relationship to another resource using its builder.
 	//
@@ -13888,6 +14017,42 @@ func (s *containerRegistryResource) WithProcessCommand(commandName string, displ
 	return s
 }
 
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *containerRegistryResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ContainerRegistryResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithRelationship adds a relationship to another resource using its builder.
 func (s *containerRegistryResource) WithRelationship(resourceBuilder Resource, type_ string) ContainerRegistryResource {
 	if s.Err() != nil {
@@ -14411,6 +14576,19 @@ type ContainerResource interface {
 	//
 	// Returns: The resource builder.
 	OnResourceStopped(callback func(arg ResourceStoppedEvent)) ContainerResource
+
+	// PublishAsConnectionString changes the resource to be published as a
+	// connection string reference in the manifest.
+	//
+	// This API only changes the manifest representation; it does not change the
+	// resource model used by other publishers.
+	//
+	// Returns: The resource builder.
+	//
+	// Deprecated: PublishAsConnectionString only works with the manifest publisher
+	// and is obsolete. Use AddConnectionString in publish-mode app model code
+	// instead.
+	PublishAsConnectionString() ContainerResource
 
 	// PublishAsContainer changes the resource to be published as a container in the
 	// manifest.
@@ -15057,11 +15235,6 @@ type ContainerResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) ContainerResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -15305,12 +15478,22 @@ type ContainerResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ContainerResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ContainerResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ContainerResource
 
 	// WithReference adds a reference to another resource
 	//
@@ -15589,11 +15772,6 @@ type ContainerResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() ContainerResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -15875,6 +16053,22 @@ func (s *containerResource) OnResourceStopped(callback func(arg ResourceStoppedE
 		reqArgs["callback"] = s.client.registerCallback(shim)
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/onResourceStopped", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// PublishAsConnectionString changes the resource to be published as a
+// connection string reference in the manifest.
+func (s *containerResource) PublishAsConnectionString() ContainerResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/publishAsConnectionString", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -17945,6 +18139,42 @@ func (s *containerResource) WithProcessCommand(commandName string, displayName s
 	return s
 }
 
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *containerResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ContainerResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithReference adds a reference to another resource
 // Allowed types for parameter source: Resource, EndpointReference, string.
 func (s *containerResource) WithReference(source any, options ...WithReferenceOption) ContainerResource {
@@ -18562,6 +18792,15 @@ func (s *distributedApplication) Run(options ...RunOption) error {
 type DistributedApplicationBuilder interface {
 	handleReference
 
+	// AddCSharpApp adds a C# application resource
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [AddCSharpAppOption].
+	//
+	// Deprecated: Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet
+	// package instead.
+	AddCSharpApp(name string, path string, options ...AddCSharpAppOption) CSharpAppResource
+
 	// AddConnectionString adds a connection string resource
 	//
 	// Parameters:
@@ -18645,7 +18884,7 @@ type DistributedApplicationBuilder interface {
 	//
 	// Parameters:
 	//   - name: The name of the resource.
-	//   - packageId: The package id of the tool.
+	//   - packageId: The package ID of the tool.
 	//
 	// Returns: The resource builder.
 	//
@@ -18653,6 +18892,9 @@ type DistributedApplicationBuilder interface {
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
+	//
+	// Deprecated: Use addDotnetCliTool from the Aspire.Hosting.Dotnet package
+	// instead.
 	AddDotnetTool(name string, packageId string) DotnetToolResource
 
 	// AddEventingSubscriber adds an ATS-friendly eventing subscriber callback to
@@ -18717,6 +18959,15 @@ type DistributedApplicationBuilder interface {
 	// Parameters:
 	//   - options: Optional parameters; see [AddParameterWithGeneratedValueOption].
 	AddParameterWithGeneratedValue(name string, value *GenerateParameterDefault, options ...AddParameterWithGeneratedValueOption) ParameterResource
+
+	// AddProject adds a .NET project resource
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [AddProjectOption].
+	//
+	// Deprecated: Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet
+	// package instead.
+	AddProject(name string, projectPath string, options ...AddProjectOption) ProjectResource
 
 	// AddTestRedis adds a test Redis resource from ATS documentation.
 	//
@@ -18862,6 +19113,40 @@ type distributedApplicationBuilder struct {
 // newDistributedApplicationBuilderFromHandle wraps an existing handle as DistributedApplicationBuilder.
 func newDistributedApplicationBuilderFromHandle(h *handle, c *client) DistributedApplicationBuilder {
 	return &distributedApplicationBuilder{resourceBuilderBase: newResourceBuilderBase(h, c)}
+}
+
+// AddCSharpApp adds a C# application resource
+func (s *distributedApplicationBuilder) AddCSharpApp(name string, path string, options ...AddCSharpAppOption) CSharpAppResource {
+	if err := s.resourceBuilderBase.Err(); err != nil {
+		return &cSharpAppResource{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["name"] = serializeValue(name)
+	reqArgs["path"] = serializeValue(path)
+	if len(options) > 0 {
+		merged := &AddCSharpAppOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/addCSharpApp", reqArgs)
+	if err != nil {
+		return &cSharpAppResource{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		err := fmt.Errorf("aspire: Aspire.Hosting/addCSharpApp returned unexpected type %T", result)
+		return &cSharpAppResource{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	return &cSharpAppResource{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
 }
 
 // AddConnectionString adds a connection string resource
@@ -19323,6 +19608,40 @@ func (s *distributedApplicationBuilder) AddParameterWithGeneratedValue(name stri
 		return &parameterResource{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
 	}
 	return &parameterResource{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
+// AddProject adds a .NET project resource
+func (s *distributedApplicationBuilder) AddProject(name string, projectPath string, options ...AddProjectOption) ProjectResource {
+	if err := s.resourceBuilderBase.Err(); err != nil {
+		return &projectResource{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["name"] = serializeValue(name)
+	reqArgs["projectPath"] = serializeValue(projectPath)
+	if len(options) > 0 {
+		merged := &AddProjectOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/addProject", reqArgs)
+	if err != nil {
+		return &projectResource{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		err := fmt.Errorf("aspire: Aspire.Hosting/addProject returned unexpected type %T", result)
+		return &projectResource{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	return &projectResource{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
 }
 
 // AddTestRedis adds a test Redis resource from ATS documentation.
@@ -19791,6 +20110,11 @@ type DistributedApplicationExecutionContext interface {
 	// release.
 	RunConfiguration() (*RunConfiguration, error)
 
+	// ServiceProvider is the [ServiceProvider] for the AppHost.
+	//
+	// Deprecated: Use Services instead.
+	ServiceProvider() ServiceProvider
+
 	// Services is the [ServiceProvider] for the AppHost.
 	Services() ServiceProvider
 
@@ -19904,6 +20228,27 @@ func (s *distributedApplicationExecutionContext) RunConfiguration() (*RunConfigu
 		return zero, err
 	}
 	return decodeAs[*RunConfiguration](result)
+}
+
+// ServiceProvider is the [ServiceProvider] for the AppHost.
+func (s *distributedApplicationExecutionContext) ServiceProvider() ServiceProvider {
+	if err := s.Err(); err != nil {
+		return &serviceProvider{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/DistributedApplicationExecutionContext.serviceProvider", reqArgs)
+	if err != nil {
+		return &serviceProvider{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		err := fmt.Errorf("aspire: Aspire.Hosting/DistributedApplicationExecutionContext.serviceProvider returned unexpected type %T", result)
+		return &serviceProvider{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	return &serviceProvider{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
 }
 
 // Services is the [ServiceProvider] for the AppHost.
@@ -21437,11 +21782,6 @@ type DotnetToolResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) DotnetToolResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -21627,12 +21967,22 @@ type DotnetToolResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) DotnetToolResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) DotnetToolResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) DotnetToolResource
 
 	// WithReference adds a reference to another resource
 	//
@@ -21986,11 +22336,6 @@ type DotnetToolResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() DotnetToolResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -23939,6 +24284,42 @@ func (s *dotnetToolResource) WithProcessCommand(commandName string, displayName 
 		reqArgs["options"] = serializeValue(options)
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommand", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *dotnetToolResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) DotnetToolResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -26705,11 +27086,6 @@ type ExecutableResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) ExecutableResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -26895,12 +27271,22 @@ type ExecutableResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ExecutableResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ExecutableResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ExecutableResource
 
 	// WithReference adds a reference to another resource
 	//
@@ -27181,11 +27567,6 @@ type ExecutableResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() ExecutableResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -29139,6 +29520,42 @@ func (s *executableResource) WithProcessCommand(commandName string, displayName 
 	return s
 }
 
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *executableResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ExecutableResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithReference adds a reference to another resource
 // Allowed types for parameter source: Resource, EndpointReference, string.
 func (s *executableResource) WithReference(source any, options ...WithReferenceOption) ExecutableResource {
@@ -30489,12 +30906,22 @@ type ExternalServiceResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ExternalServiceResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ExternalServiceResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ExternalServiceResource
 
 	// WithRelationship adds a relationship to another resource using its builder.
 	//
@@ -31769,6 +32196,42 @@ func (s *externalServiceResource) WithProcessCommand(commandName string, display
 	return s
 }
 
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *externalServiceResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ExternalServiceResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithRelationship adds a relationship to another resource using its builder.
 func (s *externalServiceResource) WithRelationship(resourceBuilder Resource, type_ string) ExternalServiceResource {
 	if s.Err() != nil {
@@ -32199,14 +32662,29 @@ type GoObsoleteContext interface {
 	// GetEnum invokes the GetEnum method
 	GetEnum() (GoObsoleteEnum, error)
 
+	// GetLegacyValue invokes the GetLegacyValue method
+	//
+	// Deprecated: This API is obsolete.
+	GetLegacyValue() (string, error)
+
 	// GetObsoleteWireDto invokes the GetObsoleteWireDto method
 	GetObsoleteWireDto() (*GoObsoleteWireDto, error)
 
 	// GetObsoleteWireHandle invokes the GetObsoleteWireHandle method
 	GetObsoleteWireHandle() GoObsoleteWireHandle
 
+	// Legacy gets the Legacy property
+	//
+	// Deprecated: This API is obsolete.
+	Legacy() (string, error)
+
 	// SetCurrent sets the Current property
 	SetCurrent(value string) GoObsoleteContext
+
+	// SetLegacy sets the Legacy property
+	//
+	// Deprecated: This API is obsolete.
+	SetLegacy(value string) GoObsoleteContext
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
 	// resolved successfully and no chained operation has failed.
@@ -32277,6 +32755,24 @@ func (s *goObsoleteContext) GetEnum() (GoObsoleteEnum, error) {
 	return decodeAs[GoObsoleteEnum](result)
 }
 
+// GetLegacyValue invokes the GetLegacyValue method
+func (s *goObsoleteContext) GetLegacyValue() (string, error) {
+	if err := s.Err(); err != nil {
+		var zero string
+		return zero, err
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/GoObsoleteContext.getLegacyValue", reqArgs)
+	if err != nil {
+		var zero string
+		return zero, err
+	}
+	return decodeAs[string](result)
+}
+
 // GetObsoleteWireDto invokes the GetObsoleteWireDto method
 func (s *goObsoleteContext) GetObsoleteWireDto() (*GoObsoleteWireDto, error) {
 	if err := s.Err(); err != nil {
@@ -32316,6 +32812,24 @@ func (s *goObsoleteContext) GetObsoleteWireHandle() GoObsoleteWireHandle {
 	return &goObsoleteWireHandle{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
 }
 
+// Legacy gets the Legacy property
+func (s *goObsoleteContext) Legacy() (string, error) {
+	if err := s.Err(); err != nil {
+		var zero string
+		return zero, err
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/GoObsoleteContext.legacy", reqArgs)
+	if err != nil {
+		var zero string
+		return zero, err
+	}
+	return decodeAs[string](result)
+}
+
 // SetCurrent sets the Current property
 func (s *goObsoleteContext) SetCurrent(value string) GoObsoleteContext {
 	if s.Err() != nil {
@@ -32327,6 +32841,22 @@ func (s *goObsoleteContext) SetCurrent(value string) GoObsoleteContext {
 	}
 	reqArgs["value"] = serializeValue(value)
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/GoObsoleteContext.setCurrent", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// SetLegacy sets the Legacy property
+func (s *goObsoleteContext) SetLegacy(value string) GoObsoleteContext {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	reqArgs["value"] = serializeValue(value)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/GoObsoleteContext.setLegacy", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -34853,9 +35383,9 @@ type ParameterResource interface {
 	//
 	// Setting a value directly on the resource updates dashboard state after the
 	// resource has been observed by the host. It does not save the value to
-	// deployment state. Required parameters set to nil or an empty string are
-	// faulted with MissingParameterValueException, while optional parameters can be
-	// cleared to nil. Cancellation is checked before assignment. After assignment,
+	// deployment state. Required parameters set to nil are faulted with
+	// MissingParameterValueException, while optional parameters can be cleared to
+	// nil. Cancellation is checked before assignment. After assignment,
 	// cancellation does not roll back the value or prevent the host from
 	// synchronizing dashboard and parameter-resolution state, even if another
 	// observer reports cancellation.
@@ -34899,8 +35429,8 @@ type ParameterResource interface {
 	// This method returns nil for unresolved parameters, parameters with
 	// initialization errors, and optional parameters that resolved without a value.
 	//
-	// Returns: The current parameter value, or nil if the parameter does not
-	// currently have a non-empty value.
+	// Returns: The current value, including an empty string, or nil if no value is
+	// available.
 	TryGetCurrentValue() (*string, error)
 
 	// WithCancellableOperation performs a cancellable operation
@@ -35183,12 +35713,22 @@ type ParameterResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ParameterResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ParameterResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ParameterResource
 
 	// WithRelationship adds a relationship to another resource using its builder.
 	//
@@ -36556,6 +37096,42 @@ func (s *parameterResource) WithProcessCommand(commandName string, displayName s
 		reqArgs["options"] = serializeValue(options)
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommand", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *parameterResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ParameterResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -38539,11 +39115,6 @@ type ProjectResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) ProjectResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -38729,12 +39300,22 @@ type ProjectResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ProjectResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) ProjectResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ProjectResource
 
 	// WithReference adds a reference to another resource
 	//
@@ -39016,11 +39597,6 @@ type ProjectResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() ProjectResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -40995,6 +41571,42 @@ func (s *projectResource) WithProcessCommand(commandName string, displayName str
 		reqArgs["options"] = serializeValue(options)
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommand", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *projectResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) ProjectResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -44200,6 +44812,19 @@ type TestDatabaseResource interface {
 	// Returns: The resource builder.
 	OnResourceStopped(callback func(arg ResourceStoppedEvent)) TestDatabaseResource
 
+	// PublishAsConnectionString changes the resource to be published as a
+	// connection string reference in the manifest.
+	//
+	// This API only changes the manifest representation; it does not change the
+	// resource model used by other publishers.
+	//
+	// Returns: The resource builder.
+	//
+	// Deprecated: PublishAsConnectionString only works with the manifest publisher
+	// and is obsolete. Use AddConnectionString in publish-mode app model code
+	// instead.
+	PublishAsConnectionString() TestDatabaseResource
+
 	// PublishAsContainer changes the resource to be published as a container in the
 	// manifest.
 	//
@@ -44845,11 +45470,6 @@ type TestDatabaseResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) TestDatabaseResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -45093,12 +45713,22 @@ type TestDatabaseResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) TestDatabaseResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) TestDatabaseResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) TestDatabaseResource
 
 	// WithReference adds a reference to another resource
 	//
@@ -45377,11 +46007,6 @@ type TestDatabaseResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() TestDatabaseResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -45663,6 +46288,22 @@ func (s *testDatabaseResource) OnResourceStopped(callback func(arg ResourceStopp
 		reqArgs["callback"] = s.client.registerCallback(shim)
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/onResourceStopped", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// PublishAsConnectionString changes the resource to be published as a
+// connection string reference in the manifest.
+func (s *testDatabaseResource) PublishAsConnectionString() TestDatabaseResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/publishAsConnectionString", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -47733,6 +48374,42 @@ func (s *testDatabaseResource) WithProcessCommand(commandName string, displayNam
 	return s
 }
 
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *testDatabaseResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) TestDatabaseResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithReference adds a reference to another resource
 // Allowed types for parameter source: Resource, EndpointReference, string.
 func (s *testDatabaseResource) WithReference(source any, options ...WithReferenceOption) TestDatabaseResource {
@@ -48719,6 +49396,19 @@ type TestRedisResource interface {
 	// Returns: The resource builder.
 	OnResourceStopped(callback func(arg ResourceStoppedEvent)) TestRedisResource
 
+	// PublishAsConnectionString changes the resource to be published as a
+	// connection string reference in the manifest.
+	//
+	// This API only changes the manifest representation; it does not change the
+	// resource model used by other publishers.
+	//
+	// Returns: The resource builder.
+	//
+	// Deprecated: PublishAsConnectionString only works with the manifest publisher
+	// and is obsolete. Use AddConnectionString in publish-mode app model code
+	// instead.
+	PublishAsConnectionString() TestRedisResource
+
 	// PublishAsContainer changes the resource to be published as a container in the
 	// manifest.
 	//
@@ -49406,11 +50096,6 @@ type TestRedisResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) TestRedisResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -49675,12 +50360,22 @@ type TestRedisResource interface {
 
 	// WithProcessCommand adds a command to the resource that starts a local process
 	// when invoked.
+	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) TestRedisResource
+
+	// WithProcessCommandFactory adds a command to the resource that starts a local
+	// process created by a callback when invoked.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithProcessCommandFactoryOption].
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithProcessCommand(commandName string, displayName string, options *ProcessCommandExportOptions) TestRedisResource
+	//
+	// Deprecated: Use withProcessCommand with createProcessSpec in the options
+	// object instead.
+	WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) TestRedisResource
 
 	// WithPromiseCollisionResources configures a Redis resource with parameter-only
 	// resources whose generated names collide.
@@ -49979,11 +50674,6 @@ type TestRedisResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() TestRedisResource
 
 	// GetMetadata gets the metadata for the resource
@@ -50427,6 +51117,22 @@ func (s *testRedisResource) OnResourceStopped(callback func(arg ResourceStoppedE
 		reqArgs["callback"] = s.client.registerCallback(shim)
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/onResourceStopped", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// PublishAsConnectionString changes the resource to be published as a
+// connection string reference in the manifest.
+func (s *testRedisResource) PublishAsConnectionString() TestRedisResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/publishAsConnectionString", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -52725,6 +53431,42 @@ func (s *testRedisResource) WithProcessCommand(commandName string, displayName s
 		reqArgs["options"] = serializeValue(options)
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommand", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithProcessCommandFactory adds a command to the resource that starts a local
+// process created by a callback when invoked.
+func (s *testRedisResource) WithProcessCommandFactory(commandName string, displayName string, createProcessSpec func(arg ExecuteCommandContext) *ProcessCommandSpecExportData, options ...WithProcessCommandFactoryOption) TestRedisResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["commandName"] = serializeValue(commandName)
+	reqArgs["displayName"] = serializeValue(displayName)
+	if createProcessSpec != nil {
+		cb := createProcessSpec
+		shim := func(args ...any) any {
+			return cb(callbackHandleArg(s.client, args, 0, newExecuteCommandContextFromHandle))
+		}
+		reqArgs["createProcessSpec"] = s.client.registerCallback(shim)
+	}
+	if len(options) > 0 {
+		merged := &WithProcessCommandFactoryOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withProcessCommandFactory", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -55097,6 +55839,82 @@ func (o *WithOutputDiffingOptions) ToMap() map[string]any {
 	return m
 }
 
+// AddProjectOptions carries optional parameters for AddProject.
+type AddProjectOptions struct {
+	LaunchProfileOrOptions any `json:"launchProfileOrOptions,omitempty"`
+}
+
+// AddProjectOption configures AddProject.
+type AddProjectOption interface {
+	apply(*AddProjectOptions)
+}
+
+func (option *AddProjectOptions) apply(options *AddProjectOptions) {
+	if option != nil {
+		*options = *deepUpdate(options, option)
+	}
+}
+
+// AddProjectLaunchProfileOrOptions sets LaunchProfileOrOptions for AddProject.
+type addProjectLaunchProfileOrOptions struct{ value any }
+
+func (option addProjectLaunchProfileOrOptions) apply(options *AddProjectOptions) {
+	options.LaunchProfileOrOptions = option.value
+}
+
+func AddProjectLaunchProfileOrOptions(value any) AddProjectOption {
+	return addProjectLaunchProfileOrOptions{value: value}
+}
+
+func (o *AddProjectOptions) ToMap() map[string]any {
+	m := map[string]any{}
+	if o == nil {
+		return m
+	}
+	if o.LaunchProfileOrOptions != nil {
+		m["launchProfileOrOptions"] = serializeValue(o.LaunchProfileOrOptions)
+	}
+	return m
+}
+
+// AddCSharpAppOptions carries optional parameters for AddCSharpApp.
+type AddCSharpAppOptions struct {
+	Options *ProjectResourceOptions `json:"options,omitempty"`
+}
+
+// AddCSharpAppOption configures AddCSharpApp.
+type AddCSharpAppOption interface {
+	apply(*AddCSharpAppOptions)
+}
+
+func (option *AddCSharpAppOptions) apply(options *AddCSharpAppOptions) {
+	if option != nil {
+		*options = *deepUpdate(options, option)
+	}
+}
+
+// AddCSharpAppOptionsValue sets Options for AddCSharpApp.
+type addCSharpAppOptionsValue struct{ value ProjectResourceOptions }
+
+func (option addCSharpAppOptionsValue) apply(options *AddCSharpAppOptions) {
+	options.Options = &option.value
+}
+
+func AddCSharpAppOptionsValue(value ProjectResourceOptions) AddCSharpAppOption {
+	return addCSharpAppOptionsValue{value: value}
+}
+
+func (o *AddCSharpAppOptions) ToMap() map[string]any {
+	m := map[string]any{}
+	if o == nil {
+		return m
+	}
+	if o.Options != nil {
+		m["options"] = serializeValue(*o.Options)
+	}
+	return m
+}
+
 // PublishAsDockerFileOptions carries optional parameters for PublishAsDockerFile.
 type PublishAsDockerFileOptions struct {
 	// Configure - Optional action to configure the container resource
@@ -55851,6 +56669,46 @@ func (o *WithCommandOptions) ToMap() map[string]any {
 	}
 	if o.CommandOptions != nil {
 		m["commandOptions"] = serializeValue(o.CommandOptions)
+	}
+	return m
+}
+
+// WithProcessCommandFactoryOptions carries optional parameters for WithProcessCommandFactory.
+type WithProcessCommandFactoryOptions struct {
+	Options *ProcessCommandResultExportOptions `json:"options,omitempty"`
+}
+
+// WithProcessCommandFactoryOption configures WithProcessCommandFactory.
+type WithProcessCommandFactoryOption interface {
+	apply(*WithProcessCommandFactoryOptions)
+}
+
+func (option *WithProcessCommandFactoryOptions) apply(options *WithProcessCommandFactoryOptions) {
+	if option != nil {
+		*options = *deepUpdate(options, option)
+	}
+}
+
+// ProcessCommandFactoryOptions sets Options for WithProcessCommandFactory.
+type processCommandFactoryOptions struct {
+	value *ProcessCommandResultExportOptions
+}
+
+func (option processCommandFactoryOptions) apply(options *WithProcessCommandFactoryOptions) {
+	options.Options = option.value
+}
+
+func ProcessCommandFactoryOptions(value *ProcessCommandResultExportOptions) WithProcessCommandFactoryOption {
+	return processCommandFactoryOptions{value: value}
+}
+
+func (o *WithProcessCommandFactoryOptions) ToMap() map[string]any {
+	m := map[string]any{}
+	if o == nil {
+		return m
+	}
+	if o.Options != nil {
+		m["options"] = serializeValue(o.Options)
 	}
 	return m
 }
