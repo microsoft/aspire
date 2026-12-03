@@ -115,6 +115,8 @@ namespace Aspire.Hosting.ApplicationModel
 
         System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties() { throw null; }
 
+        public System.Threading.Tasks.ValueTask<string?> GetConnectionStringAsync(ValueProviderContext context, System.Threading.CancellationToken cancellationToken) { throw null; }
+
         public System.Threading.Tasks.ValueTask<string?> GetConnectionStringAsync(System.Threading.CancellationToken cancellationToken = default) { throw null; }
     }
 }

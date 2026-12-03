@@ -17,6 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="$(TestsSharedDir)FoundryClientTestHelpers.cs" Link="Shared\FoundryClientTestHelpers.cs" />
     <Compile Include="$(TestsSharedDir)UnavailableTokenCredential.cs" Link="Shared\UnavailableTokenCredential.cs" />
   </ItemGroup>
 
