@@ -25,6 +25,7 @@ internal sealed class TestInteractionService : IInteractionService
     public Action<string>? DisplayConsoleWriteLineMessage { get; set; }
     public Func<string, bool, bool>? ConfirmCallback { get; set; }
     public Action<string>? ShowStatusCallback { get; set; }
+    public Action<string>? ShowStatusCompletedCallback { get; set; }
 
     /// <summary>
     /// Optional asynchronous gate awaited before a status action runs, so tests can control the order in which
@@ -84,7 +85,7 @@ internal sealed class TestInteractionService : IInteractionService
         }
     }
 
-    public Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false)
+    public async Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false)
     {
         lock (_displayLock)
         {
@@ -92,12 +93,18 @@ internal sealed class TestInteractionService : IInteractionService
         }
 
         ShowStatusCallback?.Invoke(statusText);
-        return ShowStatusGateAsync is { } gate ? RunAfterGateAsync(gate(statusText), action) : action();
-
-        static async Task<T> RunAfterGateAsync(Task gateTask, Func<Task<T>> action)
+        try
         {
-            await gateTask.ConfigureAwait(false);
+            if (ShowStatusGateAsync is { } gate)
+            {
+                await gate(statusText).ConfigureAwait(false);
+            }
+
             return await action().ConfigureAwait(false);
+        }
+        finally
+        {
+            ShowStatusCompletedCallback?.Invoke(statusText);
         }
     }
 
@@ -127,7 +134,14 @@ internal sealed class TestInteractionService : IInteractionService
             ShownStatuses.Add(statusText);
         }
 
-        action();
+        try
+        {
+            action();
+        }
+        finally
+        {
+            ShowStatusCompletedCallback?.Invoke(statusText);
+        }
     }
 
     public Task<string> PromptForStringAsync(string promptText, Func<string, ValidationResult>? validator = null, bool isSecret = false, bool required = false, PromptBinding<string?>? binding = null, bool logResponse = true, CancellationToken cancellationToken = default)

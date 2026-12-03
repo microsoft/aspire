@@ -1125,6 +1125,48 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("copilot", false)]
+    [InlineData("claude", false)]
+    [InlineData("copilot,claude", true)]
+    public async Task Remote_ProjectRegistrationOverridesUserPluginDisable(string agentIds, bool existingTarget)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var clients = context.Clients.Where(client => agentIds.Split(',').Contains(client.Id)).ToArray();
+        const string disabled = """{"enabledPlugins":{"aspire@aspire-skills":false},"model":"preserved"}""";
+        foreach (var client in clients)
+        {
+            await AgentConfigurationTestContext.WriteAsync(
+                client.GetIntegrationConfigPath(AgentConfigurationScope.Global, context.Project), disabled);
+            if (existingTarget)
+            {
+                await AgentConfigurationTestContext.WriteAsync(
+                    client.GetIntegrationConfigPath(AgentConfigurationScope.Project, context.Project),
+                    """{"enabledPlugins":{"aspire@aspire-skills":true}}""");
+            }
+        }
+        var interaction = new TestInteractionService();
+        using var provider = context.CreateServiceCollection(outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interaction;
+            options.TelemetryHookConfiguratorFactory = _ => new TestTelemetryHookConfigurator();
+        }).BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --agents {agentIds} --scope project --skills aspire --mcp=false --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Empty(interaction.DisplayedErrors);
+        foreach (var client in clients)
+        {
+            Assert.Equal(disabled, await File.ReadAllTextAsync(
+                client.GetIntegrationConfigPath(AgentConfigurationScope.Global, context.Project)));
+            var target = AgentConfiguration.ReadObject(client.GetIntegrationConfigPath(AgentConfigurationScope.Project, context.Project))!;
+            Assert.True(target["enabledPlugins"]!["aspire@aspire-skills"]!.GetValue<bool>());
+            Assert.True(client.HasIntegrationRegistration(context.Project, AgentConfigurationScope.Project, context.Sources));
+        }
+    }
+
+    [Theory]
     [InlineData(nameof(AgentConfigurationScope.Project))]
     [InlineData(nameof(AgentConfigurationScope.Global))]
     public async Task Remote_CombinesNewAndExistingRegistrationsWithOneRowPerAgent(string scopeName)
@@ -1521,6 +1563,114 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
         Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));
+    }
+
+    [Theory]
+    [InlineData("copilot", false)]
+    [InlineData("copilot", true)]
+    [InlineData("claude", false)]
+    [InlineData("claude", true)]
+    public async Task Remote_GlobalSkillCopyCleanupRespectsProjectPluginSettings(string disablingAgent, bool projectEnabled)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        // Older CLIs only copied user-level skills to ~/.agents/skills, which Claude does not own, so
+        // Claude's project settings are exercised by selecting it alongside Copilot.
+        var skillPath = Path.Combine(context.Home.FullName, ".agents", "skills", "aspire", "SKILL.md");
+        const string skill = "My customized Aspire instructions.";
+        await AgentConfigurationTestContext.WriteAsync(skillPath, skill);
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.Project.FullName, "aspire.config.json"),
+            """{"skillSources":{"default":{"enabled":false}}}""");
+        const string enabled = """{"enabledPlugins":{"aspire@aspire-skills":true}}""";
+        const string disabled = """{"enabledPlugins":{"aspire@aspire-skills":false}}""";
+        IAgentClient[] clients = disablingAgent == "copilot" ? [context.Copilot] : [context.Copilot, context.ClaudeCode];
+        foreach (var client in clients)
+        {
+            await AgentConfigurationTestContext.WriteAsync(
+                client.GetIntegrationConfigPath(AgentConfigurationScope.Global, context.Project), enabled);
+        }
+        var copilotLocal = Path.Combine(context.Project.FullName, ".github", "copilot", "settings.local.json");
+        if (disablingAgent == "copilot")
+        {
+            await AgentConfigurationTestContext.WriteAsync(copilotLocal, projectEnabled ? enabled : disabled);
+        }
+        else
+        {
+            // Copilot also reads .claude/settings.local.json, so its own higher-priority local file keeps it
+            // enabled and only Claude's plugin check depends on the Claude setting.
+            await AgentConfigurationTestContext.WriteAsync(copilotLocal, enabled);
+            await AgentConfigurationTestContext.WriteAsync(
+                Path.Combine(context.Project.FullName, ".claude", "settings.local.json"), projectEnabled ? enabled : disabled);
+        }
+        using var provider = context.CreateServiceCollection(outputHelper).BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --agents {string.Join(',', clients.Select(client => client.Id))} --scope global --skills aspire --mcp=false --remove-skill-copies --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        if (projectEnabled)
+        {
+            Assert.False(File.Exists(skillPath));
+        }
+        else
+        {
+            Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));
+        }
+    }
+
+    [Theory]
+    [InlineData("{", " --remove-skill-copies", "unreadable")]
+    [InlineData("""{"enabledPlugins":[]}""", " --remove-skill-copies", "unreadable")]
+    [InlineData("""{"enabledPlugins":{"aspire@aspire-skills":"yes"}}""", " --remove-skill-copies", "unreadable")]
+    [InlineData("{", "", "unreadable")]
+    [InlineData("{", " --remove-skill-copies=false", null)]
+    [InlineData("""{"enabledPlugins":{"aspire@aspire-skills":false}}""", " --remove-skill-copies", "plugin")]
+    [InlineData("""{"enabledPlugins":{"aspire@aspire-skills":false}}""", "", null)]
+    [InlineData("""{"enabledPlugins":{"aspire@aspire-skills":false}}""", " --remove-skill-copies=false", null)]
+    public async Task Remote_ExplainsSkillCopiesKeptByProjectSettings(string settings, string option, string? explanation)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var skillPath = Path.Combine(context.Home.FullName, ".agents", "skills", "aspire", "SKILL.md");
+        const string skill = "My customized Aspire instructions.";
+        await AgentConfigurationTestContext.WriteAsync(skillPath, skill);
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.Project.FullName, "aspire.config.json"),
+            """{"skillSources":{"default":{"enabled":false}}}""");
+        await AgentConfigurationTestContext.WriteAsync(
+            context.Copilot.GetIntegrationConfigPath(AgentConfigurationScope.Global, context.Project),
+            """{"enabledPlugins":{"aspire@aspire-skills":true}}""");
+        // With no skill sources configured, registration leaves the saved settings unchanged, so only the
+        // project-scope cleanup check reads this file.
+        var projectLocal = Path.Combine(context.Project.FullName, ".github", "copilot", "settings.local.json");
+        await AgentConfigurationTestContext.WriteAsync(projectLocal, settings);
+        var interaction = new TestInteractionService();
+        using var provider = context.CreateServiceCollection(outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interaction;
+        }).BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --agents copilot --scope global --skills aspire --mcp=false{option} --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));
+        var keptMessages = interaction.DisplayedMessages.Where(message => message.Emoji.Equals(KnownEmojis.FileFolder) &&
+            message.Message.StartsWith(AgentCommandStrings.InitCommand_KeptSkillCopies.Split("{0}")[0], StringComparison.Ordinal));
+        if (explanation is null)
+        {
+            Assert.Empty(keptMessages);
+            return;
+        }
+
+        var displayed = Assert.Single(keptMessages).Message.Split(Environment.NewLine)[1];
+        if (explanation == "plugin")
+        {
+            Assert.Equal($"[dim]{AgentCommandStrings.InitCommand_SkillCopiesRequirePlugin}[/]", displayed);
+        }
+        else
+        {
+            Assert.StartsWith(
+                $"[dim]{string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_SkillCopiesSettingsUnreadable, projectLocal)}: ",
+                displayed, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

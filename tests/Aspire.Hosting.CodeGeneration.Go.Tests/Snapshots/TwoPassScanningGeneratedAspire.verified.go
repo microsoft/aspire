@@ -3259,11 +3259,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -3794,11 +3789,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -7526,11 +7516,6 @@ type CSharpAppResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) CSharpAppResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -8003,11 +7988,6 @@ type CSharpAppResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() CSharpAppResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -11112,6 +11092,12 @@ type ContainerBuildOptionsCallbackContext interface {
 
 	// LocalImageName gets the local image name for the built container.
 	//
+	// For Dockerfile builds, this name applies when the image is written to an
+	// archive (OutputPath is set). It names the built image, the archive file and
+	// the image reference recorded in the archive. Builds that load the image into
+	// the container runtime keep the resource's container image name, which
+	// deployment and push steps rely on.
+	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
@@ -11119,6 +11105,9 @@ type ContainerBuildOptionsCallbackContext interface {
 	LocalImageName() (*string, error)
 
 	// LocalImageTag gets the local image tag for the built container.
+	//
+	// For Dockerfile builds, this tag applies under the same conditions as
+	// LocalImageName.
 	//
 	// # Experimental
 	//
@@ -11136,12 +11125,12 @@ type ContainerBuildOptionsCallbackContext interface {
 
 	// OutputPath gets the output path for the container archive.
 	//
-	// For .NET SDK publishing, a non-existent path with any filename extension is
-	// an archive filename. End a directory path with the platform's directory
-	// separator to make directory intent explicit, especially when its name
-	// contains a period. Prefer an explicit archive filename to avoid ambiguity.
-	// Other container image builders may interpret this path as an output
-	// directory.
+	// A non-existent path with any filename extension is an archive filename;
+	// otherwise the path is a directory that receives an archive named after the
+	// image. This applies to .NET SDK publishing and to Dockerfile builds. End a
+	// directory path with the platform's directory separator to make directory
+	// intent explicit, especially when its name contains a period. Prefer an
+	// explicit archive filename to avoid ambiguity.
 	//
 	// # Experimental
 	//
@@ -11183,6 +11172,12 @@ type ContainerBuildOptionsCallbackContext interface {
 
 	// SetLocalImageName sets the local image name for the built container.
 	//
+	// For Dockerfile builds, this name applies when the image is written to an
+	// archive (OutputPath is set). It names the built image, the archive file and
+	// the image reference recorded in the archive. Builds that load the image into
+	// the container runtime keep the resource's container image name, which
+	// deployment and push steps rely on.
+	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
@@ -11190,6 +11185,9 @@ type ContainerBuildOptionsCallbackContext interface {
 	SetLocalImageName(value *string) ContainerBuildOptionsCallbackContext
 
 	// SetLocalImageTag sets the local image tag for the built container.
+	//
+	// For Dockerfile builds, this tag applies under the same conditions as
+	// LocalImageName.
 	//
 	// # Experimental
 	//
@@ -11199,12 +11197,12 @@ type ContainerBuildOptionsCallbackContext interface {
 
 	// SetOutputPath sets the output path for the container archive.
 	//
-	// For .NET SDK publishing, a non-existent path with any filename extension is
-	// an archive filename. End a directory path with the platform's directory
-	// separator to make directory intent explicit, especially when its name
-	// contains a period. Prefer an explicit archive filename to avoid ambiguity.
-	// Other container image builders may interpret this path as an output
-	// directory.
+	// A non-existent path with any filename extension is an archive filename;
+	// otherwise the path is a directory that receives an archive named after the
+	// image. This applies to .NET SDK publishing and to Dockerfile builds. End a
+	// directory path with the platform's directory separator to make directory
+	// intent explicit, especially when its name contains a period. Prefer an
+	// explicit archive filename to avoid ambiguity.
 	//
 	// # Experimental
 	//
@@ -15057,11 +15055,6 @@ type ContainerResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) ContainerResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -15589,11 +15582,6 @@ type ContainerResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() ContainerResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -21437,11 +21425,6 @@ type DotnetToolResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) DotnetToolResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -21986,11 +21969,6 @@ type DotnetToolResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() DotnetToolResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -26705,11 +26683,6 @@ type ExecutableResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) ExecutableResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -27181,11 +27154,6 @@ type ExecutableResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() ExecutableResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -38539,11 +38507,6 @@ type ProjectResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) ProjectResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -39016,11 +38979,6 @@ type ProjectResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() ProjectResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -44845,11 +44803,6 @@ type TestDatabaseResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) TestDatabaseResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -45377,11 +45330,6 @@ type TestDatabaseResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() TestDatabaseResource
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -49406,11 +49354,6 @@ type TestRedisResource interface {
 	//   - options: Optional parameters; see [WithHttpsDeveloperCertificateOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithHttpsDeveloperCertificate(options ...WithHttpsDeveloperCertificateOption) TestRedisResource
 
 	// WithHttpsEndpoint adds an HTTPS endpoint
@@ -49979,11 +49922,6 @@ type TestRedisResource interface {
 	//	.WithoutHttpsCertificate();
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithoutHttpsCertificate() TestRedisResource
 
 	// GetMetadata gets the metadata for the resource

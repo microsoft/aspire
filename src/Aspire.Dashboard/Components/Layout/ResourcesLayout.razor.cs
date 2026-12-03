@@ -50,7 +50,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private readonly ConcurrentDictionary<string, ResourceViewModel> _resourceByName = new(StringComparers.ResourceName);
     private ResourcePaneGrouping _grouping;
     private readonly CancellationTokenSource _cts = new();
-    private readonly List<MenuButtonItem> _paneMenuItems = [];
     private readonly ResourceFilter _filter = new();
     private (ResourceTab Tab, SelectionUrlProvider Provider)? _selectionUrlProvider;
     private readonly string _tabOverflowRegistrationId = Guid.NewGuid().ToString("N");
@@ -115,7 +114,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private int? _paneWidth;
     private ElementReference _layoutElement;
     private IJSObjectReference? _jsModule;
-    private bool? _usesCommandSelectionModifier;
     private bool _isTabOverflowRegistered;
     private string[] _overflowTabIds = [];
     private DotNetObjectReference<ResourcesLayout>? _selfRef;
@@ -213,8 +211,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private ITelemetryRepository TelemetryRepository => DataSource.TelemetryRepository;
 
-    internal bool IsTelemetryPane => !DashboardClient.IsEnabled || PaneState.Mode == ResourcePaneMode.Telemetry;
-
     /// <summary>
     /// Gets a value indicating whether the initial resource snapshot has been received.
     /// </summary>
@@ -232,9 +228,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     internal IReadOnlyList<string> SelectedResourceNames => _selectedResourceNames;
 
     /// <summary>
-    /// Gets a value indicating whether more than one resource is selected.
+    /// Gets a value indicating whether more than one resource is selected. A telemetry source's service name selects
+    /// every instance of it, so one selected name can select several sources.
     /// </summary>
-    internal bool IsMultiSelection => _selectedResourceNames.Count > 1;
+    internal bool IsMultiSelection => _selectedItems.Count > 1;
 
     /// <summary>
     /// Gets the resource name when exactly one resource is selected, otherwise <c>null</c>.
@@ -266,6 +263,18 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// not included.
     /// </summary>
     internal IEnumerable<ResourceViewModel> SelectedResources => _selectedItems.Select(i => i.Resource).OfType<ResourceViewModel>();
+
+    /// <summary>
+    /// Gets a value indicating whether resources are selected and all of them are parameters. A selection that also
+    /// includes a telemetry source, or a name that doesn't match a resource, isn't parameter-only.
+    /// </summary>
+    internal bool IsParameterOnlySelection => _selectedItems.Count > 0 && _selectedItems.All(i => i.Resource is { IsParameter: true });
+
+    /// <summary>
+    /// Gets a value indicating whether resources are selected and all of them are telemetry sources. A selection that
+    /// also includes an app model resource, or a name that doesn't match a resource, isn't telemetry-only.
+    /// </summary>
+    internal bool IsTelemetryOnlySelection => _selectedItems.Count > 0 && _selectedItems.All(i => i.TelemetryOnly is not null);
 
     internal IReadOnlyList<string> AvailableResourceTags => TagStore.GetAllTags(_resourceByName.Values);
 
@@ -337,7 +346,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         {
             _persistedPaneMode = paneModeResult.Value;
         }
-        if (DashboardClient.IsEnabled && paneModeResult.Success && Enum.TryParse<ResourcePaneMode>(paneModeResult.Value, ignoreCase: true, out var storedPaneMode) && storedPaneMode != ResourcePaneMode.Telemetry)
+        if (DashboardClient.IsEnabled && paneModeResult.Success && Enum.TryParse<ResourcePaneMode>(paneModeResult.Value, ignoreCase: true, out var storedPaneMode))
         {
             // Migrate the former Tags navigation view to the resource pane's grouping preference.
             _grouping = storedPaneMode == ResourcePaneMode.Tags ? ResourcePaneGrouping.Tags : ResourcePaneGrouping.None;
@@ -442,7 +451,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         UpdateTelemetryOnlyResources();
         CarrySelectionAcrossRuns();
         UpdateSelection();
-        UpdatePaneMenuItems();
         await TryRedirectLandingAsync();
 
         _resourceSubscriptionTask = Task.Run(async () =>
@@ -470,7 +478,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                     // the current rows.
                     PruneRowHandlers();
                     UpdateSelection();
-                    UpdatePaneMenuItems();
                     await TryRedirectLandingAsync();
                     StateHasChanged();
                     ResourcesChanged?.Invoke();
@@ -623,8 +630,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         var pickerChanged = _isResourcePickerOpen != _wasResourcePickerOpen;
         var showResizer = ViewportInformation.IsDesktop && !_isPaneCollapsed && !_isPaneFullCanvas;
         var registrationChanged = showResizer != _isResizerRegistered || !_isOrderingRegistered;
-        if (_usesCommandSelectionModifier is not null && !pickerChanged && !focusResourcePicker &&
-            !registrationChanged && _isTabOverflowRegistered &&
+        if (_isTabOverflowRegistered && !pickerChanged && !focusResourcePicker && !registrationChanged &&
             _startPaneSelectionReveal is null && _focusPaneSelectionReveal is null)
         {
             return;
@@ -633,11 +639,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         try
         {
             _jsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", $"./{Assets["Components/Layout/ResourcesLayout.razor.js"]}");
-            var renderSelectionModifier = _usesCommandSelectionModifier is null;
-            if (renderSelectionModifier)
-            {
-                _usesCommandSelectionModifier = await _jsModule.InvokeAsync<bool>("usesCommandSelectionModifier");
-            }
             _selfRef ??= DotNetObjectReference.Create(this);
             if (pickerChanged)
             {
@@ -697,10 +698,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 // This render has removed inert. Focus only after the selected page is
                 // accessible, not while its normal-width surface is still clipped.
                 await _jsModule.InvokeVoidAsync("focusPaneSelectionReveal", _layoutElement, focusLocation);
-            }
-            if (renderSelectionModifier)
-            {
-                StateHasChanged();
             }
         }
         catch (JSDisconnectedException)
@@ -872,13 +869,11 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         // The overview without a selection lists all resources. Entering the resources view that way, for example
         // from the navigation rail, restores the last selection instead. Switching to the overview tab while all
-        // resources are already shown keeps them. Telemetry sources has its own selection, so it must not restore
-        // the last app-resource selection when its overview route has no selected source.
+        // resources are already shown keeps them.
         // The home page lists every resource and has no selection of its own, so it never restores one. That holds on
         // narrow layouts too, where "/" gives way to the overview of all resources (see Home): restoring a selection
         // there would race that redirect and could open a resource instead.
         _pendingLandingRedirect = DashboardClient.IsEnabled
-            && ParsePaneMode(baseRelativePath) != ResourcePaneMode.Telemetry
             && parsedLocation.Tab == ResourceTab.Overview
             && parsedLocation.SelectedResourceNames.Count == 0
             && !wasAllResources
@@ -924,16 +919,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return WithCurrentResourceViewState(GetTabUrl(tab, _selectedResourceNames, RouteResourceName));
         }
 
-        if (tab == ResourceTab.Metrics && _selectedResourceNames.Count == 0 && !DashboardClient.IsEnabled &&
-            _telemetryOnlyResources.FirstOrDefault(resource => resource.Resource.HasMetrics) is { } metricsResource)
-        {
-            return GetTabUrl(tab, [metricsResource.Name], metricsResource.Name);
-        }
-
         return GetTabUrl(tab, _selectedResourceNames, RouteResourceName);
     }
-
-    internal string AddPaneToUrl(string url) => DashboardClient.IsEnabled && IsTelemetryPane ? DashboardUrls.AddTelemetryPane(url) : url;
 
     internal string? DetailParentUrl
     {
@@ -992,7 +979,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             foreach (var key in query.AllKeys.OfType<string>())
             {
                 // Selection is encoded by the parent route. Other query values, including repeated
-                // filters and the telemetry pane, keep their scope when closing a deep link.
+                // filters, keep their scope when closing a deep link.
                 if (key != DashboardUrls.ResourceSelectionQueryName || parentQuery[key] is null)
                 {
                     parentQuery.Remove(key);
@@ -1004,7 +991,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             }
 
             var parentPath = parentQueryIndex >= 0 ? parentUrl[..parentQueryIndex] : parentUrl;
-            return AddPaneToUrl(parentPath + (parentQuery.Count > 0 ? $"?{parentQuery}" : string.Empty));
+            return parentPath + (parentQuery.Count > 0 ? $"?{parentQuery}" : string.Empty);
         }
     }
 
@@ -1023,35 +1010,24 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             }
         }
 
-        return AddPaneToUrl(url);
+        return url;
     }
 
     private async Task ApplyPaneModeFromLocationAsync(string location)
     {
         if (!DashboardClient.IsEnabled)
         {
-            PaneState.SetMode(ResourcePaneMode.Telemetry);
             return;
         }
 
-        var mode = ParsePaneMode(NavigationManager.ToBaseRelativePath(location));
-        if (mode is null)
-        {
-            // A direct telemetry resource link can select the telemetry pane without a query parameter.
-            mode = _selectedItems.Any(i => i.TelemetryOnly is not null) ? ResourcePaneMode.Telemetry
-                : PaneState.Mode == ResourcePaneMode.Telemetry ? ResourcePaneMode.Resources : PaneState.Mode;
-        }
+        var mode = ParsePaneMode(NavigationManager.ToBaseRelativePath(location)) ?? PaneState.Mode;
         if (mode == ResourcePaneMode.Tags)
         {
             await SetGroupingAsync(ResourcePaneGrouping.Tags);
             mode = ResourcePaneMode.Resources;
         }
-        PaneState.SetMode(mode.Value);
-        if (mode == ResourcePaneMode.Telemetry)
-        {
-            return;
-        }
-        var modeValue = mode.Value.ToString();
+        PaneState.SetMode(mode);
+        var modeValue = mode.ToString();
         if (string.Equals(_persistedPaneMode, modeValue, StringComparison.Ordinal))
         {
             return;
@@ -1095,7 +1071,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         {
             DashboardUrls.ResourcePaneResourcesValue => ResourcePaneMode.Resources,
             DashboardUrls.ResourcePaneTagsValue => ResourcePaneMode.Tags,
-            DashboardUrls.ResourcePaneTelemetryValue => ResourcePaneMode.Telemetry,
             _ => null
         };
     }
@@ -1184,16 +1159,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private void UpdateSelection()
     {
-        _selectedItems = _selectedResourceNames.Select(name =>
-        {
-            if (ResourceViewModel.TryGetResourceByName(name, _resourceByName, out var resource))
-            {
-                return new SelectedResourceItem(name, resource, TelemetryOnly: null);
-            }
-
-            var telemetryOnly = _telemetryOnlyResources.FirstOrDefault(r => string.Equals(r.Name, name, StringComparisons.ResourceName));
-            return new SelectedResourceItem(name, Resource: null, telemetryOnly);
-        }).ToList();
+        _selectedItems = GetSelectionItems(_selectedResourceNames);
 
         SelectedResource = _selectedItems is [{ Resource: { } selected }] ? selected : null;
 
@@ -1204,13 +1170,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 .Where(i => i.Resource is not null)
                 .ToDictionary(i => i.Name, i => i.Resource!.PersistentKey, StringComparers.ResourceName);
         }
-
-        if (DashboardClient.IsEnabled && _selectedItems.Any(i => i.TelemetryOnly is not null) &&
-            ParsePaneMode(NavigationManager.ToBaseRelativePath(NavigationManager.Uri)) is null)
-        {
-            PaneState.SetMode(ResourcePaneMode.Telemetry);
-        }
-
     }
 
     /// <summary>
@@ -1230,7 +1189,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         foreach (var name in _selectedResourceNames)
         {
             string? match = null;
-            if (IsKnownResourceName(name) || _telemetryOnlyResources.Any(r => string.Equals(r.Name, name, StringComparisons.ResourceName)))
+            if (IsKnownResourceName(name) || ResolveTelemetrySources(name).Count > 0)
             {
                 match = name;
             }
@@ -1292,7 +1251,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private async Task SetStoredSelectionAsync(IReadOnlyList<string> resourceNames)
     {
-        if (IsTelemetryPane)
+        // Only the AppHost's resources view restores a remembered selection (see TryRedirectLandingAsync).
+        if (!DashboardClient.IsEnabled)
         {
             return;
         }
@@ -1331,17 +1291,85 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             }
         }
 
+        var instanceCounts = telemetryResources.CountBy(r => r.ResourceName, StringComparers.ResourceName)
+            .ToDictionary(StringComparers.ResourceName);
         _telemetryOnlyResources = telemetryResources
             .Where(r => !appModelKeys.Contains(r.ResourceKey))
-            .Select(r => new TelemetryOnlyResource(OtlpHelpers.GetResourceName(r, telemetryResources), r))
-            .OrderBy(r => r.Name, StringComparers.ResourceName)
+            .Select(r => new TelemetryOnlyResource(
+                GetTelemetrySourceName(r, instanceCounts[r.ResourceName]),
+                OtlpHelpers.GetResourceName(r, telemetryResources),
+                r))
+            .OrderBy(r => r.DisplayName, StringComparers.ResourceName)
             .ToList();
+    }
+
+    /// <summary>
+    /// Gets the name that URLs and the selection use for a telemetry source: its service name while it's the only
+    /// instance, otherwise its composite name, for example "api-0196c8ad-5f42-7c3e-9a1b-2d3e4f5a6b7c". These names
+    /// resolve the way the telemetry API and CLI resolve resource names (see <see cref="ResolveTelemetrySources"/>),
+    /// so a link keeps working when instances come and go: the service name then selects every instance. The display
+    /// label can't be used because it changes when a second instance appears and shortens GUID instance IDs.
+    /// </summary>
+    private static string GetTelemetrySourceName(OtlpResource resource, int instanceCount) =>
+        instanceCount > 1 ? resource.ResourceKey.GetCompositeName() : resource.ResourceName;
+
+    /// <summary>
+    /// Gets the telemetry sources a selected name stands for. A service name selects every instance of that service,
+    /// and a composite name selects one instance. An ambiguous composite name selects nothing.
+    /// </summary>
+    private List<TelemetryOnlyResource> ResolveTelemetrySources(string name)
+    {
+        var matches = OtlpHelpers.ResolveResourceNameMatches(name, _telemetryOnlyResources.Select(r => r.Resource));
+        if (matches.Count > 0)
+        {
+            return _telemetryOnlyResources.Where(r => matches.Contains(r.Resource)).ToList();
+        }
+
+        // Telemetry pages link to a source by its display label, which shortens a GUID instance ID to its last eight
+        // characters, for example "api-4f5a6b7c". That label isn't a composite name, so match it exactly.
+        return _telemetryOnlyResources.Where(r => string.Equals(r.DisplayName, name, StringComparisons.ResourceName)).Take(2).ToList() is [var labelMatch]
+            ? [labelMatch]
+            : [];
+    }
+
+    /// <summary>
+    /// Gets the resources and telemetry sources the given names select. A telemetry source's service name expands to
+    /// an item for each of its instances. A name that matches nothing keeps an item so pages can report it.
+    /// </summary>
+    private List<SelectedResourceItem> GetSelectionItems(IEnumerable<string> resourceNames)
+    {
+        var items = new List<SelectedResourceItem>();
+        foreach (var name in resourceNames)
+        {
+            if (ResourceViewModel.TryGetResourceByName(name, _resourceByName, out var resource))
+            {
+                items.Add(new SelectedResourceItem(name, resource, TelemetryOnly: null));
+                continue;
+            }
+
+            var sources = ResolveTelemetrySources(name);
+            if (sources.Count == 0)
+            {
+                items.Add(new SelectedResourceItem(name, Resource: null, TelemetryOnly: null));
+                continue;
+            }
+
+            foreach (var source in sources)
+            {
+                if (!items.Any(item => item.TelemetryOnly == source))
+                {
+                    items.Add(new SelectedResourceItem(source.Name, Resource: null, source));
+                }
+            }
+        }
+
+        return items;
     }
 
     private IEnumerable<TelemetryOnlyResource> GetVisibleTelemetryResources() =>
         _telemetryOnlyResources.Where(r =>
             (!DashboardClient.IsEnabled || ShowTelemetryOnlyResources || IsSelected(r.Name)) &&
-            r.Name.Contains(_filter.TextFilter, StringComparisons.UserTextSearch));
+            r.DisplayName.Contains(_filter.TextFilter, StringComparisons.UserTextSearch));
 
     private IEnumerable<ResourceViewModel> GetOrderableResources() =>
         _resourceByName.Values.Where(r => !r.IsParameter && !r.IsResourceHidden(_filter.ShowHiddenResources));
@@ -1382,17 +1410,17 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             {
                 yield return new TreePaneSection(treeRows);
             }
-
-            // Tags already include parameters in their groups.
-            if (_grouping != ResourcePaneGrouping.Tags && GetParameterPaneRows() is { Count: > 0 } parameterRows)
-            {
-                yield return new ParametersPaneSection(parameterRows);
-            }
         }
 
         if (GetVisibleTelemetryResources().ToList() is { Count: > 0 } telemetryRows)
         {
             yield return new TelemetryPaneSection(telemetryRows);
+        }
+
+        // Tags already include parameters in their groups.
+        if (DashboardClient.IsEnabled && _grouping != ResourcePaneGrouping.Tags && GetParameterPaneRows() is { Count: > 0 } parameterRows)
+        {
+            yield return new ParametersPaneSection(parameterRows);
         }
     }
 
@@ -1466,8 +1494,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     // Tags are normalized to nonempty values, so the empty key uniquely identifies the synthetic untagged group.
     private static string GetGroupOrderKey(ResourceGroup group) => group.Value ?? string.Empty;
 
-    private List<MenuButtonItem> GetGroupingMenuItems() =>
-        new[]
+    private List<MenuButtonItem> GetGroupingMenuItems()
+    {
+        var items = new List<MenuButtonItem>
         {
             new MenuButtonItem
             {
@@ -1476,8 +1505,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 Icon = new Icons.Regular.Size20.GroupList(),
                 RenderKey = "resource-grouping-header"
             }
-        }
-        .Concat(Enum.GetValues<ResourcePaneGrouping>().Select(grouping => new MenuButtonItem
+        };
+
+        items.AddRange(Enum.GetValues<ResourcePaneGrouping>().Select(grouping => new MenuButtonItem
         {
             Id = $"resource-grouping-{grouping}",
             Class = "resource-grouping-menu-item",
@@ -1492,8 +1522,79 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             Role = MenuItemRole.Radio,
             Checked = _grouping == grouping,
             OnClick = () => SetGroupingAsync(grouping)
-        }))
-        .ToList();
+        }));
+
+        AddNestedResourceMenuItems(items);
+
+        return items;
+    }
+
+    // Expanding and collapsing all nested resources shares the view options menu with the grouping choices because it is
+    // also a choice of how the list is arranged. Children are only nested under their parents when the list isn't grouped,
+    // so the section is only offered then. The menu's items are created each time it opens, so their state is current.
+    private void AddNestedResourceMenuItems(List<MenuButtonItem> items)
+    {
+        if (IsResourcePaneGrouped)
+        {
+            return;
+        }
+
+        // Collect the parent names once rather than scanning every resource for each resource.
+        var parentNames = new HashSet<string>(StringComparers.ResourceName);
+        foreach (var resource in _resourceByName.Values)
+        {
+            if (resource.GetResourcePropertyValue(KnownProperties.Resource.ParentName) is { Length: > 0 } parentName)
+            {
+                parentNames.Add(parentName);
+            }
+        }
+
+        var parentKeys = _resourceByName.Values
+            .Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources) && parentNames.Contains(r.Name))
+            .Select(r => r.PersistentKey)
+            .ToList();
+        if (parentKeys.Count == 0)
+        {
+            return;
+        }
+
+        var collapsedCount = parentKeys.Count(DisplayStore.IsResourceCollapsed);
+
+        items.Add(new MenuButtonItem { IsDivider = true, RenderKey = "resource-nesting-divider" });
+        items.Add(new MenuButtonItem
+        {
+            IsHeader = true,
+            Text = Loc[nameof(Resources.Layout.ResourcePaneChildResources)],
+            Icon = new Icons.Regular.Size16.TextBulletListTree(),
+            RenderKey = "resource-nesting-header"
+        });
+        items.Add(new MenuButtonItem
+        {
+            Id = "resource-nesting-expand-all",
+            Text = ResourcesLoc[nameof(Resources.Resources.ResourceExpandAllChildren)],
+            Tooltip = string.Empty,
+            Icon = new Icons.Regular.Size16.ArrowExpandAll(),
+            IsDisabled = collapsedCount == 0,
+            OnClick = () => SetNestedResourcesCollapsedAsync(parentKeys, collapsed: false)
+        });
+        items.Add(new MenuButtonItem
+        {
+            Id = "resource-nesting-collapse-all",
+            Text = ResourcesLoc[nameof(Resources.Resources.ResourceCollapseAllChildren)],
+            Tooltip = string.Empty,
+            Icon = new Icons.Regular.Size16.ArrowCollapseAll(),
+            IsDisabled = collapsedCount == parentKeys.Count,
+            OnClick = () => SetNestedResourcesCollapsedAsync(parentKeys, collapsed: true)
+        });
+    }
+
+    private async Task SetNestedResourcesCollapsedAsync(List<string> parentKeys, bool collapsed)
+    {
+        if (!await DisplayStore.SetResourcesCollapsedAsync(parentKeys, collapsed))
+        {
+            await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.BrowserStorageSaveFailed)]);
+        }
+    }
 
     private async Task SetGroupingAsync(ResourcePaneGrouping grouping)
     {
@@ -1645,7 +1746,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         _filter.ResourceTagsToVisibility.Values.All(v => v);
 
     private bool CanReorderPane =>
-        _isLoaded && !IsTelemetryPane &&
+        _isLoaded && DashboardClient.IsEnabled &&
         _filter.TextFilter.Length == 0 && NoFiltersSet;
 
     private bool CanReorderResources => CanReorderPane && _grouping == ResourcePaneGrouping.None;
@@ -1691,7 +1792,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         return false;
     }
 
-    // Collapsed state changes the pane's rows and its expand/collapse-all menu item.
+    // Collapsed state changes the pane's rows.
     private void OnDisplayChanged() => _ = InvokeAsync(() =>
     {
         if (_isDisposed)
@@ -1699,7 +1800,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return;
         }
 
-        UpdatePaneMenuItems();
         StateHasChanged();
     });
 
@@ -1780,53 +1880,18 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         StateHasChanged();
     });
 
-    private void UpdatePaneMenuItems()
-    {
-        _paneMenuItems.Clear();
-
-        // Collect the parent names once rather than scanning every resource for each resource.
-        var parentNames = new HashSet<string>(StringComparers.ResourceName);
-        foreach (var resource in _resourceByName.Values)
-        {
-            if (resource.GetResourcePropertyValue(KnownProperties.Resource.ParentName) is { Length: > 0 } parentName)
-            {
-                parentNames.Add(parentName);
-            }
-        }
-
-        var resourcesWithChildren = _resourceByName.Values
-            .Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources) && parentNames.Contains(r.Name))
-            .ToList();
-
-        if (resourcesWithChildren.Count > 0)
-        {
-            var hasCollapsed = resourcesWithChildren.Any(r => DisplayStore.IsResourceCollapsed(r.PersistentKey));
-            _paneMenuItems.Add(new MenuButtonItem
-            {
-                Text = hasCollapsed ? ResourcesLoc[nameof(Resources.Resources.ResourceExpandAllChildren)] : ResourcesLoc[nameof(Resources.Resources.ResourceCollapseAllChildren)],
-                Icon = hasCollapsed ? new Icons.Regular.Size16.Eye() : new Icons.Regular.Size16.EyeOff(),
-                OnClick = async () =>
-                {
-                    if (!await DisplayStore.SetResourcesCollapsedAsync(resourcesWithChildren.Select(r => r.PersistentKey), !hasCollapsed))
-                    {
-                        await ToastService.ShowWarningToastAsync(Loc[nameof(Resources.Layout.BrowserStorageSaveFailed)]);
-                    }
-                }
-            });
-        }
-
-        CommonMenuItems.AddToggleHiddenResourcesMenuItem(
-            _paneMenuItems,
-            ControlsStringsLoc,
-            _filter.ShowHiddenResources,
-            _resourceByName.Values,
-            SessionStorage,
-            ShowHiddenResourcesChanged);
-    }
-
     internal bool ShowHiddenResources => _filter.ShowHiddenResources;
 
     internal EventCallback<bool> ShowHiddenResourcesChanged => EventCallback.Factory.Create<bool>(this, SetShowHiddenResources);
+
+    private int GetHiddenResourceCount() => _resourceByName.Values.Count(r => r.IsResourceHidden(showHiddenResources: false));
+
+    // The setting is shared with the pages' own show hidden resources option, so it's saved to the same session key.
+    private async Task SetShowHiddenResourcesFromFilterAsync(bool value)
+    {
+        await SessionStorage.SetAsync(BrowserStorageKeys.ResourcesShowHiddenResources, value);
+        SetShowHiddenResources(value);
+    }
 
     private void SetShowHiddenResources(bool value)
     {
@@ -1836,7 +1901,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
 
         _filter.ShowHiddenResources = value;
-        UpdatePaneMenuItems();
         ResourcesChanged?.Invoke();
     }
 
@@ -2053,7 +2117,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private bool CanViewResourceTerminal(ResourceViewModel resource) =>
         DashboardClient.IsEnabled && !DashboardClient.IsReadOnly && ResourceSelectHelpers.HasUsableTerminal(resource);
 
-    private bool HasViewableResourceTerminal => !IsTelemetryPane && _resourceByName.Values.Any(CanViewResourceTerminal);
+    private bool HasViewableResourceTerminal => _resourceByName.Values.Any(CanViewResourceTerminal);
 
     private string GetResourceTerminalUrl(ResourceViewModel resource) =>
         WithCurrentResourceViewState(DashboardUrls.TerminalsUrl(GetResourceName(resource)));
@@ -2101,6 +2165,11 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     internal string GetResourceName(ResourceViewModel resource) =>
         IsReplica(resource) ? resource.Name : resource.DisplayName;
+
+    private static string GetRowIconColor(string name, bool isUnavailable) =>
+        isUnavailable
+            ? "var(--colorNeutralForeground3)"
+            : $"var(--resource-row-icon-forced-color, {ColorGenerator.Instance.GetColorVariableByKey(name)})";
 
     internal bool IsReplica(ResourceViewModel resource) =>
         GetDuplicateDisplayNames().Contains(resource.DisplayName);
@@ -2266,9 +2335,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         if (resource.IsParameter)
         {
+            // A parameter with telemetry named after it (see GetTelemetryResource) is like any other resource on the
+            // telemetry pages.
+            var telemetryResource = GetTelemetryResource(resource);
             return CurrentTab switch
             {
                 ResourceTab.Console => Loc[nameof(Resources.Layout.ResourcePaneParameterNoConsoleLogs)].Value,
+                ResourceTab.StructuredLogs or ResourceTab.Traces or ResourceTab.Metrics when telemetryResource is not null => GetTelemetryUnavailableReason(telemetryResource),
                 ResourceTab.StructuredLogs => Loc[nameof(Resources.Layout.ResourcePaneParameterNoStructuredLogs)].Value,
                 ResourceTab.Traces => Loc[nameof(Resources.Layout.ResourcePaneParameterNoTraces)].Value,
                 ResourceTab.Metrics => Loc[nameof(Resources.Layout.ResourcePaneParameterNoMetrics)].Value,
@@ -2285,13 +2358,18 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         };
     }
 
-    // A telemetry-only row has no overview, console or terminal, and is unavailable for those tabs. Like the other rows,
-    // it's never unavailable while the content is closed (see GetResourceUnavailableReason).
+    // A telemetry source isn't part of the app model, so like a parameter it has no console logs or terminal. Choosing
+    // it from console logs keeps that page, which explains why it's empty, and choosing it from the terminal opens its
+    // overview (see GetSelectionUrl). Like the other rows, it's never unavailable while the content is closed (see
+    // GetResourceUnavailableReason).
     private string? GetTelemetryRowUnavailableReason(OtlpResource resource) =>
         _isPaneFullCanvas ? null
-        : CurrentTab is ResourceTab.Overview or ResourceTab.Console or ResourceTab.Terminal or ResourceTab.Parameters
-            ? Loc[nameof(Resources.Layout.ResourceTabUnavailable)].Value
-            : GetTelemetryUnavailableReason(resource);
+        : CurrentTab switch
+        {
+            ResourceTab.Console => Loc[nameof(Resources.Layout.ResourcePaneTelemetrySourceNoConsoleLogs)].Value,
+            ResourceTab.Terminal or ResourceTab.Parameters => Loc[nameof(Resources.Layout.ResourceTabUnavailable)].Value,
+            _ => GetTelemetryUnavailableReason(resource)
+        };
 
     private string? GetTelemetryUnavailableReason(OtlpResource? resource)
     {
@@ -2315,7 +2393,11 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             : 0;
     }
 
-    private TelemetryOnlyResource? SelectedTelemetryOnlyResource =>
+    /// <summary>
+    /// Gets the telemetry source that matches <see cref="SelectedResourceName"/>, if any. Telemetry sources send
+    /// telemetry without being part of the app model.
+    /// </summary>
+    internal TelemetryOnlyResource? SelectedTelemetryOnlyResource =>
         _selectedItems is [{ TelemetryOnly: { } telemetryOnly }] ? telemetryOnly : null;
 
     /// <summary>
@@ -2337,18 +2419,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         // Resolve even a single selection here. A page opened before the resource's first signal can
         // still have its "all resources" key; returning null would widen the query when telemetry arrives.
         var keys = new List<ResourceKey>();
-        foreach (var name in resourceNames)
+        foreach (var item in GetSelectionItems(resourceNames))
         {
-            OtlpResource? otlpResource = null;
-            if (ResourceViewModel.TryGetResourceByName(name, _resourceByName, out var resource))
-            {
-                otlpResource = GetTelemetryResource(resource);
-            }
-            else if (_telemetryOnlyResources.FirstOrDefault(r => string.Equals(r.Name, name, StringComparisons.ResourceName)) is { } telemetryOnly)
-            {
-                otlpResource = telemetryOnly.Resource;
-            }
-
+            var otlpResource = item.Resource is { } resource ? GetTelemetryResource(resource) : item.TelemetryOnly?.Resource;
             if (otlpResource is not null && !keys.Contains(otlpResource.ResourceKey))
             {
                 keys.Add(otlpResource.ResourceKey);
@@ -2374,20 +2447,19 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         IEnumerable<string> names;
         if (resourceNames.Count > 0)
         {
-            names = resourceNames.Select(name =>
-                ResourceViewModel.TryGetResourceByName(name, _resourceByName, out var resource)
+            names = GetSelectionItems(resourceNames).Select(item =>
+                item.Resource is { } resource
                     ? GetPinResourceName(resource)
-                    : _telemetryOnlyResources.FirstOrDefault(r => string.Equals(r.Name, name, StringComparisons.ResourceName))?.Resource.ResourceKey.Name)
+                    : item.TelemetryOnly?.Resource.ResourceKey.Name)
                 .OfType<string>();
-        }
-        else if (IsTelemetryPane)
-        {
-            names = _telemetryOnlyResources.Select(r => r.Resource.ResourceKey.Name);
         }
         else
         {
-            names = GetOrderableResources().Select(GetPinResourceName);
-            if (ShowTelemetryOnlyResources)
+            // All resources: the app's resources, parameters with telemetry, and the telemetry sources while the pane
+            // lists them. A parameter only has telemetry when a source reports under its name.
+            names = GetOrderableResources().Select(GetPinResourceName)
+                .Concat(_resourceByName.Values.Where(r => r.IsParameter).Select(GetTelemetryResource).OfType<OtlpResource>().Select(r => r.ResourceKey.Name));
+            if (!DashboardClient.IsEnabled || ShowTelemetryOnlyResources)
             {
                 names = names.Concat(_telemetryOnlyResources.Select(r => r.Resource.ResourceKey.Name));
             }
@@ -2401,15 +2473,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     internal IReadOnlyList<ResourceKey> GetPaneTelemetryKeys(bool includeHiddenResources)
     {
-        if (IsTelemetryPane)
-        {
-            return _telemetryOnlyResources.Select(r => r.Resource.ResourceKey).Distinct().ToList();
-        }
-
+        // "All resources" covers the app's resources, and the telemetry sources while the pane lists them. A parameter
+        // only has telemetry when a source reports under its name.
         var keys = _resourceByName.Values
-            .Where(r => !r.IsParameter && !r.IsResourceHidden(includeHiddenResources))
+            .Where(r => !r.IsResourceHidden(includeHiddenResources))
             .Select(GetTelemetryResource).OfType<OtlpResource>().Select(r => r.ResourceKey);
-        if (ShowTelemetryOnlyResources)
+        if (!DashboardClient.IsEnabled || ShowTelemetryOnlyResources)
         {
             keys = keys.Concat(_telemetryOnlyResources.Select(r => r.Resource.ResourceKey));
         }
@@ -2498,7 +2567,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// Adds the current multi-resource selection to a page URL, so changing page state such as filters keeps the
     /// selection. A single selected resource is already part of the page's URL path.
     /// </summary>
-    internal string AddSelectionToUrl(string url) => AddPaneToUrl(IsMultiSelection ? DashboardUrls.AddResourceSelection(url, _selectedResourceNames) : url);
+    internal string AddSelectionToUrl(string url) => _selectedResourceNames.Count > 1 ? DashboardUrls.AddResourceSelection(url, _selectedResourceNames) : url;
 
     internal bool IsTabAvailable(ResourceTab tab) => IsTabAvailable(tab, _selectedItems);
 
@@ -2506,7 +2575,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     {
         if (tab == ResourceTab.Terminal)
         {
-            return !IsTelemetryPane && selection is [{ Resource: { } resource }] && CanViewResourceTerminal(resource);
+            return selection is [{ Resource: { } resource }] && CanViewResourceTerminal(resource);
         }
 
         if (tab == ResourceTab.Parameters)
@@ -2516,7 +2585,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 _resourceByName.Values.Any(r => r.IsParameter);
         }
 
-        if (IsTelemetryPane && tab is ResourceTab.Overview or ResourceTab.Console)
+        // Console logs come from the app host.
+        if (!DashboardClient.IsEnabled && tab is ResourceTab.Console)
         {
             return false;
         }
@@ -2535,15 +2605,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     {
         if (item.Resource is { } resource)
         {
-            if (resource.IsParameter)
-            {
-                return tab == ResourceTab.Overview;
-            }
-
+            // A parameter usually has no telemetry, but telemetry named after it is its own, as it is for any resource.
             var telemetryResource = GetTelemetryResource(resource);
             return tab switch
             {
-                ResourceTab.Overview or ResourceTab.Console => true,
+                ResourceTab.Overview => true,
+                // Parameters don't run, so they have no console logs.
+                ResourceTab.Console => !resource.IsParameter,
                 ResourceTab.Traces => telemetryResource is not null,
                 _ => telemetryResource is { UninstrumentedPeer: false }
             };
@@ -2551,7 +2619,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         if (item.TelemetryOnly is not null)
         {
-            return tab is ResourceTab.StructuredLogs or ResourceTab.Traces or ResourceTab.Metrics;
+            return tab is ResourceTab.Overview or ResourceTab.StructuredLogs or ResourceTab.Traces or ResourceTab.Metrics;
         }
 
         // The resource isn't known (yet). Keep the tab so the page can report it.
@@ -2606,19 +2674,11 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// <summary>
     /// Gets the URL that selects the given resources on the current tab, falling back to the overview when none of
     /// the resources support the current tab. Terminals stays open when clearing the selection.
-    /// Telemetry pages are kept for any selection but a single parameter, and the current page can supply URLs that preserve its view.
+    /// Telemetry pages are kept for any selection but a single parameter without telemetry, and the current page can supply URLs that preserve its view.
     /// </summary>
     private string GetSelectionUrl(IReadOnlyList<string> resourceNames)
     {
-        var selection = resourceNames.Select(name =>
-        {
-            if (ResourceViewModel.TryGetResourceByName(name, _resourceByName, out var resource))
-            {
-                return new SelectedResourceItem(name, resource, TelemetryOnly: null);
-            }
-
-            return new SelectedResourceItem(name, Resource: null, _telemetryOnlyResources.FirstOrDefault(r => string.Equals(r.Name, name, StringComparisons.ResourceName)));
-        }).ToList();
+        var selection = GetSelectionItems(resourceNames);
 
         ResourceTab tab;
         if (IsTabAvailable(CurrentTab, selection) || (CurrentTab == ResourceTab.Terminal && selection.Count == 0))
@@ -2631,18 +2691,15 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             // Keep the chosen telemetry page so it can explain why the selection has no data.
             tab = CurrentTab;
         }
-        else if (selection is [{ Resource: { IsParameter: true } }])
+        else if (CurrentTab == ResourceTab.Console && selection is [{ TelemetryOnly: not null }])
         {
-            tab = ResourceTab.Overview;
-        }
-        else if (!IsTelemetryPane && (selection.Any(i => i.Resource is not null) || selection.Count == 0))
-        {
-            tab = ResourceTab.Overview;
+            // Console logs explains that a telemetry source has no console logs.
+            tab = CurrentTab;
         }
         else
         {
-            // Resources that only send telemetry don't have an overview.
-            tab = ResourceTab.StructuredLogs;
+            // Every selection has an overview, including parameters and telemetry sources.
+            tab = ResourceTab.Overview;
         }
 
         if (tab == CurrentTab && _selectionUrlProvider is { } registered && registered.Tab == tab)
@@ -2650,7 +2707,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             var resourceName = GetRouteResourceName(resourceNames, RouteResourceName);
             var sameScope = resourceNames.SequenceEqual(_selectedResourceNames, StringComparers.ResourceName);
             var url = registered.Provider(resourceName, resourceNames, sameScope);
-            return AddPaneToUrl(resourceNames.Count > 1 ? DashboardUrls.AddResourceSelection(url, resourceNames) : url);
+            return resourceNames.Count > 1 ? DashboardUrls.AddResourceSelection(url, resourceNames) : url;
         }
 
         return GetTabUrl(tab, resourceNames, RouteResourceName);
@@ -2705,7 +2762,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     // A single selected resource is shown by its row alone, so a one-resource group doesn't duplicate the highlight.
     private bool IsResourceGroupSelected(List<string> groupResourceNames) =>
         groupResourceNames.Count > 1 &&
-        groupResourceNames.Count == _selectedResourceNames.Count &&
+        groupResourceNames.Count == _selectedItems.Count &&
         groupResourceNames.All(IsSelected);
 
     internal Task SelectGraphTagGroupAsync(string tagName, MouseEventArgs e, IEnumerable<ResourceViewModel> graphResources, bool showHiddenResources) => InvokeAsync(async () =>
@@ -2794,13 +2851,14 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// <summary>
     /// Gets the selection a Ctrl+click (Cmd+click on macOS) adds a resource to or removes it from. "Select all" is an
     /// empty selection, and toggling a resource then starts from every resource it stands for, so the click deselects
-    /// that resource instead of selecting it alone.
+    /// that resource instead of selecting it alone. Likewise a telemetry source's service name stands for each of its
+    /// instances, so one instance can be deselected.
     /// </summary>
     private List<string> GetToggleBaseSelection()
     {
         if (!IsAllSelected)
         {
-            return _selectedResourceNames.ToList();
+            return _selectedItems.Select(item => item.Name).ToList();
         }
 
         // "Select all" covers telemetry sources only while the pane lists them, as its telemetry scope does (see
@@ -2872,7 +2930,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         return names;
     }
 
-    private bool IsSelected(string resourceName) => _selectedResourceNames.Contains(resourceName, StringComparers.ResourceName);
+    private bool IsSelected(string resourceName) => _selectedItems.Any(item => string.Equals(item.Name, resourceName, StringComparisons.ResourceName));
 
     // An empty selection means everything is selected, so every row is shown selected. Only the look follows: the
     // rows aren't each announced as current, "Select all" being pressed already says it.
@@ -2933,16 +2991,15 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             yield break;
         }
 
-        var isTelemetryOnly = SelectedTelemetryOnlyResource is not null;
-
         // Tabs that don't apply are returned hidden rather than left out, so the menus and the strip agree on them.
         var errorCount = _selectedItems.Sum(i => i.Resource is { } r ? GetUnviewedErrorCount(r) : 0);
         // Overview stays for a resource that isn't known, such as a replica that was replaced: its page says the
-        // resource wasn't found, and the tab is the way back to it from the resource's other pages.
+        // resource wasn't found, and the tab is the way back to it from the resource's other pages. Console logs come
+        // from the app host, so a dashboard without one has no console.
         yield return CreateTab(ResourceTab.Overview, Loc[nameof(Resources.Layout.ResourceTabOverview)], new Icons.Regular.Size24.Board(),
-            isVisible: DashboardClient.IsEnabled && !isTelemetryOnly);
+            isVisible: true);
         yield return CreateTab(ResourceTab.Console, Loc[nameof(Resources.Layout.NavMenuConsoleLogsTab)], new Icons.Regular.Size24.SlideText(),
-            isVisible: DashboardClient.IsEnabled && !isTelemetryOnly);
+            isVisible: DashboardClient.IsEnabled);
         // Shown whenever any resource has a terminal, not only when the selection does, so the navigation doesn't
         // shift as the selection changes. Without a terminal in the selection it opens the Terminals page instead.
         yield return CreateTab(ResourceTab.Terminal, Loc[nameof(Resources.Layout.NavMenuTerminalsTab)], new Icons.Regular.Size20.WindowConsole(),
@@ -3101,7 +3158,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     internal sealed record ResourceLocation(ResourceTab Tab, string? RouteResourceName, IReadOnlyList<string> SelectedResourceNames, bool KeepSelection);
 
-    private sealed record TelemetryOnlyResource(string Name, OtlpResource Resource);
+    /// <summary>
+    /// A telemetry source listed in the resource pane.
+    /// </summary>
+    /// <param name="Name">The stable name that URLs and the selection use. See <see cref="GetTelemetrySourceName"/>.</param>
+    /// <param name="DisplayName">The label shown for the source, which shortens GUID instance IDs.</param>
+    /// <param name="Resource">The telemetry source.</param>
+    internal sealed record TelemetryOnlyResource(string Name, string DisplayName, OtlpResource Resource);
 
     private sealed record SelectedResourceItem(string Name, ResourceViewModel? Resource, TelemetryOnlyResource? TelemetryOnly);
 
