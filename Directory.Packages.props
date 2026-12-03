@@ -55,8 +55,7 @@
     <PackageVersion Include="Azure.Provisioning.CosmosDB" Version="1.0.0" />
     <PackageVersion Include="Azure.Provisioning.EventHubs" Version="1.1.0" />
     <PackageVersion Include="Azure.Provisioning.KeyVault" Version="1.1.0" />
-    <!-- beta.3 renames clusters and removes older API versions; keep that deployment migration separate. -->
-    <PackageVersion Include="Azure.Provisioning.Kusto" Version="1.0.0-beta.2" />
+    <PackageVersion Include="Azure.Provisioning.Kusto" Version="1.0.0-beta.3" />
     <PackageVersion Include="Azure.Provisioning.Network" Version="1.1.0" />
     <PackageVersion Include="Azure.Provisioning.OperationalInsights" Version="1.1.0" />
     <PackageVersion Include="Azure.Provisioning.PostgreSql" Version="1.1.1" />
