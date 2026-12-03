@@ -311,7 +311,10 @@
     <value>Hide resource list</value>
   </data>
   <data name="ResourcePaneGrouping" xml:space="preserve">
-    <value>Group resources</value>
+    <value>Group by</value>
+  </data>
+  <data name="ResourcePaneChildResources" xml:space="preserve">
+    <value>Child resources</value>
   </data>
   <data name="ResourcePaneGroupingNone" xml:space="preserve">
     <value>None</value>
@@ -522,29 +525,5 @@
   </data>
   <data name="ResourcePaneActivitySampledP95Tooltip" xml:space="preserve">
     <value>Sample p95 latency: {0} in the last {1} minutes</value>
-  </data>
-  <data name="ResourcePaneSelectionAddHint" xml:space="preserve">
-    <value>Add/remove</value>
-  </data>
-  <data name="ResourcePaneSelectionRangeHint" xml:space="preserve">
-    <value>Select range</value>
-  </data>
-  <data name="ResourcePaneSelectionControlChord" xml:space="preserve">
-    <value>Ctrl + click</value>
-    <comment>Resource selection gesture, displayed in a keycap.</comment>
-  </data>
-  <data name="ResourcePaneSelectionCommandChord" xml:space="preserve">
-    <value>⌘ + click</value>
-    <comment>Resource selection gesture, displayed in a keycap. The symbol refers to the macOS Command key.</comment>
-  </data>
-  <data name="ResourcePaneSelectionRangeChord" xml:space="preserve">
-    <value>Shift + click</value>
-    <comment>Resource range selection gesture, displayed in a keycap.</comment>
-  </data>
-  <data name="ResourcePaneSelectionControlDescription" xml:space="preserve">
-    <value>To add or remove a resource, hold Control while clicking. To select a range, hold Shift while clicking.</value>
-  </data>
-  <data name="ResourcePaneSelectionCommandDescription" xml:space="preserve">
-    <value>To add or remove a resource, hold Command while clicking. To select a range, hold Shift while clicking.</value>
   </data>
 </root>

@@ -3,6 +3,7 @@
 
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Git;
@@ -49,6 +50,10 @@ internal sealed class AgentPluginSource
     [JsonPropertyName("ref")]
     [Description("Optional marketplace Git ref. Existing agent-side pins are preserved.")]
     public string? Ref { get; init; }
+
+    // Unmodeled settings must survive typed load/save cycles of aspire.config.json.
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 
     internal string GetName() => _name;
 

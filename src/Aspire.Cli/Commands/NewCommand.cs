@@ -38,6 +38,7 @@ internal sealed class NewCommand : BaseCommand
     private readonly AgentInitCommand _agentInitCommand;
     private readonly ICliHostEnvironment _hostEnvironment;
     private readonly ConfiguredTemplateSourceService _configuredTemplateSources;
+    private readonly IProjectLocator _projectLocator;
     private readonly ILogger<NewCommand> _logger;
 
     internal static readonly Option<string?> s_nameOption = new("--name", "-n")
@@ -90,6 +91,7 @@ internal sealed class NewCommand : BaseCommand
         AgentInitCommand agentInitCommand,
         ICliHostEnvironment hostEnvironment,
         ConfiguredTemplateSourceService configuredTemplateSources,
+        IProjectLocator projectLocator,
         IConfiguration configuration,
         CommonCommandServices services)
         : base("new", NewCommandStrings.Description, services)
@@ -101,6 +103,7 @@ internal sealed class NewCommand : BaseCommand
         _agentInitCommand = agentInitCommand;
         _hostEnvironment = hostEnvironment;
         _configuredTemplateSources = configuredTemplateSources;
+        _projectLocator = projectLocator;
         _logger = services.LoggerFactory.CreateLogger<NewCommand>();
 
         Options.Add(s_nameOption);
@@ -832,6 +835,23 @@ internal sealed class NewCommand : BaseCommand
             // overwrite them and failed template creation does not persist a binding.
             await ConfigSources.MaterializeAsync(configSource, workspaceRoot, cancellationToken);
         }
+
+        // Built-in templates write the AppHost path to aspire.config.json at their output root, which is also where
+        // agents open the new app, so AGENTS.md is written there. Custom templates can produce an AppHost without
+        // that file, so the output root is then searched for its only AppHost. The CLI writes it rather than each template
+        // so all template runtimes share one start flow, and a template that ships its own AGENTS.md keeps it
+        // with the Aspire section appended. A chained agent init then adds its skills plugin note to that section.
+        // The file is best-effort here: a write failure is reported but doesn't fail the app that was created.
+        // `--suppress-agent-init` opts out of every agent asset, so it also leaves AGENTS.md untouched. Declining
+        // the agent init prompt only skips the agent configuration; the file is still useful to any agent.
+        if (templateResult.ExitCode == CliExitCodes.Success &&
+            parseResult.GetValue(s_suppressAgentInitOption) is not true &&
+            (AgentInstructionsFile.GetConfiguredAppHostPath(workspaceRoot) ??
+                await AgentInstructionsFile.FindSingleAppHostPathAsync(_projectLocator, workspaceRoot, cancellationToken)) is { } appHostPath)
+        {
+            await AgentInstructionsFile.WriteAndReportAsync(InteractionService, workspaceRoot, appHostPath, aspireSkillsPluginRegistered: false, cancellationToken);
+        }
+
         var agentInitBinding = PromptBinding.CreateInvertedBoolConfirm(parseResult, s_suppressAgentInitOption, defaultValue: true);
         // New projects select Aspire agent assets by default. This chained flow
         // never registers `--mcp`, so MCP configuration is unavailable here by construction —

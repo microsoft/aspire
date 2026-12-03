@@ -103,6 +103,8 @@
     <PropertyForHelixRun Include="MicrosoftNETTestSdkVersion" />
     <PropertyForHelixRun Include="MicrosoftDotNetXUnitAssertVersion" />
     <PropertyForHelixRun Include="PackageVersion" />
+    <!-- Referenced by the net10.0 Npgsql pin in copied playground projects. -->
+    <PropertyForHelixRun Include="Npgsql10Version" />
   </ItemGroup>
 
   <Target Name="_UpdateArchiveSourcePath"
