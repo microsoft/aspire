@@ -315,10 +315,16 @@ internal sealed class GuestRuntime
         isMember = false;
         try
         {
-            // pnpm prints [] for no matches, or [{"name":"apphost","path":"/repo/packages/apphost",...}].
+            // pnpm prints no output or [] for no matches, or [{"name":"apphost","path":"/repo/packages/apphost",...}].
             // Compare canonical paths because pnpm can resolve aliases such as /tmp to /private/tmp.
-            using var projects = JsonDocument.Parse(string.Join('\n', output.GetLines()
-                .Where(line => line.Stream == OutputLineStream.StdOut).Select(line => line.Line)));
+            var outputText = string.Join('\n', output.GetLines()
+                .Where(line => line.Stream == OutputLineStream.StdOut).Select(line => line.Line));
+            if (outputText.Length == 0)
+            {
+                return true;
+            }
+
+            using var projects = JsonDocument.Parse(outputText);
             if (projects.RootElement.ValueKind != JsonValueKind.Array)
             {
                 return false;

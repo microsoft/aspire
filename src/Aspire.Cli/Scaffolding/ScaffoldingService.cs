@@ -29,6 +29,8 @@ internal sealed class ScaffoldingService : IScaffoldingService
     internal const string BrownfieldTypeScriptAppHostDirectoryName = "aspire-apphost";
 
     private const string NestedPnpmWorkspaceContent = """
+        packages:
+          - .
         allowBuilds:
           esbuild: true
 
@@ -342,7 +344,8 @@ internal sealed class ScaffoldingService : IScaffoldingService
             case TypeScriptAppHostToolchain.Pnpm:
                 // pnpm 11 fails installs with unreviewed dependency build scripts. The generated AppHost
                 // owns tsx, whose esbuild dependency requires a postinstall, so approve only that reviewed
-                // package in the isolated AppHost. See https://pnpm.io/settings/build#allowbuilds.
+                // package in the isolated AppHost. pnpm 10 also requires a nonempty packages list, and
+                // `.` includes only this workspace root. See https://pnpm.io/settings/build#allowbuilds.
                 EnsureFileExists(appHostDirectory, PnpmWorkspaceFileName, NestedPnpmWorkspaceContent);
                 break;
         }

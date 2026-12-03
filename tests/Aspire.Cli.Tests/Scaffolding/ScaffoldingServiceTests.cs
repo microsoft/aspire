@@ -167,6 +167,8 @@ public class ScaffoldingServiceTests
 
             Assert.Equal(
                 """
+                packages:
+                  - .
                 allowBuilds:
                   esbuild: true
 

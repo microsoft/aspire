@@ -773,6 +773,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData("member", 0)]
     [InlineData("excluded", 0)]
+    [InlineData("empty-output", 0)]
     [InlineData("invalid-output", CliExitCodes.FailedToBuildArtifacts)]
     [InlineData("failed-probe", 8)]
     public async Task InstallDependenciesAsync_WithAncestorPnpmWorkspace_UsesPnpmWorkspaceMembership(string scenario, int expectedExitCode)
@@ -789,6 +790,7 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
             {
                 (1, "member") => (0, JsonSerializer.Serialize(new[] { new { path = appHostDirectory.FullName } })),
                 (1, "excluded") => (0, "[]"),
+                (1, "empty-output") => (0, ""),
                 (1, "invalid-output") => (0, "unexpected stdout"),
                 (1, "failed-probe") => (8, "pnpm failed to read the workspace"),
                 _ => (0, null)

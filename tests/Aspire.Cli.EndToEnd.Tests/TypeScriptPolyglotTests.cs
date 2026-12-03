@@ -182,6 +182,90 @@ public sealed class TypeScriptPolyglotTests(ITestOutputHelper output)
 
     [Fact]
     [CaptureWorkspaceOnFailure]
+    public async Task TypeScriptAppHostIncludedByAncestorPnpmWorkspace_UsesCatalogAndPreservesWorkspace()
+    {
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
+        var workspace = TemporaryWorkspace.Create(output);
+        var localChannel = CliE2ETestHelpers.PrepareLocalChannel(repoRoot, strategy,
+            ["Aspire.Hosting.CodeGeneration.TypeScript."]);
+        var channelArgument = localChannel is not null ? " --channel local" : string.Empty;
+
+        var expectedPnpmWorkspaceContent = """
+            packages:
+              - packages/apphost
+            catalog:
+              tsx: ^4.20.3
+            allowBuilds:
+              esbuild: true
+              protobufjs: true
+
+            """;
+        File.WriteAllText(
+            Path.Combine(workspace.WorkspaceRoot.FullName, "pnpm-workspace.yaml"),
+            expectedPnpmWorkspaceContent);
+        File.WriteAllText(
+            Path.Combine(workspace.WorkspaceRoot.FullName, "package.json"),
+            """
+            {
+              "name": "workspace-root",
+              "private": true,
+              "packageManager": "pnpm@11.5.2"
+            }
+            """);
+
+        var appHostDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "packages", "apphost");
+        Directory.CreateDirectory(appHostDirectory);
+
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, workspace: workspace);
+        var counter = new SequenceCounter();
+        var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
+
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
+        await auto.RunCommandAsync("cd packages/apphost", counter);
+
+        await auto.TypeAsync($"aspire init --language typescript --non-interactive{channelArgument}");
+        await auto.EnterAsync();
+        await auto.WaitUntilTextAsync("Created apphost.mts", timeout: TimeSpan.FromMinutes(2));
+        await auto.DeclineAgentInitPromptAsync(counter);
+
+        TypeScriptAppHostToolchainTestHelpers.SetPackageManager(appHostDirectory, "pnpm", cleanInstallState: true);
+        if (localChannel is not null)
+        {
+            CliE2ETestHelpers.WriteLocalChannelSettings(appHostDirectory, localChannel.SdkVersion);
+        }
+
+        var appHostPackagePath = Path.Combine(appHostDirectory, "package.json");
+        var appHostPackage = JsonNode.Parse(File.ReadAllText(appHostPackagePath))!.AsObject();
+        appHostPackage["devDependencies"]!["tsx"] = "catalog:";
+        File.WriteAllText(
+            appHostPackagePath,
+            $"{appHostPackage.ToJsonString(new JsonSerializerOptions { WriteIndented = true })}{Environment.NewLine}");
+        Assert.False(File.Exists(Path.Combine(appHostDirectory, "pnpm-workspace.yaml")));
+
+        await auto.TypeAsync("aspire restore");
+        await auto.EnterAsync();
+        await auto.WaitUntilTextAsync("SDK code restored successfully", timeout: TimeSpan.FromMinutes(3));
+        await auto.WaitForSuccessPromptAsync(counter);
+        Assert.Equal(
+            expectedPnpmWorkspaceContent,
+            File.ReadAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "pnpm-workspace.yaml")));
+
+        await auto.TypeAsync("aspire run");
+        await auto.EnterAsync();
+        await auto.WaitUntilTextAsync("Press CTRL+C to stop the AppHost and exit.", timeout: TimeSpan.FromMinutes(3));
+        await auto.Ctrl().KeyAsync(Hex1bKey.C);
+        await auto.WaitForSuccessPromptAsync(counter);
+
+        Assert.Equal(
+            expectedPnpmWorkspaceContent,
+            File.ReadAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "pnpm-workspace.yaml")));
+    }
+
+    [Fact]
+    [CaptureWorkspaceOnFailure]
     public async Task TypeScriptAppHostWithVite_AllowsDifferentGuestPkgManager()
     {
         const string appHostToolchain = "pnpm";
@@ -487,6 +571,8 @@ public sealed class TypeScriptPolyglotTests(ITestOutputHelper output)
         Assert.Equal(expectedRootPnpmWorkspaceContent, File.ReadAllText(rootPnpmWorkspacePath));
         Assert.Equal(
             """
+            packages:
+              - .
             allowBuilds:
               esbuild: true
 
