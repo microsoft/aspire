@@ -10,6 +10,7 @@ using System.Globalization;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
+using Aspire.TestUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using DotnetSdkProbeResult = HostingDotnet::Aspire.Hosting.Utils.DotnetSdkProbeResult;
@@ -204,6 +205,7 @@ public class DotnetCliToolTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    [RequiresTools(["dotnet"])]
     public async Task RealSdkAdapterReturnsInstalledSdkVersion()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
@@ -220,6 +222,7 @@ public class DotnetCliToolTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    [RequiresTools(["dotnet"])]
     public async Task CanonicalToolExecutesSuccessfully()
     {
         using var cancellationSource = new CancellationTokenSource(TimeSpan.FromMinutes(2));
@@ -243,6 +246,7 @@ public class DotnetCliToolTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    [RequiresTools(["dotnet"])]
     public async Task CanonicalNonexistentToolExitsNonZero()
     {
         using var cancellationSource = new CancellationTokenSource(TimeSpan.FromMinutes(2));

@@ -14,7 +14,7 @@ namespace Aspire.Hosting.Dotnet;
 /// <c>dotnet tool exec</c> and does not permanently install the tool.
 /// </remarks>
 [Experimental("ASPIREDOTNETCLITOOL001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
-public class DotnetCliToolAnnotation : IResourceAnnotation
+public sealed class DotnetCliToolAnnotation : IResourceAnnotation
 {
     /// <summary>
     /// Gets or sets the NuGet tool package ID, optionally including a version such as <c>dotnetsay@2.1</c>.

@@ -2652,6 +2652,18 @@ public class AtsTypeScriptCodeGeneratorTests
             .ToArray();
         Assert.Equal(14, generatedMethods.Length);
 
+        var canonicalMethods = generatedMethods
+            .Where(method => method.EndsWith(": DotnetCliToolResourcePromise;", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(7, canonicalMethods.Length);
+        foreach (var method in canonicalMethods)
+        {
+            Assert.Contains(
+                $"     * @experimental\n     */\n    {method}",
+                code.ReplaceLineEndings("\n"),
+                StringComparison.Ordinal);
+        }
+
         await Verify(new
         {
             Capabilities = toolCapabilities.Select(capability => new
