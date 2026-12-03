@@ -1312,6 +1312,50 @@ public partial class ConsoleLogsTests : DashboardTestContext
         }
     }
 
+    [Fact]
+    public async Task UtcTimestampsMenuItem_HiddenWhenShowTimestampsDisabled_ShownWhenEnabled()
+    {
+        var testResource = ModelTestHelpers.CreateResource(resourceName: "test-resource", state: KnownResourceState.Running);
+        var consoleLogsChannel = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var resourceChannel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+        var dashboardClient = new TestDashboardClient(
+            isEnabled: true,
+            consoleLogsChannelProvider: name => consoleLogsChannel,
+            resourceChannelProvider: () => resourceChannel,
+            initialResources: [testResource]);
+
+        SetupConsoleLogsServices(dashboardClient);
+
+        var viewport = CreateViewport(isDesktop: true);
+        var cut = RenderConsoleLogsPage(viewport, "test-resource");
+
+        cut.WaitForState(() => cut.Instance.PageViewModel.SelectedResource?.Id?.InstanceId == "test-resource");
+
+        // Timestamps are hidden by default, so the UTC option is not offered.
+        cut.WaitForAssertion(() => Assert.Equal(
+            new[]
+            {
+                Resources.ConsoleLogs.DownloadLogs,
+                Resources.ConsoleLogs.ConsoleLogsTimestampShow,
+                Resources.ConsoleLogs.ConsoleLogsNoWrapLogs
+            },
+            cut.Instance.LogsMenuItemsForTest.Where(i => !i.IsDivider).Select(i => i.Text)));
+
+        var showTimestampsItem = cut.Instance.LogsMenuItemsForTest.Single(i => i.Text == Resources.ConsoleLogs.ConsoleLogsTimestampShow);
+        Assert.NotNull(showTimestampsItem.OnClick);
+        await cut.InvokeAsync(showTimestampsItem.OnClick);
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            new[]
+            {
+                Resources.ConsoleLogs.DownloadLogs,
+                Resources.ConsoleLogs.ConsoleLogsTimestampHide,
+                Resources.ConsoleLogs.ConsoleLogsTimestampShowUtc,
+                Resources.ConsoleLogs.ConsoleLogsNoWrapLogs
+            },
+            cut.Instance.LogsMenuItemsForTest.Where(i => !i.IsDivider).Select(i => i.Text)));
+    }
+
     private void SetupConsoleLogsServices(TestDashboardClient? dashboardClient = null, TestTimeProvider? timeProvider = null, IResourceRepository? resourceRepository = null)
     {
         FluentUISetupHelpers.SetupFluentDialogProvider(this);
