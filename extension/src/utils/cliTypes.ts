@@ -23,6 +23,18 @@ export async function readJsonFile(uri: vscode.Uri): Promise<any> {
 }
 
 /**
+ * Reads a file that must be plain JSON, without comments or trailing commas. The CLI reads the
+ * legacy `.aspire/settings.json` this way when it looks up the configured AppHost.
+ *
+ * @throws SyntaxError when the content is not valid. Read failures surface as the file system's error.
+ */
+export async function readStrictJsonFile(uri: vscode.Uri): Promise<any> {
+    const buffer = await vscode.workspace.fs.readFile(uri);
+    // TextDecoder drops a leading byte order mark, which the CLI also skips.
+    return JSON.parse(new TextDecoder().decode(buffer));
+}
+
+/**
  * Represents the new aspire.config.json format.
  */
 export interface AspireConfigFile {

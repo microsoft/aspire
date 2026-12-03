@@ -1482,6 +1482,7 @@ suite('AspireMcpServerDefinitionProvider discovery integration tests', () => {
     let sandbox: sinon.SinonSandbox;
     let workspaceRoot: string;
     let folder: vscode.WorkspaceFolder;
+    let workspaceFolders: vscode.WorkspaceFolder[];
     let appHostPaths: string[];
     let discovery: AppHostDiscoveryService;
     let provider: AspireMcpServerDefinitionProvider;
@@ -1500,7 +1501,8 @@ suite('AspireMcpServerDefinitionProvider discovery integration tests', () => {
             await fs.promises.writeFile(appHostPath, '<Project />');
         }));
 
-        sandbox.stub(vscode.workspace, 'workspaceFolders').value([folder]);
+        workspaceFolders = [folder];
+        sandbox.stub(vscode.workspace, 'workspaceFolders').value(workspaceFolders);
         sandbox.stub(vscode.workspace, 'findFiles').callsFake(async include => {
             const pattern = (include as vscode.RelativePattern).pattern;
             const configPath = path.join(workspaceRoot, 'aspire.config.json');
@@ -1653,6 +1655,122 @@ suite('AspireMcpServerDefinitionProvider discovery integration tests', () => {
         await provider.refresh();
 
         assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp', '--apphost', appHostPaths[100]]]);
+    });
+
+    for (const [description, contents] of [
+        ['has a trailing comma', '{ "appHostPath": "../app100/AppHost.csproj", }'],
+        ['has a comment', '{ /* selected */ "appHostPath": "../app100/AppHost.csproj" }'],
+        ['is not an object', '[]'],
+    ]) {
+        // The CLI rejects each of these, so nested configs must not supply a pin in their place.
+        test(`stays unpinned when the legacy settings file ${description}`, async () => {
+            await writeNestedConfig(appHostPaths[7]);
+            await writeRootFile(['.aspire', 'settings.json'], contents);
+
+            await provider.refresh();
+
+            assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp']]);
+        });
+    }
+
+    for (const [description, contents] of [
+        ['is an array', '[]'],
+        ['has an AppHost that is not an object', '{ "appHost": "app100/AppHost.csproj" }'],
+        ['has an AppHost path that is not a string', '{ "appHost": { "path": 100 } }'],
+    ]) {
+        test(`stays unpinned rather than using legacy settings when the root config ${description}`, async () => {
+            await writeRootFile(['aspire.config.json'], contents);
+            await writeLegacySettings(appHostPaths[100]);
+
+            await provider.refresh();
+
+            assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp']]);
+        });
+    }
+
+    for (const [description, contents] of [
+        ['is null', 'null'],
+        ['has a null AppHost', '{ "appHost": null }'],
+        ['has a null AppHost path', '{ "appHost": { "path": null } }'],
+    ]) {
+        test(`uses legacy settings when the root config ${description}`, async () => {
+            await writeRootFile(['aspire.config.json'], contents);
+            await writeLegacySettings(appHostPaths[100]);
+
+            await provider.refresh();
+
+            assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp', '--apphost', appHostPaths[100]]]);
+        });
+    }
+
+    test('matches root config property names without regard to case', async () => {
+        await writeRootFile(['aspire.config.json'], '{ "AppHost": { "Path": "app100/AppHost.csproj" } }');
+        await writeLegacySettings(appHostPaths[7]);
+
+        await provider.refresh();
+
+        assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp', '--apphost', appHostPaths[100]]]);
+    });
+
+    for (const [description, segments, contents] of [
+        ['root config', ['aspire.config.json'], { appHost: { path: 'app100\\AppHost.csproj' } }],
+        ['legacy settings file', ['.aspire', 'settings.json'], { appHostPath: '..\\app100\\AppHost.csproj' }],
+    ] as const) {
+        // Only macOS and Linux can fail this: Windows treats a backslash as a separator already.
+        test(`accepts backslash separators in the ${description}`, async () => {
+            await writeRootFile([...segments], JSON.stringify(contents));
+
+            await provider.refresh();
+
+            assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp', '--apphost', appHostPaths[100]]]);
+        });
+    }
+
+    test('accepts an absolute AppHost path in the root config', async () => {
+        await writeRootFile(['aspire.config.json'], JSON.stringify({ appHost: { path: appHostPaths[100] } }));
+
+        await provider.refresh();
+
+        assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp', '--apphost', appHostPaths[100]]]);
+    });
+
+    test('limits hung identity checks across folders and registers unpinned servers until they finish', async () => {
+        await writeConfig(workspaceRoot, appHostPaths[100]);
+        const secondRoot = path.dirname(appHostPaths[50]);
+        await writeConfig(secondRoot, appHostPaths[50]);
+        workspaceFolders.push(workspaceFolder('nested', secondRoot, 1));
+        // Ignore case: on Windows the configured path carries the lowercase drive letter of
+        // `Uri.fsPath`, while discovery reports the candidates as the CLI spelled them.
+        const candidatePaths = new Set(appHostPaths.map(appHostPath => appHostPath.toLowerCase()));
+        let release = () => { };
+        const released = new Promise<void>(resolve => release = resolve);
+        let startedBeforeRelease = 0;
+        const stat = fs.promises.stat;
+        sandbox.stub(fs.promises, 'stat').callsFake((async (filePath: fs.PathLike, options?: fs.StatOptions) => {
+            if (candidatePaths.has(String(filePath).toLowerCase())) {
+                startedBeforeRelease++;
+                await released;
+            }
+
+            return await stat(filePath, options);
+        }) as typeof fs.promises.stat);
+
+        try {
+            await provider.refresh();
+
+            assert.deepStrictEqual(definitionArgs(), [['agent', 'mcp'], ['agent', 'mcp']]);
+            assert.strictEqual(startedBeforeRelease, 2);
+        }
+        finally {
+            // In-flight identity checks are shared process-wide, so none may stay pending.
+            release();
+        }
+
+        // This refresh queues behind the released checks, so it also drains them.
+        await provider.refresh();
+        assert.deepStrictEqual(
+            definitionArgs().map(args => args[3]).sort(),
+            [appHostPaths[50], appHostPaths[100]].sort());
     });
 
     test('stays unpinned when the root config names an AppHost outside the workspace folder', async () => {

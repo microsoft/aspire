@@ -14,7 +14,7 @@ import type { CandidateAppHostDisplayInfo } from '../utils/appHostCandidateTypes
 import { findWorkspaceDefaultCandidate, isBuildableAppHostCandidate } from '../utils/appHostCandidateSelection';
 import { isCapturedAppHostPathWithinDirectory } from '../utils/appHostIdentity';
 import { findConfiguredAppHostPaths } from '../utils/appHostProjectFiles';
-import { aspireConfigFileName, readJsonFile } from '../utils/cliTypes';
+import { aspireConfigFileName, readJsonFile, readStrictJsonFile } from '../utils/cliTypes';
 import { FileSystemEntryDescriptor, FileSystemEntryDescriptorIndex, getFileSystemEntryDescriptorAsync, isSameFileSystemEntryDescriptor } from '../utils/paths/fileSystemIdentity';
 import { isSafeModelFacingIdentity } from '../utils/modelFacingIdentity';
 
@@ -24,11 +24,14 @@ const appHostOption = '--apphost';
 const aspireCliExecutablePathSetting = 'aspire.aspireCliExecutablePath';
 const appHostCanonicalizationTimeoutMs = 5000;
 const appHostIdentityTimeoutMs = 5000;
-// Matches libuv's default thread pool size, so more requests would only queue behind these.
-const appHostIdentityConcurrency = 4;
+// Half of libuv's default thread pool of four, which every file system call in the extension host
+// shares. Stats that hang on an unreachable drive hold their thread until the operating system gives
+// up, so the limit applies across all folders and refreshes to leave threads for other work.
+const appHostIdentityConcurrency = 2;
 const maxMcpServerLabelLength = 512;
 const inFlightAppHostCanonicalizations = new Map<string, Promise<string>>();
 const inFlightAppHostIdentities = new Map<string, Promise<FileSystemEntryDescriptor>>();
+const limitAppHostIdentityChecks = createConcurrencyLimiter(appHostIdentityConcurrency);
 
 export interface AspireMcpServerDefinitionOptions {
     label?: string;
@@ -165,6 +168,33 @@ function getInFlightOperation<T>(operations: Map<string, Promise<T>>, key: strin
     return operation;
 }
 
+function createConcurrencyLimiter(limit: number): <T>(operation: () => Promise<T>) => Promise<T> {
+    let active = 0;
+    const waiting: (() => void)[] = [];
+    return async <T>(operation: () => Promise<T>) => {
+        if (active < limit) {
+            active++;
+        }
+        else {
+            // A finishing operation hands its slot to the next waiter, so `active` stays unchanged.
+            await new Promise<void>(resolve => waiting.push(resolve));
+        }
+
+        try {
+            return await operation();
+        }
+        finally {
+            const next = waiting.shift();
+            if (next === undefined) {
+                active--;
+            }
+            else {
+                next();
+            }
+        }
+    };
+}
+
 /**
  * Captures the filesystem identity of many paths without blocking the extension host.
  *
@@ -184,7 +214,7 @@ async function describeFileSystemEntries(filePaths: readonly string[]): Promise<
             descriptors[index] = await getInFlightOperation(
                 inFlightAppHostIdentities,
                 resolvedPath,
-                () => getFileSystemEntryDescriptorAsync(resolvedPath));
+                () => limitAppHostIdentityChecks(() => getFileSystemEntryDescriptorAsync(resolvedPath)));
         }
     };
 
@@ -538,7 +568,16 @@ export class AspireMcpServerDefinitionProvider implements vscode.McpServerDefini
             return undefined;
         }
 
-        const defaultCandidate = await findCandidateToPin(workspaceFolder, candidates, buildableCandidates);
+        let defaultCandidate: CandidateAppHostDisplayInfo | undefined;
+        try {
+            defaultCandidate = await findCandidateToPin(workspaceFolder, candidates, buildableCandidates);
+        }
+        catch (error) {
+            // Without an answer the choice is unknown, which is what an unpinned server is for.
+            // Registering nothing would take away a server the folder qualifies for.
+            extensionLogOutputChannel.warn(`Not pinning the Aspire MCP server for '${workspaceFolder.uri.fsPath}': ${error instanceof Error ? error.message : String(error)}`);
+            defaultCandidate = undefined;
+        }
         if (refreshGeneration !== this._refreshGeneration) {
             return undefined;
         }
@@ -655,8 +694,8 @@ interface RootAppHostChoice {
 
 /**
  * Reads the AppHost chosen by the workspace folder's own configuration, or `undefined` when it
- * states no choice. Follows the CLI's lookup so a server is never pinned to an AppHost the CLI
- * would not select:
+ * states no choice. Follows the order and failure handling of the CLI's AppHost path lookup, but
+ * does not validate the rest of either file as the CLI does:
  * https://github.com/microsoft/aspire/blob/main/src/Aspire.Cli/Projects/ProjectLocator.cs
  */
 async function readRootAppHostChoice(workspaceFolder: vscode.WorkspaceFolder): Promise<RootAppHostChoice | undefined> {
@@ -664,14 +703,14 @@ async function readRootAppHostChoice(workspaceFolder: vscode.WorkspaceFolder): P
     // one is absent or names no AppHost; a broken file ends the lookup instead. Relative AppHost
     // paths are relative to the directory of the file that declares them.
     const sources = [
-        { segments: [aspireConfigFileName], getAppHostPath: (json: any) => json?.appHost?.path },
-        { segments: ['.aspire', 'settings.json'], getAppHostPath: (json: any) => json?.appHostPath },
+        { segments: [aspireConfigFileName], read: readJsonFile, getAppHostPath: getModernAppHostPath },
+        { segments: ['.aspire', 'settings.json'], read: readStrictJsonFile, getAppHostPath: getLegacyAppHostPath },
     ];
-    for (const { segments, getAppHostPath } of sources) {
+    for (const { segments, read, getAppHostPath } of sources) {
         const configPath = path.join(workspaceFolder.uri.fsPath, ...segments);
         let appHostPath: unknown;
         try {
-            appHostPath = getAppHostPath(await readJsonFile(vscode.Uri.file(configPath)));
+            appHostPath = getAppHostPath(await read(vscode.Uri.file(configPath)));
         }
         catch (error) {
             if (error instanceof vscode.FileSystemError && error.code === 'FileNotFound') {
@@ -688,12 +727,55 @@ async function readRootAppHostChoice(workspaceFolder: vscode.WorkspaceFolder): P
 
         return {
             appHostPath: typeof appHostPath === 'string' && appHostPath.length > 0
-                ? path.resolve(path.dirname(configPath), appHostPath)
+                ? resolveConfiguredAppHostPath(path.dirname(configPath), appHostPath)
                 : undefined,
         };
     }
 
     return undefined;
+}
+
+// The CLI deserializes `aspire.config.json` into an object: a `null` document or `appHost` states
+// nothing, while any other shape is an error.
+function getModernAppHostPath(json: unknown): unknown {
+    if (json === null) {
+        return undefined;
+    }
+
+    const appHost = getPropertyIgnoringCase(asJsonObject(json), 'appHost');
+    return appHost === undefined || appHost === null ? undefined : getPropertyIgnoringCase(asJsonObject(appHost), 'path');
+}
+
+function getLegacyAppHostPath(json: unknown): unknown {
+    return asJsonObject(json).appHostPath;
+}
+
+// The CLI matches `aspire.config.json` property names without regard to case, and the last match wins:
+// https://github.com/microsoft/aspire/blob/main/src/Aspire.Cli/JsonSourceGenerationContext.cs
+function getPropertyIgnoringCase(object: Record<string, unknown>, name: string): unknown {
+    const lowerCaseName = name.toLowerCase();
+    const key = Object.keys(object).filter(candidate => candidate.toLowerCase() === lowerCaseName).pop();
+    return key === undefined ? undefined : object[key];
+}
+
+// The CLI accepts either separator in a configured path on every platform, so a file written on
+// Windows still resolves elsewhere:
+// https://github.com/microsoft/aspire/blob/main/src/Shared/PathNormalizer.cs
+function resolveConfiguredAppHostPath(configDirectory: string, configuredPath: string): string {
+    const normalizedPath = configuredPath.replace(/[\\/]/g, path.sep);
+    // Like the CLI, decide whether the path is rooted before converting separators: on macOS and
+    // Linux a leading backslash does not make it absolute.
+    return path.isAbsolute(configuredPath)
+        ? path.resolve(normalizedPath)
+        : path.join(configDirectory, normalizedPath);
+}
+
+function asJsonObject(value: unknown): Record<string, unknown> {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+        throw new Error('Expected a JSON object.');
+    }
+
+    return value as Record<string, unknown>;
 }
 
 function compareOrdinal(left: string, right: string): number {
