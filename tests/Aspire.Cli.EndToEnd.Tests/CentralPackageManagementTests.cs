@@ -19,7 +19,7 @@ namespace Aspire.Cli.EndToEnd.Tests;
 public sealed class CentralPackageManagementTests(ITestOutputHelper output)
 {
     [Fact]
-    public async Task AspireUpdateRemovesAppHostPackageVersionFromDirectoryPackagesProps()
+    public async Task AspireUpdateMigratesAppHostSdkToCentrallyManagedPackage()
     {
         var repoRoot = CliE2ETestHelpers.GetRepoRoot();
         var strategy = CliInstallStrategy.Detect(output.WriteLine);
@@ -41,8 +41,9 @@ public sealed class CentralPackageManagementTests(ITestOutputHelper output)
         await auto.WaitForSuccessPromptAsync(counter);
 
         // Set up an old-format AppHost project with CPM that has a PackageVersion
-        // for Aspire.Hosting.AppHost. This simulates a pre-migration project where
-        // the user adopted CPM before the SDK started adding the implicit reference.
+        // for Aspire.Hosting.AppHost. Starting with 17, the Aspire.Hosting.AppHost
+        // package replaces the obsolete Aspire.AppHost.Sdk, so the update migrates the
+        // project to Microsoft.NET.Sdk and keeps the PackageVersion as the central version.
         var projectDir = Path.Combine(workspace.WorkspaceRoot.FullName, "CpmTest");
         var appHostDir = Path.Combine(projectDir, "CpmTest.AppHost");
         var appHostCsprojPath = Path.Combine(appHostDir, "CpmTest.AppHost.csproj");
@@ -92,16 +93,9 @@ public sealed class CentralPackageManagementTests(ITestOutputHelper output)
         await auto.WaitUntilTextAsync("Update successful!", timeout: TimeSpan.FromSeconds(60));
         await auto.WaitForSuccessPromptAsync(counter);
 
-        // Verify the PackageVersion for Aspire.Hosting.AppHost was removed
-        {
-            var content = File.ReadAllText(directoryPackagesPropsPath);
-            if (content.Contains("Aspire.Hosting.AppHost"))
-            {
-                throw new InvalidOperationException($"File {directoryPackagesPropsPath} unexpectedly contains: Aspire.Hosting.AppHost");
-            }
-        }
+        var migratedVersion = AssertMigratedToCentrallyManagedAppHostPackage(appHostCsprojPath, directoryPackagesPropsPath);
+        Assert.NotEqual("9.1.0", migratedVersion);
 
-        // Verify dotnet restore succeeds (would fail with NU1009 without the fix)
         await auto.TypeAsync($"dotnet restore \"{containerAppHostCsprojPath}\"");
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(120));
@@ -112,30 +106,11 @@ public sealed class CentralPackageManagementTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task AspireUpdateRemovesOrphanAppHostPackageVersionWhenSdkAlreadyCurrent()
+    public async Task AspireUpdateIsNoOpAfterAppHostSdkMigrationWithCentralPackageManagement()
     {
-        // Reproduces https://github.com/microsoft/aspire/issues/15476.
-        //
-        // Scenario: an AppHost is already on the latest stable Aspire SDK using the
-        // new <Project Sdk="Aspire.AppHost.Sdk/<version>"> format, and the user has
-        // (or copied) a CPM PackageVersion entry for Aspire.Hosting.AppHost in
-        // Directory.Packages.props. Because the new SDK implicitly adds the
-        // Aspire.Hosting.AppHost PackageReference with IsImplicitlyDefined=true,
-        // NuGet rejects the orphan PackageVersion with NU1009.
-        //
-        // PR #14585 fixed the migration path (old format -> new format) by removing
-        // the orphan PackageVersion as part of the SDK update step. But that step is
-        // skipped entirely in AnalyzeAppHostSdkAsync when the SDK version is already
-        // current, so a second run of `aspire update` does not clean up an
-        // orphan that was introduced after the initial migration.
-        //
-        // To get the project onto the *exact* latest stable SDK without hard-coding
-        // the version (which would go stale), this test runs `aspire update` once to
-        // migrate from an old SDK version. After that first update the csproj is on
-        // the latest stable SDK and Directory.Packages.props is clean. The test then
-        // re-introduces an orphan PackageVersion entry and runs `aspire update`
-        // again - which currently leaves the orphan in place and breaks the project.
-
+        // After the obsolete Aspire.AppHost.Sdk is migrated to a centrally managed
+        // Aspire.Hosting.AppHost package, a second `aspire update` must treat the
+        // project as current rather than migrating or rewriting the central version again.
         var repoRoot = CliE2ETestHelpers.GetRepoRoot();
         var strategy = CliInstallStrategy.Detect(output.WriteLine);
         var workspace = TemporaryWorkspace.Create(output);
@@ -163,8 +138,6 @@ public sealed class CentralPackageManagementTests(ITestOutputHelper output)
 
         Directory.CreateDirectory(appHostDir);
 
-        // Start from an old-format AppHost so the first `aspire update` performs an
-        // SDK migration and pins the csproj to the latest stable SDK version.
         File.WriteAllText(appHostCsprojPath, """
             <Project Sdk="Microsoft.NET.Sdk">
                 <Sdk Name="Aspire.AppHost.Sdk" Version="9.1.0" />
@@ -181,7 +154,7 @@ public sealed class CentralPackageManagementTests(ITestOutputHelper output)
             builder.Build().Run();
             """);
 
-        // Start with a CPM-enabled props file that has no orphans yet.
+        // Start with a CPM-enabled props file that has no AppHost package version yet.
         File.WriteAllText(directoryPackagesPropsPath, """
             <Project>
                 <PropertyGroup>
@@ -190,7 +163,6 @@ public sealed class CentralPackageManagementTests(ITestOutputHelper output)
             </Project>
             """);
 
-        // First update: migrate to the new SDK format on the latest stable version.
         // Stable channel does not prompt for NuGet.config creation because it maps
         // Aspire* to nuget.org and there is no existing config.
         await auto.TypeAsync($"aspire update --project \"{containerAppHostCsprojPath}\" --channel stable");
@@ -200,58 +172,18 @@ public sealed class CentralPackageManagementTests(ITestOutputHelper output)
         await auto.WaitUntilTextAsync("Update successful!", timeout: TimeSpan.FromSeconds(60));
         await auto.WaitForSuccessPromptAsync(counter);
 
-        // Now the csproj is on the latest stable SDK. Discover that version from the
-        // migrated csproj so we can write a matching orphan PackageVersion entry.
+        AssertMigratedToCentrallyManagedAppHostPackage(appHostCsprojPath, directoryPackagesPropsPath);
         var migratedCsproj = File.ReadAllText(appHostCsprojPath);
-        var sdkMatch = System.Text.RegularExpressions.Regex.Match(
-            migratedCsproj,
-            @"Aspire\.AppHost\.Sdk/(?<version>[^""\s;]+)");
-        if (!sdkMatch.Success)
-        {
-            throw new InvalidOperationException(
-                $"Could not find Aspire.AppHost.Sdk/<version> directive in migrated csproj:\n{migratedCsproj}");
-        }
-        var latestStableSdkVersion = sdkMatch.Groups["version"].Value;
-        output.WriteLine($"Latest stable AppHost SDK version: {latestStableSdkVersion}");
+        var migratedProps = File.ReadAllText(directoryPackagesPropsPath);
 
-        // Re-introduce an orphan PackageVersion for Aspire.Hosting.AppHost. This is
-        // the configuration that triggers NU1009 because the new SDK implicitly adds
-        // the matching PackageReference.
-        File.WriteAllText(directoryPackagesPropsPath, $$"""
-            <Project>
-                <PropertyGroup>
-                    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-                </PropertyGroup>
-                <ItemGroup>
-                    <PackageVersion Include="Aspire.Hosting.AppHost" Version="{{latestStableSdkVersion}}" />
-                </ItemGroup>
-            </Project>
-            """);
-
-        // Second update: SDK is already current, so AnalyzeAppHostSdkAsync will
-        // skip the SDK update step. The updater must still detect and remove the
-        // orphan PackageVersion - that cleanup is itself an update step, so the
-        // run prompts for confirmation just like the first update did.
-        // Stable channel does not prompt for NuGet.config because it maps Aspire*
-        // to nuget.org and there is no existing config.
         await auto.TypeAsync($"aspire update --project \"{containerAppHostCsprojPath}\" --channel stable");
         await auto.EnterAsync();
-        await auto.WaitUntilTextAsync("Perform updates?", timeout: TimeSpan.FromSeconds(60));
-        await auto.EnterAsync();
-        await auto.WaitUntilTextAsync("Update successful!", timeout: TimeSpan.FromSeconds(60));
+        await auto.WaitUntilTextAsync("Project is up to date!", timeout: TimeSpan.FromSeconds(60));
         await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(120));
 
-        // Verify the orphan PackageVersion was removed from Directory.Packages.props.
-        {
-            var content = File.ReadAllText(directoryPackagesPropsPath);
-            if (content.Contains("Aspire.Hosting.AppHost"))
-            {
-                throw new InvalidOperationException(
-                    $"File {directoryPackagesPropsPath} unexpectedly still contains an Aspire.Hosting.AppHost entry after the second `aspire update`:\n{content}");
-            }
-        }
+        Assert.Equal(migratedCsproj, File.ReadAllText(appHostCsprojPath));
+        Assert.Equal(migratedProps, File.ReadAllText(directoryPackagesPropsPath));
 
-        // Verify dotnet restore succeeds. Without the fix this fails with NU1009.
         await auto.TypeAsync($"dotnet restore \"{containerAppHostCsprojPath}\"");
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(120));
@@ -259,6 +191,25 @@ public sealed class CentralPackageManagementTests(ITestOutputHelper output)
         await auto.TypeAsync("aspire config delete features.updateNotificationsEnabled -g");
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter);
+    }
+
+    private static string AssertMigratedToCentrallyManagedAppHostPackage(string appHostCsprojPath, string directoryPackagesPropsPath)
+    {
+        var appHostProject = XDocument.Load(appHostCsprojPath);
+        Assert.Equal("Microsoft.NET.Sdk", appHostProject.Root?.Attribute("Sdk")?.Value);
+        Assert.DoesNotContain(appHostProject.Descendants(), element => element.Name.LocalName == "Sdk");
+        var packageReference = Assert.Single(appHostProject.Descendants(),
+            element => element.Name.LocalName == "PackageReference"
+                && element.Attribute("Include")?.Value == "Aspire.Hosting.AppHost");
+        Assert.Null(packageReference.Attribute("Version"));
+
+        var packageVersion = Assert.Single(XDocument.Load(directoryPackagesPropsPath).Descendants(),
+            element => element.Name.LocalName == "PackageVersion"
+                && element.Attribute("Include")?.Value == "Aspire.Hosting.AppHost");
+        var version = packageVersion.Attribute("Version")?.Value;
+        Assert.NotNull(version);
+        Assert.NotEmpty(version);
+        return version;
     }
 
     [Fact]
