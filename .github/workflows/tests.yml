@@ -467,6 +467,7 @@ jobs:
       - name: Validate AppHost in Nix-only runtime
         env:
           EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          BUILD_EVENT: ${{ github.event_name }}
         run: |
           # The disposable runner's daemon creates sibling containers. Host networking and
           # identical workspace paths let them reach DCP and use its generated bind mounts.
@@ -478,7 +479,7 @@ jobs:
             --mount "type=bind,source=$NIX_RUNTIME_ROOT,target=$NIX_RUNTIME_ROOT" \
             --mount "type=bind,source=$GITHUB_WORKSPACE/eng/nix/runtime-smoke,target=/test,readonly" \
             aspire-nix-runtime-smoke:test \
-            bash /test/run.sh "$EXPECTED_COMMIT" "$NIX_RUNTIME_ROOT/packages"
+            bash /test/run.sh "$EXPECTED_COMMIT" "$NIX_RUNTIME_ROOT/packages" "$BUILD_EVENT"
 
       - name: Upload Nix runtime diagnostics
         if: ${{ always() && env.NIX_RUNTIME_ROOT != '' }}
