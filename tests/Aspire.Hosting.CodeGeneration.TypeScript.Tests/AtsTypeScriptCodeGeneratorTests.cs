@@ -2946,8 +2946,10 @@ public class AtsTypeScriptCodeGeneratorTests
         Assert.Contains("withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): ProjectResourcePromise;", code);
         Assert.Contains("withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): ExecutableResourcePromise;", code);
         Assert.Contains("@deprecated Use the capability-specific options interface. This overload is retained for source compatibility; unsupported options are ignored.", code);
-        Assert.Contains("options?: WithProjectVolumeOptions | WithVolumeOptions", code);
-        Assert.Contains("options?: WithExecutableVolumeOptions | WithVolumeOptions", code);
+        Assert.Contains("optionsArgument?: WithProjectVolumeOptions | WithVolumeOptions", code);
+        Assert.Contains("const options = optionsArgument as WithProjectVolumeOptions;", code);
+        Assert.Contains("optionsArgument?: WithExecutableVolumeOptions | WithVolumeOptions", code);
+        Assert.Contains("const options = optionsArgument as WithExecutableVolumeOptions;", code);
 
         Assert.Equal(["name", "isReadOnly"], GetInterfaceMemberNames(code, "WithVolumeOptions"));
         Assert.Equal(["isReadOnly"], GetInterfaceMemberNames(code, "WithProjectVolumeOptions"));

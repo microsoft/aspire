@@ -24122,10 +24122,12 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      * @param target The mount path inside the published container.
      * @param name The volume name.
      * @param env The environment variable that receives the effective volume path.
-     * @param options Additional options.
+     * @param optionsArgument Additional options.
      * @returns The same project resource builder handle for chaining.
      */
-    withVolume(target: string, name: string, env: string, options?: WithProjectVolumeOptions | WithVolumeOptions): CSharpAppResourcePromise {
+    withVolume(target: string, name: string, env: string, optionsArgument?: WithProjectVolumeOptions | WithVolumeOptions): CSharpAppResourcePromise {
+        // The compatibility overload is accepted, but this implementation only reads capability-specific options.
+        const options = optionsArgument as WithProjectVolumeOptions;
         const isReadOnly = options?.isReadOnly;
         return new CSharpAppResourcePromiseImpl(this._withVolumeInternal(target, name, env, isReadOnly), this._client);
     }
@@ -28476,10 +28478,12 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      * @param target The mount path inside the published container.
      * @param name The volume name.
      * @param env The environment variable that receives the effective volume path.
-     * @param options Additional options.
+     * @param optionsArgument Additional options.
      * @returns The same executable resource builder handle for chaining.
      */
-    withVolume(target: string, name: string, env: string, options?: WithExecutableVolumeOptions | WithVolumeOptions): DotnetToolResourcePromise {
+    withVolume(target: string, name: string, env: string, optionsArgument?: WithExecutableVolumeOptions | WithVolumeOptions): DotnetToolResourcePromise {
+        // The compatibility overload is accepted, but this implementation only reads capability-specific options.
+        const options = optionsArgument as WithExecutableVolumeOptions;
         const isReadOnly = options?.isReadOnly;
         return new DotnetToolResourcePromiseImpl(this._withVolumeInternal(target, name, env, isReadOnly), this._client);
     }
@@ -32635,10 +32639,12 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      * @param target The mount path inside the published container.
      * @param name The volume name.
      * @param env The environment variable that receives the effective volume path.
-     * @param options Additional options.
+     * @param optionsArgument Additional options.
      * @returns The same executable resource builder handle for chaining.
      */
-    withVolume(target: string, name: string, env: string, options?: WithExecutableVolumeOptions | WithVolumeOptions): ExecutableResourcePromise {
+    withVolume(target: string, name: string, env: string, optionsArgument?: WithExecutableVolumeOptions | WithVolumeOptions): ExecutableResourcePromise {
+        // The compatibility overload is accepted, but this implementation only reads capability-specific options.
+        const options = optionsArgument as WithExecutableVolumeOptions;
         const isReadOnly = options?.isReadOnly;
         return new ExecutableResourcePromiseImpl(this._withVolumeInternal(target, name, env, isReadOnly), this._client);
     }
@@ -41717,10 +41723,12 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      * @param target The mount path inside the published container.
      * @param name The volume name.
      * @param env The environment variable that receives the effective volume path.
-     * @param options Additional options.
+     * @param optionsArgument Additional options.
      * @returns The same project resource builder handle for chaining.
      */
-    withVolume(target: string, name: string, env: string, options?: WithProjectVolumeOptions | WithVolumeOptions): ProjectResourcePromise {
+    withVolume(target: string, name: string, env: string, optionsArgument?: WithProjectVolumeOptions | WithVolumeOptions): ProjectResourcePromise {
+        // The compatibility overload is accepted, but this implementation only reads capability-specific options.
+        const options = optionsArgument as WithProjectVolumeOptions;
         const isReadOnly = options?.isReadOnly;
         return new ProjectResourcePromiseImpl(this._withVolumeInternal(target, name, env, isReadOnly), this._client);
     }
