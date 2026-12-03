@@ -1,4 +1,4 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Dashboard.Components.Controls.Grid;
@@ -40,10 +40,14 @@ public interface IPropertyGridItem
     /// </summary>
     string? Value { get; }
 
+    string? ValueTooltip => null;
+
     /// <summary>
     /// Overrides the value to visualize. If <see langword="null"/>, <see cref="Value"/> is visualized.
     /// </summary>
     public string? ValueToVisualize => null;
+
+    bool TextVisualizerContainsSecret => false;
 
     /// <summary>
     /// Gets the initial visualizer format, overriding automatic format detection. Users can still change the format.
@@ -104,6 +108,9 @@ public partial class PropertyGrid<TItem> where TItem : IPropertyGridItem
     public string GridTemplateColumns { get; set; } = "1fr 1fr";
 
     [Parameter]
+    public bool FitNameColumn { get; set; }
+
+    [Parameter]
     public string? NameColumnTitle { get; set; }
 
     [Parameter]
@@ -131,7 +138,13 @@ public partial class PropertyGrid<TItem> where TItem : IPropertyGridItem
     public bool IsValueSortable { get; set; } = true;
 
     [Parameter]
+    public RenderFragment<TItem>? ContentBeforeName { get; set; }
+
+    [Parameter]
     public RenderFragment<TItem> ContentAfterValue { get; set; } = s_emptyChildContent;
+
+    [Parameter]
+    public RenderFragment<TItem>? ContentInButtonArea { get; set; }
 
     [Parameter]
     public string? HighlightText { get; set; }
@@ -144,6 +157,9 @@ public partial class PropertyGrid<TItem> where TItem : IPropertyGridItem
 
     [Parameter]
     public DataGridGeneratedHeaderType GenerateHeader { get; set; } = DataGridGeneratedHeaderType.Default;
+
+    [Parameter]
+    public DataGridRowSize RowSize { get; set; } = DataGridRowSize.Medium;
 
     [Parameter]
     public string? Class { get; set; }

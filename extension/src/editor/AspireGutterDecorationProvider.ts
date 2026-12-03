@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { getParserForDocument } from './parsers/AppHostResourceParser';
 // Trigger parser self-registration
 import './parsers/csharpAppHostParser';
+import './parsers/goAppHostParser';
 import './parsers/javaAppHostParser';
 import './parsers/jsTsAppHostParser';
 import './parsers/rustAppHostParser';
@@ -87,6 +88,7 @@ export function classifyState(state: string, stateStyle: string, healthStatus: s
         case ResourceState.FailedToStart:
             return exitCode != null && exitCode !== 0 ? 'error' : 'warning';
         case ResourceState.RuntimeUnhealthy:
+        case ResourceState.UnresolvedParameters:
             return 'warning';
         case ResourceState.Starting:
         case ResourceState.Stopping:

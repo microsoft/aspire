@@ -17,17 +17,23 @@ internal sealed class EnvironmentChecker : IEnvironmentChecker
     internal static readonly TimeSpan s_defaultCheckTimeout = TimeSpan.FromSeconds(30);
     internal static readonly TimeSpan s_defaultTotalTimeout = TimeSpan.FromMinutes(2);
 
+    // When the caller cancels, a check may still be releasing external resources (for example the DCP
+    // connection check killing the DCP process tree it started). Exiting before that finishes can leave
+    // those processes orphaned, so give the cancelled check a short, bounded window to clean up.
+    internal static readonly TimeSpan s_cancelledCheckCleanupTimeout = TimeSpan.FromSeconds(5);
+
     private readonly IEnvironmentCheck[] _checks;
     private readonly ILogger<EnvironmentChecker> _logger;
     private readonly TimeSpan _checkTimeout;
     private readonly TimeSpan _totalTimeout;
+    private readonly TimeProvider _timeProvider;
 
     public EnvironmentChecker(IEnumerable<IEnvironmentCheck> checks, ILogger<EnvironmentChecker> logger)
         : this(checks, logger, s_defaultCheckTimeout, s_defaultTotalTimeout)
     {
     }
 
-    internal EnvironmentChecker(IEnumerable<IEnvironmentCheck> checks, ILogger<EnvironmentChecker> logger, TimeSpan checkTimeout, TimeSpan totalTimeout)
+    internal EnvironmentChecker(IEnumerable<IEnvironmentCheck> checks, ILogger<EnvironmentChecker> logger, TimeSpan checkTimeout, TimeSpan totalTimeout, TimeProvider? timeProvider = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(checkTimeout, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(totalTimeout, TimeSpan.Zero);
@@ -36,14 +42,15 @@ internal sealed class EnvironmentChecker : IEnvironmentChecker
         _logger = logger;
         _checkTimeout = checkTimeout;
         _totalTimeout = totalTimeout;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<EnvironmentCheckResult>> CheckAllAsync(CancellationToken cancellationToken = default)
     {
         var results = new List<EnvironmentCheckResult>();
-        using var totalTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        totalTimeoutCts.CancelAfter(_totalTimeout);
+        using var totalTimerCts = new CancellationTokenSource(_totalTimeout, _timeProvider);
+        using var totalTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, totalTimerCts.Token);
 
         // Run all checks in order (by Order property)
         // Continue running remaining checks even if one fails
@@ -51,9 +58,10 @@ internal sealed class EnvironmentChecker : IEnvironmentChecker
         {
             var checkType = check.GetType();
             var checkName = GetCheckName(checkType);
-            using var checkTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(totalTimeoutCts.Token);
-            checkTimeoutCts.CancelAfter(_checkTimeout);
+            using var checkTimerCts = new CancellationTokenSource(_checkTimeout, _timeProvider);
+            using var checkTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(totalTimeoutCts.Token, checkTimerCts.Token);
             var stopwatch = Stopwatch.StartNew();
+            Task<IReadOnlyList<EnvironmentCheckResult>>? checkTask = null;
 
             _logger.LogDebug("Starting environment check {CheckType}.", checkType.Name);
 
@@ -61,7 +69,7 @@ internal sealed class EnvironmentChecker : IEnvironmentChecker
             {
                 // Some checks call synchronous platform APIs before returning their task. Scheduling the
                 // invocation keeps those APIs from preventing the timeout token from being observed here.
-                var checkTask = Task.Run(() => check.CheckAsync(checkTimeoutCts.Token), CancellationToken.None);
+                checkTask = Task.Run(() => check.CheckAsync(checkTimeoutCts.Token), CancellationToken.None);
                 // WaitAsync can time out while a non-cooperative check keeps running. Observe any
                 // exception it produces later because it can no longer reach the catch block below.
                 _ = checkTask.ContinueWith(
@@ -80,7 +88,12 @@ internal sealed class EnvironmentChecker : IEnvironmentChecker
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                // User requested cancellation, stop all checks
+                // User requested cancellation, stop all checks once the cancelled check has released its resources.
+                if (checkTask is not null)
+                {
+                    await WaitForCancelledCheckCleanupAsync(checkTask, checkType).ConfigureAwait(false);
+                }
+
                 throw;
             }
             catch (OperationCanceledException) when (totalTimeoutCts.IsCancellationRequested)
@@ -118,6 +131,26 @@ internal sealed class EnvironmentChecker : IEnvironmentChecker
         }
 
         return results;
+    }
+
+    private async Task WaitForCancelledCheckCleanupAsync(Task checkTask, Type checkType)
+    {
+        try
+        {
+            await checkTask.WaitAsync(s_cancelledCheckCleanupTimeout, _timeProvider).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            _logger.LogDebug(
+                "Environment check {CheckType} did not finish cleaning up within {TimeoutSeconds} seconds of cancellation.",
+                checkType.Name,
+                s_cancelledCheckCleanupTimeout.TotalSeconds);
+        }
+        catch (Exception ex)
+        {
+            // The check is expected to end with cancellation; any other failure is already superseded by it.
+            _logger.LogDebug(ex, "Environment check {CheckType} ended after cancellation.", checkType.Name);
+        }
     }
 
     private static EnvironmentCheckResult CreateTimeoutResult(string name, string message, Type checkType, TimeSpan timeout)
