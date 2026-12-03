@@ -1,0 +1,15 @@
+{
+  "id": "typescript-nuxtapp-web-installer-failed",
+  "type": "main-repository-breakage",
+  "title": "TypeScript SDK validation: NuxtApp web-installer exits 1 so web enters FailedToStart",
+  "error_pattern": "Resource 'web-installer' has entered the 'Finished' state with exit code '1' expected '0'.\nAssertionError [ERR_ASSERTION]: web entered FailedToStart",
+  "occurrences": [
+    {
+      "run_id": 47153743540,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/47153743540",
+      "job": "Tests / Polyglot SDK Validation / TypeScript SDK Validation (Node 24.x), Tests / Polyglot SDK Validation / TypeScript SDK Validation (Node 22.x), Tests / Polyglot SDK Validation / Polyglot Validation Results",
+      "observed_at": "2026-12-03T17:49:57Z",
+      "pr_number": 0
+    }
+  ]
+}

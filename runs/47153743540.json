@@ -1,0 +1,96 @@
+{
+  "run_id": 47153743540,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/47153743540",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-03T17:49:57Z",
+  "verdict": "mixed",
+  "pr": null,
+  "triggering_merge_pr": null,
+  "main_context": {
+    "last_successful_main_sha": "bdb116f921e1cf0e81dd3cccc80fe4632acda039",
+    "failed_sha": "9a46df352983dee8284abeccaca897b1fe52d2ba",
+    "candidate_merge_history_state": "incomplete",
+    "candidate_merges": null
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Hosting.Azure.Tests, Hosting.Azure, Hosting.Azure, tests/Aspire... / Hosting.Azure (ubuntu-latest)",
+      "id": 144440152323,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47153743540/job/144440152323",
+      "classification": "flaky-test",
+      "reason": "Two Azure emulator container tests failed to start their resources (SQL container logged LSA launch failure 0xc0000001); 2406 other tests passed.",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    },
+    {
+      "name": "Tests / Polyglot SDK Validation / TypeScript SDK Validation (Node 24.x)",
+      "id": 144446774164,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47153743540/job/144446774164",
+      "classification": "main-repository-breakage",
+      "reason": "NuxtApp web-installer exited 1 so web entered FailedToStart; same deterministic failure as the Node 22 leg with no infrastructure evidence.",
+      "failed_steps": [
+        "Run TypeScript SDK validation"
+      ]
+    },
+    {
+      "name": "Tests / Polyglot SDK Validation / TypeScript SDK Validation (Node 22.x)",
+      "id": 144446774185,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47153743540/job/144446774185",
+      "classification": "main-repository-breakage",
+      "reason": "NuxtApp web-installer exited 1 so web entered FailedToStart; same deterministic failure as the Node 24 leg with no infrastructure evidence.",
+      "failed_steps": [
+        "Run TypeScript SDK validation"
+      ]
+    },
+    {
+      "name": "Tests / Polyglot SDK Validation / Polyglot Validation Results",
+      "id": 144454833543,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47153743540/job/144454833543",
+      "classification": "main-repository-breakage",
+      "reason": "Aggregation job failed only because the TypeScript SDK validation legs failed.",
+      "failed_steps": [
+        "Check validation results"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Hosting.Azure.Tests.AzureEventHubsExtensionsTests.VerifyAzureEventHubsEmulatorResource(referenceHub: False, hubName: \"random\")",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.Azure.Tests, Hosting.Azure, Hosting.Azure, tests/Aspire... / Hosting.Azure (ubuntu-latest)",
+      "error": "Aspire.Hosting.DistributedApplicationException : Stopped waiting for resource 'eventhubns' to become healthy because it failed to start.",
+      "stack_trace": "   at Aspire.Hosting.ApplicationModel.ResourceNotificationService.WaitForResourceHealthyAsync(String resourceName, WaitBehavior waitBehavior, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/ApplicationModel/ResourceNotificationService.cs:line 278\n   at Aspire.Hosting.ApplicationModel.ResourceNotificationService.WaitForResourceHealthyAsync(String resourceName, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/ApplicationModel/ResourceNotificationService.cs:line 211\n   at Aspire.Hosting.Azure.Tests.AzureEventHubsExtensionsTests.VerifyAzureEventHubsEmulatorResource(Boolean referenceHub, String hubName) in /home/runner/work/aspire/aspire/tests/Aspire.Hosting.Azure.Tests/AzureEventHubsExtensionsTests.cs:line 77\n--- End of stack trace from previous location ---",
+      "standard_output": "| [2026-12-03T17:11:54] Aspire.Hosting.DistributedApplication Information: Aspire AppHost version: 17.1.0-ci\n| [2026-12-03T17:11:54] Aspire.Hosting.DistributedApplication Information: Distributed application starting.\n| [2026-12-03T17:11:54] Aspire.Hosting.DistributedApplication Information: Application host directory is: /home/runner/work/aspire/aspire/tests/Aspire.Hosting.TestUtilities\n| [2026-12-03T17:11:55] Aspire.Hosting.Cli.CliOrphanDetector Debug: No CLI process ID configured. Orphan detection disabled.\n| [2026-12-03T17:11:55] Aspire.Hosting.Cli.BackchannelService Debug: Backchannel socket path was not specified.\n| [2026-12-03T17:11:55] Aspire.Hosting.Backchannel.AuxiliaryBackchannelService Debug: Starting auxiliary backchannel service on socket path: /home/runner/.aspire/cli/bch/KfshLkY6TmI8JUYslOR.4643\n| [2026-12-03T17:11:55] Aspire.Hosting.Backchannel.AuxiliaryBackchannelService Debug: Auxiliary backchannel listening on /home/runner/.aspire/cli/bch/KfshLkY6TmI8JUYslOR.4643\n| [2026-12-03T17:11:55] Aspire.Hosting.Devcontainers.Codespaces.CodespacesResourceUrlRewriterService Trace: Not running in Codespaces, skipping URL rewriting.\n| [2026-12-03T17:11:55] Aspire.Hosting.Dcp.DcpHost Debug: Prepared DCP TLS certificate files for thumbprint 2BC06CD2BE29A1A53C7365BA6A632D946B26BB23.\n| [2026-12-03T17:11:55] Aspire.Hosting.FileSystemService Debug: Allocated temporary directory: /tmp/aspire-dcpddrTKq\n| [2026-12-03T17:11:55] Aspire.Hosting.Dcp.DcpHost Information: Starting DCP with arguments: start-apiserver --monitor 4643 --detach --kubeconfig \"/tmp/aspire-dcpddrTKq/kubeconfig\" --tls-cert-thumbprint \"2BC06CD2BE29A1A53C7365BA6A632D946B26BB23\" --tls-cert-file \"/home/runner/.aspire/dev-certs/https/052E2CA3FADC0E8F2FD9F722CABC9E56BAA25774C4CF8E4E358B7BA2E8DBE79B.crt\" --tls-key-file \"/home/runner/.aspire/dev-certs/https/052E2CA3FADC0E8F2FD9F722CABC9E56BAA25774C4CF8E4E358B7BA2E8DBE79B.key\"\n| [2026-12-03T17:11:55] Aspire.Hosting.Dcp.DcpExecutor Debug: Preparing services. Ports randomized: True\n| [2026-12-03T17:11:55] Aspire.Hosting.ApplicationModel.ResourceNotificationService Trace: Version: 1 Resource azure-environment/azure-environment update published: ResourceType = AzureEnvironmentResource, CreationTimeStamp = 2026-12-03T17:11:54, State = { Text = NotStarted, Style = (null) }, IsHidden = True, HeathStatus = (null), ResourceReady = False, ExitCode = (null), Urls = {  }, EnvironmentVariables = {  }, Properties = {  }, HealthReports = {  }, Commands = { reset-provisioning-state (Reset provisioning state) = Enabled change-azure-context (Change Azure context) = Enabled reprovision-all (Reprovision all) = Enabled delete-azure-resources (Delete Azure resources) = Enabled }\n| [2026-12-03T17:11:55] Aspire.Hosting.ApplicationModel.ResourceNotificationService Trace: Version: 1 Resource eventhubns/eventhubns-bqhkqqhk update published: ResourceType = AzureEventHubsResource, CreationTimeStamp = (null), State = { Text = (null), Style = (null) }, IsHidden = False, HeathStatus = (null), ResourceReady = False, ExitCode = (null), Urls = {  }, EnvironmentVariables = {  }, Properties = {  }, HealthReports = { eventhubns_emulatorhealth_/health_200_check = (null) }, Commands = { start (Start) = Disabled stop (Stop) = Hidden restart (Restart) = Disabled }\n| [2026-12-03T17:11:55] Aspire.Hosting.ApplicationModel.ResourceNotificationService Trace: Version: 1 Resource eventhubns-storage/eventhubns-storage-tpehpdhy update published: ResourceType = AzureStorageResource, CreationTimeStamp = (null), State = { Text = (null), Style = (null) }, IsHidden = False, HeathStatus = (null), ResourceReady = False, ExitCode = (null), Urls = {  }, EnvironmentVariables = {  }, Properties = { resource.parentName = eventhubns-bqhkqqhk }, HealthReports = { eventhubns-storage_check = (null) }, Commands = { start (Start) = Disabled stop (Stop) = Hidden restart (Restart) = Disabled }\n| [2026-12-03T17:11:55] Aspire.Hosting.ApplicationModel.ResourceNotificationService Trace: Versio",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Emulator resource failed to start while the rest of the project passed; concurrent with another container start failure.",
+      "job_id": 144440152323,
+      "execution_id": "662707c5-8864-4c5d-9e77-b12e74d0acf7",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    },
+    {
+      "name": "Aspire.Hosting.Azure.Tests.AzureSqlExtensionsTests.RunAsEmulatorWithDataVolumePersistsStateBetweenContainerRecreations",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.Azure.Tests, Hosting.Azure, Hosting.Azure, tests/Aspire... / Hosting.Azure (ubuntu-latest)",
+      "error": "Aspire.Hosting.DistributedApplicationException : Stopped waiting for resource 'db' to become healthy because it failed to start.",
+      "stack_trace": "   at Aspire.Hosting.ApplicationModel.ResourceNotificationService.WaitForResourceHealthyAsync(String resourceName, WaitBehavior waitBehavior, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/ApplicationModel/ResourceNotificationService.cs:line 278\n   at Aspire.Hosting.ApplicationModel.ResourceNotificationService.WaitForResourceHealthyAsync(String resourceName, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/ApplicationModel/ResourceNotificationService.cs:line 211\n   at Aspire.Hosting.Azure.Tests.AzureSqlExtensionsTests.RunAsEmulatorWithDataVolumePersistsStateBetweenContainerRecreations() in /home/runner/work/aspire/aspire/tests/Aspire.Hosting.Azure.Tests/AzureSqlExtensionsTests.cs:line 184\n--- End of stack trace from previous location ---",
+      "standard_output": "| [2026-12-03T17:12:06] Aspire.Hosting.DistributedApplication Information: Aspire AppHost version: 17.1.0-ci\n| [2026-12-03T17:12:06] Aspire.Hosting.DistributedApplication Information: Distributed application starting.\n| [2026-12-03T17:12:06] Aspire.Hosting.DistributedApplication Information: Application host directory is: /home/runner/work/aspire/aspire/tests/Aspire.Hosting.TestUtilities\n| [2026-12-03T17:12:06] Aspire.Hosting.Cli.CliOrphanDetector Debug: No CLI process ID configured. Orphan detection disabled.\n| [2026-12-03T17:12:06] Aspire.Hosting.Cli.BackchannelService Debug: Backchannel socket path was not specified.\n| [2026-12-03T17:12:06] Aspire.Hosting.Backchannel.AuxiliaryBackchannelService Debug: Starting auxiliary backchannel service on socket path: /home/runner/.aspire/cli/bch/KfshLkY6TmIWw2ionoo.4643\n| [2026-12-03T17:12:06] Aspire.Hosting.Backchannel.AuxiliaryBackchannelService Debug: Auxiliary backchannel listening on /home/runner/.aspire/cli/bch/KfshLkY6TmIWw2ionoo.4643\n| [2026-12-03T17:12:06] Aspire.Hosting.Devcontainers.Codespaces.CodespacesResourceUrlRewriterService Trace: Not running in Codespaces, skipping URL rewriting.\n| [2026-12-03T17:12:06] Aspire.Hosting.Dcp.DcpHost Debug: Prepared DCP TLS certificate files for thumbprint 2BC06CD2BE29A1A53C7365BA6A632D946B26BB23.\n| [2026-12-03T17:12:06] Aspire.Hosting.FileSystemService Debug: Allocated temporary directory: /tmp/aspire-dcp83mRMP\n| [2026-12-03T17:12:06] Aspire.Hosting.Dcp.DcpHost Information: Starting DCP with arguments: start-apiserver --monitor 4643 --detach --kubeconfig \"/tmp/aspire-dcp83mRMP/kubeconfig\" --tls-cert-thumbprint \"2BC06CD2BE29A1A53C7365BA6A632D946B26BB23\" --tls-cert-file \"/home/runner/.aspire/dev-certs/https/052E2CA3FADC0E8F2FD9F722CABC9E56BAA25774C4CF8E4E358B7BA2E8DBE79B.crt\" --tls-key-file \"/home/runner/.aspire/dev-certs/https/052E2CA3FADC0E8F2FD9F722CABC9E56BAA25774C4CF8E4E358B7BA2E8DBE79B.key\"\n| [2026-12-03T17:12:06] Aspire.Hosting.Dcp.DcpExecutor Debug: Preparing services. Ports randomized: True\n| [2026-12-03T17:12:06] Aspire.Hosting.ApplicationModel.ResourceNotificationService Debug: Resource password/password changed state: Waiting -> Running\n| [2026-12-03T17:12:06] Aspire.Hosting.Health.ResourceHealthCheckService Debug: Starting health monitoring for resource 'password'.\n| [2026-12-03T17:12:06] Aspire.Hosting.Health.ResourceHealthCheckService Debug: Resource 'password' has no health checks to monitor.\n| [2026-12-03T17:12:06] Aspire.Hosting.Health.ResourceHealthCheckService Debug: Resource 'password' is ready.\n| [2026-12-03T17:12:06] Aspire.Hosting.Health.ResourceHealthCheckService Debug: Publishing ResourceReadyEvent for 'password'.\n| [2026-12-03T17:12:06] Aspire.Hosting.Health.ResourceHealthCheckService Debug: Waiting for ResourceReadyEvent for 'password'.\n| [2026-12-03T17:12:06] Aspire.Hosting.Health.ResourceHealthCheckService Debug: ResourceReadyEvent for 'password' completed.\n| [2026-12-03T17:12:06] Aspire.Hosting.Health.ResourceHealthCheckService Debug: Publishing the result of ResourceReadyEvent for 'password'.\n| [2026-12-03T17:12:06] Aspire.Hosting.ApplicationModel.ResourceNotificationService Trace: Version: 1 Resource password/password update published: ResourceType = Parameter, CreationTimeStamp = (null), State = { Text = Running, Style = (null) }, IsHidden = False, HeathStatus = Healthy, ResourceReady = False, ExitCode = (null), Urls = {  }, EnvironmentVariables = {  }, Properties = { resource.source = Parameters:password Value = Test-Passw0rd! }, HealthReports = {  }, Commands = {  }\n| [2026-12-03T17:12:06] Aspire.Hosting.ApplicationModel.ResourceNotificationService Trace: Version: 1 Resource azure-environment/azure-environment update published: ResourceType = AzureEnvironmentResource, CreationTimeStamp = 2026-12-03T17:11:53, State = { Text = NotStarted, Style = (null) }, IsHidden = True, HeathStatus = (null), ResourceReady = False, ExitCode = (null), Urls = {  }, EnvironmentVariables = {  }, Properties = {  }, HealthRepo",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "SQL emulator container failed to start with LSA launch error 0xc0000001 inside the container; environmental.",
+      "job_id": 144440152323,
+      "execution_id": "a67f0801-6b86-4e26-a4d4-23cc021afddd",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "azure-hosting-emulator-container-failed-to-start",
+    "typescript-nuxtapp-web-installer-failed"
+  ]
+}
