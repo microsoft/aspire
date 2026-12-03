@@ -372,6 +372,11 @@
         <target state="translated">Podřízené pro: {0}</target>
         <note>{0} is the parent resource name. This is hierarchy, not a dependency.</note>
       </trans-unit>
+      <trans-unit id="ResourcePaneChildResources">
+        <source>Child resources</source>
+        <target state="new">Child resources</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ResourcePaneClose">
         <source>Hide resource list</source>
         <target state="translated">Skrýt seznam prostředků</target>
@@ -418,8 +423,8 @@
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGrouping">
-        <source>Group resources</source>
-        <target state="translated">Seskupit prostředky</target>
+        <source>Group by</source>
+        <target state="needs-review-translation">Seskupit prostředky</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGroupingNone">
@@ -545,41 +550,6 @@
       <trans-unit id="ResourcePaneResourceActions">
         <source>Actions for {0}</source>
         <target state="translated">Akce pro {0}</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionAddHint">
-        <source>Add/remove</source>
-        <target state="translated">Přidat/odebrat</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionCommandChord">
-        <source>⌘ + click</source>
-        <target state="translated">⌘ + kliknutí</target>
-        <note>Resource selection gesture, displayed in a keycap. The symbol refers to the macOS Command key.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionCommandDescription">
-        <source>To add or remove a resource, hold Command while clicking. To select a range, hold Shift while clicking.</source>
-        <target state="translated">Pokud chcete přidat nebo odebrat prostředek, podržte při kliknutí klávesu Command. Pokud chcete vybrat rozsah, podržte při kliknutí klávesu Shift.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionControlChord">
-        <source>Ctrl + click</source>
-        <target state="translated">Ctrl + kliknutí</target>
-        <note>Resource selection gesture, displayed in a keycap.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionControlDescription">
-        <source>To add or remove a resource, hold Control while clicking. To select a range, hold Shift while clicking.</source>
-        <target state="translated">Pokud chcete přidat nebo odebrat prostředek, podržte při kliknutí klávesu Control. Pokud chcete vybrat rozsah, podržte při kliknutí klávesu Shift.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionRangeChord">
-        <source>Shift + click</source>
-        <target state="translated">Shift + kliknutí</target>
-        <note>Resource range selection gesture, displayed in a keycap.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionRangeHint">
-        <source>Select range</source>
-        <target state="translated">Vybrat rozsah</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneTagGroupLabel">

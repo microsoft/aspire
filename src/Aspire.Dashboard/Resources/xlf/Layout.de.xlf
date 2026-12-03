@@ -372,6 +372,11 @@
         <target state="translated">Untergeordnetes Element von {0}</target>
         <note>{0} is the parent resource name. This is hierarchy, not a dependency.</note>
       </trans-unit>
+      <trans-unit id="ResourcePaneChildResources">
+        <source>Child resources</source>
+        <target state="new">Child resources</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ResourcePaneClose">
         <source>Hide resource list</source>
         <target state="translated">Ressourcenliste ausblenden</target>
@@ -418,8 +423,8 @@
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGrouping">
-        <source>Group resources</source>
-        <target state="translated">Ressourcen gruppieren</target>
+        <source>Group by</source>
+        <target state="needs-review-translation">Ressourcen gruppieren</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGroupingNone">
@@ -545,41 +550,6 @@
       <trans-unit id="ResourcePaneResourceActions">
         <source>Actions for {0}</source>
         <target state="translated">Aktionen für „{0}“</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionAddHint">
-        <source>Add/remove</source>
-        <target state="translated">Hinzufügen/Entfernen</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionCommandChord">
-        <source>⌘ + click</source>
-        <target state="translated">⌘ + Klick</target>
-        <note>Resource selection gesture, displayed in a keycap. The symbol refers to the macOS Command key.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionCommandDescription">
-        <source>To add or remove a resource, hold Command while clicking. To select a range, hold Shift while clicking.</source>
-        <target state="translated">Halten Sie beim Klicken die Befehlstaste gedrückt, um eine Ressource hinzuzufügen oder zu entfernen. Halten Sie beim Klicken die Umschalttaste gedrückt, um einen Bereich auszuwählen.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionControlChord">
-        <source>Ctrl + click</source>
-        <target state="translated">STRG + Klicken</target>
-        <note>Resource selection gesture, displayed in a keycap.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionControlDescription">
-        <source>To add or remove a resource, hold Control while clicking. To select a range, hold Shift while clicking.</source>
-        <target state="translated">Halten Sie beim Klicken die Taste STRG gedrückt, um eine Ressource hinzuzufügen oder zu entfernen. Halten Sie beim Klicken die Umschalttaste gedrückt, um einen Bereich auszuwählen.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionRangeChord">
-        <source>Shift + click</source>
-        <target state="translated">Umschalt + Klick</target>
-        <note>Resource range selection gesture, displayed in a keycap.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionRangeHint">
-        <source>Select range</source>
-        <target state="translated">Bereich auswählen</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneTagGroupLabel">

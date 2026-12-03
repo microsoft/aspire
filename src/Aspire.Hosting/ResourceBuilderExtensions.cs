@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPERSISTENCE001 // Persistence annotation APIs are experimental.
 #pragma warning disable ASPIREEXTENSION001 // Debug support annotations are experimental.
 
 using System.Diagnostics.CodeAnalysis;
@@ -33,7 +32,6 @@ namespace Aspire.Hosting;
 /// </summary>
 public static class ResourceBuilderExtensions
 {
-    private const string PersistenceExperimentalDiagnosticId = "ASPIREPERSISTENCE001";
     private static readonly MethodInfo s_dispatchCustomWithReferenceMethod = typeof(ResourceBuilderExtensions).GetMethod(nameof(DispatchCustomWithReference), BindingFlags.NonPublic | BindingFlags.Static)!;
 
     // Mirrors the ATS marshaller's JSON options (camelCase, string enums, millisecond durations, cycle-safe) so that a
@@ -70,7 +68,6 @@ public static class ResourceBuilderExtensions
     /// </remarks>
     /// <ats-remarks />
     /// <exception cref="InvalidOperationException">Thrown when the resource does not support lifetime configuration.</exception>
-    [Experimental(PersistenceExperimentalDiagnosticId, UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     [AspireExport]
     public static IResourceBuilder<T> WithSessionLifetime<T>(this IResourceBuilder<T> builder)
         where T : IResource
@@ -102,7 +99,6 @@ public static class ResourceBuilderExtensions
     /// </remarks>
     /// <ats-remarks />
     /// <exception cref="InvalidOperationException">Thrown when the resource does not support lifetime configuration.</exception>
-    [Experimental(PersistenceExperimentalDiagnosticId, UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     [AspireExport]
     public static IResourceBuilder<T> WithPersistentLifetime<T>(this IResourceBuilder<T> builder)
         where T : IResource
@@ -126,7 +122,6 @@ public static class ResourceBuilderExtensions
     /// changes to the source resource are reflected by this resource.
     /// </remarks>
     /// <exception cref="InvalidOperationException">Thrown when the resource does not support lifetime configuration.</exception>
-    [Experimental(PersistenceExperimentalDiagnosticId, UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     [AspireExport]
     public static IResourceBuilder<T> WithLifetimeOf<T, TSource>(this IResourceBuilder<T> builder, IResourceBuilder<TSource> sourceBuilder)
         where T : IResource
@@ -175,7 +170,6 @@ public static class ResourceBuilderExtensions
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="parentProcessId"/> is less than or equal to zero.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="parentProcessId"/> does not identify a running process.</exception>
     /// <exception cref="InvalidOperationException">Thrown when the resource does not support lifetime configuration.</exception>
-    [Experimental(PersistenceExperimentalDiagnosticId, UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     [AspireExport]
     public static IResourceBuilder<T> WithParentProcessLifetime<T>(this IResourceBuilder<T> builder, int parentProcessId)
         where T : IResource
@@ -455,7 +449,7 @@ public static class ResourceBuilderExtensions
                 // In publish mode we can't validate the parameter value so we'll just use it without validating.
                 if (!context.ExecutionContext.IsPublishMode)
                 {
-                    var url = await externalService.Resource.UrlParameter.GetValueAsync(context.CancellationToken).ConfigureAwait(false);
+                    var url = await externalService.Resource.UrlParameter.GetValueAsync(new ValueProviderContext { ExecutionContext = context.ExecutionContext, Caller = builder.Resource }, context.CancellationToken).ConfigureAwait(false);
                     if (!ExternalServiceResource.UrlIsValidForExternalService(url, out var _, out var message))
                     {
                         throw new DistributedApplicationException($"The URL parameter '{externalService.Resource.UrlParameter.Name}' for source resource '{externalService.Resource.Name}' is invalid while configuring target resource '{builder.Resource.Name}': {message}");
@@ -1651,7 +1645,7 @@ public static class ResourceBuilderExtensions
                     discoveryEnvVarName = $"services__{externalService.Resource.Name}__default__0";
                     endpointEnvVarName = encodedResourceName.ToUpperInvariant();
                 }
-                else if (ExternalServiceResource.UrlIsValidForExternalService(await externalService.Resource.UrlParameter.GetValueAsync(context.CancellationToken).ConfigureAwait(false), out var uri, out var message))
+                else if (ExternalServiceResource.UrlIsValidForExternalService(await externalService.Resource.UrlParameter.GetValueAsync(new ValueProviderContext { ExecutionContext = context.ExecutionContext, Caller = builder.Resource }, context.CancellationToken).ConfigureAwait(false), out var uri, out var message))
                 {
                     discoveryEnvVarName = $"services__{externalService.Resource.Name}__{uri.Scheme}__0";
                     var encodedScheme = EnvironmentVariableNameEncoder.Encode(uri.Scheme);
@@ -2455,7 +2449,8 @@ public static class ResourceBuilderExtensions
         return builder.WithAnnotation(new ResourceUrlsCallbackAnnotation(async c =>
         {
             var endpoint = url.ValueProviders.OfType<EndpointReference>().FirstOrDefault();
-            var urlValue = await url.GetValueAsync(c.CancellationToken).ConfigureAwait(false);
+            var urlValue = await url.GetValueAsync(
+                ValueProviderContext.ForHost(c.ExecutionContext, c.Resource), c.CancellationToken).ConfigureAwait(false);
             if (!string.IsNullOrEmpty(urlValue))
             {
                 c.Urls.Add(new() { Endpoint = endpoint, Url = urlValue, DisplayText = displayText });
