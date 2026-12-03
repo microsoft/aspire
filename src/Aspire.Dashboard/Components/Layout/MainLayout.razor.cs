@@ -19,6 +19,7 @@ namespace Aspire.Dashboard.Components.Layout;
 public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
 {
     private bool _isNavMenuOpen;
+    private bool _hasRendered;
     private bool _isDisposing;
 
     private bool _runSelectionChanged;
@@ -31,6 +32,7 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
     private IDisposable? _themeChangedSubscription;
     private IDisposable? _locationChangingRegistration;
     private IJSObjectReference? _jsModule;
+    private Task<IJSObjectReference>? _jsModuleTask;
     private IJSObjectReference? _keyboardHandlers;
     private DotNetObjectReference<ShortcutManager>? _shortcutManagerReference;
     private DotNetObjectReference<MainLayout>? _layoutReference;
@@ -127,38 +129,13 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
         await DashboardAuthenticationState.EnsureAuthenticatedAsync(Options.CurrentValue, AuthenticationState);
 
         ViewPreferences.Changed += OnViewPreferencesChanged;
-        await ViewPreferences.EnsureLoadedAsync();
-
-        if (RunStore.SupportsRunSelection)
-        {
-            var selectedRunResult = await SessionStorage.GetAsync<string>(BrowserStorageKeys.SelectedDashboardRunId);
-            var selectedRunId = selectedRunResult is { Success: true } ? selectedRunResult.Value : null;
-            if (!_runSelectionChanged && !string.IsNullOrEmpty(selectedRunId))
-            {
-                try
-                {
-                    RunSelection.SelectRun(selectedRunId);
-                }
-                catch (Exception exception)
-                {
-                    Logger.LogError(exception, "Failed to restore dashboard run '{RunId}'. Falling back to the current run.", selectedRunId);
-                    RunSelection.SelectRun(runId: null);
-                }
-
-                if (RunSelection.SelectedRun.IsCurrent)
-                {
-                    await SessionStorage.SetAsync(BrowserStorageKeys.SelectedDashboardRunId, string.Empty);
-                }
-            }
-        }
-
         NotificationService.OnChange += HandleNotificationsChanged;
 
         // Theme change can be triggered from the settings dialog. This logic applies the new theme to the browser window.
         // Note that this event could be raised from a settings dialog opened in a different browser window.
         _themeChangedSubscription = ThemeManager.OnThemeChanged(async () =>
         {
-            if (_jsModule is not null)
+            if (_hasRendered && !_isDisposing)
             {
                 var newValue = ThemeManager.SelectedTheme!;
                 await ApplyThemeAsync(newValue);
@@ -182,18 +159,20 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
 
         try
         {
-            var result = await JS.InvokeAsync<BrowserInfo>("window.getBrowserInfo");
-            TimeProvider.SetBrowserTimeZone(result.TimeZone);
-            TimeProvider.SetBrowserTimeFormat(result.Is24HourTime ? TimeFormat.TwentyFourHour : TimeFormat.TwelveHour);
-            TelemetryContextProvider.SetBrowserUserAgent(result.UserAgent);
+            // The layout's own local storage settings share one browser call. The dismissed keys are only needed
+            // when there is an unsecured endpoint message to show.
+            var unsecuredEndpointsMessage = GetUnsecuredEndpointsMessage();
+            var storedSettingsTask = LocalStorage.ReadSnapshotAsync(unsecuredEndpointsMessage is null
+                ? [BrowserStorageKeys.TimeFormat]
+                : [BrowserStorageKeys.TimeFormat, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey]);
 
-            var timeFormatResult = await LocalStorage.GetAsync<TimeFormat>(BrowserStorageKeys.TimeFormat);
-            if (timeFormatResult.Success)
-            {
-                TimeProvider.SetConfiguredTimeFormat(timeFormatResult.Value);
-            }
-
-            await DisplayUnsecuredEndpointsMessageAsync();
+            // Run independent browser storage and JS interop reads concurrently so Blazor Server
+            // pipelines them in a single round-trip wave instead of awaiting each sequentially.
+            await Task.WhenAll(
+                ViewPreferences.EnsureLoadedAsync(),
+                RestoreSelectedRunAsync(),
+                InitializeBrowserInfoAsync(storedSettingsTask),
+                DisplayStartupMessagesAsync(unsecuredEndpointsMessage, storedSettingsTask));
         }
         catch (JSDisconnectedException ex)
         {
@@ -205,7 +184,72 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
         }
     }
 
-    private async Task DisplayUnsecuredEndpointsMessageAsync()
+    private async Task DisplayStartupMessagesAsync(string? unsecuredEndpointsMessage, Task<ILocalStorageSnapshot> storedSettingsTask)
+    {
+        if (unsecuredEndpointsMessage is null)
+        {
+            return;
+        }
+
+        // Check UnsecuredTelemetryMessageDismissedKey for backwards compatibility.
+        var storedSettings = await storedSettingsTask;
+        if (!IsDismissed(storedSettings, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey) &&
+            !IsDismissed(storedSettings, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey))
+        {
+            await ShowUnsecuredEndpointsMessageAsync(unsecuredEndpointsMessage);
+        }
+
+        static bool IsDismissed(ILocalStorageSnapshot snapshot, string key)
+        {
+            var result = snapshot.GetUnprotected<bool>(key);
+            return result.Success && result.Value;
+        }
+    }
+
+    private async Task RestoreSelectedRunAsync()
+    {
+        if (!RunStore.SupportsRunSelection)
+        {
+            return;
+        }
+
+        var selectedRunResult = await SessionStorage.GetAsync<string>(BrowserStorageKeys.SelectedDashboardRunId);
+        var selectedRunId = selectedRunResult is { Success: true } ? selectedRunResult.Value : null;
+        if (!_runSelectionChanged && !string.IsNullOrEmpty(selectedRunId))
+        {
+            try
+            {
+                RunSelection.SelectRun(selectedRunId);
+            }
+            catch (Exception exception)
+            {
+                Logger.LogError(exception, "Failed to restore dashboard run '{RunId}'. Falling back to the current run.", selectedRunId);
+                RunSelection.SelectRun(runId: null);
+            }
+
+            if (RunSelection.SelectedRun.IsCurrent)
+            {
+                await SessionStorage.SetAsync(BrowserStorageKeys.SelectedDashboardRunId, string.Empty);
+            }
+        }
+    }
+
+    private async Task InitializeBrowserInfoAsync(Task<ILocalStorageSnapshot> storedSettingsTask)
+    {
+        var result = await JS.InvokeAsync<BrowserInfo>("window.getBrowserInfo");
+        TimeProvider.SetBrowserTimeZone(result.TimeZone);
+        TimeProvider.SetBrowserTimeFormat(result.Is24HourTime ? TimeFormat.TwentyFourHour : TimeFormat.TwelveHour);
+        TelemetryContextProvider.SetBrowserUserAgent(result.UserAgent);
+
+        // Apply the stored time format after the browser's so the user's configured choice wins.
+        var timeFormatResult = (await storedSettingsTask).Get<TimeFormat>(BrowserStorageKeys.TimeFormat);
+        if (timeFormatResult.Success)
+        {
+            TimeProvider.SetConfiguredTimeFormat(timeFormatResult.Value);
+        }
+    }
+
+    private string? GetUnsecuredEndpointsMessage()
     {
         var unsecuredEndpointsMessage = new StringBuilder();
         if (ShouldShowUnsecuredTelemetryMessage())
@@ -217,33 +261,22 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
             unsecuredEndpointsMessage.AppendLine(Loc[nameof(Resources.Layout.MessageUnsecuredEndpointApiBody)]);
         }
 
-        if (unsecuredEndpointsMessage.Length > 0)
-        {
-            // Check UnsecuredTelemetryMessageDismissedKey for backwards compatibility.
-            var skipMessage = (await ShouldSkipMessageAsync(LocalStorage, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey) ||
-                await ShouldSkipMessageAsync(LocalStorage, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey));
+        return unsecuredEndpointsMessage.Length > 0 ? unsecuredEndpointsMessage.ToString() : null;
+    }
 
-            if (!skipMessage)
+    private Task ShowUnsecuredEndpointsMessageAsync(string unsecuredEndpointsMessage)
+    {
+        return MessageService.ShowAsync(
+            new DashboardMessageBarContent
             {
-                await MessageService.ShowAsync(
-                    new DashboardMessageBarContent
-                    {
-                        Title = Loc[nameof(Resources.Layout.MessageUnsecuredEndpointTitle)],
-                        Message = unsecuredEndpointsMessage.ToString(),
-                        LinkText = Loc[nameof(Resources.Layout.MessageUnsecuredEndpointLink)],
-                        LinkUrl = "https://aka.ms/aspire/api-endpoint-unsecured"
-                    },
-                    MessageBarIntent.Warning,
-                    DashboardUIHelpers.MessageBarSection,
-                    _ => LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true));
-            }
-        }
-
-        static async Task<bool> ShouldSkipMessageAsync(ILocalStorage localStorage, string storageKey)
-        {
-            var dismissedResult = await localStorage.GetUnprotectedAsync<bool>(storageKey);
-            return dismissedResult.Success && dismissedResult.Value;
-        }
+                Title = Loc[nameof(Resources.Layout.MessageUnsecuredEndpointTitle)],
+                Message = unsecuredEndpointsMessage,
+                LinkText = Loc[nameof(Resources.Layout.MessageUnsecuredEndpointLink)],
+                LinkUrl = "https://aka.ms/aspire/api-endpoint-unsecured"
+            },
+            MessageBarIntent.Warning,
+            DashboardUIHelpers.MessageBarSection,
+            _ => LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true));
     }
 
     private bool ShouldShowUnsecuredTelemetryMessage()
@@ -261,17 +294,88 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
                Options.CurrentValue.Api.AuthMode == ApiAuthMode.Unsecured;
     }
 
+    private static ThemeMode GetThemeMode(string theme) => theme switch
+    {
+        ThemeManager.ThemeSettingDark => ThemeMode.Dark,
+        ThemeManager.ThemeSettingLight => ThemeMode.Light,
+        _ => ThemeMode.System
+    };
+
     private async Task ApplyThemeAsync(string theme)
     {
-        var mode = theme switch
-        {
-            ThemeManager.ThemeSettingDark => ThemeMode.Dark,
-            ThemeManager.ThemeSettingLight => ThemeMode.Light,
-            _ => ThemeMode.System
-        };
+        var setFluentThemeTask = FluentThemeService.SetThemeAsync(GetThemeMode(theme));
+        var moduleTask = GetThemeModuleAsync();
 
-        await FluentThemeService.SetThemeAsync(mode);
-        ThemeManager.EffectiveTheme = await _jsModule!.InvokeAsync<string>("updateTheme", theme);
+        await Task.WhenAll(setFluentThemeTask, moduleTask);
+        if (!_isDisposing && moduleTask.Result is { } module)
+        {
+            ThemeManager.EffectiveTheme = await module.InvokeAsync<string>("updateTheme", theme);
+        }
+    }
+
+    private async Task<IJSObjectReference?> GetThemeModuleAsync()
+    {
+        if (_jsModule is not null)
+        {
+            return _jsModule;
+        }
+
+        if (_isDisposing)
+        {
+            return null;
+        }
+
+        var moduleTask = _jsModuleTask ??= JS.InvokeAsync<IJSObjectReference>("import", $"/{Assets["js/app-theme.js"]}").AsTask();
+        try
+        {
+            var module = await moduleTask;
+            if (_isDisposing)
+            {
+                if (ReferenceEquals(_jsModuleTask, moduleTask))
+                {
+                    _jsModuleTask = null;
+                    await JSInteropHelpers.SafeDisposeAsync(module);
+                }
+                return null;
+            }
+
+            return _jsModule = module;
+        }
+        catch
+        {
+            if (ReferenceEquals(_jsModuleTask, moduleTask))
+            {
+                _jsModuleTask = null;
+            }
+            throw;
+        }
+    }
+
+    private async Task InitializeThemeAsync()
+    {
+        await ThemeManager.EnsureInitializedAsync();
+
+        // app-theme-bootstrap.js and app-theme.js already applied the initial theme and refreshed the
+        // theme cookie before Blazor booted, and ThemeManager.EnsureInitializedAsync() populated
+        // EffectiveTheme from the browser. Only Fluent's theme service needs the initial mode here;
+        // app-theme.js is imported lazily if the user later changes the theme in Settings.
+        await FluentThemeService.SetThemeAsync(GetThemeMode(ThemeManager.SelectedTheme ?? ThemeManager.ThemeSettingSystem));
+    }
+
+    private async Task RegisterGlobalKeydownListenerAsync()
+    {
+        _shortcutManagerReference = DotNetObjectReference.Create(ShortcutManager);
+        _layoutReference = DotNetObjectReference.Create(this);
+        var keyboardHandlers = await JS.InvokeAsync<IJSObjectReference>("window.registerGlobalKeydownListener", _shortcutManagerReference);
+        if (_isDisposing)
+        {
+            await JS.InvokeVoidAsync("window.unregisterGlobalKeydownListener", keyboardHandlers);
+            await JSInteropHelpers.SafeDisposeAsync(keyboardHandlers);
+            return;
+        }
+
+        _keyboardHandlers = keyboardHandlers;
+        ShortcutManager.AddGlobalKeydownListener(this);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -285,13 +389,10 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
         {
             if (firstRender)
             {
-                _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", $"/{Assets["js/app-theme.js"]}");
-                await ThemeManager.EnsureInitializedAsync();
-                await ApplyThemeAsync(ThemeManager.SelectedTheme ?? ThemeManager.ThemeSettingSystem);
-                _shortcutManagerReference = DotNetObjectReference.Create(ShortcutManager);
-                _layoutReference = DotNetObjectReference.Create(this);
-                _keyboardHandlers = await JS.InvokeAsync<IJSObjectReference>("window.registerGlobalKeydownListener", _shortcutManagerReference);
-                ShortcutManager.AddGlobalKeydownListener(this);
+                _hasRendered = true;
+                await Task.WhenAll(
+                    InitializeThemeAsync(),
+                    RegisterGlobalKeydownListenerAsync());
             }
 
             if (_pendingReturnFocusElementId is { } elementId && _openPageDialog is null)
@@ -573,8 +674,7 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
         AspireKeyboardShortcut.Settings,
         AspireKeyboardShortcut.GoToStructuredLogs,
         AspireKeyboardShortcut.GoToTraces,
-        AspireKeyboardShortcut.GoToMetrics,
-        AspireKeyboardShortcut.GoToTelemetrySources
+        AspireKeyboardShortcut.GoToMetrics
     };
 
     private static readonly IReadOnlySet<AspireKeyboardShortcut> s_resourceServiceSubscribedShortcuts = new HashSet<AspireKeyboardShortcut>(
@@ -646,9 +746,6 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
                 break;
             case AspireKeyboardShortcut.GoToExtensions when DashboardClient.IsEnabled:
                 NavigationManager.NavigateTo(DashboardUrls.ExtensionsUrl());
-                break;
-            case AspireKeyboardShortcut.GoToTelemetrySources:
-                NavigationManager.NavigateTo(DashboardUrls.TelemetrySourcesUrl());
                 break;
         }
     }

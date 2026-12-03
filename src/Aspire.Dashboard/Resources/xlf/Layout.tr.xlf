@@ -372,6 +372,11 @@
         <target state="translated">{0} öğesinin alt öğesi</target>
         <note>{0} is the parent resource name. This is hierarchy, not a dependency.</note>
       </trans-unit>
+      <trans-unit id="ResourcePaneChildResources">
+        <source>Child resources</source>
+        <target state="new">Child resources</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ResourcePaneClose">
         <source>Hide resource list</source>
         <target state="translated">Kaynak listesini gizle</target>
@@ -418,8 +423,8 @@
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGrouping">
-        <source>Group resources</source>
-        <target state="translated">Grup kaynakları</target>
+        <source>Group by</source>
+        <target state="needs-review-translation">Grup kaynakları</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGroupingNone">
@@ -547,41 +552,6 @@
         <target state="translated">{0} için eylemler</target>
         <note />
       </trans-unit>
-      <trans-unit id="ResourcePaneSelectionAddHint">
-        <source>Add/remove</source>
-        <target state="translated">Ekle/kaldır</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionCommandChord">
-        <source>⌘ + click</source>
-        <target state="translated">⌘ + tıklama</target>
-        <note>Resource selection gesture, displayed in a keycap. The symbol refers to the macOS Command key.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionCommandDescription">
-        <source>To add or remove a resource, hold Command while clicking. To select a range, hold Shift while clicking.</source>
-        <target state="translated">Bir kaynak eklemek veya kaldırmak için, tıklarken Command tuşunu basılı tutun. Bir aralık seçmek için, tıklarken Shift tuşunu basılı tutun.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionControlChord">
-        <source>Ctrl + click</source>
-        <target state="translated">Ctrl + tıklama</target>
-        <note>Resource selection gesture, displayed in a keycap.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionControlDescription">
-        <source>To add or remove a resource, hold Control while clicking. To select a range, hold Shift while clicking.</source>
-        <target state="translated">Bir kaynak eklemek veya kaldırmak için, tıklarken Control tuşunu basılı tutun. Bir aralık seçmek için, tıklarken Shift tuşunu basılı tutun.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionRangeChord">
-        <source>Shift + click</source>
-        <target state="translated">Shift + tıklama</target>
-        <note>Resource range selection gesture, displayed in a keycap.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneSelectionRangeHint">
-        <source>Select range</source>
-        <target state="translated">Aralık seçin</target>
-        <note />
-      </trans-unit>
       <trans-unit id="ResourcePaneTagGroupLabel">
         <source>{0}, {1}</source>
         <target state="translated">{0}, {1}</target>
@@ -592,14 +562,14 @@
         <target state="translated">Genişlet veya daralt: {0}</target>
         <note>{0} is the group name</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneTelemetryOnly">
+      <trans-unit id="ResourcePaneTelemetryOnlyGroup">
         <source>Telemetry sources</source>
         <target state="translated">Telemetri kaynakları</target>
         <note />
       </trans-unit>
-      <trans-unit id="ResourcePaneTelemetryOnlyGroup">
-        <source>Telemetry sources</source>
-        <target state="translated">Telemetri kaynakları</target>
+      <trans-unit id="ResourcePaneTelemetrySourceNoConsoleLogs">
+        <source>Telemetry sources do not produce console logs.</source>
+        <target state="new">Telemetry sources do not produce console logs.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneUntaggedGroup">

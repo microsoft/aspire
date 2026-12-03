@@ -45,6 +45,9 @@
                                         Title="@filterTitle"
                                         Groups="@GetFilterGroups"
                                         Resources="@GetFilterCountResources"
+                                        ShowHiddenResources="@_filter.ShowHiddenResources"
+                                        ShowHiddenResourcesChanged="@SetShowHiddenResourcesFromFilterAsync"
+                                        GetHiddenResourceCount="@GetHiddenResourceCount"
                                         @* The popover stays open when a value changes. Handling the callback re-renders the pane. *@
                                         OnChanged="@(() => Task.CompletedTask)" />
                     <AspireMenuButton MenuButtonId="@GroupingButtonId"
@@ -55,7 +58,7 @@
                                       IconCustomColor="currentColor"
                                       ItemsProvider="@GetGroupingMenuItems"
                                       data-tooltip-positioning="above"
-                                      Title="@Loc[nameof(Dashboard.Resources.Layout.ResourcePaneGrouping)]" />
+                                      Title="@ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesChangeViewOptions)]" />
                 }
 
                 @* On home the drawer is the page, so there's nothing beneath it to close to. *@
@@ -141,22 +144,6 @@
                 }
             </nav>
 
-            @if (!isDesktop)
-            {
-                <div class="resource-pane-foot">
-                    <span role="img" aria-label="@GetPaneCountText(paneResourceCount, paneParameterCount, paneTelemetrySourceCount)">
-                        @RenderPaneCounts(paneResourceCount, paneParameterCount, paneTelemetrySourceCount)
-                    </span>
-                    @if (DashboardClient.IsEnabled)
-                    {
-                        <AspireMenuButton ButtonAppearance="ButtonAppearance.Transparent"
-                                          Icon="@(new Icons.Regular.Size16.MoreHorizontal())"
-                                          ItemsProvider="@(() => _paneMenuItems)"
-                                          Title="@ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesChangeViewOptions)]" />
-                    }
-                </div>
-            }
-
             </div>
             @if (isDesktop && !_isPaneFullCanvas && !showCollapsedPane)
             {
@@ -238,53 +225,23 @@
                  inert="@(_isPaneFullCanvas || _isPaneSelectionReveal || (!isDesktop && _isDrawerOpen))"
                  aria-hidden="@(_isPaneFullCanvas || _isPaneSelectionReveal || (!isDesktop && _isDrawerOpen) ? "true" : null)">
             <div class="resource-tab-body">
-                <CascadingValue Value="this" IsFixed="true" @key="IsTelemetryPane">
-                    @Body
+                <CascadingValue Value="this" IsFixed="true">
+                    <CascadingValue Name="@nameof(ShowHiddenResources)" Value="@ShowHiddenResources">
+                        @Body
+                    </CascadingValue>
                 </CascadingValue>
             </div>
         </section>
 
-        @* The footer is desktop only. Narrow screens need the height for content. *@
+        @* The status bar is desktop only, as narrow screens need the height for content. It's beside the resource list
+           rather than under it, and only pages put content in it, such as a count of items or that capture is paused.
+           When the page has nothing to show, CSS hides it (see .resource-workspace-foot), so the content takes its
+           height. *@
         @if (isDesktop)
         {
             <footer class="resource-workspace-foot">
-                <div class="resource-pane-foot" inert="@showCollapsedPane" aria-hidden="@(showCollapsedPane ? "true" : null)">
-                    <span role="img" aria-label="@GetPaneCountText(paneResourceCount, paneParameterCount, paneTelemetrySourceCount)">
-                        @RenderPaneCounts(paneResourceCount, paneParameterCount, paneTelemetrySourceCount)
-                    </span>
-                    @if (_usesCommandSelectionModifier is { } usesCommand)
-                    {
-                        <span class="resource-selection-hint" role="note" tabindex="0" aria-label="@Loc[usesCommand ? nameof(Dashboard.Resources.Layout.ResourcePaneSelectionCommandDescription) : nameof(Dashboard.Resources.Layout.ResourcePaneSelectionControlDescription)]">
-                            <span class="resource-selection-instruction" aria-hidden="true">
-                                <kbd>@Loc[usesCommand ? nameof(Dashboard.Resources.Layout.ResourcePaneSelectionCommandChord) : nameof(Dashboard.Resources.Layout.ResourcePaneSelectionControlChord)]</kbd>
-                                <span>@Loc[nameof(Dashboard.Resources.Layout.ResourcePaneSelectionAddHint)]</span>
-                            </span>
-                            <span class="resource-selection-instruction" aria-hidden="true">
-                                <kbd>@Loc[nameof(Dashboard.Resources.Layout.ResourcePaneSelectionRangeChord)]</kbd>
-                                <span>@Loc[nameof(Dashboard.Resources.Layout.ResourcePaneSelectionRangeHint)]</span>
-                            </span>
-                        </span>
-                    }
-                    <div class="resource-pane-foot-actions">
-                        @if (DashboardClient.IsEnabled)
-                        {
-                            <AspireMenuButton ButtonAppearance="ButtonAppearance.Transparent"
-                                              Icon="@(new Icons.Regular.Size16.MoreHorizontal())"
-                                              ItemsProvider="@(() => _paneMenuItems)"
-                                              Title="@ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesChangeViewOptions)]" />
-                        }
-                    </div>
-                </div>
-                <div class="resource-content-foot">
-                    @if (SelectedResource is { IsParameter: false } footerResource)
-                    {
-                        <div class="resource-footer-status">
-                            @{ RenderSelectedResourceMeta(__builder, footerResource); }
-                        </div>
-                    }
-                    <div class="resource-footer-page-status">
-                        <SectionOutlet SectionName="@FooterStatusSectionName" />
-                    </div>
+                <div class="resource-footer-page-status">
+                    <SectionOutlet SectionName="@FooterStatusSectionName" />
                 </div>
             </footer>
         }
@@ -337,23 +294,26 @@
                 <span class="resource-tag-name"><FluentHighlighter HighlightedText="@_filter.TextFilter" Text="@groupName" /></span>
                 <span class="aspire-count-badge aspire-count-badge-compact resource-tag-count" aria-hidden="true">@resourceNames.Count</span>
             </a>
-            <div class="resource-tag-actions">
-                <AspireMenuButton ButtonAppearance="ButtonAppearance.Transparent"
-                                  ButtonClass="resource-tag-header-button resource-tag-action"
-                                  Icon="@(new Icons.Regular.Size16.MoreHorizontal())"
-                                  ItemsProvider="@(() => GetPaneGroupMenuItems(groupKey, groupName, isTag: actionTag is not null))"
-                                  RefreshItemsWhileOpen="false"
-                                  Title="@(actionTag is not null
-                                      ? ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesGraphTagActionsButton), actionTag]
-                                      : Loc[nameof(Dashboard.Resources.Layout.ResourcePaneResourceActions), groupName])" />
-            </div>
+            @if (groupKey != TelemetrySectionKey)
+            {
+                <div class="resource-tag-actions">
+                    <AspireMenuButton ButtonAppearance="ButtonAppearance.Transparent"
+                                      ButtonClass="resource-tag-header-button resource-tag-action"
+                                      Icon="@(new Icons.Regular.Size16.MoreHorizontal())"
+                                      ItemsProvider="@(() => GetPaneGroupMenuItems(groupKey, groupName, isTag: actionTag is not null))"
+                                      RefreshItemsWhileOpen="false"
+                                      Title="@(actionTag is not null
+                                          ? ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesGraphTagActionsButton), actionTag]
+                                          : Loc[nameof(Dashboard.Resources.Layout.ResourcePaneResourceActions), groupName])" />
+                </div>
+            }
             <FluentButton Appearance="ButtonAppearance.Transparent"
                           Class="@($"resource-tag-header-button resource-row-toggle {(isCollapsed ? "collapsed" : null)}")"
                           IconOnly="true"
                           role="button"
                           aria-expanded="@((!isCollapsed).ToString().ToLowerInvariant())"
                           aria-label="@string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourcePaneTagGroupToggle)], groupName)"
-                          OnClick="@(() => ToggleCollapsedGroup(groupKey))">
+                          OnClick="@(() => ToggleCollapsedGroupAsync(groupKey))">
                 <FluentIcon Value="@(new Icons.Regular.Size12.ChevronDown())" Color="Color.Custom" CustomColor="currentColor" />
             </FluentButton>
         </div>
@@ -405,13 +365,14 @@
         @foreach (var telemetryResource in rows)
         {
             var name = telemetryResource.Name;
+            var displayName = telemetryResource.DisplayName;
             var isSelected = IsSelected(name);
             var unavailableReason = GetTelemetryRowUnavailableReason(telemetryResource.Resource);
             <div class="resource-row resource-row-kind-telemetry @(isSelected ? "selected" : null) @(unavailableReason is not null ? "resource-row-unavailable" : null)" @key="@($"otlp:{name}")">
                 <a class="resource-row-link"
                    href="@GetRowUrl(name)"
                    aria-current="@GetRowAriaCurrent(isSelected)"
-                   aria-label="@name"
+                   aria-label="@displayName"
                    aria-description="@GetTelemetryRowAccessibilityDescription(telemetryResource.Resource, unavailableReason)"
                    data-tooltip="@unavailableReason"
                    data-resource-unavailable-reason="@unavailableReason"
@@ -420,12 +381,12 @@
                     <span class="resource-row-icon">
                         <FluentIcon Width="16px"
                                     Color="Color.Custom"
-                                    CustomColor="@(unavailableReason is not null ? "var(--colorNeutralForeground3)" : "var(--resource-row-kind-accent)")"
-                                    Value="@(new Icons.Regular.Size16.DataUsage())" />
+                                    CustomColor="@GetRowIconColor(displayName, unavailableReason is not null)"
+                                    Value="@(new Icons.Filled.Size16.DataUsage())" />
                     </span>
                     <span class="resource-row-text">
                         <span class="resource-row-title">
-                            <span class="resource-row-name"><FluentHighlighter HighlightedText="@_filter.TextFilter" Text="@name" /></span>
+                            <span class="resource-row-name"><FluentHighlighter HighlightedText="@_filter.TextFilter" Text="@displayName" /></span>
                         </span>
                         @if (!IsCompact)
                         {
@@ -634,8 +595,8 @@
             <span class="resource-header-icon">
                 <FluentIcon Width="@iconWidth"
                             Color="Color.Custom"
-                            CustomColor="@ColorGenerator.Instance.GetColorVariableByKey(telemetryOnly.Name)"
-                            Value="@(new Icons.Regular.Size20.DataUsage())" />
+                            CustomColor="@ColorGenerator.Instance.GetColorVariableByKey(telemetryOnly.DisplayName)"
+                            Value="@(new Icons.Filled.Size20.DataUsage())" />
             </span>
         }
         else if (IsMultiSelection)
@@ -704,7 +665,7 @@
         {
             <div class="resource-header-text">
                 <div class="resource-header-title">
-                    @{ RenderTitle(__builder, telemetryOnly.Name, isDesktop); }
+                    @{ RenderTitle(__builder, telemetryOnly.DisplayName, isDesktop); }
                 </div>
             </div>
         }
@@ -749,30 +710,6 @@
             </div>
         }
     </div>
-    }
-
-    private void RenderSelectedResourceMeta(RenderTreeBuilder __builder, ResourceViewModel resource)
-    {
-        var selectedState = ResourceStateViewModel.GetStateViewModel(resource, ColumnsLoc);
-        var urls = ResourceUrlHelpers.GetUrls(resource, includeInternalUrls: false, includeNonEndpointUrls: true);
-
-        <span class="state-pill @GetStateClass(resource)">
-            <FluentIcon Value="@selectedState.Icon" Width="12px" Color="Color.Custom" CustomColor="currentColor" />
-            @selectedState.Text
-        </span>
-        <span class="resource-status-type">@GetResourceTypeLabel(resource)</span>
-        @if (resource.StartTimeStamp is not null)
-        {
-            <span class="resource-header-sep" aria-hidden="true">·</span>
-            <span>@Loc[nameof(Dashboard.Resources.Layout.ResourceHeaderStarted)] <StartTimeColumnDisplay Resource="@resource" /></span>
-        }
-        @if (urls.Count > 0)
-        {
-            <span class="resource-header-sep" aria-hidden="true">·</span>
-            <span class="resource-header-urls">
-                <UrlsColumnDisplay Resource="@resource" HasMultipleReplicas="@HasMultipleReplicas(resource)" DisplayedUrls="@urls" UseNeutralOverflowButton="true" />
-            </span>
-        }
     }
 
     private void RenderTabNavigation(RenderTreeBuilder __builder)
@@ -1128,10 +1065,7 @@
 
     private void RenderRowIcon(RenderTreeBuilder __builder, ResourceRowContext item)
     {
-        var iconColor = item.UnavailableReason is not null
-            ? "var(--colorNeutralForeground3)"
-            : $"var(--resource-row-icon-forced-color, {ColorGenerator.Instance.GetColorVariableByKey(item.Name)})";
-
+        var iconColor = GetRowIconColor(item.Name, item.UnavailableReason is not null);
         RenderResourceIcon(__builder, item.Resource, iconColor, "16px", IconSize.Size16);
     }
 

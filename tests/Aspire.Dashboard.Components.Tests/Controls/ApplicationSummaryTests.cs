@@ -212,7 +212,7 @@ public class ApplicationSummaryTests : DashboardTestContext
             var bucketStart = new DateTime(now.Ticks / ApplicationSummary.s_activityBucketSize.Ticks * ApplicationSummary.s_activityBucketSize.Ticks, DateTimeKind.Utc);
             var bucketSummary = loc[nameof(ResourceStrings.HomeActivityBucketTooltip),
                 FormatHelpers.FormatTimeWithOptionalDate(Services.GetRequiredService<BrowserTimeProvider>(), bucketStart), "1", "1"];
-            var traceHint = loc[nameof(ResourceStrings.HomeActivityBucketTraceHint)];
+            var traceHint = loc[nameof(ResourceStrings.HomeActivityBucketErrorTraceHint)];
             var traceCaveat = loc[nameof(ResourceStrings.HomeActivityBucketTraceCaveat)];
             Assert.Equal($"{bucketSummary}\n\n{traceHint}\n{traceCaveat}",
                 cut.Find(".home-chart-bar").GetAttribute("data-tooltip"));
@@ -244,7 +244,7 @@ public class ApplicationSummaryTests : DashboardTestContext
                         {
                             times.Select((time, i) => CreateSpan($"trace-{i}", $"span-{i}", time, time.AddMilliseconds(5),
                                 kind: Span.Types.SpanKind.Server,
-                                status: new Status { Code = i == 1 ? Status.Types.StatusCode.Error : Status.Types.StatusCode.Ok }))
+                                status: new Status { Code = i == 1 || time == bucketEnd ? Status.Types.StatusCode.Error : Status.Types.StatusCode.Ok }))
                         }
                     }
                 }
@@ -259,40 +259,43 @@ public class ApplicationSummaryTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             Assert.Equal(requestCount == 1 ? "1 request" : "5 requests", cut.Find(".home-chart-max").TextContent);
-            Assert.Equal(3, cut.FindAll(".home-chart-bar").Count);
+            Assert.Equal(3, cut.FindAll(".home-chart-svg > g").Count);
         });
-        var column = cut.FindAll(".home-chart-bar")[1];
-        Assert.Equal("a", column.LocalName);
-        Assert.Equal(column.GetAttribute("data-tooltip"), column.GetAttribute("aria-label"));
+        var column = cut.FindAll(".home-chart-svg > g")[1];
+        var links = column.QuerySelectorAll("a");
+        string[] expectedSegments = requestCount == 1 ? ["error"] : ["ok", "error"];
+        Assert.Equal(expectedSegments, links.Select(link => Assert.Single(link.Children).ClassName));
         Assert.Equal("group", cut.Find(".home-chart-svg").GetAttribute("role"));
 
-        var uri = new Uri(new Uri("http://localhost"), column.GetAttribute("href"));
-        Assert.Equal("/traces", uri.AbsolutePath);
-        var query = HttpUtility.ParseQueryString(uri.Query);
-        Assert.Equal(resourceNames, query.GetValues(DashboardUrls.ResourceSelectionQueryName));
-        var filters = TelemetryFilterFormatter.DeserializeFiltersFromString(query["filters"]!);
-        Assert.Collection(filters,
-            filter =>
-            {
-                Assert.Equal(KnownTraceFields.TimestampField, filter.Field);
-                Assert.Equal(FilterCondition.GreaterThanOrEqual, filter.Condition);
-                Assert.Equal("2020-01-15T12:00:00Z", filter.Value);
-            },
-            filter =>
-            {
-                Assert.Equal(KnownTraceFields.TimestampField, filter.Field);
-                Assert.Equal(FilterCondition.LessThan, filter.Condition);
-                Assert.Equal("2020-01-15T12:00:30Z", filter.Value);
-            });
-
-        var result = await repository.GetTraceSummariesAsync(new GetTracesRequest
+        foreach (var link in links)
         {
-            ResourceKeys = resourceKeys ?? [],
-            StartIndex = 0,
-            Count = 100,
-            Filters = [.. filters]
-        }, CancellationToken.None);
-        Assert.Equal(requestCount, result.PagedResult.TotalItemCount);
+            var failed = link.QuerySelector("rect.error") is not null;
+            Assert.Equal(link.GetAttribute("data-tooltip"), link.GetAttribute("aria-label"));
+            var uri = new Uri(new Uri("http://localhost"), link.GetAttribute("href"));
+            Assert.Equal("/traces", uri.AbsolutePath);
+            var query = HttpUtility.ParseQueryString(uri.Query);
+            Assert.Equal(resourceNames, query.GetValues(DashboardUrls.ResourceSelectionQueryName));
+            var filters = TelemetryFilterFormatter.DeserializeFiltersFromString(query["filters"]!);
+            List<(string Field, FilterCondition Condition, string Value)> expectedFilters =
+            [
+                (KnownTraceFields.TimestampField, FilterCondition.GreaterThanOrEqual, "2020-01-15T12:00:00Z"),
+                (KnownTraceFields.TimestampField, FilterCondition.LessThan, "2020-01-15T12:00:30Z")
+            ];
+            if (failed)
+            {
+                expectedFilters.Add((KnownTraceFields.StatusField, FilterCondition.Equals, nameof(OtlpSpanStatusCode.Error)));
+            }
+            Assert.Equal(expectedFilters, filters.Select(filter => (filter.Field, filter.Condition, filter.Value)));
+
+            var result = await repository.GetTraceSummariesAsync(new GetTracesRequest
+            {
+                ResourceKeys = resourceKeys ?? [],
+                StartIndex = 0,
+                Count = 100,
+                Filters = [.. filters]
+            }, CancellationToken.None);
+            Assert.Equal(failed ? 1 : requestCount, result.PagedResult.TotalItemCount);
+        }
     }
 
     [Fact]
@@ -316,7 +319,7 @@ public class ApplicationSummaryTests : DashboardTestContext
 
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport).Add(p => p.Body, body =>
         {
-            body.OpenComponent<ResourceOverview>(0);
+            body.OpenComponent<Overview>(0);
             body.CloseComponent();
         }));
 
@@ -354,7 +357,7 @@ public class ApplicationSummaryTests : DashboardTestContext
 
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport).Add(p => p.Body, body =>
         {
-            body.OpenComponent<ResourceOverview>(0);
+            body.OpenComponent<Overview>(0);
             body.CloseComponent();
         }));
 
@@ -438,6 +441,46 @@ public class ApplicationSummaryTests : DashboardTestContext
             var resources = Assert.IsType<List<ResourceDto>>(update.Arguments[0]);
             Assert.Equal(["z-cache", "api", "worker"], resources.Select(resource => resource.Name));
         });
+    }
+
+    [Fact]
+    public async Task Render_GraphVisibilityChanges_UpdateHiddenNodesAndEdges()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourceOverview(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api", relationships: [new("worker", "Reference")]),
+                ModelTestHelpers.CreateResource("worker", hidden: true)
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var module = JSInterop.SetupModule("/js/app-resourcegraph.js");
+        module.Mode = JSRuntimeMode.Loose;
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport).Add(p => p.Body, body =>
+        {
+            body.OpenComponent<Overview>(0);
+            body.CloseComponent();
+        }));
+        await cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetGroupOverviewAsync(GroupOverview.Graph));
+
+        cut.WaitForAssertion(() => AssertGraph(showHidden: false));
+        await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: true);
+        cut.WaitForAssertion(() => AssertGraph(showHidden: true));
+        await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: false);
+        cut.WaitForAssertion(() => AssertGraph(showHidden: false));
+
+        void AssertGraph(bool showHidden)
+        {
+            var update = module.Invocations.Last(invocation => invocation.Identifier == "updateResourcesGraph");
+            var nodes = Assert.IsType<List<ResourceDto>>(update.Arguments[0]);
+            Assert.Equal(showHidden ? ["api", "worker"] : ["api"], nodes.Select(node => node.Name));
+            Assert.Equal(showHidden ? ["worker"] : [], nodes[0].ReferencedNames);
+            if (showHidden)
+            {
+                Assert.True(nodes[1].IsHidden);
+            }
+        }
     }
 
     [Fact]
@@ -552,27 +595,29 @@ public class ApplicationSummaryTests : DashboardTestContext
         var outlet = Render<SectionOutlet>(builder => builder.Add(p => p.SectionName, ResourcesLayout.HeaderActionsSectionName));
         var preferences = Services.GetRequiredService<DashboardViewPreferences>();
 
-        outlet.WaitForAssertion(() =>
+        // Keep header DOM reads on the dispatcher so a telemetry rerender cannot
+        // leave bUnit's node cache holding a replaced click handler.
+        await outlet.WaitForAssertionAsync(() =>
         {
             Assert.Equal("Layout", outlet.Find(".icon-toggle-group").GetAttribute("aria-label"));
             Assert.Equal(["Summary", "Graph"], outlet.FindAll(".icon-toggle").Select(button => button.GetAttribute("aria-label")));
             Assert.Equal(missingParameters ? 1 : 0, outlet.FindAll(".missing-parameters-link").Count);
             Assert.Equal("true", outlet.Find("[aria-label='Summary']").GetAttribute("aria-pressed"));
+            if (missingParameters)
+            {
+                Assert.Contains("parameter", outlet.Find(".missing-parameters-link").GetAttribute("href"));
+            }
         });
-        if (missingParameters)
-        {
-            Assert.Contains("parameter", outlet.Find(".missing-parameters-link").GetAttribute("href"));
-        }
 
         await outlet.InvokeAsync(() => outlet.Find("[aria-label='Graph']").ClickAsync());
         cut.WaitForAssertion(() => Assert.False(cut.Find(".home-resource-graph-layout").HasAttribute("hidden")));
         Assert.Equal(GroupOverview.Graph, preferences.GroupOverview);
-        Assert.Equal("true", outlet.Find("[aria-label='Graph']").GetAttribute("aria-pressed"));
+        await outlet.InvokeAsync(() => Assert.Equal("true", outlet.Find("[aria-label='Graph']").GetAttribute("aria-pressed")));
 
         await outlet.InvokeAsync(() => outlet.Find("[aria-label='Summary']").ClickAsync());
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".home-hero")));
         Assert.Equal(GroupOverview.Summary, preferences.GroupOverview);
-        Assert.Equal("true", outlet.Find("[aria-label='Summary']").GetAttribute("aria-pressed"));
+        await outlet.InvokeAsync(() => Assert.Equal("true", outlet.Find("[aria-label='Summary']").GetAttribute("aria-pressed")));
     }
 
     [Fact]

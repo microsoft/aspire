@@ -346,6 +346,52 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task CollapsedPane_PickerRemembersGroupCollapseAndExpansion()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api", resourceType: KnownResourceTypes.Project),
+                ModelTestHelpers.CreateResource("cache", resourceType: KnownResourceTypes.Container)
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var storage = Services.GetRequiredService<ILocalStorage>();
+        await storage.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneCollapsed, true);
+        await storage.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneGrouping, nameof(ResourcePaneGrouping.ResourceType));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceOverviewUrl("cache"));
+
+        const string toggle = ".resource-picker-popover [data-resource-group-key='ResourceType:Project'] .resource-row-toggle";
+        const string api = ".resource-picker-popover .resource-row-link[aria-label='api']";
+        const string cache = ".resource-picker-popover .resource-row-link[aria-label='cache']";
+
+        var cut = await RenderPickerAsync();
+        Assert.Single(cut.FindAll(api));
+        await cut.Find(toggle).ClickAsync(new MouseEventArgs());
+        await DisposeOnRendererDispatcherAsync(DisposeComponentsAsync);
+
+        var restored = await RenderPickerAsync();
+        Assert.Equal("false", restored.Find(toggle).GetAttribute("aria-expanded"));
+        Assert.Empty(restored.FindAll(api));
+        Assert.Single(restored.FindAll(cache));
+
+        await restored.Find(toggle).ClickAsync(new MouseEventArgs());
+        await DisposeOnRendererDispatcherAsync(DisposeComponentsAsync);
+
+        var expanded = await RenderPickerAsync();
+        Assert.Equal("true", expanded.Find(toggle).GetAttribute("aria-expanded"));
+        Assert.Single(expanded.FindAll(api));
+
+        async Task<IRenderedComponent<ResourcesLayout>> RenderPickerAsync()
+        {
+            var layout = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+            layout.WaitForAssertion(() => Assert.True(layout.Instance.IsLoaded));
+            await layout.Find("#resourcePanePickerButton").ClickAsync(new MouseEventArgs());
+            return layout;
+        }
+    }
+
+    [Fact]
     public async Task SelectedRow_ClickedAgain_KeepsSelection()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -421,6 +467,62 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         Assert.Equal("/traces?resource=api&resource=worker", new Uri(navigation.Uri).PathAndQuery);
         Assert.Equal(["api", "worker"], cut.Instance.SelectedResourceNames);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Landing_RestoresSelectionOnlyIfStillStored(bool clearSelectionDuringStartup)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var finishPaneRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var localStorage = new TestLocalStorage
+        {
+            OnBeforeGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneCollapsed ? finishPaneRead.Task : Task.CompletedTask
+        };
+        List<string> storedSelection = ["api"];
+        var sessionStorage = new TestSessionStorage
+        {
+            OnGetAsync = key => key == BrowserStorageKeys.LastSelectedResources ? (true, storedSelection) : (false, null),
+            OnSetAsync = (key, value) =>
+            {
+                if (key == BrowserStorageKeys.LastSelectedResources)
+                {
+                    storedSelection = Assert.IsType<List<string>>(value);
+                }
+            }
+        };
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>),
+            configureServices: services =>
+            {
+                services.AddSingleton<ILocalStorage>(localStorage);
+                services.AddSingleton<ISessionStorage>(sessionStorage);
+            });
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(DashboardUrls.ResourceListUrl());
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        Assert.False(cut.Instance.IsLoaded);
+
+        await cut.InvokeAsync(async () =>
+        {
+            // Help can clear the selection and reopen the same overview URL while the layout is starting.
+            if (clearSelectionDuringStartup)
+            {
+                await sessionStorage.SetAsync(BrowserStorageKeys.LastSelectedResources, new List<string>());
+                navigation.NavigateTo(DashboardUrls.ResourceListUrl());
+            }
+
+            finishPaneRead.SetResult();
+        });
+
+        var expectedUrl = clearSelectionDuringStartup ? DashboardUrls.ResourceListUrl() : DashboardUrls.ResourceOverviewUrl("api");
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Single(cut.FindAll("[data-resource-name='api']"));
+            Assert.Equal(expectedUrl, new Uri(navigation.Uri).PathAndQuery);
+        });
     }
 
     [Fact]
@@ -918,30 +1020,22 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task SelectedResource_StatusRemainsInFooterAndFollowsUpdates()
+    public void SelectedResource_FooterOnlyHoldsPageStatus()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        var changes = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
             initialResources: [ModelTestHelpers.CreateResource("api", state: KnownResourceState.Running, resourceType: KnownResourceTypes.Project)],
-            resourceChannelProvider: () => changes));
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources/api");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
 
-        cut.WaitForAssertion(() =>
-        {
-            var footer = cut.Find(".resource-workspace-foot");
-            Assert.Equal(cut.Find(".resources-layout"), footer.ParentElement);
-            Assert.Equal("Running", footer.QuerySelector(".state-pill")!.TextContent.Trim());
-            Assert.Equal("Project", footer.QuerySelector(".resource-status-type")!.TextContent);
-            Assert.Empty(cut.FindAll(".resource-header .resource-header-meta"));
-        });
-
-        await changes.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert,
-            ModelTestHelpers.CreateResource("api", state: KnownResourceState.Exited, resourceType: KnownResourceTypes.Project))]);
-
-        cut.WaitForAssertion(() => Assert.Equal("Exited", cut.Find(".resource-footer-status .state-pill").TextContent.Trim()));
-        Assert.Equal(["api"], cut.Instance.SelectedResourceNames);
+        cut.WaitForAssertion(() => Assert.Equal(["api"], cut.Instance.SelectedResourceNames));
+        // No page has put content in the status bar, so it has nothing to show and CSS hides it.
+        var footer = cut.Find(".resource-workspace-foot");
+        Assert.Equal(cut.Find(".resources-layout"), footer.ParentElement);
+        var pageStatus = Assert.Single(footer.Children);
+        Assert.Equal("resource-footer-page-status", pageStatus.ClassName);
+        Assert.Empty(pageStatus.Children);
     }
 
     [Fact]
@@ -1425,7 +1519,7 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         string[] listed = initiallyListed ? ["cache", "browser"] : ["cache"];
         cut.WaitForAssertion(() => Assert.Equal(listed, cut.FindAll(".resource-row:not(.resource-row-all) .resource-row-link").Select(link => link.GetAttribute("aria-label"))));
-        Assert.Equal(initiallyListed ? "1 resource, 1 telemetry source" : "1 resource", cut.Find(".resource-pane-foot > span").GetAttribute("aria-label"));
+        Assert.Equal(initiallyListed ? "1 resource, 1 telemetry source" : "1 resource", GetAllResourcesCountText(cut));
 
         // The filter's "Telemetry sources" option changes it, and the choice is remembered.
         var filter = OpenFilter(cut);
@@ -1491,7 +1585,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal(resetFilter, currentOption.Instance.Value);
         string[] expected = resetFilter ? ["cache", "browser"] : ["cache"];
         Assert.Equal(expected, cut.FindAll(".resource-row:not(.resource-row-all) .resource-row-link").Select(link => link.GetAttribute("aria-label")));
-        Assert.Equal(expected.Order(StringComparer.Ordinal), cut.Instance.GetPaneTelemetryKeys().Select(key => key.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(expected.Order(StringComparer.Ordinal), cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name).Order(StringComparer.Ordinal));
         var saved = await storage.GetUnprotectedAsync<string>(BrowserStorageKeys.ResourcePaneKinds);
         Assert.True(saved.Success);
         Assert.Equal(resetFilter ? "TelemetrySources" : string.Empty, saved.Value);
@@ -1525,9 +1619,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             Assert.Equal("parameter", parameter.GetAttribute("data-resource-name"));
             Assert.Empty(parameter.QuerySelectorAll(".resource-row-type"));
             Assert.EndsWith("Parameter", parameter.QuerySelector(".resource-row-link")!.GetAttribute("aria-description"));
-            var countSummary = cut.Find(".resource-pane-foot > span");
-            Assert.Equal("img", countSummary.GetAttribute("role"));
-            Assert.Equal("2 resources, 1 parameter", countSummary.GetAttribute("aria-label"));
+            Assert.Equal("2 resources, 1 parameter", GetAllResourcesCountText(cut));
         });
     }
 
@@ -1607,6 +1699,110 @@ public class ResourcesLayoutTests : DashboardTestContext
         }))]);
         cut.WaitForAssertion(() => Assert.Equal(["worker", "root", "0", "b", "a"], GetNames()));
 
+        string?[] GetNames() => cut.FindAll("[data-resource-name]").Select(row => row.GetAttribute("data-resource-name")).ToArray();
+    }
+
+    [Fact]
+    public async Task GroupingMenu_ExpandsAndCollapsesAllNestedResources()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("root"),
+                ModelTestHelpers.CreateResource("worker"),
+                ModelTestHelpers.CreateResource("a", properties: new()
+                {
+                    [KnownProperties.Resource.ParentName] = new(KnownProperties.Resource.ParentName, Value.ForString("root"), false, null, 0, null, false)
+                }),
+                ModelTestHelpers.CreateResource("b", properties: new()
+                {
+                    [KnownProperties.Resource.ParentName] = new(KnownProperties.Resource.ParentName, Value.ForString("worker"), false, null, 0, null, false)
+                })
+            ], resourceChannelProvider: () => channel));
+        // The docked list beside the overview of all resources. The default URL, "/", is the full-page table.
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Equal(["root", "a", "worker", "b"], GetNames()));
+
+        var items = GetNestingItems();
+        Assert.Equal([(Resources.Resources.ResourceExpandAllChildren, true), (Resources.Resources.ResourceCollapseAllChildren, false)],
+            items.Select(item => (item.Text, item.IsDisabled)));
+        await cut.InvokeAsync(items[1].OnClick!);
+        cut.WaitForAssertion(() => Assert.Equal(["root", "worker"], GetNames()));
+
+        // Only one parent collapsed: both items apply.
+        cut.Find("[data-resource-name='worker'] .resource-row-toggle").Click();
+        cut.WaitForAssertion(() => Assert.Equal(["root", "worker", "b"], GetNames()));
+        Assert.Equal([false, false], GetNestingItems().Select(item => item.IsDisabled));
+
+        await cut.InvokeAsync(GetNestingItems()[0].OnClick!);
+        cut.WaitForAssertion(() => Assert.Equal(["root", "a", "worker", "b"], GetNames()));
+
+        // Grouped lists don't nest children under their parents, so the items aren't offered.
+        var grouping = cut.FindComponents<AspireMenuButton>().Single(button => button.Instance.MenuButtonId == "resourcePaneGroupingButton");
+        await cut.InvokeAsync(grouping.Instance.ItemsProvider().Single(item => item.Id == $"resource-grouping-{ResourcePaneGrouping.ResourceType}").OnClick!);
+        Assert.Equal(System.Enum.GetValues<ResourcePaneGrouping>().Select(value => $"resource-grouping-{value}"),
+            grouping.Instance.ItemsProvider().Where(item => !item.IsHeader).Select(item => item.Id));
+
+        string?[] GetNames() => cut.FindAll("[data-resource-name]").Select(row => row.GetAttribute("data-resource-name")).ToArray();
+
+        List<MenuButtonItem> GetNestingItems()
+        {
+            var menu = cut.FindComponents<AspireMenuButton>().Single(button => button.Instance.MenuButtonId == "resourcePaneGroupingButton");
+            var menuItems = menu.Instance.ItemsProvider().ToList();
+            // The nesting items follow the grouping choices in their own titled section.
+            var divider = menuItems.FindIndex(item => item.IsDivider);
+            Assert.Equal(5, divider);
+            Assert.Equal([Resources.Layout.ResourcePaneGrouping, Resources.Layout.ResourcePaneChildResources],
+                menuItems.Where(item => item.IsHeader).Select(item => item.Text));
+            Assert.True(menuItems[divider + 1].IsHeader);
+            return menuItems.Skip(divider + 2).ToList();
+        }
+    }
+
+    [Fact]
+    public async Task FilterPopover_ShowHiddenResourcesListsThemUntilReset()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var stored = new ConcurrentDictionary<string, object?>();
+        var sessionStorage = new TestSessionStorage
+        {
+            OnGetAsync = key => (stored.TryGetValue(key, out var value), value),
+            OnSetAsync = (key, value) => stored[key] = value
+        };
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api"),
+                ModelTestHelpers.CreateResource("hidden-flag", hidden: true)
+            ], resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>),
+            configureServices: services => services.AddSingleton<ISessionStorage>(sessionStorage));
+        // The docked list beside the overview of all resources. The default URL, "/", is the full-page table.
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Equal(["api"], GetNames()));
+
+        var filter = OpenFilter(cut);
+        Assert.False(GetShowHidden().Instance.Value);
+        Assert.False(GetShowHidden().Instance.Disabled);
+        Assert.Equal("1", filter.Find(".resource-filter-show-hidden .resource-filter-count").TextContent.Trim());
+        Assert.True(filter.Find(".resource-filter-reset").HasAttribute("disabled"));
+
+        await cut.InvokeAsync(() => GetShowHidden().Instance.ValueChanged.InvokeAsync(true));
+        cut.WaitForAssertion(() => Assert.Equal(["api", "hidden-flag"], GetNames()));
+        Assert.True(GetShowHidden().Instance.Value);
+        Assert.Equal(true, stored[BrowserStorageKeys.ResourcesShowHiddenResources]);
+
+        // Reset returns every filter to its default, and hidden resources are hidden by default.
+        cut.Find(".resource-filter-reset").Click();
+        cut.WaitForAssertion(() => Assert.Equal(["api"], GetNames()));
+        Assert.False(cut.Instance.ShowHiddenResources);
+        Assert.Equal(false, stored[BrowserStorageKeys.ResourcesShowHiddenResources]);
+
+        IRenderedComponent<FluentCheckbox> GetShowHidden() => filter.FindComponents<FluentCheckbox>()
+            .Single(box => box.Instance.Class?.Contains("resource-filter-show-hidden-checkbox", StringComparison.Ordinal) == true);
         string?[] GetNames() => cut.FindAll("[data-resource-name]").Select(row => row.GetAttribute("data-resource-name")).ToArray();
     }
 
@@ -2438,8 +2634,11 @@ public class ResourcesLayoutTests : DashboardTestContext
             }
         }
 
-        return filter.FindComponents<FluentCheckbox>().Where(box => box.Instance.Class?.Contains("resource-filter-kind", StringComparison.Ordinal) != true).ToList();
+        return filter.FindComponents<FluentCheckbox>().Where(box => box.Instance.Class?.Contains("resource-filter-show-hidden-checkbox", StringComparison.Ordinal) != true).ToList();
     }
+
+    private static string? GetAllResourcesCountText(IRenderedComponent<ResourcesLayout> cut) =>
+        cut.Find(".resource-row-all .resource-row-link").GetAttribute("aria-description");
 
     private static Task SetAllFilterValuesAsync(IRenderedComponent<ResourcesLayout> cut, IRenderedComponent<ResourcePaneFilter> filter, string groupId, bool isVisible) =>
         cut.InvokeAsync(() => GetFilterCheckboxes(filter, groupId)[0].Instance.CheckStateChanged.InvokeAsync(isVisible));
@@ -2598,14 +2797,14 @@ public class ResourcesLayoutTests : DashboardTestContext
         // The docked list beside the overview of all resources. The default URL, "/", is the full-page table.
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.Equal(["api", "parameter", "browser"], GetRowNames()));
+        cut.WaitForAssertion(() => Assert.Equal(["api", "browser", "parameter"], GetRowNames()));
         Assert.Equal(["api", "browser"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
 
         // Telemetry sources aren't a resource type, so their option comes after the types, with its own count.
         var filter = OpenFilter(cut);
         var types = GetFilterCheckboxes(filter, "types");
         Assert.Equal(["(All)", KnownResourceTypes.Container, KnownResourceTypes.Parameter, "Telemetry sources"], types.Select(box => box.Instance.Label));
-        Assert.Equal(["1", "1", "1"], filter.FindAll(".resource-filter-count").Select(count => count.TextContent));
+        Assert.Equal(["1", "1", "1"], filter.FindAll(".resource-filter-group .resource-filter-count").Select(count => count.TextContent));
         Assert.True(cut.Find(".resource-filter-reset").HasAttribute("disabled"));
 
         // Hiding them takes them out of the list and out of what "all resources" covers.
@@ -2622,10 +2821,45 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         // Reset shows everything again, telemetry sources included.
         cut.Find(".resource-filter-reset").Click();
-        cut.WaitForAssertion(() => Assert.Equal(["api", "parameter", "browser"], GetRowNames()));
+        cut.WaitForAssertion(() => Assert.Equal(["api", "browser", "parameter"], GetRowNames()));
         Assert.Equal(["api", "browser"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
 
         IEnumerable<string> GetRowNames() => cut.FindAll(".resource-row:not(.resource-row-all) .resource-row-name").Select(name => name.TextContent.Trim());
+    }
+
+    [Fact]
+    public async Task AllResources_TogglingHiddenResourcesUpdatesTelemetryScope()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api"),
+                ModelTestHelpers.CreateResource("hidden-flag", hidden: true),
+                ModelTestHelpers.CreateResource("hidden-state", state: KnownResourceState.Hidden),
+                ModelTestHelpers.CreateResource("pending")
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        foreach (var name in new[] { "api", "hidden-flag", "hidden-state", "browser" })
+        {
+            await AddTelemetryAsync(name);
+        }
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.MetricsUrl());
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Equal(["api", "browser"], GetTelemetryNames()));
+        Assert.Equal(["api", "browser", "pending"], GetPinNames());
+
+        await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: true);
+        Assert.Equal(["api", "browser", "hidden-flag", "hidden-state"], GetTelemetryNames());
+        Assert.Equal(["api", "browser", "hidden-flag", "hidden-state", "pending"], GetPinNames());
+        await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: false);
+
+        Assert.Equal(["api", "browser"], GetTelemetryNames());
+        Assert.Equal(["api", "browser", "pending"], GetPinNames());
+
+        IEnumerable<string> GetTelemetryNames() => cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name).Order();
+        IEnumerable<string> GetPinNames() => cut.Instance.GetSelectionPinResourceNames(null).Order();
     }
 
     [Fact]
@@ -2855,8 +3089,9 @@ public class ResourcesLayoutTests : DashboardTestContext
     [InlineData(true, true, "/", "")]
     // Narrowing the window must not move the user off home (it shows the list as the open drawer instead).
     [InlineData(true, false, "/", "")]
-    // Without a resource service there are no resources to list.
-    [InlineData(false, true, "/", "structuredlogs")]
+    // Without a resource service there are no resources to list, so it opens on the overview of the telemetry sources.
+    [InlineData(false, true, "/", "resources")]
+    [InlineData(false, false, "/", "resources")]
     // Links created by older tools.
     [InlineData(true, true, "/?resource=api", "resources/api")]
     [InlineData(true, true, "/?view=Graph", "graph")]
@@ -3091,7 +3326,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         await cut.InvokeAsync(menu.Instance.Items.Single(item => item.Id == $"resource-grouping-{grouping}").OnClick!);
         Assert.Equal(expectedGroups, cut.FindAll(".resource-tag-group").Select(group => group.GetAttribute("aria-label")));
         Assert.Equal("http://localhost/structuredlogs/resource/api", navigation.Uri);
-        Assert.Equal("3 resources", cut.Find(".resource-pane-foot > span").GetAttribute("aria-label"));
+        Assert.Equal("3 resources", GetAllResourcesCountText(cut));
 
         var group = cut.FindAll(".resource-tag-group")[0];
         var groupName = group.GetAttribute("aria-label");
@@ -3182,7 +3417,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         navigation.NavigateTo(DashboardUrls.ResourceListUrl());
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".resource-tag-group")));
-        navigation.NavigateTo(DashboardUrls.TelemetrySourcesUrl());
+        navigation.NavigateTo(DashboardUrls.StructuredLogsUrl());
         cut.Render();
         Assert.Single(cut.FindAll("#resourcePaneGroupingButton"));
         Assert.Single(cut.FindAll(".resource-tag-group"));
@@ -3209,11 +3444,16 @@ public class ResourcesLayoutTests : DashboardTestContext
         var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
         storage.OnGetUnprotectedAsync = key => fromStorage && key == BrowserStorageKeys.ResourcePaneMode ? (true, "Tags") : (false, null);
         string? storedGrouping = null;
+        string? storedPaneMode = null;
         storage.OnSetUnprotectedAsync = (key, value) =>
         {
             if (key == BrowserStorageKeys.ResourcePaneGrouping)
             {
                 storedGrouping = Assert.IsType<string>(value);
+            }
+            else if (key == BrowserStorageKeys.ResourcePaneMode)
+            {
+                storedPaneMode = Assert.IsType<string>(value);
             }
         };
         await Services.GetRequiredService<ResourceTagStore>().AddTagAsync("api", "Backend");
@@ -3224,6 +3464,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             Assert.Equal("Backend", Assert.Single(cut.FindAll(".resource-tag-group")).GetAttribute("aria-label"));
             Assert.Equal(ResourcePaneMode.Resources, Services.GetRequiredService<ResourcePaneState>().Mode);
             Assert.Equal("Tags", storedGrouping);
+            Assert.Equal(nameof(ResourcePaneMode.Resources), storedPaneMode);
         });
     }
 
@@ -3333,7 +3574,11 @@ public class ResourcesLayoutTests : DashboardTestContext
             Assert.True(cut.Instance.IsLoaded);
             Assert.Equal(["api", "worker"], cut.Instance.GetAllResourceNames());
             Assert.Equal(3, cut.FindAll(".resource-row").Count);
-            Assert.Equal("2 telemetry sources", cut.Find(".resource-pane-foot > span").GetAttribute("aria-label"));
+            Assert.Equal("2 telemetry sources", GetAllResourcesCountText(cut));
+            var header = cut.Find(".resource-pane-group[aria-label='Telemetry sources'] .resource-tag-header");
+            Assert.NotNull(header.QuerySelector(".resource-tag-link"));
+            Assert.NotNull(header.QuerySelector(".resource-row-toggle"));
+            Assert.Empty(header.QuerySelectorAll(".resource-tag-action"));
         });
         Assert.Equal(0, client.ResourceSubscriptionCount);
     }
@@ -3358,7 +3603,6 @@ public class ResourcesLayoutTests : DashboardTestContext
             var links = cut.FindAll(".resource-row-link");
             Assert.Equal([DashboardUrls.StructuredLogsUrl(), DashboardUrls.StructuredLogsUrl("worker")],
                 links.Select(link => link.GetAttribute("href")));
-            Assert.Equal("1 telemetry source", cut.Find(".resource-pane-foot > span").GetAttribute("aria-label"));
             Assert.Equal(["api", "worker"], cut.Instance.GetAllResourceNames());
         });
     }
@@ -3497,6 +3741,33 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task Standalone_AllSourcesMetricsTab_KeepsAllSourcesScope()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: false));
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        foreach (var name in new[] { "api", "worker" })
+        {
+            var resource = CreateResource(name);
+            resource.Attributes.Remove(resource.Attributes.Single(attribute => attribute.Key == OtlpResource.SERVICE_INSTANCE_ID));
+            await repository.AddMetricsAsync(new(),
+            [
+                new ResourceMetrics
+                {
+                    Resource = resource,
+                    ScopeMetrics = { new ScopeMetrics { Scope = CreateScope(), Metrics = { CreateSumMetric("requests", DateTime.UnixEpoch) } } }
+                }
+            ]);
+        }
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourcesUrl());
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".resource-row-kind-telemetry .resource-row-sub").Count(subtitle => subtitle.TextContent.Contains("Metrics"))));
+
+        Assert.Empty(cut.Instance.SelectedResourceNames);
+        Assert.Equal("/metrics", cut.Instance.GetTabUrl(ResourceTab.Metrics));
+    }
+
+    [Fact]
     public async Task ModifierClickAfterSelectAll_DoesNotAddHiddenTelemetrySources()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -3588,7 +3859,7 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task AppHost_TelemetryPanePreservesExternalSelectionAndNavigationContext()
+    public async Task AppHost_AllResourcesIncludesTelemetrySources()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
@@ -3603,84 +3874,74 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.False(cut.Instance.IsTelemetryPane);
             Assert.Equal(["api"], cut.Instance.GetAllResourceNames());
             // Telemetry sources are listed by default, so "all resources" covers browser too.
             Assert.Equal(["api", "browser"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
             Assert.Equal([DashboardUrls.StructuredLogsUrl("api"), DashboardUrls.StructuredLogsUrl("browser")],
                 cut.FindAll(".resource-row:not(.resource-row-all) .resource-row-link").Select(link => link.GetAttribute("href")));
+            var header = cut.Find(".resource-pane-group[aria-label='Telemetry sources'] .resource-tag-header");
+            Assert.Empty(header.QuerySelectorAll(".resource-tag-action"));
+            Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Console));
         });
 
-        navigation.NavigateTo(DashboardUrls.TelemetrySourcesUrl());
+        // A selected telemetry source doesn't change the URLs of the selection's pages.
+        navigation.NavigateTo(DashboardUrls.TracesUrl("browser"));
         cut.Render();
         cut.WaitForAssertion(() =>
         {
-            Assert.True(cut.Instance.IsTelemetryPane);
-            Assert.Equal(["api"], cut.Instance.GetAllResourceNames());
-            Assert.Equal(["browser"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
-            Assert.Equal(["/structuredlogs/resource/api", "/structuredlogs/resource/browser"],
-                cut.FindAll(".resource-row:not(.resource-row-all) .resource-row-link").Select(link => link.GetAttribute("href")));
-        });
-        navigation.NavigateTo(DashboardUrls.AddTelemetryPane(DashboardUrls.TracesUrl("browser")));
-        cut.Render();
-        cut.WaitForAssertion(() =>
-        {
-            Assert.True(cut.Instance.IsTelemetryPane);
-            Assert.Equal("/traces/resource/browser", cut.Instance.GetTabUrl(ResourceTab.Traces));
-            Assert.Equal("/metrics/resource/browser?duration=15&pane=telemetry",
-                cut.Instance.AddSelectionToUrl("/metrics/resource/browser?duration=15"));
-            Assert.Equal(["browser"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
+            Assert.Equal(["browser"], cut.Instance.SelectedResourceNames);
+            Assert.Equal("/metrics/resource/browser?duration=15", cut.Instance.AddSelectionToUrl("/metrics/resource/browser?duration=15"));
+            Assert.False(cut.Instance.IsTabAvailable(ResourceTab.Console));
         });
 
-        navigation.NavigateTo(DashboardUrls.TelemetrySourcesUrl());
+        // Former telemetry pane links are ignored, so all resources still include the app's resources.
+        navigation.NavigateTo("/structuredlogs?pane=telemetry");
         cut.Render();
         await AddTelemetryAsync("worker");
-        cut.WaitForAssertion(() => Assert.Equal(["browser", "worker"],
-            cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name)));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(["api", "browser", "worker"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
+            Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Console));
+        });
+    }
 
+    [Fact]
+    public async Task AppHost_AllResourcesFromTelemetrySourceDoesNotRestorePreviousSelection()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var stored = new ConcurrentDictionary<string, object?>();
+        var sessionStorage = new TestSessionStorage
+        {
+            OnGetAsync = key => (stored.TryGetValue(key, out var value), value),
+            OnSetAsync = (key, value) => stored[key] = value
+        };
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>),
+            configureServices: services => services.AddSingleton<ISessionStorage>(sessionStorage));
+        await AddTelemetryAsync("browser");
+        var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(DashboardUrls.ResourceListUrl());
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Equal(["api"], cut.Instance.GetAllResourceNames()));
+
+        navigation.NavigateTo(DashboardUrls.ResourceOverviewUrl("api"));
+        cut.Render();
+        cut.WaitForAssertion(() =>
+            Assert.Equal(["api"], Assert.IsType<List<string>>(stored[BrowserStorageKeys.LastSelectedResources])));
+
+        navigation.NavigateTo(DashboardUrls.ResourceOverviewUrl("browser"));
+        cut.Render();
+        cut.WaitForAssertion(() =>
+            Assert.Equal(["browser"], Assert.IsType<List<string>>(stored[BrowserStorageKeys.LastSelectedResources])));
+
+        await cut.Find(".resource-row-all .resource-row-link").ClickAsync(new MouseEventArgs());
         cut.Render();
         cut.WaitForAssertion(() =>
         {
-            Assert.False(cut.Instance.IsTelemetryPane);
-            Assert.Equal(["api"], cut.Instance.GetAllResourceNames());
-        });
-    }
-
-    [Fact]
-    public void AppHost_EmptyTelemetryPaneStillShowsAppModelResources()
-    {
-        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
-        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
-            initialResources: [ModelTestHelpers.CreateResource("api")], resourceChannelProvider: () => channel));
-        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.TelemetrySourcesUrl());
-        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() =>
-        {
-            Assert.Empty(cut.FindAll(".resource-pane-list > .aspire-pane-message"));
-            Assert.Equal(["api"], cut.Instance.GetAllResourceNames());
-            Assert.Empty(cut.Instance.GetSelectionTelemetryKeys(null)!);
-            Assert.Single(cut.FindAll(".resource-row-all"));
-        });
-    }
-
-    [Fact]
-    public async Task AppHost_DirectTelemetrySourceLinkSelectsTelemetryPane()
-    {
-        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
-        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
-            initialResources: [ModelTestHelpers.CreateResource("api")], resourceChannelProvider: () => channel));
-        await AddTelemetryAsync("browser");
-        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.TracesUrl("browser"));
-        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-
-        cut.WaitForAssertion(() =>
-        {
-            Assert.True(cut.Instance.IsTelemetryPane);
-            Assert.Equal(["api"], cut.Instance.GetAllResourceNames());
-            Assert.Equal("/traces/detail/abc?pane=telemetry", cut.Instance.AddPaneToUrl("/traces/detail/abc"));
+            Assert.Empty(Assert.IsType<List<string>>(stored[BrowserStorageKeys.LastSelectedResources]));
+            Assert.Equal(DashboardUrls.ResourceListUrl(), new Uri(navigation.Uri).PathAndQuery);
+            Assert.Empty(cut.Instance.SelectedResourceNames);
         });
     }
 
@@ -3705,10 +3966,282 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.True(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
     }
 
-    private Task AddTelemetryAsync(string name)
+    [Fact]
+    public async Task OnInitialize_StartsBrowserStorageReadsConcurrently()
     {
-        var resource = CreateResource(name);
-        resource.Attributes.Remove(resource.Attributes.Single(attribute => attribute.Key == OtlpResource.SERVICE_INSTANCE_ID));
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var client = new TestDashboardClient(
+            isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>);
+        var collapsedKey = BrowserStorageKeys.CollapsedResourceNamesKey(client.ApplicationName);
+
+        var expectedKeys = new HashSet<string>(StringComparer.Ordinal)
+        {
+            BrowserStorageKeys.ResourcePaneCollapsed,
+            BrowserStorageKeys.ResourcePaneWidth,
+            BrowserStorageKeys.ResourcePaneMode,
+            BrowserStorageKeys.ResourcePaneGrouping,
+            BrowserStorageKeys.ResourcePaneKinds,
+            BrowserStorageKeys.ResourcesShowHiddenResources,
+            collapsedKey
+        };
+        var requestedKeys = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
+        var allReadsStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        void RecordKey(string key)
+        {
+            requestedKeys.TryAdd(key, 0);
+            if (expectedKeys.All(requestedKeys.ContainsKey))
+            {
+                allReadsStarted.TrySetResult();
+            }
+        }
+
+        var sessionStorage = new TestSessionStorage
+        {
+            OnGetTaskAsync = async key =>
+            {
+                RecordKey(key);
+                await allReadsStarted.Task;
+                return (false, null);
+            }
+        };
+
+        ResourceSetupHelpers.SetupResourcesLayout(
+            this,
+            viewport,
+            client,
+            configureServices: services => services.AddSingleton<ISessionStorage>(sessionStorage));
+
+        var localStorage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
+        var appName = Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Aspire.Dashboard.Configuration.DashboardOptions>>().Value.GetApplicationNameOrDefault();
+        expectedKeys.Add(BrowserStorageKeys.ResourceTagsKey(appName));
+        expectedKeys.Add(BrowserStorageKeys.ResourceOrderKey(appName));
+        localStorage.OnBeforeGetAsync = key =>
+        {
+            RecordKey(key);
+            return allReadsStarted.Task;
+        };
+        localStorage.OnBeforeGetUnprotectedAsync = key =>
+        {
+            RecordKey(key);
+            return allReadsStarted.Task;
+        };
+        localStorage.OnGetUnprotectedAsync = key => key switch
+        {
+            BrowserStorageKeys.ResourcePaneCollapsed => (true, true),
+            BrowserStorageKeys.ResourcePaneWidth => (true, 320),
+            BrowserStorageKeys.ResourcePaneGrouping => (true, nameof(ResourcePaneGrouping.State)),
+            _ => (false, null)
+        };
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.StructuredLogsUrl("api"));
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+
+        await allReadsStarted.Task.DefaultTimeout();
+        cut.WaitForAssertion(() =>
+        {
+            Assert.True(cut.Instance.IsLoaded);
+            Assert.Contains("pane-collapsed", cut.Find(".resources-layout").ClassList);
+        });
+    }
+
+    [Fact]
+    public async Task OnInitialize_WhenConnectedCompletesLater_LoadsCollapsedResourceNames()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var whenConnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var parent = ModelTestHelpers.CreateResource("parent");
+        var child = ModelTestHelpers.CreateResource("child", properties: new Dictionary<string, ResourcePropertyViewModel>
+        {
+            [KnownProperties.Resource.ParentName] = new(KnownProperties.Resource.ParentName, Value.ForString("parent"), false, null, 0, null, false)
+        });
+        var client = new TestDashboardClient(
+            isEnabled: true,
+            initialResources: [parent, child],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
+            whenConnected: whenConnected.Task);
+        var collapsedKey = BrowserStorageKeys.CollapsedResourceNamesKey(client.ApplicationName);
+
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, client);
+        var localStorage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
+        var collapsedRequested = false;
+        localStorage.OnGetAsync = key =>
+        {
+            if (key == collapsedKey)
+            {
+                collapsedRequested = true;
+                return (true, new List<string> { parent.PersistentKey });
+            }
+
+            return (false, null);
+        };
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.StructuredLogsUrl("parent"));
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+
+        Assert.False(collapsedRequested);
+        whenConnected.SetResult();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.True(cut.Instance.IsLoaded);
+            Assert.True(collapsedRequested);
+            Assert.Single(cut.FindAll("[data-resource-name='parent']"));
+            Assert.Empty(cut.FindAll("[data-resource-name='child']"));
+        });
+    }
+
+    [Fact]
+    public void OnInitialize_WhenStoredPaneModeMatches_SkipsRedundantWrite()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var client = new TestDashboardClient(
+            isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, client);
+
+        var localStorage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
+        localStorage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneMode
+            ? (true, nameof(ResourcePaneMode.Resources))
+            : (false, null);
+        var paneModeWrites = 0;
+        localStorage.OnSetUnprotectedAsync = (key, _) =>
+        {
+            if (key == BrowserStorageKeys.ResourcePaneMode)
+            {
+                paneModeWrites++;
+            }
+        };
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.StructuredLogsUrl("api"));
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        Assert.Equal(0, paneModeWrites);
+    }
+
+    [Fact]
+    public async Task Standalone_TelemetrySourceSelectionResolvesInstancesByStableName()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: false));
+        await AddTelemetryAsync("api", instanceId: "a");
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(DashboardUrls.StructuredLogsUrl("api"));
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(["api-a"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.GetCompositeName()));
+            Assert.NotNull(cut.Instance.SelectedTelemetryOnlyResource);
+            Assert.Equal([DashboardUrls.StructuredLogsUrl("api")],
+                cut.FindAll(".resource-row-kind-telemetry .resource-row-link").Select(link => link.GetAttribute("href")));
+        });
+
+        // A second instance changes the labels, but the open link still selects the service: now both instances.
+        await AddTelemetryAsync("api", instanceId: "b");
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(["api"], cut.Instance.SelectedResourceNames);
+            Assert.Equal(["api-a", "api-b"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.GetCompositeName()));
+            Assert.True(cut.Instance.IsMultiSelection);
+            Assert.Null(cut.Instance.SelectedTelemetryOnlyResource);
+            var rows = cut.FindAll(".resource-row-kind-telemetry");
+            Assert.All(rows, row => Assert.True(row.ClassList.Contains("selected")));
+            Assert.Equal([DashboardUrls.StructuredLogsUrl("api-a"), DashboardUrls.StructuredLogsUrl("api-b")],
+                rows.Select(row => row.QuerySelector(".resource-row-link")!.GetAttribute("href")));
+        });
+
+        // Deselecting an instance keeps the other one.
+        cut.FindAll(".resource-row-kind-telemetry .resource-row-link").Single(link => link.GetAttribute("aria-label") == "api-a")
+            .Click(new MouseEventArgs { CtrlKey = true });
+        cut.Render();
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(["api-b"], cut.Instance.SelectedResourceNames);
+            Assert.Equal(["api-b"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.GetCompositeName()));
+            Assert.False(cut.Instance.IsMultiSelection);
+            Assert.Equal("b", cut.Instance.SelectedTelemetryOnlyResource?.Resource.InstanceId);
+        });
+    }
+
+    [Fact]
+    public async Task Standalone_TelemetrySourceWithGuidInstancesLinksByCompositeName()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: false));
+        const string firstInstanceId = "0196c8ad-5f42-7c3e-9a1b-2d3e4f5a6b7c";
+        const string secondInstanceId = "0196c8ad-5f42-7c3e-9a1b-aaaabbbbcccc";
+        await AddTelemetryAsync("api", firstInstanceId);
+        await AddTelemetryAsync("api", secondInstanceId);
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(DashboardUrls.StructuredLogsUrl());
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+
+        // Rows show the shortened instance ID, and link by the full one.
+        cut.WaitForAssertion(() =>
+        {
+            var links = cut.FindAll(".resource-row-kind-telemetry .resource-row-link");
+            Assert.Equal(["api-4f5a6b7c", "api-bbbbcccc"], links.Select(link => link.GetAttribute("aria-label")));
+            Assert.Equal([DashboardUrls.StructuredLogsUrl($"api-{firstInstanceId}"), DashboardUrls.StructuredLogsUrl($"api-{secondInstanceId}")],
+                links.Select(link => link.GetAttribute("href")));
+        });
+
+        // Telemetry pages link to a source by its label, which still selects it.
+        navigation.NavigateTo(DashboardUrls.StructuredLogsUrl("api-bbbbcccc"));
+        cut.Render();
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(secondInstanceId, cut.Instance.SelectedTelemetryOnlyResource?.Resource.InstanceId);
+            Assert.True(cut.FindAll(".resource-row-kind-telemetry")[1].ClassList.Contains("selected"));
+        });
+    }
+
+    [Fact]
+    public async Task AppHost_ParameterWithTelemetryShowsItOnTelemetryPages()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api"),
+                ModelTestHelpers.CreateResource("browser", resourceType: KnownResourceTypes.Parameter)
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        await AddTelemetryAsync("browser");
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(DashboardUrls.StructuredLogsUrl("browser"));
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+
+        // Telemetry named after the parameter is the parameter's, as it is for any resource, so it isn't a telemetry source.
+        cut.WaitForAssertion(() =>
+        {
+            Assert.True(cut.Instance.SelectedResource?.IsParameter);
+            Assert.Empty(cut.FindAll(".resource-row-kind-telemetry"));
+            Assert.Equal(["browser"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.GetCompositeName()));
+            Assert.Equal(["browser"], cut.Instance.GetPaneTelemetryKeys(includeHiddenResources: false).Select(key => key.GetCompositeName()));
+            Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Overview));
+            Assert.True(cut.Instance.IsTabAvailable(ResourceTab.StructuredLogs));
+            Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Traces));
+            Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Metrics));
+            Assert.False(cut.Instance.IsTabAvailable(ResourceTab.Console));
+
+            var parameterRow = cut.Find(".resource-row-kind-parameter");
+            Assert.False(parameterRow.ClassList.Contains("resource-row-unavailable"));
+            Assert.Equal(DashboardUrls.StructuredLogsUrl("browser"), parameterRow.QuerySelector(".resource-row-link")!.GetAttribute("href"));
+        });
+    }
+
+    private Task AddTelemetryAsync(string name, string? instanceId = null)
+    {
+        var resource = CreateResource(name, instanceId);
+        if (instanceId is null)
+        {
+            resource.Attributes.Remove(resource.Attributes.Single(attribute => attribute.Key == OtlpResource.SERVICE_INSTANCE_ID));
+        }
+
         return Services.GetRequiredService<SqliteTelemetryRepository>().AddLogsAsync(new AddContext(),
         [
             new ResourceLogs

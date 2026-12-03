@@ -679,6 +679,127 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         Assert.Equal(string.Empty, viewModel.Inputs[0].Value);
     }
 
+    // https://github.com/microsoft/aspire/issues/18663
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Render_FileInputAfterUpload_BrowseButtonRemainsAvailableToReplaceFiles(bool allowMultipleFiles)
+    {
+        var getCut = SetUpDialog(out var dialogService);
+        var dashboardClient = new TestDashboardClient();
+        var interaction = new WatchInteractionsResponseUpdate
+        {
+            InteractionId = 1,
+            InputsDialog = new InteractionInputsDialog()
+        };
+        interaction.InputsDialog.InputItems.Add(new InteractionInput
+        {
+            Name = "artifact",
+            Label = "Artifact",
+            InputType = InputType.File,
+            AllowMultipleFiles = allowMultipleFiles,
+            Placeholder = "Browse files"
+        });
+        var viewModel = new InteractionsInputsDialogViewModel
+        {
+            Interaction = interaction,
+            Message = string.Empty,
+            DashboardClient = dashboardClient,
+            OnSubmitCallback = (_, _) => Task.CompletedTask
+        };
+        await dialogService.ShowDialogAsync<InteractionsInputDialog>(viewModel, new DialogParameters
+        {
+            Title = "Upload"
+        });
+        var cut = getCut();
+        var inputFile = cut.FindComponent<FluentInputFile>();
+
+        await cut.InvokeAsync(() => inputFile.Instance.OnInputFileChange.InvokeAsync(new InputFileChangeEventArgs([new TestBrowserFile("first.txt")])));
+
+        cut.WaitForAssertion(() =>
+        {
+            var uploadedFile = Assert.Single(cut.FindAll(".uploaded-file-container"));
+            Assert.Contains("first.txt", uploadedFile.TextContent, StringComparison.Ordinal);
+
+            // FluentInputFile opens the file picker from its anchor, so the anchor must stay rendered after an upload.
+            var browseButton = cut.Find("fluent-button[aria-label='Artifact']");
+            Assert.Equal(inputFile.Instance.AnchorId, browseButton.Id);
+            Assert.Contains("Browse files", browseButton.TextContent, StringComparison.Ordinal);
+            Assert.Empty(dashboardClient.ClearedFileInputs);
+        });
+
+        await cut.InvokeAsync(() => inputFile.Instance.OnInputFileChange.InvokeAsync(new InputFileChangeEventArgs([new TestBrowserFile("second.txt")])));
+
+        cut.WaitForAssertion(() =>
+        {
+            var uploadedFile = Assert.Single(cut.FindAll(".uploaded-file-container"));
+            Assert.Contains("second.txt", uploadedFile.TextContent, StringComparison.Ordinal);
+            Assert.Single(cut.FindAll("fluent-button[aria-label='Artifact']"));
+            Assert.Collection(
+                dashboardClient.ClearedFileInputs,
+                clearedInput => Assert.Equal((1, "artifact"), clearedInput));
+        });
+    }
+
+    [Fact]
+    public async Task Render_ControllingChoiceChangedDuringFileReplacement_SendsUpdateWithReplacementId()
+    {
+        var getCut = SetUpDialog(out var dialogService);
+        var replacementStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var replacement = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dashboardClient = new TestDashboardClient
+        {
+            OnUploadFileAsync = name =>
+            {
+                if (name == "first.txt")
+                {
+                    return Task.FromResult("first-id");
+                }
+
+                replacementStarted.SetResult();
+                return replacement.Task;
+            }
+        };
+        var updates = new List<(string Choice, string File, bool UpdateState)>();
+        var interaction = CreateChoiceViewModel(allowCustomChoice: true).Interaction;
+        interaction.InputsDialog.InputItems[0].UpdateStateOnChange = true;
+        interaction.InputsDialog.InputItems.Add(new InteractionInput { Name = "file", Label = "File", InputType = InputType.File });
+        await dialogService.ShowDialogAsync<InteractionsInputDialog>(new InteractionsInputsDialogViewModel
+        {
+            Interaction = interaction,
+            Message = string.Empty,
+            DashboardClient = dashboardClient,
+            OnSubmitCallback = (request, update) =>
+            {
+                var inputs = request.InputsDialog.InputItems;
+                updates.Add((inputs[0].Value, inputs[1].Value, update));
+                return Task.CompletedTask;
+            }
+        }, new DialogParameters { Title = "Upload" });
+        var cut = getCut();
+        var fileInput = cut.FindComponent<FluentInputFile>().Instance;
+        await cut.InvokeAsync(() => fileInput.OnInputFileChange.InvokeAsync(new InputFileChangeEventArgs([new TestBrowserFile("first.txt")])));
+        var upload = cut.InvokeAsync(() => fileInput.OnInputFileChange.InvokeAsync(new InputFileChangeEventArgs([new TestBrowserFile("replacement.txt")])));
+
+        try
+        {
+            await replacementStarted.Task.WaitAsync(DefaultWaitTimeout);
+            Assert.Equal((1, "file"), Assert.Single(dashboardClient.ClearedFileInputs));
+            var optionId = cut.Find("fluent-option[text='Blue']").Id;
+            await cut.Find("fluent-dropdown[type='combobox']").FocusInAsync(new());
+            await cut.Find("fluent-dropdown[type='combobox']").TriggerEventAsync("ondropdownchange", new DropdownEventArgs { SelectedOptions = optionId });
+            await cut.Find("fluent-dropdown[type='combobox']").FocusOutAsync(new());
+            Assert.Empty(updates);
+        }
+        finally
+        {
+            replacement.SetResult("replacement-id");
+        }
+        await upload;
+
+        Assert.Equal(("blue", """[{"Id":"replacement-id","Name":"replacement.txt"}]""", true), Assert.Single(updates));
+    }
+
     [Theory]
     [InlineData(InteractionHelpers.MaxFileCount, true)]
     [InlineData(InteractionHelpers.MaxFileCount + 1, false)]
@@ -793,15 +914,5 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
             DashboardClient = new TestDashboardClient(),
             OnSubmitCallback = onSubmit ?? ((_, _) => Task.CompletedTask)
         };
-    }
-
-    private sealed class TestBrowserFile(string name) : IBrowserFile
-    {
-        public string Name { get; } = name;
-        public DateTimeOffset LastModified { get; } = DateTimeOffset.UnixEpoch;
-        public long Size => 0;
-        public string ContentType => "text/plain";
-
-        public Stream OpenReadStream(long maxAllowedSize = 512000, CancellationToken cancellationToken = default) => new MemoryStream();
     }
 }
