@@ -23,18 +23,22 @@
                 <span class="missing-parameters-count" aria-hidden="true">@missingParameterCount</span>
             </a>
         }
-        <IconToggleGroup TValue="GroupOverview"
-                         Label="@Loc[nameof(Dashboard.Resources.Resources.LayoutLabel)]"
-                         Options="@OverviewOptions"
-                         Value="@ViewPreferences.GroupOverview"
-                         ValueChanged="@ViewPreferences.SetGroupOverviewAsync"
-                         ShowLabel="false"
-                         ShowCurrentLabel="false" />
+        @* Telemetry sources have no graph, so there's no layout to choose. *@
+        @if (!IsTelemetrySourceSummary)
+        {
+            <IconToggleGroup TValue="GroupOverview"
+                             Label="@Loc[nameof(Dashboard.Resources.Resources.LayoutLabel)]"
+                             Options="@OverviewOptions"
+                             Value="@ViewPreferences.GroupOverview"
+                             ValueChanged="@ViewPreferences.SetGroupOverviewAsync"
+                             ShowLabel="false"
+                             ShowCurrentLabel="false" />
+        }
     </div>
 </StableSectionContent>
 
 @* The application summary shown by the resource overview when several or all resources are selected. *@
-<div class="home @(ViewPreferences.GroupOverview == GroupOverview.Graph ? "graph-view" : null)">
+<div class="home @(CurrentGroupOverview == GroupOverview.Graph ? "graph-view" : null)">
 
     @if (!_isLoaded)
     {
@@ -47,9 +51,16 @@
         var resources = GetResources();
         var summary = GetHealthSummary(resources);
 
-        @if (ViewPreferences.GroupOverview == GroupOverview.Summary)
+        @if (CurrentGroupOverview == GroupOverview.Summary)
         {
-            @HeroSection(summary)
+            @if (IsTelemetrySourceSummary)
+            {
+                @TelemetrySourcesSection(GetTelemetrySources().Count, DataSource.SelectedRun.StartedAtUtc.UtcDateTime)
+            }
+            else
+            {
+                @HeroSection(summary)
+            }
             @ActivitySection()
             @InsightsSection()
             <div class="home-problems">
@@ -59,7 +70,7 @@
         }
 
         <div class="resources-summary-layout home-resource-graph-layout"
-             hidden="@(ViewPreferences.GroupOverview != GroupOverview.Graph)">
+             hidden="@(CurrentGroupOverview != GroupOverview.Graph)">
             <div id="@GraphContainerId"
                  class="resource-graph-container"
                  tabindex="0"
@@ -119,24 +130,7 @@
         <section class="home-hero @heroState" aria-label="@Loc[nameof(Dashboard.Resources.Resources.HomeSummaryLandmark)]">
             <div class="home-hero-main">
                 <span class="home-hero-icon" aria-hidden="true">
-                    @switch (heroState)
-                    {
-                        case "state-error":
-                            <FluentIcon Value="@(new Icons.Filled.Size24.Warning())" Color="Color.Custom" CustomColor="var(--error)" />
-                            break;
-                        case "state-warning":
-                            <FluentIcon Value="@(new Icons.Filled.Size24.Warning())" Color="Color.Custom" CustomColor="var(--warning)" />
-                            break;
-                        case "state-pending":
-                            <FluentIcon Value="@(new Icons.Regular.Size24.ArrowSync())" Color="Color.Custom" CustomColor="var(--warning)" />
-                            break;
-                        case "state-success":
-                            <FluentIcon Value="@(new Icons.Filled.Size24.CheckmarkCircle())" Color="Color.Custom" CustomColor="var(--success)" />
-                            break;
-                        default:
-                            <FluentIcon Value="@(new Icons.Regular.Size24.Info())" Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" />
-                            break;
-                    }
+                    @HeroIcon(heroState)
                 </span>
                 <div class="home-hero-text">
                     <h2 class="home-hero-headline">@GetHeadline(summary)</h2>
@@ -164,6 +158,51 @@
                 </ul>
             }
         </section>
+    };
+
+    // Telemetry sources have no resource health to summarize, so the header reports the current source count.
+    // Until the dashboard receives telemetry, the header explains how to send it, like the empty telemetry pages.
+    private RenderFragment TelemetrySourcesSection(int sourceCount, DateTime startedAt) => __builder =>
+    {
+        var hasReceivedTelemetry = TelemetryRepository.HasReceivedTelemetry;
+        var heroState = sourceCount > 0 ? "state-success" : "state-warning";
+        <section class="home-hero home-telemetry-sources @heroState" aria-label="@Loc[nameof(Dashboard.Resources.Resources.HomeSummaryLandmark)]">
+            <div class="home-hero-main">
+                <span class="home-hero-icon" aria-hidden="true">
+                    @HeroIcon(heroState)
+                </span>
+                <div class="home-hero-text">
+                    <h2 class="home-hero-headline">@GetTelemetrySourcesHeadline(sourceCount)</h2>
+                    <span class="home-hero-sub">@Loc[nameof(Dashboard.Resources.Resources.HomeStartedAt), FormatHelpers.FormatTimeWithOptionalDate(TimeProvider, startedAt)]</span>
+                </div>
+            </div>
+            @if (!hasReceivedTelemetry && !TelemetryRepository.IsReadOnly)
+            {
+                <TelemetryHelpMessage />
+            }
+        </section>
+    };
+
+    private RenderFragment HeroIcon(string heroState) => __builder =>
+    {
+        switch (heroState)
+        {
+            case "state-error":
+                <FluentIcon Value="@(new Icons.Filled.Size24.Warning())" Color="Color.Custom" CustomColor="var(--error)" />
+                break;
+            case "state-warning":
+                <FluentIcon Value="@(new Icons.Filled.Size24.Warning())" Color="Color.Custom" CustomColor="var(--warning)" />
+                break;
+            case "state-pending":
+                <FluentIcon Value="@(new Icons.Regular.Size24.ArrowSync())" Color="Color.Custom" CustomColor="var(--warning)" />
+                break;
+            case "state-success":
+                <FluentIcon Value="@(new Icons.Filled.Size24.CheckmarkCircle())" Color="Color.Custom" CustomColor="var(--success)" />
+                break;
+            default:
+                <FluentIcon Value="@(new Icons.Regular.Size24.Info())" Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" />
+                break;
+        }
     };
 
     private RenderFragment RecentErrorsSection() => __builder =>
@@ -258,6 +297,8 @@
     private RenderFragment ActivitySection() => __builder =>
     {
         var activity = _telemetry?.Activity;
+        var errorRate = activity?.ErrorRate;
+        var p95 = activity?.P95;
         // A recording's window ends at its last request rather than now, and nothing in it is live.
         var isRecording = TelemetryRepository.IsReadOnly;
         var max = activity is null ? 0 : Enumerable.Range(0, ActivityBucketCount).Max(i => activity.OkBuckets[i] + activity.ErrorBuckets[i]);
@@ -287,18 +328,18 @@
                         <span class="home-stat-value">@(activity is null ? "–" : FormatRate(activity.RequestsPerMinute))</span>
                         <span class="home-stat-label">@Loc[nameof(Dashboard.Resources.Resources.HomeRequestsPerMinute)]</span>
                     </div>
-                    <div class="home-stat @(activity?.ErrorRate > 0 ? "error" : null)">
-                        <span class="home-stat-value">@(activity?.ErrorRate is { } rate ? rate.ToString("P1", CultureInfo.CurrentCulture) : "–")</span>
+                    <div class="home-stat @(errorRate > 0 ? "error" : null)">
+                        <span class="home-stat-value @(errorRate is null ? "empty-data" : null)">@(errorRate?.ToString("P1", CultureInfo.CurrentCulture))</span>
                         <span class="home-stat-label">@Loc[nameof(Dashboard.Resources.Resources.HomeErrorRate)]</span>
                     </div>
                     <div class="home-stat">
-                        <span class="home-stat-value">@(activity?.P95 is { } p95 ? DurationFormatter.FormatDuration(p95, CultureInfo.CurrentCulture) : "–")</span>
+                        <span class="home-stat-value @(p95 is null ? "empty-data" : null)">@(p95 is { } duration ? DurationFormatter.FormatDuration(duration, CultureInfo.CurrentCulture) : null)</span>
                         <span class="home-stat-label">@Loc[nameof(Dashboard.Resources.Resources.HomeP95Latency)]</span>
                     </div>
                 </div>
 
                 <div class="home-chart">
-                    <svg class="home-chart-svg" viewBox="0 0 @Svg(ChartWidth) @Svg(ChartHeight)" preserveAspectRatio="none" role="img" aria-label="@Loc[nameof(Dashboard.Resources.Resources.HomeActivityChartLabel)]">
+                    <svg class="home-chart-svg" viewBox="0 0 @Svg(ChartWidth) @Svg(ChartHeight)" preserveAspectRatio="none" role="group" aria-label="@Loc[nameof(Dashboard.Resources.Resources.HomeActivityChartLabel)]">
                         <line class="home-chart-grid" x1="0" x2="@Svg(ChartWidth)" y1="8" y2="8" />
                         <line class="home-chart-grid" x1="0" x2="@Svg(ChartWidth)" y1="54" y2="54" />
                         <line class="home-chart-baseline" x1="0" x2="@Svg(ChartWidth)" y1="@Svg(ChartHeight)" y2="@Svg(ChartHeight)" />
@@ -317,11 +358,25 @@
                                 var okHeight = ok * 92.0 / max;
                                 var errorHeight = errors * 92.0 / max;
                                 var bucketStart = activity.WindowStart + (s_activityBucketSize * i);
-                                <g class="home-chart-bar @(i == ActivityBucketCount - 1 ? "current" : null)" data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketTooltip), FormatHelpers.FormatTimeWithOptionalDate(TimeProvider, bucketStart), FormatCount(ok + errors), FormatCount(errors)]">
-                                    <rect class="ok" x="@Svg(x)" y="@Svg(ChartHeight - okHeight)" width="@Svg(barWidth)" height="@Svg(okHeight)" />
+                                var bucketSummary = Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketTooltip), FormatHelpers.FormatTimeWithOptionalDate(TimeProvider, bucketStart), FormatCount(ok + errors), FormatCount(errors)];
+                                var traceCaveat = Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketTraceCaveat)];
+                                var currentClass = i == ActivityBucketCount - 1 ? "current" : null;
+                                <g>
+                                    @if (ok > 0)
+                                    {
+                                        var traceHint = Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketTraceHint)];
+                                        var tooltip = $"{bucketSummary}\n\n{traceHint}\n{traceCaveat}";
+                                        <a class="home-chart-bar @currentClass" href="@GetActivityBucketTracesUrl(bucketStart, failed: false)" aria-label="@tooltip" data-tooltip="@tooltip">
+                                            <rect class="ok" x="@Svg(x)" y="@Svg(ChartHeight - okHeight)" width="@Svg(barWidth)" height="@Svg(okHeight)" />
+                                        </a>
+                                    }
                                     @if (errors > 0)
                                     {
-                                        <rect class="error" x="@Svg(x)" y="@Svg(ChartHeight - okHeight - errorHeight)" width="@Svg(barWidth)" height="@Svg(errorHeight)" />
+                                        var traceHint = Loc[nameof(Dashboard.Resources.Resources.HomeActivityBucketErrorTraceHint)];
+                                        var tooltip = $"{bucketSummary}\n\n{traceHint}\n{traceCaveat}";
+                                        <a class="home-chart-bar @currentClass" href="@GetActivityBucketTracesUrl(bucketStart, failed: true)" aria-label="@tooltip" data-tooltip="@tooltip">
+                                            <rect class="error" x="@Svg(x)" y="@Svg(ChartHeight - okHeight - errorHeight)" width="@Svg(barWidth)" height="@Svg(errorHeight)" />
+                                        </a>
                                     }
                                 </g>
                             }
@@ -329,7 +384,7 @@
                     </svg>
                     @if (activity is not null && max > 0)
                     {
-                        <span class="home-chart-max">@FormatCount(max)</span>
+                        <span class="home-chart-max">@Loc[max == 1 ? nameof(Dashboard.Resources.Resources.HomeSingleRequestCount) : nameof(Dashboard.Resources.Resources.HomeRequestCount), FormatCount(max)]</span>
                     }
                     else
                     {

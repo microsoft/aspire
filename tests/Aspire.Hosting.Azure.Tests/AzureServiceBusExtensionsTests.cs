@@ -1,7 +1,5 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-
-#pragma warning disable ASPIREPERSISTENCE001 // Resource lifetime APIs are experimental.
 
 using System.Text.Json.Nodes;
 using System.Reflection;
@@ -11,6 +9,7 @@ using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Aspire.TestUtilities;
 using Azure.Messaging.ServiceBus;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
@@ -108,7 +107,7 @@ public class AzureServiceBusExtensionsTests(ITestOutputHelper output)
 
         await pendingStart;
 
-        await app.StopAsync();
+        await app.StopAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
     }
 
     [Theory(Skip = "Azure ServiceBus emulator is not reliable in CI - https://github.com/microsoft/aspire/issues/7066")]
@@ -127,14 +126,14 @@ public class AzureServiceBusExtensionsTests(ITestOutputHelper output)
         var queueResource = serviceBus.AddServiceBusQueue("queue123", queueName);
 
         using var app = builder.Build();
-        await app.StartAsync();
+        await app.StartAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
 
         var hb = Host.CreateApplicationBuilder();
         hb.Configuration["ConnectionStrings:servicebusns"] = await serviceBus.Resource.ConnectionStringExpression.GetValueAsync(CancellationToken.None);
         hb.AddAzureServiceBusClient("servicebusns");
 
         using var host = hb.Build();
-        await host.StartAsync();
+        await host.StartAsync().DefaultTimeout();
 
         var rns = app.Services.GetRequiredService<ResourceNotificationService>();
         await rns.WaitForResourceAsync(serviceBus.Resource.Name, KnownResourceStates.Running, cts.Token);
@@ -1170,7 +1169,7 @@ public class AzureServiceBusExtensionsTests(ITestOutputHelper output)
         var queueResource = serviceBus.AddServiceBusQueue("queue123", queueName);
 
         using var app = builder.Build();
-        await app.StartAsync();
+        await app.StartAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
 
         var hb = Host.CreateApplicationBuilder();
         hb.Configuration["ConnectionStrings:servicebusns"] = await serviceBus.Resource.ConnectionStringExpression.GetValueAsync(CancellationToken.None);
@@ -1180,7 +1179,7 @@ public class AzureServiceBusExtensionsTests(ITestOutputHelper output)
         await app.ResourceNotifications.WaitForResourceHealthyAsync(serviceBus.Resource.Name, cts.Token);
 
         using var host = hb.Build();
-        await host.StartAsync();
+        await host.StartAsync().DefaultTimeout();
 
         var serviceBusClient = host.Services.GetRequiredService<ServiceBusClient>();
 
