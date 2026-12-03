@@ -1,11 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire;
 using Aspire.Azure.Common;
 using Aspire.Microsoft.Extensions.Configuration.AzureAppConfiguration;
 using Azure.Core.Pipeline;
 using Azure.Core;
-using Azure.Identity;
 using Microsoft.Extensions.Configuration.AzureAppConfiguration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -58,7 +58,7 @@ public static class AspireAppConfigurationExtensions
         var settings = new AzureAppConfigurationSettings();
         configSection.Bind(settings);
 
-        if (builder.Configuration.GetConnectionString(connectionName) is string connectionString)
+        if (builder.Configuration.TryGetConnectionString(connectionName, out var connectionString))
         {
             ((IConnectionStringSettings)settings).ParseConnectionString(connectionString);
         }
@@ -75,7 +75,7 @@ public static class AspireAppConfigurationExtensions
             {
                 if (settings.ConnectionString is null)
                 {
-                    options.Connect(settings.Endpoint, settings.Credential ?? new DefaultAzureCredential());
+                    options.Connect(settings.Endpoint, settings.Credential ?? AzureCredentialHelper.CreateDefaultAzureCredential());
                 }
                 else
                 {

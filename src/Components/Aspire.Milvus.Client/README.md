@@ -78,6 +78,7 @@ In your AppHost project, install the `Aspire.Hosting.Milvus` library with [NuGet
 
 ```dotnetcli
 dotnet add package Aspire.Hosting.Milvus
+dotnet add package Aspire.Hosting.Dotnet
 ```
 
 Then, in the _AppHost.cs_ file of `AppHost`, register a Milvus server and consume the connection using the following methods:
@@ -85,7 +86,7 @@ Then, in the _AppHost.cs_ file of `AppHost`, register a Milvus server and consum
 ```csharp
 var milvus = builder.AddMilvus("milvus");
 
-var myService = builder.AddProject<Projects.MyService>()
+var myService = builder.AddDotnetProject("myservice", "../MyService/MyService.csproj")
                        .WithReference(milvus);
 ```
 
@@ -98,10 +99,10 @@ builder.AddMilvusClient("milvus");
 ## Additional documentation
 
 * https://github.com/milvus-io/milvus-sdk-csharp
-* https://github.com/dotnet/aspire/tree/main/src/Components/README.md
+* https://github.com/microsoft/aspire/tree/main/src/Components/README.md
 
 ## Feedback & contributing
 
-https://github.com/dotnet/aspire
+https://github.com/microsoft/aspire
 
 _*Milvus and the Milvus logo are used with permission from the Milvus project. All rights reserved by LF AI & Data foundation._

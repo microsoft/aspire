@@ -18,6 +18,9 @@ public class AzureQueueStorageResource(string name, AzureStorageResource storage
     IResourceWithAzureFunctionsConfig,
     IAzurePrivateEndpointTarget
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Azure Queue Storage";
+
     /// <summary>
     /// Gets the parent AzureStorageResource of this AzureQueueStorageResource.
     /// </summary>
@@ -81,7 +84,7 @@ public class AzureQueueStorageResource(string name, AzureStorageResource storage
 
     IEnumerable<string> IAzurePrivateEndpointTarget.GetPrivateLinkGroupIds() => ["queue"];
 
-    string IAzurePrivateEndpointTarget.GetPrivateDnsZoneName() => "privatelink.queue.core.windows.net";
+    IEnumerable<string> IAzurePrivateEndpointTarget.GetPrivateDnsZoneNames() => ["privatelink.queue.core.windows.net"];
 
     IEnumerable<KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties()
     {

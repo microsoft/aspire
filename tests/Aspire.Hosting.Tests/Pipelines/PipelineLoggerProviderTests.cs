@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001
-
 using Aspire.Hosting.Pipelines;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -133,7 +131,17 @@ public class FakeReportingStep : IReportingStep
         throw new NotImplementedException();
     }
 
+    public Task<IReportingTask> CreateTaskAsync(MarkdownString statusText, CancellationToken cancellationToken = default)
+    {
+        throw new NotImplementedException();
+    }
+
     public Task CompleteAsync(string statusText, CompletionState completionState, CancellationToken cancellationToken = default)
+    {
+        throw new NotImplementedException();
+    }
+
+    public Task CompleteAsync(MarkdownString completionText, CompletionState completionState = CompletionState.Completed, CancellationToken cancellationToken = default)
     {
         throw new NotImplementedException();
     }
@@ -143,8 +151,21 @@ public class FakeReportingStep : IReportingStep
         throw new NotImplementedException();
     }
 
+#pragma warning disable CS0618 // Type or member is obsolete
     public void Log(LogLevel logLevel, string message, bool enableMarkdown = false)
     {
         LoggedMessages.Add((logLevel, message));
+    }
+#pragma warning restore CS0618
+
+    public void Log(LogLevel logLevel, string message)
+    {
+        LoggedMessages.Add((logLevel, message));
+    }
+
+    public void Log(LogLevel logLevel, MarkdownString message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        LoggedMessages.Add((logLevel, message.Value));
     }
 }

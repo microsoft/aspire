@@ -3,18 +3,13 @@
   <file datatype="xml" source-language="en" target-language="fr" original="../DescribeCommandStrings.resx">
     <body>
       <trans-unit id="Description">
-        <source>Describe resources in a running apphost.</source>
-        <target state="translated">Décrivez les ressources d'un hôte d'application en cours d'exécution.</target>
+        <source>Describe resources in a running AppHost</source>
+        <target state="translated">Décrire les ressources dans un AppHost en cours d’exécution</target>
         <note />
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
-        <source>Continuously stream resource state changes.</source>
-        <target state="translated">Flux continu des changements d'état des ressources.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="HeaderEndpoints">
-        <source>Endpoints</source>
-        <target state="translated">Points de terminaison</target>
+        <source>Continuously stream resource state changes</source>
+        <target state="translated">Diffuser en continu les changements d'état des ressources</target>
         <note />
       </trans-unit>
       <trans-unit id="HeaderHealth">
@@ -37,14 +32,39 @@
         <target state="translated">Type</target>
         <note />
       </trans-unit>
+      <trans-unit id="HeaderURLs">
+        <source>URLs</source>
+        <target state="translated">URLs</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="IncludeHiddenOptionDescription">
+        <source>Include hidden resources in the output</source>
+        <target state="translated">Inclure des ressources masquées dans la sortie</target>
+        <note />
+      </trans-unit>
       <trans-unit id="JsonOptionDescription">
-        <source>Output format (Table or Json).</source>
-        <target state="translated">Format de sortie (Tableau ou JSON).</target>
+        <source>Output format (Table, Json, or Mermaid)</source>
+        <target state="translated">Format de sortie (tableau, JSON ou Mermaid)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="MermaidFollowNotSupported">
+        <source>The Mermaid output format does not support --follow. Omit --follow to export a resource graph snapshot.</source>
+        <target state="translated">Le format de sortie Mermaid ne prend pas en charge --follow. Omettez --follow pour exporter un instantané du graphe de ressources.</target>
         <note />
       </trans-unit>
       <trans-unit id="NoAppHostFound">
         <source>No AppHost project found.</source>
         <target state="translated">Désolé, aucun projet AppHost n’a été trouvé.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="NoTelemetryReceived">
+        <source>OpenTelemetry export is configured, but no telemetry has been received from: {0}</source>
+        <target state="new">OpenTelemetry export is configured, but no telemetry has been received from: {0}</target>
+        <note>{0} is a comma-separated list of resource names.</note>
+      </trans-unit>
+      <trans-unit id="NoTelemetryReceivedHint">
+        <source>The OTEL_* settings only take effect when the app registers an OpenTelemetry SDK. For Node.js apps, install @opentelemetry/auto-instrumentations-node and start the app with --require @opentelemetry/auto-instrumentations-node/register. An idle app may also have nothing to report yet.</source>
+        <target state="new">The OTEL_* settings only take effect when the app registers an OpenTelemetry SDK. For Node.js apps, install @opentelemetry/auto-instrumentations-node and start the app with --require @opentelemetry/auto-instrumentations-node/register. An idle app may also have nothing to report yet.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
@@ -61,6 +81,11 @@
         <source>describe</source>
         <target state="translated">décrire</target>
         <note />
+      </trans-unit>
+      <trans-unit id="StateWithExitCode">
+        <source>{0} (exit code: {1})</source>
+        <target state="translated">{0} (code de sortie : {1})</target>
+        <note>{0} is the resource state; {1} is the process exit code.</note>
       </trans-unit>
     </body>
   </file>

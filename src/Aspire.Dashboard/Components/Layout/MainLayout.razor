@@ -1,117 +1,161 @@
 ﻿@using Aspire.Dashboard.Components.CustomIcons
 @using Aspire.Dashboard.Components.Interactions
-@using Aspire.Dashboard.Components.Dialogs
-@using Aspire.Dashboard.Model.Assistant
 @using Aspire.Dashboard.Resources
+@using Microsoft.AspNetCore.Components.Sections
 @inject IStringLocalizer<Dialogs> DialogsLoc
+@inject IStringLocalizer<TerminalStrings> TerminalLoc
 @inherits LayoutComponentBase
 
-<div class="layout" style="@(_isNavMenuOpen ? "overflow: hidden;" : string.Empty)">
-    <div class="aspire-icon">
-        <FluentAnchor Appearance="Appearance.Stealth" Href="/" Class="logo"
-                      title="@Loc[nameof(Layout.MainLayoutAspire)]"
-                      aria-label="@Loc[nameof(Layout.MainLayoutAspire)]">
-            <FluentIcon Value="@(new AspireIcons.Size24.Logo())"/>
-        </FluentAnchor>
-    </div>
-
+<div class="layout @(!RunSelection.SelectedRun.IsCurrent ? "historical-run" : null)" style="@(_isNavMenuOpen ? "overflow: hidden;" : string.Empty)">
     @if (ViewportInformation.IsDesktop)
     {
-        <FluentHeader>
-            <FluentAnchor Appearance="Appearance.Stealth" Href="/" Class="logo">
-                <ApplicationName/>
-            </FluentAnchor>
-            <div class="flex-filler"></div>
-            <FluentAnchor Class="header-button"
-                          Appearance="Appearance.Stealth"
-                          Href="https://aka.ms/dotnet/aspire/repo" Target="_blank" Rel="noreferrer noopener"
-                          Title="@Loc[nameof(Layout.MainLayoutAspireRepoLink)]" aria-label="@Loc[nameof(Layout.MainLayoutAspireRepoLink)]">
-                <FluentIcon Value="@(new AspireIcons.Size24.GitHub())" Color="Color.Neutral"/>
-            </FluentAnchor>
-            <FluentButton Class="header-button"
-                          Appearance="Appearance.Stealth" OnClick="@LaunchHelpAsync"
-                          Title="@Loc[nameof(Layout.MainLayoutAspireDashboardHelpLink)]" aria-label="@Loc[nameof(Layout.MainLayoutAspireDashboardHelpLink)]">
-                <FluentIcon Value="@(new Icons.Regular.Size24.QuestionCircle())" Color="Color.Neutral"/>
-            </FluentButton>
-            @if (Options.CurrentValue.Mcp.GetEndpointAddress() != null && !Options.CurrentValue.Mcp.Disabled.GetValueOrDefault())
+        @* Top header with the content-sized brand lockup, the tabs of the current page and app-wide actions. *@
+        <header>
+            <div class="header-brand">
+                @* The brand is the home button: it opens the table of every resource. The house follows the app name
+                   and is filled in while home is showing. *@
+                <a href="/" class="brand-home @(IsHome ? "current" : null)"
+                   data-tooltip="@DashboardClient.ApplicationName" data-tooltip-positioning="below"
+                   aria-current="@(IsHome ? "page" : null)" @onclick="GoToAllResourcesAsync" @onclick:preventDefault="true">
+                    @* The tooltip gives the full name when it's truncated. It's below the link so it doesn't
+                       cover the adjacent tabs. *@
+                    <span class="brand-logo-container">
+                        <span class="logo">
+                            <AspireLogo />
+                        </span>
+                    </span>
+                    <span class="application-name">
+                        <span class="application-name-text"><ApplicationName/></span>
+                        @if (IsHome)
+                        {
+                            <FluentIcon Class="application-home-icon" Value="@(new Icons.Filled.Size16.Home())" Width="16px" Color="Color.Custom" CustomColor="currentColor" aria-hidden="true" />
+                        }
+                        else
+                        {
+                            <FluentIcon Class="application-home-icon" Value="@(new Icons.Regular.Size16.Home())" Width="16px" Color="Color.Custom" CustomColor="currentColor" aria-hidden="true" />
+                        }
+                    </span>
+                </a>
+            </div>
+            <div class="header-context">
+                <SectionOutlet SectionName="@HeaderContextSectionName" />
+            </div>
+            @if (RunStore.SupportsRunSelection)
+            {
+                var selectedRun = RunSelection.SelectedRun;
+                @if (!selectedRun.IsCurrent)
+                {
+                    <DashboardRunPill SelectedRunStartedAtUtc="@selectedRun.StartedAtUtc"
+                                      OnClick="@LaunchRecordingsAsync" />
+                }
+                <DashboardRunSelect ButtonId="@RunSelectButtonId"
+                                    SelectedRunIsCurrent="@selectedRun.IsCurrent"
+                                    SelectedRunStartedAtUtc="@selectedRun.StartedAtUtc"
+                                    OnClick="@LaunchRecordingsAsync" />
+            }
+            @if (_navigationAvailability.HasResourceTerminals)
             {
                 <FluentButton Class="header-button"
-                              Appearance="Appearance.Stealth" OnClick="@LaunchMcpAsync"
-                              Title="MCP Server" aria-label="MCP Server">
-                    <FluentIcon Value="@(new AspireIcons.Size24.McpIcon())" Color="Color.Neutral" />
-                </FluentButton>
-            }
-            @if (AIContextProvider.Enabled)
-            {
-                <FluentButton Class="@("header-button" + ((AIContextProvider.AssistantChatViewModel is {} vm && AIContextProvider.ShowAssistantSidebarDialog) ? " header-button-selected" : ""))"
-                              Appearance="Appearance.Stealth" OnClick="@LaunchAssistantAsync"
-                              Title="@AIAssistantLoc[nameof(AIAssistant.AIAssistantLaunchButtonText)]" aria-label="@AIAssistantLoc[nameof(AIAssistant.AIAssistantLaunchButtonText)]">
-                    <FluentIcon Value="@(new AspireIcons.Size24.GitHubCopilot())" Color="Color.Neutral" />
+                              Appearance="ButtonAppearance.Default"
+                              OnClick="ToggleTerminalDockAsync"
+                              data-tooltip="@TerminalLoc[nameof(TerminalStrings.MainLayoutToggleTerminalDock)]"
+                              aria-label="@TerminalLoc[nameof(TerminalStrings.MainLayoutToggleTerminalDock)]"
+                              aria-keyshortcuts="`">
+                    <FluentIcon Value="@(new Icons.Regular.Size20.WindowConsole())" Width="22px" Color="Color.Default" />
                 </FluentButton>
             }
             <FluentButton Class="header-button"
-                          Appearance="Appearance.Stealth" OnClick="@LaunchSettingsAsync"
-                          Title="@Loc[nameof(Layout.MainLayoutLaunchSettings)]" aria-label="@Loc[nameof(Layout.MainLayoutLaunchSettings)]">
-                <FluentIcon Value="@(new Icons.Regular.Size24.Settings())" Color="Color.Neutral"/>
+                          Id="@HelpButtonId"
+                          Appearance="ButtonAppearance.Default" OnClick="@LaunchDocumentationHelpAsync"
+                          data-tooltip="@Loc[nameof(Layout.MainLayoutHelp)]" aria-label="@Loc[nameof(Layout.MainLayoutHelp)]"
+                          aria-haspopup="dialog" aria-keyshortcuts="?">
+                <FluentIcon Value="@(new Icons.Regular.Size24.QuestionCircle())" Color="Color.Default"/>
+            </FluentButton>
+            <NotificationsHeaderButton OnClick="@LaunchNotificationsAsync" />
+            <FluentButton Class="header-button"
+                          Id="@SettingsButtonId"
+                          Appearance="ButtonAppearance.Default" OnClick="@(() => LaunchSettingsAsync(SettingsButtonId))"
+                          data-tooltip="@Loc[nameof(Layout.MainLayoutLaunchSettings)]" aria-label="@Loc[nameof(Layout.MainLayoutLaunchSettings)]">
+                <FluentIcon Value="@(new Icons.Regular.Size24.Settings())" Color="Color.Default"/>
             </FluentButton>
             <UserProfile/>
-        </FluentHeader>
-
-        @if (AIContextProvider.AssistantChatViewModel is {} vm && AIContextProvider.ShowAssistantSidebarDialog)
-        {
-            <Aspire.Dashboard.Components.Dialogs.AssistantSidebarDialog Content="@(new AssistantDialogViewModel { Chat = vm })" />
-        }
-        <DesktopNavMenu/>
+        </header>
     }
     else
     {
-        <FluentHeader>
-            <FluentAnchor Appearance="Appearance.Stealth" Href="/" Class="logo">
+        <div class="aspire-icon">
+            <a href="/" class="logo" @onclick="GoToAllResourcesAsync" @onclick:preventDefault="true"
+                          data-tooltip="@Loc[nameof(Layout.MainLayoutAspire)]"
+                          aria-label="@Loc[nameof(Layout.MainLayoutAspire)]">
+                <AspireLogo />
+            </a>
+        </div>
+        <header>
+            <a href="/" class="application-name" data-tooltip="@DashboardClient.ApplicationName" data-tooltip-positioning="after" @onclick="GoToAllResourcesAsync" @onclick:preventDefault="true">
                 <ApplicationName/>
-            </FluentAnchor>
+            </a>
             <div class="flex-filler"></div>
-
+            @if (RunStore.SupportsRunSelection)
+            {
+                var selectedRun = RunSelection.SelectedRun;
+                <DashboardRunSelect ButtonId="@RunSelectButtonId"
+                                    SelectedRunIsCurrent="@selectedRun.IsCurrent"
+                                    SelectedRunStartedAtUtc="@selectedRun.StartedAtUtc"
+                                    OnClick="@LaunchRecordingsAsync" />
+            }
             <UserProfile/>
             <FluentButton
-                IconEnd="@(_isNavMenuOpen ? new Icons.Regular.Size24.Dismiss() : new Icons.Regular.Size24.Navigation())"
-                Title="@(DialogsLoc[nameof(Dialogs.HelpDialogCategoryNavigation)])"
-                Appearance="Appearance.Stealth"
-                BackgroundColor="transparent"
+                IconEnd="@(_isNavMenuOpen ? new Icons.Regular.Size20.Dismiss() : new Icons.Regular.Size20.Navigation())"
+                Id="@NavigationButtonId"
+                data-tooltip="@(DialogsLoc[nameof(Dialogs.HelpDialogCategoryNavigation)])"
+                aria-label="@(DialogsLoc[nameof(Dialogs.HelpDialogCategoryNavigation)])"
+                Appearance="ButtonAppearance.Transparent"
                 OnClick="@(() => _isNavMenuOpen = !_isNavMenuOpen)"
-                Class="navigation-button"/>
-        </FluentHeader>
+                Class="navigation-button aspire-icon-button"/>
+        </header>
 
-        <MobileNavMenu
+        <MobileNavMenu @ref="_mobileNavMenu"
+            PageEntries="@_pageNavMenuEntries"
             IsNavMenuOpen="_isNavMenuOpen"
-            IsAIEnabled="@AIContextProvider.Enabled"
             CloseNavMenu="@CloseMobileNavMenu"
-            LaunchHelpAsync="@LaunchHelpAsync"
-            LaunchAIAssistantAsync="@LaunchAssistantAsync"
+            LaunchHelpAsync="@LaunchDocumentationHelpAsync"
+            LaunchNotificationsAsync="@LaunchNotificationsAsync"
             LaunchSettingsAsync="@LaunchSettingsAsync" />
     }
 
     <div class="messagebar-container">
         <FluentMessageBarProvider Section="@DashboardUIHelpers.MessageBarSection" Class="top-messagebar" MaxMessageCount="null" NewestOnTop="true" />
-        @if (AIContextProvider.AssistantChatViewModel is not null && AIContextProvider.ShowAssistantSidebarDialog)
-        {
-            <div class="layout-sidebar-spacer"></div>
-        }
     </div>
     <div class="layout-body-container">
-        <FluentBodyContent Class="custom-body-content body-content">
-            <FluentToastProvider MaxToastCount="3" Timeout="5000" />
-            @Body
-        </FluentBodyContent>
-        @if (AIContextProvider.AssistantChatViewModel is not null && AIContextProvider.ShowAssistantSidebarDialog)
-        {
-            <div class="layout-sidebar-spacer"></div>
-        }
+        <main class="custom-body-content body-content">
+            <FluentToastProvider MaxToastCount="3" Timeout="5000" data-update-version="@_toastProviderUpdateVersion" />
+            @if (!_isSwitchingRuns)
+            {
+                var selectedRun = RunSelection.SelectedRun;
+                <CascadingValue Value="this" IsFixed="true">
+                    <CascadingValue @key="selectedRun.RunId" Name="DashboardRunId" Value="selectedRun.RunId" IsFixed="true">
+                        @Body
+                    </CascadingValue>
+                </CascadingValue>
+            }
+        </main>
     </div>
 
-    <FluentDialogProvider/>
+    <DashboardDialogProvider/>
     <FluentTooltipProvider />
-    <FluentMenuProvider />
     <InteractionsProvider />
+    @if (IsTerminalDockEnabled)
+    {
+        @* Removing the dock cancels its selected-run subscription and shortcut. Returning to the live run starts a
+           new subscription rather than reusing the stream chosen for a previous selection. *@
+        <TerminalDock @ref="_terminalDock" @key="RunSelection.SelectedRun.RunId" />
+    }
+    <ResourceServiceConnectionProvider />
+    @if (IsTerminalDockEnabled)
+    {
+        <NavigationAvailabilityProvider @key="(typeof(NavigationAvailabilityProvider), RunSelection.SelectedRun.RunId)"
+                                        AvailabilityChanged="@(availability => _navigationAvailability = availability)" />
+    }
     <div id="blazor-error-ui">
         @Loc[nameof(Layout.MainLayoutUnhandledErrorMessage)]
         <a href="" class="reload">@Loc[nameof(Layout.MainLayoutUnhandledErrorReload)]</a>

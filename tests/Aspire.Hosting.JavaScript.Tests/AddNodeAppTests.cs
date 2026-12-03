@@ -1,17 +1,24 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREDOCKERFILEBUILDER001 // Type is for evaluation purposes only
-
+using System.Reflection;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.InternalTesting;
 
 namespace Aspire.Hosting.JavaScript.Tests;
 
-public class AddNodeAppTests
+public class AddNodeAppTests(ITestOutputHelper outputHelper)
 {
+    private static readonly MethodInfo s_polyglotWithReferenceMethod = typeof(ResourceBuilderExtensions)
+        .GetMethods(BindingFlags.Static | BindingFlags.NonPublic)
+        .Single(m => m.Name == nameof(ResourceBuilderExtensions.WithReference)
+            && m.IsGenericMethodDefinition
+            && m.GetParameters() is { Length: 5 } parameters
+            && parameters[1].ParameterType == typeof(IResourceBuilder<IResource>));
+
     [Fact]
     public async Task VerifyManifest()
     {
@@ -86,10 +93,10 @@ public class AddNodeAppTests
     [InlineData(false)]
     public async Task VerifyDockerfile(bool includePackageJson)
     {
-        using var tempDir = new TestTempDirectory();
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path).WithResourceCleanUp(true);
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path).WithResourceCleanUp(true);
 
-        var appDir = Path.Combine(tempDir.Path, "js");
+        var appDir = Path.Combine(workspace.Path, "js");
         Directory.CreateDirectory(appDir);
 
         if (includePackageJson)
@@ -100,46 +107,46 @@ public class AddNodeAppTests
 
         var nodeApp = builder.AddNodeApp("js", appDir, "app.js");
 
-        await ManifestUtils.GetManifest(nodeApp.Resource, tempDir.Path);
+        await ManifestUtils.GetManifest(nodeApp.Resource, workspace.Path);
 
-        var dockerfilePath = Path.Combine(tempDir.Path, "js.Dockerfile");
+        var dockerfilePath = Path.Combine(workspace.Path, "js.Dockerfile");
         var dockerfileContents = File.ReadAllText(dockerfilePath);
         var expectedDockerfile = includePackageJson ?
             """
             FROM node:22-alpine AS build
-            
+
             WORKDIR /app
             COPY package*.json ./
             RUN --mount=type=cache,target=/root/.npm npm ci
             COPY . .
-            
+
             FROM node:22-alpine AS runtime
-            
+
             WORKDIR /app
             COPY --from=build /app /app
-            
+
             ENV NODE_ENV=production
-            
+
             USER node
-            
+
             ENTRYPOINT ["node","app.js"]
 
             """.Replace("\r\n", "\n") :
             """
             FROM node:22-alpine AS build
-            
+
             WORKDIR /app
             COPY . .
-            
+
             FROM node:22-alpine AS runtime
-            
+
             WORKDIR /app
             COPY --from=build /app /app
-            
+
             ENV NODE_ENV=production
-            
+
             USER node
-            
+
             ENTRYPOINT ["node","app.js"]
 
             """.Replace("\r\n", "\n");
@@ -154,10 +161,10 @@ public class AddNodeAppTests
     [Fact]
     public async Task VerifyDockerfileWithBuildScript()
     {
-        using var tempDir = new TestTempDirectory();
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path).WithResourceCleanUp(true);
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path).WithResourceCleanUp(true);
 
-        var appDir = Path.Combine(tempDir.Path, "js");
+        var appDir = Path.Combine(workspace.Path, "js");
         Directory.CreateDirectory(appDir);
         File.WriteAllText(Path.Combine(appDir, "package.json"), "{}");
 
@@ -169,9 +176,9 @@ public class AddNodeAppTests
             .WithAnnotation(new JavaScriptInstallCommandAnnotation(["myinstall"]))
             .WithBuildScript("mybuild");
 
-        await ManifestUtils.GetManifest(nodeApp.Resource, tempDir.Path);
+        await ManifestUtils.GetManifest(nodeApp.Resource, workspace.Path);
 
-        var dockerfilePath = Path.Combine(tempDir.Path, "js.Dockerfile");
+        var dockerfilePath = Path.Combine(workspace.Path, "js.Dockerfile");
         var dockerfileContents = File.ReadAllText(dockerfilePath);
         var expectedDockerfile = $"""
             FROM node:22-alpine AS build
@@ -201,10 +208,10 @@ public class AddNodeAppTests
     [Fact]
     public async Task VerifyDockerfileWithCustomBaseImage()
     {
-        using var tempDir = new TestTempDirectory();
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path).WithResourceCleanUp(true);
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path).WithResourceCleanUp(true);
 
-        var appDir = Path.Combine(tempDir.Path, "js");
+        var appDir = Path.Combine(workspace.Path, "js");
         Directory.CreateDirectory(appDir);
         File.WriteAllText(Path.Combine(appDir, "package.json"), "{}");
 
@@ -214,10 +221,10 @@ public class AddNodeAppTests
             .WithNpm(install: true)
             .WithDockerfileBaseImage(customBuildImage, customRuntimeImage);
 
-        await ManifestUtils.GetManifest(nodeApp.Resource, tempDir.Path);
+        await ManifestUtils.GetManifest(nodeApp.Resource, workspace.Path);
 
         // Verify the Dockerfile contains the custom base image
-        var dockerfileContents = File.ReadAllText(Path.Combine(tempDir.Path, "js.Dockerfile"));
+        var dockerfileContents = File.ReadAllText(Path.Combine(workspace.Path, "js.Dockerfile"));
         Assert.Contains($"FROM {customBuildImage}", dockerfileContents);
         Assert.Contains($"FROM {customRuntimeImage}", dockerfileContents);
     }
@@ -225,12 +232,12 @@ public class AddNodeAppTests
     [Fact]
     public void AddNodeApp_DoesNotAddNpmWhenNoPackageJson()
     {
-        var tempDir = new TestTempDirectory();
-        File.WriteAllText(Path.Combine(tempDir.Path, "app.js"), "{}");
+        var workspace = TemporaryWorkspace.Create(outputHelper);
+        File.WriteAllText(Path.Combine(workspace.Path, "app.js"), "{}");
 
         var builder = DistributedApplication.CreateBuilder();
 
-        builder.AddNodeApp("nodeapp", tempDir.Path, "app.js");
+        builder.AddNodeApp("nodeapp", workspace.Path, "app.js");
 
         using var app = builder.Build();
 
@@ -252,12 +259,12 @@ public class AddNodeAppTests
     [Fact]
     public void AddNodeApp_AddsNpmWhenPackageJsonExists()
     {
-        var tempDir = new TestTempDirectory();
-        File.WriteAllText(Path.Combine(tempDir.Path, "package.json"), "{}");
+        var workspace = TemporaryWorkspace.Create(outputHelper);
+        File.WriteAllText(Path.Combine(workspace.Path, "package.json"), "{}");
 
         var builder = DistributedApplication.CreateBuilder();
 
-        builder.AddNodeApp("nodeapp", tempDir.Path, "app.js");
+        builder.AddNodeApp("nodeapp", workspace.Path, "app.js");
 
         using var app = builder.Build();
 
@@ -307,9 +314,10 @@ public class AddNodeAppTests
     [Fact]
     public async Task VerifyNodeAppWithContainerFilesGeneratesCorrectDockerfile()
     {
-        using var sourceDir = new TestTempDirectory();
-        using var outputDir = new TestTempDirectory();
-        var appDirectory = sourceDir.Path;
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var sourceDir = workspace.CreateDirectory("source");
+        var outputDir = workspace.CreateDirectory("output");
+        var appDirectory = sourceDir.FullName;
 
         // Create a simple Node.js app
         var packageJsonContent = """
@@ -329,7 +337,7 @@ public class AddNodeAppTests
         File.WriteAllText(Path.Combine(appDirectory, "package.json"), packageJsonContent);
         File.WriteAllText(Path.Combine(appDirectory, "app.js"), appContent);
 
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputDir.Path, step: "publish-manifest");
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputDir.FullName, step: "publish-manifest");
 
         var nodeApp = builder.AddNodeApp("nodeapp", appDirectory, "app.js");
 
@@ -352,7 +360,7 @@ public class AddNodeAppTests
         await app.RunAsync();
 
         // Verify that Dockerfile was generated for the NodeApp
-        var nodeDockerfilePath = Path.Combine(outputDir.Path, "nodeapp.Dockerfile");
+        var nodeDockerfilePath = Path.Combine(outputDir.FullName, "nodeapp.Dockerfile");
         Assert.True(File.Exists(nodeDockerfilePath), "Dockerfile should be generated for NodeApp");
 
         var dockerfileContent = File.ReadAllText(nodeDockerfilePath);
@@ -363,9 +371,10 @@ public class AddNodeAppTests
     [Fact]
     public async Task VerifyNodeAppWithContainerFilesFromResourceWithDashesGeneratesCorrectDockerfile()
     {
-        using var sourceDir = new TestTempDirectory();
-        using var outputDir = new TestTempDirectory();
-        var appDirectory = sourceDir.Path;
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var sourceDir = workspace.CreateDirectory("source");
+        var outputDir = workspace.CreateDirectory("output");
+        var appDirectory = sourceDir.FullName;
 
         // Create a simple Node.js app
         var packageJsonContent = """
@@ -385,7 +394,7 @@ public class AddNodeAppTests
         File.WriteAllText(Path.Combine(appDirectory, "package.json"), packageJsonContent);
         File.WriteAllText(Path.Combine(appDirectory, "app.js"), appContent);
 
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputDir.Path, step: "publish-manifest");
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputDir.FullName, step: "publish-manifest");
 
         var nodeApp = builder.AddNodeApp("nodeapp", appDirectory, "app.js");
 
@@ -408,7 +417,7 @@ public class AddNodeAppTests
         await app.RunAsync();
 
         // Verify that Dockerfile was generated for the NodeApp
-        var nodeDockerfilePath = Path.Combine(outputDir.Path, "nodeapp.Dockerfile");
+        var nodeDockerfilePath = Path.Combine(outputDir.FullName, "nodeapp.Dockerfile");
         Assert.True(File.Exists(nodeDockerfilePath), "Dockerfile should be generated for NodeApp");
 
         var dockerfileContent = File.ReadAllText(nodeDockerfilePath);
@@ -418,4 +427,207 @@ public class AddNodeAppTests
 
     private sealed class MyFilesContainer(string name, string command, string workingDirectory)
         : ExecutableResource(name, command, workingDirectory), IResourceWithContainerFiles;
+
+#pragma warning disable ASPIREEXTENSION001 // Type is for evaluation purposes only
+
+    [Fact]
+    public void NodeApp_WithVSCodeDebugging_AddsSupportsDebuggingAnnotation()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        var nodeApp = builder.AddNodeApp("nodeapp", workspace.Path, "app.js");
+
+        var annotation = nodeApp.Resource.Annotations.OfType<SupportsDebuggingAnnotation>().SingleOrDefault();
+        Assert.NotNull(annotation);
+        Assert.Equal("node", annotation.LaunchConfigurationType);
+    }
+
+    [Fact]
+    public void NodeApp_WithVSCodeDebugging_DoesNotAddAnnotationInPublishMode()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        var nodeApp = builder.AddNodeApp("nodeapp", workspace.Path, "app.js");
+
+        var annotation = nodeApp.Resource.Annotations.OfType<SupportsDebuggingAnnotation>().SingleOrDefault();
+        Assert.Null(annotation);
+    }
+
+    [Fact]
+    public void ViteApp_WithVSCodeDebugging_AddsSupportsDebuggingAnnotation()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        var viteApp = builder.AddViteApp("viteapp", workspace.Path);
+
+        var annotation = viteApp.Resource.Annotations.OfType<SupportsDebuggingAnnotation>().SingleOrDefault();
+        Assert.NotNull(annotation);
+        Assert.Equal("node", annotation.LaunchConfigurationType);
+    }
+
+    [Fact]
+    public void ViteApp_WithBrowserDebugger_CreatesChildResource()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        var viteApp = builder.AddViteApp("viteapp", workspace.Path)
+            .WithBrowserDebugger();
+
+        using var app = builder.Build();
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        var browserDebuggerResource = appModel.Resources.OfType<BrowserDebuggerResource>().SingleOrDefault();
+        Assert.NotNull(browserDebuggerResource);
+        Assert.Equal("viteapp-browser", browserDebuggerResource.Name);
+
+        // Verify parent relationship
+        Assert.True(browserDebuggerResource.TryGetAnnotationsOfType<ResourceRelationshipAnnotation>(out var relationships));
+        var parentRelationship = Assert.Single(relationships, r => r.Type == "Parent");
+        Assert.Same(viteApp.Resource, parentRelationship.Resource);
+
+        // Verify supports debugging annotation
+        var annotation = browserDebuggerResource.Annotations.OfType<SupportsDebuggingAnnotation>().SingleOrDefault();
+        Assert.NotNull(annotation);
+        Assert.Equal("browser", annotation.LaunchConfigurationType);
+    }
+
+    [Fact]
+    public void ViteApp_WithBrowserDebugger_DefaultsToEdgeBrowser()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        var viteApp = builder.AddViteApp("viteapp", workspace.Path)
+            .WithBrowserDebugger();
+
+        using var app = builder.Build();
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        var browserDebuggerResource = appModel.Resources.OfType<BrowserDebuggerResource>().Single();
+        // The BrowserDebuggerResource's command is the browser name
+        Assert.Equal("msedge", browserDebuggerResource.Command);
+    }
+
+    [Fact]
+    public void ViteApp_WithBrowserDebugger_UsesSpecifiedBrowser()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        var viteApp = builder.AddViteApp("viteapp", workspace.Path)
+            .WithBrowserDebugger(browser: "chrome");
+
+        using var app = builder.Build();
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        var browserDebuggerResource = appModel.Resources.OfType<BrowserDebuggerResource>().Single();
+        Assert.Equal("chrome", browserDebuggerResource.Command);
+    }
+
+    [Fact]
+    public void ViteApp_WithBrowserDebugger_WithoutEndpoint_DeferredValidation()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        // Create a minimal JavaScriptAppResource without endpoints
+        var resource = new JavaScriptAppResource("jsapp", "npm", workspace.Path);
+        var jsApp = builder.AddResource(resource);
+
+        // WithBrowserDebugger no longer throws immediately; endpoint validation is deferred
+        // to when the launch configuration callback is actually invoked at debug time
+        jsApp.WithBrowserDebugger();
+
+        using var app = builder.Build();
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        // The browser debugger resource should still be created
+        var browserDebuggerResource = appModel.Resources.OfType<BrowserDebuggerResource>().SingleOrDefault();
+        Assert.NotNull(browserDebuggerResource);
+    }
+
+    [Fact]
+    public async Task WithReferenceDispatchesNodeAppServiceReference()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create().WithResourceCleanUp(true);
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        File.WriteAllText(Path.Combine(workspace.Path, "app.js"), "console.log('hello');");
+
+        var nodeApp = builder.AddNodeApp("nodeapp", workspace.Path, "app.js")
+            .WithHttpEndpoint(port: 5031, env: "PORT")
+            .WithEndpoint("http", e =>
+            {
+                e.AllocatedEndpoint = new AllocatedEndpoint(e, "localhost", 5031);
+                e.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.DefaultAspireContainerNetwork, new AllocatedEndpoint(e, "nodeapp.dev.internal", 5031, EndpointBindingMode.SingleAddress, targetPortExpression: null, networkId: KnownNetworkIdentifiers.DefaultAspireContainerNetwork));
+            });
+        var consumer = builder.AddContainer("consumer", "fake");
+
+        InvokeWithReference(consumer, nodeApp, name: "custom-name");
+
+        var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(consumer.Resource, DistributedApplicationOperation.Run, TestServiceProvider.Instance).DefaultTimeout();
+
+        Assert.Equal("http://nodeapp.dev.internal:5031", config["services__custom-name__http__0"]);
+        Assert.Equal("http://nodeapp.dev.internal:5031", config["custom_name_HTTP"]);
+    }
+
+    private static IResourceBuilder<TDestination> InvokeWithReference<TDestination>(
+        IResourceBuilder<TDestination> builder,
+        IResourceBuilder<IResource> source,
+        string? connectionName = null,
+        bool optional = false,
+        string? name = null)
+        where TDestination : IResourceWithEnvironment
+    {
+        return (IResourceBuilder<TDestination>)s_polyglotWithReferenceMethod
+            .MakeGenericMethod(typeof(TDestination))
+            .Invoke(null, [builder, source, connectionName, optional, name])!;
+    }
+
+    [Fact]
+    public async Task NodeApp_DirectFile_ProducesNodeRuntimeExecutable()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        var nodeApp = builder.AddNodeApp("nodeapp", workspace.Path, "app.js");
+
+        var launchConfig = await CreateLaunchConfigurationAsync(nodeApp.Resource);
+
+        Assert.Equal("node", launchConfig.Type);
+        Assert.Equal("node", launchConfig.RuntimeExecutable);
+        Assert.Equal("direct", launchConfig.LaunchMethod);
+        Assert.Equal(Path.GetFullPath("app.js", workspace.Path), launchConfig.ScriptPath);
+    }
+
+    [Fact]
+    public async Task ViteApp_DevServer_ProducesPackageManagerRuntimeExecutable()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        var viteApp = builder.AddViteApp("viteapp", workspace.Path);
+
+        var launchConfig = await CreateLaunchConfigurationAsync(viteApp.Resource);
+
+        // Vite/Next.js/AddJavaScriptApp always debug through the Node adapter via a package-manager dev
+        // server. With no package.json present, the runtime executable falls back to "npm".
+        Assert.Equal("node", launchConfig.Type);
+        Assert.Equal("npm", launchConfig.RuntimeExecutable);
+        Assert.Equal("package-manager", launchConfig.LaunchMethod);
+        Assert.Equal(string.Empty, launchConfig.ScriptPath);
+    }
+
+    private static async Task<JavaScriptLaunchConfiguration> CreateLaunchConfigurationAsync(IResource resource)
+    {
+        var callbackContext = LaunchConfigurationTestHelpers.CreateCallbackContext(resource);
+        return Assert.IsType<JavaScriptLaunchConfiguration>(
+            await LaunchConfigurationTestHelpers.InvokeLaunchConfigurationProducerAsync(resource, callbackContext));
+    }
+
+#pragma warning restore ASPIREEXTENSION001 // Type is for evaluation purposes only
 }

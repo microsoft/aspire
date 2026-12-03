@@ -3,18 +3,28 @@
   <file datatype="xml" source-language="en" target-language="pt-BR" original="../LogsCommandStrings.resx">
     <body>
       <trans-unit id="Description">
-        <source>Display logs from resources in a running apphost.</source>
-        <target state="translated">Exiba os logs de recursos em um apphost em execução.</target>
+        <source>Display logs from resources in a running AppHost</source>
+        <target state="translated">Exiba os logs dos recursos em um AppHost em execução</target>
         <note />
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
-        <source>Stream logs in real-time as they are written.</source>
-        <target state="translated">Transmita logs em tempo real conforme eles são gravados.</target>
+        <source>Stream logs in real-time as they are written</source>
+        <target state="translated">Transmita logs em tempo real conforme eles são gravados</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="IncludeHiddenOptionDescription">
+        <source>Include hidden resources in the output</source>
+        <target state="translated">Incluir recursos ocultos na saída</target>
         <note />
       </trans-unit>
       <trans-unit id="JsonOptionDescription">
-        <source>Output format (Table or Json).</source>
-        <target state="translated">Formato de saída (Tabela ou Json).</target>
+        <source>Output format (Table or Json)</source>
+        <target state="translated">Formato de saída (Tabela ou Json)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="NoLogsFound">
+        <source>No logs found.</source>
+        <target state="translated">Não foi encontrado nenhum log.</target>
         <note />
       </trans-unit>
       <trans-unit id="NoResourcesFound">
@@ -37,6 +47,11 @@
         <target state="translated">Um nome de recurso é necessário ao não usar --follow. Use --follow para transmitir logs de todos os recursos.</target>
         <note />
       </trans-unit>
+      <trans-unit id="SearchOptionDescription">
+        <source>Full-text search to filter log content. See https://aka.ms/aspire/cli-search for more details</source>
+        <target state="translated">Pesquisa de texto completo para filtrar o conteúdo do log. Veja https://aka.ms/aspire/cli-search para saber mais</target>
+        <note />
+      </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>stream logs from</source>
         <target state="translated">fazer streaming de logs de</target>
@@ -48,8 +63,8 @@
         <note />
       </trans-unit>
       <trans-unit id="TailOptionDescription">
-        <source>Number of lines to show from the end of logs (default: all).</source>
-        <target state="translated">Número de linhas a serem mostradas a partir do final dos logs (padrão: todos).</target>
+        <source>Number of lines to show from the end of logs (default: all)</source>
+        <target state="translated">Número de linhas a serem mostradas a partir do final dos logs (padrão: todos)</target>
         <note />
       </trans-unit>
       <trans-unit id="TailRequiresResource">
@@ -58,8 +73,8 @@
         <note />
       </trans-unit>
       <trans-unit id="TimestampsOptionDescription">
-        <source>Show timestamps for each log line.</source>
-        <target state="translated">Mostre os carimbos de data/hora para cada linha de log.</target>
+        <source>Show timestamps for each log line</source>
+        <target state="translated">Mostre os carimbos de data/hora para cada linha de log</target>
         <note />
       </trans-unit>
       <trans-unit id="GettingLogs">

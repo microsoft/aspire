@@ -9,6 +9,9 @@ namespace Aspire.Hosting.ApplicationModel;
 [AspireExport(ExposeProperties = true)]
 public class OracleDatabaseServerResource : ContainerResource, IResourceWithConnectionString
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Oracle Database Server";
+
     internal const string PrimaryEndpointName = "tcp";
     private const string DefaultUserName = "system";
 
@@ -48,8 +51,6 @@ public class OracleDatabaseServerResource : ContainerResource, IResourceWithConn
     /// <summary>
     /// Gets the connection string expression for the Oracle Database server.
     /// </summary>
-    /// <remarks>This property is not available in polyglot app hosts.</remarks>
-    [AspireExportIgnore]
     public ReferenceExpression ConnectionStringExpression =>
         ReferenceExpression.Create(
             $"user id={DefaultUserName};password={PasswordParameter};data source={PrimaryEndpoint.Property(EndpointProperty.HostAndPort)}");

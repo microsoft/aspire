@@ -14,10 +14,10 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
     };
 
     [Theory]
-    [InlineData(new string[] { }, ExitCodeConstants.InvalidCommand)]
-    [InlineData(new[] { "-d", "--help" }, ExitCodeConstants.Success)]
-    [InlineData(new[] { "--help" }, ExitCodeConstants.Success)]
-    [InlineData(new[] { "--version" }, ExitCodeConstants.Success)]
+    [InlineData(new string[] { }, CliExitCodes.InvalidCommand)]
+    [InlineData(new[] { "-d", "--help" }, CliExitCodes.Success)]
+    [InlineData(new[] { "--help" }, CliExitCodes.Success)]
+    [InlineData(new[] { "--version" }, CliExitCodes.Success)]
     public async Task MainReturnsExpectedExitCode(string[] args, int expectedExitCode)
     {
         var exitCode = await Program.Main(args).DefaultTimeout();
@@ -41,10 +41,10 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
             Console.SetError(errorWriter);
             Environment.SetEnvironmentVariable(envVar, loc);
             // Suppress first-time use notice to avoid extra lines in stderr
-            Environment.SetEnvironmentVariable(CliConfigNames.NoLogo, "true");
+            Environment.SetEnvironmentVariable(Aspire.Cli.CliConfigNames.NoLogo, "true");
             await Program.Main([]).DefaultTimeout();
             Environment.SetEnvironmentVariable(envVar, null);
-            Environment.SetEnvironmentVariable(CliConfigNames.NoLogo, null);
+            Environment.SetEnvironmentVariable(Aspire.Cli.CliConfigNames.NoLogo, null);
             Console.SetError(oldErrorOutput);
 
             var errorOutput = errorWriter.ToString();
@@ -85,9 +85,53 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
             Console.WriteLine($"Error output: {errorOutput}");
 
             // Debug mode should write log output to stderr (SpectreConsoleLogger uses [HH:mm:ss] [level] Category: message format)
+            // The root logger category is "Aspire.Cli" which GetShortCategoryName shortens to "Cli".
             var lines = errorOutput.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
-            Assert.Contains(lines, line => line.EndsWith("[dbug] Program: Parsing arguments: -d --help"));
+            Assert.Contains(lines, line => line.EndsWith("[dbug] Cli: Parsing arguments: -d --help"));
         }, options: s_remoteInvokeOptions);
+
+        outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
+    }
+
+    [Fact]
+    public void CredentialBearingSourceIsRedactedFromInvocationLog()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var logFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "credential-source.log");
+        var source = string.Concat(
+            "https://",
+            "credential-user:credential-password",
+            "@source.example/v3/index.json?token=query-secret#fragment-secret");
+
+        using var result = RemoteExecutor.Invoke(async (logPath, packageSource) =>
+        {
+            var exitCode = await Program.Main(
+                [
+                    "add",
+                    "Aspire.Hosting.Redis",
+                    "--source",
+                    packageSource,
+                    "--log-file",
+                    logPath,
+                    "--non-interactive",
+                    "--nologo"
+                ]).DefaultTimeout();
+
+            Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+            var logContents = await File.ReadAllTextAsync(logPath);
+            Assert.Contains(
+                "Command: aspire add Aspire.Hosting.Redis --source https://***@source.example/v3/index.json",
+                logContents,
+                StringComparison.Ordinal);
+            Assert.Contains(
+                "Parsing arguments: add Aspire.Hosting.Redis --source https://***@source.example/v3/index.json",
+                logContents,
+                StringComparison.Ordinal);
+            Assert.False(logContents.Contains("credential-user", StringComparison.Ordinal), logContents);
+            Assert.False(logContents.Contains("credential-password", StringComparison.Ordinal), logContents);
+            Assert.False(logContents.Contains("query-secret", StringComparison.Ordinal), logContents);
+            Assert.False(logContents.Contains("fragment-secret", StringComparison.Ordinal), logContents);
+        }, logFilePath, source, options: s_remoteInvokeOptions);
 
         outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
     }
@@ -120,4 +164,41 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
 
         outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
     }
+
+#if DEBUG
+    [Fact]
+    public void RenderScenarioOutputsPublishSummaryStressCase()
+    {
+        using var result = RemoteExecutor.Invoke((Func<Task>)(async () =>
+        {
+            await using var outputWriter = new StringWriter();
+            await using var errorWriter = new StringWriter();
+            var oldOut = Console.Out;
+            var oldError = Console.Error;
+            Console.SetOut(outputWriter);
+            Console.SetError(errorWriter);
+
+            Environment.SetEnvironmentVariable(CliConfigNames.NoLogo, "true");
+
+            var exitCode = await Program.Main(["--non-interactive", "render", "--scenario", "publish-summary-duration-extremes", "--console-width", "80"]).DefaultTimeout();
+
+            Environment.SetEnvironmentVariable(CliConfigNames.NoLogo, null);
+            Console.SetOut(oldOut);
+            Console.SetError(oldError);
+
+            var combinedOutput = outputWriter.ToString() + errorWriter.ToString();
+
+            Console.WriteLine(combinedOutput);
+
+            Assert.Equal((int)CliExitCodes.Success, exitCode);
+            Assert.Contains("=== Duration extremes ===", combinedOutput);
+            Assert.Contains("Steps Summary:", combinedOutput);
+            Assert.Contains("Tiny 0.2ms event", combinedOutput);
+            Assert.Contains("Zero event", combinedOutput);
+            Assert.Contains('╴', combinedOutput);
+        }), options: s_remoteInvokeOptions);
+
+        outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
+    }
+#endif
 }

@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001
-#pragma warning disable ASPIREAZURE001
 #pragma warning disable ASPIREPIPELINES003
 
 using Aspire.Hosting.ApplicationModel;
@@ -16,6 +14,9 @@ namespace Aspire.Hosting.Azure.AppContainers;
 /// </summary>
 public class AzureContainerAppResource : AzureProvisioningResource
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Azure Container App";
+
     /// <summary>
     /// Initializes a new instance of the <see cref="AzureContainerAppResource"/> class.
     /// </summary>
@@ -48,18 +49,22 @@ public class AzureContainerAppResource : AzureProvisioningResource
                     var containerAppEnv = (AzureContainerAppEnvironmentResource)deploymentTargetAnnotation.ComputeEnvironment!;
 
                     var domainValue = await containerAppEnv.ContainerAppDomain.GetValueAsync(ctx.CancellationToken).ConfigureAwait(false);
+                    var portalLink = await ContainerAppUrls.GetPortalLinkAsync(containerAppEnv, targetResource.Name.ToLowerInvariant(), ctx.CancellationToken).ConfigureAwait(false);
 
                     if (targetResource.TryGetEndpoints(out var endpoints) && endpoints.Any(e => e.IsExternal))
                     {
                         var endpoint = $"https://{targetResource.Name.ToLowerInvariant()}.{domainValue}";
+                        var summaryValue = $"[{endpoint}]({endpoint}) ({portalLink})";
 
-                        ctx.ReportingStep.Log(LogLevel.Information, $"Successfully deployed **{targetResource.Name}** to [{endpoint}]({endpoint})", enableMarkdown: true);
-                        ctx.Summary.Add(targetResource.Name, endpoint);
+                        ctx.ReportingStep.Log(LogLevel.Information, new MarkdownString($"Successfully deployed **{targetResource.Name}** to {summaryValue}"));
+                        ctx.Summary.Add(targetResource.Name, new MarkdownString(summaryValue));
                     }
                     else
                     {
-                        ctx.ReportingStep.Log(LogLevel.Information, $"Successfully deployed **{targetResource.Name}** to Azure Container Apps environment **{containerAppEnv.Name}**. No public endpoints were configured.", enableMarkdown: true);
-                        ctx.Summary.Add(targetResource.Name, "No public endpoints");
+                        var summaryValue = $"No public endpoints ({portalLink})";
+
+                        ctx.ReportingStep.Log(LogLevel.Information, new MarkdownString($"Successfully deployed **{targetResource.Name}** to Azure Container Apps environment **{containerAppEnv.Name}**. {summaryValue}"));
+                        ctx.Summary.Add(targetResource.Name, new MarkdownString(summaryValue));
                     }
                 },
                 Tags = ["print-summary"],

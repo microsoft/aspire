@@ -1,20 +1,19 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Diagnostics;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
+using System.Globalization;
+using Aspire.Cli.Resources;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Utils.EnvironmentChecker;
 
 /// <summary>
-/// Checks if a container runtime (Docker or Podman) is available and running.
+/// Checks if a supported container runtime is available and running.
 /// </summary>
-internal sealed partial class ContainerRuntimeCheck(ILogger<ContainerRuntimeCheck> logger) : IEnvironmentCheck
+internal sealed class ContainerRuntimeCheck(ILogger<ContainerRuntimeCheck> logger, IEnvironment environment) : IEnvironmentCheck
 {
-    private static readonly TimeSpan s_processTimeout = TimeSpan.FromSeconds(10);
+    internal const string CheckName = "container-runtime";
 
     /// <summary>
     /// Minimum Docker version required for Aspire.
@@ -26,46 +25,80 @@ internal sealed partial class ContainerRuntimeCheck(ILogger<ContainerRuntimeChec
     /// </summary>
     public const string MinimumPodmanVersion = "5.0.0";
 
+    // Matches DCP's minimum supported WSLc client and session manager version.
+    public const string MinimumWslcVersion = "3.0.4.0";
+
     public int Order => 40; // Process check - more expensive
 
     public async Task<IReadOnlyList<EnvironmentCheckResult>> CheckAsync(CancellationToken cancellationToken = default)
     {
         try
         {
-            // Try Docker first, then Podman
-            var dockerCheck = await CheckSpecificContainerRuntimeAsync("Docker", cancellationToken);
-            if (dockerCheck.Status == EnvironmentCheckStatus.Pass)
+            var configuredRuntime = environment.GetEnvironmentVariable("ASPIRE_CONTAINER_RUNTIME")
+                ?? environment.GetEnvironmentVariable("DOTNET_ASPIRE_CONTAINER_RUNTIME");
+            configuredRuntime = string.IsNullOrEmpty(configuredRuntime) ? null : configuredRuntime;
+
+            if (!environment.IsWindows() &&
+                string.Equals(configuredRuntime, KnownContainerRuntimes.Wslc, StringComparisons.ContainerRuntime))
             {
-                return [dockerCheck];
+                return [new EnvironmentCheckResult
+                {
+                    Category = EnvironmentCheckCategories.Container,
+                    Name = KnownContainerRuntimes.Wslc,
+                    Status = EnvironmentCheckStatus.Fail,
+                    Message = DoctorCommandStrings.ContainerRuntimeWslcUnsupportedHostMessage + DoctorCommandStrings.ContainerRuntimeExplicitSelectionSuffix,
+                    Fix = DoctorCommandStrings.ContainerRuntimeSelectAlternativeFix,
+                    Link = "https://aka.ms/aspire/containers"
+                }];
             }
 
-            var podmanCheck = await CheckSpecificContainerRuntimeAsync("Podman", cancellationToken);
-            if (podmanCheck.Status == EnvironmentCheckStatus.Pass)
+            if (configuredRuntime is not null)
             {
-                return [podmanCheck];
+                var runtime = await ContainerRuntimeDetector.FindAvailableRuntimeAsync(configuredRuntime, logger, cancellationToken)
+                    ?? throw new InvalidOperationException($"No detection result was returned for configured container runtime '{configuredRuntime}'.");
+
+                return [BuildRuntimeResult(runtime, isSelected: true, hasHealthyRuntime: false, configuredRuntime, cancellationToken)];
             }
 
-            // If Docker is installed but not running, prefer showing that error
-            if (dockerCheck.Status == EnvironmentCheckStatus.Warning)
+            var dockerTask = ContainerRuntimeDetector.CheckRuntimeAsync(KnownContainerRuntimes.Docker, logger, cancellationToken);
+            var podmanTask = ContainerRuntimeDetector.CheckRuntimeAsync(KnownContainerRuntimes.Podman, logger, cancellationToken);
+            var runtimes = environment.IsWindows()
+                ? await Task.WhenAll(dockerTask, podmanTask, ContainerRuntimeDetector.CheckRuntimeAsync(KnownContainerRuntimes.Wslc, logger, cancellationToken))
+                : await Task.WhenAll(dockerTask, podmanTask);
+
+            // Select best from already-probed results (no re-probing)
+            var healthyRuntime = ContainerRuntimeDetector.FindBestRuntime(
+                runtimes.Where(info => info.IsHealthy && CheckRuntimePolicy(info)?.Status != EnvironmentCheckStatus.Fail));
+            var selected = ContainerRuntimeDetector.FindBestRuntime(runtimes);
+            var results = new List<EnvironmentCheckResult>();
+            foreach (var info in runtimes.OrderBy(info => info.Priority))
             {
-                return [dockerCheck];
+                if (!info.IsInstalled)
+                {
+                    continue;
+                }
+
+                var isSelected = selected is not null &&
+                    string.Equals(info.Key, selected.Key, StringComparisons.ContainerRuntime);
+
+                results.Add(BuildRuntimeResult(info, isSelected, healthyRuntime is not null, configuredRuntime, cancellationToken));
             }
 
-            // If Podman is installed but not running, show that
-            if (podmanCheck.Status == EnvironmentCheckStatus.Warning)
+            if (results.Count > 0)
             {
-                return [podmanCheck];
+                return results;
             }
 
-            // Neither found
             return [new EnvironmentCheckResult
             {
-                Category = "container",
-                Name = "container-runtime",
+                Category = EnvironmentCheckCategories.Container,
+                Name = CheckName,
                 Status = EnvironmentCheckStatus.Fail,
-                Message = "No container runtime detected",
-                Fix = "Install Docker Desktop: https://www.docker.com/products/docker-desktop or Podman: https://podman.io/getting-started/installation",
-                Link = "https://aka.ms/dotnet/aspire/containers"
+                Message = DoctorCommandStrings.ContainerRuntimeNotDetectedMessage,
+                Fix = environment.IsWindows()
+                    ? DoctorCommandStrings.ContainerRuntimeInstallWindowsFix
+                    : DoctorCommandStrings.ContainerRuntimeInstallFix,
+                Link = "https://aka.ms/aspire/containers"
             }];
         }
         catch (Exception ex)
@@ -73,314 +106,177 @@ internal sealed partial class ContainerRuntimeCheck(ILogger<ContainerRuntimeChec
             logger.LogDebug(ex, "Error checking container runtime");
             return [new EnvironmentCheckResult
             {
-                Category = "container",
-                Name = "container-runtime",
+                Category = EnvironmentCheckCategories.Container,
+                Name = CheckName,
                 Status = EnvironmentCheckStatus.Fail,
-                Message = "Failed to check container runtime",
+                Message = DoctorCommandStrings.ContainerRuntimeCheckFailedMessage,
                 Details = ex.Message
             }];
         }
     }
 
-    private async Task<EnvironmentCheckResult> CheckSpecificContainerRuntimeAsync(string runtime, CancellationToken cancellationToken)
+    /// <summary>
+    /// Applies Aspire-specific policy checks (minimum version, Windows containers)
+    /// using version info already gathered by the detector. No process spawning.
+    /// </summary>
+    internal static EnvironmentCheckResult? CheckRuntimePolicy(ContainerRuntimeInfo info)
     {
-        try
+        if (info.VersionError is not null)
         {
-            // Check if runtime is installed and get version using JSON format (use lowercase for process name)
-            var runtimeLower = runtime.ToLowerInvariant();
-            var versionProcessInfo = new ProcessStartInfo
-            {
-                FileName = runtimeLower,
-                Arguments = "version -f json",
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-
-            using var versionProcess = Process.Start(versionProcessInfo);
-            if (versionProcess is null)
-            {
-                return new EnvironmentCheckResult
-                {
-                    Category = "container",
-                    Name = "container-runtime",
-                    Status = EnvironmentCheckStatus.Fail,
-                    Message = $"{runtime} not found"
-                };
-            }
-
-            using var versionTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            versionTimeoutCts.CancelAfter(s_processTimeout);
-
-            string versionOutput;
-            try
-            {
-                versionOutput = await versionProcess.StandardOutput.ReadToEndAsync(versionTimeoutCts.Token);
-                await versionProcess.WaitForExitAsync(versionTimeoutCts.Token);
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                versionProcess.Kill();
-                return new EnvironmentCheckResult
-                {
-                    Category = "container",
-                    Name = "container-runtime",
-                    Status = EnvironmentCheckStatus.Warning,
-                    Message = $"{runtime} check timed out",
-                    Fix = GetContainerRuntimeStartupAdvice(runtime),
-                    Link = "https://aka.ms/dotnet/aspire/containers"
-                };
-            }
-
-            // Parse the version from JSON output first, even if the command failed
-            // (docker version -f json outputs client info even when daemon is not running)
-            var versionInfo = ContainerVersionInfo.Parse(versionOutput);
-            var clientVersion = versionInfo.ClientVersion;
-            var serverVersion = versionInfo.ServerVersion;
-            var context = versionInfo.Context;
-            var serverOs = versionInfo.ServerOs;
-
-            // Determine if this is Docker Desktop based on context
-            var isDockerDesktop = runtime == "Docker" &&
-                context is not null &&
-                context.Contains("desktop", StringComparison.OrdinalIgnoreCase);
-
-            // Note: docker/podman version -f json returns exit code != 0 when daemon is not running,
-            // but still outputs client version info including the context
-            if (versionProcess.ExitCode != 0)
-            {
-                // If we got client info from JSON, CLI is installed but daemon isn't running
-                if (clientVersion is not null || isDockerDesktop)
-                {
-                    var runtimeDescription = isDockerDesktop ? "Docker Desktop" : runtime;
-                    return new EnvironmentCheckResult
-                    {
-                        Category = "container",
-                        Name = "container-runtime",
-                        Status = EnvironmentCheckStatus.Warning,
-                        Message = $"{runtimeDescription} is installed but not running",
-                        Fix = GetContainerRuntimeStartupAdvice(runtime, isDockerDesktop),
-                        Link = "https://aka.ms/dotnet/aspire/containers"
-                    };
-                }
-
-                // Couldn't get client info, check if CLI is installed separately
-                var isCliInstalled = await IsCliInstalledAsync(runtimeLower, cancellationToken);
-                if (isCliInstalled)
-                {
-                    // CLI is installed but daemon isn't running
-                    return new EnvironmentCheckResult
-                    {
-                        Category = "container",
-                        Name = "container-runtime",
-                        Status = EnvironmentCheckStatus.Warning,
-                        Message = $"{runtime} is installed but the daemon is not running",
-                        Fix = GetContainerRuntimeStartupAdvice(runtime),
-                        Link = "https://aka.ms/dotnet/aspire/containers"
-                    };
-                }
-
-                return new EnvironmentCheckResult
-                {
-                    Category = "container",
-                    Name = "container-runtime",
-                    Status = EnvironmentCheckStatus.Fail,
-                    Message = $"{runtime} not found",
-                    Fix = GetContainerRuntimeInstallationLink(runtime),
-                    Link = "https://aka.ms/dotnet/aspire/containers"
-                };
-            }
-
-            // Fall back to text parsing if JSON parsing failed
-            if (clientVersion is null)
-            {
-                clientVersion = ParseVersionFromOutput(versionOutput);
-            }
-            
-            var minimumVersion = GetMinimumVersion(runtime);
-
-            // Check if client version meets minimum requirement
-            if (clientVersion is not null && minimumVersion is not null)
-            {
-                if (clientVersion < minimumVersion)
-                {
-                    var minVersionString = GetMinimumVersionString(runtime);
-                    return new EnvironmentCheckResult
-                    {
-                        Category = "container",
-                        Name = "container-runtime",
-                        Status = EnvironmentCheckStatus.Warning,
-                        Message = $"{runtime} client version {clientVersion} is below the minimum required version {minVersionString}",
-                        Fix = GetContainerRuntimeUpgradeAdvice(runtime),
-                        Link = "https://aka.ms/dotnet/aspire/containers"
-                    };
-                }
-            }
-
-            // For Docker, also check server version if available
-            if (runtime == "Docker" && serverVersion is not null && minimumVersion is not null)
-            {
-                if (serverVersion < minimumVersion)
-                {
-                    var minVersionString = GetMinimumVersionString(runtime);
-                    return new EnvironmentCheckResult
-                    {
-                        Category = "container",
-                        Name = "container-runtime",
-                        Status = EnvironmentCheckStatus.Warning,
-                        Message = $"{runtime} server version {serverVersion} is below the minimum required version {minVersionString}",
-                        Fix = GetContainerRuntimeUpgradeAdvice(runtime),
-                        Link = "https://aka.ms/dotnet/aspire/containers"
-                    };
-                }
-            }
-
-            // Runtime is installed, check if it's running
-            var psProcessInfo = new ProcessStartInfo
-            {
-                FileName = runtimeLower,
-                Arguments = "ps",
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-
-            using var psProcess = Process.Start(psProcessInfo);
-            if (psProcess is null)
-            {
-                return new EnvironmentCheckResult
-                {
-                    Category = "container",
-                    Name = "container-runtime",
-                    Status = EnvironmentCheckStatus.Warning,
-                    Message = $"{runtime} installed but daemon not reachable",
-                    Fix = GetContainerRuntimeStartupAdvice(runtime),
-                    Link = "https://aka.ms/dotnet/aspire/containers"
-                };
-            }
-
-            using var psTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            psTimeoutCts.CancelAfter(s_processTimeout);
-
-            try
-            {
-                await psProcess.WaitForExitAsync(psTimeoutCts.Token);
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                psProcess.Kill();
-                return new EnvironmentCheckResult
-                {
-                    Category = "container",
-                    Name = "container-runtime",
-                    Status = EnvironmentCheckStatus.Warning,
-                    Message = $"{runtime} daemon not responding",
-                    Fix = GetContainerRuntimeStartupAdvice(runtime),
-                    Link = "https://aka.ms/dotnet/aspire/containers"
-                };
-            }
-
-            if (psProcess.ExitCode != 0)
-            {
-                var runtimeDescription = isDockerDesktop ? "Docker Desktop" : runtime;
-                return new EnvironmentCheckResult
-                {
-                    Category = "container",
-                    Name = "container-runtime",
-                    Status = EnvironmentCheckStatus.Warning,
-                    Message = $"{runtimeDescription} is installed but not running",
-                    Fix = GetContainerRuntimeStartupAdvice(runtime, isDockerDesktop),
-                    Link = "https://aka.ms/dotnet/aspire/containers"
-                };
-            }
-
-            // Return pass with version info if available
-            var versionSuffix = clientVersion is not null ? $" (version {clientVersion})" : string.Empty;
-            var runtimeName = isDockerDesktop ? "Docker Desktop" : runtime;
-
-            // Check if Docker is running in Windows container mode (only Linux containers are supported)
-            if (runtime == "Docker" && string.Equals(serverOs, "windows", StringComparison.OrdinalIgnoreCase))
-            {
-                return new EnvironmentCheckResult
-                {
-                    Category = "container",
-                    Name = "container-runtime",
-                    Status = EnvironmentCheckStatus.Fail,
-                    Message = $"{runtimeName} is running in Windows container mode{versionSuffix}",
-                    Details = "Aspire requires Linux containers. Windows containers are not supported.",
-                    Fix = "Switch Docker Desktop to Linux containers mode (right-click Docker tray icon → 'Switch to Linux containers...')",
-                    Link = "https://aka.ms/dotnet/aspire/containers"
-                };
-            }
-
-            // For Docker Engine (not Desktop), check tunnel configuration
-            if (runtime == "Docker" && !isDockerDesktop)
-            {
-                var tunnelEnabled = Environment.GetEnvironmentVariable("ASPIRE_ENABLE_CONTAINER_TUNNEL");
-                if (!string.Equals(tunnelEnabled, "true", StringComparison.OrdinalIgnoreCase))
-                {
-                    return new EnvironmentCheckResult
-                    {
-                        Category = "container",
-                        Name = "container-runtime",
-                        Status = EnvironmentCheckStatus.Warning,
-                        Message = $"Docker Engine detected{versionSuffix}. Aspire's container tunnel is required to allow containers to reach applications running on the host",
-                        Fix = "Set environment variable: ASPIRE_ENABLE_CONTAINER_TUNNEL=true",
-                        Link = "https://aka.ms/aspire-prerequisites#docker-engine"
-                    };
-                }
-
-                return new EnvironmentCheckResult
-                {
-                    Category = "container",
-                    Name = "container-runtime",
-                    Status = EnvironmentCheckStatus.Pass,
-                    Message = $"Docker Engine detected and running{versionSuffix} with container tunnel enabled"
-                };
-            }
-
             return new EnvironmentCheckResult
             {
-                Category = "container",
-                Name = "container-runtime",
-                Status = EnvironmentCheckStatus.Pass,
-                Message = $"{runtimeName} detected and running{versionSuffix}"
-            };
-        }
-        catch (Exception ex)
-        {
-            logger.LogDebug(ex, "Error checking {Runtime}", runtime);
-            return new EnvironmentCheckResult
-            {
-                Category = "container",
-                Name = "container-runtime",
+                Category = EnvironmentCheckCategories.Container,
+                Name = info.Key,
                 Status = EnvironmentCheckStatus.Fail,
-                Message = $"Failed to check {runtime}"
+                Message = string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeVersionUnavailableMessageFormat, info.Name),
+                Details = info.VersionError,
+                Fix = GetContainerRuntimeUpgradeAdvice(info.Key, info.Name),
+                Link = "https://aka.ms/aspire/containers"
             };
         }
+
+        // Blocking compatibility failures take precedence over advisory version warnings.
+        if (string.Equals(info.Key, KnownContainerRuntimes.Docker, StringComparisons.ContainerRuntime) &&
+            string.Equals(info.ServerOs, "windows", StringComparison.OrdinalIgnoreCase))
+        {
+            var runtimeName = info.IsDockerDesktop ? "Docker Desktop" : info.Name;
+            return new EnvironmentCheckResult
+            {
+                Category = EnvironmentCheckCategories.Container,
+                Name = CheckName,
+                Status = EnvironmentCheckStatus.Fail,
+                Message = string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeWindowsModeMessageFormat, runtimeName),
+                Details = DoctorCommandStrings.ContainerRuntimeWindowsModeDetails,
+                Fix = DoctorCommandStrings.ContainerRuntimeWindowsModeFix,
+                Link = "https://aka.ms/aspire/containers"
+            };
+        }
+
+        var minimumVersion = GetMinimumVersion(info.Key);
+
+        // Check minimum client version
+        if (info.ClientVersion is not null && minimumVersion is not null &&
+            (info.ClientVersion < minimumVersion || IsUnsupportedPrerelease(info.ClientVersion, info.IsClientPrerelease, minimumVersion)))
+        {
+            return VersionPolicyResult(info.Key,
+                string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeClientVersionWarningFormat,
+                    info.Name, info.ClientVersionText ?? info.ClientVersion.ToString(), GetMinimumVersionString(info.Key)),
+                GetContainerRuntimeUpgradeAdvice(info.Key, info.Name));
+        }
+
+        // Podman does not always expose a separate server version.
+        if (info.Key is KnownContainerRuntimes.Docker or KnownContainerRuntimes.Wslc && info.ServerVersion is not null && minimumVersion is not null &&
+            (info.ServerVersion < minimumVersion || IsUnsupportedPrerelease(info.ServerVersion, info.IsServerPrerelease, minimumVersion)))
+        {
+            return VersionPolicyResult(info.Key,
+                string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeServerVersionWarningFormat,
+                    info.Name, info.ServerVersionText ?? info.ServerVersion.ToString(), GetMinimumVersionString(info.Key)),
+                GetContainerRuntimeUpgradeAdvice(info.Key, info.Name));
+        }
+
+        return null; // No issues
     }
 
-    /// <summary>
-    /// Parses a version number from container runtime output as a fallback when JSON parsing fails.
-    /// </summary>
-    internal static Version? ParseVersionFromOutput(string output)
+    private static bool IsUnsupportedPrerelease(Version version, bool isPrerelease, Version minimumVersion)
     {
-        if (string.IsNullOrWhiteSpace(output))
+        return isPrerelease &&
+            new Version(version.Major, version.Minor, Math.Max(version.Build, 0), Math.Max(version.Revision, 0)) <=
+            new Version(minimumVersion.Major, minimumVersion.Minor, Math.Max(minimumVersion.Build, 0), Math.Max(minimumVersion.Revision, 0));
+    }
+
+    private static EnvironmentCheckResult VersionPolicyResult(string runtimeKey, string message, string fix) => new()
+    {
+        Category = EnvironmentCheckCategories.Container,
+        Name = CheckName,
+        Status = string.Equals(runtimeKey, KnownContainerRuntimes.Wslc, StringComparisons.ContainerRuntime)
+            ? EnvironmentCheckStatus.Fail
+            : EnvironmentCheckStatus.Warning,
+        Message = message,
+        Fix = fix,
+        Link = "https://aka.ms/aspire/containers"
+    };
+
+    private static EnvironmentCheckResult BuildRuntimeResult(
+        ContainerRuntimeInfo info,
+        bool isSelected,
+        bool hasHealthyRuntime,
+        string? configuredRuntime,
+        CancellationToken _)
+    {
+        var selectedSuffix = isSelected
+            ? configuredRuntime is not null ? DoctorCommandStrings.ContainerRuntimeExplicitSelectionSuffix : DoctorCommandStrings.ContainerRuntimeActiveSuffix
+            : "";
+
+        if (!info.IsInstalled)
         {
-            return null;
+            // Only reached for explicitly configured runtimes
+            return new EnvironmentCheckResult
+            {
+                Category = EnvironmentCheckCategories.Container,
+                Name = info.Key,
+                Status = EnvironmentCheckStatus.Fail,
+                Message = string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeNotFoundMessageFormat,
+                    info.Name, configuredRuntime, selectedSuffix),
+                Fix = GetContainerRuntimeInstallationLink(info.Key, info.Name)
+            };
         }
 
-        // Match version patterns like "20.10.17", "4.3.1", "27.5.1" etc.
-        // The pattern looks for "version" followed by a version number
-        var match = VersionRegex().Match(output);
-        if (match.Success && Version.TryParse(match.Groups[1].Value, out var version))
+        if (!info.IsRunning)
         {
-            return version;
+            return new EnvironmentCheckResult
+            {
+                Category = EnvironmentCheckCategories.Container,
+                Name = info.Key,
+                Status = EnvironmentCheckStatus.Warning,
+                Message = string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeStoppedMessageFormat,
+                    info.Name, selectedSuffix),
+                Details = info.Error,
+                Fix = GetContainerRuntimeStartupAdvice(info.Key, info.Name, info.IsDockerDesktop)
+            };
         }
 
-        return null;
+        // Runtime is healthy — apply Aspire-specific policy checks (no process spawning)
+        var policyResult = CheckRuntimePolicy(info);
+        if (policyResult is not null)
+        {
+            // Append selection info to the policy result message
+            return new EnvironmentCheckResult
+            {
+                Category = policyResult.Category,
+                Name = policyResult.Name,
+                Status = !isSelected && hasHealthyRuntime && policyResult.Status == EnvironmentCheckStatus.Fail
+                    ? EnvironmentCheckStatus.Warning
+                    : policyResult.Status,
+                Message = policyResult.Message + selectedSuffix,
+                Fix = policyResult.Fix,
+                Details = policyResult.Details,
+                Link = policyResult.Link
+            };
+        }
+
+        var versionSuffix = info.ClientVersion is not null
+            ? string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeVersionSuffixFormat, info.ClientVersionText ?? info.ClientVersion.ToString())
+            : "";
+
+        return new EnvironmentCheckResult
+        {
+            Category = EnvironmentCheckCategories.Container,
+            Name = info.Key,
+            Status = EnvironmentCheckStatus.Pass,
+            Message = string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeRunningMessageFormat,
+                info.Name, versionSuffix, selectedSuffix)
+        };
+    }
+
+    private static string GetContainerRuntimeInstallationLink(string runtimeKey, string runtimeName)
+    {
+        return runtimeKey switch
+        {
+            KnownContainerRuntimes.Docker => DoctorCommandStrings.ContainerRuntimeInstallDockerFix,
+            KnownContainerRuntimes.Podman => DoctorCommandStrings.ContainerRuntimeInstallPodmanFix,
+            KnownContainerRuntimes.Wslc => DoctorCommandStrings.ContainerRuntimeInstallWslcFix,
+            _ => string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeInstallGenericFixFormat, runtimeName)
+        };
     }
 
     /// <summary>
@@ -392,6 +288,13 @@ internal sealed partial class ContainerRuntimeCheck(ILogger<ContainerRuntimeChec
 
         if (versionString is not null && Version.TryParse(versionString, out var version))
         {
+            if (string.Equals(runtime, KnownContainerRuntimes.Wslc, StringComparisons.ContainerRuntime) && version.Revision == 0)
+            {
+                // WSLc reports clients as 3.0.4.0 and session managers as 3.0.4.
+                // Omit a zero revision from the minimum so either form compares correctly.
+                version = new Version(version.Major, version.Minor, version.Build);
+            }
+
             return version;
         }
 
@@ -405,166 +308,34 @@ internal sealed partial class ContainerRuntimeCheck(ILogger<ContainerRuntimeChec
     {
         return runtime switch
         {
-            "Docker" => MinimumDockerVersion,
-            "Podman" => MinimumPodmanVersion,
+            KnownContainerRuntimes.Docker => MinimumDockerVersion,
+            KnownContainerRuntimes.Podman => MinimumPodmanVersion,
+            KnownContainerRuntimes.Wslc => MinimumWslcVersion,
             _ => null
         };
     }
 
-    private static string GetContainerRuntimeUpgradeAdvice(string runtime)
+    private static string GetContainerRuntimeUpgradeAdvice(string runtimeKey, string runtimeName)
     {
-        return runtime switch
+        return runtimeKey switch
         {
-            "Docker" => $"Upgrade Docker to version {MinimumDockerVersion} or later from: https://www.docker.com/products/docker-desktop",
-            "Podman" => $"Upgrade Podman to version {MinimumPodmanVersion} or later from: https://podman.io/getting-started/installation",
-            _ => $"Upgrade {runtime} to a newer version"
+            KnownContainerRuntimes.Docker => string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeUpgradeFixFormat,
+                runtimeName, MinimumDockerVersion, "https://www.docker.com/products/docker-desktop"),
+            KnownContainerRuntimes.Podman => string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeUpgradeFixFormat,
+                runtimeName, MinimumPodmanVersion, "https://podman.io/getting-started/installation"),
+            KnownContainerRuntimes.Wslc => string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeUpgradeWslcFixFormat, MinimumWslcVersion),
+            _ => string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeUpgradeGenericFixFormat, runtimeName)
         };
     }
 
-    [GeneratedRegex(@"version\s+(\d+\.\d+(?:\.\d+)?)", RegexOptions.IgnoreCase)]
-    private static partial Regex VersionRegex();
-
-    private static string GetContainerRuntimeInstallationLink(string runtime)
+    private static string GetContainerRuntimeStartupAdvice(string runtimeKey, string runtimeName, bool isDockerDesktop)
     {
-        return runtime switch
+        return runtimeKey switch
         {
-            "Docker" => "Install Docker Desktop from: https://www.docker.com/products/docker-desktop",
-            "Podman" => "Install Podman from: https://podman.io/getting-started/installation",
-            _ => $"Install {runtime}"
+            KnownContainerRuntimes.Docker when isDockerDesktop => DoctorCommandStrings.ContainerRuntimeStartDockerDesktopFix,
+            KnownContainerRuntimes.Podman => DoctorCommandStrings.ContainerRuntimeStartPodmanFix,
+            KnownContainerRuntimes.Wslc => DoctorCommandStrings.ContainerRuntimeStartWslcFix,
+            _ => string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeStartDaemonFixFormat, runtimeName)
         };
     }
-
-    private static string GetContainerRuntimeStartupAdvice(string runtime, bool isDockerDesktop = false)
-    {
-        return runtime switch
-        {
-            "Docker" when isDockerDesktop => "Start Docker Desktop",
-            "Docker" => "Start Docker daemon",
-            "Podman" => "Start Podman service: sudo systemctl start podman",
-            _ => $"Start {runtime} daemon"
-        };
-    }
-
-    /// <summary>
-    /// Checks if the container runtime CLI is installed by running --version (which doesn't require daemon).
-    /// </summary>
-    private async Task<bool> IsCliInstalledAsync(string runtimeLower, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var processInfo = new ProcessStartInfo
-            {
-                FileName = runtimeLower,
-                Arguments = "--version",
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-
-            using var process = Process.Start(processInfo);
-            if (process is null)
-            {
-                return false;
-            }
-
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(s_processTimeout);
-
-            try
-            {
-                await process.WaitForExitAsync(timeoutCts.Token);
-                return process.ExitCode == 0;
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                process.Kill();
-                return false;
-            }
-        }
-        catch (Exception ex)
-        {
-            logger.LogDebug(ex, "Error checking if {Runtime} CLI is installed", runtimeLower);
-            return false;
-        }
-    }
-}
-
-/// <summary>
-/// Parsed container runtime version information.
-/// </summary>
-internal sealed record ContainerVersionInfo(
-    Version? ClientVersion,
-    Version? ServerVersion,
-    string? Context,
-    string? ServerOs)
-{
-    /// <summary>
-    /// Parses container version info from 'docker/podman version -f json' output.
-    /// </summary>
-    public static ContainerVersionInfo Parse(string? output)
-    {
-        if (string.IsNullOrWhiteSpace(output))
-        {
-            return new ContainerVersionInfo(null, null, null, null);
-        }
-
-        try
-        {
-            var json = JsonSerializer.Deserialize(output, JsonSourceGenerationContext.Default.ContainerVersionJson);
-            if (json is null)
-            {
-                return new ContainerVersionInfo(null, null, null, null);
-            }
-
-            Version.TryParse(json.Client?.Version, out var clientVersion);
-            Version.TryParse(json.Server?.Version, out var serverVersion);
-
-            return new ContainerVersionInfo(
-                clientVersion,
-                serverVersion,
-                json.Client?.Context,
-                json.Server?.Os);
-        }
-        catch (JsonException)
-        {
-            return new ContainerVersionInfo(null, null, null, null);
-        }
-    }
-}
-
-/// <summary>
-/// JSON structure for container runtime version output.
-/// </summary>
-internal sealed class ContainerVersionJson
-{
-    [JsonPropertyName("Client")]
-    public ContainerClientJson? Client { get; set; }
-
-    [JsonPropertyName("Server")]
-    public ContainerServerJson? Server { get; set; }
-}
-
-/// <summary>
-/// JSON structure for the Client section of container runtime version output.
-/// </summary>
-internal sealed class ContainerClientJson
-{
-    [JsonPropertyName("Version")]
-    public string? Version { get; set; }
-
-    [JsonPropertyName("Context")]
-    public string? Context { get; set; }
-}
-
-/// <summary>
-/// JSON structure for the Server section of container runtime version output.
-/// </summary>
-internal sealed class ContainerServerJson
-{
-    [JsonPropertyName("Version")]
-    public string? Version { get; set; }
-
-    [JsonPropertyName("Os")]
-    public string? Os { get; set; }
 }

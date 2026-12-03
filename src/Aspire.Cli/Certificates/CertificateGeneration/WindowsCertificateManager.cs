@@ -6,6 +6,7 @@ using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
 namespace Microsoft.AspNetCore.Certificates.Generation;
@@ -13,9 +14,12 @@ namespace Microsoft.AspNetCore.Certificates.Generation;
 [SupportedOSPlatform("windows")]
 internal sealed class WindowsCertificateManager : CertificateManager
 {
+    /// Win32 ERROR_CANCELLED (0x4C7) encoded as an HRESULT (0x800704C7).
+    /// Thrown when the user dismisses the Windows certificate-store security dialog.
+    private const int UserCancelledHResult = unchecked((int)0x800704C7);
     private const int UserCancelledErrorCode = 1223;
 
-    public WindowsCertificateManager(ILogger logger) : base(logger)
+    public WindowsCertificateManager(ILogger logger, ITemporaryStorage temporaryStorage) : base(logger, temporaryStorage)
     {
     }
 
@@ -64,7 +68,8 @@ internal sealed class WindowsCertificateManager : CertificateManager
             store.Open(OpenFlags.ReadWrite);
             store.Add(certificate);
             store.Close();
-        };
+        }
+        ;
 
         return certificate;
     }
@@ -89,7 +94,7 @@ internal sealed class WindowsCertificateManager : CertificateManager
             store.Add(publicCertificate);
             return TrustLevel.Full;
         }
-        catch (CryptographicException exception) when (exception.HResult == UserCancelledErrorCode)
+        catch (CryptographicException exception) when (exception.HResult == UserCancelledHResult || exception.HResult == UserCancelledErrorCode)
         {
             Log.WindowsCertificateTrustCanceled();
             throw new UserCancelledTrustException();

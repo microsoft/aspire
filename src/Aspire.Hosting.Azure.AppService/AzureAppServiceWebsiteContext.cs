@@ -72,6 +72,38 @@ internal sealed class AzureAppServiceWebsiteContext(
                 await c.Callback(context).ConfigureAwait(true);
             }
         }
+
+        ProjectPortableConnectionStringAliases();
+    }
+
+    private void ProjectPortableConnectionStringAliases()
+    {
+        var aliases = EnvironmentVariables.Values
+            .OfType<ConnectionStringReference>()
+            .Select(static reference => reference.EnvironmentVariableNames)
+            .OfType<ConnectionStringEnvironmentVariableNames>()
+            .Where(static names =>
+                !names.IsExplicit &&
+                !string.Equals(names.OriginalName, names.PortableName, StringComparison.OrdinalIgnoreCase))
+            .Where(names => EnvironmentVariables.ContainsKey(names.PortableName))
+            .Distinct()
+            .OrderBy(static names => names.OriginalName, StringComparer.Ordinal)
+            .ToArray();
+
+        if (aliases.Length == 0)
+        {
+            return;
+        }
+
+        foreach (var alias in aliases)
+        {
+            if (EnvironmentVariables.Remove(alias.OriginalName, out var originalValue))
+            {
+                // The original name wins when both aliases are present in the same configuration
+                // provider. Preserve that precedence when App Service can only receive the portable alias.
+                EnvironmentVariables[alias.PortableName] = originalValue;
+            }
+        }
     }
 
     private async Task ProcessArgumentsAsync(CancellationToken cancellationToken)
@@ -119,6 +151,8 @@ internal sealed class AzureAppServiceWebsiteContext(
             throw new NotSupportedException("App Service does not support resources with multiple external endpoints.");
         }
 
+        var preserveHttp = environmentContext.Environment.PreserveHttpEndpoints;
+
         foreach (var resolved in resolvedEndpoints)
         {
             var endpoint = resolved.Endpoint;
@@ -128,15 +162,31 @@ internal sealed class AzureAppServiceWebsiteContext(
                 throw new NotSupportedException($"The endpoint '{endpoint.Name}' on resource '{resource.Name}' is not external. App Service only supports external endpoints.");
             }
 
+            // By default, HTTP endpoints are upgraded to HTTPS in App Service
+            // If PreserveHttpEndpoints is true, keep the original scheme
+            var scheme = preserveHttp ? endpoint.UriScheme : "https";
+            var port = scheme is "http" ? 80 : 443;
+
             // For App Service, we ignore port mappings since ports are handled by the platform
             // TargetPort is null only for default ProjectResource endpoints (container port decides)
             _endpointMapping[endpoint.Name] = new(
-                Scheme: endpoint.UriScheme,
+                Scheme: scheme,
                 Host: HostName,
-                Port: endpoint.UriScheme == "https" ? 443 : 80,
+                Port: port,
                 TargetPort: resolved.TargetPort,
                 IsHttpIngress: true,
                 External: true); // All App Service endpoints are external
+        }
+
+        // Record HTTP endpoints being upgraded (logged once at environment level)
+        if (!preserveHttp)
+        {
+            var upgradedEndpoints = resolvedEndpoints
+                .Where(r => r.Endpoint.UriScheme is "http")
+                .Select(r => r.Endpoint.Name)
+                .ToArray();
+
+            environmentContext.RecordHttpsUpgrade(resource.Name, upgradedEndpoints);
         }
     }
 
@@ -149,6 +199,15 @@ internal sealed class AzureAppServiceWebsiteContext(
 
         if (value is EndpointReference ep)
         {
+            // The referenced endpoint may belong to a resource deployed to a different compute
+            // environment (for example a Foundry hosted agent). In that case delegate to the owning
+            // compute environment instead of looking it up in this environment's local endpoint map.
+            if (ComputeEnvironmentEndpointResolver.TryGetCrossEnvironmentEndpointExpression(
+                ep, [environmentContext.Environment], out var crossExpr))
+            {
+                return ProcessValue(crossExpr, secretType, parent, isSlot);
+            }
+
             var context = environmentContext.GetAppServiceContext(ep.Resource);
             return isSlot ?
                 (GetEndpointValue(context._slotEndpointMapping[ep.EndpointName], EndpointProperty.Url), secretType) :
@@ -163,7 +222,7 @@ internal sealed class AzureAppServiceWebsiteContext(
 
         if (value is ConnectionStringReference cs)
         {
-            return ProcessValue(cs.Resource.ConnectionStringExpression, secretType, parent, isSlot);
+            return ProcessValue(cs.ConnectionStringExpression, secretType, parent, isSlot);
         }
 
         if (value is IResourceWithConnectionString csrs)
@@ -175,6 +234,13 @@ internal sealed class AzureAppServiceWebsiteContext(
         {
             return (AllocateParameter(output, secretType: secretType), secretType);
         }
+
+#pragma warning disable ASPIREAZURE005 // IBicepOutputReferenceProvider is experimental.
+        if (value is IBicepOutputReferenceProvider outputProvider && outputProvider.GetOutputReference() is { } providedOutput)
+        {
+            return ProcessValue(providedOutput, secretType, parent, isSlot);
+        }
+#pragma warning restore ASPIREAZURE005
 
         if (value is IAzureKeyVaultSecretReference vaultSecretReference)
         {
@@ -188,6 +254,12 @@ internal sealed class AzureAppServiceWebsiteContext(
 
         if (value is EndpointReferenceExpression epExpr)
         {
+            if (ComputeEnvironmentEndpointResolver.TryGetCrossEnvironmentEndpointExpression(
+                epExpr, [environmentContext.Environment], out var crossExpr))
+            {
+                return ProcessValue(crossExpr, secretType, parent, isSlot);
+            }
+
             var context = environmentContext.GetAppServiceContext(epExpr.Endpoint.Resource);
             var mapping = isSlot ? context._slotEndpointMapping[epExpr.Endpoint.EndpointName] : context._endpointMapping[epExpr.Endpoint.EndpointName];
             var val = GetEndpointValue(mapping, epExpr.Property);
@@ -196,6 +268,43 @@ internal sealed class AzureAppServiceWebsiteContext(
 
         if (value is ReferenceExpression expr)
         {
+            // Handle conditional expressions
+            if (expr.IsConditional)
+            {
+                var (conditionVal, _) = ProcessValue(expr.Condition!, secretType, parent: expr, isSlot);
+
+                // If the condition resolves to a static string, evaluate at publish time
+                string? staticCondition = conditionVal is string str ? str : null;
+                if (staticCondition is null && conditionVal is BicepValue<string> bv
+                    && bv.Compile() is StringLiteralExpression sle)
+                {
+                    staticCondition = sle.Value;
+                }
+
+                if (staticCondition is not null)
+                {
+                    var branch = string.Equals(staticCondition, expr.MatchValue, StringComparison.OrdinalIgnoreCase)
+                        ? expr.WhenTrue!
+                        : expr.WhenFalse!;
+                    return ProcessValue(branch, secretType, parent: parent, isSlot);
+                }
+
+                // Condition is a Bicep parameter/output — emit a ternary expression
+                var (whenTrueVal, trueSecret) = ProcessValue(expr.WhenTrue!, secretType, parent: expr, isSlot);
+                var (whenFalseVal, falseSecret) = ProcessValue(expr.WhenFalse!, secretType, parent: expr, isSlot);
+
+                var conditional = new ConditionalExpression(
+                    new BinaryExpression(BicepFunction.ToLower(ResolveValue(conditionVal).Compile()).Compile(), BinaryBicepOperator.Equal, new StringLiteralExpression((expr.MatchValue ?? string.Empty).ToLowerInvariant())),
+                    ResolveValue(whenTrueVal).Compile(),
+                    ResolveValue(whenFalseVal).Compile());
+
+                var finalSecret = trueSecret != SecretType.None || falseSecret != SecretType.None
+                    ? SecretType.Normal
+                    : SecretType.None;
+
+                return (new BicepValue<string>(conditional), finalSecret);
+            }
+
             if (expr.Format == "{0}" && expr.ValueProviders.Count == 1)
             {
                 var val = ProcessValue(expr.ValueProviders[0], secretType, parent: parent, isSlot);
@@ -290,6 +399,7 @@ internal sealed class AzureAppServiceWebsiteContext(
     /// <param name="isSlot">Indicates whether this is a deployment slot.</param>
     /// <param name="parentWebSite">The parent website when creating a slot.</param>
     /// <param name="deploymentSlot">The deployment slot name. When not null and isSlot is false, adds @onlyIfNotExists() decorator to the main site.</param>
+    /// <param name="virtualNetworkSubnetId">The optional subnet ID for regional virtual network integration.</param>
     /// <returns>A dynamic object representing either a WebSite or WebSiteSlot.</returns>
     private object CreateAndConfigureWebSite(
     AzureResourceInfrastructure infra,
@@ -301,7 +411,8 @@ internal sealed class AzureAppServiceWebsiteContext(
     HashSet<string> slotConfigNames,
     bool isSlot = false,
     WebSite? parentWebSite = null,
-    BicepValue<string>? deploymentSlot = null)
+    BicepValue<string>? deploymentSlot = null,
+    BicepValue<ResourceIdentifier>? virtualNetworkSubnetId = null)
     {
         object webSite;
         object mainContainer;
@@ -327,6 +438,12 @@ internal sealed class AzureAppServiceWebsiteContext(
                     UserAssignedIdentities = []
                 },
             };
+
+            // The slot has no private endpoint, so without this it would stay reachable over the public Internet.
+            if (environmentContext.Environment.IsPublicNetworkAccessDisabled)
+            {
+                slot.PublicNetworkAccess = "Disabled";
+            }
 
             var slotContainer = new SiteSlotSiteContainer("mainContainerSlot")
             {
@@ -371,6 +488,11 @@ internal sealed class AzureAppServiceWebsiteContext(
                 },
             };
 
+            if (environmentContext.Environment.IsPublicNetworkAccessDisabled)
+            {
+                site.PublicNetworkAccess = "Disabled";
+            }
+
             // Defining the main container for the app service
             var siteContainer = new SiteContainer("mainContainer", addOnlyIfNotExistsDecorator)
             {
@@ -384,6 +506,18 @@ internal sealed class AzureAppServiceWebsiteContext(
 
             webSite = site;
             mainContainer = siteContainer;
+        }
+
+        if (virtualNetworkSubnetId is { } subnetId)
+        {
+            if (webSite is WebSite site)
+            {
+                site.VirtualNetworkSubnetId = subnetId;
+            }
+            else if (webSite is WebSiteSlot slot)
+            {
+                slot.VirtualNetworkSubnetId = subnetId;
+            }
         }
 
         // There should be a single valid target port
@@ -554,7 +688,6 @@ internal sealed class AzureAppServiceWebsiteContext(
         }
 
         // Probes
-#pragma warning disable ASPIREPROBES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
         if (resource.TryGetAnnotationsOfType<ProbeAnnotation>(out var probeAnnotations))
         {
             // AppService allow only one "health check" with only path, so prioritize "liveness" and/or take the first one
@@ -575,7 +708,6 @@ internal sealed class AzureAppServiceWebsiteContext(
                 }
             }
         }
-#pragma warning restore ASPIREPROBES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
         RoleAssignment? webSiteRa = null;
         if (environmentContext.Environment.EnableDashboard)
@@ -624,6 +756,7 @@ internal sealed class AzureAppServiceWebsiteContext(
         var acrMidParameter = environmentContext.Environment.ContainerRegistryManagedIdentityId.AsProvisioningParameter(infra);
         var acrClientIdParameter = environmentContext.Environment.ContainerRegistryClientId.AsProvisioningParameter(infra);
         var containerImage = AllocateParameter(new ContainerImageReference(Resource));
+        var virtualNetworkSubnetId = environmentContext.Environment.GetDelegatedSubnetId(infra);
 
         // Create parent WebSite from existing
         WebSite? parentWebSite = null;
@@ -646,7 +779,8 @@ internal sealed class AzureAppServiceWebsiteContext(
             stickyConfigNames,
             isSlot: deploymentSlot is not null,
             parentWebSite: parentWebSite,
-            deploymentSlot: deploymentSlot);
+            deploymentSlot: deploymentSlot,
+            virtualNetworkSubnetId: virtualNetworkSubnetId);
 
         // Allow users to customize the web app here
         if (deploymentSlot is not null)
@@ -673,6 +807,28 @@ internal sealed class AzureAppServiceWebsiteContext(
         }
 
         AddStickySlotSettings(deploymentSlot is null ? (WebSite)webSite : parentWebSite, stickyConfigNames);
+
+        AddWebSiteOutputs(infra, (WebSite)webSite);
+    }
+
+    // Front Door Private Link can only target a production site, never a slot, so these outputs always describe the
+    // production site, even when the app is deployed to a slot.
+    private static void AddWebSiteOutputs(AzureResourceInfrastructure infra, WebSite websiteResource)
+    {
+        infra.Add(new ProvisioningOutput("resourceId", typeof(string))
+        {
+            Value = websiteResource.Id
+        });
+        infra.Add(new ProvisioningOutput("resourceLocation", typeof(string))
+        {
+            Value = new FunctionCallExpression(
+                new IdentifierExpression("toLower"),
+                new FunctionCallExpression(
+                    new IdentifierExpression("replace"),
+                    websiteResource.Location.ToBicepExpression(),
+                    new StringLiteralExpression(" "),
+                    new StringLiteralExpression("")))
+        });
     }
 
     /// <summary>
@@ -691,6 +847,7 @@ internal sealed class AzureAppServiceWebsiteContext(
         var acrMidParameter = environmentContext.Environment.ContainerRegistryManagedIdentityId.AsProvisioningParameter(infra);
         var acrClientIdParameter = environmentContext.Environment.ContainerRegistryClientId.AsProvisioningParameter(infra);
         var containerImage = AllocateParameter(new ContainerImageReference(Resource));
+        var virtualNetworkSubnetId = environmentContext.Environment.GetDelegatedSubnetId(infra);
         HashSet<string> stickyConfigNames = new();
 
         // Main site - @onlyIfNotExists() is automatically added because deploymentSlot is not null and isSlot is false
@@ -703,7 +860,8 @@ internal sealed class AzureAppServiceWebsiteContext(
             containerImage,
             stickyConfigNames,
             isSlot: false,
-            deploymentSlot: deploymentSlot);
+            deploymentSlot: deploymentSlot,
+            virtualNetworkSubnetId: virtualNetworkSubnetId);
 
         // Slot - no @onlyIfNotExists() needed, slot is always deployed to
         var webSiteSlot = (WebSiteSlot)CreateAndConfigureWebSite(
@@ -716,7 +874,8 @@ internal sealed class AzureAppServiceWebsiteContext(
             stickyConfigNames,
             isSlot: true,
             parentWebSite: (WebSite)webSite,
-            deploymentSlot: deploymentSlot);
+            deploymentSlot: deploymentSlot,
+            virtualNetworkSubnetId: virtualNetworkSubnetId);
 
         // Allow users to customize the website
         if (resource.TryGetAnnotationsOfType<AzureAppServiceWebsiteCustomizationAnnotation>(out var customizeWebSiteAnnotations))
@@ -736,13 +895,52 @@ internal sealed class AzureAppServiceWebsiteContext(
             }
         }
 
+        AddWebSiteNetworkConfig(infra, webSite);
         AddStickySlotSettings(webSite, stickyConfigNames);
+        AddWebSiteOutputs(infra, webSite);
+    }
+
+    private static void AddWebSiteNetworkConfig(AzureResourceInfrastructure infra, WebSite webSite)
+    {
+        if (webSite.VirtualNetworkSubnetId.IsEmpty)
+        {
+            return;
+        }
+
+        // App Service supports regional VNet integration through both the site's
+        // properties.virtualNetworkSubnetId property and the singleton
+        // Microsoft.Web/sites/networkConfig child named "virtualNetwork":
+        // https://learn.microsoft.com/azure/templates/microsoft.web/sites/networkconfig
+        //
+        // The site property is sufficient when provisioning a new site, and it is also applied to the
+        // slot. The production site requires the child resource as well when a deployment slot exists.
+        // In that path, the production site is emitted with @onlyIfNotExists() so that deploying a slot
+        // cannot reset production configuration. That intentionally prevents changes to the parent,
+        // including a newly configured virtualNetworkSubnetId, from updating an existing production site.
+        //
+        // The networkConfig child remains updateable independently of its parent, so it safely applies
+        // VNet integration during that upgrade without weakening the production-site safeguard. Create
+        // it after customization callbacks so an explicit user-provided VirtualNetworkSubnetId remains
+        // authoritative for both representations. AspireSiteNetworkConfig exists because the current
+        // Azure.Provisioning SiteNetworkConfig generator omits the required fixed child name; it restores
+        // name: 'virtualNetwork' while retaining the generated resource's type and decorators.
+        infra.Add(new AspireSiteNetworkConfig("webappNetworkConfig")
+        {
+            Parent = webSite,
+            SubnetResourceId = webSite.VirtualNetworkSubnetId
+        });
     }
 
     private BicepValue<string> GetEndpointValue(EndpointMapping mapping, EndpointProperty property)
     {
         return property switch
         {
+            EndpointProperty.BrowserOrigins or EndpointProperty.PrimaryBrowserOrigin when mapping.IsHttpIngress && mapping.External =>
+                BicepFunction.Interpolate($"{mapping.Scheme}://{mapping.Host}.azurewebsites.net"),
+            EndpointProperty.BrowserOrigins or EndpointProperty.PrimaryBrowserOrigin =>
+                throw new NotSupportedException(
+                    "Azure App Service cannot provide browser origins because the endpoint is not an external HTTP(S) endpoint. " +
+                    "Reference an external HTTP(S) endpoint or supply an explicit origin parameter."),
             EndpointProperty.Url => BicepFunction.Interpolate($"{mapping.Scheme}://{mapping.Host}.azurewebsites.net"),
             EndpointProperty.Host => BicepFunction.Interpolate($"{mapping.Host}.azurewebsites.net"),
             EndpointProperty.Port => mapping.Port.ToString(CultureInfo.InvariantCulture),
@@ -899,6 +1097,45 @@ internal sealed class AzureAppServiceWebsiteContext(
     {
         if (stickyConfigNames.Count == 0)
         {
+            return;
+        }
+
+        // A site can only have one slotConfigNames resource, so merge into one added by user customization if present.
+        var existingSlotConfigNames = Infra.GetProvisionableResources()
+            .OfType<SlotConfigNames>()
+            .FirstOrDefault(s => ReferenceEquals(s.Parent, parentWebSite));
+
+        if (existingSlotConfigNames is not null)
+        {
+            var appSettingNames = (IBicepValue)existingSlotConfigNames.AppSettingNames;
+            if (appSettingNames.Kind == BicepValueKind.Expression)
+            {
+                // The list is backed by an expression (e.g. a parameter), so compose it with Bicep union().
+                var mergedNames = new ProvisioningVariable($"{existingSlotConfigNames.BicepIdentifier}_appSettingNames", typeof(string[]))
+                {
+                    Value = new FunctionCallExpression(
+                        new IdentifierExpression("union"),
+                        appSettingNames.Compile(),
+                        new ArrayExpression([.. stickyConfigNames.Select(n => new StringLiteralExpression(n))]))
+                };
+                Infra.Add(mergedNames);
+                existingSlotConfigNames.AppSettingNames = mergedNames;
+                return;
+            }
+
+            var existingNames = existingSlotConfigNames.AppSettingNames
+                .Where(n => ((IBicepValue)n).Kind == BicepValueKind.Literal)
+                .Select(n => n.Value)
+                .ToHashSet(StringComparer.Ordinal);
+
+            foreach (var stickyConfig in stickyConfigNames)
+            {
+                if (existingNames.Add(stickyConfig))
+                {
+                    existingSlotConfigNames.AppSettingNames.Add(stickyConfig);
+                }
+            }
+
             return;
         }
 

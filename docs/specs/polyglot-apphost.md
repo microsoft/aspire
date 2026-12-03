@@ -1,6 +1,7 @@
 # Polyglot AppHost Support
 
 > **Note:** This feature is experimental and may change in future releases.
+> **Related:** [Polyglot Integrations](./polyglot-integrations.md) — the sibling spec covering the *integration* side of polyglot support (how integrations authored in any language — not just .NET — can project into any consumer's SDK via out-of-process integration hosts). **This** spec covers the *AppHost* side: how a guest AppHost written in TypeScript, Python, etc. talks to the .NET AppHost server, how ATS projects the built-in .NET integrations into each guest language, and how codegen produces the per-language SDK a guest AppHost imports.
 
 This document describes how the Aspire CLI supports non-.NET app hosts using the **Aspire Type System (ATS)**.
 
@@ -29,7 +30,7 @@ The polyglot apphost feature allows developers to write Aspire app hosts in non-
 
 You run `aspire run`, and the CLI starts both the .NET AppHost server and your guest runtime locally on the same machine.
 
-**No IDL required.** Unlike gRPC/protobuf or OpenAPI, ATS doesn't introduce a separate interface definition language. The .NET type system is already expressive enough. Integration authors simply add `[AspireExport]` attributes to existing extension methods—their C# code *is* the schema. The scanner extracts everything it needs from the compiled assemblies.
+**No IDL required.** Unlike gRPC/protobuf or OpenAPI, ATS doesn't introduce a separate interface definition language. The .NET type system is already expressive enough. Integration authors annotate their existing APIs with `[AspireExport]`, `[AspireDto]`, and `[AspireValue]` as needed—their C# code *is* the schema. The scanner extracts everything it needs from the compiled assemblies.
 
 **Key Concepts:**
 - **Primitive** - JSON-native types (`string`, `number`, `boolean`, `null`) that serialize directly
@@ -38,15 +39,17 @@ You run `aspire run`, and the CLI starts both the .NET AppHost server and your g
 - **Handle** - An opaque typed reference to a .NET object
 - **DTO** - A serializable data transfer object (marked with `[AspireDto]`)
 - **Enum** - A .NET enum type that serializes as its string name
+- **Exported Value** - An immutable predefined value (marked with `[AspireValue]`) emitted into guest SDK catalogs
+- **Documentation** - Structured XML documentation captured during ATS scanning and emitted by guest SDK generators
 
 ---
 
 ## Design Philosophy
 
-ATS leverages .NET's rich type system rather than replacing it. The `[AspireExport]` and `[AspireDto]` attributes mark what should be exposed—the rest is inferred from the C# signatures. This means:
+ATS leverages .NET's rich type system rather than replacing it. The `[AspireExport]`, `[AspireDto]`, and `[AspireValue]` attributes mark what should be exposed—the rest is inferred from the C# signatures. This means:
 
 - Integration authors write **normal C# extension methods**
-- The scanner **extracts types, parameters, and relationships** at build time
+- The scanner **extracts types, parameters, relationships, and documentation** at build time
 - Code generators produce **idiomatic APIs** in each target language
 
 ATS then flattens .NET's polymorphism into a simple, portable model that any language can work with:
@@ -238,7 +241,7 @@ flowchart TB
     subgraph Guest["Guest Process"]
         direction TB
         UserCode["User Code<br/>(apphost.ts)"]
-        SDK["Generated SDK<br/>(.modules/aspire.js)"]
+        SDK["Generated SDK<br/>(.aspire/modules/aspire.js)"]
         ATSClient["ATS Client"]
         UserCode --> SDK --> ATSClient
     end
@@ -274,6 +277,11 @@ The CLI passes the connection path via **environment variable**:
 | Environment Variable | Description | Example |
 |---------------------|-------------|---------|
 | `REMOTE_APP_HOST_SOCKET_PATH` | Unix socket path (or named pipe name on Windows) | `/tmp/aspire/host.sock` |
+
+The CLI normally allocates a randomized Unix socket path under `~/.aspire/cli/bch`.
+Explicit paths such as the example above are also supported. If the parent directory
+already exists on Unix, it must have mode `0700`; its permissions are not rewritten.
+A missing parent directory is created with mode `0700`.
 
 **Security:** The socket is protected by file system permissions (Unix: `0600`, Windows: current user ACL). Only processes running as the same user can connect.
 
@@ -342,6 +350,8 @@ public class RedisResource : ContainerResource { }
 // Type ID = Aspire.Hosting/Aspire.Hosting.IDistributedApplicationBuilder
 ```
 
+Assembly-level exports are the mechanism for exposing framework or third-party types that live in a different assembly than the capabilities that use them. Even in that case, the ATS type ID still comes from the exported CLR type's assembly and full type name, not from the assembly that declares the attribute.
+
 ### Type Categories
 
 ATS categorizes types for serialization and code generation using `AtsTypeCategory`:
@@ -357,6 +367,8 @@ ATS categorizes types for serialization and code generation using `AtsTypeCatego
 | `List` | Mutable `List<T>` | Handle when exposed as property; JSON array when passed as parameter |
 | `Dict` | Mutable `Dictionary<K,V>` | Handle when exposed as property; JSON object when passed as parameter |
 
+In addition to these type categories, ATS can export **immutable value catalogs** with `[AspireValue]`. Exported values are snapped at scan time, serialized as JSON, and emitted directly into generated guest SDKs. They are not runtime handles or capabilities.
+
 ### Type System Notes (Compatibility and Semantics)
 
 This section captures expectations that keep guest runtimes stable and APIs evolvable.
@@ -364,6 +376,7 @@ This section captures expectations that keep guest runtimes stable and APIs evol
 - **Type identity stability:** ATS type IDs are derived from `{AssemblyName}/{FullTypeName}`. Renames or namespace moves are breaking changes. Prefer additive changes or introduce new types.
 - **Nullability and optional parameters:** Use nullable types or optional parameters to express optionality. Guests should treat missing values and explicit `null` as equivalent only when the parameter is declared nullable.
 - **DTO evolution:** DTOs are structural JSON objects. Additive changes (new optional fields) are safer than renames/removals. Guests should ignore unknown DTO fields to remain forward-compatible.
+- **Exported value evolution:** Exported value paths (for example, `FoundryModels.OpenAI.Gpt41Mini`) are guest SDK surface area. Prefer additive catalogs over renaming or moving existing exported values.
 - **Enum evolution:** New enum members are non-breaking for hosts, but older guests may not recognize them. Guests should handle unknown enum strings defensively.
 - **Capabilities and versioning:** Capability IDs are stable and globally unique. Rename by adding a new capability ID and keeping the old one for compatibility.
 - **Handle lifetime:** Handles are valid only while the host process runs. Guests must handle `HANDLE_NOT_FOUND` when a handle is stale or disposed.
@@ -397,6 +410,25 @@ public static class ResourceExtensions
 ```
 
 Because `RedisResource` implements `IResourceWithEnvironment` (via `ContainerResource`), the scanner adds `withEnvironment` to `RedisResource`'s capability list.
+
+#### Cross-Assembly Type Exports
+
+Use `[assembly: AspireExport(typeof(T))]` when a capability assembly needs to expose a type defined in another assembly:
+
+```csharp
+// In Aspire.Hosting/Ats/AtsTypeMappings.cs
+[assembly: AspireExport(typeof(IConfiguration))]
+[assembly: AspireExport(typeof(IHostEnvironment), ExposeProperties = true)]
+```
+
+At startup, the remote host creates one ATS context by scanning all loaded assemblies together. That shared scan is what lets one assembly export a type while another assembly contributes capabilities that consume or return it.
+
+- **Type identity still comes from the exported CLR type.** For example, `[assembly: AspireExport(typeof(IConfiguration))]` produces the ATS type ID `Microsoft.Extensions.Configuration.Abstractions/Microsoft.Extensions.Configuration.IConfiguration`, even though the attribute is declared in `Aspire.Hosting`.
+- **Exported handle types are merged by ATS type ID across the full scan.** Re-exporting the same type from multiple assemblies does not create multiple ATS handle types.
+- **Capabilities are merged from all scanned assemblies, but capability IDs must remain unique.** If two assemblies export the same capability ID, scanning emits a diagnostic error.
+- **Cross-assembly resolution is scan-order independent.** If one assembly exports a type and another references it, the scanner resolves it after collecting the complete type universe from every scanned assembly.
+
+This is how Aspire's core hosting assembly exports framework types such as `IConfiguration`, `IConfigurationSection`, and `IHostEnvironment` while keeping them in the same flattened capability model as types exported directly from integration packages.
 
 #### Flattening in Action
 
@@ -467,11 +499,11 @@ public static IResourceBuilder<RedisResource> AddRedis(
 
 Handles are opaque references to .NET objects. They carry an ATS type ID for identification.
 
-**Format:** Handle ID is an instance number. Type is provided separately.
+**Format:** Handle IDs are opaque, cryptographically random 128-bit tokens. Type is provided separately. Passing a handle delegates access to its object; clients must not interpret IDs or assume they are sequential.
 
 ```json
 {
-    "$handle": "42",
+    "$handle": "e69a6f159467fe4c9c2c8a2f170d6860",
     "$type": "Aspire.Hosting.Redis/Aspire.Hosting.ApplicationModel.RedisResource"
 }
 ```
@@ -482,6 +514,18 @@ Handles are opaque references to .NET objects. They carry an ATS type ID for ide
 - Methods with `DistributedApplication` as first param → on `DistributedApplication`
 
 Type validation happens at runtime when the CLR invokes the method. Invalid type combinations produce `TYPE_MISMATCH` errors.
+
+#### Builder → resource handle conversion (one-way)
+
+A capability parameter typed as a **resource** (`IResource` or a concrete resource type) also accepts a **resource builder** handle: the dispatcher reads the builder's underlying resource and binds that (`PolyglotCapabilityInvocationException.TryConvertHandle`). The reverse is **not** true — a parameter typed as a resource *builder* (`IResourceBuilder<T>`) cannot be satisfied by a bare resource handle, because a resource has no canonical builder to recover. The conversion is one-directional by design.
+
+This matters for **deferred run-time callbacks**. Build-time guest calls (`builder.addX(...)`, `builder.withY(...)`) carry *builder* handles, but callbacks that run later — an args callback, a Dockerfile-builder callback — are invoked with the *resource* handle. Combined with the no-overloading rule (one capability per target type + method name; see [Collision Detection](#collision-detection)), this constrains how a capability that must be reachable from both phases is exported:
+
+- A capability exported on **`IResource`** is reachable from both phases: build-time builder handles convert down to the resource, and run-time resource handles match directly. This is the more permissive target.
+- A capability exported on **`IResourceBuilder<T>`** is reachable only at build time; a deferred callback handing it a resource handle fails with `TYPE_MISMATCH`.
+- Exporting the *same* method name on **both** `IResource` and `IResourceBuilder<T>` is invalid for this pattern. ATS cannot represent the overload, so only one projection survives and it shadows the other — do not rely on which one wins. When a capability must work from deferred callbacks, export it on `IResource` only and, if a builder-targeted convenience is desirable, keep it as a non-exported helper that delegates to the resource-targeted capability.
+
+The built-in [resource annotation](./polyglot-integrations.md#resource-annotations-cross-language-resource-state) capabilities (`withSerializedAnnotation` / `getSerializedAnnotation` / `hasSerializedAnnotation`) follow exactly this rule: they are exported on `IResource` so an integration can write annotation state during composition and read it back from a deferred run-time callback.
 
 ### DTOs
 
@@ -503,6 +547,41 @@ public sealed class ContainerMountOptions
 |-----------|-------------------|----------------------|
 | Input (JSON → .NET) | Deserialized | **Error** |
 | Output (.NET → JSON) | Serialized | Marshaled as Handle |
+
+### Exported Values
+
+Immutable predefined values can be emitted into generated guest SDKs with `[AspireValue]`:
+
+```csharp
+[AspireDto]
+public sealed class FoundryModel
+{
+    public required string Name { get; init; }
+    public required string Version { get; init; }
+    public required string Format { get; init; }
+
+    public static class OpenAI
+    {
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel Gpt41Mini = new()
+        {
+            Name = "gpt-4.1-mini",
+            Version = "2025-04-14",
+            Format = "OpenAI"
+        };
+    }
+}
+```
+
+Guest SDKs receive a separate predefined-value catalog while the DTO shape remains unchanged. For example, guest code can use `FoundryModels.OpenAI.Gpt41Mini` anywhere a `FoundryModel` DTO is accepted.
+
+Exported values are intended for immutable, side-effect-free members only:
+
+- Public static readonly fields
+- Public static get-only properties
+- Value types limited to primitives, enums, DTOs, and copied JSON-compatible shapes
+
+They are evaluated during scanning, not invoked dynamically at runtime.
 
 ### Enums
 
@@ -562,6 +641,14 @@ Callbacks are passed as string IDs **when invoking a capability that accepts a d
 ```
 
 When the host later invokes that callback, arguments use **positional keys** (`p0`, `p1`, ...), not parameter names. See [invokeCallback](#invokecallback-host--guest) for the wire format.
+
+`CancellationToken` is special in generated TypeScript:
+
+- **User-authored inputs** accept `AbortSignal | CancellationToken`
+- **Host-provided values** are materialized as `CancellationToken`
+
+This keeps local TypeScript ergonomic while preserving remote token handles that
+need to round-trip back through the transport layer.
 
 #### Callback Handle Wrapping (TypeScript)
 
@@ -755,9 +842,10 @@ Cancellation tokens enable cooperative cancellation of long-running callbacks.
 
 **Token flow:**
 1. Host creates token when invoking a callback that accepts `CancellationToken`
-2. Host passes token ID in callback args as `$cancellationToken`
-3. Guest can cancel by calling `cancelToken` RPC method
-4. Host disposes token when callback completes
+2. If `CancellationToken` is part of the callback signature, the host passes the token ID in the matching positional `pN` argument
+3. Host also includes the same token ID as `$cancellationToken` metadata for transport-level cancellation wiring
+4. Guest can cancel by calling `cancelToken` RPC method
+5. Host disposes token when callback completes
 
 ```json
 // Callback request with cancellation token
@@ -765,6 +853,7 @@ Cancellation tokens enable cooperative cancellation of long-running callbacks.
     "callback_1_1234567890",
     {
         "p0": {"$handle": "5", "$type": "Aspire.Hosting/Aspire.Hosting.ApplicationModel.EnvironmentCallbackContext"},
+        "p1": "ct_a1b2c3d4-e5f6-7890-abcd-ef1234567890",
         "$cancellationToken": "ct_a1b2c3d4-e5f6-7890-abcd-ef1234567890"
     }
 ]}
@@ -818,7 +907,7 @@ Fields starting with `$` are reserved for ATS protocol metadata:
 
 | Field | Purpose |
 |-------|---------|
-| `$handle` | Handle instance ID |
+| `$handle` | Opaque object-access token |
 | `$type` | ATS type ID |
 | `$error` | Error response |
 | `$expr` | Reference expression |
@@ -880,16 +969,76 @@ The CLI generates language-specific SDKs from ATS capabilities.
 
 ### When It Runs
 
-- First run (no `.modules/` folder)
+- First run (no `.aspire/modules/` folder)
 - Package hash changed (after `aspire add`)
 - Development mode (`ASPIRE_REPO_ROOT` set)
 
 ### Process
 
 1. Load assemblies from AppHost server build
-2. Scan for `[AspireExport]` attributes using `AtsCapabilityScanner`
+2. Scan for `[AspireExport]`, `[AspireDto]`, and `[AspireValue]` metadata using `AtsCapabilityScanner`
 3. Expand interface targets to concrete implementations
-4. Generate language-specific SDK
+4. Capture XML documentation for generated public SDK surfaces
+5. Generate language-specific SDK, including predefined value catalogs and documentation comments
+
+### Documentation Model
+
+ATS treats C# XML documentation as part of the code-generation model, not as export-shaping metadata. The scanner captures documentation into `AtsDocumentationInfo` so every language generator can choose how to render it.
+
+Documentation is captured for:
+
+- Exported handle and resource types
+- Capabilities, including summaries, remarks, returns, and parameters
+- Callback parameters
+- DTO types and DTO properties
+- Enum types and enum values
+- Exported value catalogs and exported values
+
+`[AspireExport(Description = "...")]` remains compatibility metadata and is only used as a fallback summary when XML summary documentation is unavailable (either because the member has no XML documentation or because its `<summary>`/`<ats-summary>` text is missing). New API documentation should prefer XML docs so C# and generated guest SDK documentation stay tied together.
+
+First-level `ats-*` tags override the matching standard XML documentation when generated SDKs need language-neutral or polyglot-specific text:
+
+| Standard tag | ATS override |
+|--------------|--------------|
+| `<summary>` | `<ats-summary>` |
+| `<param name="...">` | `<ats-param name="...">` |
+| `<returns>` | `<ats-returns>` |
+| `<remarks>` | `<ats-remarks>` |
+
+An empty `ats-*` override intentionally suppresses the matching standard documentation. This is useful when C# documentation is correct for .NET callers but misleading for generated guest language APIs.
+
+```csharp
+/// <summary>
+/// Adds a PostgreSQL resource to the application model.
+/// </summary>
+/// <ats-summary>
+/// Adds a PostgreSQL server resource to the application model.
+/// </ats-summary>
+/// <param name="builder">The distributed application builder.</param>
+/// <param name="name">The resource name.</param>
+/// <ats-param name="name">The name used when referencing this resource from other resources.</ats-param>
+/// <returns>The PostgreSQL resource builder.</returns>
+[AspireExport("addPostgres")]
+public static IResourceBuilder<PostgresServerResource> AddPostgres(
+    this IDistributedApplicationBuilder builder,
+    string name)
+```
+
+Language-neutral links use `ats-see` and `ats-seealso` with generated SDK identifiers instead of C# `cref` syntax:
+
+```csharp
+/// <summary>
+/// Configures <ats-see cref="type:RedisResource" />.
+/// </summary>
+/// <remarks>
+/// See <ats-see cref="method:RedisResource.withPersistence" /> and
+/// <ats-see cref="field:RedisDefaults.Port" />.
+/// </remarks>
+```
+
+The supported reference kinds are `type`, `method`, and `field`. The target uses dot notation over generated polyglot-visible identifiers and must not use C# generic type syntax. TypeScript currently renders these references as JSDoc `{@link ...}` tags.
+
+TypeScript renders captured documentation as JSDoc on generated classes, interfaces, enums, enum values, exported values, methods, method parameters, callback option parameters, and return values. Other language generators should consume the same `AtsDocumentationInfo` model and render documentation in the idiomatic format for that language.
 
 ### Capability Expansion
 
@@ -939,7 +1088,7 @@ flowchart LR
 ### Output (TypeScript)
 
 ```text
-.modules/
+.aspire/modules/
 ├── .codegen-hash     # Hash of package references for cache invalidation
 ├── aspire.ts         # Generated SDK (builder classes, wrapper registrations)
 ├── base.ts           # Base classes, ReferenceExpression, AspireDict, AspireList
@@ -971,6 +1120,7 @@ Primitive type mapping:
 | `number` | `number` |
 | `boolean` | `boolean` |
 | `any` | `any` |
+| `CancellationToken` | `CancellationToken` for returned/host-provided values; `AbortSignal \| CancellationToken` for generated input parameters |
 | `{Assembly}/{Type}` | `Handle<'{Assembly}/{Type}'>` (typed handle alias) |
 
 ---
@@ -980,7 +1130,7 @@ Primitive type mapping:
 ### Generated SDK Usage
 
 ```typescript
-import { createBuilder, refExpr, EnvironmentCallbackContext } from './.modules/aspire.js';
+import { createBuilder, refExpr, EnvironmentCallbackContext } from './.aspire/modules/aspire.js';
 
 const builder = await createBuilder();
 
@@ -1014,6 +1164,32 @@ const api = await builder
 await builder.build().run();
 ```
 
+### Cancellation Ergonomics
+
+Generated TypeScript APIs accept either `AbortSignal` or `CancellationToken`
+for user-supplied cancellation input.
+
+Use `AbortSignal` when you create cancellation in TypeScript:
+
+```typescript
+const controller = new AbortController();
+const connectionStringExpression = await db.uriExpression.get();
+const connectionString = await connectionStringExpression.getValue(controller.signal);
+```
+
+When the host gives you a token through callback context or another generated API,
+the generated SDK returns a `CancellationToken` so the remote handle can be passed
+through other generated calls without losing identity:
+
+```typescript
+const cancellationToken = await context.cancellationToken.get();
+const connectionStringExpression = await db.uriExpression.get();
+const connectionString = await connectionStringExpression.getValue(cancellationToken);
+```
+
+Both shapes are accepted by generated input parameters, so local and remote
+cancellation can be mixed naturally in the same AppHost.
+
 ### Fluent Async Chaining
 
 Methods return `Thenable` wrappers enabling single-await chains:
@@ -1046,7 +1222,7 @@ await api.withEnvironment("REDIS_URL", connectionString);
 Enums are generated as TypeScript enums with string values matching the C# member names:
 
 ```typescript
-import { createBuilder, ContainerLifetime } from './.modules/aspire.js';
+import { createBuilder, ContainerLifetime } from './.aspire/modules/aspire.js';
 
 const builder = await createBuilder();
 
@@ -1118,6 +1294,20 @@ The CLI is **not** responsible for language-specific logic. A single `GuestAppHo
 
 > **Note:** The .NET AppHost (`DotNetAppHostProject`) currently has its logic in the CLI. We plan to migrate it to the guest model, where .NET becomes just another language with its own `ILanguageSupport` and `RuntimeSpec`. This will unify the architecture and allow the CLI to be truly language-agnostic.
 
+### Polyglot-Compatible Integration Discovery
+
+A guest (non-C#) AppHost can only consume integrations that expose their API surface through `[AspireExport]` (ATS) coverage. Integrations are polyglot-compatible by default: any project that runs the export analyzer automatically gets the `polyglot` NuGet tag appended at pack time. A project acknowledges that it is not a polyglot integration by setting `<IsAspirePolyglotCompatible>false</IsAspirePolyglotCompatible>` in its project file, which omits the tag. The `ASPIREEXPORT017` analyzer rule fails the build if a project has no `[AspireExport]` coverage and has not opted out, keeping the tag and the export surface in sync.
+
+CLI-side filtering on this tag is gated behind the `features.polyglotIntegrationFilterEnabled` feature flag and is **disabled by default**. When enabled and the active AppHost is not C#, `aspire add`, `aspire integration list`, and `aspire integration search` filter discovery down to integrations carrying the `polyglot` tag (resolved via a `tags:polyglot` search on remote feeds or by reading the nuspec `<tags>` for local package sources). Pass `--all` to bypass the filter — useful when an integration has not yet been marked. Naming an integration that exists but lacks the tag yields a clear "not available for this language" error.
+
+The flag defaults to off because no remote feed resolves the tag usefully today. Azure DevOps Artifacts feeds — which back the daily, staging, and PR channels — silently ignore `tags:` query scoping and return zero results even for packages whose search payload contains the tag. nuget.org does honour the scoping, but `dotnet package search` broadens the query before it is sent, so the response is a relevance ranking rather than an exact tag set — and in either form it contains no first-party integration, because the only tagged Aspire packages there (`Aspire.TypeSystem`, `Aspire.Hosting.Integration.Analyzers`) are excluded by `PackageIdFilters.IsIntegrationPackageId`. The filter fails closed, so an unanswerable query is indistinguishable from "nothing is compatible" and every integration disappears (see [#19161](https://github.com/microsoft/aspire/issues/19161)). The nuspec-reading local package source path is the only one that resolves a correct allow-list, so enable the flag only against a pinned local package source or hive:
+
+```console
+aspire config set features.polyglotIntegrationFilterEnabled true
+```
+
+The `polyglot` tag itself is still emitted at pack time and `ASPIREEXPORT017` still enforces export coverage, so the metadata remains available regardless of the flag.
+
 ```mermaid
 classDiagram
     class IAppHostProject {
@@ -1152,46 +1342,128 @@ classDiagram
 
 **How it works:**
 
-1. `GuestAppHostProject` detects language from `settings.json` or file patterns
+1. `GuestAppHostProject` detects language from `aspire.config.json` or file patterns
 2. Asks the server for `RuntimeSpec` via `getRuntimeSpec` RPC
 3. `GuestRuntime` interprets the spec to execute commands
 
 | Command | Method | Description |
 |---------|--------|-------------|
-| `aspire init` | `ScaffoldAsync` | Calls `scaffoldAppHost` RPC, writes files |
+| `aspire init` | `ScaffoldAsync` | Calls `scaffoldAppHost` RPC, writes files, records the language's default hosting packages |
 | `aspire new` | `ScaffoldAsync` | Create new project with apphost |
 | `aspire run` | `RunAsync` | Gets `RuntimeSpec`, executes via `GuestRuntime` |
 | `aspire publish` | `PublishAsync` | Gets `RuntimeSpec`, executes in publish mode |
 | `aspire add` | `AddPackageAsync` | Add integration package, regenerate SDK |
 
+When `aspire init --language go` runs in a directory that already contains `go.mod`,
+it creates the AppHost in `aspire-apphost/` and records
+`aspire-apphost/apphost.go` in the root `aspire.config.json`. The AppHost has its
+own `go.mod` and `go.work`, so the application's module, source files, and
+workspace remain unchanged. The local workspace also lets the AppHost run
+without adding it to an existing parent `go.work`.
+
 ---
 
 ## Configuration
 
-### .aspire/settings.json
+### aspire.config.json
 
-Configuration for polyglot app hosts:
+The unified config file for polyglot AppHosts. Replaces the legacy split across `.aspire/settings.json` and `apphost.run.json` — launch profiles, language selection, SDK version, and package references all live in one file.
 
 ```json
 {
-  "appHostPath": "apphost.ts",
-  "language": "typescript",
+  "appHost": {
+    "path": "apphost.ts",
+    "language": "typescript/nodejs"
+  },
+  "sdk": {
+    "version": "13.3.0"
+  },
   "channel": "stable",
+  "profiles": {
+    "https": {
+      "applicationUrl": "https://localhost:17193;http://localhost:15069",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    }
+  },
   "packages": {
     "Aspire.Hosting.Redis": "9.0.0",
-    "Aspire.Hosting.PostgreSQL": "9.0.0"
+    "Aspire.Hosting.PostgreSQL": ""
   }
 }
 ```
 
 | Field | Description |
 |-------|-------------|
-| `appHostPath` | Path to the apphost file (relative to settings.json) |
-| `language` | Language identifier (e.g., `typescript`, `python`). Auto-detected on first run and persisted. |
-| `channel` | NuGet channel for package resolution (`stable`, `preview`, etc.) |
-| `packages` | Package references added via `aspire add` |
+| `appHost.path` | Path to the apphost file (relative to `aspire.config.json`). |
+| `appHost.language` | Language identifier — `typescript/nodejs`, `python`, etc. Auto-detected on first run and persisted. |
+| `sdk.version` | Aspire SDK version. Used as the default for package versions and codegen. |
+| `channel` | NuGet channel for package resolution (`stable`, `preview`, ...). |
+| `profiles` | Launch profiles (ports, environment variables). Replaces the legacy `apphost.run.json`. |
+| `packages` | Package references. A new AppHost starts with its language's default hosting packages (listed below); more are added via `aspire add`. Per-entry shape is string-or-object — see below. |
 
-**Language persistence:** On first `aspire run`, if `language` is not set, the CLI detects it from file patterns and saves it to `settings.json`. Subsequent runs use the persisted value.
+**Language persistence:** On first `aspire run`, if `appHost.language` is not set, the CLI detects it from file patterns and saves it to `aspire.config.json`. Subsequent runs use the persisted value.
+
+**Default hosting packages.** Scaffolding an AppHost (`aspire init`, or an empty AppHost from `aspire new`) records the hosting package its language almost always needs in `packages`, at the SDK version. It is restored and code generated together with the language's code generation package, so its resource APIs are available without a separate `aspire add`. A package that is already in `packages` keeps its existing entry. A language gets a default only once its hosting package ships stable: a preview-only package (one that sets `SuppressFinalPackageVersion`) has no version that satisfies the stable CLI version the scaffolder pins.
+
+| Language | Default hosting packages |
+|----------|--------------------------|
+| `typescript/nodejs` | `Aspire.Hosting.JavaScript` |
+| `python` | `Aspire.Hosting.Python` |
+| `go` | `Aspire.Hosting.Go` |
+| `java` | None yet. `Aspire.Hosting.Java` is still a preview package. |
+| `rust` | None yet. `Aspire.Hosting.Rust` is still a preview package. |
+| `csharp` | None. C# AppHosts declare packages as `#:package` directives in `apphost.cs`, where the scaffolded file already lists its defaults, or as `PackageReference` items in the project. |
+
+**Package entry shape.** Each value in `packages` is either a **string** (short form: a `.csproj` path is a project reference; otherwise empty means the SDK version and non-empty is an explicit NuGet version) or an **object** (long form, carries a required `source` discriminator — `nuget`, `project`, or `npm` — with per-source fields). See the [Integration Declaration](./polyglot-integrations.md#integration-declaration) section of the sibling spec for the full schema and examples.
+
+### Project-local experimental language flags
+
+The experimental polyglot AppHost flags use the same flat naming pattern:
+`experimentalPolyglotJava`, `experimentalPolyglotPython`, and
+`experimentalPolyglotRust`. To enable Java for a single AppHost, run this from
+its project directory:
+
+```console
+aspire config set features.experimentalPolyglotJava true
+```
+
+This writes a single key in the `features` dictionary of `aspire.config.json`:
+
+```json
+{
+  "features": {
+    "experimentalPolyglotJava": "true"
+  }
+}
+```
+
+The configuration reader accepts both `"true"` and `true` for feature values.
+Existing project or global configurations using `experimentalPolyglot:java`,
+`experimentalPolyglot:python`, or `experimentalPolyglot:rust` must rename those
+keys to the flat names above.
+
+TypeScript and Go AppHosts are always available and have no feature flag.
+
+### Application settings
+
+Polyglot AppHosts use the standard .NET configuration convention. The managed application builder loads these optional files from the directory containing the AppHost:
+
+- `appsettings.json`
+- `appsettings.{Environment}.json`
+
+The environment-specific file overrides the base file. Environment variables and AppHost command-line arguments retain the standard .NET configuration precedence over both JSON files.
+
+The generated guest SDK exposes the resulting configuration through the application builder. For example, a TypeScript AppHost can read a value as follows:
+
+```typescript
+const builder = await createBuilder();
+const configuration = await builder.getConfiguration();
+const region = await configuration.getConfigValue("Deployment:Region");
+```
+
+The managed server keeps its own internal configuration separate, so application settings do not replace ATS assembly discovery or server logging settings.
 
 ### apphost.run.json
 
@@ -1231,6 +1503,8 @@ public interface ILanguageSupport
     RuntimeSpec GetRuntimeSpec();
 }
 ```
+
+> **Note:** A provider may also expose an optional `JsonElement GetIntegrationHostSpec()` method for hosting *cross-language* integrations, such as an npm integration consumed by a Python AppHost. This is discovered reflectively and is not an `ILanguageSupport` member, so newer providers remain loadable with an older CLI's shared TypeSystem assembly. Providers that only support running guest AppHosts omit the hook. See [Polyglot Integrations](./polyglot-integrations.md) for the protocol and JSON launch specification.
 
 Example implementation:
 
@@ -1289,11 +1563,11 @@ public interface ICodeGenerator
 }
 ```
 
-The generator receives an `AtsContext` containing all scanned capabilities, types, DTOs, and enums. It produces language-specific SDK files.
+The generator receives an `AtsContext` containing all scanned capabilities, types, DTOs, enums, and exported values. It produces language-specific SDK files.
 
 ### Step 2: Register in CLI
 
-> **Note:** This step is temporary while we determine the language discovery story. In the future, languages may be discovered automatically from NuGet packages or configuration files.
+> **Note:** This step exists because the CLI-side language registry (`DefaultLanguageDiscovery` / `LanguageInfo`) is currently **independent** of the server-side registry (`ILanguageSupport` discovered via reflection over loaded assemblies). The two drift by construction — adding a language means editing both places. Consolidating them into a single source of truth is tracked as tech debt in [Polyglot Integrations — CLI ergonomics that still assume .NET](./polyglot-integrations.md#current-limitations); once that lands, this step goes away and languages are discovered purely server-side.
 
 Add the language to `DefaultLanguageDiscovery` in `Aspire.Cli`:
 
@@ -1378,6 +1652,7 @@ public sealed class AtsContext
     public IReadOnlyList<AtsTypeInfo> HandleTypes { get; init; }
     public IReadOnlyList<AtsDtoTypeInfo> DtoTypes { get; init; }
     public IReadOnlyList<AtsEnumTypeInfo> EnumTypes { get; init; }
+    public IReadOnlyList<AtsExportedValueInfo> ExportedValues { get; init; }
     public IReadOnlyList<AtsDiagnostic> Diagnostics { get; init; }
 }
 ```
@@ -1389,18 +1664,34 @@ public sealed class AtsContext
 - `ExpandedTargetTypeIds` - Concrete types for interface targets
 - `ReturnType` - Return type reference with category
 - `Parameters` - List of parameter info
-- `Description` - Documentation
+- `Description` - Compatibility/fallback summary metadata
+- `Documentation` - Structured XML documentation for generated SDKs
 
 **AtsEnumTypeInfo** contains:
 - `TypeId` - Enum type ID
 - `Name` - Simple enum name (e.g., `ContainerLifetime`)
 - `Values` - List of enum member names
+- `ValueInfos` - Enum member names with documentation
+- `Documentation` - Structured XML documentation for the enum type
+
+**AtsExportedValueInfo** contains:
+- `PathSegments` - Guest SDK catalog path segments (for example, `["FoundryModels", "OpenAI", "Gpt41Mini"]`)
+- `Type` - ATS type metadata for the snapped value
+- `Value` - Snapped JSON payload emitted into guest SDKs
+- `Description` - Optional compatibility/fallback summary metadata
+- `Documentation` - Structured XML documentation for the exported value
+
+**AtsDocumentationInfo** contains:
+- `Summary` - Summary text
+- `Remarks` - Longer remarks text
+- `Returns` - Return value documentation
+- `Parameters` - List of parameter documentation entries, each with the C# parameter name and description
 
 **Generation steps:**
 
 1. Group capabilities by target type
 2. Generate builder classes with methods for each capability
-3. Generate DTO classes, enums, handle wrappers
+3. Generate DTO classes, enums, exported value catalogs, and handle wrappers
 4. Implement JSON-RPC client for the language
 
 ---
@@ -1414,7 +1705,7 @@ This section explains how to develop and test custom language SDKs using a local
 1. Clone the Aspire repository:
 
    ```bash
-   git clone https://github.com/dotnet/aspire.git
+   git clone https://github.com/microsoft/aspire.git
    cd aspire
    ```
 
@@ -1476,13 +1767,13 @@ The `-d` (or `--debug`) flag enables additional diagnostic output, useful when d
 
 ### Development Workflow Tips
 
-1. **Rapid iteration**: With `ASPIRE_REPO_ROOT` set, the generated SDK in `.modules/` is regenerated on each run, so changes to code generation logic are immediately reflected.
+1. **Rapid iteration**: With `ASPIRE_REPO_ROOT` set, the generated SDK in `.aspire/modules/` is regenerated on each run, so changes to code generation logic are immediately reflected.
 
 2. **Testing code generators**: Modify your `ICodeGenerator` implementation, then run `aspire run` in a test app—the new generated code will be produced automatically.
 
 3. **Testing language support**: Modify your `ILanguageSupport` implementation, then use `aspire init --language <language>` to test scaffolding or `aspire run` to test detection and execution.
 
-4. **Inspecting generated code**: Check the `.modules/` folder in your test app to see the generated SDK files and verify they match your expectations.
+4. **Inspecting generated code**: Check the `.aspire/modules/` folder in your test app to see the generated SDK files and verify they match your expectations.
 
 ### Quick Reference
 

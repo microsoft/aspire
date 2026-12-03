@@ -22,7 +22,7 @@ public abstract class StarterTemplateProjectNamesTests : TemplateTestsBase
     [MemberData(nameof(ProjectNames_TestData))]
     [RequiresFeature(TestFeature.SSLCertificate)]
     [RequiresFeature(TestFeature.Playwright)]
-    [OuterLoop("playwright test")]
+    [OuterloopTest("playwright test")]
     public async Task StarterTemplateWithTest_ProjectNames(string prefix)
     {
         string id = $"{prefix}-{_testType}";
@@ -34,6 +34,8 @@ public abstract class StarterTemplateProjectNamesTests : TemplateTestsBase
             _testOutput,
             BuildEnvironment.ForDefaultFramework,
             $"-t {_testType}");
+
+        AssertSolutionFile(project, "aspire-starter", includesTests: _testType != "none");
 
         await using var context = await CreateNewBrowserContextAsync();
         _testOutput.WriteLine($"Checking the starter template project");

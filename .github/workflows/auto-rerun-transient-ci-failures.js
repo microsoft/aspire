@@ -1,534 +1,135 @@
-// Shared matcher, summary, and rerun helpers for the transient CI rerun workflow.
-const failureConclusions = new Set(['failure', 'cancelled', 'timed_out', 'startup_failure']);
-const ignoredJobs = new Set(['Final Results', 'Tests / Final Test Results']);
-const defaultMaxRetryableJobs = 5;
+// Dispatch CI rerun analysis and execution to the appropriate policy.
+// The workflow keeps these phases in separate jobs to give analysis a read-only
+// GITHUB_TOKEN. Permissions cannot be conditional or escalated between steps:
+// https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idpermissions
+//
+// PR/manual analysis currently enables force mode: no classification, an open PR,
+// and at most three automatic retries. Main never uses force mode: every real
+// failure must match its narrow allowlist, with at most one retry of current main.
+const pullRequest = require('./auto-rerun/rerun-pull-request.js');
+const main = require('./auto-rerun/rerun-main.js');
+const common = require('./auto-rerun/common.js');
 
-const retryableWithAnnotationStepPatterns = [
-    /^Set up job$/i,
-    /^Checkout code$/i,
-    /^Set up \.NET Core$/i,
-    /^Install sdk for nuget based testing$/i,
-    /^Upload logs, and test results$/i,
-];
-
-const ignoredFailureStepPatterns = [
-    /^Run tests\b/i,
-    /^Run nuget dependent tests\b/i,
-    /^Build test project$/i,
-    /^Build and archive test project$/i,
-    /^Build RID-specific packages\b/i,
-    /^Build Python validation image$/i,
-    /^Build with packages$/i,
-    /^Run .*SDK validation$/i,
-    /^Check validation results$/i,
-    /^Generate test results summary$/i,
-    /^Copy CLI E2E recordings for upload$/i,
-    /^Upload CLI E2E recordings$/i,
-    /^Post Checkout code$/i,
-    /^Install dependencies$/i,
-];
-
-const transientAnnotationPatterns = [
-    /The job was not acquired by Runner of type hosted even after multiple attempts/i,
-    /The hosted runner lost communication with the server/i,
-    /Failed to resolve action download info/i,
-    /Failed to CreateArtifact: Unable to make request: ENOTFOUND/i,
-    /\bENOTFOUND\b/i,
-    /\bECONNRESET\b/i,
-    /\bEPROTO\b/i,
-    /\bBad Gateway\b/i,
-    /\bCould not resolve host\b/i,
-    /\bSSL connection could not be established\b/i,
-    /getaddrinfo ENOTFOUND builds\.dotnet\.microsoft\.com/i,
-    /(timed out|failed to connect|could not resolve|ENOTFOUND|ECONNRESET|EPROTO).{0,120}builds\.dotnet\.microsoft\.com/i,
-    /builds\.dotnet\.microsoft\.com.{0,120}(timed out|failed to connect|could not resolve|ENOTFOUND|ECONNRESET|EPROTO)/i,
-    /(timed out|failed to connect|failed to respond|ENOTFOUND|ECONNRESET|Bad Gateway|SSL connection could not be established).{0,120}api\.github\.com/i,
-    /api\.github\.com.{0,120}(timed out|failed to connect|failed to respond|ENOTFOUND|ECONNRESET|Bad Gateway|SSL connection could not be established)/i,
-    /expected 'packfile'/i,
-    /\bRPC failed\b/i,
-    /\bRecv failure\b/i,
-    /Couldn't connect to server/i,
-    /Failed to connect to github\.com port/i,
-    /The requested URL returned error:\s*(502|503|504)/i,
-];
-
-const ignoredFailureStepOverridePatterns = [
-    /The job was not acquired by Runner of type hosted even after multiple attempts/i,
-    /The hosted runner lost communication with the server/i,
-    /Failed to resolve action download info/i,
-    /Failed to download action .*api\.github\.com.*(502|503|504|Bad Gateway)/i,
-];
-
-const postTestCleanupFailureStepPatterns = [
-    /^Upload logs, and test results$/i,
-    /^Copy CLI E2E recordings for upload$/i,
-    /^Upload CLI E2E recordings$/i,
-    /^Generate test results summary$/i,
-    /^Post Checkout code$/i,
-];
-
-const windowsProcessInitializationFailurePatterns = [
-    /Process completed with exit code -1073741502/i,
-    /\b0xC0000142\b/i,
-];
-
-const feedNetworkFailureStepPatterns = [
-    /^Install sdk for nuget based testing$/i,
-    /^Build test project$/i,
-    /^Build and archive test project$/i,
-    /^Build with packages$/i,
-    /^Build RID-specific packages\b/i,
-    /^Build .*validation image$/i,
-    /^Run .*SDK validation$/i,
-    /^Rebuild for Azure Functions project$/i,
-];
-
-const ignoredBuildFailureLogOverridePatterns = [
-    /Unable to load the service index for source https:\/\/(?:pkgs\.dev\.azure\.com\/dnceng|dnceng\.pkgs\.visualstudio\.com)\/public\/_packaging\//i,
-];
-
-function matchesAny(value, patterns) {
-    return patterns.some(pattern => pattern.test(value));
-}
-
-function parseCheckRunId(checkRunUrl) {
-    if (typeof checkRunUrl !== 'string') {
+function selectPolicy({ eventName, owner, repo, workflowRun }) {
+    if (owner !== 'microsoft' || !workflowRun || (workflowRun.name && workflowRun.name !== 'CI')) {
         return null;
     }
 
-    const match = checkRunUrl.match(/\/check-runs\/(\d+)(?:\/|$)/);
-    if (!match) {
+    // Manual dispatch retains the PR-associated policy, even when a supplied failed
+    // run originated from a push. It must not enable the automatic current-main policy.
+    if (eventName === 'workflow_dispatch' &&
+        workflowRun.status === 'completed' &&
+        workflowRun.conclusion === 'failure') {
+        return 'pull-request';
+    }
+
+    if (eventName !== 'workflow_run' || workflowRun.conclusion !== 'failure') {
         return null;
     }
 
-    const checkRunId = Number(match[1]);
-    return Number.isInteger(checkRunId) && checkRunId > 0 ? checkRunId : null;
+    if (workflowRun.event === 'pull_request') {
+        return 'pull-request';
+    }
+
+    if (repo === 'aspire' && workflowRun.event === 'push' && workflowRun.head_branch === 'main') {
+        return 'main';
+    }
+
+    return null;
 }
 
-async function getCheckRunIdForJob({ job, getJobForWorkflowRun }) {
-    const checkRunIdFromJob = parseCheckRunId(job?.check_run_url);
-    if (checkRunIdFromJob) {
-        return checkRunIdFromJob;
-    }
-
-    if (!getJobForWorkflowRun || !Number.isInteger(job?.id) || job.id <= 0) {
-        return null;
-    }
-
-    const workflowJob = await getJobForWorkflowRun(job.id);
-    return parseCheckRunId(workflowJob?.check_run_url);
-}
-
-function getFailedSteps(job) {
-    return (job.steps || [])
-        .filter(step => failureConclusions.has(step.conclusion))
-        .map(step => step.name);
-}
-
-function annotationText(annotations) {
-    return (annotations || [])
-        .flatMap(annotation => [annotation.title, annotation.message, annotation.raw_details].filter(Boolean))
-        .join('\n');
-}
-
-function toAnnotationText(annotationsOrText) {
-    if (!annotationsOrText) {
-        return '';
-    }
-
-    if (typeof annotationsOrText === 'string') {
-        return annotationsOrText;
-    }
-
-    return annotationText(annotationsOrText);
-}
-
-function getFailureStepSignals(failedSteps) {
-    const hasRetryableStep = failedSteps.some(step => matchesAny(step, retryableWithAnnotationStepPatterns));
-    const hasIgnoredFailureStep = failedSteps.some(step => matchesAny(step, ignoredFailureStepPatterns));
-
-    return {
-        hasRetryableStep,
-        hasIgnoredFailureStep,
-        shouldInspectAnnotations: failedSteps.length === 0 || hasRetryableStep || hasIgnoredFailureStep,
-    };
-}
-
-function classifyFailedJob(job, annotationsOrText, jobLogText = '') {
-    const failedSteps = getFailedSteps(job);
-    const failedStepText = failedSteps.join(' | ');
-    const { hasRetryableStep, hasIgnoredFailureStep, shouldInspectAnnotations } = getFailureStepSignals(failedSteps);
-
-    if (!shouldInspectAnnotations) {
-        return {
-            retryable: false,
-            failedSteps,
-            reason: 'Failed steps are outside the retry-safe allowlist.',
-        };
-    }
-
-    const annotationsText = toAnnotationText(annotationsOrText);
-    const matchesTransientAnnotation = matchesAny(annotationsText, transientAnnotationPatterns);
-    const matchesIgnoredFailureStepOverride = matchesAny(annotationsText, ignoredFailureStepOverridePatterns);
-    const hasOnlyPostTestCleanupFailures = failedSteps.length > 0
-        && failedSteps.every(step => matchesAny(step, postTestCleanupFailureStepPatterns));
-    const matchesWindowsProcessInitializationFailure = matchesAny(annotationsText, windowsProcessInitializationFailurePatterns);
-
-    if (matchesTransientAnnotation && failedSteps.length === 0) {
-        return {
-            retryable: true,
-            failedSteps,
-            reason: 'Job-level runner or infrastructure failure matched the transient allowlist.',
-        };
-    }
-
-    if (hasOnlyPostTestCleanupFailures && matchesWindowsProcessInitializationFailure) {
-        return {
-            retryable: true,
-            failedSteps,
-            reason: `Post-test cleanup steps '${failedStepText}' matched the Windows process initialization failure override allowlist.`,
-        };
-    }
-
-    if (hasIgnoredFailureStep && matchesIgnoredFailureStepOverride) {
-        return {
-            retryable: true,
-            failedSteps,
-            reason: `Ignored failed step '${failedStepText}' matched the job-level infrastructure override allowlist.`,
-        };
-    }
-
-    if (hasRetryableStep && !hasIgnoredFailureStep && matchesTransientAnnotation) {
-        return {
-            retryable: true,
-            failedSteps,
-            reason: `Failed step '${failedStepText}' matched the transient annotation allowlist.`,
-        };
-    }
-
-    const hasIgnoredBuildFailureStep = failedSteps.some(step => matchesAny(step, feedNetworkFailureStepPatterns));
-    if (hasIgnoredBuildFailureStep && matchesAny(jobLogText, ignoredBuildFailureLogOverridePatterns)) {
-        return {
-            retryable: true,
-            failedSteps,
-            reason: `Ignored failed step '${failedStepText}' matched the feed network failure override allowlist.`,
-        };
-    }
-
-    return {
-        retryable: false,
-        failedSteps,
-        reason: annotationsText
-            ? 'Annotations did not match the transient allowlist.'
-            : 'No retry-safe step or annotation signature matched.',
-    };
-}
-
-async function analyzeFailedJobs({ jobs, getAnnotationsForJob, getJobLogTextForJob }) {
-    const failedJobs = (jobs || []).filter(job => failureConclusions.has(job.conclusion) && !ignoredJobs.has(job.name));
-    const retryableJobs = [];
-    const skippedJobs = [];
-
-    for (const job of failedJobs) {
-        const failedSteps = getFailedSteps(job);
-        const { shouldInspectAnnotations } = getFailureStepSignals(failedSteps);
-        const annotations = shouldInspectAnnotations && getAnnotationsForJob
-            ? await getAnnotationsForJob(job)
-            : '';
-        let classification = classifyFailedJob(
-            job,
-            annotations
-        );
-
-        const shouldInspectLogs =
-            !classification.retryable &&
-            getJobLogTextForJob &&
-            failedSteps.some(step => matchesAny(step, feedNetworkFailureStepPatterns));
-
-        if (shouldInspectLogs) {
-            classification = classifyFailedJob(
-                job,
-                annotations,
-                await getJobLogTextForJob(job)
-            );
-        }
-
-        const jobResult = {
-            id: job.id,
-            name: job.name,
-            htmlUrl: job.html_url || null,
-            failedSteps: classification.failedSteps,
-            reason: classification.reason,
-        };
-
-        if (classification.retryable) {
-            retryableJobs.push(jobResult);
-        }
-        else {
-            skippedJobs.push(jobResult);
-        }
-    }
-
-    return { failedJobs, retryableJobs, skippedJobs };
-}
-
-function computeRerunEligibility({ dryRun, retryableCount, maxRetryableJobs = defaultMaxRetryableJobs }) {
-    return !dryRun && retryableCount > 0 && retryableCount <= maxRetryableJobs;
-}
-
-async function writeAnalysisSummary({
-    summary,
-    failedJobs,
-    retryableJobs,
-    skippedJobs,
-    maxRetryableJobs = defaultMaxRetryableJobs,
-    dryRun,
-    rerunEligible,
-    sourceRunUrl,
-}) {
-    const summaryRows = [
-        [{ data: 'Category', header: true }, { data: 'Count', header: true }],
-        ['Failed jobs inspected', String(failedJobs.length)],
-        ['Retryable jobs', String(retryableJobs.length)],
-        ['Skipped jobs', String(skippedJobs.length)],
-        ['Max retryable jobs', String(maxRetryableJobs)],
-        ['Dry run', String(dryRun)],
-        ['Eligible to rerun', String(rerunEligible)],
-    ];
-    const sourceRunReference = sourceRunUrl
-        ? `[workflow run](${sourceRunUrl})`
-        : 'workflow run';
-
-    await summary
-        .addHeading('Transient CI rerun analysis')
-        .addTable(summaryRows)
-        .addRaw(`Source run: ${sourceRunReference}\n\n`);
-
-    if (retryableJobs.length > 0) {
-        await summary.addHeading('Retryable jobs', 2);
-        await summary.addTable([
-            [{ data: 'Job', header: true }, { data: 'Reason', header: true }],
-            ...retryableJobs.map(job => [job.name, job.reason]),
-        ]);
-    }
-
-    if (skippedJobs.length > 0) {
-        await summary.addHeading('Skipped jobs', 2);
-        await summary.addTable([
-            [{ data: 'Job', header: true }, { data: 'Reason', header: true }],
-            ...skippedJobs.slice(0, 25).map(job => [job.name, job.reason]),
-        ]);
-    }
-
-    if (retryableJobs.length > maxRetryableJobs) {
-        await summary
-            .addHeading('Automatic rerun skipped', 2)
-            .addRaw(`Matched ${retryableJobs.length} jobs, which exceeds the cap of ${maxRetryableJobs}.`, true);
-    }
-
-    await summary.write();
-}
-
-async function getOpenPullRequestNumbers({ github, owner, repo, pullRequestNumbers }) {
-    const openPullRequestNumbers = [];
-
-    for (const rawPullRequestNumber of new Set(pullRequestNumbers || [])) {
-        const pullRequestNumber = Number(rawPullRequestNumber);
-
-        if (!Number.isInteger(pullRequestNumber) || pullRequestNumber <= 0) {
-            continue;
-        }
-
-        const response = await github.request('GET /repos/{owner}/{repo}/issues/{issue_number}', {
-            owner,
-            repo,
-            issue_number: pullRequestNumber,
+async function analyze({ github, core, context, runId, dryRun, forceRerunAll, workspace, token }) {
+    const { owner, repo } = context.repo;
+    const workflowRun = context.eventName === 'workflow_dispatch'
+        ? (await github.rest.actions.getWorkflowRun({ owner, repo, run_id: parseRunId(runId) })).data
+        : context.payload.workflow_run;
+    const policy = selectPolicy({ ...context.repo, eventName: context.eventName, workflowRun });
+    if (!policy) {
+        const message = 'The source run is not a supported completed failed CI run. No jobs were rerun.';
+        core.info(message);
+        await common.writeRerunOutcomeSummary({
+            summary: core.summary,
+            sourceRunUrl: workflowRun.html_url,
+            sourceRunAttempt: workflowRun.run_attempt,
+            message,
         });
+        core.setOutput('rerun_execution_eligible', 'false');
+        return;
+    }
 
-        if (response.data.state === 'open' && response.data.pull_request) {
-            openPullRequestNumbers.push(pullRequestNumber);
+    const options = {
+        github, core, owner, repo, workflowRun, eventName: context.eventName,
+        dryRun, forceRerunAll, workspace, token,
+    };
+    const analysis = policy === 'main'
+        ? await main.analyzeMainFailures(options)
+        : await pullRequest.analyzePullRequestFailures(options);
+    analysis.eventName = context.eventName;
+    core.setOutput('analysis', JSON.stringify(analysis));
+    core.setOutput('rerun_execution_eligible', String(analysis.executionEligible));
+    return analysis;
+}
+
+async function execute({ github, core, context, analysis }) {
+    const { owner, repo } = context.repo;
+    const policy = selectPolicy({
+        owner, repo, eventName: analysis.eventName, workflowRun: analysis.run,
+    });
+    if (!policy || policy !== analysis.policy || analysis.eventName !== context.eventName) {
+        throw new Error('The analysis does not match a supported CI rerun policy.');
+    }
+    if (!analysis.executionEligible || analysis.dryRun) {
+        core.info('The analyzed run is not eligible for execution. Skipping.');
+        return;
+    }
+
+    const options = {
+        github, owner, repo, summary: core.summary,
+        log: message => core.info(message),
+        sourceRunId: analysis.run.id,
+        sourceRunUrl: analysis.run.html_url,
+        sourceRunAttempt: analysis.run.run_attempt,
+        sourceHeadSha: analysis.run.head_sha,
+        retryableJobs: analysis.retryableJobs,
+    };
+    if (policy === 'main') {
+        const state = await main.rerunMainFailures({
+            ...options,
+            maxRunAttempt: main.mainMaxRunAttempt,
+        });
+        core.info(`Current-main rerun: ${state.outcome} (${state.reason}).`);
+        if (state.outcome === 'failed') {
+            core.setFailed(`Current-main rerun failed: ${state.reason}.`);
         }
+        return state;
     }
 
-    return openPullRequestNumbers;
+    return pullRequest.rerunPullRequestFailures({
+        ...options,
+        eventName: analysis.eventName,
+        pullRequestNumbers: analysis.pullRequestNumbers,
+        testPatternMatchedTests: analysis.testPatternMatchedTests,
+        forceRerunAll: analysis.forceRerunAll,
+    });
 }
 
-function buildWorkflowRunAttemptUrl(sourceRunUrl, runAttempt) {
-    if (!sourceRunUrl || !Number.isInteger(runAttempt) || runAttempt <= 0) {
-        return sourceRunUrl;
-    }
-
-    return `${sourceRunUrl.replace(/\/$/, '')}/attempts/${runAttempt}`;
-}
-
-function buildWorkflowRunReferenceText(sourceRunUrl, runAttempt) {
-    const workflowRunUrl = buildWorkflowRunAttemptUrl(sourceRunUrl, runAttempt);
-
-    if (!workflowRunUrl) {
-        return Number.isInteger(runAttempt) && runAttempt > 0
-            ? `workflow run attempt ${runAttempt}`
-            : 'workflow run';
-    }
-
-    const label = Number.isInteger(runAttempt) && runAttempt > 0
-        ? `workflow run attempt ${runAttempt}`
-        : 'workflow run';
-
-    return `[${label}](${workflowRunUrl})`;
-}
-
-async function getLatestRunAttempt({ github, owner, repo, runId }) {
+function parseRunId(value) {
+    const runId = Number(value);
     if (!Number.isInteger(runId) || runId <= 0) {
-        return null;
+        throw new Error('workflow_dispatch requires a valid run_id input.');
     }
+    return runId;
+}
 
-    try {
-        const response = await github.request('GET /repos/{owner}/{repo}/actions/runs/{run_id}', {
-            owner,
-            repo,
-            run_id: runId,
-        });
-
-        const runAttempt = Number(response.data.run_attempt);
-        return Number.isInteger(runAttempt) && runAttempt > 0 ? runAttempt : null;
-    }
-    catch {
-        return null;
+async function run({ phase, ...options }) {
+    switch (phase) {
+        case 'analyze':
+            return analyze(options);
+        case 'execute':
+            return execute(options);
+        default:
+            throw new Error(`Unsupported rerun phase '${phase}'.`);
     }
 }
 
-function buildPullRequestCommentBody({
-    failedAttemptUrl,
-    rerunAttemptUrl,
-    retryableJobs,
-}) {
-    return [
-        `The transient CI rerun workflow requested reruns for the following jobs after analyzing [the failed attempt](${failedAttemptUrl}).`,
-        `GitHub's job rerun API also reruns dependent jobs, so the retry is being tracked in [the rerun attempt](${rerunAttemptUrl}).`,
-        'The job links below point to the failed attempt that matched the retry-safe transient failure rules.',
-        '',
-        ...retryableJobs.map(job => {
-            const jobReference = job.htmlUrl
-                ? `[${job.name}](${job.htmlUrl})`
-                : `\`${job.name}\``;
-
-            return `- ${jobReference} - ${job.reason}`;
-        }),
-    ].join('\n');
-}
-
-async function addPullRequestComments({ github, owner, repo, pullRequestNumbers, body }) {
-    for (const pullRequestNumber of pullRequestNumbers) {
-        await github.request('POST /repos/{owner}/{repo}/issues/{issue_number}/comments', {
-            owner,
-            repo,
-            issue_number: pullRequestNumber,
-            body,
-        });
-    }
-}
-
-async function rerunMatchedJobs({
-    github,
-    owner,
-    repo,
-    retryableJobs,
-    pullRequestNumbers = [],
-    summary,
-    sourceRunId,
-    sourceRunUrl,
-    sourceRunAttempt,
-}) {
-    if (retryableJobs.length === 0) {
-        return;
-    }
-
-    const openPullRequestNumbers = await getOpenPullRequestNumbers({
-        github,
-        owner,
-        repo,
-        pullRequestNumbers,
-    });
-
-    if (pullRequestNumbers.length > 0 && openPullRequestNumbers.length === 0) {
-        await summary
-            .addHeading('Automatic rerun skipped')
-            .addRaw('All associated pull requests are closed. No jobs were rerun.', true)
-            .write();
-        return;
-    }
-
-    for (const job of retryableJobs) {
-        await github.request('POST /repos/{owner}/{repo}/actions/jobs/{job_id}/rerun', {
-            owner,
-            repo,
-            job_id: job.id,
-        });
-    }
-
-    const normalizedSourceRunAttempt = Number.isInteger(sourceRunAttempt) && sourceRunAttempt > 0
-        ? sourceRunAttempt
-        : null;
-    const failedAttemptUrl = buildWorkflowRunAttemptUrl(sourceRunUrl, normalizedSourceRunAttempt);
-    const latestRunAttempt = await getLatestRunAttempt({
-        github,
-        owner,
-        repo,
-        runId: sourceRunId,
-    });
-    const rerunAttemptNumber = latestRunAttempt && normalizedSourceRunAttempt && latestRunAttempt > normalizedSourceRunAttempt
-        ? latestRunAttempt
-        : normalizedSourceRunAttempt ? normalizedSourceRunAttempt + 1 : null;
-    const rerunAttemptUrl = buildWorkflowRunAttemptUrl(sourceRunUrl, rerunAttemptNumber);
-    const failedAttemptReference = buildWorkflowRunReferenceText(sourceRunUrl, normalizedSourceRunAttempt);
-    const rerunAttemptReference = buildWorkflowRunReferenceText(sourceRunUrl, rerunAttemptNumber);
-
-    if (openPullRequestNumbers.length > 0) {
-        await addPullRequestComments({
-            github,
-            owner,
-            repo,
-            pullRequestNumbers: openPullRequestNumbers,
-            body: buildPullRequestCommentBody({
-                failedAttemptUrl,
-                rerunAttemptUrl,
-                retryableJobs,
-            }),
-        });
-    }
-
-    const commentedPullRequestsText = openPullRequestNumbers.length > 0
-        ? openPullRequestNumbers.map(number => `#${number}`).join(', ')
-        : null;
-
-    const summaryBuilder = summary
-        .addHeading('Rerun requested')
-        .addRaw(`Failed attempt: ${failedAttemptReference}\nRerun attempt: ${rerunAttemptReference}\n\n`)
-        .addTable([
-            [{ data: 'Job', header: true }, { data: 'Reason', header: true }],
-            ...retryableJobs.map(job => [job.name, job.reason]),
-        ]);
-
-    if (commentedPullRequestsText) {
-        summaryBuilder
-            .addHeading('Pull request comments', 2)
-            .addRaw(`Posted rerun details to ${commentedPullRequestsText}.`, true);
-    }
-
-    await summaryBuilder.write();
-}
-
-module.exports = {
-    addPullRequestComments,
-    analyzeFailedJobs,
-    annotationText,
-    buildPullRequestCommentBody,
-    classifyFailedJob,
-    computeRerunEligibility,
-    defaultMaxRetryableJobs,
-    getCheckRunIdForJob,
-    getOpenPullRequestNumbers,
-    getLatestRunAttempt,
-    rerunMatchedJobs,
-    writeAnalysisSummary,
-};
+module.exports = { run, selectPolicy };

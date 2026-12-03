@@ -3,28 +3,48 @@
   <file datatype="xml" source-language="en" target-language="ja" original="../InteractionServiceStrings.resx">
     <body>
       <trans-unit id="AppHostConnectionLost">
-        <source>The connection to the app host was lost: {0}.</source>
-        <target state="translated">アプリ ホストへの接続が失われました: {0}。</target>
+        <source>The connection to the AppHost was lost: {0}</source>
+        <target state="translated">AppHost への接続が失われました: {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="AppHostConnectionLostGeneric">
+        <source>The connection to the application was lost.</source>
+        <target state="translated">アプリケーションへの接続が失われました。</target>
         <note />
       </trans-unit>
       <trans-unit id="AppHostNotCompatibleConsiderUpgrading">
-        <source>The AppHost version is not compatible. Please upgrade the apphost or Aspire CLI.</source>
+        <source>The AppHost version is not compatible. Please upgrade the AppHost or Aspire CLI.</source>
         <target state="translated">AppHost のバージョンに互換性がありません。AppHost または Aspire CLI をアップグレードしてください。</target>
         <note />
       </trans-unit>
+      <trans-unit id="AppHostNotCompatibleUpdateAppHost">
+        <source>The AppHost is using an older Aspire version than the Aspire CLI. Update the AppHost's Aspire packages to continue.</source>
+        <target state="translated">AppHost は、Aspire CLI よりも古い Aspire バージョンを使用しています。続行するには、AppHost の Aspire パッケージを更新します。</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="AppHostNotCompatibleUpdateCli">
+        <source>The Aspire CLI is older than the Aspire version used by the AppHost. Update the Aspire CLI to continue.</source>
+        <target state="translated">Aspire CLI は、AppHost で使用される Aspire バージョンよりも古くなっています。続行するには、Aspire CLI を更新します。</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="AppHostShutDown">
+        <source>The application shut down.</source>
+        <target state="translated">アプリケーションがシャットダウンしました。</target>
+        <note />
+      </trans-unit>
       <trans-unit id="AspireCLIVersion">
-        <source>Aspire CLI Version</source>
+        <source>Aspire CLI version</source>
         <target state="translated">Aspire CLI バージョン</target>
         <note />
       </trans-unit>
       <trans-unit id="AspireHostingSDKVersion">
-        <source>Aspire.Hosting Version</source>
+        <source>Aspire.Hosting version</source>
         <target state="translated">Aspire.Hosting バージョン</target>
         <note />
       </trans-unit>
       <trans-unit id="BuildingAppHost">
-        <source>Building apphost...</source>
-        <target state="translated">Apphost をビルドしています...</target>
+        <source>Building AppHost...</source>
+        <target state="translated">AppHost をビルドしています...</target>
         <note />
       </trans-unit>
       <trans-unit id="CheckingCertificates">
@@ -63,28 +83,33 @@
         <note>Represents a type of link</note>
       </trans-unit>
       <trans-unit id="ErrorConnectingToAppHost">
-        <source>An error occurred while connecting to the app host. The app host possibly crashed before it was available: {0}.</source>
-        <target state="translated">アプリ ホスティング プロセスへの接続でエラーが発生しました。アプリ ホスティング プロセスが、利用可能になる前にクラッシュした可能性があります: {0}。</target>
+        <source>An error occurred while connecting to the AppHost: {0}</source>
+        <target state="translated">AppHost への接続中にエラーが発生しました: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="FindingAppHosts">
-        <source>Finding apphosts...</source>
-        <target state="translated">Apphost を検索しています...</target>
+        <source>Finding AppHosts...</source>
+        <target state="translated">AppHost を検索しています...</target>
         <note />
       </trans-unit>
       <trans-unit id="InteractiveInputNotSupported">
-        <source>Interactive input is not supported in this environment. Use the --non-interactive flag or ensure the CLI is running in an interactive terminal.</source>
-        <target state="translated">対話型入力は、この環境ではサポートされていません。--non-interactive フラグを使用するか、CLI が対話型ターミナルで実行されていることを確認してください。</target>
+        <source>This prompt requires interactive input but the CLI is running in non-interactive mode. This operation does not yet support non-interactive execution.</source>
+        <target state="translated">このプロンプトには対話型入力が必要ですが、CLI は非対話モードで実行されています。この操作では、対話型以外の実行はまだサポートされていません。</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="InvalidSelection">
+        <source>Invalid selection.</source>
+        <target state="translated">無効な選択です。</target>
         <note />
       </trans-unit>
       <trans-unit id="MoreInfoNewCliVersion">
-        <source>[dim]For more information, see: [link]{0}[/][/]</source>
-        <target state="translated">[暗い]詳細については、次を参照してください: [link]{0}[/][/]</target>
-        <note>Do not translate [dim] and [link]. Also leave [/] as-is. {0} is a URL</note>
+        <source>[dim]For more information, see: {0}[/]</source>
+        <target state="translated">[dim]詳細については、次を参照してください: {0}[/]</target>
+        <note>Do not translate [dim]. Also leave [/] as-is. {0} is a pre-formatted link</note>
       </trans-unit>
       <trans-unit id="NewCliVersionAvailable">
-        <source>[yellow]A new version of the Aspire CLI is available: {0}[/]</source>
-        <target state="translated">[黄色]Aspire CLI の新しいバージョンが利用可能です: {0}[/]</target>
+        <source>[yellow]A new version of Aspire is available: {0}[/]</source>
+        <target state="translated">[yellow]Aspire の新しいバージョンが利用可能です: {0}[/]</target>
         <note>Do not translate [yellow] and also leave [/] as-is. {0} is the version number</note>
       </trans-unit>
       <trans-unit id="NoItemsAvailableForSelection">
@@ -92,14 +117,49 @@
         <target state="translated">選択できる項目がありません: {0}</target>
         <note>{0} is the original selection prompt text.</note>
       </trans-unit>
+      <trans-unit id="NoSupportedAppHostsFound">
+        <source>No supported app hosts were found.</source>
+        <target state="translated">サポートされているアプリ ホストが見つかりませんでした。</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="NonInteractiveAvailableValues">
+        <source>Available values: {0}</source>
+        <target state="translated">使用可能な値: {0}</target>
+        <note>{0} is a comma-separated list of valid values</note>
+      </trans-unit>
+      <trans-unit id="NonInteractiveInvalidValue">
+        <source>The value '{0}' is not valid for {1}.</source>
+        <target state="translated">値 '{0}' は {1} に対して無効です。</target>
+        <note>{0} is the provided value. {1} is the option/argument display name.</note>
+      </trans-unit>
+      <trans-unit id="NonInteractiveOptionRequired">
+        <source>The {0} option must be specified when running in non-interactive mode.</source>
+        <target state="translated">非対話型モードで実行する場合は、{0} オプションを指定する必要があります。</target>
+        <note>{0} is the option/argument display name like '--publisher' or '&lt;integration&gt;'</note>
+      </trans-unit>
+      <trans-unit id="OpenAppHostLog">
+        <source>Open AppHost Log</source>
+        <target state="translated">AppHost ログを開く</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OpenCliLog">
+        <source>Open CLI Log</source>
+        <target state="translated">CLI ログを開く</target>
+        <note />
+      </trans-unit>
       <trans-unit id="OperationCancelled">
         <source>The operation was canceled.</source>
         <target state="translated">操作は取り消されました。</target>
         <note />
       </trans-unit>
       <trans-unit id="ProjectCouldNotBeBuilt">
-        <source>The project could not be built. See logs at {0}</source>
-        <target state="translated">プロジェクトを構築できませんでした。{0} でログを表示する</target>
+        <source>The project could not be built.</source>
+        <target state="translated">プロジェクトを構築できませんでした。</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ProjectCouldNotBeCreated">
+        <source>The app could not be created.</source>
+        <target state="translated">アプリを作成できませんでした。</target>
         <note />
       </trans-unit>
       <trans-unit id="ProjectOptionDoesntExist">
@@ -108,17 +168,27 @@
         <note />
       </trans-unit>
       <trans-unit id="ProjectOptionNotSpecifiedMultipleAppHostsFound">
-        <source>The --apphost option was not specified and multiple app host project files were detected.</source>
-        <target state="translated">--apphost オプションが指定されておらず、アプリ ホスティング プロセスのプロジェクト ファイルが複数検出されました。</target>
+        <source>The --apphost option was not specified and multiple AppHost project files were detected.</source>
+        <target state="translated">--apphost オプションが指定されておらず、AppHost プロセスのプロジェクト ファイルが複数検出されました。</target>
         <note />
       </trans-unit>
-      <trans-unit id="ProjectOptionNotSpecifiedNoCsprojFound">
-        <source>The project argument was not specified and no app host project files were detected.</source>
-        <target state="translated">プロジェクト引数が指定されておらず、アプリ ホスト プロジェクト ファイルが検出されませんでした。</target>
+      <trans-unit id="ProjectOptionNotSpecifiedNoAppHostsFound">
+        <source>The --apphost option was not specified and no AppHost project files were detected.</source>
+        <target state="translated">--apphost オプションが指定されておらず、AppHost プロジェクト ファイルが検出されませんでした。</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ProjectOptionSpecifiedDirectoryContainsMultipleAppHosts">
+        <source>The --apphost option specified a directory that contains multiple AppHost project files.</source>
+        <target state="translated">--apphost オプションは、複数の AppHost プロジェクト ファイルを含むディレクトリを指定しました。</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ProjectOptionSpecifiedDirectoryContainsNoAppHosts">
+        <source>The --apphost option specified a directory that does not contain any AppHost project files.</source>
+        <target state="translated">--apphost オプションは、AppHost プロジェクト ファイルを含まないディレクトリを指定しました。</target>
         <note />
       </trans-unit>
       <trans-unit id="RequiredCapability">
-        <source>Required Capability</source>
+        <source>Required capability</source>
         <target state="translated">必要な機能</target>
         <note />
       </trans-unit>
@@ -127,14 +197,19 @@
         <target state="translated">検索しています...</target>
         <note />
       </trans-unit>
+      <trans-unit id="SeeAppHostLogsAt">
+        <source>See AppHost logs at {0}</source>
+        <target state="translated">AppHost のログは {0} を参照してください</target>
+        <note>{0} is the log file path of the CLI process managing the AppHost</note>
+      </trans-unit>
       <trans-unit id="SeeLogsAt">
         <source>See logs at {0}</source>
         <target state="translated">{0} でログを表示する</target>
         <note>{0} is the log file path</note>
       </trans-unit>
       <trans-unit id="SelectAppHostToUse">
-        <source>Select an apphost to use:</source>
-        <target state="translated">使用する Apphost を選択してください: </target>
+        <source>Select an AppHost to use:</source>
+        <target state="translated">使用する AppHost を選択してください:</target>
         <note />
       </trans-unit>
       <trans-unit id="SpecifiedProjectFileNotAppHostProject">
@@ -158,8 +233,8 @@
         <note />
       </trans-unit>
       <trans-unit id="UnbuildableAppHostsDetected">
-        <source>No app hosts were found (there may be app hosts project files with syntax errors/invalid SDK versions).</source>
-        <target state="translated">アプリ ホストが見つかりませんでした (構文エラーがあるか SDK バージョンが無効であるアプリ ホスト プロジェクト ファイルが存在する可能性があります)。</target>
+        <source>No AppHosts were found (there may be AppHost project files with syntax errors/invalid SDK versions).</source>
+        <target state="translated">AppHost が見つかりませんでした (構文エラーがあるか SDK バージョンが無効である AppHost プロジェクト ファイルが存在する可能性があります)。</target>
         <note />
       </trans-unit>
       <trans-unit id="UnexpectedErrorOccurred">
@@ -167,9 +242,14 @@
         <target state="translated">予期しないエラーが発生しました: {0}</target>
         <note>{0} is the exception message</note>
       </trans-unit>
+      <trans-unit id="UpdatedSettingsFile">
+        <source>Updated settings file at {0}.</source>
+        <target state="translated">{0} で設定ファイルを更新しました。</target>
+        <note>{0} is a path</note>
+      </trans-unit>
       <trans-unit id="WaitingForDebuggerToAttachToAppHost">
-        <source>Waiting for debugger to attach to app host process</source>
-        <target state="translated">デバッガーがアプリ ホスティング プロセスにアタッチされるのを待機しています</target>
+        <source>Waiting for debugger to attach to AppHost process</source>
+        <target state="translated">デバッガーが AppHost プロセスにアタッチされるのを待機しています</target>
         <note />
       </trans-unit>
     </body>

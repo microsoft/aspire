@@ -74,7 +74,7 @@ $classes     = [System.Collections.Generic.HashSet[string]]::new()
 # Extract partitions using the ExtractTestPartitions tool
 $partitionsFile = Join-Path ([System.IO.Path]::GetTempPath()) "partitions-$([System.Guid]::NewGuid()).txt"
 try {
-  $toolPath = Join-Path $RepoRoot "artifacts/bin/ExtractTestPartitions/Release/net8.0/ExtractTestPartitions.dll"
+  $toolPath = Join-Path $RepoRoot "artifacts/bin/ExtractTestPartitions/Release/net10.0/ExtractTestPartitions.dll"
 
   # Build the tool if it doesn't exist
   if (-not (Test-Path $toolPath)) {
@@ -131,7 +131,7 @@ if ($mode -eq 'class') {
   Write-Host "No partitions found. Running --list-tests to extract class names..."
 
   # Run the test assembly with --list-tests to get all test names
-  $testOutput = & $RunCommand --filter-not-trait category=failing --list-tests 2>&1
+  $testOutput = & $RunCommand --filter-not-trait category=failing --list-tests --filter-not-trait outerloop=true --filter-not-trait quarantined=true 2>&1
 
   if ($LASTEXITCODE -ne 0) {
     Write-Error "Test listing command failed with exit code $LASTEXITCODE"

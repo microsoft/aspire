@@ -14,7 +14,7 @@ public class SdkInstallerTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task RunCommand_WhenSdkNotInstalled_ReturnsCorrectExitCode()
     {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         // Create a minimal project file so project detection succeeds
         var projectContent = """
@@ -38,21 +38,21 @@ public class SdkInstallerTests(ITestOutputHelper outputHelper)
             // Use TestDotNetCliRunner to avoid real process execution
             options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner();
 
-            options.InteractionServiceFactory = _ => new TestConsoleInteractionService();
+            options.InteractionServiceFactory = _ => new TestInteractionService();
         });
-        var provider = services.BuildServiceProvider();
+        using var provider = services.BuildServiceProvider();
 
         var command = provider.GetRequiredService<RootCommand>();
         var result = command.Parse("run");
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
-        Assert.Equal(ExitCodeConstants.SdkNotInstalled, exitCode);
+        Assert.Equal(CliExitCodes.SdkNotInstalled, exitCode);
     }
 
     [Fact]
     public async Task AddCommand_WhenSdkNotInstalled_ReturnsCorrectExitCode()
     {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.DotNetSdkInstallerFactory = _ => new TestDotNetSdkInstaller
@@ -60,24 +60,24 @@ public class SdkInstallerTests(ITestOutputHelper outputHelper)
                 CheckAsyncCallback = _ => (false, null, "9.0.302") // SDK not installed
             };
 
-            options.InteractionServiceFactory = _ => new TestConsoleInteractionService();
+            options.InteractionServiceFactory = _ => new TestInteractionService();
 
             // Need to provide a project locator since AddCommand checks for project first
             options.ProjectLocatorFactory = _ => new TestProjectLocator();
         });
-        var provider = services.BuildServiceProvider();
+        using var provider = services.BuildServiceProvider();
 
         var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse("add");
+        var result = command.Parse("add redis");
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
-        Assert.Equal(ExitCodeConstants.SdkNotInstalled, exitCode);
+        Assert.Equal(CliExitCodes.SdkNotInstalled, exitCode);
     }
 
     [Fact]
     public async Task NewCommand_WhenSdkNotInstalled_OnlyShowsCliTemplates()
     {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.DotNetSdkInstallerFactory = _ => new TestDotNetSdkInstaller
@@ -85,9 +85,9 @@ public class SdkInstallerTests(ITestOutputHelper outputHelper)
                 CheckAsyncCallback = _ => (false, null, "9.0.302") // SDK not installed
             };
 
-            options.InteractionServiceFactory = _ => new TestConsoleInteractionService();
+            options.InteractionServiceFactory = _ => new TestInteractionService();
         });
-        var provider = services.BuildServiceProvider();
+        using var provider = services.BuildServiceProvider();
 
         var command = provider.GetRequiredService<RootCommand>();
         // With no SDK, aspire-starter shouldn't be a valid subcommand
@@ -95,13 +95,13 @@ public class SdkInstallerTests(ITestOutputHelper outputHelper)
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
         // aspire-starter is not registered when SDK is unavailable, so it's an invalid command
-        Assert.Equal(ExitCodeConstants.InvalidCommand, exitCode);
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
     }
 
     [Fact]
     public async Task PublishCommand_WhenSdkNotInstalled_ReturnsCorrectExitCode()
     {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         // Create a minimal project file so project detection succeeds
         var projectContent = """
@@ -125,21 +125,21 @@ public class SdkInstallerTests(ITestOutputHelper outputHelper)
             // Use TestDotNetCliRunner to avoid real process execution
             options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner();
 
-            options.InteractionServiceFactory = _ => new TestConsoleInteractionService();
+            options.InteractionServiceFactory = _ => new TestInteractionService();
         });
-        var provider = services.BuildServiceProvider();
+        using var provider = services.BuildServiceProvider();
 
         var command = provider.GetRequiredService<RootCommand>();
         var result = command.Parse("publish");
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
-        Assert.Equal(ExitCodeConstants.SdkNotInstalled, exitCode);
+        Assert.Equal(CliExitCodes.SdkNotInstalled, exitCode);
     }
 
     [Fact]
     public async Task DeployCommand_WhenSdkNotInstalled_ReturnsCorrectExitCode()
     {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         // Create a minimal project file so project detection succeeds
         var projectContent = """
@@ -163,44 +163,21 @@ public class SdkInstallerTests(ITestOutputHelper outputHelper)
             // Use TestDotNetCliRunner to avoid real process execution
             options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner();
 
-            options.InteractionServiceFactory = _ => new TestConsoleInteractionService();
+            options.InteractionServiceFactory = _ => new TestInteractionService();
         });
-        var provider = services.BuildServiceProvider();
+        using var provider = services.BuildServiceProvider();
 
         var command = provider.GetRequiredService<RootCommand>();
         var result = command.Parse("deploy");
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
-        Assert.Equal(ExitCodeConstants.SdkNotInstalled, exitCode);
-    }
-
-    [Fact]
-    public async Task ExecCommand_WhenSdkNotInstalled_ReturnsCorrectExitCode()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
-        {
-            options.EnabledFeatures = [KnownFeatures.ExecCommandEnabled];
-            options.DotNetSdkInstallerFactory = _ => new TestDotNetSdkInstaller
-            {
-                CheckAsyncCallback = _ => (false, null, "9.0.302") // SDK not installed
-            };
-
-            options.InteractionServiceFactory = _ => new TestConsoleInteractionService();
-        });
-        var provider = services.BuildServiceProvider();
-
-        var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse("exec");
-
-        var exitCode = await result.InvokeAsync().DefaultTimeout();
-        Assert.Equal(ExitCodeConstants.SdkNotInstalled, exitCode);
+        Assert.Equal(CliExitCodes.SdkNotInstalled, exitCode);
     }
 
     [Fact]
     public async Task RunCommand_WhenSdkInstalled_ContinuesNormalExecution()
     {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.DotNetSdkInstallerFactory = _ => new TestDotNetSdkInstaller
@@ -210,13 +187,13 @@ public class SdkInstallerTests(ITestOutputHelper outputHelper)
             // Make sure project locator doesn't find projects so it fails at the expected point
             options.ProjectLocatorFactory = _ => new NoProjectFileProjectLocator();
         });
-        var provider = services.BuildServiceProvider();
+        using var provider = services.BuildServiceProvider();
 
         var command = provider.GetRequiredService<RootCommand>();
         var result = command.Parse("run");
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
         // Should fail at project location, not SDK check
-        Assert.Equal(ExitCodeConstants.FailedToFindProject, exitCode);
+        Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
     }
 }

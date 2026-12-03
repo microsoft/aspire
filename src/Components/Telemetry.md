@@ -1,22 +1,29 @@
 # Log categories, activity source names and metric names
 
-Aspire.Azure.AI.Inference:
+Aspire.Azure.AI.Projects:
 - Log categories:
   - "Azure.Core"
   - "Azure.Identity"
 - Activity source names:
-  - "Azure.AI.Inference.*"
+  - "Azure.AI.Projects.*"
 - Metric names:
   - none (currently not supported by the Azure SDK)
 
-Aspire.Azure.AI.OpenAI:
+Aspire.Azure.AI.Extensions.OpenAI:
 - Log categories:
   - "Azure.Core"
   - "Azure.Identity"
+  - "Microsoft.Extensions.AI.OpenTelemetryChatClient"
+  - "Microsoft.Extensions.AI.OpenTelemetryEmbeddingGenerator"
 - Activity source names:
-  - "OpenAI.*"
+  - "Experimental.Microsoft.Extensions.AI"
+  - "Microsoft.Extensions.AI"
+- Meter names:
+  - "Experimental.Microsoft.Extensions.AI"
+  - "Microsoft.Extensions.AI"
 - Metric names:
-  - "OpenAI.*"
+  - "gen_ai.client.operation.duration"
+  - "gen_ai.client.token.usage"
 
 Aspire.Azure.Data.Tables:
 - Log categories:
@@ -301,11 +308,17 @@ Aspire.Npgsql.EntityFrameworkCore.PostgreSQL:
 
 Aspire.OpenAI:
 - Log categories:
-  - none
+  - "Microsoft.Extensions.AI.OpenTelemetryChatClient"
+  - "Microsoft.Extensions.AI.OpenTelemetryEmbeddingGenerator"
 - Activity source names:
-  - "OpenAI.*"
+  - "Experimental.Microsoft.Extensions.AI"
+  - "Microsoft.Extensions.AI"
+- Meter names:
+  - "Experimental.Microsoft.Extensions.AI"
+  - "Microsoft.Extensions.AI"
 - Metric names:
-  - "OpenAI.*"
+  - "gen_ai.client.operation.duration"
+  - "gen_ai.client.token.usage"
 
 Aspire.Oracle.EntityFrameworkCore:
 - Log categories:
@@ -324,7 +337,7 @@ Aspire.Oracle.EntityFrameworkCore:
 - Metric names:
   - none
 
-Aspire.Pomelo.EntityFrameworkCore.MySql:
+Aspire.Microting.EntityFrameworkCore.MySql:
 - Log categories:
   - "Microsoft.EntityFrameworkCore.ChangeTracking"
   - "Microsoft.EntityFrameworkCore.Database.Command"
@@ -362,7 +375,9 @@ Aspire.RabbitMQ.Client:
 - Log categories:
   - "RabbitMQ.Client"
 - Activity source names:
-  - "Aspire.RabbitMQ.Client"
+  - "Aspire.RabbitMQ.Client" (connection establishment and retry attempts)
+  - "RabbitMQ.Client.Publisher" (message publishing operations; RabbitMQ.Client v7+ only)
+  - "RabbitMQ.Client.Subscriber" (message consumption operations; RabbitMQ.Client v7+ only)
 - Metric names:
   - none (currently not supported by RabbitMQ.Client library)
 

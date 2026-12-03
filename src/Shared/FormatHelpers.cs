@@ -1,9 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Collections.Concurrent;
 using System.Globalization;
-using System.Text.RegularExpressions;
 using Aspire.Dashboard.Extensions;
 
 namespace Aspire.Dashboard.Utils;
@@ -15,65 +13,24 @@ public enum MillisecondsDisplay
     Full
 }
 
-internal static partial class FormatHelpers
+public enum TimeFormat
+{
+    System,
+    TwelveHour,
+    TwentyFourHour
+}
+
+public interface ITimeFormatProvider
+{
+    TimeFormat ResolvedTimeFormat { get; }
+}
+
+internal static class FormatHelpers
 {
     // Limit size of very long data that is written in large grids.
     public const int ColumnMaximumTextLength = 250;
     public const int TooltipMaximumTextLength = 1500;
     public const string Ellipsis = "…";
-
-    // There are an unbound number of CultureInfo instances so we don't want to use it as the key.
-    // Someone could have also customized their culture so we don't want to use the name as the key.
-    // This struct contains required information from the culture that is used in cached format strings.
-    private readonly record struct CultureDetailsKey(string LongTimePattern, string ShortDatePattern, string NumberDecimalSeparator);
-    private sealed record MillisecondFormatStrings(MillisecondFormatString LongTimePattern, MillisecondFormatString ShortDateLongTimePattern);
-    private sealed record MillisecondFormatString(string TruncatedMilliseconds, string FullMilliseconds);
-    private static readonly ConcurrentDictionary<CultureDetailsKey, MillisecondFormatStrings> s_formatStrings = new();
-
-    // Colon and dot are the only time separators used by registered cultures. Regex checks for both.
-    [GeneratedRegex(@"(:ss|\.ss|:s|\.s)")]
-    private static partial Regex MatchSecondsInTimeFormatPattern();
-
-    private static MillisecondFormatStrings GetMillisecondFormatStrings(CultureInfo cultureInfo)
-    {
-        var key = new CultureDetailsKey(cultureInfo.DateTimeFormat.LongTimePattern, cultureInfo.DateTimeFormat.ShortDatePattern, cultureInfo.NumberFormat.NumberDecimalSeparator);
-
-        return s_formatStrings.GetOrAdd(key, static k =>
-        {
-            var (truncated, full) = GetLongTimePatternWithMillisecondsCore(k);
-            return new MillisecondFormatStrings(
-                new MillisecondFormatString(truncated, full),
-                new MillisecondFormatString(
-                    k.ShortDatePattern + " " + truncated,
-                    k.ShortDatePattern + " " + full));
-        });
-
-        static (string Truncated, string Full) GetLongTimePatternWithMillisecondsCore(CultureDetailsKey key)
-        {
-            // From https://learn.microsoft.com/dotnet/standard/base-types/how-to-display-milliseconds-in-date-and-time-values
-
-            // Create a format similar to .fff but based on the current culture.
-            // Intentionally use fff here instead of FFF so output has a consistent length.
-            var truncatedMillisecondFormat = "fff";
-
-            // Append millisecond pattern to current culture's long time pattern.
-            return (
-                FormatPattern(key, truncatedMillisecondFormat),
-                FormatPattern(key, "FFFFFFF"));
-        }
-
-        static string FormatPattern(CultureDetailsKey key, string millisecondFormat)
-        {
-            // Gets the long time pattern, which is something like "h:mm:ss tt" (en-US), "H:mm:ss" (ja-JP), "HH:mm:ss" (fr-FR).
-            var longTimePattern = key.LongTimePattern;
-
-            return MatchSecondsInTimeFormatPattern().Replace(longTimePattern, $"$1'{key.NumberDecimalSeparator}'{millisecondFormat}");
-        }
-    }
-
-    private static MillisecondFormatString GetLongTimePatternWithMilliseconds(CultureInfo cultureInfo) => GetMillisecondFormatStrings(cultureInfo).LongTimePattern;
-
-    private static MillisecondFormatString GetShortDateLongTimePatternWithMilliseconds(CultureInfo cultureInfo) => GetMillisecondFormatStrings(cultureInfo).ShortDateLongTimePattern;
 
     /// <summary>
     /// Formats a DateTime as a local time string (HH:mm:ss.fff) for console output.
@@ -88,30 +45,53 @@ internal static partial class FormatHelpers
     {
         cultureInfo ??= CultureInfo.CurrentCulture;
         var local = timeProvider.ToLocal(value);
+        var timeFormat = GetResolvedTimeFormat(timeProvider);
+        var pattern = DateFormatStringsHelpers.GetLongTimePattern(cultureInfo, timeFormat, millisecondsDisplay);
 
-        // Long time
-        return millisecondsDisplay switch
-        {
-            MillisecondsDisplay.None => local.ToString("T", cultureInfo),
-            MillisecondsDisplay.Truncated => local.ToString(GetLongTimePatternWithMilliseconds(cultureInfo).TruncatedMilliseconds, cultureInfo),
-            MillisecondsDisplay.Full => local.ToString(GetLongTimePatternWithMilliseconds(cultureInfo).FullMilliseconds, cultureInfo),
-            _ => throw new NotImplementedException()
-        };
+        return local.ToString(pattern, cultureInfo);
     }
+
+    public static string FormatTime(TimeProvider timeProvider, DateTimeOffset value, MillisecondsDisplay millisecondsDisplay = MillisecondsDisplay.None, CultureInfo? cultureInfo = null) =>
+        FormatTime(timeProvider, value.UtcDateTime, millisecondsDisplay, cultureInfo);
 
     public static string FormatDateTime(TimeProvider timeProvider, DateTime value, MillisecondsDisplay millisecondsDisplay = MillisecondsDisplay.None, CultureInfo? cultureInfo = null)
     {
         cultureInfo ??= CultureInfo.CurrentCulture;
         var local = timeProvider.ToLocal(value);
+        var timeFormat = GetResolvedTimeFormat(timeProvider);
+        var pattern = DateFormatStringsHelpers.GetShortDateLongTimePattern(cultureInfo, timeFormat, millisecondsDisplay);
 
-        // Short date, long time
-        return millisecondsDisplay switch
+        return local.ToString(pattern, cultureInfo);
+    }
+
+    public static string FormatDateTime(TimeProvider timeProvider, DateTimeOffset value, MillisecondsDisplay millisecondsDisplay = MillisecondsDisplay.None, CultureInfo? cultureInfo = null) =>
+        FormatDateTime(timeProvider, value.UtcDateTime, millisecondsDisplay, cultureInfo);
+
+    public static string FormatUtcDateTime(TimeProvider timeProvider, DateTime value, MillisecondsDisplay millisecondsDisplay = MillisecondsDisplay.None, CultureInfo? cultureInfo = null)
+    {
+        cultureInfo ??= CultureInfo.CurrentCulture;
+        var timeFormat = GetResolvedTimeFormat(timeProvider);
+        var pattern = DateFormatStringsHelpers.GetShortDateLongTimePattern(cultureInfo, timeFormat, millisecondsDisplay);
+        return $"{value.ToUniversalTime().ToString(pattern, cultureInfo)} UTC";
+    }
+
+    /// <summary>
+    /// Formats a relative-time tooltip with seconds and a date when the time is not today.
+    /// </summary>
+    public static string FormatTooltipDateTime(TimeProvider timeProvider, DateTime value, CultureInfo? cultureInfo = null) =>
+        FormatTimeWithOptionalDate(timeProvider, value, cultureInfo: cultureInfo);
+
+    public static string FormatTooltipDateTime(TimeProvider timeProvider, DateTimeOffset value, CultureInfo? cultureInfo = null) =>
+        FormatTooltipDateTime(timeProvider, value.UtcDateTime, cultureInfo);
+
+    private static TimeFormat GetResolvedTimeFormat(TimeProvider timeProvider)
+    {
+        if (timeProvider is ITimeFormatProvider tfp)
         {
-            MillisecondsDisplay.None => local.ToString("G", cultureInfo),
-            MillisecondsDisplay.Truncated => local.ToString(GetShortDateLongTimePatternWithMilliseconds(cultureInfo).TruncatedMilliseconds, cultureInfo),
-            MillisecondsDisplay.Full => local.ToString(GetShortDateLongTimePatternWithMilliseconds(cultureInfo).FullMilliseconds, cultureInfo),
-            _ => throw new NotImplementedException()
-        };
+            return tfp.ResolvedTimeFormat;
+        }
+
+        return TimeFormat.System;
     }
 
     public static string FormatTimeWithOptionalDate(TimeProvider timeProvider, DateTime value, MillisecondsDisplay millisecondsDisplay = MillisecondsDisplay.None, CultureInfo? cultureInfo = null)
@@ -119,18 +99,21 @@ internal static partial class FormatHelpers
         var local = timeProvider.ToLocal(value);
 
         // If the date is today then only return time, otherwise return entire date time text.
-        if (local.Date == DateTime.Now.Date)
+        if (local.Date == timeProvider.GetLocalNow().Date)
         {
             // e.g. "08:57:44" (based on user's culture and preferences)
             // Don't include milliseconds as resource server returned time stamp is second precision.
-            return FormatTime(timeProvider, local, millisecondsDisplay, cultureInfo);
+            return FormatTime(timeProvider, value, millisecondsDisplay, cultureInfo);
         }
         else
         {
             // e.g. "9/02/2024 08:57:44" (based on user's culture and preferences)
-            return FormatDateTime(timeProvider, local, millisecondsDisplay, cultureInfo);
+            return FormatDateTime(timeProvider, value, millisecondsDisplay, cultureInfo);
         }
     }
+
+    public static string FormatTimeWithOptionalDate(TimeProvider timeProvider, DateTimeOffset value, MillisecondsDisplay millisecondsDisplay = MillisecondsDisplay.None, CultureInfo? cultureInfo = null) =>
+        FormatTimeWithOptionalDate(timeProvider, value.UtcDateTime, millisecondsDisplay, cultureInfo);
 
     public static string FormatNumberWithOptionalDecimalPlaces(double value, int maxDecimalPlaces, CultureInfo? provider = null)
     {
@@ -147,7 +130,17 @@ internal static partial class FormatHelpers
         return value.ToString(formatString, provider ?? CultureInfo.CurrentCulture);
     }
 
-    public static string TruncateText(string? text, int maxLength)
+    /// <summary>
+    /// Truncates text to at most <paramref name="maxLength"/> UTF-16 code units, including the ellipsis,
+    /// without splitting surrogate pairs.
+    /// </summary>
+    public static string TruncateText(string? text, int maxLength) => TruncateText(text, maxLength, Ellipsis);
+
+    /// <summary>
+    /// Truncates text to at most <paramref name="maxLength"/> UTF-16 code units, including
+    /// <paramref name="ellipsis"/>, without splitting surrogate pairs.
+    /// </summary>
+    public static string TruncateText(string? text, int maxLength, string ellipsis)
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -159,11 +152,28 @@ internal static partial class FormatHelpers
             return text;
         }
 
-        return string.Concat(text.AsSpan(0, maxLength - Ellipsis.Length), Ellipsis);
+        var retainedLength = maxLength - ellipsis.Length;
+        if (retainedLength > 0 && char.IsHighSurrogate(text[retainedLength - 1]) && char.IsLowSurrogate(text[retainedLength]))
+        {
+            retainedLength--;
+        }
+
+        return string.Concat(text.AsSpan(0, retainedLength), ellipsis);
     }
 
     public static string CombineWithSeparator(string separator, params string?[] parts)
     {
         return string.Join(separator, parts.Where(p => !string.IsNullOrEmpty(p)));
+    }
+
+    public static string FormatFileSize(long bytes)
+    {
+        return bytes switch
+        {
+            < 1024 => $"{bytes} B",
+            < 1024 * 1024 => $"{bytes / 1024.0:F1} KB",
+            < 1024 * 1024 * 1024 => $"{bytes / (1024.0 * 1024.0):F1} MB",
+            _ => $"{bytes / (1024.0 * 1024.0 * 1024.0):F1} GB"
+        };
     }
 }

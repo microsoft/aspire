@@ -25,7 +25,7 @@ internal abstract class BaseContainerAppContext(IResource resource, ContainerApp
     /// </summary>
     public string NormalizedContainerAppName => resource.Name.ToLowerInvariant();
 
-    protected record struct EndpointMapping(string Scheme, string Host, int Port, int? TargetPort, bool IsHttpIngress, bool External);
+    protected record struct EndpointMapping(string Scheme, string Host, int Port, int? TargetPort, bool IsHttpIngress, bool External, bool TlsEnabled);
     protected readonly Dictionary<string, EndpointMapping> _endpointMapping = [];
 
     // Resolved environment variables and command line args
@@ -184,9 +184,9 @@ internal abstract class BaseContainerAppContext(IResource resource, ContainerApp
         }
     }
 
-    private BicepValue<string> GetEndpointValue(EndpointMapping mapping, EndpointProperty property)
+    private BicepValue<string> GetEndpointValue(EndpointMapping mapping, EndpointReferenceExpression reference)
     {
-        var (scheme, host, port, targetPort, isHttpIngress, external) = mapping;
+        var (scheme, host, port, targetPort, isHttpIngress, external, tlsEnabled) = mapping;
 
         BicepValue<string> GetHostValue(string? prefix = null, string? suffix = null)
         {
@@ -200,16 +200,36 @@ internal abstract class BaseContainerAppContext(IResource resource, ContainerApp
             return $"{prefix}{host}{suffix}";
         }
 
-        return property switch
+        return reference.Property switch
         {
+            EndpointProperty.BrowserOrigins or EndpointProperty.PrimaryBrowserOrigin when isHttpIngress && external =>
+                GetHostValue($"{scheme}://"),
+            EndpointProperty.BrowserOrigins or EndpointProperty.PrimaryBrowserOrigin =>
+                throw new NotSupportedException(
+                    $"Azure Container Apps cannot provide browser origins for endpoint '{reference.Endpoint.EndpointName}' on resource '{reference.Endpoint.Resource.Name}' because it is not an external HTTP(S) endpoint. " +
+                    "Reference an external HTTP(S) endpoint or supply an explicit origin parameter."),
             EndpointProperty.Url => GetHostValue($"{scheme}://", suffix: isHttpIngress ? null : $":{port}"),
             EndpointProperty.Host or EndpointProperty.IPV4Host => GetHostValue(),
             EndpointProperty.Port => port.ToString(CultureInfo.InvariantCulture),
             EndpointProperty.HostAndPort => GetHostValue(suffix: $":{port}"),
             EndpointProperty.TargetPort => targetPort is null ? AllocateContainerPortParameter() : $"{targetPort}",
             EndpointProperty.Scheme => scheme,
+            EndpointProperty.TlsEnabled => tlsEnabled ? bool.TrueString : bool.FalseString,
             _ => throw new NotSupportedException(),
         };
+    }
+
+    private void ValidateExpressEndpointReference(EndpointReference endpoint)
+    {
+        var environment = _containerAppEnvironmentContext.Environment;
+        if (!environment.IsExpress)
+        {
+            return;
+        }
+
+        // Express constrains this app's own ingress, not the URLs it calls. A reference to an
+        // http:// producer is left alone; only an unreachable private hostname is rejected.
+        environment.ValidatePublicEndpointReference(endpoint);
     }
 
     private (object, SecretType) ProcessValue(object value, SecretType secretType = SecretType.None, object? parent = null)
@@ -221,13 +241,24 @@ internal abstract class BaseContainerAppContext(IResource resource, ContainerApp
 
         if (value is EndpointReference ep)
         {
+            // The referenced endpoint may belong to a resource deployed to a different compute
+            // environment (for example a Foundry hosted agent). In that case delegate to the owning
+            // compute environment instead of looking it up in this environment's local endpoint map.
+            if (ComputeEnvironmentEndpointResolver.TryGetCrossEnvironmentEndpointExpression(
+                ep, [_containerAppEnvironmentContext.Environment], out var crossExpr))
+            {
+                return ProcessValue(crossExpr, secretType, parent);
+            }
+
+            ValidateExpressEndpointReference(ep);
+
             var context = ep.Resource == resource
                 ? this
                 : _containerAppEnvironmentContext.GetContainerAppContext(ep.Resource);
 
             var mapping = context._endpointMapping[ep.EndpointName];
 
-            var url = GetEndpointValue(mapping, EndpointProperty.Url);
+            var url = GetEndpointValue(mapping, ep.Property(EndpointProperty.Url));
 
             return (url, secretType);
         }
@@ -241,7 +272,7 @@ internal abstract class BaseContainerAppContext(IResource resource, ContainerApp
 
         if (value is ConnectionStringReference cs)
         {
-            return ProcessValue(cs.Resource.ConnectionStringExpression, secretType: secretType, parent: parent);
+            return ProcessValue(cs.ConnectionStringExpression, secretType: secretType, parent: parent);
         }
 
         if (value is IResourceWithConnectionString csrs)
@@ -253,6 +284,13 @@ internal abstract class BaseContainerAppContext(IResource resource, ContainerApp
         {
             return (AllocateParameter(output, secretType: secretType), secretType);
         }
+
+#pragma warning disable ASPIREAZURE005 // IBicepOutputReferenceProvider is experimental.
+        if (value is IBicepOutputReferenceProvider outputProvider && outputProvider.GetOutputReference() is { } providedOutput)
+        {
+            return ProcessValue(providedOutput, secretType, parent);
+        }
+#pragma warning restore ASPIREAZURE005
 
 #pragma warning disable CS0618 // Type or member is obsolete
         if (value is BicepSecretOutputReference)
@@ -273,19 +311,70 @@ internal abstract class BaseContainerAppContext(IResource resource, ContainerApp
 
         if (value is EndpointReferenceExpression epExpr)
         {
+            if (ComputeEnvironmentEndpointResolver.TryGetCrossEnvironmentEndpointExpression(
+                epExpr, [_containerAppEnvironmentContext.Environment], out var crossExpr))
+            {
+                return ProcessValue(crossExpr, secretType, parent);
+            }
+
+            // Express cannot use a standard environment's private DNS either. Check visibility
+            // before delegating, while the original endpoint metadata is still available.
+            if (epExpr.Property is EndpointProperty.Url or EndpointProperty.Host or EndpointProperty.IPV4Host or EndpointProperty.HostAndPort or
+                EndpointProperty.BrowserOrigins or EndpointProperty.PrimaryBrowserOrigin)
+            {
+                ValidateExpressEndpointReference(epExpr.Endpoint);
+            }
+
             var context = epExpr.Endpoint.Resource == resource
                 ? this
                 : _containerAppEnvironmentContext.GetContainerAppContext(epExpr.Endpoint.Resource);
 
             var mapping = context._endpointMapping[epExpr.Endpoint.EndpointName];
 
-            var val = GetEndpointValue(mapping, epExpr.Property);
+            var val = GetEndpointValue(mapping, epExpr);
 
             return (val, secretType);
         }
 
         if (value is ReferenceExpression expr)
         {
+            // Handle conditional expressions
+            if (expr.IsConditional)
+            {
+                var (conditionVal, _) = ProcessValue(expr.Condition!, secretType, parent: expr);
+
+                // If the condition resolves to a static string, evaluate at publish time
+                string? staticCondition = conditionVal is string str ? str : null;
+                if (staticCondition is null && conditionVal is BicepValue<string> bv
+                    && bv.Compile() is StringLiteralExpression sle)
+                {
+                    staticCondition = sle.Value;
+                }
+
+                if (staticCondition is not null)
+                {
+                    var branch = string.Equals(staticCondition, expr.MatchValue, StringComparison.OrdinalIgnoreCase)
+                        ? expr.WhenTrue!
+                        : expr.WhenFalse!;
+                    return ProcessValue(branch, secretType, parent: parent);
+                }
+
+                // Condition is a Bicep parameter/output — emit a ternary expression
+                var (whenTrueVal, trueSecret) = ProcessValue(expr.WhenTrue!, secretType, parent: expr);
+                var (whenFalseVal, falseSecret) = ProcessValue(expr.WhenFalse!, secretType, parent: expr);
+
+                var conditional = new ConditionalExpression(
+                    new BinaryExpression(BicepFunction.ToLower(ResolveValue(conditionVal).Compile()).Compile(), BinaryBicepOperator.Equal, new StringLiteralExpression((expr.MatchValue ?? string.Empty).ToLowerInvariant())),
+                    ResolveValue(whenTrueVal).Compile(),
+                    ResolveValue(whenFalseVal).Compile());
+
+                var finalSecret = trueSecret != SecretType.None || falseSecret != SecretType.None
+                    ? SecretType.Normal
+                    : SecretType.None;
+
+                return (new BicepValue<string>(conditional), finalSecret);
+            }
+
             // Special case simple expressions
             if (expr.Format == "{0}" && expr.ValueProviders.Count == 1)
             {
@@ -476,7 +565,6 @@ internal abstract class BaseContainerAppContext(IResource resource, ContainerApp
         ]);
     }
 
-#pragma warning disable ASPIREPROBES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
     protected void AddProbes(ContainerAppContainer containerAppContainer)
     {
         if (!Resource.TryGetAnnotationsOfType<ProbeAnnotation>(out var probeAnnotations))
@@ -504,7 +592,7 @@ internal abstract class BaseContainerAppContext(IResource resource, ContainerApp
                     HttpGet = new()
                     {
                         Path = endpointProbeAnnotation.Path,
-                        Port = AsInt(GetEndpointValue(endpointMapping, EndpointProperty.TargetPort)),
+                        Port = AsInt(GetEndpointValue(endpointMapping, endpointProbeAnnotation.EndpointReference.Property(EndpointProperty.TargetPort))),
                         Scheme = scheme is "https" ? ContainerAppHttpScheme.Https : ContainerAppHttpScheme.Http,
                     },
                 };
@@ -528,7 +616,6 @@ internal abstract class BaseContainerAppContext(IResource resource, ContainerApp
             }
         }
     }
-#pragma warning restore ASPIREPROBES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
     protected enum SecretType
     {

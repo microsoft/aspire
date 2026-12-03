@@ -1,9 +1,10 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.TestUtilities;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Azure.SignalR.Common;
@@ -18,7 +19,7 @@ public class AzureSignalREmulatorFunctionalTest(ITestOutputHelper testOutputHelp
     [Fact]
     public async Task VerifyAzureSignalRConnectionString()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var signalR = builder.AddAzureSignalR("signalr").RunAsEmulator(e =>
         {
@@ -36,7 +37,7 @@ public class AzureSignalREmulatorFunctionalTest(ITestOutputHelper testOutputHelp
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task VerifyWaitForOnAzureSignalREmulatorBlocksDependentResources()
     {
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
@@ -68,11 +69,11 @@ public class AzureSignalREmulatorFunctionalTest(ITestOutputHelper testOutputHelp
 
         await pendingStart;
 
-        await app.StopAsync();
+        await app.StopAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.Docker)]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task VerifyAzureSignalREmulatorResource()
     {
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
@@ -85,13 +86,13 @@ public class AzureSignalREmulatorFunctionalTest(ITestOutputHelper testOutputHelp
                 ShouldHandle = new PredicateBuilder().Handle<AzureSignalRException>()
             })
             .Build();
-        using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var signalR = builder
             .AddAzureSignalR("signalR")
             .RunAsEmulator();
 
         using var app = builder.Build();
-        await app.StartAsync();
+        await app.StartAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
 
         await pipeline.ExecuteAsync(async token =>
         {
@@ -120,9 +121,9 @@ public class AzureSignalREmulatorFunctionalTest(ITestOutputHelper testOutputHelp
             await serviceHubContext.Clients.All.SendAsync("broadcast", sentMessage, token);
 
             // Verify that received message is the same as sent message
-            Assert.Equal(sentMessage, await messageTcs.Task);
+            Assert.Equal(sentMessage, await messageTcs.Task.DefaultTimeout());
         }, cts.Token);
 
-        await app.StopAsync();
+        await app.StopAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
     }
 }

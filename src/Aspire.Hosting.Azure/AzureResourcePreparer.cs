@@ -1,12 +1,15 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable ASPIREAZURE003 // Role assignment and private endpoint APIs are experimental.
+#pragma warning disable ASPIREAZURE006 // ManagedIdentityRequiredAnnotation is experimental.
+#pragma warning disable ASPIREAZURE007 // TenantScopedResourceAnnotation is experimental.
+
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
-using Aspire.Hosting.Eventing;
-using Aspire.Hosting.Lifecycle;
 using Azure.Provisioning;
 using Azure.Provisioning.Authorization;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace Aspire.Hosting.Azure;
@@ -18,13 +21,27 @@ namespace Aspire.Hosting.Azure;
 /// </summary>
 internal sealed class AzureResourcePreparer(
     IOptions<AzureProvisioningOptions> options,
-    DistributedApplicationExecutionContext executionContext) : IDistributedApplicationEventingSubscriber
+    DistributedApplicationExecutionContext executionContext)
 {
-    public async Task OnBeforeStartAsync(BeforeStartEvent @event, CancellationToken cancellationToken)
+    internal Task OnBeforeStartAsync(BeforeStartEvent @event, CancellationToken cancellationToken)
     {
-        var azureResources = GetAzureResourcesFromAppModel(@event.Model);
+        return PrepareResourcesAsync(@event.Model, cancellationToken);
+    }
+
+    internal async Task PrepareResourcesAsync(DistributedApplicationModel model, CancellationToken cancellationToken)
+    {
+        var azureResources = GetAzureResourcesFromAppModel(model);
         if (azureResources.Count == 0)
         {
+            // AddAzureProvisioning creates the environment before resources are configured, so wait until
+            // preparation to hide it when the final run-mode model contains only local emulators.
+            if (executionContext.IsRunMode &&
+                model.Resources.OfType<AzureEnvironmentResource>().SingleOrDefault() is { } environmentResource &&
+                !environmentResource.HasAnnotationOfType<HiddenAnnotation>())
+            {
+                environmentResource.Annotations.Add(new HiddenAnnotation(HiddenBehavior.Always));
+            }
+
             return;
         }
 
@@ -32,10 +49,21 @@ internal sealed class AzureResourcePreparer(
         {
             // If the app infrastructure does not support targeted identities and role assignments, then we need to ensure that
             // there are no identity or role assignment annotations in the app model because they won't be honored otherwise.
-            EnsureNoIdentityOrRoleAssignmentAnnotations(@event.Model);
+            EnsureNoIdentityOrRoleAssignmentAnnotations(model);
         }
 
-        await BuildRoleAssignmentAnnotations(@event.Model, azureResources, cancellationToken).ConfigureAwait(false);
+        await BuildRoleAssignmentAnnotations(model, azureResources, cancellationToken).ConfigureAwait(false);
+        foreach (var roleAssignment in model.Resources.OfType<AzureRoleAssignmentResource>())
+        {
+            roleAssignment.TargetAzureResource.RegisterRoleAssignmentScope(roleAssignment);
+        }
+        PropagateReferencedDeploymentPrerequisites(model);
+
+        if (executionContext.IsRunMode)
+        {
+            AddPerResourceCommands(azureResources);
+            AddTenantResourceSuffixCommandArgument(model);
+        }
 
         // set the ProvisioningBuildOptions on the resource, if necessary
         foreach (var r in azureResources)
@@ -45,6 +73,111 @@ internal sealed class AzureResourcePreparer(
                 provisioningResource.ProvisioningBuildOptions = options.Value.ProvisioningBuildOptions;
             }
         }
+    }
+
+    private static void AddPerResourceCommands(List<(IResource Resource, IAzureResource AzureResource)> azureResources)
+    {
+        foreach (var resource in azureResources)
+        {
+            if (resource.AzureResource is not AzureBicepResource bicepResource ||
+                bicepResource.IsContainer() ||
+                bicepResource.IsEmulator())
+            {
+                continue;
+            }
+
+            foreach (var command in AzureProvisioningController.ResourceCommandDefinitions)
+            {
+                if (bicepResource.HasAnnotationOfType<TenantScopedResourceAnnotation>() &&
+                    command.Command is AzureProvisioningController.AzureResourceCommand.ChangeLocation or
+                        AzureProvisioningController.AzureResourceCommand.GetAzureResource or
+                        AzureProvisioningController.AzureResourceCommand.DeleteAzureResource)
+                {
+                    continue;
+                }
+
+                AddOrReplaceCommand(
+                    resource.Resource,
+                    command.Name,
+                    command.DisplayName,
+                    executeCommand: context => command.ExecuteCommand(context.Services.GetRequiredService<AzureProvisioningController>(), resource.Resource.Name, context),
+                    new CommandOptions
+                    {
+                        Description = command.Description,
+                        ConfirmationMessage = command.ConfirmationMessage,
+                        IconName = command.IconName,
+                        IconVariant = command.IconVariant,
+                        IsHighlighted = command.IsHighlighted,
+                        Arguments = command.Command == AzureProvisioningController.AzureResourceCommand.ChangeLocation
+                            ? AzureProvisioningController.CreateChangeLocationCommandArguments(GetDeploymentStateResourceName(resource))
+                            : command.Arguments ?? [],
+                        ValidateArguments = command.ValidateArguments,
+                        UpdateState = context => context.Services.GetRequiredService<AzureProvisioningController>().GetResourceCommandState(resource.Resource.Name, command.Command, context)
+                    });
+            }
+        }
+    }
+
+    private static string GetDeploymentStateResourceName((IResource Resource, IAzureResource AzureResource) resource)
+        => resource.AzureResource is AzureBicepResource bicepResource ? bicepResource.Name : resource.Resource.Name;
+
+    internal static bool RequiresTenantResourceSuffix(DistributedApplicationModel model) =>
+        GetAzureResourcesFromAppModel(model).Any(resource =>
+            resource.AzureResource.HasAnnotationOfType<TenantScopedResourceAnnotation>());
+
+    private static void AddTenantResourceSuffixCommandArgument(DistributedApplicationModel model)
+    {
+        if (!RequiresTenantResourceSuffix(model) ||
+            model.Resources.OfType<AzureEnvironmentResource>().SingleOrDefault() is not { } environment)
+        {
+            return;
+        }
+
+        var command = AzureProvisioningController.EnvironmentCommandDefinitions.Single(
+            command => command.Name == AzureProvisioningController.ChangeAzureContextCommandName);
+        AddOrReplaceCommand(
+            environment,
+            command.Name,
+            command.DisplayName,
+            context => command.ExecuteCommand(context.Services.GetRequiredService<AzureProvisioningController>(), context),
+            new CommandOptions
+            {
+                Description = command.Description,
+                ConfirmationMessage = command.ConfirmationMessage,
+                IconName = command.IconName,
+                IconVariant = command.IconVariant,
+                IsHighlighted = command.IsHighlighted,
+                Arguments = AzureProvisioningController.CreateAzureContextCommandArguments(includeTenantResourceSuffix: true),
+                ValidateArguments = command.ValidateArguments,
+                UpdateState = context => context.Services.GetRequiredService<AzureProvisioningController>().GetEnvironmentCommandState()
+            });
+    }
+
+    private static void AddOrReplaceCommand(
+        IResource resource,
+        string name,
+        string displayName,
+        Func<ExecuteCommandContext, Task<ExecuteCommandResult>> executeCommand,
+        CommandOptions commandOptions)
+    {
+        if (resource.Annotations.OfType<ResourceCommandAnnotation>().SingleOrDefault(annotation => annotation.Name == name) is { } existingAnnotation)
+        {
+            resource.Annotations.Remove(existingAnnotation);
+        }
+
+        resource.Annotations.Add(new ResourceCommandAnnotation(
+            name,
+            displayName,
+            commandOptions.UpdateState ?? (_ => ResourceCommandState.Enabled),
+            executeCommand,
+            commandOptions.Description,
+            commandOptions.Arguments,
+            commandOptions.ConfirmationMessage,
+            commandOptions.IconName,
+            commandOptions.IconVariant,
+            commandOptions.IsHighlighted,
+            commandOptions.Visibility,
+            commandOptions.ValidateArguments));
     }
 
     internal static List<(IResource Resource, IAzureResource AzureResource)> GetAzureResourcesFromAppModel(DistributedApplicationModel appModel)
@@ -132,7 +265,9 @@ internal sealed class AzureResourcePreparer(
                 .ToArray(); // avoid modifying the collection while iterating
             foreach (var resource in resourceSnapshot)
             {
-                var azureReferences = await GetAzureReferences(resource, cancellationToken).ConfigureAwait(false);
+                var prerequisiteResources = new HashSet<AzureBicepResource>();
+                var directDependencies = await resource.GetResourceDependenciesAsync(executionContext, ResourceDependencyDiscoveryMode.DirectOnly, cancellationToken).ConfigureAwait(false);
+                var azureReferences = new HashSet<IAzureResource>(directDependencies.OfType<IAzureResource>());
 
                 var azureReferencesWithRoleAssignments =
                     (resource.TryGetAnnotationsOfType<RoleAssignmentAnnotation>(out var annotations)
@@ -171,6 +306,52 @@ internal sealed class AzureResourcePreparer(
                             resource.Annotations.Add(new RoleAssignmentAnnotation(azureReference, defaults.Roles));
                         }
                     }
+
+                    // Find private endpoints that target Azure resources referenced by this compute resource.
+                    // These must be provisioned before the compute resource is deployed.
+                    if (azureReference.TryGetAnnotationsOfType<PrivateEndpointTargetAnnotation>(out var peAnnotations))
+                    {
+                        foreach (var peAnnotation in peAnnotations)
+                        {
+                            prerequisiteResources.Add(peAnnotation.PrivateEndpointResource);
+                        }
+                    }
+                }
+
+                // A direct dependency that is not itself an Azure resource can still "front" one
+                // (e.g. a Foundry hosted agent's node app fronts its owning Foundry account). Such a
+                // resource carries ReferenceRoleAssignmentAnnotation(s) declaring that any resource
+                // referencing it should be granted roles on a transitive Azure target the normal
+                // IAzureResource-only reference walk above cannot reach. Fold those implied targets
+                // into the same role-assignment path so the consumer gets an identity + role bicep
+                // exactly as it would for a direct Azure reference.
+                foreach (var dependency in directDependencies)
+                {
+                    if (!dependency.TryGetAnnotationsOfType<ReferenceRoleAssignmentAnnotation>(out var impliedRoleAssignments))
+                    {
+                        continue;
+                    }
+
+                    foreach (var impliedRoleAssignment in impliedRoleAssignments)
+                    {
+                        var target = impliedRoleAssignment.Target;
+                        if (target.IsContainer() || target.IsEmulator())
+                        {
+                            continue;
+                        }
+
+                        if (executionContext.IsRunMode)
+                        {
+                            AppendGlobalRoleAssignments(globalRoleAssignments, target, impliedRoleAssignment.Roles);
+                        }
+                        else
+                        {
+                            // In PublishMode, materialize as an explicit RoleAssignmentAnnotation so
+                            // GetAllRoleAssignments (which groups by target and unions roles) picks it
+                            // up alongside any roles the consumer already declares for the same target.
+                            resource.Annotations.Add(new RoleAssignmentAnnotation(target, impliedRoleAssignment.Roles));
+                        }
+                    }
                 }
 
                 // in PublishMode with SupportsTargetedRoleAssignments, we need to create the identity and role assignment resources
@@ -178,7 +359,7 @@ internal sealed class AzureResourcePreparer(
                 if (executionContext.IsPublishMode)
                 {
                     var roleAssignments = GetAllRoleAssignments(resource);
-                    if (roleAssignments.Count > 0)
+                    if (roleAssignments.Count > 0 || resource.HasAnnotationOfType<ManagedIdentityRequiredAnnotation>())
                     {
                         var (identityResource, roleAssignmentResources) = CreateIdentityAndRoleAssignmentResources(resource, roleAssignments);
 
@@ -201,10 +382,15 @@ internal sealed class AzureResourcePreparer(
 
                         foreach (var roleAssignmentResource in roleAssignmentResources)
                         {
-                            appModel.Resources.Add(roleAssignmentResource);
+                            prerequisiteResources.Add(AddOrGetRoleAssignmentResource(appModel, roleAssignmentResource));
                         }
                     }
                 }
+
+                // Add prerequisite infrastructure resources on the compute resource.
+                // Deployment infrastructure subscribers will transfer these to deployment target References
+                // so AzureBicepResource dependency wiring can apply provision ordering.
+                AddDeploymentPrerequisitesAnnotation(resource, prerequisiteResources);
             }
 
             if (executionContext.IsRunMode)
@@ -234,13 +420,18 @@ internal sealed class AzureResourcePreparer(
         {
             foreach (var g in roleAssignments.GroupBy(r => r.Target))
             {
-                result[g.Key] = g.SelectMany(r => r.Roles);
+                // Deduplicate roles per target. A target can accumulate multiple RoleAssignmentAnnotations
+                // (e.g. an implied ReferenceRoleAssignmentAnnotation from two hosted agents on the same
+                // Foundry account, plus a direct reference). Emitting the same RoleDefinition twice would
+                // produce two RoleAssignment bicep resources with the same identifier ("{prefix}_{roleName}")
+                // and fail bicep compilation. This mirrors the RunMode path, which unions into a HashSet.
+                result[g.Key] = g.SelectMany(r => r.Roles).Distinct();
             }
         }
         return result;
     }
 
-    private (AzureUserAssignedIdentityResource IdentityResource, List<AzureBicepResource> RoleAssignmentResources) CreateIdentityAndRoleAssignmentResources(
+    private (AzureUserAssignedIdentityResource IdentityResource, List<AzureRoleAssignmentResource> RoleAssignmentResources) CreateIdentityAndRoleAssignmentResources(
         IResource resource,
         Dictionary<AzureProvisioningResource, IEnumerable<RoleDefinition>> roleAssignments)
     {
@@ -270,27 +461,23 @@ internal sealed class AzureResourcePreparer(
         return (identityResource, roleAssignmentResources);
     }
 
-    private List<AzureBicepResource> CreateRoleAssignmentsResources(
+    private List<AzureRoleAssignmentResource> CreateRoleAssignmentsResources(
         IResource resource,
         Dictionary<AzureProvisioningResource, IEnumerable<RoleDefinition>> roleAssignments,
         AzureUserAssignedIdentityResource appIdentityResource)
     {
-        var roleAssignmentResources = new List<AzureBicepResource>();
+        var roleAssignmentResources = new List<AzureRoleAssignmentResource>();
         foreach (var (targetResource, roles) in roleAssignments)
         {
-            var roleAssignmentResource = new AzureProvisioningResource(
+            var roleAssignmentResource = new AzureRoleAssignmentResource(
                 $"{resource.Name}-roles-{targetResource.Name}",
+                targetResource,
+                resource,
+                appIdentityResource,
                 infra => AddRoleAssignmentsInfrastructure(infra, targetResource, roles, appIdentityResource))
             {
                 ProvisioningBuildOptions = options.Value.ProvisioningBuildOptions,
             };
-
-            // existing resource role assignments need to be scoped to the resource's resource group
-            if (targetResource.TryGetLastAnnotation<ExistingAzureResourceAnnotation>(out var existingAnnotation) &&
-                existingAnnotation.ResourceGroup is not null)
-            {
-                roleAssignmentResource.Scope = new(existingAnnotation.ResourceGroup);
-            }
 
             roleAssignmentResources.Add(roleAssignmentResource);
         }
@@ -340,19 +527,6 @@ internal sealed class AzureResourcePreparer(
         public DistributedApplicationExecutionContext ExecutionContext => executionContext;
     }
 
-    private async Task<HashSet<IAzureResource>> GetAzureReferences(IResource resource, CancellationToken cancellationToken)
-    {
-        var dependencies = await resource.GetResourceDependenciesAsync(executionContext, ResourceDependencyDiscoveryMode.DirectOnly, cancellationToken).ConfigureAwait(false);
-
-        HashSet<IAzureResource> azureReferences = [];
-        foreach (var azureResource in dependencies.OfType<IAzureResource>())
-        {
-            azureReferences.Add(azureResource);
-        }
-
-        return azureReferences;
-    }
-
     private static void AppendGlobalRoleAssignments(Dictionary<AzureProvisioningResource, HashSet<RoleDefinition>> globalRoleAssignments, AzureProvisioningResource azureResource, IEnumerable<RoleDefinition> newRoles)
     {
         if (!globalRoleAssignments.TryGetValue(azureResource, out var existingRoles))
@@ -369,31 +543,93 @@ internal sealed class AzureResourcePreparer(
         foreach (var (azureResource, roles) in globalRoleAssignments)
         {
             var roleAssignmentResource = CreateGlobalRoleAssignmentsResource(azureResource, roles);
-            appModel.Resources.Add(roleAssignmentResource);
 
-            azureResource.Annotations.Add(new RoleAssignmentResourceAnnotation(roleAssignmentResource));
+            roleAssignmentResource = AddOrGetRoleAssignmentResource(appModel, roleAssignmentResource);
 
-            roleAssignmentResource.Annotations.Add(new ResourceRelationshipAnnotation(azureResource, KnownRelationshipTypes.Parent));
+            if (!azureResource.Annotations.OfType<RoleAssignmentResourceAnnotation>().Any(a => a.RolesResource == roleAssignmentResource))
+            {
+                azureResource.Annotations.Add(new RoleAssignmentResourceAnnotation(roleAssignmentResource));
+            }
+
+            if (!roleAssignmentResource.Annotations.OfType<ResourceRelationshipAnnotation>().Any(a => a.Resource == azureResource && a.Type == KnownRelationshipTypes.Parent))
+            {
+                roleAssignmentResource.Annotations.Add(new ResourceRelationshipAnnotation(azureResource, KnownRelationshipTypes.Parent));
+            }
         }
     }
 
-    private AzureProvisioningResource CreateGlobalRoleAssignmentsResource(
+    private static AzureRoleAssignmentResource AddOrGetRoleAssignmentResource(DistributedApplicationModel appModel, AzureRoleAssignmentResource roleAssignmentResource)
+    {
+        if (!appModel.Resources.TryGetByName(roleAssignmentResource.Name, out var existingResource))
+        {
+            appModel.Resources.Add(roleAssignmentResource);
+            return roleAssignmentResource;
+        }
+
+        if (existingResource is AzureRoleAssignmentResource existingRoleAssignmentResource &&
+            existingRoleAssignmentResource.TargetAzureResource == roleAssignmentResource.TargetAzureResource &&
+            existingRoleAssignmentResource.OwnerResource == roleAssignmentResource.OwnerResource &&
+            existingRoleAssignmentResource.IdentityResource == roleAssignmentResource.IdentityResource)
+        {
+            return existingRoleAssignmentResource;
+        }
+
+        appModel.Resources.Add(roleAssignmentResource);
+        return roleAssignmentResource;
+    }
+
+    private static void AddDeploymentPrerequisitesAnnotation(IResource resource, HashSet<AzureBicepResource> prerequisiteResources)
+    {
+        if (prerequisiteResources.Count == 0)
+        {
+            return;
+        }
+
+        if (resource.TryGetAnnotationsOfType<DeploymentPrerequisitesAnnotation>(out var existingAnnotations))
+        {
+            prerequisiteResources.ExceptWith(existingAnnotations.SelectMany(a => a.Resources));
+        }
+
+        if (prerequisiteResources.Count > 0)
+        {
+            resource.Annotations.Add(new DeploymentPrerequisitesAnnotation(prerequisiteResources));
+        }
+    }
+
+    private static void PropagateReferencedDeploymentPrerequisites(DistributedApplicationModel appModel)
+    {
+        foreach (var resource in appModel.Resources.OfType<AzureBicepResource>().ToArray())
+        {
+            var prerequisiteResources = resource.GetExplicitAzureReferences()
+                // A role needs its target provisioned to resolve scope, not the target's own
+                // grants. Inheriting those grants would create cycles for reciprocal assignments.
+                .Where(reference => resource is not AzureRoleAssignmentResource roleAssignment ||
+                    reference != roleAssignment.TargetAzureResource)
+                .SelectMany(reference => reference.Annotations.OfType<DeploymentPrerequisitesAnnotation>())
+                .SelectMany(annotation => annotation.Resources)
+                .Where(prerequisite => prerequisite != resource)
+                .ToHashSet();
+
+            // References drive pipeline provision ordering. Keep the annotation too so compute
+            // environment publishers can transfer these prerequisites to workload resources.
+            resource.References.UnionWith(prerequisiteResources);
+            AddDeploymentPrerequisitesAnnotation(resource, prerequisiteResources);
+        }
+    }
+
+    private AzureRoleAssignmentResource CreateGlobalRoleAssignmentsResource(
         AzureProvisioningResource targetResource,
         IEnumerable<RoleDefinition> roles)
     {
-        var roleAssignmentResource = new AzureProvisioningResource(
+        var roleAssignmentResource = new AzureRoleAssignmentResource(
             $"{targetResource.Name}-roles",
+            targetResource,
+            ownerResource: null,
+            identityResource: null,
             infra => AddGlobalRoleAssignmentsInfrastructure(infra, targetResource, roles))
         {
             ProvisioningBuildOptions = options.Value.ProvisioningBuildOptions,
         };
-
-        // existing resource role assignments need to be scoped to the resource's resource group
-        if (targetResource.TryGetLastAnnotation<ExistingAzureResourceAnnotation>(out var existingAnnotation) &&
-            existingAnnotation.ResourceGroup is not null)
-        {
-            roleAssignmentResource.Scope = new(existingAnnotation.ResourceGroup);
-        }
 
         return roleAssignmentResource;
     }
@@ -419,11 +655,5 @@ internal sealed class AzureResourcePreparer(
             new(() => CreatePrincipalParam(AzureBicepResource.KnownParameters.PrincipalName)));
 
         azureResource.AddRoleAssignments(context);
-    }
-
-    public Task SubscribeAsync(IDistributedApplicationEventing eventing, DistributedApplicationExecutionContext executionContext, CancellationToken cancellationToken)
-    {
-        eventing.Subscribe<BeforeStartEvent>(OnBeforeStartAsync);
-        return Task.CompletedTask;
     }
 }

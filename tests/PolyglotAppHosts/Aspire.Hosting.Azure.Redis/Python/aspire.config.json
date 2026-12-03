@@ -1,0 +1,15 @@
+{
+  "appHost": {
+    "path": "apphost.py",
+    "language": "python"
+  },
+  "features": {
+    "experimentalPolyglotPython": true
+  },
+  "packages": {
+    "Aspire.Hosting.Azure.Provisioning.Redis": "",
+    "Aspire.Hosting.Azure.Provisioning.RedisEnterprise": "",
+    "Aspire.Hosting.Azure.Redis": "",
+    "Aspire.Hosting.Azure.KeyVault": ""
+  }
+}

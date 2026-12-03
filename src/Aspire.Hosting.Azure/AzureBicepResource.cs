@@ -1,10 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES002
-#pragma warning disable ASPIREPIPELINES001
-#pragma warning disable ASPIREAZURE001
-
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -14,7 +10,6 @@ using Aspire.Hosting.Azure.Utils;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Publishing;
 using Azure;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -25,6 +20,10 @@ namespace Aspire.Hosting.Azure;
 /// </summary>
 public class AzureBicepResource : Resource, IAzureResource, IResourceWithParameters
 {
+    // GetBicepTemplateFile is a public virtual API with no service provider, so the default
+    // instance is used here rather than changing the public signature to accept one.
+    internal static readonly Aspire.Shared.ITemporaryStorage s_temporaryStorage = new Aspire.Shared.TemporaryStorage();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="AzureBicepResource"/> class.
     /// </summary>
@@ -62,26 +61,11 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
         // Add pipeline configuration annotation to set up dependencies between Azure resources
         Annotations.Add(new PipelineConfigurationAnnotation(context =>
         {
-            // Force evaluation of the Bicep template to ensure parameters are expanded
-            _ = GetBicepTemplateString();
-
-            // Find Azure resource references in the parameters
-            var azureReferences = new HashSet<IAzureResource>();
-            foreach (var parameter in Parameters)
-            {
-                ProcessAzureReferences(azureReferences, parameter.Value);
-            }
-
-            foreach (var reference in References)
-            {
-                ProcessAzureReferences(azureReferences, reference);
-            }
-
             // Get the provision steps for this resource
             var provisionSteps = context.GetSteps(this, WellKnownPipelineTags.ProvisionInfrastructure);
 
             // Make this resource's provision steps depend on the provision steps of referenced Azure resources
-            foreach (var azureReference in azureReferences)
+            foreach (var azureReference in GetAzureReferences())
             {
                 var dependencySteps = context.GetSteps(azureReference, WellKnownPipelineTags.ProvisionInfrastructure);
                 provisionSteps.DependsOn(dependencySteps);
@@ -94,6 +78,33 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
     internal string? TemplateString { get; set; }
 
     internal string? TemplateResourceName { get; }
+
+    internal bool HasLocationParameter { get; set; } = true;
+
+    internal HashSet<IAzureResource> GetAzureReferences()
+    {
+        // Force evaluation of the Bicep template to ensure parameters are expanded.
+        _ = GetBicepTemplateString();
+
+        var azureReferences = GetExplicitAzureReferences();
+        foreach (var parameter in Parameters)
+        {
+            ProcessAzureReferences(azureReferences, parameter.Value);
+        }
+
+        return azureReferences;
+    }
+
+    internal HashSet<IAzureResource> GetExplicitAzureReferences()
+    {
+        var azureReferences = new HashSet<IAzureResource>();
+        foreach (var reference in References)
+        {
+            ProcessAzureReferences(azureReferences, reference);
+        }
+
+        return azureReferences;
+    }
 
     /// <summary>
     /// Parameters that will be passed into the bicep template.
@@ -157,7 +168,7 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
             var isTempFile = directory is null;
 
             var path = TempDirectory is null
-                ? Path.Combine(directory ?? Directory.CreateTempSubdirectory("aspire").FullName, $"{Name.ToLowerInvariant()}.module.bicep")
+                ? Path.Combine(directory ?? s_temporaryStorage.CreateTempSubdirectory("aspire").FullName, $"{Name.ToLowerInvariant()}.module.bicep")
                 : Path.Combine(TempDirectory, $"{Name.ToLowerInvariant()}.module.bicep");
 
             if (TemplateResourceName is null)
@@ -257,14 +268,14 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
 
                 var value = inputValue switch
                 {
-                    IManifestExpressionProvider output => output.ValueExpression,
+                    IManifestExpressionProvider output => context.GetManifestExpression(output),
                     object obj => obj.ToString(),
                     null => ""
                 };
 
                 context.Writer.WriteString(input.Key, value);
 
-                context.TryAddDependentResources(input.Value);
+                context.TryAddDependentResources(inputValue);
             }
             context.Writer.WriteEndObject();
         }
@@ -272,15 +283,32 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
         if (Scope is not null)
         {
             context.Writer.WriteStartObject("scope");
-            var resourceGroup = Scope.ResourceGroup switch
+            if (Scope.HasResourceGroup)
             {
-                IManifestExpressionProvider output => output.ValueExpression,
-                object obj => obj.ToString(),
-                null => ""
-            };
-            context.Writer.WriteString("resourceGroup", resourceGroup);
+                WriteScopeValue(context, "resourceGroup", Scope.ResourceGroup);
+            }
+            WriteScopeValue(context, "subscription", Scope.Subscription);
+            if (Scope.IsTenantScope)
+            {
+                context.Writer.WriteString("tenant", "current");
+            }
             context.Writer.WriteEndObject();
         }
+    }
+
+    private static void WriteScopeValue(ManifestPublishingContext context, string propertyName, object? scopeValue)
+    {
+        if (scopeValue is null)
+        {
+            return;
+        }
+
+        var value = scopeValue switch
+        {
+            IManifestExpressionProvider output => output.ValueExpression,
+            object obj => obj.ToString(),
+        };
+        context.Writer.WriteString(propertyName, value);
     }
 
     /// <summary>
@@ -306,7 +334,6 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
         }
 
         var bicepProvisioner = context.Services.GetRequiredService<IBicepProvisioner>();
-        var configuration = context.Services.GetRequiredService<IConfiguration>();
 
         // Find the AzureEnvironmentResource from the application model
         var azureEnvironment = context.Model.Resources.OfType<AzureEnvironmentResource>().FirstOrDefault();
@@ -318,7 +345,7 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
         var provisioningContext = await azureEnvironment.ProvisioningContextTask.Task.ConfigureAwait(false);
 
         var resourceTask = await context.ReportingStep
-            .CreateTaskAsync($"Deploying **{resource.Name}**", context.CancellationToken)
+            .CreateTaskAsync(new MarkdownString($"Deploying **{resource.Name}**"), context.CancellationToken)
             .ConfigureAwait(false);
 
         await using (resourceTask.ConfigureAwait(false))
@@ -326,11 +353,11 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
             try
             {
                 if (await bicepProvisioner.ConfigureResourceAsync(
-                    configuration, resource, context.CancellationToken).ConfigureAwait(false))
+                    resource, context.CancellationToken).ConfigureAwait(false))
                 {
                     resource.ProvisioningTaskCompletionSource?.TrySetResult();
                     await resourceTask.CompleteAsync(
-                        $"Using existing deployment for **{resource.Name}**",
+                        new MarkdownString($"Using existing deployment for **{resource.Name}**"),
                         CompletionState.Completed,
                         context.CancellationToken).ConfigureAwait(false);
                 }
@@ -341,7 +368,7 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
                         .ConfigureAwait(false);
                     resource.ProvisioningTaskCompletionSource?.TrySetResult();
                     await resourceTask.CompleteAsync(
-                        $"Successfully provisioned **{resource.Name}**",
+                        new MarkdownString($"Successfully provisioned **{resource.Name}**"),
                         CompletionState.Completed,
                         context.CancellationToken).ConfigureAwait(false);
                 }
@@ -356,7 +383,7 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
                 };
                 resource.ProvisioningTaskCompletionSource?.TrySetException(ex);
                 await resourceTask.CompleteAsync(
-                    $"Failed to provision **{resource.Name}**: {errorMessage}",
+                    new MarkdownString($"Failed to provision **{resource.Name}**: {errorMessage}"),
                     CompletionState.CompletedWithError,
                     context.CancellationToken).ConfigureAwait(false);
                 throw new ProvisioningFailedException(errorMessage, ex);
@@ -374,83 +401,7 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
     /// <param name="requestEx">The Azure RequestFailedException containing the error response</param>
     /// <returns>The most specific error message found, or the original exception message if parsing fails</returns>
     internal static string ExtractDetailedErrorMessage(RequestFailedException requestEx)
-    {
-        try
-        {
-            var response = requestEx.GetRawResponse();
-            if (response?.Content is not null)
-            {
-                var responseContent = response.Content.ToString();
-                if (!string.IsNullOrEmpty(responseContent))
-                {
-                    if (JsonNode.Parse(responseContent) is JsonObject responseObj)
-                    {
-                        if (responseObj["error"] is JsonObject errorObj)
-                        {
-                            var code = errorObj["code"]?.ToString();
-                            var message = errorObj["message"]?.ToString();
-
-                            if (!string.IsNullOrEmpty(code) && !string.IsNullOrEmpty(message))
-                            {
-                                if (errorObj["details"] is JsonArray detailsArray && detailsArray.Count > 0)
-                                {
-                                    var deepestErrorMessage = ExtractDeepestErrorMessage(detailsArray);
-                                    if (!string.IsNullOrEmpty(deepestErrorMessage))
-                                    {
-                                        return deepestErrorMessage;
-                                    }
-                                }
-
-                                return $"Error code = {code}, Message = {message}";
-                            }
-                        }
-
-                        if (responseObj["properties"]?["error"] is JsonObject deploymentErrorObj)
-                        {
-                            var code = deploymentErrorObj["code"]?.ToString();
-                            var message = deploymentErrorObj["message"]?.ToString();
-
-                            if (!string.IsNullOrEmpty(code) && !string.IsNullOrEmpty(message))
-                            {
-                                return $"Error code = {code}, Message = {message}";
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        catch (JsonException) { }
-
-        return requestEx.Message;
-    }
-
-    private static string ExtractDeepestErrorMessage(JsonArray detailsArray)
-    {
-        foreach (var detail in detailsArray)
-        {
-            if (detail is JsonObject detailObj)
-            {
-                var detailCode = detailObj["code"]?.ToString();
-                var detailMessage = detailObj["message"]?.ToString();
-
-                if (detailObj["details"] is JsonArray nestedDetailsArray && nestedDetailsArray.Count > 0)
-                {
-                    var deeperMessage = ExtractDeepestErrorMessage(nestedDetailsArray);
-                    if (!string.IsNullOrEmpty(deeperMessage))
-                    {
-                        return deeperMessage;
-                    }
-                }
-
-                if (!string.IsNullOrEmpty(detailCode) && !string.IsNullOrEmpty(detailMessage))
-                {
-                    return $"Error code = {detailCode}, Message = {detailMessage}";
-                }
-            }
-        }
-
-        return string.Empty;
-    }
+        => AzureProvisioningFailureDetails.FromRequestFailedException(requestEx).ToDetailedMessage();
 
     /// <summary>
     /// Known parameters that will be filled in automatically by the host environment.
@@ -464,6 +415,16 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
         private const string KeyVaultNameConst = "keyVaultName";
         private const string LocationConst = "location";
         private const string LogAnalyticsWorkspaceIdConst = "logAnalyticsWorkspaceId";
+        private const string TenantResourceSuffixConst = "tenantResourceSuffix";
+
+        /// <summary>
+        /// The optional suffix used to distinguish tenant-wide resources created by this application.
+        /// </summary>
+        /// <remarks>
+        /// Local provisioning resolves this value from <c>Azure:TenantResourceSuffix</c> and saved Azure context.
+        /// Published templates expose it as a deployment parameter. An empty value leaves resource names unchanged.
+        /// </remarks>
+        public static readonly string TenantResourceSuffix = TenantResourceSuffixConst;
 
         /// <summary>
         /// The principal id of the current user or managed identity.
@@ -504,7 +465,7 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
         public static readonly string LogAnalyticsWorkspaceId = LogAnalyticsWorkspaceIdConst;
 
         internal static bool IsKnownParameterName(string name) =>
-            name is PrincipalIdConst or UserPrincipalIdConst or PrincipalNameConst or PrincipalTypeConst or KeyVaultNameConst or LocationConst or LogAnalyticsWorkspaceIdConst;
+            name is PrincipalIdConst or UserPrincipalIdConst or PrincipalNameConst or PrincipalTypeConst or KeyVaultNameConst or LocationConst or LogAnalyticsWorkspaceIdConst or TenantResourceSuffixConst;
 
     }
 
@@ -573,7 +534,7 @@ public readonly struct BicepTemplateFile(string path, bool deleteFileOnDispose) 
 /// <param name="name">The name of the KeyVault secret.</param>
 /// <param name="resource">The <see cref="AzureBicepResource"/>.</param>
 [Obsolete("BicepSecretOutputReference is no longer supported. Use IAzureKeyVaultResource instead.")]
-public sealed class BicepSecretOutputReference(string name, AzureBicepResource resource) : IManifestExpressionProvider, IValueProvider, IValueWithReferences
+public sealed class BicepSecretOutputReference(string name, AzureBicepResource resource) : IExpressionValue, IManifestExpressionProvider, IValueProvider, IValueWithReferences
 {
     /// <summary>
     /// Name of the KeyVault secret.
@@ -627,7 +588,8 @@ public sealed class BicepSecretOutputReference(string name, AzureBicepResource r
 /// </summary>
 /// <param name="name">The name of the output</param>
 /// <param name="resource">The <see cref="AzureBicepResource"/>.</param>
-public sealed class BicepOutputReference(string name, AzureBicepResource resource) : IManifestExpressionProvider, IValueProvider, IValueWithReferences, IEquatable<BicepOutputReference>
+[AspireExport(ExposeProperties = true)]
+public sealed class BicepOutputReference(string name, AzureBicepResource resource) : IExpressionValue, IManifestExpressionProvider, IValueProvider, IValueWithReferences, IEquatable<BicepOutputReference>
 {
     /// <summary>
     /// Name of the output.

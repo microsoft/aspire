@@ -5,8 +5,8 @@ using System.Globalization;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
-using Aspire.Hosting.ApplicationModel;
-using Aspire.Hosting.Ats;
+using Aspire.Shared.Json;
+using Aspire.TypeSystem;
 
 namespace Aspire.Hosting.CodeGeneration.Rust;
 
@@ -14,7 +14,7 @@ namespace Aspire.Hosting.CodeGeneration.Rust;
 /// Generates a Rust SDK using the ATS (Aspire Type System) capability-based API.
 /// Produces wrapper structs that proxy capabilities via JSON-RPC.
 /// </summary>
-public sealed class AtsRustCodeGenerator : ICodeGenerator
+internal sealed class AtsRustCodeGenerator : ICodeGenerator
 {
     private static readonly HashSet<string> s_rustKeywords = new(StringComparer.Ordinal)
     {
@@ -42,6 +42,13 @@ public sealed class AtsRustCodeGenerator : ICodeGenerator
             ["mod.rs"] = """
                 //! Aspire Rust SDK
                 //! GENERATED CODE - DO NOT EDIT
+
+                // The SDK mirrors the whole app model surface, so any single AppHost leaves most of it
+                // unused and would otherwise emit hundreds of dead_code/unused warnings on every build.
+                // Lint levels are inherited by child modules, so allowing them here covers transport,
+                // base and aspire, and keeps cargo output limited to diagnostics that come from the
+                // AppHost's own code.
+                #![allow(dead_code, unused_imports, unused_variables)]
 
                 pub mod transport;
                 pub mod base;
@@ -96,6 +103,7 @@ public sealed class AtsRustCodeGenerator : ICodeGenerator
         WriteHeader();
         GenerateEnumTypes(enumTypes);
         GenerateDtoTypes(dtoTypes);
+        GenerateExportedValues(context.ExportedValues);
         GenerateHandleTypes(handleTypes, capabilitiesByTarget);
         GenerateHandleWrapperRegistrations(handleTypes, listTypeIds);
         GenerateConnectionHelpers();
@@ -186,6 +194,8 @@ public sealed class AtsRustCodeGenerator : ICodeGenerator
             return;
         }
 
+        var dtoTypesById = dtoTypes.ToDictionary(dto => dto.TypeId, StringComparer.Ordinal);
+
         WriteLine("// ============================================================================");
         WriteLine("// DTOs");
         WriteLine("// ============================================================================");
@@ -201,19 +211,25 @@ public sealed class AtsRustCodeGenerator : ICodeGenerator
 
             var dtoName = _dtoNames[dto.TypeId];
             WriteLine($"/// {dto.Name}");
-            WriteLine("#[derive(Debug, Clone, Default, Serialize, Deserialize)]");
+            var derivesDefault = CanDeriveDefault(dto, dtoTypesById, []);
+            WriteLine(derivesDefault
+                ? "#[derive(Debug, Clone, Default, Serialize, Deserialize)]"
+                : "#[derive(Debug, Clone, Serialize, Deserialize)]");
             WriteLine($"pub struct {dtoName} {{");
             foreach (var property in dto.Properties)
             {
                 var propertyName = ToSnakeCase(property.Name);
+                var wireName = JsonNamingPolicy.CamelCase.ConvertName(property.Name);
                 var propertyType = MapTypeRefToRustForDto(property.Type, property.IsOptional);
+                // Exported-value metadata retains CLR property names; callbacks use camel-case JSON.
+                var alias = wireName == property.Name ? string.Empty : $", alias = \"{property.Name}\"";
                 if (property.IsOptional)
                 {
-                    WriteLine($"    #[serde(rename = \"{property.Name}\", skip_serializing_if = \"Option::is_none\")]");
+                    WriteLine($"    #[serde(rename = \"{wireName}\"{alias}, skip_serializing_if = \"Option::is_none\")]");
                 }
                 else
                 {
-                    WriteLine($"    #[serde(rename = \"{property.Name}\")]");
+                    WriteLine($"    #[serde(rename = \"{wireName}\"{alias})]");
                 }
                 WriteLine($"    pub {propertyName}: {propertyType},");
             }
@@ -230,12 +246,12 @@ public sealed class AtsRustCodeGenerator : ICodeGenerator
                 if (property.IsOptional)
                 {
                     WriteLine($"        if let Some(ref v) = self.{propertyName} {{");
-                    WriteLine($"            map.insert(\"{property.Name}\".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));");
+                    WriteLine($"            map.insert(\"{JsonNamingPolicy.CamelCase.ConvertName(property.Name)}\".to_string(), serde_json::to_value(v).unwrap_or(Value::Null));");
                     WriteLine("        }");
                 }
                 else
                 {
-                    WriteLine($"        map.insert(\"{property.Name}\".to_string(), serde_json::to_value(&self.{propertyName}).unwrap_or(Value::Null));");
+                    WriteLine($"        map.insert(\"{JsonNamingPolicy.CamelCase.ConvertName(property.Name)}\".to_string(), serde_json::to_value(&self.{propertyName}).unwrap_or(Value::Null));");
                 }
             }
             WriteLine("        map");
@@ -243,6 +259,143 @@ public sealed class AtsRustCodeGenerator : ICodeGenerator
             WriteLine("}");
             WriteLine();
         }
+    }
+
+    private void GenerateExportedValues(IReadOnlyList<AtsExportedValueInfo> exportedValues)
+    {
+        if (exportedValues.Count == 0)
+        {
+            return;
+        }
+
+        WriteLine("// ============================================================================");
+        WriteLine("// Exported Values");
+        WriteLine("// ============================================================================");
+        WriteLine();
+
+        var root = BuildExportedValueTree(exportedValues);
+        foreach (var (name, node) in root.Children.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            WriteRustExportedValueNode(name, node, 0);
+            WriteLine();
+        }
+    }
+
+    private void WriteRustExportedValueNode(string name, RustExportedValueTreeNode node, int depth)
+    {
+        var indent = new string(' ', depth * 4);
+
+        WriteLine($"{indent}pub mod {ToSnakeCase(name)} {{");
+        WriteLine($"{indent}    use super::*;");
+        WriteLine();
+
+        foreach (var (childName, childNode) in node.Children.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            if (childNode.Value is { } valueInfo)
+            {
+                WriteRustExportedValueFunction(childName, valueInfo, depth + 1);
+            }
+            else
+            {
+                WriteRustExportedValueNode(childName, childNode, depth + 1);
+            }
+        }
+
+        WriteLine($"{indent}}}");
+    }
+
+    private void WriteRustExportedValueFunction(string name, AtsExportedValueInfo valueInfo, int depth)
+    {
+        var indent = new string(' ', depth * 4);
+        var returnType = MapTypeRefToRustForExportedValue(valueInfo.Type);
+
+        if (!string.IsNullOrWhiteSpace(valueInfo.Description))
+        {
+            WriteLine($"{indent}/// {valueInfo.Description}");
+        }
+
+        WriteLine($"{indent}pub fn {ToSnakeCase(name)}() -> {returnType} {{");
+        WriteLine($"{indent}    serde_json::from_value::<{returnType}>(serde_json::json!({valueInfo.Value?.ToRelaxedJsonString() ?? "null"}))");
+        WriteLine($"{indent}        .expect(\"generated exported value should deserialize\")");
+        WriteLine($"{indent}}}");
+    }
+
+    private static RustExportedValueTreeNode BuildExportedValueTree(IReadOnlyList<AtsExportedValueInfo> exportedValues)
+    {
+        var root = new RustExportedValueTreeNode();
+
+        foreach (var exportedValue in exportedValues)
+        {
+            var current = root;
+            foreach (var segment in exportedValue.PathSegments)
+            {
+                if (!current.Children.TryGetValue(segment, out var child))
+                {
+                    child = new RustExportedValueTreeNode();
+                    current.Children[segment] = child;
+                }
+
+                current = child;
+            }
+
+            current.Value = exportedValue;
+        }
+
+        return root;
+    }
+
+    private static bool CanDeriveDefault(
+        AtsDtoTypeInfo dto,
+        IReadOnlyDictionary<string, AtsDtoTypeInfo> dtoTypesById,
+        HashSet<string> visitedTypeIds)
+    {
+        if (!visitedTypeIds.Add(dto.TypeId))
+        {
+            return true;
+        }
+
+        try
+        {
+            return dto.Properties.All(property => CanDeriveDefault(property.Type, property.IsOptional, dtoTypesById, visitedTypeIds));
+        }
+        finally
+        {
+            visitedTypeIds.Remove(dto.TypeId);
+        }
+    }
+
+    private static bool CanDeriveDefault(
+        AtsTypeRef? typeRef,
+        bool isOptional,
+        IReadOnlyDictionary<string, AtsDtoTypeInfo> dtoTypesById,
+        HashSet<string> visitedTypeIds)
+    {
+        if (isOptional || typeRef is null)
+        {
+            return true;
+        }
+
+        if (typeRef.TypeId == AtsConstants.ReferenceExpressionTypeId
+            || IsCancellationTokenTypeId(typeRef.TypeId))
+        {
+            return false;
+        }
+
+        return typeRef.Category switch
+        {
+            AtsTypeCategory.Primitive => true,
+            AtsTypeCategory.Enum => true,
+            AtsTypeCategory.Handle => true,
+            AtsTypeCategory.Dto => !dtoTypesById.TryGetValue(typeRef.TypeId, out var dto)
+                || CanDeriveDefault(dto, dtoTypesById, visitedTypeIds),
+            AtsTypeCategory.Callback => true,
+            AtsTypeCategory.Array => true,
+            AtsTypeCategory.List => true,
+            AtsTypeCategory.Dict => true,
+            AtsTypeCategory.Union => true,
+            AtsTypeCategory.Unknown => true,
+            _ => true
+        };
     }
 
     private void GenerateHandleTypes(
@@ -310,7 +463,6 @@ public sealed class AtsRustCodeGenerator : ICodeGenerator
         var parameters = capability.Parameters
             .Where(p => !string.Equals(p.Name, targetParamName, StringComparison.Ordinal))
             .ToList();
-
         // Check if this is a List/Dict property getter (no parameters, returns List/Dict)
         if (parameters.Count == 0 && IsListOrDictPropertyGetter(capability.ReturnType))
         {
@@ -397,6 +549,40 @@ public sealed class AtsRustCodeGenerator : ICodeGenerator
                 continue;
             }
 
+            // Handle-backed AspireList/AspireDict parameters: serialize via their handle
+            if (IsAspireListOrDictParam(parameter.Type))
+            {
+                if (parameter.IsOptional)
+                {
+                    WriteLine($"        if let Some(ref v) = {paramName} {{");
+                    WriteLine($"            args.insert(\"{parameter.Name}\".to_string(), v.handle().to_json());");
+                    WriteLine("        }");
+                }
+                else
+                {
+                    WriteLine($"        args.insert(\"{parameter.Name}\".to_string(), {paramName}.handle().to_json());");
+                }
+                continue;
+            }
+
+            // Collections of handle types: serialize each element via its handle
+            if (IsCollectionOfHandleTypes(parameter.Type))
+            {
+                if (parameter.IsOptional)
+                {
+                    WriteLine($"        if let Some(ref v) = {paramName} {{");
+                    WriteLine($"            let handles: Vec<Value> = v.iter().map(|item| item.handle().to_json()).collect();");
+                    WriteLine($"            args.insert(\"{parameter.Name}\".to_string(), Value::Array(handles));");
+                    WriteLine("        }");
+                }
+                else
+                {
+                    WriteLine($"        let handles: Vec<Value> = {paramName}.iter().map(|item| item.handle().to_json()).collect();");
+                    WriteLine($"        args.insert(\"{parameter.Name}\".to_string(), Value::Array(handles));");
+                }
+                continue;
+            }
+
             if (parameter.IsOptional)
             {
                 WriteLine($"        if let Some(ref v) = {paramName} {{");
@@ -439,6 +625,13 @@ public sealed class AtsRustCodeGenerator : ICodeGenerator
                 // Handle-backed AspireList
                 WriteLine($"        let handle: Handle = serde_json::from_value(result)?;");
                 WriteLine($"        Ok(AspireList::new(handle, self.client.clone()))");
+            }
+            else if (IsCollectionOfHandleTypes(returnTypeRef))
+            {
+                // Readonly list of handle types: deserialize as Vec<Handle> and wrap each
+                var elementType = MapTypeRefToRust(returnTypeRef!.ElementType, false);
+                WriteLine($"        let handles: Vec<Handle> = serde_json::from_value(result)?;");
+                WriteLine($"        Ok(handles.into_iter().map(|h| {elementType}::new(h, self.client.clone())).collect())");
             }
             else
             {
@@ -533,6 +726,9 @@ public sealed class AtsRustCodeGenerator : ICodeGenerator
         WriteLine("        .map_err(|_| \"REMOTE_APP_HOST_SOCKET_PATH environment variable not set. Run this application using `aspire run`\")?;");
         WriteLine("    let client = Arc::new(AspireClient::new(&socket_path));");
         WriteLine("    client.connect()?;");
+        WriteLine("    let auth_token = std::env::var(\"ASPIRE_REMOTE_APPHOST_TOKEN\")");
+        WriteLine("        .map_err(|_| \"ASPIRE_REMOTE_APPHOST_TOKEN environment variable not set. Run this application using `aspire run`\")?;");
+        WriteLine("    client.authenticate(&auth_token)?;");
         WriteLine("    Ok(client)");
         WriteLine("}");
         WriteLine();
@@ -545,18 +741,33 @@ public sealed class AtsRustCodeGenerator : ICodeGenerator
         WriteLine("            resolved_options.insert(k, v);");
         WriteLine("        }");
         WriteLine("    }");
-        WriteLine("    if !resolved_options.contains_key(\"Args\") {");
+        WriteLine("    if !resolved_options.contains_key(\"args\") {");
         WriteLine("        let args: Vec<String> = std::env::args().skip(1).collect();");
-        WriteLine("        resolved_options.insert(\"Args\".to_string(), serde_json::to_value(args).unwrap_or(Value::Null));");
+        WriteLine("        resolved_options.insert(\"args\".to_string(), serde_json::to_value(args).unwrap_or(Value::Null));");
         WriteLine("    }");
-        WriteLine("    if !resolved_options.contains_key(\"ProjectDirectory\") {");
-        WriteLine("        if let Ok(pwd) = std::env::current_dir() {");
-        WriteLine("            resolved_options.insert(\"ProjectDirectory\".to_string(), Value::String(pwd.to_string_lossy().to_string()));");
+        WriteLine("    if !resolved_options.contains_key(\"projectDirectory\") {");
+        // ASPIRE_PROJECT_DIRECTORY is set by the CLI so the host reports the correct project
+        // directory (not the cwd) when matching --apphost <directory> requests.
+        WriteLine("        if let Some(project_directory) = std::env::var(\"ASPIRE_PROJECT_DIRECTORY\").ok().filter(|s| !s.is_empty()) {");
+        WriteLine("            resolved_options.insert(\"projectDirectory\".to_string(), Value::String(project_directory));");
+        WriteLine("        } else if let Ok(pwd) = std::env::current_dir() {");
+        WriteLine("            resolved_options.insert(\"projectDirectory\".to_string(), Value::String(pwd.to_string_lossy().to_string()));");
+        WriteLine("        }");
+        WriteLine("    }");
+        // ASPIRE_APPHOST_FILEPATH is set by the CLI so the host reports the original AppHost file
+        // path (e.g. apphost.rs) back through GetAppHostInformationAsync. Without this the host
+        // falls back to the aspire-managed entry assembly name and the CLI cannot match
+        // --apphost <directory> against the running AppHost.
+        WriteLine("    if !resolved_options.contains_key(\"appHostFilePath\") {");
+        WriteLine("        if let Ok(app_host_file_path) = std::env::var(\"ASPIRE_APPHOST_FILEPATH\") {");
+        WriteLine("            if !app_host_file_path.is_empty() {");
+        WriteLine("                resolved_options.insert(\"appHostFilePath\".to_string(), Value::String(app_host_file_path));");
+        WriteLine("            }");
         WriteLine("        }");
         WriteLine("    }");
         WriteLine("    let mut args: HashMap<String, Value> = HashMap::new();");
-        WriteLine("    args.insert(\"options\".to_string(), serde_json::to_value(resolved_options).unwrap_or(Value::Null));");
-        WriteLine("    let result = client.invoke_capability(\"Aspire.Hosting/createBuilderWithOptions\", args)?;");
+        WriteLine("    args.insert(\"argsOrOptions\".to_string(), serde_json::to_value(resolved_options).unwrap_or(Value::Null));");
+        WriteLine("    let result = client.invoke_capability(\"Aspire.Hosting/createBuilder\", args)?;");
         WriteLine("    let handle: Handle = serde_json::from_value(result)?;");
         WriteLine($"    Ok({builderStructName}::new(handle, client))");
         WriteLine("}");
@@ -592,6 +803,11 @@ public sealed class AtsRustCodeGenerator : ICodeGenerator
                     }
                 }
             }
+            // Also include expanded target types (concrete types discovered via interface expansion)
+            foreach (var expandedType in capability.ExpandedTargetTypes)
+            {
+                AddHandleTypeIfNeeded(handleTypeIds, expandedType);
+            }
         }
 
         _structNames.Clear();
@@ -600,15 +816,19 @@ public sealed class AtsRustCodeGenerator : ICodeGenerator
             _structNames[typeId] = CreateStructName(typeId);
         }
 
-        var handleTypeMap = context.HandleTypes.ToDictionary(t => t.AtsTypeId, StringComparer.Ordinal);
+        var handleTypeMap = context.HandleTypes
+            .GroupBy(t => t.AtsTypeId, StringComparer.Ordinal)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Any(t => t.IsResourceBuilder),
+                StringComparer.Ordinal);
         var results = new List<RustHandleType>();
         foreach (var typeId in handleTypeIds)
         {
             var isResourceBuilder = false;
             if (handleTypeMap.TryGetValue(typeId, out var typeInfo))
             {
-                isResourceBuilder = typeInfo.ClrType is not null &&
-                    typeof(IResource).IsAssignableFrom(typeInfo.ClrType);
+                isResourceBuilder = typeInfo;
             }
 
             results.Add(new RustHandleType(typeId, _structNames[typeId], isResourceBuilder));
@@ -708,7 +928,7 @@ public sealed class AtsRustCodeGenerator : ICodeGenerator
             _ => "Value"
         };
 
-        return isOptional ? $"Option<{baseType}>" : baseType;
+        return isOptional || ShouldApplyNullableType(typeRef) ? $"Option<{baseType}>" : baseType;
     }
 
     /// <summary>
@@ -734,7 +954,16 @@ public sealed class AtsRustCodeGenerator : ICodeGenerator
             // Use Handle directly for handle types in DTOs since Handle implements Serialize/Deserialize
             AtsTypeCategory.Handle => "Handle",
             AtsTypeCategory.Dto => MapDtoType(typeRef.TypeId),
-            AtsTypeCategory.Callback => "Value", // Callbacks can't be serialized in DTOs
+            // DTO callback properties remain weakly typed (a serde_json::Value) in Rust. Unlike Go, Java,
+            // Python, and TypeScript -- whose generators emit strongly-typed DTO callbacks and whose
+            // runtimes auto-register closures embedded in serialized DTO maps -- Rust DTOs are built on
+            // serde derive, and a Box<dyn Fn> closure is not serde-serializable. Supporting it would
+            // require serde-skipping the field plus a hand-written to_map that registers the closure via
+            // the global register_callback. This matches the existing behavior for all other DTO
+            // callbacks (e.g. HttpCommandExportOptions.PrepareRequest from PR #17950), and there is no
+            // Rust polyglot bench to validate a runtime implementation, so Rust DTO callbacks are left
+            // weakly typed as a known follow-up.
+            AtsTypeCategory.Callback => "Value",
             AtsTypeCategory.Array => $"Vec<{MapTypeRefToRustForDto(typeRef.ElementType, false)}>",
             AtsTypeCategory.List => $"Vec<{MapTypeRefToRustForDto(typeRef.ElementType, false)}>",
             AtsTypeCategory.Dict => $"HashMap<{MapTypeRefToRustForDto(typeRef.KeyType, false)}, {MapTypeRefToRustForDto(typeRef.ValueType, false)}>",
@@ -743,7 +972,33 @@ public sealed class AtsRustCodeGenerator : ICodeGenerator
             _ => "Value"
         };
 
-        return isOptional ? $"Option<{baseType}>" : baseType;
+        return isOptional || ShouldApplyNullableType(typeRef) ? $"Option<{baseType}>" : baseType;
+    }
+
+    private string MapTypeRefToRustForExportedValue(AtsTypeRef? typeRef)
+    {
+        if (typeRef is null)
+        {
+            return "Value";
+        }
+
+        if (typeRef.TypeId == AtsConstants.ReferenceExpressionTypeId)
+        {
+            return "ReferenceExpression";
+        }
+
+        var baseType = typeRef.Category switch
+        {
+            AtsTypeCategory.Primitive => MapPrimitiveType(typeRef.TypeId),
+            AtsTypeCategory.Enum => MapEnumType(typeRef.TypeId),
+            AtsTypeCategory.Dto => MapDtoType(typeRef.TypeId),
+            AtsTypeCategory.Array or AtsTypeCategory.List => $"Vec<{MapTypeRefToRustForExportedValue(typeRef.ElementType)}>",
+            AtsTypeCategory.Dict => $"HashMap<{MapTypeRefToRustForExportedValue(typeRef.KeyType)}, {MapTypeRefToRustForExportedValue(typeRef.ValueType)}>",
+            AtsTypeCategory.Union or AtsTypeCategory.Unknown => "Value",
+            _ => "Value"
+        };
+
+        return ShouldApplyNullableType(typeRef) ? $"Option<{baseType}>" : baseType;
     }
 
     private string MapHandleType(string typeId) =>
@@ -795,7 +1050,7 @@ public sealed class AtsRustCodeGenerator : ICodeGenerator
                 AtsConstants.CancellationToken => "&CancellationToken",
                 _ => "&Value"
             };
-            return isOptional ? $"Option<{baseType}>" : baseType;
+            return isOptional || ShouldApplyNullableType(typeRef) ? $"Option<{baseType}>" : baseType;
         }
 
         // For arrays/lists of strings, use Vec<String> since we need owned values
@@ -803,10 +1058,26 @@ public sealed class AtsRustCodeGenerator : ICodeGenerator
         return MapTypeRefToRust(typeRef, isOptional);
     }
 
+    private static bool ShouldApplyNullableType(AtsTypeRef typeRef) =>
+        typeRef.IsNullable == true
+        && typeRef.Category is AtsTypeCategory.Primitive or AtsTypeCategory.Enum
+        && typeRef.TypeId is not (AtsConstants.Void or AtsConstants.Any or AtsConstants.CancellationToken);
+
     private static bool IsHandleType(AtsTypeRef? typeRef) =>
         typeRef?.Category == AtsTypeCategory.Handle
         && typeRef.TypeId != AtsConstants.ReferenceExpressionTypeId
         && !IsCancellationTokenTypeId(typeRef.TypeId);
+
+    private static bool IsCollectionOfHandleTypes(AtsTypeRef? typeRef) =>
+        typeRef is not null
+        && (typeRef.Category == AtsTypeCategory.Array || (typeRef.Category == AtsTypeCategory.List && typeRef.IsReadOnly))
+        && typeRef.ElementType is not null
+        && IsHandleType(typeRef.ElementType);
+
+    private static bool IsAspireListOrDictParam(AtsTypeRef? typeRef) =>
+        typeRef is not null
+        && ((typeRef.Category == AtsTypeCategory.List && !typeRef.IsReadOnly)
+            || (typeRef.Category == AtsTypeCategory.Dict && !typeRef.IsReadOnly));
 
     private static bool IsCancellationToken(AtsParameterInfo parameter) =>
         IsCancellationTokenTypeId(parameter.Type?.TypeId);
@@ -931,7 +1202,7 @@ public sealed class AtsRustCodeGenerator : ICodeGenerator
             return name;
         }
 
-        return JsonNamingPolicy.SnakeCaseLower.ConvertName(name);
+        return SanitizeIdentifier(JsonNamingPolicy.SnakeCaseLower.ConvertName(name));
     }
 
     private void WriteLine(string value = "")
@@ -940,4 +1211,11 @@ public sealed class AtsRustCodeGenerator : ICodeGenerator
     }
 
     private sealed record RustHandleType(string TypeId, string StructName, bool IsResourceBuilder);
+
+    private sealed class RustExportedValueTreeNode
+    {
+        public Dictionary<string, RustExportedValueTreeNode> Children { get; } = new(StringComparer.Ordinal);
+
+        public AtsExportedValueInfo? Value { get; set; }
+    }
 }

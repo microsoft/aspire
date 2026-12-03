@@ -19,7 +19,7 @@ internal sealed class AtsCallbackProxyFactory : IDisposable
     private readonly HandleRegistry _handleRegistry;
     private readonly CancellationTokenRegistry _cancellationTokenRegistry;
     private readonly AtsMarshaller _marshaller;
-    private readonly ConcurrentDictionary<(string CallbackId, Type DelegateType), Delegate> _cache = new();
+    private readonly ConcurrentDictionary<(string CallbackId, Type DelegateType, TimeSpan? Timeout), Delegate> _cache = new();
 
     /// <summary>
     /// Creates a new AtsCallbackProxyFactory with the specified invoker and handle registry.
@@ -50,21 +50,29 @@ internal sealed class AtsCallbackProxyFactory : IDisposable
     /// </summary>
     /// <param name="callbackId">The callback ID registered on the client.</param>
     /// <param name="delegateType">The delegate type to create.</param>
+    /// <param name="timeout">An explicit timeout, or null to use the configured default.</param>
     /// <returns>A delegate that invokes the remote callback, or null if the type is not valid.</returns>
-    public Delegate? CreateProxy(string callbackId, Type delegateType)
+    public Delegate? CreateProxy(string callbackId, Type delegateType, TimeSpan? timeout = null)
     {
         if (!typeof(Delegate).IsAssignableFrom(delegateType))
         {
             return null;
         }
 
-        return _cache.GetOrAdd((callbackId, delegateType), key => BuildProxy(key.CallbackId, key.DelegateType));
+        if (_invoker is JsonRpcCallbackInvoker rpcInvoker)
+        {
+            // The returned delegate can outlive this RPC call in the resource model.
+            // Its process-local callback ID cannot be rebound by metadata rediscovery.
+            rpcInvoker.RegisterCallback();
+        }
+
+        return _cache.GetOrAdd((callbackId, delegateType, timeout), key => BuildProxy(key.CallbackId, key.DelegateType, key.Timeout));
     }
 
     /// <summary>
     /// Builds a delegate proxy using expression trees.
     /// </summary>
-    private Delegate BuildProxy(string callbackId, Type delegateType)
+    private Delegate BuildProxy(string callbackId, Type delegateType, TimeSpan? timeout)
     {
         var invokeMethod = delegateType.GetMethod("Invoke")!;
         var parameters = invokeMethod.GetParameters();
@@ -83,10 +91,32 @@ internal sealed class AtsCallbackProxyFactory : IDisposable
         // Find CancellationToken parameter if any
         var ctParamIndex = Array.FindIndex(parameters, p => p.ParameterType == typeof(CancellationToken));
         Expression? ctExpr = ctParamIndex >= 0 ? paramExprs[ctParamIndex] : null;
+        if (ctExpr is null && timeout is not null)
+        {
+            // Long-running callbacks often carry cancellation on their context rather than
+            // in a separate delegate argument. Keep this generic and opt-in with the timeout
+            // attribute so existing callbacks retain their invocation semantics.
+            for (var index = 0; index < parameters.Length; index++)
+            {
+                var property = parameters[index].ParameterType.GetProperty(nameof(CancellationToken), BindingFlags.Instance | BindingFlags.Public);
+                if (property is { PropertyType: var propertyType, GetMethod.IsPublic: true } &&
+                    propertyType == typeof(CancellationToken) && property.GetIndexParameters().Length == 0)
+                {
+                    var token = Expression.Property(paramExprs[index], property);
+                    ctExpr = parameters[index].ParameterType.IsValueType
+                        ? token
+                        : Expression.Condition(
+                            Expression.ReferenceEqual(paramExprs[index], Expression.Constant(null, parameters[index].ParameterType)),
+                            Expression.Constant(CancellationToken.None),
+                            token);
+                    break;
+                }
+            }
+        }
 
         // Build the body expression
         Expression body;
-        var argsExpr = parameters.Length == 0 || (parameters.Length == 1 && ctParamIndex == 0)
+        var argsExpr = parameters.Length == 0
             ? null
             : BuildMarshalArgs(paramExprs, parameters);
 
@@ -95,12 +125,12 @@ internal sealed class AtsCallbackProxyFactory : IDisposable
             if (!hasResult)
             {
                 body = HasDtoParameters(parameters)
-                    ? BuildAsyncVoidCallWithDtoWriteback(callbackId, argsExpr, ctExpr, paramExprs, parameters)
-                    : BuildAsyncVoidCall(callbackId, argsExpr, ctExpr);
+                    ? BuildAsyncVoidCallWithDtoWriteback(callbackId, argsExpr, ctExpr, ctParamIndex, paramExprs, parameters, timeout)
+                    : BuildAsyncVoidCall(callbackId, argsExpr, ctExpr, ctParamIndex, timeout);
             }
             else
             {
-                body = BuildAsyncResultCall(callbackId, resultType!, argsExpr, ctExpr);
+                body = BuildAsyncResultCall(callbackId, resultType!, argsExpr, ctExpr, ctParamIndex, timeout);
             }
         }
         else
@@ -108,12 +138,12 @@ internal sealed class AtsCallbackProxyFactory : IDisposable
             if (!hasResult)
             {
                 body = HasDtoParameters(parameters)
-                    ? BuildSyncVoidCallWithDtoWriteback(callbackId, argsExpr, ctExpr, paramExprs, parameters)
-                    : BuildSyncVoidCall(callbackId, argsExpr, ctExpr);
+                    ? BuildSyncVoidCallWithDtoWriteback(callbackId, argsExpr, ctExpr, ctParamIndex, paramExprs, parameters, timeout)
+                    : BuildSyncVoidCall(callbackId, argsExpr, ctExpr, ctParamIndex, timeout);
             }
             else
             {
-                body = BuildSyncResultCall(callbackId, resultType!, argsExpr, ctExpr);
+                body = BuildSyncResultCall(callbackId, resultType!, argsExpr, ctExpr, ctParamIndex, timeout);
             }
         }
 
@@ -137,15 +167,15 @@ internal sealed class AtsCallbackProxyFactory : IDisposable
         var jsonObjVar = Expression.Variable(jsonObjectType, "args");
         expressions.Add(Expression.Assign(jsonObjVar, newJsonObject));
 
-        var paramIndex = 0; // Track positional index (excludes CancellationToken)
+        var paramIndex = 0;
         for (int i = 0; i < parameters.Length; i++)
         {
             var param = parameters[i];
             var paramExpr = paramExprs[i];
 
-            // Skip CancellationToken for now (handled separately)
             if (param.ParameterType == typeof(CancellationToken))
             {
+                paramIndex++;
                 continue;
             }
 
@@ -157,7 +187,8 @@ internal sealed class AtsCallbackProxyFactory : IDisposable
             var marshalCall = Expression.Call(
                 Expression.Constant(this),
                 marshalMethod,
-                Expression.Convert(paramExpr, typeof(object)));
+                Expression.Convert(paramExpr, typeof(object)),
+                Expression.Constant(param.ParameterType, typeof(Type)));
 
             // Use positional key (p0, p1, p2, ...) instead of param.Name
             var addCall = Expression.Call(jsonObjVar, addMethod!, Expression.Constant($"p{paramIndex}"), marshalCall);
@@ -169,12 +200,12 @@ internal sealed class AtsCallbackProxyFactory : IDisposable
         return Expression.Block(new[] { jsonObjVar }, expressions);
     }
 
-    private JsonNode? MarshalArg(object? value)
+    private JsonNode? MarshalArg(object? value, Type declaredType)
     {
-        return _marshaller.MarshalToJson(value);
+        return _marshaller.MarshalToJson(value, declaredType);
     }
 
-    private Expression BuildSyncVoidCall(string callbackId, Expression? argsExpr, Expression? ctExpr)
+    private Expression BuildSyncVoidCall(string callbackId, Expression? argsExpr, Expression? ctExpr, int ctParamIndex, TimeSpan? timeout)
     {
         var invokeMethod = typeof(AtsCallbackProxyFactory).GetMethod(
             nameof(InvokeSyncVoid),
@@ -185,10 +216,12 @@ internal sealed class AtsCallbackProxyFactory : IDisposable
             invokeMethod,
             Expression.Constant(callbackId),
             argsExpr ?? Expression.Constant(null, typeof(JsonObject)),
-            ctExpr ?? Expression.Constant(CancellationToken.None, typeof(CancellationToken)));
+            ctExpr ?? Expression.Constant(CancellationToken.None, typeof(CancellationToken)),
+            Expression.Constant(ctParamIndex),
+            Expression.Constant(timeout, typeof(TimeSpan?)));
     }
 
-    private Expression BuildSyncResultCall(string callbackId, Type resultType, Expression? argsExpr, Expression? ctExpr)
+    private Expression BuildSyncResultCall(string callbackId, Type resultType, Expression? argsExpr, Expression? ctExpr, int ctParamIndex, TimeSpan? timeout)
     {
         var invokeMethod = typeof(AtsCallbackProxyFactory).GetMethod(
             nameof(InvokeSyncResult),
@@ -199,10 +232,12 @@ internal sealed class AtsCallbackProxyFactory : IDisposable
             invokeMethod,
             Expression.Constant(callbackId),
             argsExpr ?? Expression.Constant(null, typeof(JsonObject)),
-            ctExpr ?? Expression.Constant(CancellationToken.None, typeof(CancellationToken)));
+            ctExpr ?? Expression.Constant(CancellationToken.None, typeof(CancellationToken)),
+            Expression.Constant(ctParamIndex),
+            Expression.Constant(timeout, typeof(TimeSpan?)));
     }
 
-    private Expression BuildAsyncVoidCall(string callbackId, Expression? argsExpr, Expression? ctExpr)
+    private Expression BuildAsyncVoidCall(string callbackId, Expression? argsExpr, Expression? ctExpr, int ctParamIndex, TimeSpan? timeout)
     {
         var invokeMethod = typeof(AtsCallbackProxyFactory).GetMethod(
             nameof(InvokeAsyncVoid),
@@ -213,10 +248,12 @@ internal sealed class AtsCallbackProxyFactory : IDisposable
             invokeMethod,
             Expression.Constant(callbackId),
             argsExpr ?? Expression.Constant(null, typeof(JsonObject)),
-            ctExpr ?? Expression.Constant(CancellationToken.None, typeof(CancellationToken)));
+            ctExpr ?? Expression.Constant(CancellationToken.None, typeof(CancellationToken)),
+            Expression.Constant(ctParamIndex),
+            Expression.Constant(timeout, typeof(TimeSpan?)));
     }
 
-    private Expression BuildAsyncResultCall(string callbackId, Type resultType, Expression? argsExpr, Expression? ctExpr)
+    private Expression BuildAsyncResultCall(string callbackId, Type resultType, Expression? argsExpr, Expression? ctExpr, int ctParamIndex, TimeSpan? timeout)
     {
         var invokeMethod = typeof(AtsCallbackProxyFactory).GetMethod(
             nameof(InvokeAsyncResult),
@@ -227,47 +264,58 @@ internal sealed class AtsCallbackProxyFactory : IDisposable
             invokeMethod,
             Expression.Constant(callbackId),
             argsExpr ?? Expression.Constant(null, typeof(JsonObject)),
-            ctExpr ?? Expression.Constant(CancellationToken.None, typeof(CancellationToken)));
+            ctExpr ?? Expression.Constant(CancellationToken.None, typeof(CancellationToken)),
+            Expression.Constant(ctParamIndex),
+            Expression.Constant(timeout, typeof(TimeSpan?)));
     }
 
-    private void InvokeSyncVoid(string callbackId, JsonObject? args, CancellationToken cancellationToken)
+    private void InvokeSyncVoid(string callbackId, JsonObject? args, CancellationToken cancellationToken, int ctParamIndex, TimeSpan? timeout)
     {
-        AddCancellationTokenToArgs(ref args, cancellationToken);
-        _invoker.InvokeAsync<JsonNode?>(callbackId, args, cancellationToken).GetAwaiter().GetResult();
+        AddCancellationTokenToArgs(ref args, cancellationToken, ctParamIndex);
+        InvokeCallbackAsync(callbackId, args, cancellationToken, timeout).GetAwaiter().GetResult();
     }
 
-    private void InvokeSyncVoidWithDtoWriteback(string callbackId, JsonObject? args, object?[] originalArgs, Type[] argTypes, CancellationToken cancellationToken)
+    private void InvokeSyncVoidWithDtoWriteback(string callbackId, JsonObject? args, object?[] originalArgs, Type[] argTypes, CancellationToken cancellationToken, int ctParamIndex, TimeSpan? timeout)
     {
-        AddCancellationTokenToArgs(ref args, cancellationToken);
-        var result = _invoker.InvokeAsync<JsonNode?>(callbackId, args, cancellationToken).GetAwaiter().GetResult();
+        AddCancellationTokenToArgs(ref args, cancellationToken, ctParamIndex);
+        var result = InvokeCallbackAsync(callbackId, args, cancellationToken, timeout).GetAwaiter().GetResult();
         ApplyDtoWriteback(result, originalArgs, argTypes);
     }
 
-    private T? InvokeSyncResult<T>(string callbackId, JsonObject? args, CancellationToken cancellationToken)
+    private T? InvokeSyncResult<T>(string callbackId, JsonObject? args, CancellationToken cancellationToken, int ctParamIndex, TimeSpan? timeout)
     {
-        AddCancellationTokenToArgs(ref args, cancellationToken);
-        var result = _invoker.InvokeAsync<JsonNode?>(callbackId, args, cancellationToken).GetAwaiter().GetResult();
+        AddCancellationTokenToArgs(ref args, cancellationToken, ctParamIndex);
+        var result = InvokeCallbackAsync(callbackId, args, cancellationToken, timeout).GetAwaiter().GetResult();
         return UnmarshalResult<T>(result, callbackId);
     }
 
-    private async Task InvokeAsyncVoid(string callbackId, JsonObject? args, CancellationToken cancellationToken)
+    private async Task InvokeAsyncVoid(string callbackId, JsonObject? args, CancellationToken cancellationToken, int ctParamIndex, TimeSpan? timeout)
     {
-        AddCancellationTokenToArgs(ref args, cancellationToken);
-        await _invoker.InvokeAsync<JsonNode?>(callbackId, args, cancellationToken).ConfigureAwait(false);
+        AddCancellationTokenToArgs(ref args, cancellationToken, ctParamIndex);
+        await InvokeCallbackAsync(callbackId, args, cancellationToken, timeout).ConfigureAwait(false);
     }
 
-    private async Task InvokeAsyncVoidWithDtoWriteback(string callbackId, JsonObject? args, object?[] originalArgs, Type[] argTypes, CancellationToken cancellationToken)
+    private async Task InvokeAsyncVoidWithDtoWriteback(string callbackId, JsonObject? args, object?[] originalArgs, Type[] argTypes, CancellationToken cancellationToken, int ctParamIndex, TimeSpan? timeout)
     {
-        AddCancellationTokenToArgs(ref args, cancellationToken);
-        var result = await _invoker.InvokeAsync<JsonNode?>(callbackId, args, cancellationToken).ConfigureAwait(false);
+        AddCancellationTokenToArgs(ref args, cancellationToken, ctParamIndex);
+        var result = await InvokeCallbackAsync(callbackId, args, cancellationToken, timeout).ConfigureAwait(false);
         ApplyDtoWriteback(result, originalArgs, argTypes);
     }
 
-    private async Task<T?> InvokeAsyncResult<T>(string callbackId, JsonObject? args, CancellationToken cancellationToken)
+    private async Task<T?> InvokeAsyncResult<T>(string callbackId, JsonObject? args, CancellationToken cancellationToken, int ctParamIndex, TimeSpan? timeout)
     {
-        AddCancellationTokenToArgs(ref args, cancellationToken);
-        var result = await _invoker.InvokeAsync<JsonNode?>(callbackId, args, cancellationToken).ConfigureAwait(false);
+        AddCancellationTokenToArgs(ref args, cancellationToken, ctParamIndex);
+        var result = await InvokeCallbackAsync(callbackId, args, cancellationToken, timeout).ConfigureAwait(false);
         return UnmarshalResult<T>(result, callbackId);
+    }
+
+    private Task<JsonNode?> InvokeCallbackAsync(string callbackId, JsonObject? args, CancellationToken cancellationToken, TimeSpan? timeout)
+    {
+        // The guest callback may call back into the remote host before it completes.
+        CapabilityInvocationGate.ReleaseForCallback();
+        return timeout is { } explicitTimeout
+            ? _invoker.InvokeAsync<JsonNode?>(callbackId, args, cancellationToken, explicitTimeout)
+            : _invoker.InvokeAsync<JsonNode?>(callbackId, args, cancellationToken);
     }
 
     private T? UnmarshalResult<T>(JsonNode? result, string callbackId)
@@ -286,12 +334,16 @@ internal sealed class AtsCallbackProxyFactory : IDisposable
         return (T?)_marshaller.UnmarshalFromJson(result, typeof(T), context);
     }
 
-    private void AddCancellationTokenToArgs(ref JsonObject? args, CancellationToken cancellationToken)
+    private void AddCancellationTokenToArgs(ref JsonObject? args, CancellationToken cancellationToken, int ctParamIndex)
     {
         if (cancellationToken != CancellationToken.None)
         {
             var (tokenId, _) = _cancellationTokenRegistry.CreateLinked(cancellationToken);
             args ??= new JsonObject();
+            if (ctParamIndex >= 0)
+            {
+                args[$"p{ctParamIndex}"] = tokenId;
+            }
             args["$cancellationToken"] = tokenId;
         }
     }
@@ -303,7 +355,7 @@ internal sealed class AtsCallbackProxyFactory : IDisposable
             _marshaller.IsDtoType(p.ParameterType));
     }
 
-    private Expression BuildSyncVoidCallWithDtoWriteback(string callbackId, Expression? argsExpr, Expression? ctExpr, ParameterExpression[] paramExprs, ParameterInfo[] parameters)
+    private Expression BuildSyncVoidCallWithDtoWriteback(string callbackId, Expression? argsExpr, Expression? ctExpr, int ctParamIndex, ParameterExpression[] paramExprs, ParameterInfo[] parameters, TimeSpan? timeout)
     {
         var (originalsExpr, typesExpr) = BuildOriginalArgsArrays(paramExprs, parameters);
 
@@ -318,10 +370,12 @@ internal sealed class AtsCallbackProxyFactory : IDisposable
             argsExpr ?? Expression.Constant(null, typeof(JsonObject)),
             originalsExpr,
             typesExpr,
-            ctExpr ?? Expression.Constant(CancellationToken.None, typeof(CancellationToken)));
+            ctExpr ?? Expression.Constant(CancellationToken.None, typeof(CancellationToken)),
+            Expression.Constant(ctParamIndex),
+            Expression.Constant(timeout, typeof(TimeSpan?)));
     }
 
-    private Expression BuildAsyncVoidCallWithDtoWriteback(string callbackId, Expression? argsExpr, Expression? ctExpr, ParameterExpression[] paramExprs, ParameterInfo[] parameters)
+    private Expression BuildAsyncVoidCallWithDtoWriteback(string callbackId, Expression? argsExpr, Expression? ctExpr, int ctParamIndex, ParameterExpression[] paramExprs, ParameterInfo[] parameters, TimeSpan? timeout)
     {
         var (originalsExpr, typesExpr) = BuildOriginalArgsArrays(paramExprs, parameters);
 
@@ -336,7 +390,9 @@ internal sealed class AtsCallbackProxyFactory : IDisposable
             argsExpr ?? Expression.Constant(null, typeof(JsonObject)),
             originalsExpr,
             typesExpr,
-            ctExpr ?? Expression.Constant(CancellationToken.None, typeof(CancellationToken)));
+            ctExpr ?? Expression.Constant(CancellationToken.None, typeof(CancellationToken)),
+            Expression.Constant(ctParamIndex),
+            Expression.Constant(timeout, typeof(TimeSpan?)));
     }
 
     private static (Expression Originals, Expression Types) BuildOriginalArgsArrays(ParameterExpression[] paramExprs, ParameterInfo[] parameters)

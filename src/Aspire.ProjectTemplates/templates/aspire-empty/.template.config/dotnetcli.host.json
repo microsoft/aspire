@@ -7,6 +7,9 @@
       "AspireVersion": {
         "isHidden": true
       },
+      "HostIdentifier": {
+        "isHidden": true
+      },
       "skipRestore": {
         "longName": "no-restore",
         "shortName": ""
@@ -21,12 +24,6 @@
         "isHidden": true
       },
       "appHostOtlpHttpsPort": {
-        "isHidden": true
-      },
-      "appHostMcpHttpPort": {
-        "isHidden": true
-      },
-      "appHostMcpHttpsPort": {
         "isHidden": true
       },
       "appHostResourceHttpPort": {

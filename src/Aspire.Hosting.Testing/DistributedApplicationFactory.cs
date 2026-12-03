@@ -3,7 +3,6 @@
 
 using System.Diagnostics;
 using System.Reflection;
-using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -204,8 +203,14 @@ public class DistributedApplicationFactory(Type entryPoint, string[] args) : IDi
         SetDefault("DcpPublisher:WaitForResourceCleanup", "true");
 
         // Make sure we have a dashboard URL and OTLP endpoint URL.
-        SetDefault(KnownConfigNames.AspNetCoreUrls, "http://localhost:8080");
+        SetDefault(KnownAspNetCoreConfigNames.Urls, "http://localhost:8080");
         SetDefaultFallback(KnownConfigNames.DashboardOtlpGrpcEndpointUrl, KnownConfigNames.Legacy.DashboardOtlpGrpcEndpointUrl, "http://localhost:4317");
+
+        // Since the testing builder defaults all dashboard/OTLP URLs to HTTP, also allow
+        // unsecured transport by default. This prevents OptionsValidationException when the
+        // user enables the dashboard (DisableDashboard = false) without explicitly setting
+        // ASPIRE_ALLOW_UNSECURED_TRANSPORT. See https://github.com/microsoft/aspire/issues/17622
+        SetDefault(KnownConfigNames.AllowUnsecuredTransport, "true");
 
         var appHostProjectPath = ResolveProjectPath(entryPointAssembly);
         if (!string.IsNullOrEmpty(appHostProjectPath) && Directory.Exists(appHostProjectPath))
@@ -342,30 +347,7 @@ public class DistributedApplicationFactory(Type entryPoint, string[] args) : IDi
             return null;
         }
 
-        var projectFileInfo = new DirectoryInfo(appHostPath);
-        var launchSettingsFilePath = projectFileInfo.FullName switch
-        {
-            null => Path.Combine("Properties", "launchSettings.json"),
-            _ => Path.Combine(projectFileInfo.FullName, "Properties", "launchSettings.json")
-        };
-
-        // It isn't mandatory that the launchSettings.json file exists!
-        if (!File.Exists(launchSettingsFilePath))
-        {
-            return null;
-        }
-
-        using var stream = File.OpenRead(launchSettingsFilePath);
-        try
-        {
-            var settings = JsonSerializer.Deserialize(stream, LaunchSettingsSerializerContext.Default.LaunchSettings);
-            return settings;
-        }
-        catch (JsonException ex)
-        {
-            var message = $"Failed to get effective launch profile for project '{appHostPath}'. There is malformed JSON in the project's launch settings file at '{launchSettingsFilePath}'.";
-            throw new DistributedApplicationException(message, ex);
-        }
+        return LaunchSettingsReader.GetLaunchSettingsFromDirectory(appHostPath, $"project '{appHostPath}'");
     }
 
     private void OnBuilderCreatedCore(DistributedApplicationBuilder applicationBuilder)
@@ -399,11 +381,12 @@ public class DistributedApplicationFactory(Type entryPoint, string[] args) : IDi
                     // This helper launches the target assembly's entry point and hooks into the lifecycle
                     // so we can intercept execution at key stages.
                     var factory = DistributedApplicationEntryPointInvoker.ResolveEntryPoint(
-                        _entryPoint.Assembly,
+                        _entryPoint,
                         onConstructing: OnBuilderCreatingCore,
                         onConstructed: OnBuilderCreatedCore,
                         onBuilding: OnBuildingCore,
-                        entryPointCompleted: OnEntryPointExit);
+                        entryPointCompleted: OnEntryPointExit,
+                        onBuilt: OnApplicationBuilt);
 
                     if (factory is null)
                     {
@@ -424,10 +407,10 @@ public class DistributedApplicationFactory(Type entryPoint, string[] args) : IDi
         try
         {
             using var cts = new CancellationTokenSource(GetConfiguredTimeout());
-            var app = await factory(_args, cts.Token).ConfigureAwait(false);
-            _hostApplicationLifetime = app.Services.GetService<IHostApplicationLifetime>()
-                ?? throw new InvalidOperationException($"Application did not register an implementation of {typeof(IHostApplicationLifetime)}.");
-            OnBuiltCore(app);
+
+            // The built application is published by OnApplicationBuilt on the entry-point thread. This only observes
+            // failures to build, such as the entry point throwing before Build() or the timeout elapsing.
+            await factory(_args, cts.Token).ConfigureAwait(false);
         }
         catch (Exception exception)
         {
@@ -449,6 +432,23 @@ public class DistributedApplicationFactory(Type entryPoint, string[] args) : IDi
             }
 
             return TimeSpan.FromMinutes(5);
+        }
+    }
+
+    private void OnApplicationBuilt(DistributedApplication app)
+    {
+        // Invoked synchronously from DistributedApplicationBuilder.Build() on the entry-point thread, so the application
+        // is published before any code which follows Build() in the entry point can run (and possibly crash).
+        try
+        {
+            _hostApplicationLifetime = app.Services.GetService<IHostApplicationLifetime>()
+                ?? throw new InvalidOperationException($"Application did not register an implementation of {typeof(IHostApplicationLifetime)}.");
+            OnBuiltCore(app);
+        }
+        catch (Exception exception)
+        {
+            _exitTcs.TrySetException(exception);
+            OnException(exception);
         }
     }
 

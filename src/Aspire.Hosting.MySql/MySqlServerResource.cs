@@ -6,8 +6,12 @@ namespace Aspire.Hosting.ApplicationModel;
 /// <summary>
 /// A resource that represents a MySQL container.
 /// </summary>
+[AspireExport(ExposeProperties = true)]
 public class MySqlServerResource : ContainerResource, IResourceWithConnectionString
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "MySQL Server";
+
     internal static string PrimaryEndpointName => "tcp";
     private const string DefaultUserName = "root";
 

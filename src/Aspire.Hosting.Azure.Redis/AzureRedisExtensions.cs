@@ -104,7 +104,7 @@ public static class AzureRedisExtensions
     ///
     /// var cache = builder.AddAzureRedis("cache");
     ///
-    /// builder.AddProject&lt;Projects.ProductService&gt;()
+    /// builder.AddDotnetProject("productservice", "../ProductService/ProductService.csproj")
     ///     .WithReference(cache);
     ///
     /// builder.Build().Run();
@@ -123,6 +123,7 @@ public static class AzureRedisExtensions
 
         var resource = new AzureRedisCacheResource(name, ConfigureRedisInfrastructure);
         return builder.AddResource(resource)
+            .WithIconName("Database")
             .WithAnnotation(new DefaultRoleAssignmentsAnnotation(new HashSet<RoleDefinition>()));
     }
 
@@ -142,7 +143,7 @@ public static class AzureRedisExtensions
     /// var cache = builder.AddAzureRedis("cache")
     ///     .RunAsContainer();
     ///
-    /// builder.AddProject&lt;Projects.ProductService&gt;()
+    /// builder.AddDotnetProject("productservice", "../ProductService/ProductService.csproj")
     ///     .WithReference(cache);
     ///
     /// builder.Build().Run();
@@ -187,7 +188,7 @@ public static class AzureRedisExtensions
     /// var cache = builder.AddAzureRedis("cache")
     ///     .WithAccessKeyAuthentication();
     ///
-    /// builder.AddProject&lt;Projects.ProductService&gt;()
+    /// builder.AddDotnetProject("productservice", "../ProductService/ProductService.csproj")
     ///     .WithReference(cache);
     ///
     /// builder.Build().Run();
@@ -206,7 +207,7 @@ public static class AzureRedisExtensions
         // need to do this later in case builder becomes an emulator after this method is called.
         if (builder.ApplicationBuilder.ExecutionContext.IsRunMode)
         {
-            builder.ApplicationBuilder.Eventing.Subscribe<BeforeStartEvent>((data, token) =>
+            builder.ApplicationBuilder.OnBeforeStart((data, token) =>
             {
                 if (builder.Resource.IsContainer())
                 {

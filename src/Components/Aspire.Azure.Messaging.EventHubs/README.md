@@ -74,7 +74,7 @@ And then the connection information will be retrieved from the `ConnectionString
 
 #### Fully Qualified Namespace
 
-The recommended approach is to use a fully qualified namespace, which works with the `AzureMessagingEventHubsSettings.Credential` property to establish a connection. If no credential is configured, the [DefaultAzureCredential](https://learn.microsoft.com/dotnet/api/azure.identity.defaultazurecredential) is used.
+The recommended approach is to use a fully qualified namespace, which works with the `AzureMessagingEventHubsSettings.Credential` property to establish a connection. If no credential is configured, a [default TokenCredential is created based on the current environment](https://aka.ms/aspire/default-azure-credential).
 
 ```json
 {
@@ -134,22 +134,27 @@ In your AppHost project, install the Aspire Azure Event Hubs Hosting library wit
 
 ```dotnetcli
 dotnet add package Aspire.Hosting.Azure.EventHubs
+dotnet add package Aspire.Hosting.Dotnet
 ```
 
 Then, in the _AppHost.cs_ file of `AppHost`, add an Event Hubs connection and an Event Hub resource and consume the connection using the following methods:
 
 ```csharp
-var eventHubs = builder.ExecutionContext.IsPublishMode
-    ? builder.AddAzureEventHubs("eventHubsConnectionName").WithHub("MyHub")
+using Aspire.Hosting.ApplicationModel;
+
+IResourceBuilder<IResourceWithConnectionString> eventHubs = builder.ExecutionContext.IsPublishMode
+    ? builder.AddAzureEventHubs("eventhubs").AddHub("eventHubsConnectionName", "MyHub")
     : builder.AddConnectionString("eventHubsConnectionName");
 
-var myService = builder.AddProject<Projects.MyService>()
+var myService = builder.AddDotnetProject("myservice", "../MyService/MyService.csproj")
                        .WithReference(eventHubs);
 ```
 
 The `AddAzureEventHubs` method adds an Azure Event Hubs Namespace resource to the builder. Or `AddConnectionString` can be used to read connection information from the AppHost's configuration (for example, from "user secrets") under the `ConnectionStrings:eventHubsConnectionName` config key. The `WithReference` method passes that connection information into a connection string named `eventHubsConnectionName` in the `MyService` project.
 
-NOTE: Even though we are creating an Event Hub using the `WithHub` at the same time as the namespace, for this release of Aspire, the connection string will not include the `EntityPath` property, so the `EventHubName` property must be set in the settings callback for the preferred client. Future versions of Aspire will include the `EntityPath` property in the connection string and will not require the `EventHubName` property to be set in this scenario.
+Referencing the `AddHub` resource includes its hub name in the generated connection string's
+`EntityPath`. A namespace-level connection string supplied through configuration may omit
+`EntityPath`; the client settings below explicitly select `MyHub` for that case.
 
 In the _Program.cs_ file of `MyService`, the connection can be consumed using by calling of the supported Event Hubs client extension methods:
 
@@ -164,8 +169,8 @@ builder.AddAzureEventProcessorClient("eventHubsConnectionName", settings =>
 
 * https://aspire.dev/integrations/cloud/azure/azure-event-hubs/
 * https://github.com/Azure/azure-sdk-for-net/blob/main/sdk/eventhub/Microsoft.Azure.EventHubs/README.md
-* https://github.com/dotnet/aspire/tree/main/src/Components/README.md
+* https://github.com/microsoft/aspire/tree/main/src/Components/README.md
 
 ## Feedback & contributing
 
-https://github.com/dotnet/aspire
+https://github.com/microsoft/aspire

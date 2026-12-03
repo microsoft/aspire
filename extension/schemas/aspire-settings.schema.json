@@ -5,10 +5,6 @@
   "title": "Aspire Local Settings",
   "description": "Aspire CLI local configuration file (.aspire/settings.json)",
   "properties": {
-    "appHostPath": {
-      "description": "The path to the AppHost entry point file (e.g., \"Program.cs\", \"app.ts\"). Relative to the directory containing .aspire/settings.json.",
-      "type": "string"
-    },
     "channel": {
       "description": "The Aspire channel to use for package resolution (e.g., \"stable\", \"preview\", \"staging\"). Used by aspire add to determine which NuGet feed to use.",
       "type": "string"
@@ -17,6 +13,38 @@
       "description": "Feature flags for enabling/disabling experimental or optional features. Key is feature name, value is enabled (true) or disabled (false).",
       "type": "object",
       "properties": {
+        "appHostServerV2": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          ],
+          "description": "Use AppHost Server v2 for this AppHost. Requires an explicit project configuration setting.",
+          "default": false
+        },
+        "configSourceEnabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          ],
+          "description": "Enable Git-backed configuration source discovery, template inheritance, update checks, and refresh",
+          "default": true
+        },
         "defaultWatchEnabled": {
           "anyOf": [
             {
@@ -33,7 +61,7 @@
           "description": "Enable or disable watch mode by default when running Aspire applications for automatic restarts on file changes",
           "default": false
         },
-        "execCommandEnabled": {
+        "experimentalHostingIntegrations": {
           "anyOf": [
             {
               "type": "boolean"
@@ -46,26 +74,10 @@
               ]
             }
           ],
-          "description": "Enable or disable the 'aspire exec' command for executing commands inside running resources",
+          "description": "Enable experimental hosting integrations authored outside .NET",
           "default": false
         },
-        "experimentalPolyglot:go": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "string",
-              "enum": [
-                "true",
-                "false"
-              ]
-            }
-          ],
-          "description": "Enable or disable experimental Go language support for polyglot Aspire applications",
-          "default": false
-        },
-        "experimentalPolyglot:java": {
+        "experimentalPolyglotJava": {
           "anyOf": [
             {
               "type": "boolean"
@@ -81,7 +93,7 @@
           "description": "Enable or disable experimental Java language support for polyglot Aspire applications",
           "default": false
         },
-        "experimentalPolyglot:python": {
+        "experimentalPolyglotPython": {
           "anyOf": [
             {
               "type": "boolean"
@@ -97,7 +109,7 @@
           "description": "Enable or disable experimental Python language support for polyglot Aspire applications",
           "default": false
         },
-        "experimentalPolyglot:rust": {
+        "experimentalPolyglotRust": {
           "anyOf": [
             {
               "type": "boolean"
@@ -113,7 +125,7 @@
           "description": "Enable or disable experimental Rust language support for polyglot Aspire applications",
           "default": false
         },
-        "minimumSdkCheckEnabled": {
+        "gitWorktreeIsolationEnabled": {
           "anyOf": [
             {
               "type": "boolean"
@@ -126,10 +138,26 @@
               ]
             }
           ],
-          "description": "Enable or disable minimum .NET SDK version checking before running Aspire applications",
+          "description": "Run AppHosts discovered in linked Git worktrees in isolated mode unless --isolated is explicitly specified",
+          "default": false
+        },
+        "nugetSignatureVerificationEnabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          ],
+          "description": "Enable or disable defaulting the DOTNET_NUGET_SIGNATURE_VERIFICATION environment variable for NuGet operations",
           "default": true
         },
-        "orphanDetectionWithTimestampEnabled": {
+        "polyglotIntegrationFilterEnabled": {
           "anyOf": [
             {
               "type": "boolean"
@@ -142,40 +170,8 @@
               ]
             }
           ],
-          "description": "Enable or disable timestamp-based orphan process detection to clean up stale Aspire processes",
-          "default": true
-        },
-        "packageSearchDiskCachingEnabled": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "string",
-              "enum": [
-                "true",
-                "false"
-              ]
-            }
-          ],
-          "description": "Enable or disable disk caching for package search results to improve performance",
-          "default": true
-        },
-        "runningInstanceDetectionEnabled": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "string",
-              "enum": [
-                "true",
-                "false"
-              ]
-            }
-          ],
-          "description": "Enable or disable detection of already running Aspire instances to prevent conflicts",
-          "default": true
+          "description": "(Experimental) Restrict 'aspire add', 'aspire integration list', and 'aspire integration search' in non-C# AppHosts to integrations carrying the 'polyglot' NuGet tag. Disabled by default because no remote feed resolves the tag usefully today: Azure DevOps Artifacts feeds ignore 'tags:' query scoping, and nuget.org returns no first-party integrations for it. The filter fails closed, so enabling it against a remote feed hides every integration. Enable it only against a local package source or hive, where the tag is read from the nuspec.",
+          "default": false
         },
         "showAllTemplates": {
           "anyOf": [
@@ -244,21 +240,130 @@
       },
       "additionalProperties": false
     },
+    "integrationSources": {
+      "description": "Named NuGet integration sources and allowed package patterns, merged across configuration layers.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "description": "Whether to search this source. Defaults to true. Disable default to omit built-in channel and NuGet discovery.",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "true",
+                  "false"
+                ]
+              }
+            ]
+          },
+          "source": {
+            "description": "NuGet service index URL or local package directory. The default entry uses built-in discovery when omitted.",
+            "type": "string"
+          },
+          "patterns": {
+            "description": "Optional allowed package IDs: exact IDs, prefixes ending in *, or * for all packages. Defaults to * when omitted.",
+            "type": "array",
+            "items": {}
+          }
+        },
+        "additionalProperties": false
+      }
+    },
     "language": {
       "description": "The language identifier for this AppHost (e.g., \"typescript\", \"python\"). Used to determine which runtime to use for execution.",
       "type": "string"
     },
     "packages": {
-      "description": "Package name to version mapping",
+      "description": "Package references as an object literal (like npm's package.json). Key is package name, value is version.",
       "type": "object",
       "additionalProperties": {
-        "type": "string",
-        "description": "Package version"
+        "type": "string"
       }
+    },
+    "portAllocation": {
+      "description": "Port allocation configuration.",
+      "type": "object",
+      "properties": {
+        "persistInIsolatedMode": {
+          "description": "Persist generated port allocations when the AppHost runs in isolated mode.",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
     },
     "sdkVersion": {
       "description": "The Aspire SDK version used for this polyglot AppHost project. Determines the version of Aspire.Hosting packages to use.",
       "type": "string"
+    },
+    "skillSources": {
+      "description": "Named agent skill sources, merged across configuration layers. The built-in default source remains enabled unless explicitly disabled.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "description": "Whether to register this source. Defaults to true. Set default.enabled to false to omit the built-in Aspire source.",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "true",
+                  "false"
+                ]
+              }
+            ]
+          },
+          "repository": {
+            "description": "GitHub owner/repository or an HTTPS/SSH Git repository URL containing the agent marketplace.",
+            "type": "string"
+          },
+          "marketplace": {
+            "description": "Agent marketplace identifier. Defaults to the source name, or aspire-skills for the default source.",
+            "type": "string"
+          },
+          "plugins": {
+            "description": "Plugin names within the marketplace. Defaults to [\"aspire\"].",
+            "type": "array",
+            "items": {}
+          },
+          "ref": {
+            "description": "Optional marketplace Git ref. Existing agent-side pins are preserved.",
+            "type": "string"
+          },
+          "openCodeV1Catalog": {
+            "description": "HTTPS skills catalog URL for OpenCode V1. Omit for sources without an OpenCode catalog.",
+            "type": "string"
+          },
+          "openCodeV2Catalog": {
+            "description": "HTTPS skills catalog URL for OpenCode V2. Omit for sources without an OpenCode catalog.",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "$schema": {
+      "type": "string",
+      "description": "JSON Schema reference"
     }
   },
   "additionalProperties": false

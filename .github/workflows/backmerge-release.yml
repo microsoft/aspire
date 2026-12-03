@@ -8,7 +8,7 @@ on:
       source:
         description: 'Source branch to merge from'
         required: true
-        default: 'release/13.2'
+        default: 'release/13.5'
         type: string
       target:
         description: 'Target branch to merge into'
@@ -25,16 +25,25 @@ jobs:
   backmerge:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: ${{ github.repository_owner == 'dotnet' }}
+    if: ${{ github.repository == 'microsoft/aspire' }}
 
     env:
-      SOURCE_BRANCH: ${{ inputs.source || 'release/13.2' }}
+      # Scheduled runs have no inputs, so fall back to the current release branch and main.
+      SOURCE_BRANCH: ${{ inputs.source || 'release/13.5' }}
       TARGET_BRANCH: ${{ inputs.target || 'main' }}
 
     steps:
       - name: Compute merge branch name
         id: vars
         run: |
+          # Validate branch names before using them in git refs and shell commands.
+          for BRANCH in "$SOURCE_BRANCH" "$TARGET_BRANCH"; do
+            if ! git check-ref-format --branch "$BRANCH" > /dev/null; then
+              echo "::error::Invalid branch name: $BRANCH"
+              exit 1
+            fi
+          done
+
           # Sanitize branch names for use in the merge branch (replace / with -)
           SOURCE_SLUG=$(echo "$SOURCE_BRANCH" | sed 's/\//-/g')
           TARGET_SLUG=$(echo "$TARGET_BRANCH" | sed 's/\//-/g')
@@ -42,10 +51,23 @@ jobs:
           echo "merge_branch=$MERGE_BRANCH" >> $GITHUB_OUTPUT
           echo "Merge branch: $MERGE_BRANCH"
 
+      - name: Generate GitHub App Token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
+          private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
+          # contents pushes the backmerge branch; workflows permits merged workflow-file changes;
+          # pull-requests queries and creates the merge pull request and applies its labels and assignees.
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
       - name: Checkout repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0  # Full history needed for merge
+          token: ${{ steps.app-token.outputs.token }}
 
       - name: Check for changes to backmerge
         id: check
@@ -64,11 +86,12 @@ jobs:
       - name: Attempt merge and create branch
         if: steps.check.outputs.changes == 'true'
         id: merge
+        env:
+          MERGE_BRANCH: ${{ steps.vars.outputs.merge_branch }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          MERGE_BRANCH="${{ steps.vars.outputs.merge_branch }}"
           git checkout "origin/$TARGET_BRANCH"
           git checkout -b "$MERGE_BRANCH"
 
@@ -87,10 +110,9 @@ jobs:
         if: steps.check.outputs.changes == 'true' && steps.merge.outputs.merge_success == 'true'
         id: create-pr
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          MERGE_BRANCH: ${{ steps.vars.outputs.merge_branch }}
         run: |
-          MERGE_BRANCH="${{ steps.vars.outputs.merge_branch }}"
-
           # Check if a PR already exists for this branch
           EXISTING_PR=$(gh pr list --head "$MERGE_BRANCH" --base "$TARGET_BRANCH" --json number --jq '.[0].number // empty')
 
@@ -132,17 +154,16 @@ jobs:
 
       - name: Create issue for merge conflicts
         if: steps.check.outputs.changes == 'true' && steps.merge.outputs.merge_success == 'false'
-        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea  # v7.0.1
-        env:
-          SOURCE_BRANCH: ${{ env.SOURCE_BRANCH }}
-          TARGET_BRANCH: ${{ env.TARGET_BRANCH }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const sourceBranch = process.env.SOURCE_BRANCH;
             const targetBranch = process.env.TARGET_BRANCH;
+            const issueTitle = `[Backmerge] Merge conflicts between ${sourceBranch} and ${targetBranch}`;
             const workflowRunUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
 
-            // Check if there's already an open issue for this
+            // Check if there's already an open issue for this source/target pair. Manual runs can
+            // target other branches, so a label-only match could comment on an unrelated conflict.
             const existingIssues = await github.rest.issues.listForRepo({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -151,13 +172,14 @@ jobs:
               creator: 'github-actions[bot]'
             });
 
-            if (existingIssues.data.length > 0) {
-              console.log(`Existing backmerge conflict issue found: #${existingIssues.data[0].number}`);
+            const existingIssue = existingIssues.data.find(issue => issue.title === issueTitle);
+            if (existingIssue) {
+              console.log(`Existing backmerge conflict issue found: #${existingIssue.number}`);
               // Add a comment to the existing issue
               await github.rest.issues.createComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
-                issue_number: existingIssues.data[0].number,
+                issue_number: existingIssue.number,
                 body: `⚠️ Merge conflicts still exist between \`${sourceBranch}\` and \`${targetBranch}\`.\n\n**Workflow run:** ${workflowRunUrl}\n\nPlease resolve the conflicts manually.`
               });
               return;
@@ -192,7 +214,7 @@ jobs:
             await github.rest.issues.create({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              title: `[Backmerge] Merge conflicts between ${sourceBranch} and ${targetBranch}`,
+              title: issueTitle,
               body: issueBody,
               assignees: ['joperezr', 'radical'],
               labels: ['area-engineering-systems', 'backmerge-conflict']

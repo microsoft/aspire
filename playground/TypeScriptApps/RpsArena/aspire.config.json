@@ -1,0 +1,16 @@
+{
+  "appHost": {
+    "path": "apphost.mts"
+  },
+  "packages": {
+    "Aspire.Hosting.Python": "",
+    "Aspire.Hosting.PostgreSQL": "",
+    "Aspire.Hosting.JavaScript": "",
+    "Aspire.Hosting.Dotnet": ""
+  },
+  "profiles": {
+    "https": {
+      "applicationUrl": "https://rpsarena.dev.localhost:16323;http://rpsarena.dev.localhost:15163",
+    }
+  }
+}

@@ -23,6 +23,6 @@ internal static class AzureKustoEmulatorContainerImageTags
     /// <summary>
     /// The tag for the Kusto emulator container image.
     /// </summary>
-    /// <remarks>latest</remarks>
-    public static string Tag { get; } = "latest";
+    /// <remarks>2026.11.06.1252-2644-b905900-master</remarks>
+    public static string Tag { get; } = "2026.11.06.1252-2644-b905900-master";
 }

@@ -24,31 +24,20 @@ internal sealed class PlaywrightCliRunner(ILogger<PlaywrightCliRunner> logger) :
 
         try
         {
-            var startInfo = new ProcessStartInfo(executablePath, "--version")
+            var result = await Process.RunAndCaptureTextAsync(new ProcessStartInfo(executablePath, "--version")
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
-                UseShellExecute = false,
                 CreateNoWindow = true
-            };
+            }, cancellationToken).ConfigureAwait(false);
 
-            using var process = new Process { StartInfo = startInfo };
-            process.Start();
-
-            var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-            var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
-
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-
-            if (process.ExitCode != 0)
+            if (result.ExitStatus.ExitCode != 0)
             {
-                var errorOutput = await errorTask.ConfigureAwait(false);
-                logger.LogDebug("playwright-cli --version returned non-zero exit code {ExitCode}: {Error}", process.ExitCode, errorOutput.Trim());
+                logger.LogDebug("playwright-cli --version returned non-zero exit code {ExitCode}: {Error}", result.ExitStatus.ExitCode, result.StandardError.Trim());
                 return null;
             }
 
-            var output = await outputTask.ConfigureAwait(false);
-            var versionString = output.Trim().Split(['\n', '\r'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim();
+            var versionString = result.StandardOutput.Trim().Split(['\n', '\r'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim();
 
             if (string.IsNullOrEmpty(versionString))
             {
@@ -78,7 +67,7 @@ internal sealed class PlaywrightCliRunner(ILogger<PlaywrightCliRunner> logger) :
     }
 
     /// <inheritdoc />
-    public async Task<bool> InstallSkillsAsync(CancellationToken cancellationToken)
+    public async Task<bool> InstallSkillsAsync(string workingDirectory, CancellationToken cancellationToken)
     {
         var executablePath = PathLookupHelper.FindFullPathFromPath("playwright-cli");
         if (executablePath is null)
@@ -89,40 +78,52 @@ internal sealed class PlaywrightCliRunner(ILogger<PlaywrightCliRunner> logger) :
 
         try
         {
-            var startInfo = new ProcessStartInfo(executablePath)
+            var startInfo = new ProcessStartInfo(executablePath, ["install", "--skills"])
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
+                CreateNoWindow = true,
+                WorkingDirectory = workingDirectory
             };
 
-            startInfo.ArgumentList.Add("install");
-            startInfo.ArgumentList.Add("--skills");
+            var result = await Process.RunAndCaptureTextAsync(startInfo, cancellationToken).ConfigureAwait(false);
 
-            using var process = new Process { StartInfo = startInfo };
-            process.Start();
-
-            var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-            var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
-
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-
-            if (process.ExitCode != 0)
+            if (result.ExitStatus.ExitCode != 0)
             {
-                var errorOutput = await errorTask.ConfigureAwait(false);
-                logger.LogDebug("playwright-cli install --skills returned non-zero exit code {ExitCode}: {Error}", process.ExitCode, errorOutput.Trim());
+                logger.LogDebug("playwright-cli install --skills returned non-zero exit code {ExitCode}: {Error}", result.ExitStatus.ExitCode, result.StandardError.Trim());
                 return false;
             }
 
-            var output = await outputTask.ConfigureAwait(false);
-            logger.LogDebug("playwright-cli install --skills output: {Output}", output.Trim());
+            logger.LogDebug("playwright-cli install --skills output: {Output}", result.StandardOutput.Trim());
             return true;
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             logger.LogDebug(ex, "Failed to run playwright-cli install --skills");
             return false;
+        }
+        finally
+        {
+            // playwright-cli install --skills may leave behind an empty .playwright
+            // directory in the working directory. Clean it up if it exists and is empty.
+            CleanupEmptyPlaywrightDirectory(workingDirectory);
+        }
+    }
+
+    private void CleanupEmptyPlaywrightDirectory(string workingDirectory)
+    {
+        try
+        {
+            var playwrightDir = Path.Combine(workingDirectory, ".playwright");
+            if (Directory.Exists(playwrightDir) && Directory.GetFileSystemEntries(playwrightDir).Length == 0)
+            {
+                Directory.Delete(playwrightDir);
+                logger.LogDebug("Removed empty .playwright directory from {WorkingDirectory}", workingDirectory);
+            }
+        }
+        catch (IOException ex)
+        {
+            logger.LogDebug(ex, "Failed to clean up .playwright directory in {WorkingDirectory}", workingDirectory);
         }
     }
 }

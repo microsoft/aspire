@@ -54,7 +54,7 @@ And then the connection information will be retrieved from the `ConnectionString
 
 #### Use the service endpoint
 
-The recommended approach is to use the service endpoint, which works with the `AzureMessagingWebPubSubSettings.Credential` property to establish a connection. If no credential is configured, the [DefaultAzureCredential](https://learn.microsoft.com/dotnet/api/azure.identity.defaultazurecredential) is used.
+The recommended approach is to use the service endpoint, which works with the `AzureMessagingWebPubSubSettings.Credential` property to establish a connection. If no credential is configured, a [default TokenCredential is created based on the current environment](https://aka.ms/aspire/default-azure-credential).
 
 ```json
 {
@@ -111,12 +111,19 @@ You can also setup the [WebPubSubServiceClientOptions](https://learn.microsoft.c
 
 ## AppHost extensions
 
+In the AppHost project, install the hosting and .NET project integrations:
+
+```dotnetcli
+dotnet add package Aspire.Hosting.Azure.WebPubSub
+dotnet add package Aspire.Hosting.Dotnet
+```
+
 In your AppHost project, add a Web PubSub connection and consume the connection using the following methods:
 
 ```csharp
 var webPubSub = builder.AddAzureWebPubSub("wps");
 
-var myService = builder.AddProject<Projects.MyService>()
+var myService = builder.AddDotnetProject("myservice", "../MyService/MyService.csproj")
                        .WithReference(webPubSub);
 ```
 
@@ -129,8 +136,8 @@ builder.AddAzureWebPubSubServiceClient("wps");
 ## Additional documentation
 
 * https://github.com/Azure/azure-sdk-for-net/blob/main/sdk/webpubsub/Azure.Messaging.WebPubSub/README.md
-* https://github.com/dotnet/aspire/tree/main/src/Components/README.md
+* https://github.com/microsoft/aspire/tree/main/src/Components/README.md
 
 ## Feedback & contributing
 
-https://github.com/dotnet/aspire
+https://github.com/microsoft/aspire

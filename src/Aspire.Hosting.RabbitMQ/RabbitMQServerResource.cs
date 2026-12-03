@@ -6,8 +6,12 @@ namespace Aspire.Hosting.ApplicationModel;
 /// <summary>
 /// A resource that represents a RabbitMQ resource.
 /// </summary>
+[AspireExport(ExposeProperties = true)]
 public class RabbitMQServerResource : ContainerResource, IResourceWithConnectionString, IResourceWithEnvironment
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "RabbitMQ";
+
     internal const string PrimaryEndpointName = "tcp";
     internal const string ManagementEndpointName = "management";
     private const string DefaultUserName = "guest";

@@ -32,6 +32,11 @@
         <target state="translated">AppHost</target>
         <note />
       </trans-unit>
+      <trans-unit id="AppHostConnectionLostWaitingForExit">
+        <source>The connection to the child AppHost was lost. Waiting for the AppHost process to exit. Press Ctrl+C to stop waiting.</source>
+        <target state="translated">Spojení s podřízeným AppHostem se přerušilo. Čeká se na ukončení procesu AppHostu. Čekání ukončíte stisknutím kláves Ctrl+C.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="AppHostExitedWithCode">
         <source>AppHost process exited with code {0}.</source>
         <target state="translated">Proces AppHost byl ukončen s kódem {0}.</target>
@@ -53,8 +58,8 @@
         <note />
       </trans-unit>
       <trans-unit id="ConnectingToAppHost">
-        <source>Connecting to apphost...</source>
-        <target state="translated">Připojování k hostiteli aplikací...</target>
+        <source>Connecting to AppHost...</source>
+        <target state="translated">Připojuje se k AppHostu...</target>
         <note />
       </trans-unit>
       <trans-unit id="CopyingUserSecrets">
@@ -68,18 +73,18 @@
         <note />
       </trans-unit>
       <trans-unit id="DashboardFailedToStart">
-        <source>Aspire Dashboard failed to start.</source>
-        <target state="translated">Řídicí panel Aspire se nepovedlo spustit.</target>
+        <source>Aspire Dashboard failed to start or is disabled.</source>
+        <target state="translated">Řídicí panel Aspire se nepovedlo spustit nebo je zakázaný.</target>
         <note />
       </trans-unit>
       <trans-unit id="Description">
-        <source>Run an Aspire AppHost interactively for development.</source>
-        <target state="translated">Spusťte Aspire AppHost interaktivně pro vývoj.</target>
+        <source>Run an Aspire AppHost interactively for development</source>
+        <target state="translated">Interaktivně spustit Aspire AppHost pro vývoj</target>
         <note />
       </trans-unit>
       <trans-unit id="DetachArgumentDescription">
-        <source>Run the AppHost in the background and exit after it starts.</source>
-        <target state="translated">Spusťte AppHost na pozadí a po spuštění ho ukončete.</target>
+        <source>Run the AppHost in the background and exit after it starts</source>
+        <target state="translated">Spustit AppHost na pozadí a po jeho spuštění skončit</target>
         <note />
       </trans-unit>
       <trans-unit id="Endpoints">
@@ -93,8 +98,8 @@
         <note />
       </trans-unit>
       <trans-unit id="ForceArgumentDescription">
-        <source>Stop any running instance of the AppHost without prompting.</source>
-        <target state="translated">Zastavte všechny běžící instance AppHost bez výzvy.</target>
+        <source>Stop any running instance of the AppHost without prompting</source>
+        <target state="translated">Zastavit všechny spuštěné instance AppHostu bez výzvy k potvrzení</target>
         <note />
       </trans-unit>
       <trans-unit id="FormatRequiresDetach">
@@ -107,18 +112,23 @@
         <target state="translated">Stav prostředku, např. V pořádku</target>
         <note />
       </trans-unit>
+      <trans-unit id="InvalidAppHostStartupTimeoutEnvironmentVariable">
+        <source>The {0} environment variable must be a positive number of seconds.</source>
+        <target state="translated">Proměnná prostředí {0} musí být kladný počet sekund.</target>
+        <note>Do not localize the {0} placeholder. It is an environment variable name.</note>
+      </trans-unit>
       <trans-unit id="IsCompatibleAppHostIsNull">
         <source>IsCompatibleAppHost is null</source>
         <target state="translated">IsCompatibleAppHost má hodnotu null.</target>
         <note />
       </trans-unit>
       <trans-unit id="JsonArgumentDescription">
-        <source>Output format for detached AppHost results.</source>
-        <target state="translated">Výstupní formát pro odpojené výsledky AppHost.</target>
+        <source>Output format for detached AppHost results</source>
+        <target state="translated">Výstupní formát pro výsledky AppHostu spuštěného na pozadí</target>
         <note />
       </trans-unit>
       <trans-unit id="IsolatedArgumentDescription">
-        <source>Run in isolated mode with randomized ports and isolated user secrets, allowing multiple instances to run simultaneously.</source>
+        <source>Run in isolated mode with randomized ports and isolated user secrets, allowing multiple instances to run simultaneously</source>
         <target state="translated">Spouštějte v izolovaném režimu s náhodnými porty a izolovanými tajnými kódy uživatelů, což umožňuje, aby několik instancí běželo současně.</target>
         <note />
       </trans-unit>
@@ -133,7 +143,7 @@
         <note />
       </trans-unit>
       <trans-unit id="NoBuildArgumentDescription">
-        <source>Do not build or restore the project before running.</source>
+        <source>Do not build or restore the project before running</source>
         <target state="translated">Před spuštěním nevytvářejte ani neobnovujte projekt.</target>
         <note />
       </trans-unit>
@@ -143,8 +153,8 @@
         <note />
       </trans-unit>
       <trans-unit id="PressCtrlCToStopAppHost">
-        <source>Press [bold]CTRL+C[/] to stop the apphost and exit.</source>
-        <target state="translated">Stisknutím kláves [bold]Ctrl+C[/] zastavíte hostitele aplikací a provedete ukončení.</target>
+        <source>Press [bold]CTRL+C[/] to stop the AppHost and exit.</source>
+        <target state="translated">Stisknutím [bold]CTRL+C[/] zastavíte AppHost a ukončíte ho.</target>
         <note>[bold] should not be localized</note>
       </trans-unit>
       <trans-unit id="ProcessId">
@@ -153,13 +163,18 @@
         <note />
       </trans-unit>
       <trans-unit id="ProjectArgumentDescription">
-        <source>The path to the Aspire AppHost project file.</source>
-        <target state="translated">Cesta k souboru projektu Aspire AppHost.</target>
+        <source>The path to the Aspire AppHost project file or a directory to search</source>
+        <target state="translated">Cesta k souboru projektu Aspire AppHost nebo adresář k prohledání</target>
         <note />
       </trans-unit>
       <trans-unit id="ProjectCouldNotBeRun">
         <source>The project could not be run. See logs at {0}</source>
         <target state="translated">Projekt nelze spustit. Protokoly najdete na {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="RecentAppHostStartupOutput">
+        <source>Recent AppHost startup output</source>
+        <target state="translated">Poslední výstup ze spouštění AppHostu</target>
         <note />
       </trans-unit>
       <trans-unit id="Resource">
@@ -173,18 +188,18 @@
         <note />
       </trans-unit>
       <trans-unit id="StartDebugSessionArgumentDescription">
-        <source>Whether to start a debug session, if running in an Aspire Terminal.</source>
+        <source>Whether to start a debug session, if running in an Aspire Terminal</source>
         <target state="translated">Určuje, jestli se má spustit relace ladění, pokud běží v terminálu Aspire.</target>
         <note />
       </trans-unit>
       <trans-unit id="StartingAppHost">
-        <source>Starting Aspire apphost...</source>
-        <target state="translated">Spouští se hostitel aplikací Aspire...</target>
+        <source>Starting Aspire AppHost...</source>
+        <target state="translated">Spouští se Aspire AppHost...</target>
         <note />
       </trans-unit>
       <trans-unit id="StartingAppHostInBackground">
-        <source>Starting Aspire apphost in the background...</source>
-        <target state="translated">Spouští se hostitel aplikací Aspire na pozadí...</target>
+        <source>Starting Aspire AppHost in the background...</source>
+        <target state="translated">Spouští se Aspire AppHost na pozadí...</target>
         <note />
       </trans-unit>
       <trans-unit id="StartingDashboard">
@@ -193,8 +208,13 @@
         <note />
       </trans-unit>
       <trans-unit id="StartingDebugSessionInExtension">
-        <source>Detected aspire run inside the Aspire extension, starting a debug session in VS Code...</source>
-        <target state="translated">Bylo zjištěno spuštění Aspire v rozšíření Aspire, spouští se relace ladění ve VS Code...</target>
+        <source>Detected aspire {0} inside the Aspire extension, starting a debug session in VS Code...</source>
+        <target state="translated">V rozšíření Aspire se zjistil příkaz aspire {0}. Spouští se relace ladění ve VS Code...</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="StartingRunSessionInExtension">
+        <source>Detected aspire {0} inside the Aspire extension, running app in VS Code. To start a debug session, add --start-debug-session.</source>
+        <target state="translated">V rozšíření Aspire se zjistil příkaz aspire {0}. Spouští se aplikace ve VS Code. Relaci ladění spustíte přidáním parametru --start-debug-session.</target>
         <note />
       </trans-unit>
       <trans-unit id="State">
@@ -203,9 +223,9 @@
         <note>The state of the resource, eg Running</note>
       </trans-unit>
       <trans-unit id="TimeoutWaitingForAppHost">
-        <source>Timeout waiting for AppHost to start.</source>
-        <target state="translated">Při čekání na spuštění hostitele aplikací (AppHost) vypršel časový limit.</target>
-        <note />
+        <source>Timed out waiting {0}s for AppHost to start. If the AppHost is still building or starting, set {1} to a higher value and try again.</source>
+        <target state="translated">Vypršel časový limit {0} s pro čekání na spuštění AppHostu. Pokud sestavování nebo spouštění AppHostu stále probíhá, nastavte proměnnou {1} na vyšší hodnotu a zkuste to znovu.</target>
+        <note>Do not localize the {1} placeholder. It is an environment variable name.</note>
       </trans-unit>
       <trans-unit id="Type">
         <source>Type</source>
@@ -213,12 +233,12 @@
         <note>The type of the resource, eg Project</note>
       </trans-unit>
       <trans-unit id="WaitingForAppHostToStart">
-        <source>Waiting for apphost to start...</source>
-        <target state="translated">Čeká se na spuštění hostitele aplikace...</target>
+        <source>Waiting for AppHost to start...</source>
+        <target state="translated">Čeká se na spuštění AppHostu...</target>
         <note />
       </trans-unit>
       <trans-unit id="WatchArgumentDescription">
-        <source>Start project resources in watch mode.</source>
+        <source>Start project resources in watch mode</source>
         <target state="translated">Umožňuje spustit prostředky projektu v režimu kukátka.</target>
         <note />
       </trans-unit>

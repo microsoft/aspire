@@ -1,4 +1,5 @@
-#pragma warning disable ASPIREAZURE001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
+#pragma warning disable ASPIREAZURE006 // ManagedIdentityRequiredAnnotation is experimental.
 
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
@@ -13,13 +14,13 @@ using static Aspire.Hosting.Utils.AzureManifestUtils;
 
 namespace Aspire.Hosting.Azure.Tests;
 
-public class AzureUserAssignedIdentityTests
+public class AzureUserAssignedIdentityTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
     public async Task AddAzureUserAssignedIdentity_GeneratesExpectedResourcesAndBicep()
     {
         // Arrange
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         builder.AddAzureUserAssignedIdentity("myidentity");
 
@@ -39,7 +40,7 @@ public class AzureUserAssignedIdentityTests
     [Fact]
     public async Task AddAzureUserAssignedIdentity_PublishAsExisting_Works()
     {
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         builder.AddAzureUserAssignedIdentity("myidentity")
                .PublishAsExisting("existingidentity", "my-rg");
@@ -57,7 +58,7 @@ public class AzureUserAssignedIdentityTests
     [Fact]
     public async Task AddAzureUserAssignedIdentity_WithRoleAssignments_Works()
     {
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         builder.AddAzureContainerAppEnvironment("cae");
 
@@ -77,7 +78,7 @@ public class AzureUserAssignedIdentityTests
             r => Assert.IsType<AzureUserAssignedIdentityResource>(r),
             r =>
             {
-                Assert.IsType<AzureProvisioningResource>(r);
+                Assert.IsType<AzureRoleAssignmentResource>(r);
                 Assert.Equal("myidentity-roles-myregistry", r.Name);
             });
 
@@ -87,7 +88,9 @@ public class AzureUserAssignedIdentityTests
         var registryResource = Assert.Single(model.Resources.OfType<AzureContainerRegistryResource>(), r => r.Name == "myregistry");
         var (_, registryBicep) = await GetManifestWithBicep(registryResource, skipPreparer: true);
 
-        var identityRoleAssignments = Assert.Single(model.Resources.OfType<AzureProvisioningResource>(), r => r.Name == "myidentity-roles-myregistry");
+        var identityRoleAssignments = Assert.Single(model.Resources.OfType<AzureRoleAssignmentResource>(), r => r.Name == "myidentity-roles-myregistry");
+        Assert.Same(registryResource, identityRoleAssignments.TargetAzureResource);
+        Assert.Same(identityResource, identityRoleAssignments.OwnerResource);
         var (_, identityRoleAssignmentsBicep) = await GetManifestWithBicep(identityRoleAssignments, skipPreparer: true);
 
         await Verify(identityBicep, "bicep")
@@ -96,10 +99,59 @@ public class AzureUserAssignedIdentityTests
     }
 
     [Fact]
+    public async Task ManagedIdentityRequiredAnnotation_CreatesIdentityWithoutRoleAssignments()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        builder.AddAzureContainerAppEnvironment("cae");
+        var project = builder.AddProject<TestProject>("myapp", launchProfileName: null)
+            .WithAnnotation(new ManagedIdentityRequiredAnnotation());
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var identity = Assert.Single(app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<AzureUserAssignedIdentityResource>());
+        Assert.Equal("myapp-identity", identity.Name);
+        var annotation = Assert.Single(project.Resource.Annotations.OfType<AppIdentityAnnotation>());
+        Assert.Same(identity, annotation.IdentityResource);
+    }
+
+    [Fact]
+    public async Task ManagedIdentityRequiredAnnotation_ReusesExplicitIdentity()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        builder.AddAzureContainerAppEnvironment("cae");
+        var identity = builder.AddAzureUserAssignedIdentity("myidentity");
+        var project = builder.AddProject<TestProject>("myapp", launchProfileName: null)
+            .WithAzureUserAssignedIdentity(identity)
+            .WithAnnotation(new ManagedIdentityRequiredAnnotation());
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var resource = Assert.Single(app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<AzureUserAssignedIdentityResource>());
+        Assert.Same(identity.Resource, resource);
+        var annotation = Assert.Single(project.Resource.Annotations.OfType<AppIdentityAnnotation>());
+        Assert.Same(identity.Resource, annotation.IdentityResource);
+    }
+
+    [Fact]
+    public async Task ComputeResourceWithoutManagedIdentityRequiredAnnotation_GetsNoIdentity()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        builder.AddAzureContainerAppEnvironment("cae");
+        builder.AddProject<TestProject>("myapp", launchProfileName: null);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        Assert.Empty(app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<AzureUserAssignedIdentityResource>());
+    }
+
+    [Fact]
     public async Task WithAzureUserAssignedIdentity_Works()
     {
         // Arrange
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var env = builder.AddAzureContainerAppEnvironment("cae");
 
@@ -133,7 +185,7 @@ public class AzureUserAssignedIdentityTests
     public async Task WithAzureUserAssignedIdentity_WithRoleAssignments_Works()
     {
         // Arrange
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var env = builder.AddAzureContainerAppEnvironment("cae");
 
@@ -159,7 +211,7 @@ public class AzureUserAssignedIdentityTests
             r => Assert.IsType<AzureStorageResource>(r),
             r => Assert.IsType<AzureUserAssignedIdentityResource>(r),
             r => Assert.IsType<ProjectResource>(r),
-            r => Assert.IsType<AzureProvisioningResource>(r));
+            r => Assert.IsType<AzureRoleAssignmentResource>(r));
 
         // Verify the identity resource is the only one that exists
         var identityResource = Assert.Single(model.Resources.OfType<AzureUserAssignedIdentityResource>());
@@ -171,8 +223,10 @@ public class AzureUserAssignedIdentityTests
         Assert.Same(identity.Resource, identityAnnotation.IdentityResource);
 
         // Verify the role assignment resource for the project
-        var roleAssignmentResource = Assert.Single(model.Resources.OfType<AzureProvisioningResource>(),
+        var roleAssignmentResource = Assert.Single(model.Resources.OfType<AzureRoleAssignmentResource>(),
             r => r.Name == "myapp-roles-mystorage");
+        Assert.Same(storage.Resource, roleAssignmentResource.TargetAzureResource);
+        Assert.Same(computeResource, roleAssignmentResource.OwnerResource);
 
         // Get the Bicep for all resources
         var deploymentTarget = Assert.Single(computeResource.Annotations.OfType<DeploymentTargetAnnotation>());
@@ -189,7 +243,7 @@ public class AzureUserAssignedIdentityTests
     public async Task WithAzureUserAssignedIdentity_WithRoleAssignments_AzureAppService_Works()
     {
         // Arrange
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var env = builder.AddAzureAppServiceEnvironment("appservice");
 
@@ -215,7 +269,7 @@ public class AzureUserAssignedIdentityTests
             r => Assert.IsType<AzureStorageResource>(r),
             r => Assert.IsType<AzureUserAssignedIdentityResource>(r),
             r => Assert.IsType<ProjectResource>(r),
-            r => Assert.IsType<AzureProvisioningResource>(r));
+            r => Assert.IsType<AzureRoleAssignmentResource>(r));
 
         // Verify the identity resource is the only one that exists
         var identityResource = Assert.Single(model.Resources.OfType<AzureUserAssignedIdentityResource>());
@@ -227,8 +281,10 @@ public class AzureUserAssignedIdentityTests
         Assert.Same(identity.Resource, identityAnnotation.IdentityResource);
 
         // Verify the role assignment resource for the project
-        var roleAssignmentResource = Assert.Single(model.Resources.OfType<AzureProvisioningResource>(),
+        var roleAssignmentResource = Assert.Single(model.Resources.OfType<AzureRoleAssignmentResource>(),
             r => r.Name == "myapp-roles-mystorage");
+        Assert.Same(storage.Resource, roleAssignmentResource.TargetAzureResource);
+        Assert.Same(computeResource, roleAssignmentResource.OwnerResource);
 
         // Get the Bicep for all resources
         var deploymentTarget = Assert.Single(computeResource.Annotations.OfType<DeploymentTargetAnnotation>());
@@ -245,7 +301,7 @@ public class AzureUserAssignedIdentityTests
     public async Task WithAzureUserAssignedIdentity_NoEnvironment_ThrowsException()
     {
         // Arrange
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var storage = builder.AddAzureStorage("mystorage");
         var identity = builder.AddAzureUserAssignedIdentity("myidentity");
@@ -262,7 +318,7 @@ public class AzureUserAssignedIdentityTests
     public async Task WithAzureUserAssignedIdentity_WithRoleAssignments_MultipleProjects_Works()
     {
         // Arrange
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
 
         var env = builder.AddAzureContainerAppEnvironment("cae");
 
@@ -293,8 +349,8 @@ public class AzureUserAssignedIdentityTests
             r => Assert.IsType<AzureUserAssignedIdentityResource>(r),
             r => Assert.IsType<ProjectResource>(r),
             r => Assert.IsType<ProjectResource>(r),
-            r => Assert.True(r is AzureProvisioningResource { Name: "myapp-roles-mystorage" }),
-            r => Assert.True(r is AzureProvisioningResource { Name: "myapp2-roles-mystorage" }));
+            r => Assert.True(r is AzureRoleAssignmentResource { Name: "myapp-roles-mystorage" }),
+            r => Assert.True(r is AzureRoleAssignmentResource { Name: "myapp2-roles-mystorage" }));
 
         // Verify the identity resource is the only one that exists
         var identityResource = Assert.Single(model.Resources.OfType<AzureUserAssignedIdentityResource>());
@@ -309,10 +365,14 @@ public class AzureUserAssignedIdentityTests
         Assert.Same(identity.Resource, identityAnnotation2.IdentityResource);
 
         // Verify the role assignment resource for the project
-        var roleAssignmentResource = Assert.Single(model.Resources.OfType<AzureProvisioningResource>(),
+        var roleAssignmentResource = Assert.Single(model.Resources.OfType<AzureRoleAssignmentResource>(),
             r => r.Name == "myapp-roles-mystorage");
-        var roleAssignmentResource2 = Assert.Single(model.Resources.OfType<AzureProvisioningResource>(),
+        var roleAssignmentResource2 = Assert.Single(model.Resources.OfType<AzureRoleAssignmentResource>(),
             r => r.Name == "myapp2-roles-mystorage");
+        Assert.Same(storage.Resource, roleAssignmentResource.TargetAzureResource);
+        Assert.Same(computeResource, roleAssignmentResource.OwnerResource);
+        Assert.Same(storage.Resource, roleAssignmentResource2.TargetAzureResource);
+        Assert.Same(computeResource2, roleAssignmentResource2.OwnerResource);
         // Each project uses the same identity, but assigns different roles
         Assert.NotSame(roleAssignmentResource, roleAssignmentResource2);
 
@@ -350,7 +410,7 @@ public class AzureUserAssignedIdentityTests
     [Fact]
     public async Task AddAsExistingResource_RespectsExistingAzureResourceAnnotation_ForAzureUserAssignedIdentityResource()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var existingName = builder.AddParameter("existing-identity-name");
         var existingResourceGroup = builder.AddParameter("existing-identity-rg");
 
@@ -373,3 +433,4 @@ public class AzureUserAssignedIdentityTests
         public string ProjectPath => "some-path";
     }
 }
+#pragma warning restore CS0618
