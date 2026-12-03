@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.ApplicationModel.Docker;
 using Aspire.Hosting.Dotnet;
@@ -10,7 +11,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-#pragma warning disable ASPIREDOCKERFILEBUILDER001 // DockerfileBuilder is experimental
 #pragma warning disable ASPIREDOTNETPROJECT001 // AddDotnetProject is experimental
 #pragma warning disable ASPIREEXTENSION001 // WithLaunchToolArgs is experimental
 #pragma warning disable ASPIREPROJECTS001 // ProjectLaunchArgsOverrideAnnotation is experimental
@@ -198,7 +198,8 @@ public static class BlazorGatewayExtensions
                 ResourceType = "BlazorWasmApp",
                 State = KnownResourceStates.Waiting,
                 Properties = [
-                    new(CustomResourceKnownProperties.Source, Path.GetFileName(projectPath))
+                    new(CustomResourceKnownProperties.Source, Path.GetFileName(projectPath)),
+                    new(KnownProperties.Project.Path, projectPath)
                 ]
             })
             .ExcludeFromManifest();
@@ -222,7 +223,8 @@ public static class BlazorGatewayExtensions
                 ResourceType = "BlazorWasmApp",
                 State = KnownResourceStates.Waiting,
                 Properties = [
-                    new(CustomResourceKnownProperties.Source, Path.GetFileName(resolvedPath))
+                    new(CustomResourceKnownProperties.Source, Path.GetFileName(resolvedPath)),
+                    new(KnownProperties.Project.Path, resolvedPath)
                 ]
             })
             .ExcludeFromManifest();

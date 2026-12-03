@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire.Hosting.Utils;
 using Aspire.TestUtilities;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -37,6 +38,7 @@ public class DotnetProjectRunPropertiesResolverTests(ITestOutputHelper outputHel
                     ["BUILD_SECRET"] = errorMarker,
                 },
                 workspace.Path,
+                new TestFileSystemService().TempDirectory,
                 logger,
                 TestContext.Current.CancellationToken));
 
@@ -59,6 +61,8 @@ public class DotnetProjectRunPropertiesResolverTests(ITestOutputHelper outputHel
                 <RunCommand>dotnet</RunCommand>
                 <RunArguments>exec app.dll</RunArguments>
                 <RunWorkingDirectory>bin</RunWorkingDirectory>
+                <TargetPath>$(MSBuildProjectDirectory)/bin/app.dll</TargetPath>
+                <UseAppHost>false</UseAppHost>
               </PropertyGroup>
               <Target Name="ComputeRunArguments">
                 <Warning Text="A build diagnostic." />
@@ -71,9 +75,17 @@ public class DotnetProjectRunPropertiesResolverTests(ITestOutputHelper outputHel
             buildConfiguration: null,
             new Dictionary<string, string>(),
             workspace.Path,
+            new TestFileSystemService().TempDirectory,
             NullLogger.Instance,
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(new("dotnet", "exec app.dll", Path.Combine(workspace.Path, "bin")), result);
+        Assert.Equal(
+            new(
+                "dotnet",
+                "exec app.dll",
+                Path.Combine(workspace.Path, "bin"),
+                Path.Combine(workspace.Path, "bin", "app.dll"),
+                UseAppHost: false),
+            result);
     }
 }

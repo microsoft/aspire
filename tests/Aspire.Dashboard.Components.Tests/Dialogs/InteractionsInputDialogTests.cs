@@ -89,6 +89,50 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
     }
 
     [Theory]
+    [InlineData(InputType.Text, false, "fluent-text-input")]
+    [InlineData(InputType.SecretText, false, "fluent-text-input")]
+    [InlineData(InputType.Choice, false, "fluent-dropdown")]
+    [InlineData(InputType.Choice, true, "fluent-dropdown")]
+    [InlineData(InputType.Boolean, false, "fluent-checkbox")]
+    [InlineData(InputType.Number, false, "fluent-text-input")]
+    [InlineData(InputType.File, false, "fluent-button")]
+    public async Task Render_OnlyFirstInputHasAutofocus(InputType inputType, bool allowCustomChoice, string expectedElement)
+    {
+        var getCut = SetUpDialog(out var dialogService);
+        var interaction = new WatchInteractionsResponseUpdate
+        {
+            InteractionId = 1,
+            InputsDialog = new InteractionInputsDialog()
+        };
+        foreach (var name in new[] { "first", "second" })
+        {
+            interaction.InputsDialog.InputItems.Add(new InteractionInput
+            {
+                Name = name,
+                Label = name,
+                InputType = inputType,
+                AllowCustomChoice = allowCustomChoice
+            });
+        }
+        var viewModel = new InteractionsInputsDialogViewModel
+        {
+            Interaction = interaction,
+            Message = string.Empty,
+            DashboardClient = new TestDashboardClient(),
+            OnSubmitCallback = (_, _) => Task.CompletedTask
+        };
+
+        await dialogService.ShowDialogAsync<InteractionsInputDialog>(viewModel, new DialogParameters { Title = "Inputs" });
+        var cut = getCut();
+        var fields = cut.FindComponents<InteractionInputField>();
+
+        var autofocused = Assert.Single(fields[0].FindAll("[autofocus]"));
+        Assert.Equal(expectedElement, autofocused.LocalName);
+        Assert.Empty(fields[1].FindAll("[autofocus]"));
+        Assert.DoesNotContain(JSInterop.Invocations, i => i.Identifier == "Blazor._internal.domWrapper.focus");
+    }
+
+    [Theory]
     [InlineData(InputType.Text, true)]
     [InlineData(InputType.Text, false)]
     [InlineData(InputType.File, true)]
@@ -459,11 +503,11 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         Assert.Equal("Blue", option.GetAttribute("text"));
         Assert.Equal("Blu", Assert.Single(option.QuerySelectorAll("mark")).TextContent);
 
-        var component = Assert.Single(cut.FindComponents<FluentCombobox<SelectViewModel<string>, SelectViewModel<string>>>());
+        var component = Assert.Single(cut.FindComponents<FluentCombobox<SelectViewModel<string>, string>>());
         Assert.True(component.Instance.Immediate);
         Assert.Equal(FluentUIExtensions.InputDelay, component.Instance.ImmediateDelay);
         Assert.Null(component.Instance.OptionText!(null));
-        await component.InvokeAsync(() => component.Instance.ValueChanged.InvokeAsync(null));
+        await component.InvokeAsync(() => component.Instance.SelectedItemsChanged.InvokeAsync([]));
         Assert.Equal("blu", viewModel.Inputs[0].Value);
     }
 
@@ -482,12 +526,13 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         Assert.Single(cut.FindAll("fluent-dropdown[type='combobox'] fluent-option[freeform] output"));
         await cut.Find("fluent-dropdown[type='combobox']").FocusInAsync(new());
         await cut.Find("fluent-dropdown[type='combobox']").TriggerEventAsync("ontextimmediate", new ChangeEventArgs { Value = typedValue });
+        await cut.Find("fluent-dropdown[type='combobox']").TriggerEventAsync("ondropdownchange", new DropdownEventArgs { SelectedOptions = "", FreeformValue = typedValue });
         await cut.Find("fluent-dropdown[type='combobox']").FocusOutAsync(new());
 
         Assert.Equal(typedValue, viewModel.Inputs[0].Value);
-        var component = cut.FindComponent<FluentCombobox<SelectViewModel<string>, SelectViewModel<string>>>();
+        var component = cut.FindComponent<FluentCombobox<SelectViewModel<string>, string>>();
         Assert.Equal(typedValue, component.Instance.ImmediateText);
-        Assert.Equal(typedValue, component.Instance.Value?.Name);
+        Assert.Equal(typedValue, Assert.Single(component.Instance.SelectedItems).Name);
     }
 
     [Fact]
@@ -511,7 +556,7 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         await cut.Find("fluent-dropdown[type='combobox']").FocusOutAsync(new());
 
         Assert.Equal("blue", viewModel.Inputs[0].Value);
-        Assert.Equal("Blue", cut.FindComponent<FluentCombobox<SelectViewModel<string>, SelectViewModel<string>>>().Instance.ImmediateText);
+        Assert.Equal("Blue", cut.FindComponent<FluentCombobox<SelectViewModel<string>, string>>().Instance.ImmediateText);
         Assert.Equal(("blue", true), Assert.Single(updates));
     }
 
@@ -583,9 +628,9 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         update.InputsDialog.InputItems[0].ValidationErrors.Add("Choose another color.");
         await cut.InvokeAsync(() => viewModel.UpdateInteractionAsync(update));
 
-        var component = cut.FindComponent<FluentCombobox<SelectViewModel<string>, SelectViewModel<string>>>();
+        var component = cut.FindComponent<FluentCombobox<SelectViewModel<string>, string>>();
         Assert.Equal("blue", viewModel.Inputs[0].Value);
-        Assert.Equal("blue", component.Instance.Value?.Id);
+        Assert.Equal("blue", Assert.Single(component.Instance.SelectedItems).Id);
         Assert.Equal("Blue", component.Instance.ImmediateText);
         Assert.Equal("Choose another color.", Assert.Single(cut.FindComponent<EditForm>().Instance.EditContext!.GetValidationMessages()));
         Assert.Empty(updates);
@@ -605,8 +650,8 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         });
         var cut = getCut();
 
-        var component = Assert.Single(cut.FindComponents<FluentCombobox<SelectViewModel<string>, SelectViewModel<string>>>());
-        Assert.Equal(value, component.Instance.Value?.Id);
+        var component = Assert.Single(cut.FindComponents<FluentCombobox<SelectViewModel<string>, string>>());
+        Assert.Equal(value, Assert.Single(component.Instance.SelectedItems).Id);
         Assert.Equal(value, viewModel.Inputs[0].Value);
         Assert.Equal(expectedText, component.Instance.ImmediateText);
         Assert.Contains(JSInterop.Invocations, invocation =>
@@ -632,6 +677,127 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         Assert.Null(component.Instance.OptionText!(null));
         await component.InvokeAsync(() => component.Instance.ValueChanged.InvokeAsync(null));
         Assert.Equal(string.Empty, viewModel.Inputs[0].Value);
+    }
+
+    // https://github.com/microsoft/aspire/issues/18663
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Render_FileInputAfterUpload_BrowseButtonRemainsAvailableToReplaceFiles(bool allowMultipleFiles)
+    {
+        var getCut = SetUpDialog(out var dialogService);
+        var dashboardClient = new TestDashboardClient();
+        var interaction = new WatchInteractionsResponseUpdate
+        {
+            InteractionId = 1,
+            InputsDialog = new InteractionInputsDialog()
+        };
+        interaction.InputsDialog.InputItems.Add(new InteractionInput
+        {
+            Name = "artifact",
+            Label = "Artifact",
+            InputType = InputType.File,
+            AllowMultipleFiles = allowMultipleFiles,
+            Placeholder = "Browse files"
+        });
+        var viewModel = new InteractionsInputsDialogViewModel
+        {
+            Interaction = interaction,
+            Message = string.Empty,
+            DashboardClient = dashboardClient,
+            OnSubmitCallback = (_, _) => Task.CompletedTask
+        };
+        await dialogService.ShowDialogAsync<InteractionsInputDialog>(viewModel, new DialogParameters
+        {
+            Title = "Upload"
+        });
+        var cut = getCut();
+        var inputFile = cut.FindComponent<FluentInputFile>();
+
+        await cut.InvokeAsync(() => inputFile.Instance.OnInputFileChange.InvokeAsync(new InputFileChangeEventArgs([new TestBrowserFile("first.txt")])));
+
+        cut.WaitForAssertion(() =>
+        {
+            var uploadedFile = Assert.Single(cut.FindAll(".uploaded-file-container"));
+            Assert.Contains("first.txt", uploadedFile.TextContent, StringComparison.Ordinal);
+
+            // FluentInputFile opens the file picker from its anchor, so the anchor must stay rendered after an upload.
+            var browseButton = cut.Find("fluent-button[aria-label='Artifact']");
+            Assert.Equal(inputFile.Instance.AnchorId, browseButton.Id);
+            Assert.Contains("Browse files", browseButton.TextContent, StringComparison.Ordinal);
+            Assert.Empty(dashboardClient.ClearedFileInputs);
+        });
+
+        await cut.InvokeAsync(() => inputFile.Instance.OnInputFileChange.InvokeAsync(new InputFileChangeEventArgs([new TestBrowserFile("second.txt")])));
+
+        cut.WaitForAssertion(() =>
+        {
+            var uploadedFile = Assert.Single(cut.FindAll(".uploaded-file-container"));
+            Assert.Contains("second.txt", uploadedFile.TextContent, StringComparison.Ordinal);
+            Assert.Single(cut.FindAll("fluent-button[aria-label='Artifact']"));
+            Assert.Collection(
+                dashboardClient.ClearedFileInputs,
+                clearedInput => Assert.Equal((1, "artifact"), clearedInput));
+        });
+    }
+
+    [Fact]
+    public async Task Render_ControllingChoiceChangedDuringFileReplacement_SendsUpdateWithReplacementId()
+    {
+        var getCut = SetUpDialog(out var dialogService);
+        var replacementStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var replacement = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dashboardClient = new TestDashboardClient
+        {
+            OnUploadFileAsync = name =>
+            {
+                if (name == "first.txt")
+                {
+                    return Task.FromResult("first-id");
+                }
+
+                replacementStarted.SetResult();
+                return replacement.Task;
+            }
+        };
+        var updates = new List<(string Choice, string File, bool UpdateState)>();
+        var interaction = CreateChoiceViewModel(allowCustomChoice: true).Interaction;
+        interaction.InputsDialog.InputItems[0].UpdateStateOnChange = true;
+        interaction.InputsDialog.InputItems.Add(new InteractionInput { Name = "file", Label = "File", InputType = InputType.File });
+        await dialogService.ShowDialogAsync<InteractionsInputDialog>(new InteractionsInputsDialogViewModel
+        {
+            Interaction = interaction,
+            Message = string.Empty,
+            DashboardClient = dashboardClient,
+            OnSubmitCallback = (request, update) =>
+            {
+                var inputs = request.InputsDialog.InputItems;
+                updates.Add((inputs[0].Value, inputs[1].Value, update));
+                return Task.CompletedTask;
+            }
+        }, new DialogParameters { Title = "Upload" });
+        var cut = getCut();
+        var fileInput = cut.FindComponent<FluentInputFile>().Instance;
+        await cut.InvokeAsync(() => fileInput.OnInputFileChange.InvokeAsync(new InputFileChangeEventArgs([new TestBrowserFile("first.txt")])));
+        var upload = cut.InvokeAsync(() => fileInput.OnInputFileChange.InvokeAsync(new InputFileChangeEventArgs([new TestBrowserFile("replacement.txt")])));
+
+        try
+        {
+            await replacementStarted.Task.WaitAsync(DefaultWaitTimeout);
+            Assert.Equal((1, "file"), Assert.Single(dashboardClient.ClearedFileInputs));
+            var optionId = cut.Find("fluent-option[text='Blue']").Id;
+            await cut.Find("fluent-dropdown[type='combobox']").FocusInAsync(new());
+            await cut.Find("fluent-dropdown[type='combobox']").TriggerEventAsync("ondropdownchange", new DropdownEventArgs { SelectedOptions = optionId });
+            await cut.Find("fluent-dropdown[type='combobox']").FocusOutAsync(new());
+            Assert.Empty(updates);
+        }
+        finally
+        {
+            replacement.SetResult("replacement-id");
+        }
+        await upload;
+
+        Assert.Equal(("blue", """[{"Id":"replacement-id","Name":"replacement.txt"}]""", true), Assert.Single(updates));
     }
 
     [Theory]
@@ -748,15 +914,5 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
             DashboardClient = new TestDashboardClient(),
             OnSubmitCallback = onSubmit ?? ((_, _) => Task.CompletedTask)
         };
-    }
-
-    private sealed class TestBrowserFile(string name) : IBrowserFile
-    {
-        public string Name { get; } = name;
-        public DateTimeOffset LastModified { get; } = DateTimeOffset.UnixEpoch;
-        public long Size => 0;
-        public string ContentType => "text/plain";
-
-        public Stream OpenReadStream(long maxAllowedSize = 512000, CancellationToken cancellationToken = default) => new MemoryStream();
     }
 }

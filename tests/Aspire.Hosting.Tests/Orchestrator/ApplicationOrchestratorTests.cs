@@ -1,8 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES002
-
+#pragma warning disable CS0618 // Retain legacy project orchestration with synthetic metadata.
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.Dashboard;
 using Aspire.Hosting.Dcp;
@@ -23,6 +22,569 @@ namespace Aspire.Hosting.Tests.Orchestrator;
 [Trait("Partition", "3")]
 public class ApplicationOrchestratorTests(ITestOutputHelper testOutputHelper)
 {
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Starting")]
+    [InlineData("Running")]
+    [InlineData("FailedToStart")]
+    public async Task PreStartUrlParameterWaitRestoresLatestState(string? newerState)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var parameter = builder.AddParameter("region").Resource;
+        parameter.EnsureValueTask();
+        var first = builder.AddExecutable("first", "unused", ".").WithHttpEndpoint(targetPort: 8080);
+        var second = builder.AddExecutable("second", "unused", ".").WithHttpEndpoint(targetPort: 8081);
+        first.WithUrl(ReferenceExpression.Create($"{first.GetEndpoint("http")}/manage?region={parameter}"));
+        var port = 18080;
+        foreach (var resource in new[] { first, second })
+        {
+            var endpoint = resource.GetEndpoint("http").EndpointAnnotation;
+            endpoint.AllocatedEndpoint = new(endpoint, "localhost", port++);
+        }
+
+        using var app = builder.Build();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        var notifications = app.ResourceNotifications;
+        await notifications.PublishUpdateAsync(first.Resource, s => s);
+        await notifications.PublishUpdateAsync(second.Resource, s => s);
+        var orchestrator = CreateOrchestrator(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            notifications,
+            applicationEventing: builder.Eventing);
+
+        var allocation = orchestrator.PublishEndpointsAllocatedAsync(
+            [new(first.Resource, app.Services), new(second.Resource, app.Services)],
+            builder.Eventing, EventDispatchBehavior.BlockingSequential, cts.Token);
+        Assert.False(allocation.IsCompleted);
+        Assert.True(notifications.TryGetCurrentState(first.Resource.Name, out var waiting));
+        Assert.Equal(KnownResourceStates.UnresolvedParameters, waiting.Snapshot.State?.Text);
+        var unresolved = Assert.Single(waiting.Snapshot.Properties, p => p.Name == KnownProperties.Resource.UnresolvedParameters);
+        Assert.Equal(new[] { parameter.Name }, Assert.IsType<string[]>(unresolved.Value));
+        Assert.True(notifications.TryGetCurrentState(second.Resource.Name, out var sibling));
+        Assert.Empty(sibling.Snapshot.Urls);
+
+        ResourceStateSnapshot? latestState = newerState is not null ? new(newerState, null) : null;
+        if (latestState is not null)
+        {
+            await notifications.PublishUpdateAsync(first.Resource, s => s with { State = latestState });
+        }
+
+        await parameter.SetValueAsync("west");
+        await allocation.DefaultTimeout();
+        Assert.True(notifications.TryGetCurrentState(first.Resource.Name, out var completed));
+        Assert.Equal(latestState, completed.Snapshot.State);
+        Assert.Empty(completed.Snapshot.Properties);
+        Assert.Collection(completed.Snapshot.Urls,
+            url => Assert.Equal("http://localhost:18080", url.Url),
+            url => Assert.Equal("http://localhost:18080/manage?region=west", url.Url));
+        Assert.True(notifications.TryGetCurrentState(second.Resource.Name, out var siblingCompleted));
+        Assert.Equal("http://localhost:18081", Assert.Single(siblingCompleted.Snapshot.Urls).Url);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UrlCallbackCannotWaitForUnfinishedBrowserOrigins(bool ownEndpoint)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var first = builder.AddExecutable("first", "unused", ".").WithHttpEndpoint();
+        var second = builder.AddExecutable("second", "unused", ".").WithHttpEndpoint();
+        var requested = ownEndpoint ? first : second;
+        first.WithUrls(async context =>
+        {
+            await Task.Yield();
+            await requested.GetEndpoint("http").BrowserOrigins.GetValueAsync(context.CancellationToken);
+        });
+        foreach (var resource in new[] { first, second })
+        {
+            var endpoint = resource.GetEndpoint("http").EndpointAnnotation;
+            endpoint.AllocatedEndpoint = new(endpoint, "localhost", 8080);
+        }
+        using var app = builder.Build();
+        var orchestrator = CreateOrchestrator(app.Services.GetRequiredService<DistributedApplicationModel>(), ResourceNotificationServiceTestHelpers.Create(),
+            applicationEventing: builder.Eventing);
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+
+        await orchestrator.PublishEndpointsAllocatedAsync(
+            [new(first.Resource, app.Services), new(second.Resource, app.Services)],
+            builder.Eventing, EventDispatchBehavior.BlockingSequential, cts.Token).DefaultTimeout();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await first.GetEndpoint("http").BrowserOrigins.GetValueAsync(cts.Token));
+        Assert.Equal(
+            $"The URL callback for resource 'first' cannot resolve browser origins for endpoint 'http' " +
+            $"on resource '{requested.Resource.Name}' before its URLs are finalized. Read browser origins after URL callbacks complete, " +
+            "for example in a ResourceEndpointsAllocatedEvent handler.", error.Message);
+        Assert.Equal("http://localhost:8080", await second.GetEndpoint("http").BrowserOrigins.GetValueAsync(cts.Token));
+    }
+
+    [Fact]
+    public async Task UrlCallbackCanReadAlreadyFinalizedBrowserOrigins()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var first = builder.AddExecutable("first", "unused", ".").WithHttpEndpoint()
+            .WithUrlForEndpoint("http", url => url.Url = "https://first.example/app");
+        var second = builder.AddExecutable("second", "unused", ".").WithHttpEndpoint();
+        string? observed = null;
+        second.WithUrls(async context =>
+        {
+            observed = await first.GetEndpoint("http").BrowserOrigins.GetValueAsync(context.CancellationToken);
+        });
+        foreach (var resource in new[] { first, second })
+        {
+            var endpoint = resource.GetEndpoint("http").EndpointAnnotation;
+            endpoint.AllocatedEndpoint = new(endpoint, "localhost", 8080);
+        }
+        using var app = builder.Build();
+        var orchestrator = CreateOrchestrator(app.Services.GetRequiredService<DistributedApplicationModel>(), ResourceNotificationServiceTestHelpers.Create(),
+            applicationEventing: builder.Eventing);
+
+        await orchestrator.PublishEndpointsAllocatedAsync(
+            [new(first.Resource, app.Services), new(second.Resource, app.Services)],
+            builder.Eventing, EventDispatchBehavior.BlockingSequential, default).DefaultTimeout();
+
+        Assert.Equal("https://first.example,http://localhost:8080", observed);
+        Assert.Equal("http://localhost:8080", await second.GetEndpoint("http").BrowserOrigins.GetValueAsync());
+    }
+
+    [Fact]
+    public async Task UrlCallbackScopeDoesNotLeakIntoOutlivingTasks()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var first = builder.AddExecutable("first", "unused", ".").WithHttpEndpoint();
+        var second = builder.AddExecutable("second", "unused", ".").WithHttpEndpoint();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var readStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<string?>? inheritedRead = null;
+        first.WithUrls(context =>
+        {
+            inheritedRead = Task.Run(async () =>
+            {
+                await release.Task.WaitAsync(context.CancellationToken);
+                var read = second.GetEndpoint("http").BrowserOrigins.GetValueAsync(context.CancellationToken).AsTask();
+                readStarted.SetResult();
+                return await read;
+            });
+        });
+        foreach (var resource in new[] { first, second })
+        {
+            var endpoint = resource.GetEndpoint("http").EndpointAnnotation;
+            endpoint.AllocatedEndpoint = new(endpoint, "localhost", 8080);
+        }
+        using var app = builder.Build();
+        var orchestrator = CreateOrchestrator(app.Services.GetRequiredService<DistributedApplicationModel>(), ResourceNotificationServiceTestHelpers.Create(),
+            applicationEventing: builder.Eventing);
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+
+        await orchestrator.PublishEndpointsAllocatedAsync([new(first.Resource, app.Services)],
+            builder.Eventing, EventDispatchBehavior.BlockingSequential, cts.Token).DefaultTimeout();
+        release.SetResult();
+        await readStarted.Task.DefaultTimeout();
+        Assert.NotNull(inheritedRead);
+        Assert.False(inheritedRead.IsCompleted);
+
+        await orchestrator.PublishEndpointsAllocatedAsync([new(second.Resource, app.Services)],
+            builder.Eventing, EventDispatchBehavior.BlockingSequential, cts.Token).DefaultTimeout();
+
+        Assert.Equal("http://localhost:8080", await inheritedRead.DefaultTimeout());
+    }
+
+    [Fact]
+    public async Task UrlCallbackFailureDoesNotLeakScopeIntoOrdinaryResolution()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var resource = builder.AddExecutable("resource", "unused", ".").WithHttpEndpoint()
+            .WithUrls(_ => throw new InvalidOperationException("Callback failed."));
+        var other = builder.AddExecutable("other", "unused", ".").WithHttpEndpoint();
+        foreach (var item in new[] { resource, other })
+        {
+            var endpoint = item.GetEndpoint("http").EndpointAnnotation;
+            endpoint.AllocatedEndpoint = new(endpoint, "localhost", 8080);
+        }
+        using var app = builder.Build();
+        var orchestrator = CreateOrchestrator(app.Services.GetRequiredService<DistributedApplicationModel>(), ResourceNotificationServiceTestHelpers.Create(),
+            applicationEventing: builder.Eventing);
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+
+        await orchestrator.PublishEndpointsAllocatedAsync([new(resource.Resource, app.Services)],
+            builder.Eventing, EventDispatchBehavior.BlockingSequential, cts.Token).DefaultTimeout();
+        var pending = other.GetEndpoint("http").BrowserOrigins.GetValueAsync(cts.Token).AsTask();
+        Assert.False(pending.IsCompleted);
+        await orchestrator.PublishEndpointsAllocatedAsync([new(other.Resource, app.Services)],
+            builder.Eventing, EventDispatchBehavior.BlockingSequential, cts.Token).DefaultTimeout();
+
+        Assert.Equal("http://localhost:8080", await pending.DefaultTimeout());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CodespacesProjectionFinalizesOriginsBeforeAllocationObservers(bool codespaces)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Configuration["CODESPACES"] = codespaces.ToString();
+        builder.Configuration["CODESPACE_NAME"] = "test-codespace";
+        builder.Configuration["GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN"] = "app.github.dev";
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithHttpEndpoint(targetPort: 8080)
+            .WithUrlForEndpoint("http", url => url.Url = "/path?x=1#fragment")
+            .WithUrlForEndpoint("http", _ => new() { Url = "http://localhost:8080/secondary", DisplayLocation = UrlDisplayLocation.DetailsOnly });
+        var endpoint = frontend.GetEndpoint("http");
+        endpoint.EndpointAnnotation.AllocatedEndpoint = new(endpoint.EndpointAnnotation, "localhost", 8080);
+        var containerAllocation = new AllocatedEndpoint(endpoint.EndpointAnnotation, "frontend.internal", 8080,
+            EndpointBindingMode.SingleAddress, networkId: KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+        endpoint.EndpointAnnotation.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.DefaultAspireContainerNetwork, containerAllocation);
+        string? observed = null;
+        frontend.OnResourceEndpointsAllocated(async (_, _, ct) =>
+        {
+            observed = await endpoint.BrowserOrigins.GetValueAsync(ct);
+        });
+        using var app = builder.Build();
+        var origin = codespaces ? "https://test-codespace-8080.app.github.dev" : "http://localhost:8080";
+        var origins = codespaces ? $"{origin},http://localhost:8080" : origin;
+
+        await builder.Eventing.PublishResourceEndpointsAllocatedAsync(new(frontend.Resource, app.Services), default);
+
+        Assert.Equal(origins, observed);
+        Assert.Equal(origins, await endpoint.BrowserOrigins.GetValueAsync(default));
+        Assert.Equal("http://localhost:8080", endpoint.Url);
+        Assert.Same(containerAllocation, await endpoint.EndpointAnnotation.AllAllocatedEndpoints.GetAllocatedEndpointAsync(KnownNetworkIdentifiers.DefaultAspireContainerNetwork));
+        Assert.Equal([$"{origin}/path?x=1#fragment", $"{origin}/secondary"],
+            frontend.Resource.Annotations.OfType<ResourceUrlAnnotation>().Select(url => url.Url));
+        Assert.True(app.ResourceNotifications.TryGetCurrentState(frontend.Resource.Name, out var state));
+        Assert.Equal([$"{origin}/path?x=1#fragment", $"{origin}/secondary"], state.Snapshot.Urls.Select(url => url.Url));
+    }
+
+    [Fact]
+    public async Task CodespacesProjectionPreservesCustomizedPublicOrigins()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Configuration["CODESPACES"] = "true";
+        builder.Configuration["CODESPACE_NAME"] = "test-codespace";
+        builder.Configuration["GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN"] = "app.github.dev";
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithHttpEndpoint(targetPort: 8080)
+            .WithUrlForEndpoint("http", url => url.Url = "https://custom.example/path?x=1#fragment")
+            .WithUrlForEndpoint("http", _ => new() { Url = "http://localhost:8080/secondary", DisplayLocation = UrlDisplayLocation.DetailsOnly });
+        var endpoint = frontend.GetEndpoint("http");
+        endpoint.EndpointAnnotation.AllocatedEndpoint = new(endpoint.EndpointAnnotation, "localhost", 8080);
+        using var app = builder.Build();
+
+        await builder.Eventing.PublishResourceEndpointsAllocatedAsync(new(frontend.Resource, app.Services), default);
+
+        Assert.Equal("https://custom.example,https://test-codespace-8080.app.github.dev,http://localhost:8080",
+            await endpoint.BrowserOrigins.GetValueAsync(default));
+        Assert.Equal(["https://custom.example/path?x=1#fragment", "https://test-codespace-8080.app.github.dev/secondary"],
+            frontend.Resource.Annotations.OfType<ResourceUrlAnnotation>().Select(url => url.Url));
+    }
+
+    [Theory]
+    [InlineData(EventDispatchBehavior.BlockingSequential)]
+    [InlineData(EventDispatchBehavior.BlockingConcurrent)]
+    [InlineData(EventDispatchBehavior.NonBlockingSequential)]
+    [InlineData(EventDispatchBehavior.NonBlockingConcurrent)]
+    public async Task BrowserUrlIsFinalizedBeforeAllocationEventHandlers(EventDispatchBehavior dispatchBehavior)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var callbackCount = 0;
+        var callbackEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completeCallback = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var observed = new TaskCompletionSource<(bool Finalized, string? Origin)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithHttpEndpoint()
+            .WithUrls(async context =>
+            {
+                callbackEntered.SetResult();
+                await completeCallback.Task.WaitAsync(context.CancellationToken);
+                context.Urls[0].Url = "https://frontend.example/app";
+                Interlocked.Increment(ref callbackCount);
+            });
+        var browserEndpoint = frontend.GetEndpoint("http").BrowserOrigins;
+        frontend.OnResourceEndpointsAllocated(async (_, _, ct) =>
+        {
+            var finalized = Volatile.Read(ref callbackCount) == 1;
+            var origin = await browserEndpoint.GetValueAsync(ct);
+            observed.SetResult((finalized, origin));
+        });
+        var endpoint = frontend.GetEndpoint("http").EndpointAnnotation;
+        endpoint.AllocatedEndpoint = new(endpoint, "localhost", 8080);
+
+        using var app = builder.Build();
+        var orchestrator = CreateOrchestrator(app.Services.GetRequiredService<DistributedApplicationModel>(), ResourceNotificationServiceTestHelpers.Create(),
+            applicationEventing: builder.Eventing);
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+
+        var publish = orchestrator.PublishEndpointsAllocatedAsync(
+            [new(frontend.Resource, app.Services)], builder.Eventing, dispatchBehavior, cts.Token);
+        try
+        {
+            await callbackEntered.Task.DefaultTimeout();
+            Assert.False(publish.IsCompleted);
+
+            Assert.False(observed.Task.IsCompleted);
+        }
+        finally
+        {
+            completeCallback.SetResult();
+        }
+        await publish.DefaultTimeout();
+
+        Assert.Equal((true, "https://frontend.example,http://localhost:8080"), await observed.Task.DefaultTimeout());
+        Assert.Equal(1, callbackCount);
+    }
+
+    [Theory]
+    [InlineData(null, "localhost", null, "http://localhost:8080")]
+    [InlineData("http://myapp-apphost.dev.localhost:18888", "localhost", null, "http://frontend-myapp.dev.localhost:8080")]
+    [InlineData(null, "custom.localhost", null, "http://custom.localhost:8080")]
+    [InlineData(null, "localhost", "/swagger?x=1#top", "http://localhost:8080")]
+    [InlineData(null, "localhost", "https://frontend.example:9443/swagger?x=1#top", "https://frontend.example:9443")]
+    [InlineData(null, "localhost", "https://frontend.example:443/swagger", "https://frontend.example")]
+    [InlineData(null, "localhost", "http://frontend.example:80/swagger", "http://frontend.example")]
+    [InlineData(null, "localhost", "http://[::1]:8081/swagger", "http://[::1]:8081")]
+    [InlineData(null, "localhost", "https://b\u00fccher.example/app?x=1#top", "https://xn--bcher-kva.example")]
+    [InlineData(null, "localhost", "HTTPS://XN--BCHER-KVA.EXAMPLE:443/app", "https://xn--bcher-kva.example")]
+    [InlineData(null, "localhost", "https://b\u00fccher.example:9443/app", "https://xn--bcher-kva.example:9443")]
+    [InlineData(null, "localhost", "https://[::1]:443/app", "https://[::1]")]
+    [InlineData(null, "localhost", "http://127.0.0.1:80/app", "http://127.0.0.1")]
+    [InlineData(null, "localhost", "https://reader@frontend.example/app?x=1#top", "https://frontend.example")]
+    public async Task BrowserUrlResolvesCustomizedOrigin(string? dashboardUrl, string targetHost, string? customUrl, string expectedOrigin)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithHttpEndpoint();
+        if (customUrl is not null)
+        {
+            frontend.WithUrlForEndpoint("http", url => url.Url = customUrl);
+        }
+        var endpoint = frontend.GetEndpoint("http").EndpointAnnotation;
+        endpoint.TargetHost = targetHost;
+        endpoint.AllocatedEndpoint = new(endpoint, "localhost", 8080);
+        var containerAllocation = new AllocatedEndpoint(endpoint, "frontend.dev.internal", 5000,
+            EndpointBindingMode.SingleAddress, networkId: KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+        endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.DefaultAspireContainerNetwork, containerAllocation);
+        var browserEndpoint = frontend.GetEndpoint("http").BrowserOrigins;
+        var backend = builder.AddContainer("backend", "unused")
+            .WithEnvironment("FRONTEND_ORIGIN", browserEndpoint)
+            .WithEnvironment("HOST_ENDPOINT", frontend.GetEndpoint("http", KnownNetworkIdentifiers.LocalhostNetwork))
+            .WithEnvironment("SERVICE_ENDPOINT", frontend.GetEndpoint("http"));
+
+        using var app = builder.Build();
+        var notifications = ResourceNotificationServiceTestHelpers.Create();
+        var orchestrator = CreateOrchestrator(app.Services.GetRequiredService<DistributedApplicationModel>(), notifications,
+            applicationEventing: builder.Eventing, dashboardOptions: new() { DashboardUrl = dashboardUrl });
+
+        var pendingOrigin = browserEndpoint.GetValueAsync();
+        Assert.False(pendingOrigin.IsCompleted);
+
+        await orchestrator.PublishEndpointsAllocatedAsync([new(frontend.Resource, app.Services)], builder.Eventing, EventDispatchBehavior.BlockingSequential, default);
+
+        var expectedOrigins = expectedOrigin == "http://localhost:8080"
+            ? expectedOrigin : $"{expectedOrigin},http://localhost:8080";
+        Assert.Equal(expectedOrigins, await pendingOrigin.DefaultTimeout());
+        Assert.Equal(expectedOrigins, await browserEndpoint.GetValueAsync());
+        Assert.Equal("http://localhost:8080", frontend.GetEndpoint("http").Url);
+        Assert.Same(containerAllocation, await endpoint.AllAllocatedEndpoints.GetAllocatedEndpointAsync(KnownNetworkIdentifiers.DefaultAspireContainerNetwork));
+        var environment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(backend.Resource, DistributedApplicationOperation.Run, app.Services).DefaultTimeout();
+        Assert.Equal(expectedOrigins, environment["FRONTEND_ORIGIN"]);
+        Assert.Equal("http://localhost:8080", environment["HOST_ENDPOINT"]);
+        Assert.Equal("http://frontend.dev.internal:5000", environment["SERVICE_ENDPOINT"]);
+        var primaryUrl = frontend.Resource.Annotations.OfType<ResourceUrlAnnotation>().First();
+        if (customUrl is not null)
+        {
+            Assert.Equal(customUrl.StartsWith('/') ? $"http://localhost:8080{customUrl}" : customUrl, primaryUrl.Url);
+        }
+        else
+        {
+            Assert.Equal(expectedOrigin, new Uri(primaryUrl.Url).GetLeftPart(UriPartial.Authority));
+        }
+    }
+
+    [Fact]
+    public async Task BrowserUrlsUseDisplayOrderAndExcludeCrossResourceLinks()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var frontend = builder.AddExecutable("frontend", "unused", ".")
+            .WithHttpEndpoint()
+            .WithUrlForEndpoint("http", url => url.Url = "https://frontend.example/app")
+            .WithUrlForEndpoint("http", _ => new() { Url = "https://frontend.example/swagger" })
+            .WithUrlForEndpoint("http", _ => new() { Url = "https://admin.example", DisplayOrder = 1000 })
+            .WithUrls(context => context.Urls.Reverse());
+        var manager = builder.AddExecutable("manager", "unused", ".")
+            .WithUrlForEndpoint(frontend.GetEndpoint("http"), url => url.Url = "https://manager.example/admin");
+        var endpoint = frontend.GetEndpoint("http").EndpointAnnotation;
+        endpoint.AllocatedEndpoint = new(endpoint, "localhost", 8080);
+
+        using var app = builder.Build();
+        var orchestrator = CreateOrchestrator(app.Services.GetRequiredService<DistributedApplicationModel>(), ResourceNotificationServiceTestHelpers.Create(),
+            applicationEventing: builder.Eventing);
+
+        await orchestrator.PublishEndpointsAllocatedAsync([new(frontend.Resource, app.Services)], builder.Eventing, EventDispatchBehavior.BlockingSequential, default);
+        await orchestrator.PublishEndpointsAllocatedAsync([new(manager.Resource, app.Services)], builder.Eventing, EventDispatchBehavior.BlockingSequential, default);
+
+        Assert.Equal("https://admin.example,https://frontend.example,http://localhost:8080", await frontend.GetEndpoint("http").BrowserOrigins.GetValueAsync());
+        Assert.Equal("https://manager.example/admin", Assert.Single(manager.Resource.Annotations.OfType<ResourceUrlAnnotation>()).Url);
+    }
+
+    [Fact]
+    public async Task BrowserUrlWaitsForUrlCallbackCompletion()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var callbackEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completeCallback = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithHttpEndpoint()
+            .WithUrls(async context =>
+            {
+                callbackEntered.SetResult();
+                await completeCallback.Task;
+                context.Urls[0].Url = "https://frontend.example/app";
+            });
+        var endpoint = frontend.GetEndpoint("http").EndpointAnnotation;
+        endpoint.AllocatedEndpoint = new(endpoint, "localhost", 8080);
+
+        using var app = builder.Build();
+        var orchestrator = CreateOrchestrator(app.Services.GetRequiredService<DistributedApplicationModel>(), ResourceNotificationServiceTestHelpers.Create(),
+            applicationEventing: builder.Eventing);
+
+        var pendingOrigin = frontend.GetEndpoint("http").BrowserOrigins.GetValueAsync();
+        var publish = orchestrator.PublishEndpointsAllocatedAsync([new(frontend.Resource, app.Services)], builder.Eventing, EventDispatchBehavior.BlockingSequential, default);
+        await callbackEntered.Task.DefaultTimeout();
+        try
+        {
+            Assert.False(pendingOrigin.IsCompleted);
+        }
+        finally
+        {
+            completeCallback.SetResult();
+        }
+        await publish.DefaultTimeout();
+
+        Assert.Equal("https://frontend.example,http://localhost:8080", await pendingOrigin.DefaultTimeout());
+    }
+
+    [Fact]
+    public async Task BrowserUrlsUseReplacementAnnotations()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithHttpEndpoint()
+            .WithUrls(context =>
+            {
+                var original = context.Urls[0];
+                context.Urls[0] = new ResourceUrlAnnotation
+                {
+                    Endpoint = original.Endpoint,
+                    Url = "https://frontend.example/app",
+                    DisplayOrder = 10
+                };
+            });
+        var endpoint = frontend.GetEndpoint("http").EndpointAnnotation;
+        endpoint.AllocatedEndpoint = new(endpoint, "localhost", 8080);
+        using var app = builder.Build();
+        var orchestrator = CreateOrchestrator(app.Services.GetRequiredService<DistributedApplicationModel>(), ResourceNotificationServiceTestHelpers.Create(),
+            applicationEventing: builder.Eventing);
+
+        await orchestrator.PublishEndpointsAllocatedAsync([new(frontend.Resource, app.Services)], builder.Eventing, EventDispatchBehavior.BlockingSequential, default);
+
+        var origins = frontend.GetEndpoint("http").BrowserOrigins;
+        Assert.Equal("https://frontend.example,http://localhost:8080", await origins.GetValueAsync());
+        Assert.Equal("http://localhost:8080", frontend.GetEndpoint("http").Url);
+    }
+
+    [Fact]
+    public async Task BrowserUrlCallbackFailureCompletesWaiters()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithHttpEndpoint();
+        var browserEndpoint = frontend.GetEndpoint("http").BrowserOrigins;
+        frontend.WithUrls(_ => throw new InvalidOperationException("URL customization failed."));
+        var endpoint = frontend.GetEndpoint("http").EndpointAnnotation;
+        endpoint.AllocatedEndpoint = new(endpoint, "localhost", 8080);
+
+        using var app = builder.Build();
+        var orchestrator = CreateOrchestrator(app.Services.GetRequiredService<DistributedApplicationModel>(), ResourceNotificationServiceTestHelpers.Create(),
+            applicationEventing: builder.Eventing);
+
+        var pendingOrigin = browserEndpoint.GetValueAsync();
+        await orchestrator.PublishEndpointsAllocatedAsync([new(frontend.Resource, app.Services)], builder.Eventing, EventDispatchBehavior.BlockingSequential, default).DefaultTimeout();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () => await pendingOrigin.DefaultTimeout());
+        Assert.Equal("URL customization failed.", exception.Message);
+        Assert.Equal("http://localhost:8080", frontend.GetEndpoint("http").Url);
+    }
+
+    [Theory]
+    [InlineData("mailto:frontend@example.com")]
+    [InlineData("swagger")]
+    public async Task InvalidBrowserOriginPreservesDashboardLinks(string invalidUrl)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithHttpEndpoint()
+            .WithUrlForEndpoint("http", url => url.Url = invalidUrl)
+            .WithHttpsEndpoint()
+            .WithUrlForEndpoint("https", url => url.Url = "https://frontend.example/home");
+        var endpoint = frontend.GetEndpoint("http").EndpointAnnotation;
+        endpoint.AllocatedEndpoint = new(endpoint, "localhost", 8080);
+        var httpsEndpoint = frontend.GetEndpoint("https").EndpointAnnotation;
+        httpsEndpoint.AllocatedEndpoint = new(httpsEndpoint, "localhost", 8443);
+
+        using var app = builder.Build();
+        var orchestrator = CreateOrchestrator(app.Services.GetRequiredService<DistributedApplicationModel>(), ResourceNotificationServiceTestHelpers.Create(),
+            applicationEventing: builder.Eventing);
+
+        await orchestrator.PublishEndpointsAllocatedAsync([new(frontend.Resource, app.Services)], builder.Eventing, EventDispatchBehavior.BlockingSequential, default);
+
+        Assert.Equal("http://localhost:8080", await frontend.GetEndpoint("http").BrowserOrigins.GetValueAsync().DefaultTimeout());
+        Assert.Equal("https://frontend.example,https://localhost:8443", await frontend.GetEndpoint("https").BrowserOrigins.GetValueAsync().DefaultTimeout());
+        Assert.Equal([invalidUrl, "https://frontend.example/home"],
+            frontend.Resource.Annotations.OfType<ResourceUrlAnnotation>().Select(url => url.Url));
+    }
+
+    [Fact]
+    public async Task BrowserOriginsRetainAllocatedEndpointWhenDisplayLinksAreRemoved()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithHttpEndpoint()
+            .WithUrls(context => context.Urls.Clear());
+        var endpoint = frontend.GetEndpoint("http").EndpointAnnotation;
+        endpoint.AllocatedEndpoint = new(endpoint, "localhost", 8080);
+
+        using var app = builder.Build();
+        var orchestrator = CreateOrchestrator(app.Services.GetRequiredService<DistributedApplicationModel>(), ResourceNotificationServiceTestHelpers.Create(),
+            applicationEventing: builder.Eventing);
+
+        await orchestrator.PublishEndpointsAllocatedAsync([new(frontend.Resource, app.Services)], builder.Eventing, EventDispatchBehavior.BlockingSequential, default);
+
+        Assert.Equal("http://localhost:8080", await frontend.GetEndpoint("http").BrowserOrigins.GetValueAsync());
+        Assert.Empty(frontend.Resource.Annotations.OfType<ResourceUrlAnnotation>());
+    }
+
+    [Fact]
+    public async Task BrowserUrlCanRecoverFromUrlCallbackFailure()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var failCallback = true;
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithHttpEndpoint()
+            .WithUrls(context =>
+            {
+                if (failCallback)
+                {
+                    throw new InvalidOperationException("URL customization failed.");
+                }
+                context.Urls[0].Url = "https://frontend.example/app";
+            });
+        var endpoint = frontend.GetEndpoint("http").EndpointAnnotation;
+        endpoint.AllocatedEndpoint = new(endpoint, "localhost", 8080);
+        var browserEndpoint = frontend.GetEndpoint("http").BrowserOrigins;
+
+        using var app = builder.Build();
+        var orchestrator = CreateOrchestrator(app.Services.GetRequiredService<DistributedApplicationModel>(), ResourceNotificationServiceTestHelpers.Create(),
+            applicationEventing: builder.Eventing);
+
+        await orchestrator.PublishEndpointsAllocatedAsync([new(frontend.Resource, app.Services)], builder.Eventing, EventDispatchBehavior.BlockingSequential, default);
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await browserEndpoint.GetValueAsync());
+
+        failCallback = false;
+        await orchestrator.PublishEndpointsAllocatedAsync([new(frontend.Resource, app.Services)], builder.Eventing, EventDispatchBehavior.BlockingSequential, default);
+
+        Assert.Equal("https://frontend.example,http://localhost:8080", await browserEndpoint.GetValueAsync());
+    }
+
     [Theory]
     [InlineData("Waiting")]
     [InlineData("Starting")]
@@ -494,13 +1056,214 @@ public class ApplicationOrchestratorTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task ConnectionStringAvailableEventUsesCustomConnectionStringResolver()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        builder.WithTestAndResourceLogging(testOutputHelper);
+
+        var resource = builder.AddResource(new TestResourceWithConnectionString("test-resource", "runtime-connection-string")
+        {
+            ConnectionStringExpression = ReferenceExpression.Create($"expression-connection-string")
+        });
+
+        using var app = builder.Build();
+        var distributedAppModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var resourceNotificationService = ResourceNotificationServiceTestHelpers.Create();
+        var applicationEventing = new DistributedApplicationEventing();
+        var appOrchestrator = CreateOrchestrator(distributedAppModel, notificationService: resourceNotificationService, applicationEventing: applicationEventing);
+        await appOrchestrator.RunApplicationAsync();
+
+        await applicationEventing.PublishAsync(new ConnectionStringAvailableEvent(resource.Resource, app.Services), CancellationToken.None);
+
+        Assert.True(resourceNotificationService.TryGetCurrentState(resource.Resource.Name, out var currentState));
+        var connectionString = Assert.Single(currentState.Snapshot.Properties, p => p.Name == KnownProperties.Resource.ConnectionString);
+        Assert.Equal("runtime-connection-string", connectionString.Value);
+    }
+
+    [Theory]
+    [InlineData("direct")]
+    [InlineData("context-free-value-provider")]
+    [InlineData("postgres-redirect")]
+    [InlineData("redis-redirect")]
+    public async Task ContextualConnectionStringResolutionPreservesLegacyCustomResolvers(string source)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var unused = builder.AddParameter("unused-by-resolver");
+        unused.Resource.EnsureValueTask();
+        var custom = builder.AddResource(new TestResourceWithConnectionString("custom", "runtime-connection-string")
+        {
+            ConnectionStringExpression = ReferenceExpression.Create($"{unused}")
+        });
+        IResourceWithConnectionString resource = source switch
+        {
+            "postgres-redirect" => builder.AddPostgres("postgres")
+                .WithAnnotation(new ConnectionStringRedirectAnnotation(custom.Resource)).Resource,
+            "redis-redirect" => builder.AddRedis("redis")
+                .WithAnnotation(new ConnectionStringRedirectAnnotation(custom.Resource)).Resource,
+            _ => custom.Resource
+        };
+        var caller = builder.AddExecutable("caller", "unused", ".").Resource;
+        using var app = builder.Build();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        var context = new ValueProviderContext
+        {
+            ExecutionContext = builder.ExecutionContext,
+            Caller = caller,
+            Network = KnownNetworkIdentifiers.LocalhostNetwork
+        };
+
+        var read = source == "context-free-value-provider"
+            ? resource.GetValueAsync(cts.Token)
+            : resource.GetConnectionStringAsync(context, cts.Token);
+        Assert.True(read.IsCompletedSuccessfully);
+        Assert.Equal("runtime-connection-string", await read);
+        Assert.False(unused.Resource.WaitForValueTcs!.Task.IsCompleted);
+    }
+
+    [Theory]
+    [InlineData("postgres")]
+    [InlineData("postgres-database")]
+    [InlineData("redis")]
+    [InlineData("mysql")]
+    [InlineData("mysql-database")]
+    [InlineData("valkey")]
+    [InlineData("mongodb")]
+    [InlineData("mongodb-database")]
+    [InlineData("publisher")]
+    public async Task ConnectionStringAvailableEventReportsMissingPasswordBeforeStarting(string source)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var password = builder.AddParameter("password", secret: true);
+        password.Resource.EnsureValueTask();
+        IResourceWithConnectionString resource = source switch
+        {
+            "postgres" => builder.AddPostgres("database", password: password).Resource,
+            "postgres-database" => builder.AddPostgres("server", password: password).AddDatabase("database").Resource,
+            "redis" => builder.AddRedis("database", password: password).Resource,
+            "mysql" => builder.AddMySql("database", password: password).Resource,
+            "mysql-database" => builder.AddMySql("server", password: password).AddDatabase("database").Resource,
+            "valkey" => builder.AddValkey("database", password: password).Resource,
+            "mongodb" => builder.AddMongoDB("database", password: password).Resource,
+            "mongodb-database" => builder.AddMongoDB("server", password: password).AddDatabase("database").Resource,
+            _ => builder.AddResource(new PostgresServerResource("database", null, password.Resource))
+                .WithEndpoint(targetPort: 5432, scheme: "tcp", name: "tcp").Resource
+        };
+        var endpointResource = resource is IResourceWithParent child ? child.Parent : resource;
+        var endpoint = Assert.Single(endpointResource.Annotations.OfType<EndpointAnnotation>());
+        endpoint.AllocatedEndpoint = new(endpoint, "localhost", 2000);
+        using var app = builder.Build();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        var notifications = app.ResourceNotifications;
+        var events = new DcpExecutorEvents();
+        var beforeStartReached = false;
+        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(resource, (_, _) =>
+        {
+            beforeStartReached = true;
+            return Task.CompletedTask;
+        });
+        var orchestrator = CreateOrchestrator(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            notifications, dcpEvents: events, applicationEventing: builder.Eventing);
+        await orchestrator.RunApplicationAsync();
+        await notifications.PublishUpdateAsync(resource, s => s);
+
+        var startup = StartAsync();
+        Assert.False(startup.IsCompleted);
+        Assert.False(beforeStartReached);
+        Assert.True(notifications.TryGetCurrentState(resource.Name, out var waiting));
+        Assert.Equal(KnownResourceStates.UnresolvedParameters, waiting.Snapshot.State?.Text);
+        var unresolved = Assert.Single(waiting.Snapshot.Properties, p => p.Name == KnownProperties.Resource.UnresolvedParameters);
+        Assert.Equal(new[] { password.Resource.Name }, Assert.IsType<string[]>(unresolved.Value));
+        Assert.False(unresolved.IsSensitive);
+
+        await password.Resource.SetValueAsync("password-value");
+        await startup.DefaultTimeout();
+        Assert.True(beforeStartReached);
+        Assert.True(notifications.TryGetCurrentState(resource.Name, out var started));
+        Assert.Equal(KnownResourceStates.Starting, started.Snapshot.State?.Text);
+        Assert.Empty(started.Snapshot.Properties.Where(p => p.Name == KnownProperties.Resource.UnresolvedParameters));
+        var connectionString = Assert.Single(started.Snapshot.Properties, p => p.Name == KnownProperties.Resource.ConnectionString);
+        Assert.Equal(await resource.GetConnectionStringAsync(cts.Token), connectionString.Value);
+        Assert.True(connectionString.IsSensitive);
+
+        async Task StartAsync()
+        {
+            await events.PublishAsync(new OnConnectionStringAvailableContext(cts.Token, resource));
+            await events.PublishAsync(new OnResourceStartingContext(cts.Token, KnownResourceTypes.Container, resource, resource.Name));
+        }
+    }
+
+#pragma warning disable ASPIREMONGODB001
+    [Fact]
+    public async Task ReplicaSetInitializationReportsMissingPasswordBeforeConnectionStringAvailable()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var password = builder.AddParameter("password", secret: true);
+        password.Resource.EnsureValueTask();
+        var member = builder.AddMongoDB("member");
+        var replicaSet = builder.AddMongoDBReplicaSet("replica-set", password: password).WithMember(member);
+        var endpoint = Assert.Single(member.Resource.Annotations.OfType<EndpointAnnotation>());
+        endpoint.AllocatedEndpoint = new(endpoint, "localhost", 2000);
+        using var app = builder.Build();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        var notifications = app.ResourceNotifications;
+        var connectionStringAvailable = false;
+        builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(replicaSet.Resource, (_, _) =>
+        {
+            connectionStringAvailable = true;
+            return Task.CompletedTask;
+        });
+        await notifications.PublishUpdateAsync(replicaSet.Resource, s => s);
+
+        var initialization = builder.Eventing.PublishAsync(new InitializeResourceEvent(
+            replicaSet.Resource,
+            builder.Eventing,
+            app.Services.GetRequiredService<ResourceLoggerService>(),
+            notifications,
+            app.Services), cts.Token);
+
+        try
+        {
+            Assert.False(initialization.IsCompleted);
+            Assert.False(connectionStringAvailable);
+            Assert.True(notifications.TryGetCurrentState(replicaSet.Resource.Name, out var waiting));
+            Assert.Equal(KnownResourceStates.UnresolvedParameters, waiting.Snapshot.State?.Text);
+            var unresolved = Assert.Single(waiting.Snapshot.Properties, p => p.Name == KnownProperties.Resource.UnresolvedParameters);
+            Assert.Equal(new[] { password.Resource.Name }, Assert.IsType<string[]>(unresolved.Value));
+            Assert.False(unresolved.IsSensitive);
+        }
+        finally
+        {
+            cts.Cancel();
+            await initialization.DefaultTimeout();
+        }
+
+        Assert.False(connectionStringAvailable);
+        Assert.True(notifications.TryGetCurrentState(replicaSet.Resource.Name, out var canceled));
+        Assert.Equal(KnownResourceStates.FailedToStart, canceled.Snapshot.State?.Text);
+        Assert.Empty(canceled.Snapshot.Properties.Where(p => p.Name == KnownProperties.Resource.UnresolvedParameters));
+    }
+#pragma warning restore ASPIREMONGODB001
+
+    [Fact]
     public async Task ConnectionStringAvailableEventUpdatesConnectionStringAndResolvablePropertiesWithoutDuplicates()
     {
         var builder = DistributedApplication.CreateBuilder();
         builder.WithTestAndResourceLogging(testOutputHelper);
 
+        var database = builder.AddContainer("database", "test-image")
+            .WithEndpoint(scheme: "tcp", targetPort: 5432, name: "tcp");
+        var endpoint = database.GetEndpoint("tcp");
+        var annotation = endpoint.EndpointAnnotation;
+        annotation.AllocatedEndpoint = new(annotation, "localhost", 15432);
+        annotation.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(
+            KnownNetworkIdentifiers.DefaultAspireContainerNetwork,
+            new(annotation, "database", 5432, EndpointBindingMode.SingleAddress, networkId: KnownNetworkIdentifiers.DefaultAspireContainerNetwork));
+
         var unresolvedProperty = ReferenceExpression.Create($"{new ThrowingValueProvider()}");
-        var resource = builder.AddResource(new TestResourceWithConnectionString("test-resource", "Server=localhost:5432;Database=testdb", "testdb", "localhost", unresolvedProperty));
+        var host = ReferenceExpression.Create($"{endpoint.Property(EndpointProperty.Host)}");
+        var resource = builder.AddResource(new TestResourceWithConnectionString("test-resource", "Server=localhost:5432;Database=testdb", "testdb", host, unresolvedProperty))
+            .WithAnnotation(new ContainerImageAnnotation { Image = "test-image" });
 
         using var app = builder.Build();
         var distributedAppModel = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -694,6 +1457,134 @@ public class ApplicationOrchestratorTests(ITestOutputHelper testOutputHelper)
 
         await resourceNotificationService.WaitForResourceAsync(dependency.Resource.Name, KnownResourceStates.Running, TestContext.Current.CancellationToken).DefaultTimeout();
         await startingTask.DefaultTimeout();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ParameterWaitIsReportedAfterDependenciesComplete(bool readWhileWaitingForDependencies)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var parameter = builder.AddParameter("parameter").Resource;
+        parameter.EnsureValueTask();
+        var dependency = builder.AddExecutable("dependency", "unused", ".");
+        var caller = builder.AddExecutable("caller", "unused", ".").WaitFor(dependency);
+
+        using var app = builder.Build();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        var notifications = app.ResourceNotifications;
+        var events = new DcpExecutorEvents();
+        var orchestrator = CreateOrchestrator(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            notifications,
+            dcpEvents: events,
+            applicationEventing: builder.Eventing);
+        await orchestrator.RunApplicationAsync();
+
+        var startingTask = events.PublishAsync(new OnResourceStartingContext(
+            cts.Token, KnownResourceTypes.Executable, caller.Resource, caller.Resource.Name));
+        await notifications.WaitForResourceAsync(caller.Resource.Name, KnownResourceStates.Waiting, cts.Token).DefaultTimeout();
+
+        var context = new ValueProviderContext { ExecutionContext = builder.ExecutionContext, Caller = caller.Resource };
+        var read = readWhileWaitingForDependencies ? parameter.GetValueAsync(context, cts.Token).AsTask() : null;
+        if (read is not null)
+        {
+            Assert.False(read.IsCompleted);
+            Assert.True(notifications.TryGetCurrentState(caller.Resource.Name, out var waiting));
+            Assert.Equal(KnownResourceStates.Waiting, waiting.Snapshot.State?.Text);
+            var waitingFor = Assert.Single(waiting.Snapshot.Properties, p => p.Name == KnownProperties.Resource.WaitingFor);
+            Assert.Equal(new[] { dependency.Resource.Name }, Assert.IsType<string[]>(waitingFor.Value));
+            Assert.False(startingTask.IsCompleted);
+        }
+
+        await notifications.PublishUpdateAsync(dependency.Resource, s => s with
+        {
+            State = KnownResourceStates.Running,
+            ResourceReadyEvent = new EventSnapshot(Task.CompletedTask)
+        });
+        await startingTask.DefaultTimeout();
+
+        read ??= parameter.GetValueAsync(context, cts.Token).AsTask();
+        Assert.False(read.IsCompleted);
+        Assert.True(caller.Resource.HasAnnotationOfType<WaitAnnotation>());
+        Assert.True(notifications.TryGetCurrentState(caller.Resource.Name, out var blocked));
+        Assert.Equal(KnownResourceStates.UnresolvedParameters, blocked.Snapshot.State?.Text);
+        var unresolved = Assert.Single(blocked.Snapshot.Properties, p => p.Name == KnownProperties.Resource.UnresolvedParameters);
+        Assert.Equal(new[] { parameter.Name }, Assert.IsType<string[]>(unresolved.Value));
+
+        await parameter.SetValueAsync("value");
+        Assert.Equal("value", await read.DefaultTimeout());
+        Assert.True(notifications.TryGetCurrentState(caller.Resource.Name, out var completed));
+        Assert.Equal(KnownResourceStates.Waiting, completed.Snapshot.State?.Text);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ForceStartingResourceBypassesDependenciesButNotParameterWaits(bool readBeforeWaitingForDependencies)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var parameter = builder.AddParameter("parameter").Resource;
+        parameter.EnsureValueTask();
+        var dependency = builder.AddExecutable("dependency", "unused", ".");
+        var caller = builder.AddExecutable("caller", "unused", ".").WaitFor(dependency);
+        caller.Resource.AddLifeCycleCommands();
+
+        using var app = builder.Build();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        var notifications = app.ResourceNotifications;
+        var events = new DcpExecutorEvents();
+        var dcpExecutor = new TestDcpExecutor();
+        dcpExecutor.AddResource(caller.Resource, caller.Resource.Name);
+        var orchestrator = CreateOrchestrator(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            notifications,
+            dcpEvents: events,
+            applicationEventing: builder.Eventing,
+            dcpExecutor: dcpExecutor);
+        await orchestrator.RunApplicationAsync();
+        await notifications.PublishUpdateAsync(dependency.Resource, s => s with { State = KnownResourceStates.NotStarted });
+
+        var context = new ValueProviderContext { ExecutionContext = builder.ExecutionContext, Caller = caller.Resource };
+        var read = readBeforeWaitingForDependencies ? parameter.GetValueAsync(context, cts.Token).AsTask() : null;
+        var startingTask = events.PublishAsync(new OnResourceStartingContext(
+            cts.Token, KnownResourceTypes.Executable, caller.Resource, caller.Resource.Name));
+        await notifications.WaitForResourceAsync(caller.Resource.Name, KnownResourceStates.Waiting, cts.Token).DefaultTimeout();
+        read ??= parameter.GetValueAsync(context, cts.Token).AsTask();
+
+        Assert.False(read.IsCompleted);
+        Assert.False(startingTask.IsCompleted);
+        Assert.True(notifications.TryGetCurrentState(caller.Resource.Name, out var waiting));
+        Assert.Equal(KnownResourceStates.Waiting, waiting.Snapshot.State?.Text);
+        var waitingFor = Assert.Single(waiting.Snapshot.Properties, p => p.Name == KnownProperties.Resource.WaitingFor);
+        Assert.Equal(new[] { dependency.Resource.Name }, Assert.IsType<string[]>(waitingFor.Value));
+        var start = Assert.Single(caller.Resource.Annotations.OfType<ResourceCommandAnnotation>(), c => c.Name == KnownResourceCommands.StartCommand);
+        Assert.Equal(ResourceCommandState.Enabled, start.UpdateState(new UpdateCommandStateContext
+        {
+            ResourceSnapshot = waiting.Snapshot,
+            Services = app.Services
+        }));
+
+        await orchestrator.StartResourceAsync(caller.Resource.Name, cts.Token).DefaultTimeout();
+        await startingTask.DefaultTimeout();
+
+        Assert.Empty(dcpExecutor.StartedResources);
+        Assert.True(notifications.TryGetCurrentState(dependency.Resource.Name, out var dependencyState));
+        Assert.Equal(KnownResourceStates.NotStarted, dependencyState.Snapshot.State?.Text);
+        Assert.False(read.IsCompleted);
+        Assert.True(notifications.TryGetCurrentState(caller.Resource.Name, out var blocked));
+        Assert.Equal(KnownResourceStates.UnresolvedParameters, blocked.Snapshot.State?.Text);
+        Assert.Collection(blocked.Snapshot.Properties, property =>
+        {
+            Assert.Equal(KnownProperties.Resource.UnresolvedParameters, property.Name);
+            Assert.Equal(new[] { parameter.Name }, Assert.IsType<string[]>(property.Value));
+        });
+
+        await parameter.SetValueAsync("value");
+        Assert.Equal("value", await read.DefaultTimeout());
+        Assert.True(notifications.TryGetCurrentState(caller.Resource.Name, out var completed));
+        Assert.Equal(KnownResourceStates.Starting, completed.Snapshot.State?.Text);
+        Assert.Empty(completed.Snapshot.Properties);
     }
 
     [Fact]
@@ -1169,6 +2060,7 @@ public class ApplicationOrchestratorTests(ITestOutputHelper testOutputHelper)
         var services = new ServiceCollection();
         var configuration = new ConfigurationManager();
         services.AddTestAndResourceLogging(testOutputHelper, configuration);
+        services.AddSingleton(notificationService);
         var serviceProvider = services.BuildServiceProvider();
         resourceLoggerService ??= new ResourceLoggerService();
 
@@ -1205,7 +2097,8 @@ public class ApplicationOrchestratorTests(ITestOutputHelper testOutputHelper)
             options ?? new DistributedApplicationOptions(),
             new ServiceCollection().BuildServiceProvider(),
             new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(),
-            new TestInteractionFileUploadStore());
+            new TestInteractionFileUploadStore(),
+            new InteractionServiceConsumerState());
     }
 
     private sealed class MockDeploymentStateManager : IDeploymentStateManager
@@ -1299,10 +2192,10 @@ public class ApplicationOrchestratorTests(ITestOutputHelper testOutputHelper)
         public IResource Parent { get; } = parent;
     }
 
-    private sealed class TestResourceWithConnectionString(string name, string connectionString, string? databaseName = null, string? host = null, ReferenceExpression? unresolvedProperty = null)
+    private sealed class TestResourceWithConnectionString(string name, string connectionString, string? databaseName = null, ReferenceExpression? host = null, ReferenceExpression? unresolvedProperty = null)
         : Resource(name), IResourceWithConnectionString
     {
-        public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"{connectionString}");
+        public ReferenceExpression ConnectionStringExpression { get; init; } = ReferenceExpression.Create($"{connectionString}");
 
         public ValueTask<string?> GetConnectionStringAsync(CancellationToken cancellationToken = default)
         {
@@ -1318,7 +2211,7 @@ public class ApplicationOrchestratorTests(ITestOutputHelper testOutputHelper)
 
             if (host is not null)
             {
-                yield return new("Host", ReferenceExpression.Create($"{host}"));
+                yield return new("Host", host);
             }
 
             if (unresolvedProperty is not null)
@@ -1587,6 +2480,100 @@ public class ApplicationOrchestratorTests(ITestOutputHelper testOutputHelper)
         Assert.Equal(parentProjectResourceId, childProjectParentResourceId);
     }
 
+    [Fact]
+    public async Task StopAndWaitForResourceCleanupAsyncSharesOneCleanupAcrossConcurrentWaiters()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        using var app = builder.Build();
+
+        var cleanupStartCount = 0;
+        var cleanupStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cleanupResult = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dcpExecutor = new TestDcpExecutor
+        {
+            OnStopAndWaitForResourceCleanupAsync = _ =>
+            {
+                Interlocked.Increment(ref cleanupStartCount);
+                cleanupStarted.TrySetResult();
+                return cleanupResult.Task;
+            }
+        };
+        var orchestrator = CreateOrchestrator(app.Services.GetRequiredService<DistributedApplicationModel>(), ResourceNotificationServiceTestHelpers.Create(),
+            dcpExecutor: dcpExecutor);
+
+        var firstCallbackCount = 0;
+        var secondCallbackCount = 0;
+        var firstWait = orchestrator.StopAndWaitForResourceCleanupAsync(() => Interlocked.Increment(ref firstCallbackCount), CancellationToken.None);
+        var secondWait = orchestrator.StopAndWaitForResourceCleanupAsync(() => Interlocked.Increment(ref secondCallbackCount), CancellationToken.None);
+
+        await cleanupStarted.Task.DefaultTimeout();
+
+        Assert.Equal(1, Volatile.Read(ref cleanupStartCount));
+        Assert.False(firstWait.IsCompleted);
+        Assert.False(secondWait.IsCompleted);
+        Assert.Equal(0, Volatile.Read(ref firstCallbackCount));
+
+        cleanupResult.SetResult(true);
+
+        Assert.True(await firstWait.DefaultTimeout());
+        Assert.True(await secondWait.DefaultTimeout());
+        Assert.Equal(1, Volatile.Read(ref cleanupStartCount));
+        Assert.Equal(1, Volatile.Read(ref firstCallbackCount));
+        Assert.Equal(0, Volatile.Read(ref secondCallbackCount));
+    }
+
+    [Fact]
+    public async Task StopAndWaitForResourceCleanupAsyncCancelsCleanupOnlyWhenEveryWaiterStopsWaiting()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        using var app = builder.Build();
+
+        var cleanupToken = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dcpExecutor = new TestDcpExecutor
+        {
+            OnStopAndWaitForResourceCleanupAsync = async cancellationToken =>
+            {
+                cleanupToken.SetResult(cancellationToken);
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                return true;
+            }
+        };
+        var orchestrator = CreateOrchestrator(app.Services.GetRequiredService<DistributedApplicationModel>(), ResourceNotificationServiceTestHelpers.Create(),
+            dcpExecutor: dcpExecutor);
+
+        var callbackCount = 0;
+        var callbackInvoked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnCleanupCompleted()
+        {
+            Interlocked.Increment(ref callbackCount);
+            callbackInvoked.TrySetResult();
+        }
+
+        using var firstWaitCancellation = new CancellationTokenSource();
+        using var secondWaitCancellation = new CancellationTokenSource();
+        var firstWait = orchestrator.StopAndWaitForResourceCleanupAsync(OnCleanupCompleted, firstWaitCancellation.Token);
+        var secondWait = orchestrator.StopAndWaitForResourceCleanupAsync(OnCleanupCompleted, secondWaitCancellation.Token);
+
+        var sharedCleanupToken = await cleanupToken.Task.DefaultTimeout();
+
+        firstWaitCancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstWait).DefaultTimeout();
+
+        Assert.False(sharedCleanupToken.IsCancellationRequested);
+        Assert.False(secondWait.IsCompleted);
+        Assert.Equal(0, Volatile.Read(ref callbackCount));
+
+        secondWaitCancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => secondWait).DefaultTimeout();
+        await callbackInvoked.Task.DefaultTimeout();
+
+        Assert.True(sharedCleanupToken.IsCancellationRequested);
+
+        // A caller arriving after the cleanup was abandoned gets the unconfirmed result without starting another cleanup.
+        Assert.False(await orchestrator.StopAndWaitForResourceCleanupAsync(OnCleanupCompleted, CancellationToken.None).DefaultTimeout());
+        Assert.Equal(1, Volatile.Read(ref callbackCount));
+    }
+
     private sealed class ThrowingValueProvider : IValueProvider, IManifestExpressionProvider
     {
         public string ValueExpression => "{throwing.value}";
@@ -1597,3 +2584,4 @@ public class ApplicationOrchestratorTests(ITestOutputHelper testOutputHelper)
         }
     }
 }
+#pragma warning restore CS0618

@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES002
-
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -22,6 +20,10 @@ namespace Aspire.Hosting.Azure;
 /// </summary>
 public class AzureBicepResource : Resource, IAzureResource, IResourceWithParameters
 {
+    // GetBicepTemplateFile is a public virtual API with no service provider, so the default
+    // instance is used here rather than changing the public signature to accept one.
+    internal static readonly Aspire.Shared.ITemporaryStorage s_temporaryStorage = new Aspire.Shared.TemporaryStorage();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="AzureBicepResource"/> class.
     /// </summary>
@@ -76,6 +78,8 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
     internal string? TemplateString { get; set; }
 
     internal string? TemplateResourceName { get; }
+
+    internal bool HasLocationParameter { get; set; } = true;
 
     internal HashSet<IAzureResource> GetAzureReferences()
     {
@@ -164,7 +168,7 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
             var isTempFile = directory is null;
 
             var path = TempDirectory is null
-                ? Path.Combine(directory ?? Directory.CreateTempSubdirectory("aspire").FullName, $"{Name.ToLowerInvariant()}.module.bicep")
+                ? Path.Combine(directory ?? s_temporaryStorage.CreateTempSubdirectory("aspire").FullName, $"{Name.ToLowerInvariant()}.module.bicep")
                 : Path.Combine(TempDirectory, $"{Name.ToLowerInvariant()}.module.bicep");
 
             if (TemplateResourceName is null)
@@ -264,14 +268,14 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
 
                 var value = inputValue switch
                 {
-                    IManifestExpressionProvider output => output.ValueExpression,
+                    IManifestExpressionProvider output => context.GetManifestExpression(output),
                     object obj => obj.ToString(),
                     null => ""
                 };
 
                 context.Writer.WriteString(input.Key, value);
 
-                context.TryAddDependentResources(input.Value);
+                context.TryAddDependentResources(inputValue);
             }
             context.Writer.WriteEndObject();
         }
@@ -411,6 +415,16 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
         private const string KeyVaultNameConst = "keyVaultName";
         private const string LocationConst = "location";
         private const string LogAnalyticsWorkspaceIdConst = "logAnalyticsWorkspaceId";
+        private const string TenantResourceSuffixConst = "tenantResourceSuffix";
+
+        /// <summary>
+        /// The optional suffix used to distinguish tenant-wide resources created by this application.
+        /// </summary>
+        /// <remarks>
+        /// Local provisioning resolves this value from <c>Azure:TenantResourceSuffix</c> and saved Azure context.
+        /// Published templates expose it as a deployment parameter. An empty value leaves resource names unchanged.
+        /// </remarks>
+        public static readonly string TenantResourceSuffix = TenantResourceSuffixConst;
 
         /// <summary>
         /// The principal id of the current user or managed identity.
@@ -451,7 +465,7 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
         public static readonly string LogAnalyticsWorkspaceId = LogAnalyticsWorkspaceIdConst;
 
         internal static bool IsKnownParameterName(string name) =>
-            name is PrincipalIdConst or UserPrincipalIdConst or PrincipalNameConst or PrincipalTypeConst or KeyVaultNameConst or LocationConst or LogAnalyticsWorkspaceIdConst;
+            name is PrincipalIdConst or UserPrincipalIdConst or PrincipalNameConst or PrincipalTypeConst or KeyVaultNameConst or LocationConst or LogAnalyticsWorkspaceIdConst or TenantResourceSuffixConst;
 
     }
 

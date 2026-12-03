@@ -1,12 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREDOCKERFILEBUILDER001
 #pragma warning disable ASPIRECONTAINERRUNTIME001
 #pragma warning disable ASPIREPIPELINES003
 #pragma warning disable ASPIREPROJECTS001
 
-using System.IO.Compression;
 using Aspire.Hosting.ApplicationModel.Docker;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Publishing;
@@ -250,12 +248,7 @@ internal static class DotnetProgramPublishing
                     tempImageTag,
                     buildResult.LocalImageTag,
                     cancellationToken).ConfigureAwait(false);
-                var outputPath = IsExplicitArchiveOutputPath(buildResult.OutputPath!)
-                    ? buildResult.OutputPath!
-                    : ResourceExtensions.GetContainerImageArchivePath(
-                        buildResult.OutputPath!,
-                        buildResult.LocalImageName,
-                        buildResult.LocalImageTag);
+                var outputPath = GetArchiveOutputPath(buildResult.OutputPath!, buildResult.LocalImageName);
                 await PublishArchiveAsync(
                     normalizedArchivePath,
                     outputPath,
@@ -305,13 +298,30 @@ internal static class DotnetProgramPublishing
         }
     }
 
-    internal static bool IsExplicitArchiveOutputPath(string outputPath)
+    /// <summary>
+    /// Gets the archive file that .NET program publishing writes for <paramref name="outputPath"/>.
+    /// </summary>
+    /// <remarks>
+    /// Both the SDK-only and the container-file layering paths write this exact file, so consumers can
+    /// find the archive without knowing whether the resource has container files. A directory receives
+    /// <c>&lt;image-name&gt;.tar</c> rather than the SDK's default <c>&lt;repository&gt;.tar.gz</c>, because
+    /// the archive is an uncompressed tar and the SDK default nests registry-qualified names in
+    /// subdirectories. See https://github.com/dotnet/sdk-container-builds/issues/518.
+    /// </remarks>
+    internal static string GetArchiveOutputPath(string outputPath, string imageName)
     {
-        // The SDK accepts arbitrary file extensions, such as "image.custom". A trailing
-        // directory separator makes a dotted path such as "artifacts.v1\" unambiguous.
-        // https://github.com/dotnet/sdk/blob/v10.0.400/src/Containers/Microsoft.NET.Build.Containers/LocalDaemons/ArchiveFileRegistry.cs
-        return !Directory.Exists(outputPath) &&
-            (File.Exists(outputPath) || Path.HasExtension(outputPath));
+        return ResourceExtensions.IsContainerImageArchiveFilePath(outputPath)
+            ? outputPath
+            : Path.Combine(outputPath, $"{ResourceExtensions.FlattenContainerImageName(imageName)}.tar");
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether an archive file name suggests gzip compression.
+    /// </summary>
+    internal static bool HasCompressedArchiveExtension(string archivePath)
+    {
+        return archivePath.EndsWith(".gz", StringComparison.OrdinalIgnoreCase) ||
+            archivePath.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task PublishArchiveAsync(
@@ -351,16 +361,10 @@ internal static class DotnetProgramPublishing
                 useAsync: true))
             {
                 tempFileCreated = true;
-                if (destinationPath.EndsWith(".gz", StringComparison.OrdinalIgnoreCase) ||
-                    destinationPath.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase))
-                {
-                    using var gzip = new GZipStream(destination, CompressionLevel.Optimal);
-                    await source.CopyToAsync(gzip, cancellationToken).ConfigureAwait(false);
-                }
-                else
-                {
-                    await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
-                }
+
+                // The SDK writes an uncompressed tar regardless of the file extension. Match it so layering
+                // does not change the format; BuildDotnetProgramImageAsync warns about ".gz" names.
+                await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
             }
 
             cancellationToken.ThrowIfCancellationRequested();

@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Text;
 using Aspire.Cli.Utils;
 using Aspire.Hosting;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -39,11 +40,13 @@ internal sealed class ProcessExecutionFactory : IProcessExecutionFactory
         StringComparer.OrdinalIgnoreCase);
 
     private readonly IEnvironment _environment;
+    private readonly ITemporaryStorage _temporaryStorage;
     private readonly ILogger<ProcessExecutionFactory> _logger;
 
-    public ProcessExecutionFactory(IEnvironment environment, ILogger<ProcessExecutionFactory> logger)
+    public ProcessExecutionFactory(IEnvironment environment, ITemporaryStorage temporaryStorage, ILogger<ProcessExecutionFactory> logger)
     {
         _environment = environment;
+        _temporaryStorage = temporaryStorage;
         _logger = logger;
     }
 
@@ -82,7 +85,7 @@ internal sealed class ProcessExecutionFactory : IProcessExecutionFactory
             }
         }
 
-        return new ProcessExecution(startInfo, effectiveLogger, options, _environment);
+        return new ProcessExecution(startInfo, effectiveLogger, options, _environment, _temporaryStorage);
     }
 
     public IProcessExecution CreateExecution(ProcessStartInfo startInfo, ProcessInvocationOptions options)
@@ -91,11 +94,15 @@ internal sealed class ProcessExecutionFactory : IProcessExecutionFactory
 
         // Same redaction boundary as the ArgumentList-building overload: anything after the first
         // "--" is application input forwarded to the AppHost and must not be logged verbatim.
-        effectiveLogger.LogDebug("Running {FileName} in {WorkingDirectory} with args: {Args}", startInfo.FileName, startInfo.WorkingDirectory, AppHostArgumentRedactor.RedactToString(startInfo.ArgumentList));
+        effectiveLogger.LogDebug("Running {FileName} in {WorkingDirectory} with args: {Args}", startInfo.FileName, startInfo.WorkingDirectory,
+            string.IsNullOrEmpty(startInfo.Arguments) ? AppHostArgumentRedactor.RedactToString(startInfo.ArgumentList) : "[raw command arguments]");
 
         // Only the caller's command line and environment are used; the launch mode (stdio, console,
         // job, detach) always comes from the options so every child is spawned the same way.
         var childStartInfo = CreateProcessStartInfo(startInfo.FileName, startInfo.ArgumentList, startInfo.WorkingDirectory, options);
+        // Batch shims carry cmd's command line in Arguments, not ArgumentList. Preserve it without
+        // logging raw values, which do not have a reliable forwarded-AppHost redaction boundary.
+        childStartInfo.Arguments = startInfo.Arguments;
 
         // Replace (not overlay) the env block so callers that did startInfo.Environment.Remove(key)
         // see that removal honored — e.g. PrebuiltAppHostServer.CreateStartInfo explicitly removes
@@ -117,12 +124,12 @@ internal sealed class ProcessExecutionFactory : IProcessExecutionFactory
         // through the caller's parent-seeded environment.
         RemoveInheritedEnvironmentVariables(childStartInfo.Environment, options.EnvironmentVariableFilter);
 
-        return new ProcessExecution(childStartInfo, effectiveLogger, options, _environment);
+        return new ProcessExecution(childStartInfo, effectiveLogger, options, _environment, _temporaryStorage);
     }
 
     /// <summary>
     /// Maps the launch options onto a <see cref="ProcessStartInfo"/>. Standard handles are assigned by
-    /// <see cref="ProcessExecution.StartAsync"/> so an execution that is never started holds no handles.
+    /// <see cref="Aspire.Shared.ChildProcess.StartAsync"/> so an execution that is never started holds no handles.
     /// </summary>
     internal static ProcessStartInfo CreateProcessStartInfo(string fileName, IEnumerable<string> arguments, string workingDirectory, ProcessInvocationOptions options)
     {
@@ -162,7 +169,8 @@ internal sealed class ProcessExecutionFactory : IProcessExecutionFactory
             // runtime's job also sets JOB_OBJECT_LIMIT_BREAKAWAY_OK, so DCP can outlive the CLI to
             // finish cleanup by spawning itself with CREATE_BREAKAWAY_FROM_JOB, provided no nested
             // job forbids breakaway (dotnet run's does, so DotNetAppHostProject opts out for it).
-            // Unix children rely on the cooperative parent-liveness watchdog instead (see LayoutProcessRunner).
+            // Ordinary owned helpers are wrapped in the shared guardian instead. This
+            // breakaway policy applies to AppHosts so DCP can finish container cleanup.
             startInfo.KillOnParentExit = options.KillOnParentExit;
             // Long-lived children must not keep unrelated inheritable CLI handles (sockets, other
             // children's pipes) open, so inherit only the standard handles.
