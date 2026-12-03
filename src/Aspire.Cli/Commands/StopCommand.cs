@@ -13,6 +13,7 @@ using Aspire.Cli.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.Logging;
 using Semver;
+using StreamJsonRpc;
 
 namespace Aspire.Cli.Commands;
 
@@ -34,6 +35,7 @@ internal sealed partial class StopCommand : BaseCommand
     private readonly ILanguageDiscovery _languageDiscovery;
     private readonly DcpWorkloadCleanupService _dcpCleanupService;
     private readonly TimeProvider _timeProvider;
+    private readonly Lock _resourceTeardownExitCodeLock = new();
 
     // Per-invocation state. A command instance handles a single invocation.
     private bool _waitForResourceTeardown;
@@ -683,23 +685,72 @@ internal sealed partial class StopCommand : BaseCommand
         if (_waitForResourceTeardown)
         {
             teardown = await TearDownResourcesAsync(connection, appHostIdentifier, cancellationToken).ConfigureAwait(false);
-            if (teardown is ResourceTeardownOutcome.TornDown or ResourceTeardownOutcome.NotConfirmed or ResourceTeardownOutcome.TimedOut)
+            if (teardown is ResourceTeardownOutcome.TornDown or ResourceTeardownOutcome.NotConfirmed or ResourceTeardownOutcome.TimedOut
+                or ResourceTeardownOutcome.DeliveryUncertain or ResourceTeardownOutcome.RequestNotSent)
             {
-                // The AppHost received the teardown request and stops itself once it has responded or the wait was
-                // abandoned, and it may already have closed the connection. Requesting the stop again over that
-                // connection could fail even though the stop is underway, so only observe the process from here.
+                // The AppHost received the teardown request, or may have, and then stops itself once its resource
+                // cleanup is over. It may already have closed the connection, and requesting the stop again over that
+                // connection could fail even though the stop is underway, so the RPC stop is skipped. A request that
+                // was not sent lost its connection, and another caller's cleanup may be running: a stop request
+                // could not be sent either, and must not be, so it is skipped too.
                 requestRpcStopAsync = static _ => Task.FromResult(true);
             }
         }
 
+        // Concurrent `stop --wait` callers share a single resource cleanup in the AppHost, which keeps running while any
+        // of them is still waiting and stops the AppHost only once it is over. After a reply, the AppHost waits briefly
+        // before stopping so that the replies to every waiter can still be sent. Signaling or force-killing it in the
+        // meantime would close the connection of another caller before that caller received its result, so the
+        // process is first only observed:
+        // - When this caller's wait timed out, or it cannot tell whether the AppHost received its request (for example,
+        //   its connection dropped while the request was in flight), the AppHost may legitimately stay up for another
+        //   caller. It is never signaled; if it does not exit, it is left running.
+        // - When the request was not sent because this caller's connection was lost first (RequestNotSent), the request
+        //   did not start a cleanup, but another caller's request may have, and that caller is still waiting on it.
+        //   Only the AppHost can tell, and it can no longer be asked over this connection, so it is treated the same.
+        // - When the teardown completed (TornDown or NotConfirmed), the AppHost stops itself shortly after replying. The
+        //   regular stop only runs once the observation is over: it finds the AppHost gone and cleans up its launcher,
+        //   or escalates for an AppHost that did not exit, by which time every reply has long been sent.
+        // A teardown the AppHost rejected (CleanupNotStarted) proves that it has no shared cleanup and so no waiter to
+        // interrupt, and the regular stop runs directly.
+        var leftForSharedTeardown = teardown is ResourceTeardownOutcome.TimedOut or ResourceTeardownOutcome.DeliveryUncertain or ResourceTeardownOutcome.RequestNotSent;
+        var observeFirst = useConnectionOnly
+            || (appHostInfo is not null && (leftForSharedTeardown || teardown is ResourceTeardownOutcome.TornDown or ResourceTeardownOutcome.NotConfirmed));
         var stopped = await InteractionService.ShowStatusAsync(
             string.Format(CultureInfo.CurrentCulture, StopCommandStrings.StoppingAppHost, appHostIdentifier),
-            () => useConnectionOnly
-                ? _processShutdownService.StopAppHostByConnectionAsync(appHostInfo!, requestRpcStopAsync, cancellationToken)
-                : _processShutdownService.StopAppHostAsync(appHostInfo, requestRpcStopAsync, cancellationToken));
+            async () =>
+            {
+                if (leftForSharedTeardown && appHostInfo is null)
+                {
+                    // Without the AppHost's process information its exit cannot be observed, and the regular stop
+                    // would only run the skipped RPC stop and report success. The AppHost may still be running for
+                    // another caller, so report it as left running.
+                    return false;
+                }
+
+                if (observeFirst)
+                {
+                    var exited = await _processShutdownService.StopAppHostByConnectionAsync(appHostInfo!, requestRpcStopAsync, cancellationToken).ConfigureAwait(false);
+                    if (useConnectionOnly || leftForSharedTeardown)
+                    {
+                        return exited;
+                    }
+                }
+
+                return await _processShutdownService.StopAppHostAsync(appHostInfo, requestRpcStopAsync, cancellationToken).ConfigureAwait(false);
+            });
 
         // Reset cursor position after spinner
         InteractionService.DisplayPlainText("");
+
+        if (!stopped && leftForSharedTeardown)
+        {
+            // The AppHost is still running, so its socket is kept and the stop is reported as failed: --force must not
+            // clean up persistent resources under a live AppHost, and --all must not report success.
+            DisplayTeardownOutcome(teardown, appHostIdentifier);
+            InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, StopCommandStrings.AppHostLeftRunningDuringResourceTeardown, appHostIdentifier, s_waitOption.Name));
+            return CompleteStopActivity(activity, CliExitCodes.FailedToDotnetRunAppHost);
+        }
 
         if (!stopped)
         {
@@ -715,16 +766,7 @@ internal sealed partial class StopCommand : BaseCommand
         connection.Socket.TryDelete();
         InteractionService.DisplaySuccess(string.Format(CultureInfo.CurrentCulture, StopCommandStrings.AppHostStoppedSuccessfully, appHostIdentifier));
 
-        var teardownExitCode = teardown switch
-        {
-            ResourceTeardownOutcome.NotRequested => CountStoppedWithoutTeardownWait(),
-            ResourceTeardownOutcome.TornDown => DisplayTeardownSuccess(appHostIdentifier),
-            ResourceTeardownOutcome.TimedOut => DisplayTeardownError(CliExitCodes.WaitTimeout, StopCommandStrings.ResourceTeardownTimedOut, appHostIdentifier, (int)_resourceTeardownTimeout.TotalSeconds),
-            ResourceTeardownOutcome.Unsupported => DisplayTeardownError(CliExitCodes.AppHostIncompatible, StopCommandStrings.ResourceTeardownUnsupported, appHostIdentifier, s_waitOption.Name),
-            _ => DisplayTeardownError(CliExitCodes.FailedToDotnetRunAppHost, StopCommandStrings.ResourceTeardownNotConfirmed, appHostIdentifier)
-        };
-
-        CompleteStopActivity(activity, teardownExitCode);
+        CompleteStopActivity(activity, DisplayTeardownOutcome(teardown, appHostIdentifier));
 
         // The AppHost itself stopped, so report this stop as successful to the caller. The teardown failure is
         // applied to the command's exit code once every requested step has run.
@@ -757,20 +799,63 @@ internal sealed partial class StopCommand : BaseCommand
                 string.Format(CultureInfo.CurrentCulture, StopCommandStrings.WaitingForResourceTeardown, appHostIdentifier),
                 () => connection.StopAppHostAndWaitForResourceCleanupAsync(linkedCts.Token)).ConfigureAwait(false);
 
-            return tornDown ? ResourceTeardownOutcome.TornDown : ResourceTeardownOutcome.NotConfirmed;
+            // An AppHost that observes the cancellation sent for an expired deadline abandons the cleanup and can
+            // still reply that it was not confirmed. That reply is the timeout, not a separate failure.
+            return tornDown ? ResourceTeardownOutcome.TornDown
+                : timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested ? ResourceTeardownOutcome.TimedOut
+                : ResourceTeardownOutcome.NotConfirmed;
         }
         catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             _logger.LogDebug("Timed out waiting for the resources of AppHost {AppHostIdentifier} to be torn down.", appHostIdentifier);
             return ResourceTeardownOutcome.TimedOut;
         }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Neither the command nor its deadline canceled the wait, so the AppHost canceled the request itself.
+            // StreamJsonRpc completes a call that the server canceled as canceled, with CancellationToken.None, for
+            // example when an AppHost that does not reply with an unconfirmed result shuts down while this caller waits.
+            // That is not a failure of the command: report the teardown as unconfirmed, and do not signal an AppHost
+            // that may still be running a cleanup shared with other callers.
+            _logger.LogDebug(ex, "AppHost {AppHostIdentifier} canceled the request to tear down its resources.", appHostIdentifier);
+            return ResourceTeardownOutcome.DeliveryUncertain;
+        }
+        catch (AppHostRequestNotSentException ex)
+        {
+            // This request never reached the AppHost, but that does not prove the AppHost has no resource cleanup in
+            // progress: another `stop --wait` caller's request may have started one and still be waiting on it.
+            _logger.LogDebug(ex, "The request to tear down the resources of AppHost {AppHostIdentifier} was not sent.", appHostIdentifier);
+            return ResourceTeardownOutcome.RequestNotSent;
+        }
+        catch (RemoteMethodNotFoundException ex)
+        {
+            // The AppHost replied that it does not handle the request, so it cannot be running a resource cleanup shared
+            // with other callers, and the regular stop below must still request the stop.
+            _logger.LogDebug(ex, "AppHost {AppHostIdentifier} did not start tearing down its resources.", appHostIdentifier);
+            return ResourceTeardownOutcome.CleanupNotStarted;
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // The request may not have reached the AppHost, so the regular stop below must still request it.
-            _logger.LogDebug(ex, "Failed to ask AppHost {AppHostIdentifier} to tear down its resources.", appHostIdentifier);
-            return ResourceTeardownOutcome.Failed;
+            // The AppHost may have received the request and started a resource cleanup shared with other callers, for
+            // example when the connection drops while the request is in flight or the cleanup itself fails. StreamJsonRpc
+            // reports a connection that was lost before the call with the same ConnectionLostException as one lost
+            // after the request was sent, so any failure not proven to precede delivery is treated as uncertain.
+            _logger.LogDebug(ex, "Could not confirm that AppHost {AppHostIdentifier} received the request to tear down its resources.", appHostIdentifier);
+            return ResourceTeardownOutcome.DeliveryUncertain;
         }
     }
+
+    /// <summary>
+    /// Reports the outcome of the resource teardown and records any failure for the command's exit code.
+    /// </summary>
+    private int DisplayTeardownOutcome(ResourceTeardownOutcome teardown, string appHostIdentifier) => teardown switch
+    {
+        ResourceTeardownOutcome.NotRequested => CountStoppedWithoutTeardownWait(),
+        ResourceTeardownOutcome.TornDown => DisplayTeardownSuccess(appHostIdentifier),
+        ResourceTeardownOutcome.TimedOut => DisplayTeardownError(CliExitCodes.WaitTimeout, StopCommandStrings.ResourceTeardownTimedOut, appHostIdentifier, (int)_resourceTeardownTimeout.TotalSeconds),
+        ResourceTeardownOutcome.Unsupported => DisplayTeardownError(CliExitCodes.AppHostIncompatible, StopCommandStrings.ResourceTeardownUnsupported, appHostIdentifier, s_waitOption.Name),
+        _ => DisplayTeardownError(CliExitCodes.FailedToDotnetRunAppHost, StopCommandStrings.ResourceTeardownNotConfirmed, appHostIdentifier)
+    };
 
     private int CountStoppedWithoutTeardownWait()
     {
@@ -787,9 +872,33 @@ internal sealed partial class StopCommand : BaseCommand
     private int DisplayTeardownError(int exitCode, string format, params object[] args)
     {
         InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, format, args));
-        Interlocked.CompareExchange(ref _resourceTeardownExitCode, exitCode, CliExitCodes.Success);
+
+        // AppHosts are stopped in parallel (for example with --all), so the command's exit code must not depend on
+        // which teardown failure is recorded first. Keep the failure with the highest precedence.
+        lock (_resourceTeardownExitCodeLock)
+        {
+            if (GetTeardownExitCodePrecedence(exitCode) > GetTeardownExitCodePrecedence(_resourceTeardownExitCode))
+            {
+                _resourceTeardownExitCode = exitCode;
+            }
+        }
+
         return exitCode;
     }
+
+    /// <summary>
+    /// Ranks resource teardown failures for the command's exit code: an unconfirmed teardown outranks a timeout, which
+    /// outranks an AppHost that does not support waiting. An unconfirmed teardown means the request itself failed
+    /// or the AppHost could not confirm the cleanup, which is the most actionable outcome; an unsupported AppHost
+    /// is a version limitation that applies regardless of the teardown.
+    /// </summary>
+    private static int GetTeardownExitCodePrecedence(int exitCode) => exitCode switch
+    {
+        CliExitCodes.FailedToDotnetRunAppHost => 3,
+        CliExitCodes.WaitTimeout => 2,
+        CliExitCodes.AppHostIncompatible => 1,
+        _ => 0
+    };
 
     private static int CompleteStopActivity(ProfilingTelemetry.ActivityScope activity, int exitCode)
     {
@@ -863,6 +972,17 @@ internal sealed partial class StopCommand : BaseCommand
         NotConfirmed,
         TimedOut,
         Unsupported,
-        Failed
+
+        /// <summary>The AppHost rejected the request, so it is not running a resource cleanup.</summary>
+        CleanupNotStarted,
+
+        /// <summary>
+        /// The request was not sent because the connection was lost. The AppHost may still be running a resource
+        /// cleanup that another caller requested.
+        /// </summary>
+        RequestNotSent,
+
+        /// <summary>The request failed, and the AppHost may have received it and started a resource cleanup.</summary>
+        DeliveryUncertain
     }
 }

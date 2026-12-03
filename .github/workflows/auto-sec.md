@@ -111,6 +111,18 @@ pre-agent-steps:
 # free-text outputs, and empties the outputs and patches if anything is off-template.
 secret-masking:
   steps:
+    # AWF runs its containers through sudo, so the firewall and proxy logs under
+    # /tmp/gh-aw/sandbox are root-owned. gh-aw reclaims them in "Print firewall logs",
+    # which runs after the scrub and is withheld, so the scrub could not delete them.
+    # Reclaim ownership first; output is discarded because paths can be private.
+    # https://github.com/github/gh-aw-actions/blob/53d0749e19424a918acd82b4d140264ce48f2f14/setup/sh/print_firewall_logs.sh
+    - name: Reclaim agent work directory ownership for the scrub
+      id: auto_sec_reclaim
+      if: always()
+      run: |
+        exec >/dev/null 2>&1
+        sudo -n chown -R "$(id -u):$(id -g)" -- /tmp/gh-aw || true
+        sudo -n chmod -R u+rwX -- /tmp/gh-aw || true
     - name: Scrub auto-sec agent transcript and outputs
       id: auto_sec_scrub
       if: always()
