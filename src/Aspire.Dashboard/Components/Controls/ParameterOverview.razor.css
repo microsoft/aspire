@@ -76,7 +76,10 @@
 .parameter-value-display {
     display: flex;
     align-items: center;
-    min-width: 0;
+    justify-self: start;
+    box-sizing: border-box;
+    min-width: 70%;
+    max-width: 100%;
     min-height: 32px;
     padding: 0 2px 0 10px;
     border: 1px solid var(--colorNeutralStroke2);
