@@ -255,12 +255,11 @@ internal static class DistributedApplicationEntryPointInvoker
                 {
                     var app = (DistributedApplication)value.Value!;
 
-                    // Runs synchronously on the entry-point thread, inside Build(). Observers of the returned task
-                    // run as continuations, which are not guaranteed to execute before Build() returns (for example,
-                    // when the entry-point thread has a SynchronizationContext), so the entry point could otherwise
-                    // fail and be observed as a failure before the built application is.
-                    owner._onBuilt?.Invoke(app);
+                    // Keep the build timeout scoped to Build(), not time spent in the user's OnBuilt callback.
                     owner._appTcs.TrySetResult(app);
+                    // The callback still runs synchronously so the factory observes the built application before
+                    // code following Build() can fail.
+                    owner._onBuilt?.Invoke(app);
                 }
             }
         }

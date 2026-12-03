@@ -40,12 +40,12 @@ public sealed class ResourcePaneInteractionTests : PlaywrightTestsBase<Resources
 
         await RunTestAsync(async page =>
         {
-            await page.GotoAsync(DashboardUrls.TelemetrySourcesUrl());
+            await page.GotoAsync(DashboardUrls.StructuredLogsUrl());
 
             var pane = page.Locator(".resource-pane");
             await Assertions.Expect(page.GetByRole(AriaRole.Gridcell, new() { Name = "resource-a", Exact = true })).ToBeVisibleAsync();
             // Telemetry sources are listed by default.
-            var telemetrySection = pane.Locator("button.resource-pane-section-header", new() { HasTextRegex = new Regex("^Telemetry sources") });
+            var telemetrySection = pane.GetByRole(AriaRole.Button, new() { Name = "Expand or collapse Telemetry sources", Exact = true });
             await Assertions.Expect(telemetrySection.First).ToBeVisibleAsync();
             if (await telemetrySection.First.GetAttributeAsync("aria-expanded") == "false")
             {
@@ -99,13 +99,13 @@ public sealed class ResourcePaneInteractionTests : PlaywrightTestsBase<Resources
             await Assertions.Expect(overviewHeadline).ToHaveTextAsync("All 3 resources are running");
 
             // Switching tabs keeps all resources selected, including when returning to the overview.
-            await ClickResourceTabAndWaitForRenderAsync(page, () => page.GetByRole(AriaRole.Tab, new PageGetByRoleOptions { Name = Resources.Layout.NavMenuConsoleLogsTab }).ClickAsync());
+            await page.Locator(".resources-tab-header").GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = Resources.Layout.NavMenuConsoleLogsTab }).ClickAsync();
             await Assertions.Expect(page).ToHaveURLAsync(new Regex("/consolelogs$"));
-            await Assertions.Expect(page.GetByRole(AriaRole.Tab, new PageGetByRoleOptions { Name = Resources.Layout.NavMenuConsoleLogsTab })).ToHaveAttributeAsync("aria-selected", "true");
+            await Assertions.Expect(page.Locator(".resources-tab-header").GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = Resources.Layout.NavMenuConsoleLogsTab })).ToHaveAttributeAsync("aria-current", "page");
             await Assertions.Expect(title).ToHaveTextAsync(Resources.Layout.ResourceHeaderAllResources);
 
             await Assertions.Expect(page.GetByRole(AriaRole.Region, new() { Name = Resources.Layout.NavMenuConsoleLogsTab, Exact = true })).ToBeVisibleAsync();
-            await page.GetByRole(AriaRole.Tab, new PageGetByRoleOptions { Name = Resources.Layout.ResourceTabOverview }).ClickAsync();
+            await page.Locator(".resources-tab-header").GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = Resources.Layout.ResourceTabOverview }).ClickAsync();
             await Assertions.Expect(page).ToHaveURLAsync(new Regex("/resources$"));
             await Assertions.Expect(overviewHeadline).ToHaveTextAsync("All 3 resources are running");
             await Assertions.Expect(selectAll).ToContainTextAsync(Resources.Layout.ResourceHeaderAllResources);
@@ -276,7 +276,7 @@ public sealed class ResourcePaneInteractionTests : PlaywrightTestsBase<Resources
                     """);
             }
             await page.SetViewportSizeAsync(1280, 900);
-            await page.GotoAsync(DashboardUrls.AddTelemetryPane(DashboardUrls.StructuredLogsUrl(resource: "multi-a")));
+            await page.GotoAsync(DashboardUrls.StructuredLogsUrl(resource: "multi-a"));
 
             // Read the browser, not the test host: iPadOS desktop mode reports MacIntel.
             var usesCommand = await page.EvaluateAsync<bool>("""
@@ -287,7 +287,7 @@ public sealed class ResourcePaneInteractionTests : PlaywrightTestsBase<Resources
             var title = page.Locator("h1.resource-title");
             await Assertions.Expect(page.GetByRole(AriaRole.Gridcell, new() { Name = "multi-a", Exact = true }).First).ToBeVisibleAsync();
             // Telemetry sources are listed by default.
-            var telemetrySection = pane.Locator("button.resource-pane-section-header", new() { HasTextRegex = new Regex("^Telemetry sources") });
+            var telemetrySection = pane.GetByRole(AriaRole.Button, new() { Name = "Expand or collapse Telemetry sources", Exact = true });
             if (await telemetrySection.CountAsync() > 0 &&
                 await telemetrySection.GetAttributeAsync("aria-expanded") == "false")
             {
@@ -298,7 +298,7 @@ public sealed class ResourcePaneInteractionTests : PlaywrightTestsBase<Resources
             await GetRowLink("multi-c").ClickAsync(new LocatorClickOptions { Modifiers = [selectionModifier] });
             await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/structuredlogs\?resource=multi-a&resource=multi-c$"));
             await Assertions.Expect(title).ToHaveTextAsync(string.Format(CultureInfo.CurrentCulture, Resources.Layout.ResourceHeaderSelectedResources, 2));
-            await Assertions.Expect(pane.Locator("a[aria-current='true']")).ToHaveCountAsync(2);
+            await Assertions.Expect(pane.Locator(".resource-row-link[aria-current='true']")).ToHaveCountAsync(2);
 
             // Shift+click selects the rows between the last clicked row (multi-c) and the clicked row.
             Assert.NotEmpty(await page.EvaluateAsync<string>("""
@@ -316,29 +316,12 @@ public sealed class ResourcePaneInteractionTests : PlaywrightTestsBase<Resources
             Assert.Equal(string.Empty, await page.EvaluateAsync<string>("() => window.getSelection().toString()"));
             Assert.Equal(0, await page.EvaluateAsync<int>("() => window.getSelection().rangeCount"));
 
-            var hint = page.Locator(".resource-selection-hint");
-            await Assertions.Expect(hint).ToBeVisibleAsync();
-            var hintGeometry = await hint.EvaluateAsync<double[]>("""
-                hint => {
-                    const h=hint.getBoundingClientRect(),f=hint.parentElement.getBoundingClientRect();
-                    const groups=[...hint.querySelectorAll('.resource-selection-instruction')].map(e=>e.getBoundingClientRect());
-                    const counts=hint.parentElement.firstElementChild.getBoundingClientRect();
-                    const actions=hint.parentElement.querySelector('.resource-pane-foot-actions').getBoundingClientRect();
-                    return [actions.left-h.right,Math.abs(groups[0].y-groups[1].y),
-                        h.height,counts.right<=h.left && actions.left>=h.right ? 1:0];
-                }
-                """);
-            // The hint is right-aligned, just before the view options, so the counts keep their full width.
-            Assert.InRange(hintGeometry[0], 0, 8.5);
-            Assert.Equal(0, hintGeometry[1]);
-            Assert.InRange(hintGeometry[2], 0, 18);
-            Assert.Equal(1, hintGeometry[3]);
             await GetRowLink("multi-a").ClickAsync();
             await Assertions.Expect(GetRowLink("multi-a")).ToHaveAttributeAsync("aria-current", "page");
             await GetRowLink("multi-b").ClickAsync(new LocatorClickOptions { Modifiers = [selectionModifier] });
-            await Assertions.Expect(pane.Locator("a[aria-current='true']")).ToHaveCountAsync(2);
+            await Assertions.Expect(pane.Locator(".resource-row-link[aria-current='true']")).ToHaveCountAsync(2);
             await GetRowLink("multi-c").ClickAsync(new LocatorClickOptions { Modifiers = [selectionModifier] });
-            await Assertions.Expect(pane.Locator("a[aria-current='true']")).ToHaveCountAsync(3);
+            await Assertions.Expect(pane.Locator(".resource-row-link[aria-current='true']")).ToHaveCountAsync(3);
             await GetRowLink("multi-b").ClickAsync(new LocatorClickOptions { Modifiers = [selectionModifier] });
             await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/structuredlogs\?resource=multi-a&resource=multi-c$"));
 
@@ -361,30 +344,15 @@ public sealed class ResourcePaneInteractionTests : PlaywrightTestsBase<Resources
             Assert.Equal(allNames.Where(name => name != "multi-b").Order(), selectedNames.Order());
             await Assertions.Expect(GetRowLink("multi-b")).Not.ToHaveAttributeAsync("aria-current", "true");
 
-            // The full-page list, which lives on the Overview tab (the dashboard's home), shows the same hint at the end of
-            // its footer, before the view options.
+            // The structured logs page puts its log count in the status bar beside the list.
+            var statusBar = page.Locator(".resource-workspace-foot");
+            await Assertions.Expect(statusBar).ToBeVisibleAsync();
+
+            // The full-page list, which lives on the Overview tab (the dashboard's home), has no page status, so it has no
+            // status bar.
             await page.GotoAsync("/");
             await Assertions.Expect(page.Locator(".resources-layout.pane-full-canvas")).ToBeVisibleAsync();
-            await Assertions.Expect(hint).ToBeVisibleAsync();
-            await page.WaitForFunctionAsync("""
-                () => Math.abs(document.querySelector('.resource-pane').getBoundingClientRect().width -
-                    document.querySelector('.resources-layout').getBoundingClientRect().width) < .5
-                """);
-            var footerBounds = await page.Locator(".resource-workspace-foot .resource-pane-foot").BoundingBoxAsync();
-            var hintBounds = await hint.BoundingBoxAsync();
-            Assert.NotNull(footerBounds);
-            Assert.NotNull(hintBounds);
-            var footerActionsBounds = await page.Locator(".resource-workspace-foot .resource-pane-foot-actions").BoundingBoxAsync();
-            Assert.NotNull(footerActionsBounds);
-            Assert.InRange(footerActionsBounds.X - (hintBounds.X + hintBounds.Width), 0, 8.5);
-            Assert.True(hintBounds.X > footerBounds.X + footerBounds.Width / 2);
-            await Assertions.Expect(hint.Locator("kbd").First).ToHaveTextAsync(usesCommand ? "⌘ + click" : "Ctrl + click");
-            await Assertions.Expect(hint.Locator("kbd").Last).ToHaveTextAsync("Shift + click");
-            await Assertions.Expect(hint).ToContainTextAsync("Add/remove");
-            await Assertions.Expect(hint).ToContainTextAsync("Select range");
-            await Assertions.Expect(hint).ToHaveAttributeAsync("aria-label", usesCommand
-                ? Resources.Layout.ResourcePaneSelectionCommandDescription
-                : Resources.Layout.ResourcePaneSelectionControlDescription);
+            await Assertions.Expect(statusBar).ToBeHiddenAsync();
 
             ILocator GetRowLink(string resourceName) => pane.GetByText(resourceName, new() { Exact = true }).Last.Locator("xpath=ancestor::a");
         });
@@ -552,7 +520,7 @@ public sealed class ResourcePaneInteractionTests : PlaywrightTestsBase<Resources
             var pane = page.Locator(".resource-pane");
             var tagGroup = pane.GetByRole(AriaRole.Group, new LocatorGetByRoleOptions { Name = tag });
             await Assertions.Expect(tagGroup.GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = resourceName })).ToBeVisibleAsync();
-            await Assertions.Expect(page.Locator("fluent-tab[aria-selected='true']")).ToHaveAccessibleNameAsync(Resources.Layout.ResourceTabOverview);
+            await Assertions.Expect(page.Locator("a.resource-tab[aria-current='page']")).ToHaveAccessibleNameAsync(Resources.Layout.ResourceTabOverview);
 
             // Grouping is remembered when reloading a resource URL.
             await page.GotoAsync($"/resources/{resourceName}");
@@ -562,7 +530,7 @@ public sealed class ResourcePaneInteractionTests : PlaywrightTestsBase<Resources
             await page.GetByRole(AriaRole.Menuitemradio, new PageGetByRoleOptions { Name = Resources.Layout.ResourcePaneGroupingNone, Exact = true }).ClickAsync();
             await Assertions.Expect(tagGroup).ToHaveCountAsync(0);
             await Assertions.Expect(pane.GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = resourceName })).ToBeVisibleAsync();
-            await Assertions.Expect(page.Locator("fluent-tab[aria-selected='true']")).ToHaveAccessibleNameAsync(Resources.Layout.ResourceTabOverview);
+            await Assertions.Expect(page.Locator("a.resource-tab[aria-current='page']")).ToHaveAccessibleNameAsync(Resources.Layout.ResourceTabOverview);
         });
     }
 
