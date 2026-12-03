@@ -408,11 +408,11 @@ internal sealed class AuxiliaryBackchannelMonitor(
     {
         base.Dispose();
 
-        if (_shutdownCleanupTask is { } shutdownCleanupTask)
+        if (ExecuteTask is { } executeTask)
         {
             try
             {
-                await shutdownCleanupTask.ConfigureAwait(false);
+                await executeTask.ConfigureAwait(false);
             }
             catch (Exception ex)
             {
