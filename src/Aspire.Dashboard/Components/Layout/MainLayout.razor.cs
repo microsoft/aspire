@@ -2,11 +2,13 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text;
+using Aspire.Dashboard.Authentication;
 using Aspire.Dashboard.Components.Dialogs;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Utils;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using Microsoft.FluentUI.AspNetCore.Components;
@@ -34,6 +36,7 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
     private DotNetObjectReference<MainLayout>? _layoutReference;
     private DashboardDialogReference? _openPageDialog;
     private TerminalDock? _terminalDock;
+    private MobileNavMenu? _mobileNavMenu;
     private string? _pendingReturnFocusElementId;
     private bool _suppressNextDialogFocusRestore;
     private const string SettingsDialogId = "SettingsDialog";
@@ -106,14 +109,14 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
     [Inject]
     public required DashboardViewPreferences ViewPreferences { get; init; }
 
-    // The "Recordings" setting picks between the recordings icon and panel, and the "Live run" menu.
-    private bool UseRunMenu => ViewPreferences.RecordingsStyle == RecordingsStyle.Menu;
-
     [Inject]
     public required Aspire.Dashboard.Model.INotificationService NotificationService { get; init; }
 
     [CascadingParameter]
     public required ViewportInformation ViewportInformation { get; set; }
+
+    [CascadingParameter]
+    public Task<AuthenticationState>? AuthenticationState { get; set; }
 
     private bool IsTerminalDockEnabled => !_isSwitchingRuns && DashboardClient.IsEnabled && !DashboardClient.IsReadOnly;
 
@@ -121,32 +124,9 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
 
     protected override async Task OnInitializedAsync()
     {
+        await DashboardAuthenticationState.EnsureAuthenticatedAsync(Options.CurrentValue, AuthenticationState);
+
         ViewPreferences.Changed += OnViewPreferencesChanged;
-        await ViewPreferences.EnsureLoadedAsync();
-
-        if (RunStore.SupportsRunSelection)
-        {
-            var selectedRunResult = await SessionStorage.GetAsync<string>(BrowserStorageKeys.SelectedDashboardRunId);
-            var selectedRunId = selectedRunResult is { Success: true } ? selectedRunResult.Value : null;
-            if (!_runSelectionChanged && !string.IsNullOrEmpty(selectedRunId))
-            {
-                try
-                {
-                    RunSelection.SelectRun(selectedRunId);
-                }
-                catch (Exception exception)
-                {
-                    Logger.LogError(exception, "Failed to restore dashboard run '{RunId}'. Falling back to the current run.", selectedRunId);
-                    RunSelection.SelectRun(runId: null);
-                }
-
-                if (RunSelection.SelectedRun.IsCurrent)
-                {
-                    await SessionStorage.SetAsync(BrowserStorageKeys.SelectedDashboardRunId, string.Empty);
-                }
-            }
-        }
-
         NotificationService.OnChange += HandleNotificationsChanged;
 
         // Theme change can be triggered from the settings dialog. This logic applies the new theme to the browser window.
@@ -177,19 +157,20 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
 
         try
         {
-            var result = await JS.InvokeAsync<BrowserInfo>("window.getBrowserInfo");
-            TimeProvider.SetBrowserTimeZone(result.TimeZone);
-            TimeProvider.SetBrowserTimeFormat(result.Is24HourTime ? TimeFormat.TwentyFourHour : TimeFormat.TwelveHour);
-            TelemetryContextProvider.SetBrowserUserAgent(result.UserAgent);
+            // The layout's own local storage settings share one browser call. The dismissed keys are only needed
+            // when there is an unsecured endpoint message to show.
+            var unsecuredEndpointsMessage = GetUnsecuredEndpointsMessage();
+            var storedSettingsTask = LocalStorage.ReadSnapshotAsync(unsecuredEndpointsMessage is null
+                ? [BrowserStorageKeys.TimeFormat]
+                : [BrowserStorageKeys.TimeFormat, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey]);
 
-            var timeFormatResult = await LocalStorage.GetAsync<TimeFormat>(BrowserStorageKeys.TimeFormat);
-            if (timeFormatResult.Success)
-            {
-                TimeProvider.SetConfiguredTimeFormat(timeFormatResult.Value);
-            }
-
-            await DisplayUnsecuredEndpointsMessageAsync();
-            await DisplayDashboardFeedbackMessageAsync();
+            // Run independent browser storage and JS interop reads concurrently so Blazor Server
+            // pipelines them in a single round-trip wave instead of awaiting each sequentially.
+            await Task.WhenAll(
+                ViewPreferences.EnsureLoadedAsync(),
+                RestoreSelectedRunAsync(),
+                InitializeBrowserInfoAsync(storedSettingsTask),
+                DisplayStartupMessagesAsync(unsecuredEndpointsMessage, storedSettingsTask));
         }
         catch (JSDisconnectedException ex)
         {
@@ -201,57 +182,72 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
         }
     }
 
-    private async Task DisplayDashboardFeedbackMessageAsync()
+    private async Task DisplayStartupMessagesAsync(string? unsecuredEndpointsMessage, Task<ILocalStorageSnapshot> storedSettingsTask)
     {
-        var dismissed = await LocalStorage.GetUnprotectedAsync<bool>(BrowserStorageKeys.DashboardFeedbackPromptDismissed);
-        var dismissedForSession = await SessionStorage.GetAsync<bool>(BrowserStorageKeys.DashboardFeedbackPromptDismissedForSession);
-        if ((dismissed.Success && dismissed.Value) || (dismissedForSession.Success && dismissedForSession.Value))
+        if (unsecuredEndpointsMessage is null)
         {
             return;
         }
 
-        await MessageService.ShowAsync(
-            new DashboardMessageBarContent
+        // Check UnsecuredTelemetryMessageDismissedKey for backwards compatibility.
+        var storedSettings = await storedSettingsTask;
+        if (!IsDismissed(storedSettings, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey) &&
+            !IsDismissed(storedSettings, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey))
+        {
+            await ShowUnsecuredEndpointsMessageAsync(unsecuredEndpointsMessage);
+        }
+
+        static bool IsDismissed(ILocalStorageSnapshot snapshot, string key)
+        {
+            var result = snapshot.GetUnprotected<bool>(key);
+            return result.Success && result.Value;
+        }
+    }
+
+    private async Task RestoreSelectedRunAsync()
+    {
+        if (!RunStore.SupportsRunSelection)
+        {
+            return;
+        }
+
+        var selectedRunResult = await SessionStorage.GetAsync<string>(BrowserStorageKeys.SelectedDashboardRunId);
+        var selectedRunId = selectedRunResult is { Success: true } ? selectedRunResult.Value : null;
+        if (!_runSelectionChanged && !string.IsNullOrEmpty(selectedRunId))
+        {
+            try
             {
-                Title = DialogsLoc[nameof(Resources.Dialogs.DashboardFeedbackPromptTitle)],
-                Message = DialogsLoc[nameof(Resources.Dialogs.DashboardFeedbackPromptMessage)],
-                PrimaryAction = DialogsLoc[nameof(Resources.Dialogs.DashboardFeedbackPromptShare)],
-                SecondaryAction = DialogsLoc[nameof(Resources.Dialogs.DashboardFeedbackPromptIgnore)]
-            },
-            MessageBarIntent.Info,
-            DashboardUIHelpers.MessageBarSection,
-            OnDashboardFeedbackMessageClosedAsync);
-    }
+                RunSelection.SelectRun(selectedRunId);
+            }
+            catch (Exception exception)
+            {
+                Logger.LogError(exception, "Failed to restore dashboard run '{RunId}'. Falling back to the current run.", selectedRunId);
+                RunSelection.SelectRun(runId: null);
+            }
 
-    private async Task OnDashboardFeedbackMessageClosedAsync(MessageBarResult result)
-    {
-        if (result.Data is false)
-        {
-            await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.DashboardFeedbackPromptDismissed, true);
-            return;
-        }
-
-        await SessionStorage.SetAsync(BrowserStorageKeys.DashboardFeedbackPromptDismissedForSession, true);
-        if (result.Data is true)
-        {
-            await InvokeAsync(LaunchDashboardFeedbackAsync);
+            if (RunSelection.SelectedRun.IsCurrent)
+            {
+                await SessionStorage.SetAsync(BrowserStorageKeys.SelectedDashboardRunId, string.Empty);
+            }
         }
     }
 
-    private async Task LaunchDashboardFeedbackAsync()
+    private async Task InitializeBrowserInfoAsync(Task<ILocalStorageSnapshot> storedSettingsTask)
     {
-        var parameters = new DialogParameters
+        var result = await JS.InvokeAsync<BrowserInfo>("window.getBrowserInfo");
+        TimeProvider.SetBrowserTimeZone(result.TimeZone);
+        TimeProvider.SetBrowserTimeFormat(result.Is24HourTime ? TimeFormat.TwentyFourHour : TimeFormat.TwelveHour);
+        TelemetryContextProvider.SetBrowserUserAgent(result.UserAgent);
+
+        // Apply the stored time format after the browser's so the user's configured choice wins.
+        var timeFormatResult = (await storedSettingsTask).Get<TimeFormat>(BrowserStorageKeys.TimeFormat);
+        if (timeFormatResult.Success)
         {
-            Title = DialogsLoc[nameof(Resources.Dialogs.DashboardFeedbackDialogTitle)],
-            PrimaryAction = string.Empty,
-            SecondaryAction = string.Empty,
-            Width = "min(640px, calc(100vw - 24px))"
-        };
-        var feedback = new DashboardFeedback { IsAppHost = DashboardClient.IsEnabled };
-        await DialogService.ShowDialogAsync<DashboardFeedbackDialog>(feedback, parameters);
+            TimeProvider.SetConfiguredTimeFormat(timeFormatResult.Value);
+        }
     }
 
-    private async Task DisplayUnsecuredEndpointsMessageAsync()
+    private string? GetUnsecuredEndpointsMessage()
     {
         var unsecuredEndpointsMessage = new StringBuilder();
         if (ShouldShowUnsecuredTelemetryMessage())
@@ -263,33 +259,22 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
             unsecuredEndpointsMessage.AppendLine(Loc[nameof(Resources.Layout.MessageUnsecuredEndpointApiBody)]);
         }
 
-        if (unsecuredEndpointsMessage.Length > 0)
-        {
-            // Check UnsecuredTelemetryMessageDismissedKey for backwards compatibility.
-            var skipMessage = (await ShouldSkipMessageAsync(LocalStorage, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey) ||
-                await ShouldSkipMessageAsync(LocalStorage, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey));
+        return unsecuredEndpointsMessage.Length > 0 ? unsecuredEndpointsMessage.ToString() : null;
+    }
 
-            if (!skipMessage)
+    private Task ShowUnsecuredEndpointsMessageAsync(string unsecuredEndpointsMessage)
+    {
+        return MessageService.ShowAsync(
+            new DashboardMessageBarContent
             {
-                await MessageService.ShowAsync(
-                    new DashboardMessageBarContent
-                    {
-                        Title = Loc[nameof(Resources.Layout.MessageUnsecuredEndpointTitle)],
-                        Message = unsecuredEndpointsMessage.ToString(),
-                        LinkText = Loc[nameof(Resources.Layout.MessageUnsecuredEndpointLink)],
-                        LinkUrl = "https://aka.ms/aspire/api-endpoint-unsecured"
-                    },
-                    MessageBarIntent.Warning,
-                    DashboardUIHelpers.MessageBarSection,
-                    _ => LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true));
-            }
-        }
-
-        static async Task<bool> ShouldSkipMessageAsync(ILocalStorage localStorage, string storageKey)
-        {
-            var dismissedResult = await localStorage.GetUnprotectedAsync<bool>(storageKey);
-            return dismissedResult.Success && dismissedResult.Value;
-        }
+                Title = Loc[nameof(Resources.Layout.MessageUnsecuredEndpointTitle)],
+                Message = unsecuredEndpointsMessage,
+                LinkText = Loc[nameof(Resources.Layout.MessageUnsecuredEndpointLink)],
+                LinkUrl = "https://aka.ms/aspire/api-endpoint-unsecured"
+            },
+            MessageBarIntent.Warning,
+            DashboardUIHelpers.MessageBarSection,
+            _ => LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true));
     }
 
     private bool ShouldShowUnsecuredTelemetryMessage()
@@ -412,8 +397,7 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
 
     private Task LaunchHelpAsync() => LaunchHelpAsync(GetDefaultReturnFocusElementId(HelpButtonId), HelpDialogTab.KeyboardShortcuts);
 
-    // The help dialog has a tab for AI agents, so launching the agents help opens it on that tab.
-    public Task LaunchAIAgentsAsync() => LaunchHelpAsync(GetDefaultReturnFocusElementId(HelpButtonId), HelpDialogTab.AIAgents);
+    private Task LaunchDocumentationHelpAsync() => LaunchHelpAsync(GetDefaultReturnFocusElementId(HelpButtonId), HelpDialogTab.Documentation);
 
     private async Task LaunchHelpAsync(string? returnFocusElementId, HelpDialogTab tab)
     {
@@ -522,21 +506,73 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
         _openPageDialog = await DialogService.ShowPanelAsync<NotificationsDialog>(parameters).ConfigureAwait(true);
     }
 
-    // The logo and the app name open the overview of all resources. Unlike the Resources entry of the rail, they don't
-    // restore the last selected resources, so the stored selection is cleared first. The links keep "/" as their
-    // address, so opening them in a new tab, which has no stored selection, shows the same view.
-    private async Task GoToAllResourcesAsync()
+    // The logo and the app name open the dashboard's home, the table of every resource. Home has no selection, and
+    // going there is a fresh start, so the stored selection is cleared: the overview doesn't restore it afterwards.
+    // The links keep "/" as their address, so opening them in a new tab shows the same view.
+    internal async Task GoToAllResourcesAsync()
     {
-        if (DashboardClient.IsEnabled)
-        {
-            await SessionStorage.SetAsync(BrowserStorageKeys.LastSelectedResources, new List<string>());
-            NavigationManager.NavigateTo(DashboardUrls.ResourceListUrl(), new NavigationOptions { HistoryEntryState = ResourcesLayout.ResourceListHomeHistoryEntryState });
-        }
-        else
+        if (!DashboardClient.IsEnabled)
         {
             NavigationManager.NavigateTo(DashboardUrls.HomeUrl());
+            return;
+        }
+
+        // The resources layout holds a tab chosen while this navigation is in flight, and opens it once home is
+        // showing (see ResourcesLayout.OnHomeNavigationStarting).
+        HomeNavigationStarting?.Invoke();
+
+        // Navigate before awaiting the storage write, so nothing else, such as that tab, can navigate in between.
+        // Both go to the browser as interop calls, in order, so the selection is cleared before home loads.
+        var clearSelection = SessionStorage.SetAsync(BrowserStorageKeys.LastSelectedResources, new List<string>());
+        NavigationManager.NavigateTo(DashboardUrls.HomeUrl());
+        await clearSelection;
+    }
+
+    /// <summary>
+    /// Raised when the brand starts a navigation to the dashboard's home, before the location changes.
+    /// </summary>
+    internal event Action? HomeNavigationStarting;
+
+    // The entries the current page lists at the top of the narrow layout's navigation menu, such as the resource views
+    // that the desktop header shows as tabs.
+    private Func<IEnumerable<MobileNavMenuEntry>>? _pageNavMenuEntries;
+
+    internal void SetPageNavMenuEntries(Func<IEnumerable<MobileNavMenuEntry>> entries)
+    {
+        _pageNavMenuEntries = entries;
+        RefreshPageNavMenu();
+    }
+
+    internal void RefreshPageNavMenuEntries(Func<IEnumerable<MobileNavMenuEntry>>? entries)
+    {
+        if (entries is not null && ReferenceEquals(_pageNavMenuEntries, entries))
+        {
+            RefreshPageNavMenu();
         }
     }
+
+    // Only clears the entries if they're still the caller's, so a page being disposed doesn't remove the entries of the
+    // page that replaced it.
+    internal void ClearPageNavMenuEntries(Func<IEnumerable<MobileNavMenuEntry>>? entries)
+    {
+        if (entries is not null && ReferenceEquals(_pageNavMenuEntries, entries))
+        {
+            _pageNavMenuEntries = null;
+            RefreshPageNavMenu();
+        }
+    }
+
+    private void RefreshPageNavMenu()
+    {
+        if (!_isDisposing && !ViewportInformation.IsDesktop && _isNavMenuOpen)
+        {
+            _mobileNavMenu?.RefreshPageEntries(_pageNavMenuEntries);
+        }
+    }
+
+    // Whether the dashboard's home, "/", is showing: the table of every resource.
+    private bool IsHome =>
+        NavigationManager.ToBaseRelativePath(NavigationManager.ToAbsoluteUri(NavigationManager.Uri).GetLeftPart(UriPartial.Path)).Trim('/').Length == 0;
 
     private async Task LaunchRecordingsAsync()
     {
