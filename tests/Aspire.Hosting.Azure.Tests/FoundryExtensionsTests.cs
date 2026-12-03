@@ -8,6 +8,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.AppContainers;
 using Aspire.Hosting.Foundry;
 using Aspire.Hosting.Utils;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -949,7 +950,7 @@ public class FoundryExtensionsTests(ITestOutputHelper testOutputHelper)
                 builder.ExecutionContext,
                 hostedAgent,
                 NullLogger<FoundryExtensionsTests>.Instance,
-                default));
+                default).DefaultTimeout());
 
         Assert.Contains("Foundry hosted agent 'advisor-agent-ha'", ex.Message);
         Assert.Contains("Endpoint 'http' on resource 'weather-agent' cannot be used", ex.Message);

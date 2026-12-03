@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPERSISTENCE001 // Resource lifetime APIs are experimental.
-
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Testing;
 using Aspire.Hosting.Utils;
@@ -29,7 +27,7 @@ public class AddAzureKustoTests
     }
 
     [Theory]
-    [InlineData(null, "2026.03.16.1116-2611-994a3c9-master")]
+    [InlineData(null, "2026.11.06.1252-2644-b905900-master")]
     [InlineData("custom-tag", "custom-tag")]
     public void RunAsEmulator_ShouldConfigureContainerImageWithCorrectTag(string? customTag, string expectedTag)
     {
