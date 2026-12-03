@@ -34821,9 +34821,9 @@ type ParameterResource interface {
 	//
 	// Setting a value directly on the resource updates dashboard state after the
 	// resource has been observed by the host. It does not save the value to
-	// deployment state. Required parameters set to nil or an empty string are
-	// faulted with MissingParameterValueException, while optional parameters can be
-	// cleared to nil. Cancellation is checked before assignment. After assignment,
+	// deployment state. Required parameters set to nil are faulted with
+	// MissingParameterValueException, while optional parameters can be cleared to
+	// nil. Cancellation is checked before assignment. After assignment,
 	// cancellation does not roll back the value or prevent the host from
 	// synchronizing dashboard and parameter-resolution state, even if another
 	// observer reports cancellation.
@@ -34867,8 +34867,8 @@ type ParameterResource interface {
 	// This method returns nil for unresolved parameters, parameters with
 	// initialization errors, and optional parameters that resolved without a value.
 	//
-	// Returns: The current parameter value, or nil if the parameter does not
-	// currently have a non-empty value.
+	// Returns: The current value, including an empty string, or nil if no value is
+	// available.
 	TryGetCurrentValue() (*string, error)
 
 	// WithCancellableOperation performs a cancellable operation

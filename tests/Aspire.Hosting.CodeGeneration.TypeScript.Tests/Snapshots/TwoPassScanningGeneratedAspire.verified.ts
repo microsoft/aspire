@@ -36057,14 +36057,14 @@ export interface ParameterResource {
      *
      * This method returns `null` for unresolved parameters, parameters with initialization errors, and optional
      * parameters that resolved without a value.
-     * @returns The current parameter value, or `null` if the parameter does not currently have a non-empty value.
+     * @returns The current value, including an empty string, or `null` if no value is available.
      */
     tryGetCurrentValue(): Promise<string | null>;
     /**
      * Sets or replaces the value for this parameter.
      *
      * Setting a value directly on the resource updates dashboard state after the resource has been observed by the host.
-     * It does not save the value to deployment state. Required parameters set to `null` or an empty string
+     * It does not save the value to deployment state. Required parameters set to `null`
      * are faulted with `MissingParameterValueException`, while optional parameters can be cleared to `null`.
      * Cancellation is checked before assignment. After assignment, cancellation does not roll back the value or
      * prevent the host from synchronizing dashboard and parameter-resolution state, even if another observer reports cancellation.
@@ -36503,14 +36503,14 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      *
      * This method returns `null` for unresolved parameters, parameters with initialization errors, and optional
      * parameters that resolved without a value.
-     * @returns The current parameter value, or `null` if the parameter does not currently have a non-empty value.
+     * @returns The current value, including an empty string, or `null` if no value is available.
      */
     tryGetCurrentValue(): Promise<string | null>;
     /**
      * Sets or replaces the value for this parameter.
      *
      * Setting a value directly on the resource updates dashboard state after the resource has been observed by the host.
-     * It does not save the value to deployment state. Required parameters set to `null` or an empty string
+     * It does not save the value to deployment state. Required parameters set to `null`
      * are faulted with `MissingParameterValueException`, while optional parameters can be cleared to `null`.
      * Cancellation is checked before assignment. After assignment, cancellation does not roll back the value or
      * prevent the host from synchronizing dashboard and parameter-resolution state, even if another observer reports cancellation.
@@ -37740,7 +37740,7 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      *
      * This method returns `null` for unresolved parameters, parameters with initialization errors, and optional
      * parameters that resolved without a value.
-     * @returns The current parameter value, or `null` if the parameter does not currently have a non-empty value.
+     * @returns The current value, including an empty string, or `null` if no value is available.
      */
     async tryGetCurrentValue(): Promise<string | null> {
         const rpcArgs: Record<string, unknown> = { context: this._handle };
@@ -37754,7 +37754,7 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      * Sets or replaces the value for this parameter.
      *
      * Setting a value directly on the resource updates dashboard state after the resource has been observed by the host.
-     * It does not save the value to deployment state. Required parameters set to `null` or an empty string
+     * It does not save the value to deployment state. Required parameters set to `null`
      * are faulted with `MissingParameterValueException`, while optional parameters can be cleared to `null`.
      * Cancellation is checked before assignment. After assignment, cancellation does not roll back the value or
      * prevent the host from synchronizing dashboard and parameter-resolution state, even if another observer reports cancellation.

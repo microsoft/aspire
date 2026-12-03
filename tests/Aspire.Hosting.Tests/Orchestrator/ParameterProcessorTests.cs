@@ -120,6 +120,67 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
         Assert.False(parameterWithMissingValue.WaitForValueTcs.Task.IsCompleted);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task InitializeParametersAsync_WithExplicitEmptyRequiredValue_PassesEmptyValueToConsumer(bool connectionString, bool interactionAvailable)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var consumer = builder.AddExecutable("api", "unused", ".");
+        ParameterResource parameter;
+        string variableName;
+        if (connectionString)
+        {
+            builder.Configuration["ConnectionStrings:selector"] = "";
+            var source = builder.AddConnectionString("selector");
+            consumer.WithReference(source, optional: true);
+            parameter = Assert.IsAssignableFrom<ParameterResource>(source.Resource);
+            variableName = "ConnectionStrings__selector";
+        }
+        else
+        {
+            var source = ParameterResourceBuilderExtensions.AddParameterForPolyglot(builder, "selector", value: "");
+            variableName = "OPTIONAL_SELECTOR";
+            consumer.WithEnvironment(variableName, source);
+            parameter = source.Resource;
+        }
+
+        var interactionService = new TestInteractionService { IsAvailable = interactionAvailable };
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var processor = CreateParameterProcessor(notificationService: notificationService, interactionService: interactionService);
+
+        Assert.True(parameter.TryGetCurrentValue(out var configuredValue));
+        Assert.Equal("", configuredValue);
+
+        await processor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+        Assert.True(parameter.TryGetCurrentValue(out var initializedValue));
+        Assert.Equal("", initializedValue);
+        Assert.Equal("", parameter.TryGetCurrentValue());
+        Assert.True(notificationService.TryGetCurrentState(parameter.Name, out var state));
+        Assert.Equal(KnownResourceStates.Running, state.Snapshot.State?.Text);
+        AssertParameterValueProperty(state.Snapshot, "", isSensitive: connectionString);
+        Assert.False(interactionService.Interactions.Reader.TryRead(out _));
+        var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(consumer.Resource, serviceProvider: TestServiceProvider.Instance).DefaultTimeout();
+        Assert.Equal("", config[variableName]);
+    }
+
+    [Fact]
+    public async Task AsRequired_AfterInitializationWithExplicitEmptyValue_PreservesValue()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var parameter = builder.AddParameter("selector", "");
+        var processor = CreateParameterProcessor();
+        await processor.InitializeParametersAsync([parameter.Resource]).DefaultTimeout();
+
+        parameter.AsOptional().AsRequired();
+
+        Assert.True(parameter.Resource.Required);
+        Assert.Equal("", await parameter.Resource.GetValueAsync(CancellationToken.None).DefaultTimeout());
+    }
+
     [Fact]
     public async Task InitializeParametersAsync_WithMissingOptionalParameterValue_DoesNotPrompt()
     {
@@ -138,6 +199,9 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
         Assert.NotNull(parameter.WaitForValueTcs);
         Assert.True(parameter.WaitForValueTcs.Task.IsCompletedSuccessfully);
         Assert.Null(await parameter.WaitForValueTcs.Task.DefaultTimeout());
+        Assert.False(parameter.TryGetCurrentValue(out var currentValue));
+        Assert.Null(currentValue);
+        Assert.Null(parameter.TryGetCurrentValue());
         Assert.False(interactionService.Interactions.Reader.TryRead(out _));
 
         await updates.MoveNextAsync().DefaultTimeout();
@@ -2333,8 +2397,10 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
         Assert.False(testInteractionService.Interactions.Reader.TryRead(out _));
     }
 
-    [Fact]
-    public async Task SetValueAsync_UpdatesCurrentValueAndDeploymentState()
+    [Theory]
+    [InlineData("programmaticValue")]
+    [InlineData("")]
+    public async Task SetValueAsync_UpdatesCurrentValueAndDeploymentState(string value)
     {
         var capturingStateManager = new CapturingMockDeploymentStateManager();
         var notificationService = ResourceNotificationServiceTestHelpers.Create();
@@ -2347,15 +2413,15 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
         await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
         await updates.MoveNextAsync().DefaultTimeout();
 
-        await parameterProcessor.SetValueAsync(parameter, "programmaticValue", saveToUserSecrets: true, CancellationToken.None).DefaultTimeout();
+        await parameterProcessor.SetValueAsync(parameter, value, saveToUserSecrets: true, CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal("programmaticValue", await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+        Assert.Equal(value, await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
         Assert.True(capturingStateManager.State.TryGetPropertyValue($"Parameters:{parameter.Name}", out var savedValueNode));
-        Assert.Equal("programmaticValue", savedValueNode?.GetValue<string>());
+        Assert.Equal(value, savedValueNode?.GetValue<string>());
 
         await updates.MoveNextAsync().DefaultTimeout();
         Assert.Equal(KnownResourceStates.Running, updates.Current.Snapshot.State?.Text);
-        AssertParameterValueProperty(updates.Current.Snapshot, "programmaticValue", isSensitive: false);
+        AssertParameterValueProperty(updates.Current.Snapshot, value, isSensitive: false);
     }
 
     [Fact]
