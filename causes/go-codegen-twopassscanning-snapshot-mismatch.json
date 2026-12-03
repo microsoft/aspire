@@ -1,0 +1,15 @@
+{
+  "id": "go-codegen-twopassscanning-snapshot-mismatch",
+  "type": "main-repository-breakage",
+  "title": "Go codegen TwoPassScanning_GeneratesWithEnvironmentOnTestRedisBuilder snapshot mismatch",
+  "error_pattern": "VerifyException : Directory: tests/Aspire.Hosting.CodeGeneration.Go.Tests/Snapshots\nNotEqual:\n  - Received: TwoPassScanningGeneratedAspire.received.go\n    Verified: TwoPassScanningGeneratedAspire.verified.go",
+  "occurrences": [
+    {
+      "run_id": 47103230805,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/47103230805",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.CodeGeneration.Go.Tests, Hosting.CodeGeneration.Go, Hos... / Hosting.CodeGeneration.Go (windows-latest), Tests / No-package tests (regular, Aspire.Hosting.CodeGeneration.Go.Tests, Hosting.CodeGeneration.Go, Hos... / Hosting.CodeGeneration.Go (ubuntu-latest)",
+      "observed_at": "2026-12-03T13:13:23Z",
+      "pr_number": 0
+    }
+  ]
+}

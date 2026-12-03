@@ -1,0 +1,270 @@
+{
+  "run_id": 47103230805,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/47103230805",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-03T13:13:23Z",
+  "verdict": "mixed",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22201,
+    "title": "Go codegen: address review feedback from #22057",
+    "author": "IEvangelist",
+    "state": "closed",
+    "head_branch": "ievangelist-review-go-child-resource-errors",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22201",
+    "merged_at": "2026-12-03T12:11:43Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "bdb116f921e1cf0e81dd3cccc80fe4632acda039",
+    "failed_sha": "e60726aa36218cecb30c7de9846a68d44802afac",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "b27178451227f91ee004719a034485d906c38c7d",
+        "message": "[automated] Fix Deno inspector shutdown timeouts on Windows (#22811) ## Description Fixes #22773 The Windows Deno inspector test exposed a timeout mismatch: shutdown allowed pending resource cleanup six seconds (10 seconds total minus the four-second AppHost/parent reserve), while Deno inspector cleanup can use a 15-second settle window. Increase the bounded shutdown budget to 20 seconds, preserving the four-second reserve, and cap process queries to the remaining cleanup window. The regression ",
+        "html_url": "https://github.com/microsoft/aspire/commit/b27178451227f91ee004719a034485d906c38c7d",
+        "pull_request": {
+          "number": 22811,
+          "title": "[automated] Fix Deno inspector shutdown timeouts on Windows",
+          "url": "https://github.com/microsoft/aspire/pull/22811",
+          "merged_at": "2026-12-03T05:42:23Z"
+        }
+      },
+      {
+        "sha": "8a20158117f6d6d2a723056c08164d22506a021b",
+        "message": "Use neutral tray header dot when idle (#22799) ## Description When no AppHosts are running, the tray header now shows a neutral gray status dot instead of a green success dot. Running AppHosts continue to show green. The tray tests cover both states. Dependencies: None. Fixes #22597 ### Validation - `dotnet test --project tests/Aspire.Tray.Tests/Aspire.Tray.Tests.csproj --no-launch-profile -p:NuGetAudit=false -- --filter-method \"*.HeaderStatusUsesNeutralDotWhenNoAppHostsAreRunning\" --filter-not-",
+        "html_url": "https://github.com/microsoft/aspire/commit/8a20158117f6d6d2a723056c08164d22506a021b",
+        "pull_request": {
+          "number": 22799,
+          "title": "Use neutral tray header dot when idle",
+          "url": "https://github.com/microsoft/aspire/pull/22799",
+          "merged_at": "2026-12-03T05:43:30Z"
+        }
+      },
+      {
+        "sha": "db24a1d39c3e7c52a696ab9b3530a28b5fd7748e",
+        "message": "Show parameter values and sources in the dashboard resource table (#22850) ## Description The expanded dashboard resource table showed parameter names but not their sources or values, so users had to open a parameter individually to inspect it. - Parameter rows now show the configuration key in **Source** and the parameter value in **URLs**. The expanded and legacy tables share the same value controls, including **Value not set** for unresolved parameters. - Single URL links take up only as much",
+        "html_url": "https://github.com/microsoft/aspire/commit/db24a1d39c3e7c52a696ab9b3530a28b5fd7748e",
+        "pull_request": {
+          "number": 22850,
+          "title": "Show parameter values and sources in the dashboard resource table",
+          "url": "https://github.com/microsoft/aspire/pull/22850",
+          "merged_at": "2026-12-03T05:48:00Z"
+        }
+      },
+      {
+        "sha": "311137c280bd766b3be6325b1b246f253bc26f2d",
+        "message": "Restore startup support for explicitly empty parameters (#22825) ## Description AppHosts that deliberately supplied an empty parameter value before Aspire 17 should not need a code change to start. This restores startup compatibility: an explicitly configured empty string is passed through unchanged, while an absent required value still prompts when interaction is available or fails when it is not. `TryGetCurrentValue` now distinguishes an explicitly empty value from an unset one. In C# it retur",
+        "html_url": "https://github.com/microsoft/aspire/commit/311137c280bd766b3be6325b1b246f253bc26f2d",
+        "pull_request": {
+          "number": 22825,
+          "title": "Restore startup support for explicitly empty parameters",
+          "url": "https://github.com/microsoft/aspire/pull/22825",
+          "merged_at": "2026-12-03T05:53:42Z"
+        }
+      },
+      {
+        "sha": "c5f5f3c7e5d327e414c889141a57922827049d76",
+        "message": "Treat the configured AppHost as in scope when resolving running AppHosts (#21481) ## Description Addresses #20473 (expected behavior 1). `aspire start` / `aspire run` from a directory that is a **sibling** of the AppHost walks up, reads `aspire.config.json`, and starts the configured AppHost. From that same directory, `aspire wait` / `describe` / `logs` (and the other commands that use `AppHostConnectionResolver`) did not find it. Their scope check only accepts AppHosts under the working directo",
+        "html_url": "https://github.com/microsoft/aspire/commit/c5f5f3c7e5d327e414c889141a57922827049d76",
+        "pull_request": {
+          "number": 21481,
+          "title": "Treat the configured AppHost as in scope when resolving running AppHosts",
+          "url": "https://github.com/microsoft/aspire/pull/21481",
+          "merged_at": "2026-12-03T06:02:02Z"
+        }
+      },
+      {
+        "sha": "af6d8bf7bb93b19a06a94de574e17e7c7d074d39",
+        "message": "Update StreamJsonRpc to 2.26.150 and remove MessagePack pin (#21145) ## Description Updates StreamJsonRpc from 2.25.29 to 2.26.150, which adopts a MessagePack version with the security fixes. This removes the temporary `MessagePack` 2.5.307 pin from `Directory.Packages.props` and the explicit `MessagePack` reference in `Aspire.Hosting.csproj`. Related to #21050 (does not resolve it; that issue tracks moving to MessagePack 3.x). Note: not built locally; 2.26.150 isn't yet available in the `dotnet",
+        "html_url": "https://github.com/microsoft/aspire/commit/af6d8bf7bb93b19a06a94de574e17e7c7d074d39",
+        "pull_request": {
+          "number": 21145,
+          "title": "Update StreamJsonRpc to 2.26.150 and remove MessagePack pin",
+          "url": "https://github.com/microsoft/aspire/pull/21145",
+          "merged_at": "2026-12-03T06:04:19Z"
+        }
+      },
+      {
+        "sha": "a03c0f00e396a1b5b74fdf60e25dc64907b5df7f",
+        "message": "Fix NixOS bundle installation with install-time ELF patching (#21150) ## Description Aspire's Nix package patches the outer CLI, but its embedded DCP and other bundle executables are expanded only when needed. Those executables retain generic Linux interpreter paths, so they cannot start on NixOS without a system-wide workaround. Expand the existing bundle during the Nix package build and patch the host executables and shared libraries before the output becomes immutable. The CLI's `nix` install",
+        "html_url": "https://github.com/microsoft/aspire/commit/a03c0f00e396a1b5b74fdf60e25dc64907b5df7f",
+        "pull_request": {
+          "number": 21150,
+          "title": "Fix NixOS bundle installation with install-time ELF patching",
+          "url": "https://github.com/microsoft/aspire/pull/21150",
+          "merged_at": "2026-12-03T06:08:31Z"
+        }
+      },
+      {
+        "sha": "ae85da5c431edc8ebb551965c9239186d9b4f6de",
+        "message": "Graduate process-backed resource commands to stable (#22160) ## Description Allow AppHosts to use process-backed resource commands without opting into `ASPIREPROCESSCOMMAND001`, while retaining their existing functionality. Remove experimental markers from the three C# `WithProcessCommand` overloads, their options/spec/result-context types, and the current polyglot `withProcessCommand` export. Clean up directly related suppressions and document the remaining diagnostic. Fix cancellation when a r",
+        "html_url": "https://github.com/microsoft/aspire/commit/ae85da5c431edc8ebb551965c9239186d9b4f6de",
+        "pull_request": {
+          "number": 22160,
+          "title": "Graduate process-backed resource commands to stable",
+          "url": "https://github.com/microsoft/aspire/pull/22160",
+          "merged_at": "2026-12-03T06:09:35Z"
+        }
+      },
+      {
+        "sha": "814f9dafb0ec0bcc787dc399ef8773ac1b8f54dc",
+        "message": "ci: cap blind PR CI auto-reruns at 2 (#20914) ## Description From Oct 4 to 11, 63 failed PR CI runs got a third blind auto-rerun under `FORCE_RERUN_ALL`; only 8 went green, and the rest mostly failed the same jobs again. This lowers the auto-rerun cap from 3 to 2, so deterministic failures go red about 9 minutes sooner (median). Some PRs (about 8 a week) will need a manual rerun instead. Applies to the PR policy only (`auto-rerun/common.js`); the current-main cap stays at 1. Verified with the No",
+        "html_url": "https://github.com/microsoft/aspire/commit/814f9dafb0ec0bcc787dc399ef8773ac1b8f54dc",
+        "pull_request": {
+          "number": 20914,
+          "title": "ci: cap blind PR CI auto-reruns at 2",
+          "url": "https://github.com/microsoft/aspire/pull/20914",
+          "merged_at": "2026-12-03T06:29:39Z"
+        }
+      },
+      {
+        "sha": "e03d675f095e902e1f73aca667289197f6850949",
+        "message": "Localized file check-in by OneLocBuild Task: Build definition ID 1602: Build ID 3151425 (#22896) This is the pull request automatically created by the OneLocBuild task in the build process to check-in localized files generated based upon translation source files (.lcl files) handed-back from the downstream localization pipeline. If there are issues in translations, visit https://aka.ms/icxLocBug and log bugs for fixes. The OneLocBuild wiki is https://aka.ms/onelocbuild and the localization proce",
+        "html_url": "https://github.com/microsoft/aspire/commit/e03d675f095e902e1f73aca667289197f6850949",
+        "pull_request": {
+          "number": 22896,
+          "title": "Localized file check-in by OneLocBuild Task: Build definition ID 1602: Build ID 3151425",
+          "url": "https://github.com/microsoft/aspire/pull/22896",
+          "merged_at": "2026-12-03T06:47:36Z"
+        }
+      },
+      {
+        "sha": "7cea9f7f5229cb63bfd70350300c9ce4e9d4e52e",
+        "message": "[Automated] Update Azure VM Sizes (#22899) Auto-generated update of Azure VM size descriptors (AksNodeVmSizes.Generated.cs). Co-authored-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>",
+        "html_url": "https://github.com/microsoft/aspire/commit/7cea9f7f5229cb63bfd70350300c9ce4e9d4e52e",
+        "pull_request": {
+          "number": 22899,
+          "title": "[Automated] Update Azure VM Sizes",
+          "url": "https://github.com/microsoft/aspire/pull/22899",
+          "merged_at": "2026-12-03T07:09:43Z"
+        }
+      },
+      {
+        "sha": "40fb8b75ad616b275f162488fe598131d6c604a6",
+        "message": "Update remaining npm, uv, and generated dependencies (#22643) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `34e7b7b48f8acc17c92c8c13b96716ef15108f1a` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 7/10 | ↑ Diff reduced to lockfile/version updates and one generated data file.<br>↑ All 80 unique npm name/version pairs newly introduced by the changed lockfiles return 206 from dotnet-public-npm",
+        "html_url": "https://github.com/microsoft/aspire/commit/40fb8b75ad616b275f162488fe598131d6c604a6",
+        "pull_request": {
+          "number": 22643,
+          "title": "Update remaining npm, uv, and generated dependencies",
+          "url": "https://github.com/microsoft/aspire/pull/22643",
+          "merged_at": "2026-12-03T07:11:49Z"
+        }
+      },
+      {
+        "sha": "c7a44dfc655ea46bdc3ff6142911f1ebb9b09b04",
+        "message": "Label shortened ps table entries as AppHosts (#22330) ## Description The ps table shows shortened AppHost names under a Path heading, which suggests they can be passed directly to stop --apphost. Label the column AppHost using the existing localized label. Preserve path shortening and JSON output. Fixes #22290 ## Validation The table-header regression fails before the fix. All 35 PsCommandTests pass afterward, with quarantined and outerloop tests excluded. Prepared with AI assistance; implementa",
+        "html_url": "https://github.com/microsoft/aspire/commit/c7a44dfc655ea46bdc3ff6142911f1ebb9b09b04",
+        "pull_request": {
+          "number": 22330,
+          "title": "Label shortened ps table entries as AppHosts",
+          "url": "https://github.com/microsoft/aspire/pull/22330",
+          "merged_at": "2026-12-03T07:31:56Z"
+        }
+      },
+      {
+        "sha": "951d104e0310d1318ad153eb96878a0d1fc0008e",
+        "message": "Add canonical .NET CLI tool APIs to Aspire.Hosting.Dotnet (#22189) ## Description Make `Aspire.Hosting.Dotnet` the canonical home for NuGet-acquired .NET CLI tools without breaking existing core consumers. This is a staged replacement, not a physical removal of the legacy implementation from core: an ordinary type forwarder would introduce a reverse dependency into the existing Dotnet-to-core package graph. Fixes #21847 ### User-facing usage Add `Aspire.Hosting.Dotnet`, then use the experimental",
+        "html_url": "https://github.com/microsoft/aspire/commit/951d104e0310d1318ad153eb96878a0d1fc0008e",
+        "pull_request": {
+          "number": 22189,
+          "title": "Add canonical .NET CLI tool APIs to Aspire.Hosting.Dotnet",
+          "url": "https://github.com/microsoft/aspire/pull/22189",
+          "merged_at": "2026-12-03T07:56:34Z"
+        }
+      },
+      {
+        "sha": "e60726aa36218cecb30c7de9846a68d44802afac",
+        "message": "Go codegen: address review feedback from #22057 (#22201) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `0509df9d11b4eec5d91e2839691372bd17abf30a` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 8.5/10 | ↑ Go codegen suite passes locally (137/137) including runtime Go test for errored handles in Options.<br>↑ Generated checks mirror existing required-handle error actions.<br>↓ Post-push CI not",
+        "html_url": "https://github.com/microsoft/aspire/commit/e60726aa36218cecb30c7de9846a68d44802afac",
+        "pull_request": {
+          "number": 22201,
+          "title": "Go codegen: address review feedback from #22057",
+          "url": "https://github.com/microsoft/aspire/pull/22201",
+          "merged_at": "2026-12-03T12:11:43Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting, Hosting, tests/Aspire.Hosting.Tests/... / Hosting (windows-latest)",
+      "id": 144243400799,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47103230805/job/144243400799",
+      "classification": "transient-infra",
+      "reason": "Hosted runner lost communication with the server; no test results captured.",
+      "failed_steps": []
+    },
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Hosting.CodeGeneration.Go.Tests, Hosting.CodeGeneration.Go, Hos... / Hosting.CodeGeneration.Go (windows-latest)",
+      "id": 144243439955,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47103230805/job/144243439955",
+      "classification": "main-repository-breakage",
+      "reason": "Go codegen Verify snapshot mismatch on Windows, deterministic.",
+      "failed_steps": [
+        "Run tests (Windows)"
+      ]
+    },
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Hosting.CodeGeneration.Go.Tests, Hosting.CodeGeneration.Go, Hos... / Hosting.CodeGeneration.Go (ubuntu-latest)",
+      "id": 144243440273,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47103230805/job/144243440273",
+      "classification": "main-repository-breakage",
+      "reason": "Go codegen Verify snapshot mismatch on Linux, deterministic.",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    },
+    {
+      "name": "Tests / Nix package smoke",
+      "id": 144247593577,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/47103230805/job/144247593577",
+      "classification": "main-repository-breakage",
+      "reason": "Nix smoke: installed CLI version does not match checkout commit.",
+      "failed_steps": [
+        "Validate AppHost in Nix-only runtime"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Hosting.CodeGeneration.Go.Tests.AtsGoCodeGeneratorTests.TwoPassScanning_GeneratesWithEnvironmentOnTestRedisBuilder",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.CodeGeneration.Go.Tests, Hosting.CodeGeneration.Go, Hos... / Hosting.CodeGeneration.Go (ubuntu-latest)",
+      "error": "VerifyException : Directory: /home/runner/work/aspire/aspire/tests/Aspire.Hosting.CodeGeneration.Go.Tests/Snapshots\nNotEqual:\n  - Received: TwoPassScanningGeneratedAspire.received.go\n    Verified: TwoPassScanningGeneratedAspire.verified.go\n\nFileContent:\n\nNotEqual:\n\nReceived: TwoPassScanningGeneratedAspire.received.go\n// aspire.go - Capability-based Aspire SDK\n// This SDK uses the ATS (Aspire Type System) capability API.\n// Capabilities are endpoints like 'Aspire.Hosting/createBuilder'.\n//\n// GENERATED CODE - DO NOT EDIT\n\npackage aspire\n\nimport (\n\t\"context\"\n\t\"encoding/json\"\n\t\"fmt\"\n\t\"os\"\n\t\"strings\"\n\t\"time\"\n)\n\n// Compile-time references to keep imports used in minimal SDKs.\nvar _ = context.Background\nvar _ = json.Number(\"\")\nvar _ = fmt.Errorf\nvar _ = os.Getenv\nvar _ = strings.EqualFold\nvar _ = time.Second\n\n// ============================================================================\n// Enums\n// ============================================================================\n\n// ContainerMou",
+      "stack_trace": "",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "code-issue",
+      "reason": "Deterministic VerifyException: received Go output differs from verified snapshot.",
+      "job_id": 144243440273,
+      "execution_id": "4b5366a7-2865-4e27-92fd-89b442fa721e",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    },
+    {
+      "name": "Aspire.Hosting.CodeGeneration.Go.Tests.AtsGoCodeGeneratorTests.TwoPassScanning_GeneratesWithEnvironmentOnTestRedisBuilder",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.CodeGeneration.Go.Tests, Hosting.CodeGeneration.Go, Hos... / Hosting.CodeGeneration.Go (windows-latest)",
+      "error": "VerifyException : Directory: D:\\a\\aspire\\aspire\\tests\\Aspire.Hosting.CodeGeneration.Go.Tests\\Snapshots\nNotEqual:\n  - Received: TwoPassScanningGeneratedAspire.received.go\n    Verified: TwoPassScanningGeneratedAspire.verified.go\n\nFileContent:\n\nNotEqual:\n\nReceived: TwoPassScanningGeneratedAspire.received.go\n// aspire.go - Capability-based Aspire SDK\n// This SDK uses the ATS (Aspire Type System) capability API.\n// Capabilities are endpoints like 'Aspire.Hosting/createBuilder'.\n//\n// GENERATED CODE - DO NOT EDIT\n\npackage aspire\n\nimport (\n\t\"context\"\n\t\"encoding/json\"\n\t\"fmt\"\n\t\"os\"\n\t\"strings\"\n\t\"time\"\n)\n\n// Compile-time references to keep imports used in minimal SDKs.\nvar _ = context.Background\nvar _ = json.Number(\"\")\nvar _ = fmt.Errorf\nvar _ = os.Getenv\nvar _ = strings.EqualFold\nvar _ = time.Second\n\n// ============================================================================\n// Enums\n// ============================================================================\n\n// ContainerMountType repres",
+      "stack_trace": "",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "code-issue",
+      "reason": "Deterministic VerifyException: received Go output differs from verified snapshot.",
+      "job_id": 144243439955,
+      "execution_id": "8d138b74-8ee4-4c5e-baf6-73246e2c313a",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "hosted-runner-lost-communication-windows-template-tests",
+    "nix-smoke-installed-cli-checkout-mismatch",
+    "go-codegen-twopassscanning-snapshot-mismatch"
+  ]
+}

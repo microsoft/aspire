@@ -17,6 +17,13 @@
       "job": "Tests / Nix package smoke",
       "observed_at": "2026-12-03T09:28:16Z",
       "pr_number": 0
+    },
+    {
+      "run_id": 47103230805,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/47103230805",
+      "job": "Tests / Nix package smoke",
+      "observed_at": "2026-12-03T13:13:23Z",
+      "pr_number": 0
     }
   ],
   "issue_url": "https://github.com/microsoft/aspire/issues/22904"
