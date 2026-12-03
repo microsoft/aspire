@@ -279,15 +279,21 @@ export function getDebugLaunchCount(): number {
     return Math.max(0, ...readStateFile().debugLaunches.map(event => event.sequence));
 }
 
-export async function waitForDebugConsoleOutput(expectedText: string, appHostPath = getPrimaryAppHostProjectPath(), timeoutMs = 60000): Promise<ExtensionE2EStateFile['debugConsoleOutputs'][number]> {
+export async function waitForDebugConsoleOutput(
+    expectedText: string,
+    appHostPath = getPrimaryAppHostProjectPath(),
+    timeoutMs = 60000,
+    afterSequence = 0): Promise<ExtensionE2EStateFile['debugConsoleOutputs'][number]> {
     const file = await waitForExtensionState(
         stateFile => stateFile.debugConsoleOutputs.some(event =>
+            event.sequence > afterSequence &&
             event.appHostPath !== undefined &&
             isSamePath(event.appHostPath, appHostPath) &&
             event.output.includes(expectedText)),
         `debug console output containing '${expectedText}'`,
         timeoutMs);
     const event = file.debugConsoleOutputs.find(candidate =>
+        candidate.sequence > afterSequence &&
         candidate.appHostPath !== undefined &&
         isSamePath(candidate.appHostPath, appHostPath) &&
         candidate.output.includes(expectedText));
@@ -296,6 +302,10 @@ export async function waitForDebugConsoleOutput(expectedText: string, appHostPat
     }
 
     return event;
+}
+
+export function getDebugConsoleOutputCount(): number {
+    return Math.max(0, ...readStateFile().debugConsoleOutputs.map(event => event.sequence));
 }
 
 export function getTreeAppHostLabel(state: ExtensionStateSnapshot): string {
