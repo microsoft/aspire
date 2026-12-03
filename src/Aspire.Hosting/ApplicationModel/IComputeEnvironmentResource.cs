@@ -25,7 +25,7 @@ public interface IComputeEnvironmentResource : IResource
     ReferenceExpression GetHostAddressExpression(EndpointReference endpointReference) =>
         throw new NotSupportedException(
             $"Compute environment '{Name}' cannot resolve the deployed host address for endpoint '{endpointReference.EndpointName}' on resource '{endpointReference.Resource.Name}' because it does not implement deployed host-address resolution. " +
-            "Use a compute environment that supports deployed endpoint resolution or supply an explicit backend URL.");
+            "Use a compute environment that supports deployed endpoint resolution.");
 
     /// <summary>
     /// Gets a <see cref="ReferenceExpression"/> representing a deployed endpoint property for the specified <see cref="EndpointReferenceExpression"/>.

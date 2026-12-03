@@ -2370,8 +2370,7 @@ public static class AzureApiManagementExtensions
 
         var backendIdentifier = CreateGeneratedBicepIdentifier("computeBackend", apiIdentifier);
         var backendName = CreateBoundedIdentifier($"{apiIdentifier}Backend", 80);
-        var endpointExpression = computeEnvironment.GetEndpointPropertyExpression(
-            endpoint.Property(EndpointProperty.Url));
+        var endpointExpression = GetApiManagementBackendUrl(computeEnvironment, endpoint);
         var computeBackendUrl = endpointExpression.AsProvisioningParameter(
             infrastructure,
             CreateGeneratedBicepIdentifier("computeBackendUrl", apiIdentifier));
@@ -2444,9 +2443,23 @@ public static class AzureApiManagementExtensions
                 "The API Management control plane cannot retrieve its OpenAPI document. Use WithOpenApiDocument instead.");
         }
 
-        var endpointExpression = computeEnvironment.GetEndpointPropertyExpression(
-            endpoint.Property(EndpointProperty.Url));
+        var endpointExpression = GetApiManagementBackendUrl(computeEnvironment, endpoint);
         return ReferenceExpression.Create($"{endpointExpression}{source.Path}");
+    }
+
+    private static ReferenceExpression GetApiManagementBackendUrl(
+        IComputeEnvironmentResource computeEnvironment,
+        EndpointReference endpoint)
+    {
+        try
+        {
+            return computeEnvironment.GetEndpointPropertyExpression(endpoint.Property(EndpointProperty.Url));
+        }
+        catch (NotSupportedException ex)
+        {
+            throw new NotSupportedException(
+                $"{ex.Message} For API Management, provide an explicit backend URL with AddBackend and WithBackend.", ex);
+        }
     }
 
     private static Dictionary<AzureApiManagementBackendResource, ApiManagementBackend> AddBackends(

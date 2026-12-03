@@ -26,7 +26,7 @@ public class ComputeEnvironmentValidationTests
 
         Assert.Equal(
             "Compute environment 'aks' cannot resolve the deployed host address for endpoint 'http' on resource 'api' because it does not implement deployed host-address resolution. " +
-            "Use a compute environment that supports deployed endpoint resolution or supply an explicit backend URL.",
+            "Use a compute environment that supports deployed endpoint resolution.",
             error.Message);
     }
 

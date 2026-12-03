@@ -1643,6 +1643,30 @@ public class AzureApiManagementTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task AddAzureApiManagementWithUnsupportedComputeEnvironmentExplainsBackendOptions()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var environment = builder.AddResource(new UnsupportedComputeEnvironmentResource("aks"));
+        var backend = builder.AddDotnetProject("catalog-backend", "project.csproj", options => options.ExcludeLaunchProfile = true)
+            .WithHttpsEndpoint()
+            .WithExternalHttpEndpoints()
+            .WithComputeEnvironment(environment);
+        var apim = builder.AddAzureApiManagement("apim", new()
+        {
+            PublisherEmail = "api-owners@example.com",
+            PublisherName = "Contoso APIs",
+        });
+        apim.AddApi("catalog-api", backend, "catalog");
+
+        using var app = builder.Build();
+        var exception = await Assert.ThrowsAsync<NotSupportedException>(
+            () => ExecuteBeforeStartHooksAsync(app, default));
+
+        Assert.Contains("Compute environment 'aks' cannot resolve the deployed host address", exception.Message);
+        Assert.Contains("For API Management, provide an explicit backend URL with AddBackend and WithBackend.", exception.Message);
+    }
+
+    [Fact]
     public async Task InternalBackendRequiresApiManagementVirtualNetworkConnectivity()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
@@ -3044,6 +3068,10 @@ public class AzureApiManagementTests(ITestOutputHelper output)
         public Func<IAzureKeyVaultSecretReference, CancellationToken, Task<string?>>? SecretResolver { get; set; }
 
         public IAzureKeyVaultSecretReference GetSecret(string secretName) => new CustomKeyVaultSecretReference(secretName, this);
+    }
+
+    private sealed class UnsupportedComputeEnvironmentResource(string name) : Resource(name), IComputeEnvironmentResource
+    {
     }
 
     private sealed class CustomKeyVaultSecretReference(
