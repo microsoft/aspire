@@ -496,7 +496,7 @@ public class DotnetProgramPublishingTests(ITestOutputHelper outputHelper)
             path += Path.DirectorySeparatorChar;
         }
 
-        Assert.Equal(explicitArchive, DotnetProgramPublishing.IsExplicitArchiveOutputPath(path));
+        Assert.Equal(explicitArchive, ResourceExtensions.IsContainerImageArchiveFilePath(path));
     }
 
     [Theory]
@@ -519,7 +519,7 @@ public class DotnetProgramPublishingTests(ITestOutputHelper outputHelper)
             File.WriteAllText(path, "archive");
         }
 
-        Assert.Equal(explicitArchive, DotnetProgramPublishing.IsExplicitArchiveOutputPath(path));
+        Assert.Equal(explicitArchive, ResourceExtensions.IsContainerImageArchiveFilePath(path));
     }
 
     private static Task ExecuteBuildPipelineAsync(DistributedApplication app, string stepName)

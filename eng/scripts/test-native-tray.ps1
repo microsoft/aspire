@@ -43,6 +43,13 @@ try {
         throw "Packaged tray executable was not found at '$executable'."
     }
 
+    if ($Rid.StartsWith('win-')) {
+        $versionInfo = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($executable)
+        if ($versionInfo.FileDescription -cne 'Aspire tray' -or $versionInfo.ProductName -cne 'Aspire tray') {
+            throw "Packaged Windows tray must have the 'Aspire tray' file description and product name."
+        }
+    }
+
     $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
     $startInfo.FileName = $executable
     $startInfo.ArgumentList.Add('--help')

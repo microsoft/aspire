@@ -967,6 +967,8 @@ public partial class MetricsTests : DashboardTestContext
         MetricsSetupHelpers.SetupMetricsPage(this);
         var chartTimeProvider = new TestTimeProvider { UtcNow = DateTimeOffset.UtcNow };
         Services.AddSingleton<BrowserTimeProvider>(chartTimeProvider);
+        // Keep background timer queries out of the SQL assertions for parameter changes.
+        Services.AddSingleton<TimeProvider>(new FakeTimeProvider(chartTimeProvider.UtcNow));
 
         var telemetryRepository = Services.GetRequiredService<SqliteTelemetryRepository>();
         var metricTime = chartTimeProvider.GetUtcNow().UtcDateTime.AddMinutes(-1);

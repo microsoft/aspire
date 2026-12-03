@@ -118,8 +118,60 @@ public sealed class LocalStorageSettingTests
         Assert.Equal(storedValue, browser.Items.GetValueOrDefault(Key));
     }
 
+    [Fact]
+    public async Task UpdateImmediately_PublishesBeforeSavingAndKeepsPendingChangesWhenAnEarlierSaveCompletes()
+    {
+        var browser = new InMemoryBrowserLocalStorage();
+        var changes = 0;
+        var setting = CreateSetting(browser, protect: true, () => changes++);
+        await setting.EnsureLoadedAsync().DefaultTimeout();
+
+        var firstWriteStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var acknowledgeFirstWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writes = 0;
+        browser.OnAfterWriteAsync = () =>
+        {
+            if (Interlocked.Increment(ref writes) > 1)
+            {
+                return Task.CompletedTask;
+            }
+
+            firstWriteStarted.SetResult();
+            return acknowledgeFirstWrite.Task;
+        };
+
+        var first = AddImmediatelyAsync(setting, 1);
+        Assert.Equal([1], setting.Read(value => value.ToArray()));
+        Assert.Equal(1, changes);
+        await firstWriteStarted.Task.DefaultTimeout();
+
+        var second = AddImmediatelyAsync(setting, 2);
+        Assert.Equal([1, 2], setting.Read(value => value.ToArray()));
+        Assert.Equal(2, changes);
+
+        acknowledgeFirstWrite.SetResult();
+        Assert.Equal(SettingUpdateResult.Changed, await first.DefaultTimeout());
+        Assert.Equal([1, 2], setting.Read(value => value.ToArray()));
+        Assert.Equal(SettingUpdateResult.Changed, await second.DefaultTimeout());
+        Assert.Equal([1, 2], setting.Read(value => value.ToArray()));
+        Assert.Equal(2, changes);
+        Assert.Equal([1, 2], (await browser.Storage.GetAsync<List<int>>(Key)).Value);
+    }
+
     private static LocalStorageSetting<List<int>> CreateSetting(InMemoryBrowserLocalStorage browser, bool protect, Action onChanged) =>
         new(browser.Storage, new LocalStorageLocks(), Key, NullLogger.Instance, protect, stored => stored?.ToList() ?? [], (x, y) => x.SequenceEqual(y), onChanged);
+
+    private static Task<SettingUpdateResult> AddImmediatelyAsync(LocalStorageSetting<List<int>> setting, int item) =>
+        setting.UpdateImmediatelyAsync(value =>
+        {
+            if (value.Contains(item))
+            {
+                return SettingUpdateResult.Unchanged;
+            }
+
+            value.Add(item);
+            return SettingUpdateResult.Changed;
+        });
 
     private static Task<SettingUpdateResult> AddAsync(LocalStorageSetting<List<int>> setting, int item) =>
         setting.UpdateAsync(value =>
