@@ -1,12 +1,15 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Globalization;
 using System.Threading.Channels;
 using Aspire.Dashboard.Components.Controls;
+using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Model.BrowserStorage;
+using Aspire.Dashboard.Otlp.Model;
+using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Tests.Shared;
 using Aspire.Dashboard.Utils;
 using Aspire.Shared.ConsoleLogs;
@@ -18,7 +21,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Microsoft.FluentUI.AspNetCore.Components;
+using OpenTelemetry.Proto.Logs.V1;
 using Xunit;
+using static Aspire.Tests.Shared.Telemetry.TelemetryTestHelpers;
 
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
@@ -30,6 +35,46 @@ public partial class ConsoleLogsTests : DashboardTestContext
     public ConsoleLogsTests(ITestOutputHelper testOutputHelper)
     {
         _testOutputHelper = testOutputHelper;
+    }
+
+    [Fact]
+    public async Task TelemetryOnlySource_ShowsUnavailableMessageInsteadOfEmptyLogViewer()
+    {
+        var viewport = CreateViewport(isDesktop: true);
+        var dashboardClient = new TestDashboardClient(
+            isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource(resourceName: "api", state: KnownResourceState.Running)],
+            resourceChannelProvider: () => Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>());
+        SetupConsoleLogsServices(dashboardClient);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, dashboardClient);
+
+        var telemetryResource = CreateResource(name: "browser");
+        telemetryResource.Attributes.Remove(telemetryResource.Attributes.Single(attribute => attribute.Key == OtlpResource.SERVICE_INSTANCE_ID));
+        await Services.GetRequiredService<SqliteTelemetryRepository>().AddLogsAsync(new AddContext(),
+        [
+            new ResourceLogs
+            {
+                Resource = telemetryResource,
+                ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { CreateLogRecord() } } }
+            }
+        ]);
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ConsoleLogsUrl("browser"));
+        var layout = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        layout.WaitForAssertion(() => Assert.Equal("browser", layout.Instance.SelectedTelemetryOnlyResource?.Name));
+
+        var cut = Render<Components.Pages.ConsoleLogs>(builder =>
+        {
+            builder.Add(p => p.ResourceName, "browser");
+            builder.Add(p => p.ResourcesLayout, layout.Instance);
+            builder.AddCascadingValue(viewport);
+        });
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(Resources.ConsoleLogs.ConsoleLogsNoLogsForTelemetrySource, cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
+            Assert.Empty(cut.FindComponents<LogViewer>());
+        });
     }
 
     [Fact]
@@ -217,6 +262,47 @@ public partial class ConsoleLogsTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task ModernLayout_HiddenResourceLink_StreamsLogsWithoutRevealingResource()
+    {
+        var viewport = CreateViewport(isDesktop: true);
+        var hidden = ModelTestHelpers.CreateResource(resourceName: "hidden-instance", displayName: "hidden", state: KnownResourceState.Running, hidden: true);
+        var visible = ModelTestHelpers.CreateResource(resourceName: "visible", state: KnownResourceState.Running);
+        var hiddenLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var visibleLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var client = new TestDashboardClient(isEnabled: true, initialResources: [hidden, visible],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
+            consoleLogsChannelProvider: name => name == hidden.Name ? hiddenLogs : visibleLogs);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, client, services => services.AddSingleton<ConsoleLogsManager>());
+        FluentUISetupHelpers.SetupFluentList(this);
+        FluentUISetupHelpers.SetupFluentAnchor(this);
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        var url = DashboardUrls.ConsoleLogsUrl("hidden");
+        navigation.NavigateTo(url);
+        string? resourceName = "hidden";
+
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
+        {
+            builder.OpenComponent<Components.Pages.ConsoleLogs>(0);
+            builder.AddAttribute(1, nameof(Components.Pages.ConsoleLogs.ResourceName), resourceName);
+            builder.CloseComponent();
+        }));
+        await hiddenLogs.Writer.WriteAsync([new ResourceLogLine(1, "Hidden output", IsErrorMessage: false)]);
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(["Hidden output"], cut.FindComponent<LogViewer>().Instance.LogEntries!.GetEntries().Select(e => e.RawContent));
+            Assert.Equal(navigation.ToAbsoluteUri(url).AbsoluteUri, navigation.Uri);
+            Assert.Equal(["visible"], cut.Instance.GetPaneRows().Select(r => r.Resource.Name));
+        });
+
+        resourceName = null;
+        navigation.NavigateTo(DashboardUrls.ConsoleLogsUrl());
+        cut.Render();
+        await visibleLogs.Writer.WriteAsync([new ResourceLogLine(1, "Visible output", IsErrorMessage: false)]);
+        cut.WaitForAssertion(() =>
+            Assert.Equal(["Visible output"], cut.FindComponent<LogViewer>().Instance.LogEntries!.GetEntries().Select(e => e.RawContent)));
+    }
+
+    [Fact]
     public async Task ToggleHiddenResources_HiddenResourceVisibilityAndSelection_WorksCorrectly()
     {
         // Arrange
@@ -304,6 +390,98 @@ public partial class ConsoleLogsTests : DashboardTestContext
                 new[] { Resources.ControlsStrings.LabelAll, "regular-resource1", "regular-resource2" }.Order(),
                 cut.FindComponent<ResourceSelect>().Instance.Resources!.Select(resource => resource.Name).Order());
         });
+    }
+
+    [Fact]
+    public async Task ResourcesLayout_AllResources_HiddenConsoleLogsFollowTheVisibilityToggle()
+    {
+        var viewport = CreateViewport(isDesktop: true);
+        var client = new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api"),
+                ModelTestHelpers.CreateResource("worker", hidden: true)
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
+            consoleLogsChannelProvider: name =>
+            {
+                var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+                channel.Writer.TryWrite([new ResourceLogLine(1, $"{name} log", IsErrorMessage: false)]);
+                return channel;
+            });
+        SetupConsoleLogsServices(client);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, client);
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ConsoleLogsUrl());
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport).Add(p => p.Body, body =>
+        {
+            body.OpenComponent<Components.Pages.ConsoleLogs>(0);
+            body.CloseComponent();
+        }));
+        var page = cut.WaitForComponent<Components.Pages.ConsoleLogs>();
+
+        page.WaitForAssertion(() => Assert.Equal(["api log"], GetLogs()));
+        await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: true);
+        page.WaitForAssertion(() => Assert.Equal(["api log", "worker log"], GetLogs()));
+
+        var settingsMenu = cut.FindComponents<AspireMenuButton>()
+            .Single(menu => menu.Instance.Title == Resources.ConsoleLogs.ConsoleLogsSettings);
+        var hideItem = Assert.Single(settingsMenu.Instance.ItemsProvider(),
+            item => item.Text == Resources.ControlsStrings.HideHiddenResources);
+        await page.InvokeAsync(hideItem.OnClick!);
+        page.WaitForAssertion(() => Assert.Equal(["api log"], GetLogs()));
+        Assert.False(cut.Instance.ShowHiddenResources);
+
+        IEnumerable<string?> GetLogs() => page.Instance._logEntries.GetEntries().Select(entry => entry.RawContent).Order();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ResourcesLayout_ExplicitHiddenResource_CanClearAndContinueStreamingLogs(bool initiallyShowHiddenResources)
+    {
+        var viewport = CreateViewport(isDesktop: true);
+        var worker = ModelTestHelpers.CreateResource("worker", hidden: true);
+        var logs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var client = new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api"), worker],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
+            consoleLogsChannelProvider: _ => logs);
+        SetupConsoleLogsServices(client);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, client);
+        var sessionStorage = Assert.IsType<TestSessionStorage>(Services.GetRequiredService<ISessionStorage>());
+        sessionStorage.OnGetAsync = key => key == BrowserStorageKeys.ResourcesShowHiddenResources
+            ? (true, initiallyShowHiddenResources)
+            : (false, null);
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ConsoleLogsUrl(worker.Name));
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport).Add(p => p.Body, body =>
+        {
+            body.OpenComponent<Components.Pages.ConsoleLogs>(0);
+            body.AddComponentParameter(1, nameof(Components.Pages.ConsoleLogs.ResourceName), worker.Name);
+            body.CloseComponent();
+        }));
+        var page = cut.WaitForComponent<Components.Pages.ConsoleLogs>();
+
+        await logs.Writer.WriteAsync([new ResourceLogLine(1, "before clear", IsErrorMessage: false)]);
+        page.WaitForAssertion(() => Assert.Collection(page.Instance._logEntries.GetEntries(),
+            entry => Assert.Equal("before clear", entry.RawContent)));
+
+        Assert.Equal(initiallyShowHiddenResources, cut.Instance.ShowHiddenResources);
+        if (initiallyShowHiddenResources)
+        {
+            await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: false);
+        }
+
+        Assert.False(cut.Instance.ShowHiddenResources);
+        Assert.Equal(worker.Name, page.Instance.PageViewModel.SelectedResource.Id?.InstanceId);
+        var clearButton = cut.FindComponent<ClearSignalsButton>().FindComponent<AspireMenuButton>();
+        var clearItem = Assert.Single(clearButton.Instance.ItemsProvider(), item => item.Id == "clear-menu-resource");
+        Assert.False(clearItem.IsDisabled);
+        await page.InvokeAsync(clearItem.OnClick!);
+
+        Assert.Equal([worker.Name], Assert.Single(client.ClearedConsoleLogs).ResourceNames);
+        await logs.Writer.WriteAsync([new ResourceLogLine(2, "after clear", IsErrorMessage: false)]);
+        page.WaitForAssertion(() => Assert.Collection(page.Instance._logEntries.GetEntries(),
+            entry => Assert.Equal("after clear", entry.RawContent)));
     }
 
     [Fact]
@@ -1050,12 +1228,8 @@ public partial class ConsoleLogsTests : DashboardTestContext
             Assert.True(pauseManager.ConsoleLogsPaused);
             var activePause = pauseManager.ConsoleLogPauseIntervals[^1];
             var pauseWarning = cut.FindComponent<PauseWarning>();
-            Assert.Equal(
-                string.Format(
-                    CultureInfo.CurrentCulture,
-                    loc[nameof(Resources.ConsoleLogs.PauseInProgressText)],
-                    FormatHelpers.FormatTimeWithOptionalDate(timeProvider, activePause.Start)),
-                pauseWarning.Instance.PauseText);
+            Assert.Equal(activePause.Start, pauseWarning.Instance.PausedAt);
+            Assert.Equal("Console logs capture paused now", pauseWarning.Find(".pause-warning-message").TextContent.Trim());
             Assert.Single(cut.Find("footer").QuerySelectorAll(".pause-warning"));
         });
 
@@ -1136,6 +1310,50 @@ public partial class ConsoleLogsTests : DashboardTestContext
                 logger.LogInformation($"Log line. Type = {logEntry.Type}, Raw content = {logEntry.RawContent ?? "no content"}, Pause content: {logEntry.Pause?.GetDisplayText(loc, browserTimeProvider) ?? "n/a"}");
             }
         }
+    }
+
+    [Fact]
+    public async Task UtcTimestampsMenuItem_HiddenWhenShowTimestampsDisabled_ShownWhenEnabled()
+    {
+        var testResource = ModelTestHelpers.CreateResource(resourceName: "test-resource", state: KnownResourceState.Running);
+        var consoleLogsChannel = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var resourceChannel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+        var dashboardClient = new TestDashboardClient(
+            isEnabled: true,
+            consoleLogsChannelProvider: name => consoleLogsChannel,
+            resourceChannelProvider: () => resourceChannel,
+            initialResources: [testResource]);
+
+        SetupConsoleLogsServices(dashboardClient);
+
+        var viewport = CreateViewport(isDesktop: true);
+        var cut = RenderConsoleLogsPage(viewport, "test-resource");
+
+        cut.WaitForState(() => cut.Instance.PageViewModel.SelectedResource?.Id?.InstanceId == "test-resource");
+
+        // Timestamps are hidden by default, so the UTC option is not offered.
+        cut.WaitForAssertion(() => Assert.Equal(
+            new[]
+            {
+                Resources.ConsoleLogs.DownloadLogs,
+                Resources.ConsoleLogs.ConsoleLogsTimestampShow,
+                Resources.ConsoleLogs.ConsoleLogsNoWrapLogs
+            },
+            cut.Instance.LogsMenuItemsForTest.Where(i => !i.IsDivider).Select(i => i.Text)));
+
+        var showTimestampsItem = cut.Instance.LogsMenuItemsForTest.Single(i => i.Text == Resources.ConsoleLogs.ConsoleLogsTimestampShow);
+        Assert.NotNull(showTimestampsItem.OnClick);
+        await cut.InvokeAsync(showTimestampsItem.OnClick);
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            new[]
+            {
+                Resources.ConsoleLogs.DownloadLogs,
+                Resources.ConsoleLogs.ConsoleLogsTimestampHide,
+                Resources.ConsoleLogs.ConsoleLogsTimestampShowUtc,
+                Resources.ConsoleLogs.ConsoleLogsNoWrapLogs
+            },
+            cut.Instance.LogsMenuItemsForTest.Where(i => !i.IsDivider).Select(i => i.Text)));
     }
 
     private void SetupConsoleLogsServices(TestDashboardClient? dashboardClient = null, TestTimeProvider? timeProvider = null, IResourceRepository? resourceRepository = null)

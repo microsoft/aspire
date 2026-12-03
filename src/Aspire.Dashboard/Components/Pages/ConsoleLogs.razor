@@ -59,15 +59,27 @@
             </FluentLabel>
         </MobilePageTitleToolbarSection>
         <MainSection>
-            <LogViewer @ref="_logViewerRef"
-                       LogEntries="@_logEntries"
-                       FilterText="@_logFilter"
-                       ShowTimestamp="@_showTimestamp"
-                       IsTimestampUtc="@_isTimestampUtc"
-                       NoWrapLogs="@_noWrapLogs"
-                       ShowNoLogsMessage="@_showNoLogsMessage"
-                       NoLogsMessage="@GetNoLogsMessage()"
-                       ShowResourcePrefix="@_isSubscribedToAll"/>
+            @if (IsTelemetryOnlySourceSelected)
+            {
+                <div class="aspire-empty-content aspire-page-empty-content" role="status">
+                    <TelemetryEmptyContent>
+                        <FluentIcon Icon="Icons.Regular.Size24.SlideText" Color="Color.Primary" />
+                        @Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsNoLogsForTelemetrySource)]
+                    </TelemetryEmptyContent>
+                </div>
+            }
+            else
+            {
+                <LogViewer @ref="_logViewerRef"
+                           LogEntries="@_logEntries"
+                           FilterText="@_logFilter"
+                           ShowTimestamp="@_showTimestamp"
+                           IsTimestampUtc="@_isTimestampUtc"
+                           NoWrapLogs="@_noWrapLogs"
+                           ShowNoLogsMessage="@_showNoLogsMessage"
+                           NoLogsMessage="@GetNoLogsMessage()"
+                           ShowResourcePrefix="@_isSubscribedToAll"/>
+            }
         </MainSection>
         <FooterSection>
             @if (!ViewportInformation.IsDesktop || ResourcesLayout is null)
@@ -80,10 +92,10 @@
 
 @code {
     private RenderFragment GetFooter() => @<text>
-        @if (PauseText is not null)
+        @if (PausedAt is { } pausedAt)
         {
             <div class="items-footer">
-                <PauseWarning PauseText="@PauseText" />
+                <PauseWarning PausedAt="@pausedAt" CaptureType="@Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsHeader)]" />
             </div>
         }
     </text>;
