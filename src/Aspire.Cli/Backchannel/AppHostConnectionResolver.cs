@@ -4,11 +4,13 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Aspire.Cli.Git;
+using Aspire.Cli.Configuration;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
+using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
@@ -47,24 +49,31 @@ internal sealed class AppHostConnectionResolver(
     CliExecutionContext executionContext,
     ICliHostEnvironment hostEnvironment,
     ILogger<AppHostConnectionResolver> logger,
-    ProfilingTelemetry profilingTelemetry)
+    ProfilingTelemetry profilingTelemetry,
+    ConfigSourceService configSources,
+    Func<string, string, int, ILogger, IReadOnlyList<IAppHostSocket>>? findSockets = null)
 {
+    private readonly Func<string, string, int, ILogger, IReadOnlyList<IAppHostSocket>> _findSockets =
+        findSockets ?? AppHostSocketManager.FindSockets;
+
     /// <summary>
     /// Resolves all running AppHost connections using socket-first discovery.
-    /// Used when stopping all running AppHosts (e.g., via --all flag).
+    /// Supports global discovery without project selection.
     /// </summary>
     /// <param name="scanningMessage">Message to display while scanning for AppHosts.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="pruneOrphanedSockets">Whether to delete unrelated orphaned sockets during discovery.</param>
     /// <returns>All resolved connections, or an empty array if none found.</returns>
     public async Task<AppHostConnectionResult[]> ResolveAllConnectionsAsync(
         string scanningMessage,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool pruneOrphanedSockets = true)
     {
         var connections = await interactionService.ShowStatusAsync(
             scanningMessage,
             async () =>
             {
-                await backchannelMonitor.ScanAsync(cancellationToken).ConfigureAwait(false);
+                await backchannelMonitor.ScanAsync(cancellationToken, pruneOrphanedSockets).ConfigureAwait(false);
                 return backchannelMonitor.Connections.ToList();
             });
 
@@ -88,6 +97,9 @@ internal sealed class AppHostConnectionResolver(
     /// Whether AppHosts running in a different git worktree are hidden from interactive selection.
     /// AppHosts elsewhere in the same worktree remain selectable.
     /// </param>
+    /// <param name="appHostPid">
+    /// Optional process ID that restricts an explicit project lookup to one AppHost instance.
+    /// </param>
     /// <returns>The resolved connection, or null with an error message.</returns>
     public async Task<AppHostConnectionResult> ResolveConnectionAsync(
         FileInfo? projectFile,
@@ -95,7 +107,8 @@ internal sealed class AppHostConnectionResolver(
         string selectPrompt,
         string notFoundMessage,
         CancellationToken cancellationToken,
-        bool restrictToCurrentWorktree = false)
+        bool restrictToCurrentWorktree = false,
+        int? appHostPid = null)
     {
         // Fast path: If --apphost was specified, check directly for its socket
         if (projectFile is not null)
@@ -142,21 +155,30 @@ internal sealed class AppHostConnectionResolver(
                 };
             }
 
-            var matchingSockets = AppHostHelper.FindMatchingNonOrphanedSockets(
+            // Resolving a project for dynamic resource help may also check its configuration
+            // source. This is intentional: the check is advisory and does not apply settings.
+            configSources.CheckForConfigSourceUpdates(projectFile.Directory!, cancellationToken);
+            var matchingSockets = _findSockets(
                 projectFile.FullName,
                 executionContext.HomeDirectory.FullName,
                 Environment.ProcessId,
                 logger);
 
             // Try each matching socket until we get a connection
-            foreach (var socketPath in matchingSockets)
+            foreach (var appHostSocket in matchingSockets)
             {
                 try
                 {
                     var connection = await AppHostAuxiliaryBackchannel.ConnectAsync(
-                        socketPath, logger, profilingTelemetry, cancellationToken).ConfigureAwait(false);
+                        appHostSocket, logger, profilingTelemetry, cancellationToken).ConfigureAwait(false);
                     if (connection is not null)
                     {
+                        if (appHostPid is not null && connection.AppHostInfo?.ProcessId != appHostPid)
+                        {
+                            connection.Dispose();
+                            continue;
+                        }
+
                         var result = new AppHostConnectionResult { Connection = connection };
                         StoreAppHostCliLogFilePath(result);
                         return result;
@@ -164,7 +186,7 @@ internal sealed class AppHostConnectionResolver(
                 }
                 catch (Exception ex)
                 {
-                    logger.LogDebug(ex, "Failed to connect to socket at {SocketPath}", socketPath);
+                    logger.LogDebug(ex, "Failed to connect to socket at {SocketPath}", appHostSocket.SocketPath);
                 }
             }
 
@@ -274,6 +296,10 @@ internal sealed class AppHostConnectionResolver(
         }
 
         var selectedResult = new AppHostConnectionResult { Connection = selectedConnection };
+        if (selectedConnection.AppHostInfo?.AppHostPath is { Length: > 0 } selectedPath)
+        {
+            configSources.CheckForConfigSourceUpdates(new FileInfo(selectedPath).Directory!, cancellationToken);
+        }
         StoreAppHostCliLogFilePath(selectedResult);
         return selectedResult;
     }
