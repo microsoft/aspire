@@ -377,6 +377,30 @@ const (
 	UrlDisplayLocationDetailsOnly UrlDisplayLocation = "DetailsOnly"
 )
 
+// TestOutcome defines the outcomes that a resource test collector can publish.
+//
+// Only Passed and Skipped are non-failing outcomes. The default is Failed. A
+// published timeout or cancellation fails testing; it does not cancel the
+// containing command or change its deadline.
+type TestOutcome string
+
+const (
+	// TestOutcomeFailed is the test failed.
+	TestOutcomeFailed TestOutcome = "Failed"
+	// TestOutcomePassed is the test passed.
+	TestOutcomePassed TestOutcome = "Passed"
+	// TestOutcomeSkipped - The test was skipped.
+	TestOutcomeSkipped TestOutcome = "Skipped"
+	// TestOutcomeInconclusive is the test did not reach a conclusive result.
+	TestOutcomeInconclusive TestOutcome = "Inconclusive"
+	// TestOutcomeError is the test encountered an execution error.
+	TestOutcomeError TestOutcome = "Error"
+	// TestOutcomeTimedOut is the test exceeded its runner's time limit.
+	TestOutcomeTimedOut TestOutcome = "TimedOut"
+	// TestOutcomeCancelled - The test was cancelled by its runner.
+	TestOutcomeCancelled TestOutcome = "Cancelled"
+)
+
 // TestPersistenceMode - Test persistence mode enum.
 type TestPersistenceMode string
 
@@ -1855,6 +1879,40 @@ func (d *TerminalOptions) ToMap() map[string]any {
 	return m
 }
 
+// TestResult describes an individual result published by a framework-neutral
+// resource collector.
+//
+// Collectors translate their framework's results into this shape. Resource
+// identity is supplied by the collection context, not by the result. A result
+// does not replace the resource's process completion outcome, and no individual
+// results are inferred from a process exit code.
+type TestResult struct {
+	// Name is the framework-provided name of the result.
+	Name string `json:"name,omitempty"`
+	// Outcome is the observed outcome of the test.
+	Outcome TestOutcome `json:"outcome,omitempty"`
+	// Duration is the observed duration, or null when the framework does not
+	// provide one.
+	Duration *float64 `json:"duration,omitempty"`
+	// Message is an optional framework diagnostic, such as a failure or skip
+	// reason.
+	Message *string `json:"message,omitempty"`
+}
+
+// ToMap converts the DTO to a map for JSON serialization.
+func (d *TestResult) ToMap() map[string]any {
+	m := map[string]any{}
+	m["name"] = serializeValue(d.Name)
+	m["outcome"] = serializeValue(d.Outcome)
+	if d.Duration != nil {
+		m["duration"] = serializeValue(d.Duration)
+	}
+	if d.Message != nil {
+		m["message"] = serializeValue(d.Message)
+	}
+	return m
+}
+
 // TestConfigDto - Test DTO to verify [AspireDto] generates TypeScript
 // interfaces.
 type TestConfigDto struct {
@@ -2885,15 +2943,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	// WithCreatedAt sets the created timestamp
 	WithCreatedAt(createdAt string) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
-	// WithDashboardPosition sets the default resource position in the dashboard.
-	// Saved dashboard ordering takes precedence.
-	//
-	// Parameters:
-	//   - position: The default position. Lower values appear first.
-	//
-	// Returns: The resource builder.
-	WithDashboardPosition(position int) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
-
 	// WithDependency adds a dependency on another resource
 	WithDependency(dependency ResourceWithConnectionString) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
@@ -2927,6 +2976,23 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//
 	// Returns: The resource builder.
 	WithDeveloperCertificateTrust(trust bool) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
+
+	// WithDisplayOrder sets the default display order of the resource in lists of
+	// resources, such as the dashboard's. A saved ordering takes precedence.
+	// Repeated calls replace the order.
+	//
+	// Parameters:
+	//   - order: A relative sort key. Higher values appear first, consistent with
+	//     DisplayOrder. Resources without a display order are treated as having an
+	//     order of 0, so a negative value moves a resource after them.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithDisplayOrder(order int) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithDockerfile - Causes Aspire to build the specified container image from a
 	// Dockerfile.
@@ -3321,11 +3387,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithMcpServer marks the resource as hosting a Model Context Protocol (MCP)
@@ -3333,16 +3394,17 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//
 	// This method adds an McpServerEndpointAnnotation to the resource, enabling the
 	// Aspire tooling to discover and proxy the MCP server exposed by the resource.
+	// It does not create an endpoint, start an MCP server, or configure its
+	// transport or authentication. The resource must already expose an MCP server
+	// at the selected endpoint and path. Endpoint selection and URL resolution
+	// occur when tooling consumes the annotation, not when this method is called. A
+	// missing selected endpoint causes resolution to throw a
+	// DistributedApplicationException.
 	//
 	// Parameters:
 	//   - options: Optional parameters; see [WithMcpServerOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithMcpServer(options ...WithMcpServerOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithMergeEndpoint configures a named endpoint
@@ -3406,11 +3468,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithParentRelationship sets the parent relationship
@@ -3424,11 +3481,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -3557,11 +3609,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//   - options: Optional parameters; see [WithRequiredCommandValidationOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithResourceTypeDisplayName overrides the human-readable resource type label.
@@ -3591,11 +3638,6 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithStatus sets the resource status
@@ -3609,6 +3651,11 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//     words.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTags(tags []string) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithTerminal adds an interactive terminal session to a resource with an
@@ -3621,6 +3668,53 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	// configuration.
 	WithTerminal(options ...WithTerminalOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
+	// WithTesting marks a resource for testing with an optional runtime result
+	// collector.
+	//
+	// Waits for every marked resource, including replicas, and all collectors
+	// before completion. The application shuts down unless keep-alive was
+	// requested. Exit code zero passes. Startup failure, a nonzero exit code, or an
+	// unknown terminal exit code fails. This does not change the lifetime of aspire
+	// run. The callback runs at runtime alongside the resource, not during model
+	// definition or ordinary runs. The context supplies a private resource output
+	// destination. Configure runner report paths independently and stage collected
+	// artifacts into this destination at runtime. Repeated calls replace the
+	// collector while preserving the existing timeout, run context and output
+	// directory.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithTestingOption].
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTesting(options ...WithTestingOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
+
+	// WithTestingTimeout configures the runtime result collector deadline for an
+	// existing test resource.
+	//
+	// Call after WithTesting or a framework helper that marks the resource for
+	// testing. The existing collector and output context are preserved. The default
+	// is no collector deadline. A finite deadline starts when the collector is
+	// scheduled, including any wait for resource completion inside it. It does not
+	// limit resource startup or execution, and overall run cancellation still
+	// applies.
+	//
+	// Parameters:
+	//   - timeout: The collector timeout in milliseconds; -1 disables the collector
+	//     deadline.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTestingTimeout(timeout float64) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
+
 	// WithTrait adds immutable, non-sensitive metadata to a resource. Repeated
 	// names add multiple values.
 	//
@@ -3629,6 +3723,11 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//   - value: The trait value. Do not include secrets.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTrait(name string, value string) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithUnionDependency adds a dependency from a string or another resource
@@ -4708,23 +4807,6 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithCreatedAt(
 	return s
 }
 
-// WithDashboardPosition sets the default resource position in the dashboard.
-// Saved dashboard ordering takes precedence.
-func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithDashboardPosition(position int) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	reqArgs["position"] = serializeValue(position)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDashboardPosition", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithDependency adds a dependency on another resource
 func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithDependency(dependency ResourceWithConnectionString) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
 	if s.Err() != nil {
@@ -4763,6 +4845,24 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithDeveloperC
 	}
 	reqArgs["trust"] = serializeValue(trust)
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDeveloperCertificateTrust", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithDisplayOrder sets the default display order of the resource in lists of
+// resources, such as the dashboard's. A saved ordering takes precedence.
+// Repeated calls replace the order.
+func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithDisplayOrder(order int) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["order"] = serializeValue(order)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDisplayOrder", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -6349,6 +6449,58 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithTerminal(o
 	return s
 }
 
+// WithTesting marks a resource for testing with an optional runtime result
+// collector.
+func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithTesting(options ...WithTestingOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if len(options) > 0 {
+		merged := &WithTestingOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+		if merged.Callback != nil {
+			cb := merged.Callback
+			shim := func(args ...any) any {
+				cb(callbackHandleArg(s.client, args, 0, newResourceTestingContextFromHandle))
+				return nil
+			}
+			reqArgs["callback"] = s.client.registerCallback(shim)
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTesting", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithTestingTimeout configures the runtime result collector deadline for an
+// existing test resource.
+func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithTestingTimeout(timeout float64) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["timeout"] = serializeValue(timeout)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTestingTimeout", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithTrait adds immutable, non-sensitive metadata to a resource. Repeated
 // names add multiple values.
 func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithTrait(name string, value string) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
@@ -7117,15 +7269,6 @@ type CSharpAppResource interface {
 	// WithCreatedAt sets the created timestamp
 	WithCreatedAt(createdAt string) CSharpAppResource
 
-	// WithDashboardPosition sets the default resource position in the dashboard.
-	// Saved dashboard ordering takes precedence.
-	//
-	// Parameters:
-	//   - position: The default position. Lower values appear first.
-	//
-	// Returns: The resource builder.
-	WithDashboardPosition(position int) CSharpAppResource
-
 	// WithDependency adds a dependency on another resource
 	WithDependency(dependency ResourceWithConnectionString) CSharpAppResource
 
@@ -7159,6 +7302,23 @@ type CSharpAppResource interface {
 	//
 	// Returns: The resource builder.
 	WithDeveloperCertificateTrust(trust bool) CSharpAppResource
+
+	// WithDisplayOrder sets the default display order of the resource in lists of
+	// resources, such as the dashboard's. A saved ordering takes precedence.
+	// Repeated calls replace the order.
+	//
+	// Parameters:
+	//   - order: A relative sort key. Higher values appear first, consistent with
+	//     DisplayOrder. Resources without a display order are treated as having an
+	//     order of 0, so a negative value moves a resource after them.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithDisplayOrder(order int) CSharpAppResource
 
 	// WithDockerfileBaseImage configures custom base images for generated
 	// Dockerfiles.
@@ -7436,11 +7596,6 @@ type CSharpAppResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) CSharpAppResource
 
 	// WithMcpServer marks the resource as hosting a Model Context Protocol (MCP)
@@ -7448,16 +7603,17 @@ type CSharpAppResource interface {
 	//
 	// This method adds an McpServerEndpointAnnotation to the resource, enabling the
 	// Aspire tooling to discover and proxy the MCP server exposed by the resource.
+	// It does not create an endpoint, start an MCP server, or configure its
+	// transport or authentication. The resource must already expose an MCP server
+	// at the selected endpoint and path. Endpoint selection and URL resolution
+	// occur when tooling consumes the annotation, not when this method is called. A
+	// missing selected endpoint causes resolution to throw a
+	// DistributedApplicationException.
 	//
 	// Parameters:
 	//   - options: Optional parameters; see [WithMcpServerOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithMcpServer(options ...WithMcpServerOption) CSharpAppResource
 
 	// WithMergeEndpoint configures a named endpoint
@@ -7521,11 +7677,6 @@ type CSharpAppResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) CSharpAppResource
 
 	// WithParentRelationship sets the parent relationship
@@ -7539,11 +7690,6 @@ type CSharpAppResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() CSharpAppResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -7681,11 +7827,6 @@ type CSharpAppResource interface {
 	//   - options: Optional parameters; see [WithRequiredCommandValidationOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) CSharpAppResource
 
 	// WithResourceTypeDisplayName overrides the human-readable resource type label.
@@ -7715,11 +7856,6 @@ type CSharpAppResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() CSharpAppResource
 
 	// WithStatus sets the resource status
@@ -7733,6 +7869,11 @@ type CSharpAppResource interface {
 	//     words.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTags(tags []string) CSharpAppResource
 
 	// WithTerminal adds an interactive terminal session to a resource with an
@@ -7745,6 +7886,53 @@ type CSharpAppResource interface {
 	// configuration.
 	WithTerminal(options ...WithTerminalOption) CSharpAppResource
 
+	// WithTesting marks a resource for testing with an optional runtime result
+	// collector.
+	//
+	// Waits for every marked resource, including replicas, and all collectors
+	// before completion. The application shuts down unless keep-alive was
+	// requested. Exit code zero passes. Startup failure, a nonzero exit code, or an
+	// unknown terminal exit code fails. This does not change the lifetime of aspire
+	// run. The callback runs at runtime alongside the resource, not during model
+	// definition or ordinary runs. The context supplies a private resource output
+	// destination. Configure runner report paths independently and stage collected
+	// artifacts into this destination at runtime. Repeated calls replace the
+	// collector while preserving the existing timeout, run context and output
+	// directory.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithTestingOption].
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTesting(options ...WithTestingOption) CSharpAppResource
+
+	// WithTestingTimeout configures the runtime result collector deadline for an
+	// existing test resource.
+	//
+	// Call after WithTesting or a framework helper that marks the resource for
+	// testing. The existing collector and output context are preserved. The default
+	// is no collector deadline. A finite deadline starts when the collector is
+	// scheduled, including any wait for resource completion inside it. It does not
+	// limit resource startup or execution, and overall run cancellation still
+	// applies.
+	//
+	// Parameters:
+	//   - timeout: The collector timeout in milliseconds; -1 disables the collector
+	//     deadline.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTestingTimeout(timeout float64) CSharpAppResource
+
 	// WithTrait adds immutable, non-sensitive metadata to a resource. Repeated
 	// names add multiple values.
 	//
@@ -7753,6 +7941,11 @@ type CSharpAppResource interface {
 	//   - value: The trait value. Do not include secrets.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTrait(name string, value string) CSharpAppResource
 
 	// WithUnionDependency adds a dependency from a string or another resource
@@ -8654,23 +8847,6 @@ func (s *cSharpAppResource) WithCreatedAt(createdAt string) CSharpAppResource {
 	return s
 }
 
-// WithDashboardPosition sets the default resource position in the dashboard.
-// Saved dashboard ordering takes precedence.
-func (s *cSharpAppResource) WithDashboardPosition(position int) CSharpAppResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	reqArgs["position"] = serializeValue(position)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDashboardPosition", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithDependency adds a dependency on another resource
 func (s *cSharpAppResource) WithDependency(dependency ResourceWithConnectionString) CSharpAppResource {
 	if s.Err() != nil {
@@ -8709,6 +8885,24 @@ func (s *cSharpAppResource) WithDeveloperCertificateTrust(trust bool) CSharpAppR
 	}
 	reqArgs["trust"] = serializeValue(trust)
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDeveloperCertificateTrust", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithDisplayOrder sets the default display order of the resource in lists of
+// resources, such as the dashboard's. A saved ordering takes precedence.
+// Repeated calls replace the order.
+func (s *cSharpAppResource) WithDisplayOrder(order int) CSharpAppResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["order"] = serializeValue(order)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDisplayOrder", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -10109,6 +10303,58 @@ func (s *cSharpAppResource) WithTerminal(options ...WithTerminalOption) CSharpAp
 	return s
 }
 
+// WithTesting marks a resource for testing with an optional runtime result
+// collector.
+func (s *cSharpAppResource) WithTesting(options ...WithTestingOption) CSharpAppResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if len(options) > 0 {
+		merged := &WithTestingOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+		if merged.Callback != nil {
+			cb := merged.Callback
+			shim := func(args ...any) any {
+				cb(callbackHandleArg(s.client, args, 0, newResourceTestingContextFromHandle))
+				return nil
+			}
+			reqArgs["callback"] = s.client.registerCallback(shim)
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTesting", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithTestingTimeout configures the runtime result collector deadline for an
+// existing test resource.
+func (s *cSharpAppResource) WithTestingTimeout(timeout float64) CSharpAppResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["timeout"] = serializeValue(timeout)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTestingTimeout", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithTrait adds immutable, non-sensitive metadata to a resource. Repeated
 // names add multiple values.
 func (s *cSharpAppResource) WithTrait(name string, value string) CSharpAppResource {
@@ -10866,6 +11112,12 @@ type ContainerBuildOptionsCallbackContext interface {
 
 	// LocalImageName gets the local image name for the built container.
 	//
+	// For Dockerfile builds, this name applies when the image is written to an
+	// archive (OutputPath is set). It names the built image, the archive file and
+	// the image reference recorded in the archive. Builds that load the image into
+	// the container runtime keep the resource's container image name, which
+	// deployment and push steps rely on.
+	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
@@ -10873,6 +11125,9 @@ type ContainerBuildOptionsCallbackContext interface {
 	LocalImageName() (*string, error)
 
 	// LocalImageTag gets the local image tag for the built container.
+	//
+	// For Dockerfile builds, this tag applies under the same conditions as
+	// LocalImageName.
 	//
 	// # Experimental
 	//
@@ -10890,12 +11145,12 @@ type ContainerBuildOptionsCallbackContext interface {
 
 	// OutputPath gets the output path for the container archive.
 	//
-	// For .NET SDK publishing, a non-existent path with any filename extension is
-	// an archive filename. End a directory path with the platform's directory
-	// separator to make directory intent explicit, especially when its name
-	// contains a period. Prefer an explicit archive filename to avoid ambiguity.
-	// Other container image builders may interpret this path as an output
-	// directory.
+	// A non-existent path with any filename extension is an archive filename;
+	// otherwise the path is a directory that receives an archive named after the
+	// image. This applies to .NET SDK publishing and to Dockerfile builds. End a
+	// directory path with the platform's directory separator to make directory
+	// intent explicit, especially when its name contains a period. Prefer an
+	// explicit archive filename to avoid ambiguity.
 	//
 	// # Experimental
 	//
@@ -10937,6 +11192,12 @@ type ContainerBuildOptionsCallbackContext interface {
 
 	// SetLocalImageName sets the local image name for the built container.
 	//
+	// For Dockerfile builds, this name applies when the image is written to an
+	// archive (OutputPath is set). It names the built image, the archive file and
+	// the image reference recorded in the archive. Builds that load the image into
+	// the container runtime keep the resource's container image name, which
+	// deployment and push steps rely on.
+	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
@@ -10944,6 +11205,9 @@ type ContainerBuildOptionsCallbackContext interface {
 	SetLocalImageName(value *string) ContainerBuildOptionsCallbackContext
 
 	// SetLocalImageTag sets the local image tag for the built container.
+	//
+	// For Dockerfile builds, this tag applies under the same conditions as
+	// LocalImageName.
 	//
 	// # Experimental
 	//
@@ -10953,12 +11217,12 @@ type ContainerBuildOptionsCallbackContext interface {
 
 	// SetOutputPath sets the output path for the container archive.
 	//
-	// For .NET SDK publishing, a non-existent path with any filename extension is
-	// an archive filename. End a directory path with the platform's directory
-	// separator to make directory intent explicit, especially when its name
-	// contains a period. Prefer an explicit archive filename to avoid ambiguity.
-	// Other container image builders may interpret this path as an output
-	// directory.
+	// A non-existent path with any filename extension is an archive filename;
+	// otherwise the path is a directory that receives an archive named after the
+	// image. This applies to .NET SDK publishing and to Dockerfile builds. End a
+	// directory path with the platform's directory separator to make directory
+	// intent explicit, especially when its name contains a period. Prefer an
+	// explicit archive filename to avoid ambiguity.
 	//
 	// # Experimental
 	//
@@ -12197,17 +12461,25 @@ type ContainerRegistryResource interface {
 	// WithCreatedAt sets the created timestamp
 	WithCreatedAt(createdAt string) ContainerRegistryResource
 
-	// WithDashboardPosition sets the default resource position in the dashboard.
-	// Saved dashboard ordering takes precedence.
-	//
-	// Parameters:
-	//   - position: The default position. Lower values appear first.
-	//
-	// Returns: The resource builder.
-	WithDashboardPosition(position int) ContainerRegistryResource
-
 	// WithDependency adds a dependency on another resource
 	WithDependency(dependency ResourceWithConnectionString) ContainerRegistryResource
+
+	// WithDisplayOrder sets the default display order of the resource in lists of
+	// resources, such as the dashboard's. A saved ordering takes precedence.
+	// Repeated calls replace the order.
+	//
+	// Parameters:
+	//   - order: A relative sort key. Higher values appear first, consistent with
+	//     DisplayOrder. Resources without a display order are treated as having an
+	//     order of 0, so a negative value moves a resource after them.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithDisplayOrder(order int) ContainerRegistryResource
 
 	// WithDockerfileBaseImage configures custom base images for generated
 	// Dockerfiles.
@@ -12285,11 +12557,6 @@ type ContainerRegistryResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) ContainerRegistryResource
 
 	// WithMergeEndpoint configures a named endpoint
@@ -12347,11 +12614,6 @@ type ContainerRegistryResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) ContainerRegistryResource
 
 	// WithParentRelationship sets the parent relationship
@@ -12365,11 +12627,6 @@ type ContainerRegistryResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() ContainerRegistryResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -12448,11 +12705,6 @@ type ContainerRegistryResource interface {
 	//   - options: Optional parameters; see [WithRequiredCommandValidationOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) ContainerRegistryResource
 
 	// WithResourceTypeDisplayName overrides the human-readable resource type label.
@@ -12482,11 +12734,6 @@ type ContainerRegistryResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() ContainerRegistryResource
 
 	// WithStatus sets the resource status
@@ -12500,6 +12747,11 @@ type ContainerRegistryResource interface {
 	//     words.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTags(tags []string) ContainerRegistryResource
 
 	// WithTerminal adds an interactive terminal session to a resource with an
@@ -12512,6 +12764,53 @@ type ContainerRegistryResource interface {
 	// configuration.
 	WithTerminal(options ...WithTerminalOption) ContainerRegistryResource
 
+	// WithTesting marks a resource for testing with an optional runtime result
+	// collector.
+	//
+	// Waits for every marked resource, including replicas, and all collectors
+	// before completion. The application shuts down unless keep-alive was
+	// requested. Exit code zero passes. Startup failure, a nonzero exit code, or an
+	// unknown terminal exit code fails. This does not change the lifetime of aspire
+	// run. The callback runs at runtime alongside the resource, not during model
+	// definition or ordinary runs. The context supplies a private resource output
+	// destination. Configure runner report paths independently and stage collected
+	// artifacts into this destination at runtime. Repeated calls replace the
+	// collector while preserving the existing timeout, run context and output
+	// directory.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithTestingOption].
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTesting(options ...WithTestingOption) ContainerRegistryResource
+
+	// WithTestingTimeout configures the runtime result collector deadline for an
+	// existing test resource.
+	//
+	// Call after WithTesting or a framework helper that marks the resource for
+	// testing. The existing collector and output context are preserved. The default
+	// is no collector deadline. A finite deadline starts when the collector is
+	// scheduled, including any wait for resource completion inside it. It does not
+	// limit resource startup or execution, and overall run cancellation still
+	// applies.
+	//
+	// Parameters:
+	//   - timeout: The collector timeout in milliseconds; -1 disables the collector
+	//     deadline.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTestingTimeout(timeout float64) ContainerRegistryResource
+
 	// WithTrait adds immutable, non-sensitive metadata to a resource. Repeated
 	// names add multiple values.
 	//
@@ -12520,6 +12819,11 @@ type ContainerRegistryResource interface {
 	//   - value: The trait value. Do not include secrets.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTrait(name string, value string) ContainerRegistryResource
 
 	// WithUnionDependency adds a dependency from a string or another resource
@@ -13001,23 +13305,6 @@ func (s *containerRegistryResource) WithCreatedAt(createdAt string) ContainerReg
 	return s
 }
 
-// WithDashboardPosition sets the default resource position in the dashboard.
-// Saved dashboard ordering takes precedence.
-func (s *containerRegistryResource) WithDashboardPosition(position int) ContainerRegistryResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	reqArgs["position"] = serializeValue(position)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDashboardPosition", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithDependency adds a dependency on another resource
 func (s *containerRegistryResource) WithDependency(dependency ResourceWithConnectionString) ContainerRegistryResource {
 	if s.Err() != nil {
@@ -13035,6 +13322,24 @@ func (s *containerRegistryResource) WithDependency(dependency ResourceWithConnec
 	}
 	reqArgs["dependency"] = serializeValue(dependency)
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withDependency", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithDisplayOrder sets the default display order of the resource in lists of
+// resources, such as the dashboard's. A saved ordering takes precedence.
+// Repeated calls replace the order.
+func (s *containerRegistryResource) WithDisplayOrder(order int) ContainerRegistryResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["order"] = serializeValue(order)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDisplayOrder", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -13811,6 +14116,58 @@ func (s *containerRegistryResource) WithTerminal(options ...WithTerminalOption) 
 	return s
 }
 
+// WithTesting marks a resource for testing with an optional runtime result
+// collector.
+func (s *containerRegistryResource) WithTesting(options ...WithTestingOption) ContainerRegistryResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if len(options) > 0 {
+		merged := &WithTestingOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+		if merged.Callback != nil {
+			cb := merged.Callback
+			shim := func(args ...any) any {
+				cb(callbackHandleArg(s.client, args, 0, newResourceTestingContextFromHandle))
+				return nil
+			}
+			reqArgs["callback"] = s.client.registerCallback(shim)
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTesting", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithTestingTimeout configures the runtime result collector deadline for an
+// existing test resource.
+func (s *containerRegistryResource) WithTestingTimeout(timeout float64) ContainerRegistryResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["timeout"] = serializeValue(timeout)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTestingTimeout", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithTrait adds immutable, non-sensitive metadata to a resource. Repeated
 // names add multiple values.
 func (s *containerRegistryResource) WithTrait(name string, value string) ContainerRegistryResource {
@@ -14402,15 +14759,6 @@ type ContainerResource interface {
 	// WithCreatedAt sets the created timestamp
 	WithCreatedAt(createdAt string) ContainerResource
 
-	// WithDashboardPosition sets the default resource position in the dashboard.
-	// Saved dashboard ordering takes precedence.
-	//
-	// Parameters:
-	//   - position: The default position. Lower values appear first.
-	//
-	// Returns: The resource builder.
-	WithDashboardPosition(position int) ContainerResource
-
 	// WithDependency adds a dependency on another resource
 	WithDependency(dependency ResourceWithConnectionString) ContainerResource
 
@@ -14444,6 +14792,23 @@ type ContainerResource interface {
 	//
 	// Returns: The resource builder.
 	WithDeveloperCertificateTrust(trust bool) ContainerResource
+
+	// WithDisplayOrder sets the default display order of the resource in lists of
+	// resources, such as the dashboard's. A saved ordering takes precedence.
+	// Repeated calls replace the order.
+	//
+	// Parameters:
+	//   - order: A relative sort key. Higher values appear first, consistent with
+	//     DisplayOrder. Resources without a display order are treated as having an
+	//     order of 0, so a negative value moves a resource after them.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithDisplayOrder(order int) ContainerResource
 
 	// WithDockerfile - Causes Aspire to build the specified container image from a
 	// Dockerfile.
@@ -14838,11 +15203,6 @@ type ContainerResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) ContainerResource
 
 	// WithMcpServer marks the resource as hosting a Model Context Protocol (MCP)
@@ -14850,16 +15210,17 @@ type ContainerResource interface {
 	//
 	// This method adds an McpServerEndpointAnnotation to the resource, enabling the
 	// Aspire tooling to discover and proxy the MCP server exposed by the resource.
+	// It does not create an endpoint, start an MCP server, or configure its
+	// transport or authentication. The resource must already expose an MCP server
+	// at the selected endpoint and path. Endpoint selection and URL resolution
+	// occur when tooling consumes the annotation, not when this method is called. A
+	// missing selected endpoint causes resolution to throw a
+	// DistributedApplicationException.
 	//
 	// Parameters:
 	//   - options: Optional parameters; see [WithMcpServerOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithMcpServer(options ...WithMcpServerOption) ContainerResource
 
 	// WithMergeEndpoint configures a named endpoint
@@ -14923,11 +15284,6 @@ type ContainerResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) ContainerResource
 
 	// WithParentRelationship sets the parent relationship
@@ -14941,11 +15297,6 @@ type ContainerResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() ContainerResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -15074,11 +15425,6 @@ type ContainerResource interface {
 	//   - options: Optional parameters; see [WithRequiredCommandValidationOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) ContainerResource
 
 	// WithResourceTypeDisplayName overrides the human-readable resource type label.
@@ -15108,11 +15454,6 @@ type ContainerResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() ContainerResource
 
 	// WithStatus sets the resource status
@@ -15126,6 +15467,11 @@ type ContainerResource interface {
 	//     words.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTags(tags []string) ContainerResource
 
 	// WithTerminal adds an interactive terminal session to a resource with an
@@ -15138,6 +15484,53 @@ type ContainerResource interface {
 	// configuration.
 	WithTerminal(options ...WithTerminalOption) ContainerResource
 
+	// WithTesting marks a resource for testing with an optional runtime result
+	// collector.
+	//
+	// Waits for every marked resource, including replicas, and all collectors
+	// before completion. The application shuts down unless keep-alive was
+	// requested. Exit code zero passes. Startup failure, a nonzero exit code, or an
+	// unknown terminal exit code fails. This does not change the lifetime of aspire
+	// run. The callback runs at runtime alongside the resource, not during model
+	// definition or ordinary runs. The context supplies a private resource output
+	// destination. Configure runner report paths independently and stage collected
+	// artifacts into this destination at runtime. Repeated calls replace the
+	// collector while preserving the existing timeout, run context and output
+	// directory.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithTestingOption].
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTesting(options ...WithTestingOption) ContainerResource
+
+	// WithTestingTimeout configures the runtime result collector deadline for an
+	// existing test resource.
+	//
+	// Call after WithTesting or a framework helper that marks the resource for
+	// testing. The existing collector and output context are preserved. The default
+	// is no collector deadline. A finite deadline starts when the collector is
+	// scheduled, including any wait for resource completion inside it. It does not
+	// limit resource startup or execution, and overall run cancellation still
+	// applies.
+	//
+	// Parameters:
+	//   - timeout: The collector timeout in milliseconds; -1 disables the collector
+	//     deadline.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTestingTimeout(timeout float64) ContainerResource
+
 	// WithTrait adds immutable, non-sensitive metadata to a resource. Repeated
 	// names add multiple values.
 	//
@@ -15146,6 +15539,11 @@ type ContainerResource interface {
 	//   - value: The trait value. Do not include secrets.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTrait(name string, value string) ContainerResource
 
 	// WithUnionDependency adds a dependency from a string or another resource
@@ -16222,23 +16620,6 @@ func (s *containerResource) WithCreatedAt(createdAt string) ContainerResource {
 	return s
 }
 
-// WithDashboardPosition sets the default resource position in the dashboard.
-// Saved dashboard ordering takes precedence.
-func (s *containerResource) WithDashboardPosition(position int) ContainerResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	reqArgs["position"] = serializeValue(position)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDashboardPosition", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithDependency adds a dependency on another resource
 func (s *containerResource) WithDependency(dependency ResourceWithConnectionString) ContainerResource {
 	if s.Err() != nil {
@@ -16277,6 +16658,24 @@ func (s *containerResource) WithDeveloperCertificateTrust(trust bool) ContainerR
 	}
 	reqArgs["trust"] = serializeValue(trust)
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDeveloperCertificateTrust", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithDisplayOrder sets the default display order of the resource in lists of
+// resources, such as the dashboard's. A saved ordering takes precedence.
+// Repeated calls replace the order.
+func (s *containerResource) WithDisplayOrder(order int) ContainerResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["order"] = serializeValue(order)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDisplayOrder", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -17858,6 +18257,58 @@ func (s *containerResource) WithTerminal(options ...WithTerminalOption) Containe
 		}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTerminal", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithTesting marks a resource for testing with an optional runtime result
+// collector.
+func (s *containerResource) WithTesting(options ...WithTestingOption) ContainerResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if len(options) > 0 {
+		merged := &WithTestingOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+		if merged.Callback != nil {
+			cb := merged.Callback
+			shim := func(args ...any) any {
+				cb(callbackHandleArg(s.client, args, 0, newResourceTestingContextFromHandle))
+				return nil
+			}
+			reqArgs["callback"] = s.client.registerCallback(shim)
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTesting", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithTestingTimeout configures the runtime result collector deadline for an
+// existing test resource.
+func (s *containerResource) WithTestingTimeout(timeout float64) ContainerResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["timeout"] = serializeValue(timeout)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTestingTimeout", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -20735,15 +21186,6 @@ type DotnetToolResource interface {
 	// WithCreatedAt sets the created timestamp
 	WithCreatedAt(createdAt string) DotnetToolResource
 
-	// WithDashboardPosition sets the default resource position in the dashboard.
-	// Saved dashboard ordering takes precedence.
-	//
-	// Parameters:
-	//   - position: The default position. Lower values appear first.
-	//
-	// Returns: The resource builder.
-	WithDashboardPosition(position int) DotnetToolResource
-
 	// WithDependency adds a dependency on another resource
 	WithDependency(dependency ResourceWithConnectionString) DotnetToolResource
 
@@ -20777,6 +21219,23 @@ type DotnetToolResource interface {
 	//
 	// Returns: The resource builder.
 	WithDeveloperCertificateTrust(trust bool) DotnetToolResource
+
+	// WithDisplayOrder sets the default display order of the resource in lists of
+	// resources, such as the dashboard's. A saved ordering takes precedence.
+	// Repeated calls replace the order.
+	//
+	// Parameters:
+	//   - order: A relative sort key. Higher values appear first, consistent with
+	//     DisplayOrder. Resources without a display order are treated as having an
+	//     order of 0, so a negative value moves a resource after them.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithDisplayOrder(order int) DotnetToolResource
 
 	// WithDockerfileBaseImage configures custom base images for generated
 	// Dockerfiles.
@@ -21066,11 +21525,6 @@ type DotnetToolResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) DotnetToolResource
 
 	// WithMcpServer marks the resource as hosting a Model Context Protocol (MCP)
@@ -21078,16 +21532,17 @@ type DotnetToolResource interface {
 	//
 	// This method adds an McpServerEndpointAnnotation to the resource, enabling the
 	// Aspire tooling to discover and proxy the MCP server exposed by the resource.
+	// It does not create an endpoint, start an MCP server, or configure its
+	// transport or authentication. The resource must already expose an MCP server
+	// at the selected endpoint and path. Endpoint selection and URL resolution
+	// occur when tooling consumes the annotation, not when this method is called. A
+	// missing selected endpoint causes resolution to throw a
+	// DistributedApplicationException.
 	//
 	// Parameters:
 	//   - options: Optional parameters; see [WithMcpServerOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithMcpServer(options ...WithMcpServerOption) DotnetToolResource
 
 	// WithMergeEndpoint configures a named endpoint
@@ -21151,11 +21606,6 @@ type DotnetToolResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) DotnetToolResource
 
 	// WithParentRelationship sets the parent relationship
@@ -21169,11 +21619,6 @@ type DotnetToolResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() DotnetToolResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -21302,11 +21747,6 @@ type DotnetToolResource interface {
 	//   - options: Optional parameters; see [WithRequiredCommandValidationOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) DotnetToolResource
 
 	// WithResourceTypeDisplayName overrides the human-readable resource type label.
@@ -21336,11 +21776,6 @@ type DotnetToolResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() DotnetToolResource
 
 	// WithStatus sets the resource status
@@ -21354,6 +21789,11 @@ type DotnetToolResource interface {
 	//     words.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTags(tags []string) DotnetToolResource
 
 	// WithTerminal adds an interactive terminal session to a resource with an
@@ -21365,6 +21805,53 @@ type DotnetToolResource interface {
 	// Returns: A reference to the IResourceBuilder for chaining additional
 	// configuration.
 	WithTerminal(options ...WithTerminalOption) DotnetToolResource
+
+	// WithTesting marks a resource for testing with an optional runtime result
+	// collector.
+	//
+	// Waits for every marked resource, including replicas, and all collectors
+	// before completion. The application shuts down unless keep-alive was
+	// requested. Exit code zero passes. Startup failure, a nonzero exit code, or an
+	// unknown terminal exit code fails. This does not change the lifetime of aspire
+	// run. The callback runs at runtime alongside the resource, not during model
+	// definition or ordinary runs. The context supplies a private resource output
+	// destination. Configure runner report paths independently and stage collected
+	// artifacts into this destination at runtime. Repeated calls replace the
+	// collector while preserving the existing timeout, run context and output
+	// directory.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithTestingOption].
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTesting(options ...WithTestingOption) DotnetToolResource
+
+	// WithTestingTimeout configures the runtime result collector deadline for an
+	// existing test resource.
+	//
+	// Call after WithTesting or a framework helper that marks the resource for
+	// testing. The existing collector and output context are preserved. The default
+	// is no collector deadline. A finite deadline starts when the collector is
+	// scheduled, including any wait for resource completion inside it. It does not
+	// limit resource startup or execution, and overall run cancellation still
+	// applies.
+	//
+	// Parameters:
+	//   - timeout: The collector timeout in milliseconds; -1 disables the collector
+	//     deadline.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTestingTimeout(timeout float64) DotnetToolResource
 
 	// WithToolIgnoreExistingFeeds configures the tool to use only the specified
 	// package sources, ignoring existing NuGet configuration.
@@ -21447,6 +21934,11 @@ type DotnetToolResource interface {
 	//   - value: The trait value. Do not include secrets.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTrait(name string, value string) DotnetToolResource
 
 	// WithUnionDependency adds a dependency from a string or another resource
@@ -22304,23 +22796,6 @@ func (s *dotnetToolResource) WithCreatedAt(createdAt string) DotnetToolResource 
 	return s
 }
 
-// WithDashboardPosition sets the default resource position in the dashboard.
-// Saved dashboard ordering takes precedence.
-func (s *dotnetToolResource) WithDashboardPosition(position int) DotnetToolResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	reqArgs["position"] = serializeValue(position)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDashboardPosition", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithDependency adds a dependency on another resource
 func (s *dotnetToolResource) WithDependency(dependency ResourceWithConnectionString) DotnetToolResource {
 	if s.Err() != nil {
@@ -22359,6 +22834,24 @@ func (s *dotnetToolResource) WithDeveloperCertificateTrust(trust bool) DotnetToo
 	}
 	reqArgs["trust"] = serializeValue(trust)
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDeveloperCertificateTrust", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithDisplayOrder sets the default display order of the resource in lists of
+// resources, such as the dashboard's. A saved ordering takes precedence.
+// Repeated calls replace the order.
+func (s *dotnetToolResource) WithDisplayOrder(order int) DotnetToolResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["order"] = serializeValue(order)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDisplayOrder", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -23763,6 +24256,58 @@ func (s *dotnetToolResource) WithTerminal(options ...WithTerminalOption) DotnetT
 		}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTerminal", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithTesting marks a resource for testing with an optional runtime result
+// collector.
+func (s *dotnetToolResource) WithTesting(options ...WithTestingOption) DotnetToolResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if len(options) > 0 {
+		merged := &WithTestingOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+		if merged.Callback != nil {
+			cb := merged.Callback
+			shim := func(args ...any) any {
+				cb(callbackHandleArg(s.client, args, 0, newResourceTestingContextFromHandle))
+				return nil
+			}
+			reqArgs["callback"] = s.client.registerCallback(shim)
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTesting", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithTestingTimeout configures the runtime result collector deadline for an
+// existing test resource.
+func (s *dotnetToolResource) WithTestingTimeout(timeout float64) DotnetToolResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["timeout"] = serializeValue(timeout)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTestingTimeout", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -25909,15 +26454,6 @@ type ExecutableResource interface {
 	// WithCreatedAt sets the created timestamp
 	WithCreatedAt(createdAt string) ExecutableResource
 
-	// WithDashboardPosition sets the default resource position in the dashboard.
-	// Saved dashboard ordering takes precedence.
-	//
-	// Parameters:
-	//   - position: The default position. Lower values appear first.
-	//
-	// Returns: The resource builder.
-	WithDashboardPosition(position int) ExecutableResource
-
 	// WithDependency adds a dependency on another resource
 	WithDependency(dependency ResourceWithConnectionString) ExecutableResource
 
@@ -25951,6 +26487,23 @@ type ExecutableResource interface {
 	//
 	// Returns: The resource builder.
 	WithDeveloperCertificateTrust(trust bool) ExecutableResource
+
+	// WithDisplayOrder sets the default display order of the resource in lists of
+	// resources, such as the dashboard's. A saved ordering takes precedence.
+	// Repeated calls replace the order.
+	//
+	// Parameters:
+	//   - order: A relative sort key. Higher values appear first, consistent with
+	//     DisplayOrder. Resources without a display order are treated as having an
+	//     order of 0, so a negative value moves a resource after them.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithDisplayOrder(order int) ExecutableResource
 
 	// WithDockerfileBaseImage configures custom base images for generated
 	// Dockerfiles.
@@ -26240,11 +26793,6 @@ type ExecutableResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) ExecutableResource
 
 	// WithMcpServer marks the resource as hosting a Model Context Protocol (MCP)
@@ -26252,16 +26800,17 @@ type ExecutableResource interface {
 	//
 	// This method adds an McpServerEndpointAnnotation to the resource, enabling the
 	// Aspire tooling to discover and proxy the MCP server exposed by the resource.
+	// It does not create an endpoint, start an MCP server, or configure its
+	// transport or authentication. The resource must already expose an MCP server
+	// at the selected endpoint and path. Endpoint selection and URL resolution
+	// occur when tooling consumes the annotation, not when this method is called. A
+	// missing selected endpoint causes resolution to throw a
+	// DistributedApplicationException.
 	//
 	// Parameters:
 	//   - options: Optional parameters; see [WithMcpServerOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithMcpServer(options ...WithMcpServerOption) ExecutableResource
 
 	// WithMergeEndpoint configures a named endpoint
@@ -26325,11 +26874,6 @@ type ExecutableResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) ExecutableResource
 
 	// WithParentRelationship sets the parent relationship
@@ -26343,11 +26887,6 @@ type ExecutableResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() ExecutableResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -26476,11 +27015,6 @@ type ExecutableResource interface {
 	//   - options: Optional parameters; see [WithRequiredCommandValidationOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) ExecutableResource
 
 	// WithResourceTypeDisplayName overrides the human-readable resource type label.
@@ -26510,11 +27044,6 @@ type ExecutableResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() ExecutableResource
 
 	// WithStatus sets the resource status
@@ -26528,6 +27057,11 @@ type ExecutableResource interface {
 	//     words.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTags(tags []string) ExecutableResource
 
 	// WithTerminal adds an interactive terminal session to a resource with an
@@ -26540,6 +27074,53 @@ type ExecutableResource interface {
 	// configuration.
 	WithTerminal(options ...WithTerminalOption) ExecutableResource
 
+	// WithTesting marks a resource for testing with an optional runtime result
+	// collector.
+	//
+	// Waits for every marked resource, including replicas, and all collectors
+	// before completion. The application shuts down unless keep-alive was
+	// requested. Exit code zero passes. Startup failure, a nonzero exit code, or an
+	// unknown terminal exit code fails. This does not change the lifetime of aspire
+	// run. The callback runs at runtime alongside the resource, not during model
+	// definition or ordinary runs. The context supplies a private resource output
+	// destination. Configure runner report paths independently and stage collected
+	// artifacts into this destination at runtime. Repeated calls replace the
+	// collector while preserving the existing timeout, run context and output
+	// directory.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithTestingOption].
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTesting(options ...WithTestingOption) ExecutableResource
+
+	// WithTestingTimeout configures the runtime result collector deadline for an
+	// existing test resource.
+	//
+	// Call after WithTesting or a framework helper that marks the resource for
+	// testing. The existing collector and output context are preserved. The default
+	// is no collector deadline. A finite deadline starts when the collector is
+	// scheduled, including any wait for resource completion inside it. It does not
+	// limit resource startup or execution, and overall run cancellation still
+	// applies.
+	//
+	// Parameters:
+	//   - timeout: The collector timeout in milliseconds; -1 disables the collector
+	//     deadline.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTestingTimeout(timeout float64) ExecutableResource
+
 	// WithTrait adds immutable, non-sensitive metadata to a resource. Repeated
 	// names add multiple values.
 	//
@@ -26548,6 +27129,11 @@ type ExecutableResource interface {
 	//   - value: The trait value. Do not include secrets.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTrait(name string, value string) ExecutableResource
 
 	// WithUnionDependency adds a dependency from a string or another resource
@@ -27405,23 +27991,6 @@ func (s *executableResource) WithCreatedAt(createdAt string) ExecutableResource 
 	return s
 }
 
-// WithDashboardPosition sets the default resource position in the dashboard.
-// Saved dashboard ordering takes precedence.
-func (s *executableResource) WithDashboardPosition(position int) ExecutableResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	reqArgs["position"] = serializeValue(position)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDashboardPosition", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithDependency adds a dependency on another resource
 func (s *executableResource) WithDependency(dependency ResourceWithConnectionString) ExecutableResource {
 	if s.Err() != nil {
@@ -27460,6 +28029,24 @@ func (s *executableResource) WithDeveloperCertificateTrust(trust bool) Executabl
 	}
 	reqArgs["trust"] = serializeValue(trust)
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDeveloperCertificateTrust", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithDisplayOrder sets the default display order of the resource in lists of
+// resources, such as the dashboard's. A saved ordering takes precedence.
+// Repeated calls replace the order.
+func (s *executableResource) WithDisplayOrder(order int) ExecutableResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["order"] = serializeValue(order)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDisplayOrder", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -28869,6 +29456,58 @@ func (s *executableResource) WithTerminal(options ...WithTerminalOption) Executa
 	return s
 }
 
+// WithTesting marks a resource for testing with an optional runtime result
+// collector.
+func (s *executableResource) WithTesting(options ...WithTestingOption) ExecutableResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if len(options) > 0 {
+		merged := &WithTestingOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+		if merged.Callback != nil {
+			cb := merged.Callback
+			shim := func(args ...any) any {
+				cb(callbackHandleArg(s.client, args, 0, newResourceTestingContextFromHandle))
+				return nil
+			}
+			reqArgs["callback"] = s.client.registerCallback(shim)
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTesting", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithTestingTimeout configures the runtime result collector deadline for an
+// existing test resource.
+func (s *executableResource) WithTestingTimeout(timeout float64) ExecutableResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["timeout"] = serializeValue(timeout)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTestingTimeout", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithTrait adds immutable, non-sensitive metadata to a resource. Repeated
 // names add multiple values.
 func (s *executableResource) WithTrait(name string, value string) ExecutableResource {
@@ -29669,17 +30308,25 @@ type ExternalServiceResource interface {
 	// WithCreatedAt sets the created timestamp
 	WithCreatedAt(createdAt string) ExternalServiceResource
 
-	// WithDashboardPosition sets the default resource position in the dashboard.
-	// Saved dashboard ordering takes precedence.
-	//
-	// Parameters:
-	//   - position: The default position. Lower values appear first.
-	//
-	// Returns: The resource builder.
-	WithDashboardPosition(position int) ExternalServiceResource
-
 	// WithDependency adds a dependency on another resource
 	WithDependency(dependency ResourceWithConnectionString) ExternalServiceResource
+
+	// WithDisplayOrder sets the default display order of the resource in lists of
+	// resources, such as the dashboard's. A saved ordering takes precedence.
+	// Repeated calls replace the order.
+	//
+	// Parameters:
+	//   - order: A relative sort key. Higher values appear first, consistent with
+	//     DisplayOrder. Resources without a display order are treated as having an
+	//     order of 0, so a negative value moves a resource after them.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithDisplayOrder(order int) ExternalServiceResource
 
 	// WithDockerfileBaseImage configures custom base images for generated
 	// Dockerfiles.
@@ -29764,11 +30411,6 @@ type ExternalServiceResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) ExternalServiceResource
 
 	// WithMergeEndpoint configures a named endpoint
@@ -29826,11 +30468,6 @@ type ExternalServiceResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) ExternalServiceResource
 
 	// WithParentRelationship sets the parent relationship
@@ -29844,11 +30481,6 @@ type ExternalServiceResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() ExternalServiceResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -29927,11 +30559,6 @@ type ExternalServiceResource interface {
 	//   - options: Optional parameters; see [WithRequiredCommandValidationOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) ExternalServiceResource
 
 	// WithResourceTypeDisplayName overrides the human-readable resource type label.
@@ -29961,11 +30588,6 @@ type ExternalServiceResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() ExternalServiceResource
 
 	// WithStatus sets the resource status
@@ -29979,6 +30601,11 @@ type ExternalServiceResource interface {
 	//     words.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTags(tags []string) ExternalServiceResource
 
 	// WithTerminal adds an interactive terminal session to a resource with an
@@ -29991,6 +30618,53 @@ type ExternalServiceResource interface {
 	// configuration.
 	WithTerminal(options ...WithTerminalOption) ExternalServiceResource
 
+	// WithTesting marks a resource for testing with an optional runtime result
+	// collector.
+	//
+	// Waits for every marked resource, including replicas, and all collectors
+	// before completion. The application shuts down unless keep-alive was
+	// requested. Exit code zero passes. Startup failure, a nonzero exit code, or an
+	// unknown terminal exit code fails. This does not change the lifetime of aspire
+	// run. The callback runs at runtime alongside the resource, not during model
+	// definition or ordinary runs. The context supplies a private resource output
+	// destination. Configure runner report paths independently and stage collected
+	// artifacts into this destination at runtime. Repeated calls replace the
+	// collector while preserving the existing timeout, run context and output
+	// directory.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithTestingOption].
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTesting(options ...WithTestingOption) ExternalServiceResource
+
+	// WithTestingTimeout configures the runtime result collector deadline for an
+	// existing test resource.
+	//
+	// Call after WithTesting or a framework helper that marks the resource for
+	// testing. The existing collector and output context are preserved. The default
+	// is no collector deadline. A finite deadline starts when the collector is
+	// scheduled, including any wait for resource completion inside it. It does not
+	// limit resource startup or execution, and overall run cancellation still
+	// applies.
+	//
+	// Parameters:
+	//   - timeout: The collector timeout in milliseconds; -1 disables the collector
+	//     deadline.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTestingTimeout(timeout float64) ExternalServiceResource
+
 	// WithTrait adds immutable, non-sensitive metadata to a resource. Repeated
 	// names add multiple values.
 	//
@@ -29999,6 +30673,11 @@ type ExternalServiceResource interface {
 	//   - value: The trait value. Do not include secrets.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTrait(name string, value string) ExternalServiceResource
 
 	// WithUnionDependency adds a dependency from a string or another resource
@@ -30480,23 +31159,6 @@ func (s *externalServiceResource) WithCreatedAt(createdAt string) ExternalServic
 	return s
 }
 
-// WithDashboardPosition sets the default resource position in the dashboard.
-// Saved dashboard ordering takes precedence.
-func (s *externalServiceResource) WithDashboardPosition(position int) ExternalServiceResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	reqArgs["position"] = serializeValue(position)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDashboardPosition", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithDependency adds a dependency on another resource
 func (s *externalServiceResource) WithDependency(dependency ResourceWithConnectionString) ExternalServiceResource {
 	if s.Err() != nil {
@@ -30514,6 +31176,24 @@ func (s *externalServiceResource) WithDependency(dependency ResourceWithConnecti
 	}
 	reqArgs["dependency"] = serializeValue(dependency)
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withDependency", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithDisplayOrder sets the default display order of the resource in lists of
+// resources, such as the dashboard's. A saved ordering takes precedence.
+// Repeated calls replace the order.
+func (s *externalServiceResource) WithDisplayOrder(order int) ExternalServiceResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["order"] = serializeValue(order)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDisplayOrder", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -31312,6 +31992,58 @@ func (s *externalServiceResource) WithTerminal(options ...WithTerminalOption) Ex
 		}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTerminal", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithTesting marks a resource for testing with an optional runtime result
+// collector.
+func (s *externalServiceResource) WithTesting(options ...WithTestingOption) ExternalServiceResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if len(options) > 0 {
+		merged := &WithTestingOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+		if merged.Callback != nil {
+			cb := merged.Callback
+			shim := func(args ...any) any {
+				cb(callbackHandleArg(s.client, args, 0, newResourceTestingContextFromHandle))
+				return nil
+			}
+			reqArgs["callback"] = s.client.registerCallback(shim)
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTesting", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithTestingTimeout configures the runtime result collector deadline for an
+// existing test resource.
+func (s *externalServiceResource) WithTestingTimeout(timeout float64) ExternalServiceResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["timeout"] = serializeValue(timeout)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTestingTimeout", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -34038,6 +34770,25 @@ func (s *loggerFactory) CreateLogger(categoryName string) Logger {
 type ParameterResource interface {
 	handleReference
 
+	// AsOptional marks the parameter resource as optional.
+	//
+	// Optional parameters that do not have values are not prompted for during run
+	// or publish operations. When referenced as environment variables or other
+	// value providers, unset optional parameters resolve to nil. The manifest
+	// publisher does not currently support optional parameters and throws a
+	// DistributedApplicationException.
+	//
+	// Returns: The configured resource builder.
+	AsOptional() ParameterResource
+
+	// AsRequired marks the parameter resource as required.
+	//
+	// Parameters are required by default. Use this method to make a parameter
+	// required again after it was marked with AsOptional.
+	//
+	// Returns: The configured resource builder.
+	AsRequired() ParameterResource
+
 	// CreateExecutionConfiguration creates an execution configuration builder for
 	// the specified resource.
 	//
@@ -34249,15 +35000,6 @@ type ParameterResource interface {
 	// Returns: Resource builder for the parameter.
 	WithCustomInput(options *ParameterCustomInputOptions) ParameterResource
 
-	// WithDashboardPosition sets the default resource position in the dashboard.
-	// Saved dashboard ordering takes precedence.
-	//
-	// Parameters:
-	//   - position: The default position. Lower values appear first.
-	//
-	// Returns: The resource builder.
-	WithDashboardPosition(position int) ParameterResource
-
 	// WithDependency adds a dependency on another resource
 	WithDependency(dependency ResourceWithConnectionString) ParameterResource
 
@@ -34269,6 +35011,23 @@ type ParameterResource interface {
 	//
 	// Returns: Resource builder for the parameter.
 	WithDescription(description string, options ...WithDescriptionOption) ParameterResource
+
+	// WithDisplayOrder sets the default display order of the resource in lists of
+	// resources, such as the dashboard's. A saved ordering takes precedence.
+	// Repeated calls replace the order.
+	//
+	// Parameters:
+	//   - order: A relative sort key. Higher values appear first, consistent with
+	//     DisplayOrder. Resources without a display order are treated as having an
+	//     order of 0, so a negative value moves a resource after them.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithDisplayOrder(order int) ParameterResource
 
 	// WithDockerfileBaseImage configures custom base images for generated
 	// Dockerfiles.
@@ -34346,11 +35105,6 @@ type ParameterResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) ParameterResource
 
 	// WithMergeEndpoint configures a named endpoint
@@ -34389,17 +35143,6 @@ type ParameterResource interface {
 	// WithNestedConfig configures with nested DTO
 	WithNestedConfig(config *TestNestedDto) ParameterResource
 
-	// WithOptional marks the parameter resource as optional.
-	//
-	// Optional parameters that do not have values are not prompted for during run
-	// or publish operations. When referenced as environment variables or other
-	// value providers, unset optional parameters resolve to nil. The manifest
-	// publisher does not currently support optional parameters and throws a
-	// DistributedApplicationException.
-	//
-	// Returns: The configured resource builder.
-	WithOptional() ParameterResource
-
 	// WithOptionalCallback configures with optional callback
 	//
 	// Parameters:
@@ -34419,11 +35162,6 @@ type ParameterResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) ParameterResource
 
 	// WithParentRelationship sets the parent relationship
@@ -34437,11 +35175,6 @@ type ParameterResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() ParameterResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -34484,14 +35217,6 @@ type ParameterResource interface {
 	// Returns: A resource builder.
 	WithRelationship(resourceBuilder Resource, type_ string) ParameterResource
 
-	// WithRequired sets whether the parameter resource requires a value.
-	//
-	// Parameters:
-	//   - options: Optional parameters; see [WithRequiredOption].
-	//
-	// Returns: The configured resource builder.
-	WithRequired(options ...WithRequiredOption) ParameterResource
-
 	// WithRequiredCommand declares that a resource requires a specific
 	// command/executable to be available on the local machine PATH before it can
 	// start.
@@ -34528,11 +35253,6 @@ type ParameterResource interface {
 	//   - options: Optional parameters; see [WithRequiredCommandValidationOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) ParameterResource
 
 	// WithResourceTypeDisplayName overrides the human-readable resource type label.
@@ -34562,11 +35282,6 @@ type ParameterResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() ParameterResource
 
 	// WithStatus sets the resource status
@@ -34580,6 +35295,11 @@ type ParameterResource interface {
 	//     words.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTags(tags []string) ParameterResource
 
 	// WithTerminal adds an interactive terminal session to a resource with an
@@ -34592,6 +35312,53 @@ type ParameterResource interface {
 	// configuration.
 	WithTerminal(options ...WithTerminalOption) ParameterResource
 
+	// WithTesting marks a resource for testing with an optional runtime result
+	// collector.
+	//
+	// Waits for every marked resource, including replicas, and all collectors
+	// before completion. The application shuts down unless keep-alive was
+	// requested. Exit code zero passes. Startup failure, a nonzero exit code, or an
+	// unknown terminal exit code fails. This does not change the lifetime of aspire
+	// run. The callback runs at runtime alongside the resource, not during model
+	// definition or ordinary runs. The context supplies a private resource output
+	// destination. Configure runner report paths independently and stage collected
+	// artifacts into this destination at runtime. Repeated calls replace the
+	// collector while preserving the existing timeout, run context and output
+	// directory.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithTestingOption].
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTesting(options ...WithTestingOption) ParameterResource
+
+	// WithTestingTimeout configures the runtime result collector deadline for an
+	// existing test resource.
+	//
+	// Call after WithTesting or a framework helper that marks the resource for
+	// testing. The existing collector and output context are preserved. The default
+	// is no collector deadline. A finite deadline starts when the collector is
+	// scheduled, including any wait for resource completion inside it. It does not
+	// limit resource startup or execution, and overall run cancellation still
+	// applies.
+	//
+	// Parameters:
+	//   - timeout: The collector timeout in milliseconds; -1 disables the collector
+	//     deadline.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTestingTimeout(timeout float64) ParameterResource
+
 	// WithTrait adds immutable, non-sensitive metadata to a resource. Repeated
 	// names add multiple values.
 	//
@@ -34600,6 +35367,11 @@ type ParameterResource interface {
 	//   - value: The trait value. Do not include secrets.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTrait(name string, value string) ParameterResource
 
 	// WithUnionDependency adds a dependency from a string or another resource
@@ -34650,6 +35422,36 @@ type parameterResource struct {
 // newParameterResourceFromHandle wraps an existing handle as ParameterResource.
 func newParameterResourceFromHandle(h *handle, c *client) ParameterResource {
 	return &parameterResource{resourceBuilderBase: newResourceBuilderBase(h, c)}
+}
+
+// AsOptional marks the parameter resource as optional.
+func (s *parameterResource) AsOptional() ParameterResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/asOptional", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// AsRequired marks the parameter resource as required.
+func (s *parameterResource) AsRequired() ParameterResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/asRequired", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
 }
 
 // CreateExecutionConfiguration creates an execution configuration builder for
@@ -35149,23 +35951,6 @@ func (s *parameterResource) WithCustomInput(options *ParameterCustomInputOptions
 	return s
 }
 
-// WithDashboardPosition sets the default resource position in the dashboard.
-// Saved dashboard ordering takes precedence.
-func (s *parameterResource) WithDashboardPosition(position int) ParameterResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	reqArgs["position"] = serializeValue(position)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDashboardPosition", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithDependency adds a dependency on another resource
 func (s *parameterResource) WithDependency(dependency ResourceWithConnectionString) ParameterResource {
 	if s.Err() != nil {
@@ -35210,6 +35995,24 @@ func (s *parameterResource) WithDescription(description string, options ...WithD
 		}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDescription", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithDisplayOrder sets the default display order of the resource in lists of
+// resources, such as the dashboard's. A saved ordering takes precedence.
+// Repeated calls replace the order.
+func (s *parameterResource) WithDisplayOrder(order int) ParameterResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["order"] = serializeValue(order)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDisplayOrder", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -35580,21 +36383,6 @@ func (s *parameterResource) WithNestedConfig(config *TestNestedDto) ParameterRes
 	return s
 }
 
-// WithOptional marks the parameter resource as optional.
-func (s *parameterResource) WithOptional() ParameterResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withOptional", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithOptionalCallback configures with optional callback
 func (s *parameterResource) WithOptionalCallback(options ...WithOptionalCallbackOption) ParameterResource {
 	if s.Err() != nil {
@@ -35814,32 +36602,6 @@ func (s *parameterResource) WithRelationship(resourceBuilder Resource, type_ str
 	return s
 }
 
-// WithRequired sets whether the parameter resource requires a value.
-func (s *parameterResource) WithRequired(options ...WithRequiredOption) ParameterResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	if len(options) > 0 {
-		merged := &WithRequiredOptions{}
-		for _, opt := range options {
-			if opt != nil {
-				opt.apply(merged)
-			}
-		}
-		for k, v := range merged.ToMap() {
-			reqArgs[k] = v
-		}
-	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withRequired", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithRequiredCommand declares that a resource requires a specific
 // command/executable to be available on the local machine PATH before it can
 // start.
@@ -36022,6 +36784,58 @@ func (s *parameterResource) WithTerminal(options ...WithTerminalOption) Paramete
 		}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTerminal", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithTesting marks a resource for testing with an optional runtime result
+// collector.
+func (s *parameterResource) WithTesting(options ...WithTestingOption) ParameterResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if len(options) > 0 {
+		merged := &WithTestingOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+		if merged.Callback != nil {
+			cb := merged.Callback
+			shim := func(args ...any) any {
+				cb(callbackHandleArg(s.client, args, 0, newResourceTestingContextFromHandle))
+				return nil
+			}
+			reqArgs["callback"] = s.client.registerCallback(shim)
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTesting", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithTestingTimeout configures the runtime result collector deadline for an
+// existing test resource.
+func (s *parameterResource) WithTestingTimeout(timeout float64) ParameterResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["timeout"] = serializeValue(timeout)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTestingTimeout", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -37486,15 +38300,6 @@ type ProjectResource interface {
 	// WithCreatedAt sets the created timestamp
 	WithCreatedAt(createdAt string) ProjectResource
 
-	// WithDashboardPosition sets the default resource position in the dashboard.
-	// Saved dashboard ordering takes precedence.
-	//
-	// Parameters:
-	//   - position: The default position. Lower values appear first.
-	//
-	// Returns: The resource builder.
-	WithDashboardPosition(position int) ProjectResource
-
 	// WithDependency adds a dependency on another resource
 	WithDependency(dependency ResourceWithConnectionString) ProjectResource
 
@@ -37528,6 +38333,23 @@ type ProjectResource interface {
 	//
 	// Returns: The resource builder.
 	WithDeveloperCertificateTrust(trust bool) ProjectResource
+
+	// WithDisplayOrder sets the default display order of the resource in lists of
+	// resources, such as the dashboard's. A saved ordering takes precedence.
+	// Repeated calls replace the order.
+	//
+	// Parameters:
+	//   - order: A relative sort key. Higher values appear first, consistent with
+	//     DisplayOrder. Resources without a display order are treated as having an
+	//     order of 0, so a negative value moves a resource after them.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithDisplayOrder(order int) ProjectResource
 
 	// WithDockerfileBaseImage configures custom base images for generated
 	// Dockerfiles.
@@ -37805,11 +38627,6 @@ type ProjectResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) ProjectResource
 
 	// WithMcpServer marks the resource as hosting a Model Context Protocol (MCP)
@@ -37817,16 +38634,17 @@ type ProjectResource interface {
 	//
 	// This method adds an McpServerEndpointAnnotation to the resource, enabling the
 	// Aspire tooling to discover and proxy the MCP server exposed by the resource.
+	// It does not create an endpoint, start an MCP server, or configure its
+	// transport or authentication. The resource must already expose an MCP server
+	// at the selected endpoint and path. Endpoint selection and URL resolution
+	// occur when tooling consumes the annotation, not when this method is called. A
+	// missing selected endpoint causes resolution to throw a
+	// DistributedApplicationException.
 	//
 	// Parameters:
 	//   - options: Optional parameters; see [WithMcpServerOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithMcpServer(options ...WithMcpServerOption) ProjectResource
 
 	// WithMergeEndpoint configures a named endpoint
@@ -37890,11 +38708,6 @@ type ProjectResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) ProjectResource
 
 	// WithParentRelationship sets the parent relationship
@@ -37908,11 +38721,6 @@ type ProjectResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() ProjectResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -38050,11 +38858,6 @@ type ProjectResource interface {
 	//   - options: Optional parameters; see [WithRequiredCommandValidationOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) ProjectResource
 
 	// WithResourceTypeDisplayName overrides the human-readable resource type label.
@@ -38084,11 +38887,6 @@ type ProjectResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() ProjectResource
 
 	// WithStatus sets the resource status
@@ -38102,6 +38900,11 @@ type ProjectResource interface {
 	//     words.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTags(tags []string) ProjectResource
 
 	// WithTerminal adds an interactive terminal session to a resource with an
@@ -38114,6 +38917,53 @@ type ProjectResource interface {
 	// configuration.
 	WithTerminal(options ...WithTerminalOption) ProjectResource
 
+	// WithTesting marks a resource for testing with an optional runtime result
+	// collector.
+	//
+	// Waits for every marked resource, including replicas, and all collectors
+	// before completion. The application shuts down unless keep-alive was
+	// requested. Exit code zero passes. Startup failure, a nonzero exit code, or an
+	// unknown terminal exit code fails. This does not change the lifetime of aspire
+	// run. The callback runs at runtime alongside the resource, not during model
+	// definition or ordinary runs. The context supplies a private resource output
+	// destination. Configure runner report paths independently and stage collected
+	// artifacts into this destination at runtime. Repeated calls replace the
+	// collector while preserving the existing timeout, run context and output
+	// directory.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithTestingOption].
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTesting(options ...WithTestingOption) ProjectResource
+
+	// WithTestingTimeout configures the runtime result collector deadline for an
+	// existing test resource.
+	//
+	// Call after WithTesting or a framework helper that marks the resource for
+	// testing. The existing collector and output context are preserved. The default
+	// is no collector deadline. A finite deadline starts when the collector is
+	// scheduled, including any wait for resource completion inside it. It does not
+	// limit resource startup or execution, and overall run cancellation still
+	// applies.
+	//
+	// Parameters:
+	//   - timeout: The collector timeout in milliseconds; -1 disables the collector
+	//     deadline.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTestingTimeout(timeout float64) ProjectResource
+
 	// WithTrait adds immutable, non-sensitive metadata to a resource. Repeated
 	// names add multiple values.
 	//
@@ -38122,6 +38972,11 @@ type ProjectResource interface {
 	//   - value: The trait value. Do not include secrets.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTrait(name string, value string) ProjectResource
 
 	// WithUnionDependency adds a dependency from a string or another resource
@@ -39023,23 +39878,6 @@ func (s *projectResource) WithCreatedAt(createdAt string) ProjectResource {
 	return s
 }
 
-// WithDashboardPosition sets the default resource position in the dashboard.
-// Saved dashboard ordering takes precedence.
-func (s *projectResource) WithDashboardPosition(position int) ProjectResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	reqArgs["position"] = serializeValue(position)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDashboardPosition", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithDependency adds a dependency on another resource
 func (s *projectResource) WithDependency(dependency ResourceWithConnectionString) ProjectResource {
 	if s.Err() != nil {
@@ -39078,6 +39916,24 @@ func (s *projectResource) WithDeveloperCertificateTrust(trust bool) ProjectResou
 	}
 	reqArgs["trust"] = serializeValue(trust)
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDeveloperCertificateTrust", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithDisplayOrder sets the default display order of the resource in lists of
+// resources, such as the dashboard's. A saved ordering takes precedence.
+// Repeated calls replace the order.
+func (s *projectResource) WithDisplayOrder(order int) ProjectResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["order"] = serializeValue(order)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDisplayOrder", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -40478,6 +41334,58 @@ func (s *projectResource) WithTerminal(options ...WithTerminalOption) ProjectRes
 	return s
 }
 
+// WithTesting marks a resource for testing with an optional runtime result
+// collector.
+func (s *projectResource) WithTesting(options ...WithTestingOption) ProjectResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if len(options) > 0 {
+		merged := &WithTestingOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+		if merged.Callback != nil {
+			cb := merged.Callback
+			shim := func(args ...any) any {
+				cb(callbackHandleArg(s.client, args, 0, newResourceTestingContextFromHandle))
+				return nil
+			}
+			reqArgs["callback"] = s.client.registerCallback(shim)
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTesting", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithTestingTimeout configures the runtime result collector deadline for an
+// existing test resource.
+func (s *projectResource) WithTestingTimeout(timeout float64) ProjectResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["timeout"] = serializeValue(timeout)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTestingTimeout", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithTrait adds immutable, non-sensitive metadata to a resource. Repeated
 // names add multiple values.
 func (s *projectResource) WithTrait(name string, value string) ProjectResource {
@@ -41393,11 +42301,6 @@ type RequiredCommandValidationContext interface {
 
 	// CancellationToken gets a cancellation token that can be used to cancel the
 	// validation.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	CancellationToken() (*CancellationToken, error)
 
 	// Failure creates a failed validation result with the specified message.
@@ -41407,37 +42310,17 @@ type RequiredCommandValidationContext interface {
 	//
 	// Returns: A [RequiredCommandValidationResult] indicating the command is
 	// invalid.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	Failure(validationMessage string) RequiredCommandValidationResult
 
 	// ResolvedPath gets the resolved full path to the command executable.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	ResolvedPath() (string, error)
 
 	// Services gets the service provider for accessing application services.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	Services() ServiceProvider
 
 	// Success creates a successful validation result.
 	//
 	// Returns: A [RequiredCommandValidationResult] indicating the command is valid.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	Success() RequiredCommandValidationResult
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -41558,24 +42441,17 @@ func (s *requiredCommandValidationContext) Success() RequiredCommandValidationRe
 
 // RequiredCommandValidationResult represents the result of validating a
 // required command.
+//
+// Failed validation logs a warning but does not prevent the resource from
+// attempting to start.
 type RequiredCommandValidationResult interface {
 	handleReference
 
 	// IsValid gets a value indicating whether the command validation succeeded.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	IsValid() (bool, error)
 
 	// ValidationMessage gets an optional validation message describing why
 	// validation failed.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	ValidationMessage() (*string, error)
 
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
@@ -42167,6 +43043,238 @@ func (s *resourceStoppedEvent) Services() ServiceProvider {
 		return &serviceProvider{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
 	}
 	return &serviceProvider{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
+// ResourceTestingContext publishes collected test results for one logical
+// resource into the containing test run.
+//
+// The resource output path is established internally before startup and made
+// available to the runtime collector. Results are accepted only while the
+// collector is active. Framework integrations are responsible for reading and
+// translating their own result formats.
+type ResourceTestingContext interface {
+	handleReference
+
+	// CancellationToken gets the token used to cancel collection.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	CancellationToken() (*CancellationToken, error)
+
+	// OutputPath gets the absolute host path to this resource's private output
+	// directory.
+	//
+	// Named after the logical resource directly beneath the run directory and
+	// shared by its replicas. Configure runner report paths independently and stage
+	// artifacts here during collection. Repeated WithTesting calls preserve this
+	// destination.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	OutputPath() (string, error)
+
+	// PublishResult publishes an observed test result for this resource.
+	//
+	// Results are associated with the resource by the context. Publishing does not
+	// infer any other test results, and a passing result cannot override a resource
+	// execution failure.
+	//
+	// Parameters:
+	//   - result: The framework-neutral result.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	PublishResult(result *TestResult) error
+
+	// ResourceName gets the logical resource name associated with every result
+	// published through this context.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	ResourceName() (string, error)
+
+	// TestingContext gets the context for the containing testing invocation.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	TestingContext() TestingContext
+
+	// WaitForCompletionAsync waits until every replica of this resource has reached
+	// an authoritative terminal outcome.
+	//
+	// Collection starts alongside execution. Use this helper before harvesting
+	// files written at process completion. It shares the run's completion tracking,
+	// handles resources that already finished, and waits for late exit-code
+	// notifications. Collector completion itself is not awaited. The default token
+	// still observes CancellationToken, including command deadlines and
+	// interruption, as well as any configured collector timeout. A supplied token
+	// cannot disable this cancellation, and cancelling this wait does not cancel
+	// the shared resource-completion task or other waiters.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WaitForCompletionAsyncOption].
+	//
+	// Returns: True if resource execution passed; otherwise false. Published test
+	// results do not affect this value.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WaitForCompletionAsync(options ...WaitForCompletionAsyncOption) (bool, error)
+
+	// Err returns the first error recorded on this wrapper, or nil if the wrapper
+	// resolved successfully and no chained operation has failed.
+	Err() error
+}
+
+// resourceTestingContext is the unexported impl of ResourceTestingContext.
+type resourceTestingContext struct {
+	*resourceBuilderBase
+}
+
+// newResourceTestingContextFromHandle wraps an existing handle as ResourceTestingContext.
+func newResourceTestingContextFromHandle(h *handle, c *client) ResourceTestingContext {
+	return &resourceTestingContext{resourceBuilderBase: newResourceBuilderBase(h, c)}
+}
+
+// CancellationToken gets the token used to cancel collection.
+func (s *resourceTestingContext) CancellationToken() (*CancellationToken, error) {
+	if err := s.Err(); err != nil {
+		var zero *CancellationToken
+		return zero, err
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/ResourceTestingContext.cancellationToken", reqArgs)
+	if err != nil {
+		var zero *CancellationToken
+		return zero, err
+	}
+	return decodeAs[*CancellationToken](result)
+}
+
+// OutputPath gets the absolute host path to this resource's private output
+// directory.
+func (s *resourceTestingContext) OutputPath() (string, error) {
+	if err := s.Err(); err != nil {
+		var zero string
+		return zero, err
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/ResourceTestingContext.outputPath", reqArgs)
+	if err != nil {
+		var zero string
+		return zero, err
+	}
+	return decodeAs[string](result)
+}
+
+// PublishResult publishes an observed test result for this resource.
+func (s *resourceTestingContext) PublishResult(result *TestResult) error {
+	if err := s.Err(); err != nil {
+		return err
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	if result != nil {
+		reqArgs["result"] = serializeValue(result)
+	}
+	_, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/publishResult", reqArgs)
+	return err
+}
+
+// ResourceName gets the logical resource name associated with every result
+// published through this context.
+func (s *resourceTestingContext) ResourceName() (string, error) {
+	if err := s.Err(); err != nil {
+		var zero string
+		return zero, err
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/ResourceTestingContext.resourceName", reqArgs)
+	if err != nil {
+		var zero string
+		return zero, err
+	}
+	return decodeAs[string](result)
+}
+
+// TestingContext gets the context for the containing testing invocation.
+func (s *resourceTestingContext) TestingContext() TestingContext {
+	if err := s.Err(); err != nil {
+		return &testingContext{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/ResourceTestingContext.testingContext", reqArgs)
+	if err != nil {
+		return &testingContext{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		err := fmt.Errorf("aspire: Aspire.Hosting.ApplicationModel/ResourceTestingContext.testingContext returned unexpected type %T", result)
+		return &testingContext{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	return &testingContext{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
+// WaitForCompletionAsync waits until every replica of this resource has reached
+// an authoritative terminal outcome.
+func (s *resourceTestingContext) WaitForCompletionAsync(options ...WaitForCompletionAsyncOption) (bool, error) {
+	if err := s.Err(); err != nil {
+		var zero bool
+		return zero, err
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	if len(options) > 0 {
+		merged := &WaitForCompletionAsyncOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+		if merged.CancellationToken != nil {
+			ctx = merged.CancellationToken.Context()
+			if id := s.client.registerCancellation(merged.CancellationToken); id != "" {
+				reqArgs["cancellationToken"] = id
+			}
+		}
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/waitForCompletionAsync", reqArgs)
+	if err != nil {
+		var zero bool
+		return zero, err
+	}
+	return decodeAs[bool](result)
 }
 
 // ResourceUrlsCallbackContext represents a callback context for resource URLs.
@@ -43439,15 +44547,6 @@ type TestDatabaseResource interface {
 	// WithCreatedAt sets the created timestamp
 	WithCreatedAt(createdAt string) TestDatabaseResource
 
-	// WithDashboardPosition sets the default resource position in the dashboard.
-	// Saved dashboard ordering takes precedence.
-	//
-	// Parameters:
-	//   - position: The default position. Lower values appear first.
-	//
-	// Returns: The resource builder.
-	WithDashboardPosition(position int) TestDatabaseResource
-
 	// WithDependency adds a dependency on another resource
 	WithDependency(dependency ResourceWithConnectionString) TestDatabaseResource
 
@@ -43481,6 +44580,23 @@ type TestDatabaseResource interface {
 	//
 	// Returns: The resource builder.
 	WithDeveloperCertificateTrust(trust bool) TestDatabaseResource
+
+	// WithDisplayOrder sets the default display order of the resource in lists of
+	// resources, such as the dashboard's. A saved ordering takes precedence.
+	// Repeated calls replace the order.
+	//
+	// Parameters:
+	//   - order: A relative sort key. Higher values appear first, consistent with
+	//     DisplayOrder. Resources without a display order are treated as having an
+	//     order of 0, so a negative value moves a resource after them.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithDisplayOrder(order int) TestDatabaseResource
 
 	// WithDockerfile - Causes Aspire to build the specified container image from a
 	// Dockerfile.
@@ -43875,11 +44991,6 @@ type TestDatabaseResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) TestDatabaseResource
 
 	// WithMcpServer marks the resource as hosting a Model Context Protocol (MCP)
@@ -43887,16 +44998,17 @@ type TestDatabaseResource interface {
 	//
 	// This method adds an McpServerEndpointAnnotation to the resource, enabling the
 	// Aspire tooling to discover and proxy the MCP server exposed by the resource.
+	// It does not create an endpoint, start an MCP server, or configure its
+	// transport or authentication. The resource must already expose an MCP server
+	// at the selected endpoint and path. Endpoint selection and URL resolution
+	// occur when tooling consumes the annotation, not when this method is called. A
+	// missing selected endpoint causes resolution to throw a
+	// DistributedApplicationException.
 	//
 	// Parameters:
 	//   - options: Optional parameters; see [WithMcpServerOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithMcpServer(options ...WithMcpServerOption) TestDatabaseResource
 
 	// WithMergeEndpoint configures a named endpoint
@@ -43960,11 +45072,6 @@ type TestDatabaseResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) TestDatabaseResource
 
 	// WithParentRelationship sets the parent relationship
@@ -43978,11 +45085,6 @@ type TestDatabaseResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() TestDatabaseResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -44111,11 +45213,6 @@ type TestDatabaseResource interface {
 	//   - options: Optional parameters; see [WithRequiredCommandValidationOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) TestDatabaseResource
 
 	// WithResourceTypeDisplayName overrides the human-readable resource type label.
@@ -44145,11 +45242,6 @@ type TestDatabaseResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() TestDatabaseResource
 
 	// WithStatus sets the resource status
@@ -44163,6 +45255,11 @@ type TestDatabaseResource interface {
 	//     words.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTags(tags []string) TestDatabaseResource
 
 	// WithTerminal adds an interactive terminal session to a resource with an
@@ -44175,6 +45272,53 @@ type TestDatabaseResource interface {
 	// configuration.
 	WithTerminal(options ...WithTerminalOption) TestDatabaseResource
 
+	// WithTesting marks a resource for testing with an optional runtime result
+	// collector.
+	//
+	// Waits for every marked resource, including replicas, and all collectors
+	// before completion. The application shuts down unless keep-alive was
+	// requested. Exit code zero passes. Startup failure, a nonzero exit code, or an
+	// unknown terminal exit code fails. This does not change the lifetime of aspire
+	// run. The callback runs at runtime alongside the resource, not during model
+	// definition or ordinary runs. The context supplies a private resource output
+	// destination. Configure runner report paths independently and stage collected
+	// artifacts into this destination at runtime. Repeated calls replace the
+	// collector while preserving the existing timeout, run context and output
+	// directory.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithTestingOption].
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTesting(options ...WithTestingOption) TestDatabaseResource
+
+	// WithTestingTimeout configures the runtime result collector deadline for an
+	// existing test resource.
+	//
+	// Call after WithTesting or a framework helper that marks the resource for
+	// testing. The existing collector and output context are preserved. The default
+	// is no collector deadline. A finite deadline starts when the collector is
+	// scheduled, including any wait for resource completion inside it. It does not
+	// limit resource startup or execution, and overall run cancellation still
+	// applies.
+	//
+	// Parameters:
+	//   - timeout: The collector timeout in milliseconds; -1 disables the collector
+	//     deadline.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTestingTimeout(timeout float64) TestDatabaseResource
+
 	// WithTrait adds immutable, non-sensitive metadata to a resource. Repeated
 	// names add multiple values.
 	//
@@ -44183,6 +45327,11 @@ type TestDatabaseResource interface {
 	//   - value: The trait value. Do not include secrets.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTrait(name string, value string) TestDatabaseResource
 
 	// WithUnionDependency adds a dependency from a string or another resource
@@ -45259,23 +46408,6 @@ func (s *testDatabaseResource) WithCreatedAt(createdAt string) TestDatabaseResou
 	return s
 }
 
-// WithDashboardPosition sets the default resource position in the dashboard.
-// Saved dashboard ordering takes precedence.
-func (s *testDatabaseResource) WithDashboardPosition(position int) TestDatabaseResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	reqArgs["position"] = serializeValue(position)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDashboardPosition", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithDependency adds a dependency on another resource
 func (s *testDatabaseResource) WithDependency(dependency ResourceWithConnectionString) TestDatabaseResource {
 	if s.Err() != nil {
@@ -45314,6 +46446,24 @@ func (s *testDatabaseResource) WithDeveloperCertificateTrust(trust bool) TestDat
 	}
 	reqArgs["trust"] = serializeValue(trust)
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDeveloperCertificateTrust", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithDisplayOrder sets the default display order of the resource in lists of
+// resources, such as the dashboard's. A saved ordering takes precedence.
+// Repeated calls replace the order.
+func (s *testDatabaseResource) WithDisplayOrder(order int) TestDatabaseResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["order"] = serializeValue(order)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDisplayOrder", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -46900,6 +48050,58 @@ func (s *testDatabaseResource) WithTerminal(options ...WithTerminalOption) TestD
 	return s
 }
 
+// WithTesting marks a resource for testing with an optional runtime result
+// collector.
+func (s *testDatabaseResource) WithTesting(options ...WithTestingOption) TestDatabaseResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if len(options) > 0 {
+		merged := &WithTestingOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+		if merged.Callback != nil {
+			cb := merged.Callback
+			shim := func(args ...any) any {
+				cb(callbackHandleArg(s.client, args, 0, newResourceTestingContextFromHandle))
+				return nil
+			}
+			reqArgs["callback"] = s.client.registerCallback(shim)
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTesting", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithTestingTimeout configures the runtime result collector deadline for an
+// existing test resource.
+func (s *testDatabaseResource) WithTestingTimeout(timeout float64) TestDatabaseResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["timeout"] = serializeValue(timeout)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTestingTimeout", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithTrait adds immutable, non-sensitive metadata to a resource. Repeated
 // names add multiple values.
 func (s *testDatabaseResource) WithTrait(name string, value string) TestDatabaseResource {
@@ -47900,15 +49102,6 @@ type TestRedisResource interface {
 	// WithCreatedAt sets the created timestamp
 	WithCreatedAt(createdAt string) TestRedisResource
 
-	// WithDashboardPosition sets the default resource position in the dashboard.
-	// Saved dashboard ordering takes precedence.
-	//
-	// Parameters:
-	//   - position: The default position. Lower values appear first.
-	//
-	// Returns: The resource builder.
-	WithDashboardPosition(position int) TestRedisResource
-
 	// WithDataVolume adds a data volume with persistence
 	//
 	// Parameters:
@@ -47948,6 +49141,23 @@ type TestRedisResource interface {
 	//
 	// Returns: The resource builder.
 	WithDeveloperCertificateTrust(trust bool) TestRedisResource
+
+	// WithDisplayOrder sets the default display order of the resource in lists of
+	// resources, such as the dashboard's. A saved ordering takes precedence.
+	// Repeated calls replace the order.
+	//
+	// Parameters:
+	//   - order: A relative sort key. Higher values appear first, consistent with
+	//     DisplayOrder. Resources without a display order are treated as having an
+	//     order of 0, so a negative value moves a resource after them.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithDisplayOrder(order int) TestRedisResource
 
 	// WithDockerfile - Causes Aspire to build the specified container image from a
 	// Dockerfile.
@@ -48342,11 +49552,6 @@ type TestRedisResource interface {
 	//   - sourceBuilder: The resource builder whose lifetime should be used.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithLifetimeOf(sourceBuilder Resource) TestRedisResource
 
 	// WithMcpServer marks the resource as hosting a Model Context Protocol (MCP)
@@ -48354,16 +49559,17 @@ type TestRedisResource interface {
 	//
 	// This method adds an McpServerEndpointAnnotation to the resource, enabling the
 	// Aspire tooling to discover and proxy the MCP server exposed by the resource.
+	// It does not create an endpoint, start an MCP server, or configure its
+	// transport or authentication. The resource must already expose an MCP server
+	// at the selected endpoint and path. Endpoint selection and URL resolution
+	// occur when tooling consumes the annotation, not when this method is called. A
+	// missing selected endpoint causes resolution to throw a
+	// DistributedApplicationException.
 	//
 	// Parameters:
 	//   - options: Optional parameters; see [WithMcpServerOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithMcpServer(options ...WithMcpServerOption) TestRedisResource
 
 	// WithMergeEndpoint configures a named endpoint
@@ -48442,11 +49648,6 @@ type TestRedisResource interface {
 	//   - parentProcessId: The ID of the parent process to monitor.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithParentProcessLifetime(parentProcessId int) TestRedisResource
 
 	// WithParentRelationship sets the parent relationship
@@ -48466,11 +49667,6 @@ type TestRedisResource interface {
 	// WithPersistentLifetime configures a resource to use a persistent lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithPersistentLifetime() TestRedisResource
 
 	// WithPipelineConfiguration registers a callback to be executed during the
@@ -48613,11 +49809,6 @@ type TestRedisResource interface {
 	//   - options: Optional parameters; see [WithRequiredCommandValidationOption].
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) TestRedisResource
 
 	// WithResourceTypeDisplayName overrides the human-readable resource type label.
@@ -48653,11 +49844,6 @@ type TestRedisResource interface {
 	// WithSessionLifetime configures a resource to use a session lifetime.
 	//
 	// Returns: The resource builder.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
 	WithSessionLifetime() TestRedisResource
 
 	// WithStatus sets the resource status
@@ -48671,6 +49857,11 @@ type TestRedisResource interface {
 	//     words.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTags(tags []string) TestRedisResource
 
 	// WithTerminal adds an interactive terminal session to a resource with an
@@ -48683,6 +49874,53 @@ type TestRedisResource interface {
 	// configuration.
 	WithTerminal(options ...WithTerminalOption) TestRedisResource
 
+	// WithTesting marks a resource for testing with an optional runtime result
+	// collector.
+	//
+	// Waits for every marked resource, including replicas, and all collectors
+	// before completion. The application shuts down unless keep-alive was
+	// requested. Exit code zero passes. Startup failure, a nonzero exit code, or an
+	// unknown terminal exit code fails. This does not change the lifetime of aspire
+	// run. The callback runs at runtime alongside the resource, not during model
+	// definition or ordinary runs. The context supplies a private resource output
+	// destination. Configure runner report paths independently and stage collected
+	// artifacts into this destination at runtime. Repeated calls replace the
+	// collector while preserving the existing timeout, run context and output
+	// directory.
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithTestingOption].
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTesting(options ...WithTestingOption) TestRedisResource
+
+	// WithTestingTimeout configures the runtime result collector deadline for an
+	// existing test resource.
+	//
+	// Call after WithTesting or a framework helper that marks the resource for
+	// testing. The existing collector and output context are preserved. The default
+	// is no collector deadline. A finite deadline starts when the collector is
+	// scheduled, including any wait for resource completion inside it. It does not
+	// limit resource startup or execution, and overall run cancellation still
+	// applies.
+	//
+	// Parameters:
+	//   - timeout: The collector timeout in milliseconds; -1 disables the collector
+	//     deadline.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTestingTimeout(timeout float64) TestRedisResource
+
 	// WithTrait adds immutable, non-sensitive metadata to a resource. Repeated
 	// names add multiple values.
 	//
@@ -48691,6 +49929,11 @@ type TestRedisResource interface {
 	//   - value: The trait value. Do not include secrets.
 	//
 	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
 	WithTrait(name string, value string) TestRedisResource
 
 	// WithUnionDependency adds a dependency from a string or another resource
@@ -50057,23 +51300,6 @@ func (s *testRedisResource) WithCreatedAt(createdAt string) TestRedisResource {
 	return s
 }
 
-// WithDashboardPosition sets the default resource position in the dashboard.
-// Saved dashboard ordering takes precedence.
-func (s *testRedisResource) WithDashboardPosition(position int) TestRedisResource {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"builder": s.handle.ToJSON(),
-	}
-	reqArgs["position"] = serializeValue(position)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDashboardPosition", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
 // WithDataVolume adds a data volume with persistence
 func (s *testRedisResource) WithDataVolume(options ...WithDataVolumeOption) TestRedisResource {
 	if s.Err() != nil {
@@ -50138,6 +51364,24 @@ func (s *testRedisResource) WithDeveloperCertificateTrust(trust bool) TestRedisR
 	}
 	reqArgs["trust"] = serializeValue(trust)
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDeveloperCertificateTrust", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithDisplayOrder sets the default display order of the resource in lists of
+// resources, such as the dashboard's. A saved ordering takes precedence.
+// Repeated calls replace the order.
+func (s *testRedisResource) WithDisplayOrder(order int) TestRedisResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["order"] = serializeValue(order)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withDisplayOrder", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -51882,6 +53126,58 @@ func (s *testRedisResource) WithTerminal(options ...WithTerminalOption) TestRedi
 	return s
 }
 
+// WithTesting marks a resource for testing with an optional runtime result
+// collector.
+func (s *testRedisResource) WithTesting(options ...WithTestingOption) TestRedisResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if len(options) > 0 {
+		merged := &WithTestingOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+		if merged.Callback != nil {
+			cb := merged.Callback
+			shim := func(args ...any) any {
+				cb(callbackHandleArg(s.client, args, 0, newResourceTestingContextFromHandle))
+				return nil
+			}
+			reqArgs["callback"] = s.client.registerCallback(shim)
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTesting", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithTestingTimeout configures the runtime result collector deadline for an
+// existing test resource.
+func (s *testRedisResource) WithTestingTimeout(timeout float64) TestRedisResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["timeout"] = serializeValue(timeout)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withTestingTimeout", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithTrait adds immutable, non-sensitive metadata to a resource. Repeated
 // names add multiple values.
 func (s *testRedisResource) WithTrait(name string, value string) TestRedisResource {
@@ -52506,6 +53802,58 @@ func (s *testReturnValueContext) GetStringValueTaskAsync() (string, error) {
 		"context": s.handle.ToJSON(),
 	}
 	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getStringValueTaskAsync", reqArgs)
+	if err != nil {
+		var zero string
+		return zero, err
+	}
+	return decodeAs[string](result)
+}
+
+// TestingContext provides the output destination for the current aspire test
+// invocation.
+//
+// The CLI creates the directory before launching the AppHost. Runtime
+// collectors use their own isolated output paths beneath this run directory.
+// This is a host filesystem path, not an in-container path.
+type TestingContext interface {
+	handleReference
+
+	// OutputPath gets the absolute host path to the unique output directory for
+	// this invocation.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	OutputPath() (string, error)
+
+	// Err returns the first error recorded on this wrapper, or nil if the wrapper
+	// resolved successfully and no chained operation has failed.
+	Err() error
+}
+
+// testingContext is the unexported impl of TestingContext.
+type testingContext struct {
+	*resourceBuilderBase
+}
+
+// newTestingContextFromHandle wraps an existing handle as TestingContext.
+func newTestingContextFromHandle(h *handle, c *client) TestingContext {
+	return &testingContext{resourceBuilderBase: newResourceBuilderBase(h, c)}
+}
+
+// OutputPath gets the absolute host path to the unique output directory for
+// this invocation.
+func (s *testingContext) OutputPath() (string, error) {
+	if err := s.Err(); err != nil {
+		var zero string
+		return zero, err
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/TestingContext.outputPath", reqArgs)
 	if err != nil {
 		var zero string
 		return zero, err
@@ -53411,10 +54759,13 @@ func (o *WithHttpHealthCheckOptions) ToMap() map[string]any {
 // WithMcpServerOptions carries optional parameters for WithMcpServer.
 type WithMcpServerOptions struct {
 	// Path is an optional path to append to the endpoint URL when forming the MCP
-	// server address. Defaults to "/mcp".
+	// server address. Defaults to "/mcp". A leading slash is added if missing. A
+	// null or empty value uses the endpoint URL without an additional path.
 	Path *string `json:"path,omitempty"`
 	// EndpointName is an optional name of the endpoint that hosts the MCP server.
-	// If not specified, defaults to the first HTTPS or HTTP endpoint.
+	// If not specified, selects the endpoint named https, falling back to the
+	// endpoint named http. Names are matched case-insensitively; endpoints with
+	// other names must be selected explicitly, regardless of their URI scheme.
 	EndpointName *string `json:"endpointName,omitempty"`
 }
 
@@ -53661,42 +55012,6 @@ func (o *WithDescriptionOptions) ToMap() map[string]any {
 	}
 	if o.EnableMarkdown != nil {
 		m["enableMarkdown"] = serializeValue(o.EnableMarkdown)
-	}
-	return m
-}
-
-// WithRequiredOptions carries optional parameters for WithRequired.
-type WithRequiredOptions struct {
-	// Required is a value indicating whether the parameter must have a value before
-	// it can be resolved.
-	Required *bool `json:"required,omitempty"`
-}
-
-// WithRequiredOption configures WithRequired.
-type WithRequiredOption interface {
-	apply(*WithRequiredOptions)
-}
-
-func (option *WithRequiredOptions) apply(options *WithRequiredOptions) {
-	if option != nil {
-		*options = *deepUpdate(options, option)
-	}
-}
-
-// RequiredRequired sets Required for WithRequired.
-type RequiredRequired bool
-
-func (value RequiredRequired) apply(options *WithRequiredOptions) {
-	options.Required = (*bool)(&value)
-}
-
-func (o *WithRequiredOptions) ToMap() map[string]any {
-	m := map[string]any{}
-	if o == nil {
-		return m
-	}
-	if o.Required != nil {
-		m["required"] = serializeValue(o.Required)
 	}
 	return m
 }
@@ -54930,6 +56245,39 @@ func (value TerminalConfigure) apply(options *WithTerminalOptions) {
 }
 
 func (o *WithTerminalOptions) ToMap() map[string]any {
+	m := map[string]any{}
+	if o == nil {
+		return m
+	}
+	return m
+}
+
+// WithTestingOptions carries optional parameters for WithTesting.
+type WithTestingOptions struct {
+	// Callback is an optional asynchronous result collector that runs alongside
+	// resource execution during testing.
+	Callback func(arg ResourceTestingContext) `json:"-"`
+}
+
+// WithTestingOption configures WithTesting.
+type WithTestingOption interface {
+	apply(*WithTestingOptions)
+}
+
+func (option *WithTestingOptions) apply(options *WithTestingOptions) {
+	if option != nil {
+		*options = *deepUpdate(options, option)
+	}
+}
+
+// TestingCallback sets Callback for WithTesting.
+type TestingCallback func(arg ResourceTestingContext)
+
+func (value TestingCallback) apply(options *WithTestingOptions) {
+	options.Callback = (func(arg ResourceTestingContext))(value)
+}
+
+func (o *WithTestingOptions) ToMap() map[string]any {
 	m := map[string]any{}
 	if o == nil {
 		return m
@@ -56980,6 +58328,43 @@ func (o *AppendValueProviderOptions) ToMap() map[string]any {
 	return m
 }
 
+// WaitForCompletionAsyncOptions carries optional parameters for WaitForCompletionAsync.
+type WaitForCompletionAsyncOptions struct {
+	// CancellationToken is an optional token that cancels only this wait, in
+	// addition to test-run cancellation.
+	CancellationToken *CancellationToken `json:"-"`
+}
+
+// WaitForCompletionAsyncOption configures WaitForCompletionAsync.
+type WaitForCompletionAsyncOption interface {
+	apply(*WaitForCompletionAsyncOptions)
+}
+
+func (option *WaitForCompletionAsyncOptions) apply(options *WaitForCompletionAsyncOptions) {
+	if option != nil {
+		*options = *deepUpdate(options, option)
+	}
+}
+
+// WaitForCompletionAsyncCancellationToken sets CancellationToken for WaitForCompletionAsync.
+type waitForCompletionAsyncCancellationToken struct{ value *CancellationToken }
+
+func (option waitForCompletionAsyncCancellationToken) apply(options *WaitForCompletionAsyncOptions) {
+	options.CancellationToken = option.value
+}
+
+func WaitForCompletionAsyncCancellationToken(value *CancellationToken) WaitForCompletionAsyncOption {
+	return waitForCompletionAsyncCancellationToken{value: value}
+}
+
+func (o *WaitForCompletionAsyncOptions) ToMap() map[string]any {
+	m := map[string]any{}
+	if o == nil {
+		return m
+	}
+	return m
+}
+
 // AddOptions carries optional parameters for Add.
 type AddOptions struct {
 	// DisplayText is the optional display text to show for the URL.
@@ -57775,6 +59160,9 @@ func registerWrappers(c *client) {
 	c.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceStoppedEvent", func(h *handle, c *client) any {
 		return newResourceStoppedEventFromHandle(h, c)
 	})
+	c.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceTestingContext", func(h *handle, c *client) any {
+		return newResourceTestingContextFromHandle(h, c)
+	})
 	c.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsCallbackContext", func(h *handle, c *client) any {
 		return newResourceUrlsCallbackContextFromHandle(h, c)
 	})
@@ -57813,6 +59201,9 @@ func registerWrappers(c *client) {
 	})
 	c.registerHandleWrapper("Aspire.Hosting.CodeGeneration.Go.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestReturnValueContext", func(h *handle, c *client) any {
 		return newTestReturnValueContextFromHandle(h, c)
+	})
+	c.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.TestingContext", func(h *handle, c *client) any {
+		return newTestingContextFromHandle(h, c)
 	})
 	c.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.UpdateCommandStateContext", func(h *handle, c *client) any {
 		return newUpdateCommandStateContextFromHandle(h, c)

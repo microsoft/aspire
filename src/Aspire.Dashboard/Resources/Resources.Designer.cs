@@ -59,6 +59,33 @@ namespace Aspire.Dashboard.Resources {
                 resourceCulture = value;
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Incoming requests · last 15 min of this run.
+        /// </summary>
+        public static string HomeActivityHistoricalCaption {
+            get {
+                return ResourceManager.GetString("HomeActivityHistoricalCaption", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Activity.
+        /// </summary>
+        public static string HomeActivityHistoricalTitle {
+            get {
+                return ResourceManager.GetString("HomeActivityHistoricalTitle", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to No requests were recorded in this run..
+        /// </summary>
+        public static string HomeActivityNoRecordedRequests {
+            get {
+                return ResourceManager.GetString("HomeActivityNoRecordedRequests", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to Graph.
@@ -102,6 +129,33 @@ namespace Aspire.Dashboard.Resources {
         public static string HomeActivityBucketTooltip {
             get {
                 return ResourceManager.GetString("HomeActivityBucketTooltip", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Some traces may not include a request counted in this bar..
+        /// </summary>
+        public static string HomeActivityBucketTraceCaveat {
+            get {
+                return ResourceManager.GetString("HomeActivityBucketTraceCaveat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to View traces with error spans that started in this interval..
+        /// </summary>
+        public static string HomeActivityBucketErrorTraceHint {
+            get {
+                return ResourceManager.GetString("HomeActivityBucketErrorTraceHint", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to View traces with spans that started in this interval..
+        /// </summary>
+        public static string HomeActivityBucketTraceHint {
+            get {
+                return ResourceManager.GetString("HomeActivityBucketTraceHint", resourceCulture);
             }
         }
         
@@ -483,6 +537,15 @@ namespace Aspire.Dashboard.Resources {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to {0} request.
+        /// </summary>
+        public static string HomeSingleRequestCount {
+            get {
+                return ResourceManager.GetString("HomeSingleRequestCount", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Slowest endpoints.
         /// </summary>
@@ -1177,7 +1240,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Open console.
+        ///   Looks up a localized string similar to Expand console logs.
         /// </summary>
         public static string ResourceOverviewOpenConsole {
             get {
@@ -1353,6 +1416,15 @@ namespace Aspire.Dashboard.Resources {
         public static string ResourcePersistentType {
             get {
                 return ResourceManager.GetString("ResourcePersistentType", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Display order.
+        /// </summary>
+        public static string ResourceDisplayOrder {
+            get {
+                return ResourceManager.GetString("ResourceDisplayOrder", resourceCulture);
             }
         }
         
@@ -1609,6 +1681,24 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Tag actions for {0}.
+        /// </summary>
+        public static string ResourcesGraphTagActionsButton {
+            get {
+                return ResourceManager.GetString("ResourcesGraphTagActionsButton", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to No commands for this group.
+        /// </summary>
+        public static string ResourcesGraphTagNoCommands {
+            get {
+                return ResourceManager.GetString("ResourcesGraphTagNoCommands", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Zoom in.
         /// </summary>
         public static string ResourcesGraphZoomInButton {
@@ -1760,6 +1850,12 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("ResourceTagsAdd", resourceCulture);
             }
         }
+
+        public static string ResourceTagsLimitReached {
+            get {
+                return ResourceManager.GetString("ResourceTagsLimitReached", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to Defined by the AppHost. This tag cannot be removed..
@@ -1824,14 +1920,6 @@ namespace Aspire.Dashboard.Resources {
             }
         }
         
-        /// <summary>
-        ///   Looks up a localized string similar to Dashboard position.
-        /// </summary>
-        public static string ResourceTraitDashboardPosition {
-            get {
-                return ResourceManager.GetString("ResourceTraitDashboardPosition", resourceCulture);
-            }
-        }
         
         /// <summary>
         ///   Looks up a localized string similar to Dashboard tags.

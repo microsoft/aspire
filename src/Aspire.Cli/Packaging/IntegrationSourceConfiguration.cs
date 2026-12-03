@@ -3,6 +3,7 @@
 
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Resources;
@@ -27,6 +28,10 @@ internal sealed class IntegrationSourceConfiguration
     [JsonPropertyName("patterns")]
     [Description("Optional allowed package IDs: exact IDs, prefixes ending in *, or * for all packages. Defaults to * when omitted.")]
     public string[]? Patterns { get; init; }
+
+    // Unmodeled settings must survive typed load/save cycles of aspire.config.json.
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 
     [JsonIgnore]
     internal string Name { get; init; } = DefaultName;
@@ -150,6 +155,8 @@ internal sealed class IntegrationSourceConfiguration
 
     private static string ResolveSource(string? source, string key, DirectoryInfo directory)
     {
+        // Reject malformed settings and accidental credential disclosure as best-effort
+        // hygiene. This is not a trusted-host allowlist or verification of feed content.
         if (string.IsNullOrWhiteSpace(source) || PackageSourceOverrideMappings.HasCredentialMaterial(source) ||
             Uri.TryCreate(source, UriKind.Absolute, out var uri) && !uri.IsFile && uri.Scheme is not ("https" or "http"))
         {

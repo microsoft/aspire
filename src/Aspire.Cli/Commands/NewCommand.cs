@@ -16,6 +16,7 @@ using Aspire.Cli.Resources;
 using Aspire.Cli.Templating;
 using Aspire.Cli.Utils;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Spectre.Console;
 using NuGetPackage = Aspire.Shared.NuGetPackageCli;
 
@@ -37,6 +38,8 @@ internal sealed class NewCommand : BaseCommand
     private readonly AgentInitCommand _agentInitCommand;
     private readonly ICliHostEnvironment _hostEnvironment;
     private readonly ConfiguredTemplateSourceService _configuredTemplateSources;
+    private readonly IProjectLocator _projectLocator;
+    private readonly ILogger<NewCommand> _logger;
 
     internal static readonly Option<string?> s_nameOption = new("--name", "-n")
     {
@@ -88,6 +91,7 @@ internal sealed class NewCommand : BaseCommand
         AgentInitCommand agentInitCommand,
         ICliHostEnvironment hostEnvironment,
         ConfiguredTemplateSourceService configuredTemplateSources,
+        IProjectLocator projectLocator,
         IConfiguration configuration,
         CommonCommandServices services)
         : base("new", NewCommandStrings.Description, services)
@@ -99,6 +103,8 @@ internal sealed class NewCommand : BaseCommand
         _agentInitCommand = agentInitCommand;
         _hostEnvironment = hostEnvironment;
         _configuredTemplateSources = configuredTemplateSources;
+        _projectLocator = projectLocator;
+        _logger = services.LoggerFactory.CreateLogger<NewCommand>();
 
         Options.Add(s_nameOption);
         Options.Add(s_outputOption);
@@ -112,6 +118,7 @@ internal sealed class NewCommand : BaseCommand
         Options.Add(_agentInitCommand.AgentsOption);
         Options.Add(AgentInitCommand.s_scopeOption);
         Options.Add(AgentInitCommand.s_skillsOption);
+        Options.Add(AgentInitCommand.s_removeSkillCopiesOption);
 
         // Customize description based on whether staging channel is enabled
         var isStagingEnabled = KnownFeatures.IsStagingChannelEnabled(services.Features, configuration)
@@ -353,11 +360,16 @@ internal sealed class NewCommand : BaseCommand
         var templatesForPrompt = GetTemplatesForPrompt(availableTemplates, parseResult);
         var configuredTemplatesAllowed = !new[] { s_sourceOption, s_versionOption, _channelOption, _languageOption }
             .Any(option => parseResult.GetResult(option) is { Implicit: false });
+        if (!configuredTemplatesAllowed)
+        {
+            _logger.LogDebug("Skipping configured template sources because an explicit package source, version, channel, or language option was specified.");
+        }
         var configuredSources = configuredTemplatesAllowed
             ? await _configuredTemplateSources.GetSourcesAsync(cancellationToken)
             : [];
         if (configuredSources.Count == 0)
         {
+            _logger.LogDebug("Prompting with {BuiltInTemplateCount} built-in templates only; no configured template sources are in use.", templatesForPrompt.Length);
             if (templatesForPrompt.Length == 0)
             {
                 InteractionService.DisplayError("No templates are available for the current environment.");
@@ -381,6 +393,8 @@ internal sealed class NewCommand : BaseCommand
             choices.Add(new(ConsoleHelpers.GetUniqueSelectionLabel(template.Description, labels), template, false, builtInGroup));
         }
         AddConfiguredTemplateChoices(choices, labels, configuredTemplates);
+        _logger.LogDebug("Prompting with {BuiltInTemplateCount} built-in templates and {ConfiguredTemplateCount} templates from {ConfiguredSourceCount} configured template sources.",
+            templatesForPrompt.Length, configuredTemplates.Count, configuredSources.Count);
         if (choices.Count == 0)
         {
             InteractionService.DisplayError("No templates are available for the current environment.");
@@ -392,6 +406,18 @@ internal sealed class NewCommand : BaseCommand
             NewCommandStrings.SelectAProjectTemplate, choices, choice => choice.Label.EscapeMarkup(),
             choice => showGroups ? choice.Group : null, choice => FormatTemplateDisplayLabel(choice.Template).EscapeMarkup(),
             cancellationToken: cancellationToken);
+        if (selection.IsConfigured &&
+            configuredTemplates.FirstOrDefault(t =>
+                ReferenceEquals(t.Template, selection.Template) &&
+                CreateTemplateSourceGroup(t).Id == selection.Group.Id) is { } selectedConfigured)
+        {
+            _logger.LogDebug("Selected template {TemplateName} from configured template source {SourceName}.",
+                selectedConfigured.Template.Name, selectedConfigured.SourceName);
+        }
+        else
+        {
+            _logger.LogDebug("Selected built-in template {TemplateName}.", selection.Template.Name);
+        }
         return (selection.Template, selection.IsConfigured);
     }
 
@@ -586,7 +612,7 @@ internal sealed class NewCommand : BaseCommand
 
         // Obtain consent and acquire the source before creating project files so acquisition
         // failures or missing non-interactive consent do not leave a partial project.
-        var configSource = await ConfigSources.ResolveAndAcquireConfigSourceAsync(parseResult, cancellationToken);
+        var configSource = await ConfigSources.ResolveAndAcquireConfigSourceAsync(parseResult, ConfigSourceStrings.NewUseSourcePrompt, cancellationToken);
         var templatePath = parseResult.GetValue(s_templatePathOption);
         var templateRepository = parseResult.GetValue(s_templateRepositoryOption);
         var templateRepositoryRef = parseResult.GetValue(s_templateRepositoryRefOption);
@@ -747,6 +773,8 @@ internal sealed class NewCommand : BaseCommand
             var template = templates.Length == 1
                 ? templates[0]
                 : await _prompter.PromptForTemplateAsync(templates, cancellationToken);
+            _logger.LogDebug("Selected template {TemplateName} from the explicit template source ({TemplateCount} discovered, repository: {IsRepository}, auto-selected: {AutoSelected}).",
+                template.Name, templates.Length, source.Repository is not null, templates.Length == 1);
 
             return await CreateFromSelectedSourceTemplateAsync(template, configSource, parseResult, cancellationToken);
         }
@@ -766,11 +794,13 @@ internal sealed class NewCommand : BaseCommand
     {
         try
         {
+            _logger.LogDebug("Applying source template {TemplateName}.", template.Name);
             var result = await template.ApplyTemplateAsync(new TemplateInputs
             {
                 Name = parseResult.GetValue(s_nameOption),
                 Output = parseResult.GetValue(s_outputOption)
             }, parseResult, cancellationToken);
+            _logger.LogDebug("Source template {TemplateName} completed with exit code {ExitCode}.", template.Name, result.ExitCode);
 
             return await CompleteTemplateAsync(result, configSource, parseResult, cancellationToken);
         }
@@ -805,6 +835,23 @@ internal sealed class NewCommand : BaseCommand
             // overwrite them and failed template creation does not persist a binding.
             await ConfigSources.MaterializeAsync(configSource, workspaceRoot, cancellationToken);
         }
+
+        // Built-in templates write the AppHost path to aspire.config.json at their output root, which is also where
+        // agents open the new app, so AGENTS.md is written there. Custom templates can produce an AppHost without
+        // that file, so the output root is then searched for its only AppHost. The CLI writes it rather than each template
+        // so all template runtimes share one start flow, and a template that ships its own AGENTS.md keeps it
+        // with the Aspire section appended. A chained agent init then adds its skills plugin note to that section.
+        // The file is best-effort here: a write failure is reported but doesn't fail the app that was created.
+        // `--suppress-agent-init` opts out of every agent asset, so it also leaves AGENTS.md untouched. Declining
+        // the agent init prompt only skips the agent configuration; the file is still useful to any agent.
+        if (templateResult.ExitCode == CliExitCodes.Success &&
+            parseResult.GetValue(s_suppressAgentInitOption) is not true &&
+            (AgentInstructionsFile.GetConfiguredAppHostPath(workspaceRoot) ??
+                await AgentInstructionsFile.FindSingleAppHostPathAsync(_projectLocator, workspaceRoot, cancellationToken)) is { } appHostPath)
+        {
+            await AgentInstructionsFile.WriteAndReportAsync(InteractionService, workspaceRoot, appHostPath, aspireSkillsPluginRegistered: false, cancellationToken);
+        }
+
         var agentInitBinding = PromptBinding.CreateInvertedBoolConfirm(parseResult, s_suppressAgentInitOption, defaultValue: true);
         // New projects select Aspire agent assets by default. This chained flow
         // never registers `--mcp`, so MCP configuration is unavailable here by construction —
@@ -818,6 +865,7 @@ internal sealed class NewCommand : BaseCommand
             PromptBinding.Create(parseResult, _agentInitCommand.AgentsOption),
             PromptBinding.Create(parseResult, AgentInitCommand.s_skillsOption, CommonAgentApplicators.AspireSkillName),
             PromptBinding.Create(parseResult, AgentInitCommand.s_scopeOption, AgentConfigurationScope.Project),
+            PromptBinding.CreateBoolConfirm(parseResult, AgentInitCommand.s_removeSkillCopiesOption, defaultValue: false),
             cancellationToken);
 
         if (templateResult.OutputPath is not null && ExtensionHelper.IsExtensionHost(InteractionService, out var extensionInteractionService, out _))
