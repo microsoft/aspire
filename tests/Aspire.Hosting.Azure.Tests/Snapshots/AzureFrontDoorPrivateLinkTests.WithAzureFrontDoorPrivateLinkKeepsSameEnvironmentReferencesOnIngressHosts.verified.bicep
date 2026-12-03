@@ -13,7 +13,7 @@ param web_containerimage string
 
 param web_containerport string
 
-resource web 'Microsoft.App/containerApps@2025-10-02-preview' = {
+resource web 'Microsoft.App/containerApps@2026-03-02-preview' = {
   name: 'web'
   location: location
   properties: {

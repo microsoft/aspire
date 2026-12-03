@@ -15,7 +15,7 @@ param web_containerport string
 
 param enabled_value string
 
-resource web 'Microsoft.App/containerApps@2026-03-02-preview' = {
+resource web 'Microsoft.App/containerApps@2026-07-01' = {
   name: 'web'
   location: location
   properties: {

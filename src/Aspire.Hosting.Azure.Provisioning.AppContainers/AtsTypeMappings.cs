@@ -7,7 +7,7 @@ using Azure.Provisioning.AppContainers;
 [assembly: GenerateAspireProvisioningProxy(
     typeof(ContainerAppManagedEnvironment),
     IncludeContainingAssemblyTypes = true,
-    // These new SDK properties require raw JSON collections and arbitrary resource wrapping,
+    // These SDK properties require raw JSON collections and arbitrary resource wrapping,
     // neither of which has a supported provisioning proxy representation.
     ExcludedMemberNames = [
         "Azure.Provisioning.AppContainers.ContainerAppDiagnosticDataTableResult.Rows",

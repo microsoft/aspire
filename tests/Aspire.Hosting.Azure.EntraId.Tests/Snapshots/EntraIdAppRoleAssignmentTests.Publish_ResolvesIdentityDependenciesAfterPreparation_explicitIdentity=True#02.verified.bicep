@@ -9,7 +9,7 @@ param caller_identity_outputs_id string
 
 param caller_identity_outputs_clientid string
 
-resource worker 'Microsoft.App/containerApps@2025-07-01' = {
+resource worker 'Microsoft.App/containerApps@2026-07-01' = {
   name: 'worker'
   location: location
   properties: {

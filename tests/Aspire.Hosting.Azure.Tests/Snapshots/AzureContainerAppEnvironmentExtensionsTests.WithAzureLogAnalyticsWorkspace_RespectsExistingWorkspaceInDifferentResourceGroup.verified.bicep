@@ -36,7 +36,7 @@ resource log_env_shared 'Microsoft.OperationalInsights/workspaces@2025-02-01' ex
   scope: resourceGroup(log_env_shared_rg)
 }
 
-resource app_host 'Microsoft.App/managedEnvironments@2025-07-01' = {
+resource app_host 'Microsoft.App/managedEnvironments@2026-07-01' = {
   name: take('apphost${uniqueString(resourceGroup().id)}', 24)
   tags: tags
   location: location

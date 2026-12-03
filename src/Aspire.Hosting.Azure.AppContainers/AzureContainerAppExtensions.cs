@@ -397,8 +397,7 @@ public static class AzureContainerAppExtensions
 
             infra.Add(laWorkspace);
 
-            // Keep the existing deployment API when updating the shared SDK for sandbox support.
-            var containerAppEnvironment = new ContainerAppManagedEnvironment(appEnvResource.GetBicepIdentifier(), "2025-07-01")
+            var containerAppEnvironment = new ContainerAppManagedEnvironment(appEnvResource.GetBicepIdentifier())
             {
                 AppLogsConfiguration = new()
                 {
@@ -414,7 +413,7 @@ public static class AzureContainerAppExtensions
 
             if (appEnvResource.IsExpress)
             {
-                AzureContainerAppExpressSupport.ConfigureEnvironment(containerAppEnvironment);
+                containerAppEnvironment.EnvironmentMode = ManagedEnvironmentMode.Express;
             }
             else
             {
@@ -508,7 +507,7 @@ public static class AzureContainerAppExtensions
                     var keysExpr = storageVolume.GetKeys()[0].Compile();
                     var keyValue = new MemberExpression(keysExpr, "value");
 
-                    var containerAppStorage = new ContainerAppManagedEnvironmentStorage(managedStorageName, "2025-07-01")
+                    var containerAppStorage = new ContainerAppManagedEnvironmentStorage(managedStorageName)
                     {
                         Parent = containerAppEnvironment,
                         Properties = new()
@@ -638,8 +637,8 @@ public static class AzureContainerAppExtensions
                 }
             }
 
-            // By default the managed environment name is left to Azure.Provisioning, whose sanitizer keeps
-            // only lowercase letters (ContainerAppManagedEnvironment inherits ResourceNameRequirements(1, 24,
+            // By default the managed environment name preserves Azure.Provisioning.AppContainers 1.2.0's
+            // sanitizer, which keeps only lowercase letters (ResourceNameRequirements(1, 24,
             // ResourceNameCharacters.LowercaseLetters)). That drops digits from the bicep identifier, so
             // environments named e.g. "cae1"/"cae2" in the same resource group both resolve to
             // take('cae${uniqueString(resourceGroup().id)}', 24) and collapse onto a single physical
@@ -1243,22 +1242,11 @@ public static class AzureContainerAppExtensions
         bool useUniqueResourceNaming,
         ContainerAppsPipelineStepMarker marker) : DynamicResourceNamePropertyResolver
     {
-        // Azure Container Apps managed environment names allow lowercase letters, digits, and hyphens and are
-        // 2-60 characters long. These are the managed-environment limits, not the 2-32 character container-app
-        // limits:
-        // https://azure.github.io/PSRule.Rules.Azure/en/rules/Azure.ContainerApp.EnvNaming/
-        //
-        // Preserve the historical (1, 24, LowercaseLetters) fallback unless callers opt into
-        // unique naming. New SDK naming requirements must not rename deployed environments.
-        // https://github.com/microsoft/aspire/issues/18722
+        // Preserve existing deployment names even when the SDK changes its default naming requirements.
         private static readonly ResourceNameRequirements s_legacyRequirements = new(
             minLength: 1,
             maxLength: 24,
             validCharacters: ResourceNameCharacters.LowercaseLetters);
-        private static readonly ResourceNameRequirements s_requirements = new(
-            minLength: 2,
-            maxLength: 60,
-            validCharacters: ResourceNameCharacters.LowercaseLetters | ResourceNameCharacters.Numbers | ResourceNameCharacters.Hyphen);
 
         public ContainerAppManagedEnvironment ManagedEnvironment { get; } = managedEnvironment;
 
@@ -1273,14 +1261,14 @@ public static class AzureContainerAppExtensions
                 return null;
             }
 
-            // Delegate to the standard dynamic naming algorithm. The opt-in substitutes the requirements that
-            // Azure.Provisioning previously failed to declare; otherwise the legacy requirements preserve the output
+            // Delegate to the standard dynamic naming algorithm. The opt-in uses the SDK's corrected
+            // requirements; otherwise the legacy requirements preserve the output
             // byte-for-byte. Recording the returned expression here means caller-configured resolvers still take
             // precedence and only names produced by this fallback participate in collision validation.
             var resolvedName = base.ResolveName(
                 options,
                 resource,
-                useUniqueResourceNaming ? s_requirements : s_legacyRequirements);
+                useUniqueResourceNaming ? requirements : s_legacyRequirements);
 
             if (resolvedName is not null)
             {

@@ -17,7 +17,7 @@ param apiservice_entra_outputs_tenantid string
 
 param apiservice_entra_outputs_clientid string
 
-resource apiservice 'Microsoft.App/containerApps@2025-10-02-preview' = {
+resource apiservice 'Microsoft.App/containerApps@2026-03-02-preview' = {
   name: 'apiservice'
   location: location
   properties: {

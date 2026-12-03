@@ -23,7 +23,7 @@ param webfrontend_identity_outputs_clientid string
 
 param apiservice_entra_outputs_applicationiduri string
 
-resource webfrontend 'Microsoft.App/containerApps@2025-10-02-preview' = {
+resource webfrontend 'Microsoft.App/containerApps@2026-03-02-preview' = {
   name: 'webfrontend'
   location: location
   properties: {
