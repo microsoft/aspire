@@ -39,6 +39,14 @@ public sealed class RunAspireCliCommand : Microsoft.Build.Utilities.Task
     public int TimeoutMilliseconds { get; set; } = 120_000;
 
     /// <summary>
+    /// Gets or sets environment variables to set for the command.
+    /// </summary>
+    /// <remarks>
+    /// The item identity is the variable name and its <c>Value</c> metadata is the variable value.
+    /// </remarks>
+    public ITaskItem[] EnvironmentVariables { get; set; } = [];
+
+    /// <summary>
     /// Gets the command exit code, or <c>-1</c> when the command did not exit normally.
     /// </summary>
     [Output]
@@ -55,6 +63,12 @@ public sealed class RunAspireCliCommand : Microsoft.Build.Utilities.Task
     /// </summary>
     [Output]
     public string? FailureMessage { get; set; }
+
+    /// <summary>
+    /// Gets the captured standard output and standard error for inclusion in setup failure diagnostics.
+    /// </summary>
+    [Output]
+    public string ConsoleOutput { get; set; } = string.Empty;
 
     /// <summary>
     /// Overrides process termination for tests that must keep a process alive after termination is requested.
@@ -146,6 +160,11 @@ public sealed class RunAspireCliCommand : Microsoft.Build.Utilities.Task
             UseShellExecute = false
         };
         ProcessStartInfoHelper.SetCommand(startInfo, FileName, arguments, Path.DirectorySeparatorChar == '\\');
+
+        foreach (var environmentVariable in EnvironmentVariables)
+        {
+            startInfo.Environment[environmentVariable.ItemSpec] = environmentVariable.GetMetadata(ArgumentValueMetadataName);
+        }
 
         return startInfo;
     }
@@ -260,6 +279,7 @@ public sealed class RunAspireCliCommand : Microsoft.Build.Utilities.Task
     {
         if (!string.IsNullOrEmpty(output))
         {
+            ConsoleOutput += output + (output.EndsWith("\n", StringComparison.Ordinal) ? string.Empty : Environment.NewLine);
             // Setup output is diagnostic only. Logging it as a message prevents a recovered attempt
             // from becoming a warning-as-error failure because the tool wrote warning-like text.
             Log.LogMessage(MessageImportance.Low, "{0}", output);

@@ -7,9 +7,9 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text.Json;
 using Aspire.Cli.Acquisition;
-using Aspire.Cli.Agents.AspireSkills;
 using Aspire.Cli.Agents.Playwright;
 using Aspire.Cli.Certificates;
+using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Npm;
@@ -17,17 +17,18 @@ using Aspire.Cli.Tests.Acquisition;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
+using Aspire.Cli.Utils.EnvironmentChecker;
+using Aspire.Shared;
 using Aspire.TestUtilities;
 using Microsoft.AspNetCore.Certificates.Generation;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Sigstore;
 using Tuf;
-
 #if DEBUG
 using System.Globalization;
-using Aspire.Cli.Commands;
 using Aspire.Cli.Resources;
 #endif
 
@@ -63,6 +64,23 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
             .Value;
         Assert.False(string.IsNullOrEmpty(bakedChannel));
         return bakedChannel!;
+    }
+
+    [Fact]
+    public async Task BuildApplication_UsesPrivateTemporaryStorageUnderExecutionContextHome()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = Path.Combine(workspace.Path, ".aspire");
+        var configuredHome = Path.Combine(workspace.Path, "workspace-config-home");
+        using var homeOverride = new EnvVarOverride(CliPathHelper.AspireHomeEnvironmentVariable, home);
+        using var host = await BuildHostAsync(new Dictionary<string, string?> { ["ASPIRE_HOME"] = configuredHome });
+        var context = host.Services.GetRequiredService<CliExecutionContext>();
+        var storage = host.Services.GetRequiredService<ITemporaryStorage>();
+        Assert.IsType<PrivateTemporaryStorage>(storage);
+        Assert.Equal(home, context.AspireHomeDirectory.FullName);
+        Assert.StartsWith(Path.Combine(context.AspireHomeDirectory.FullName, "tmp") + Path.DirectorySeparatorChar, storage.GetTempPath());
+        Assert.False(Directory.Exists(configuredHome));
+        Assert.NotNull(host.Services.GetRequiredService<IDcpConnectionChecker>());
     }
 
     [Fact]
@@ -111,7 +129,7 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task BuildApplication_SharesSigstoreVerifierAcrossAttestationClientsAndScopes()
+    public async Task BuildApplication_SharesSigstoreVerifierAcrossScopes()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var aspireHome = workspace.CreateDirectory("aspire-home");
@@ -127,16 +145,13 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
             Assert.Same(trustRootProvider, scope.ServiceProvider.GetRequiredService<ITrustRootProvider>());
             var npmChecker = Assert.IsType<SigstoreNpmProvenanceChecker>(
                 scope.ServiceProvider.GetRequiredService<INpmProvenanceChecker>());
-            var gitHubVerifier = Assert.IsType<GitHubArtifactAttestationVerifier>(
-                scope.ServiceProvider.GetRequiredService<IGitHubArtifactAttestationVerifier>());
 
-            // Inspect the dependencies actually retained by the clients, rather than only
+            // Inspect the dependency actually retained by the client, rather than only
             // resolving the singleton twice. Match field types, not compiler-generated
             // closure/primary-constructor field names, without adding test-only accessors.
             var verifyBundle = GetInstanceField<SigstoreBundleVerificationHandler>(npmChecker);
             Assert.NotNull(verifyBundle.Target);
             Assert.Same(verifier, GetInstanceField<SigstoreVerifier>(verifyBundle.Target));
-            Assert.Same(verifier, GetInstanceField<SigstoreVerifier>(gitHubVerifier));
         }
     }
 
@@ -217,8 +232,8 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
         var aspireHome = workspace.CreateDirectory("aspire-home");
         using var aspireHomeOverride = new EnvVarOverride(CliPathHelper.AspireHomeEnvironmentVariable, aspireHome.FullName);
         using var host = await BuildHostAsync();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(2));
+        using var timeoutSource = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(milliseconds: 120_000);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken, timeoutSource.Token);
         var cancellationToken = timeout.Token;
         using var httpClient = new HttpClient();
 

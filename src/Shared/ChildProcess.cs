@@ -40,6 +40,7 @@ internal partial class ChildProcess : IChildProcess
     private long _lastActivityTimestamp;
     private DirectoryInfo? _completionDirectory;
     private string? _completionPath;
+    private int? _reportedExitCode;
 
     internal ChildProcess(
         ProcessStartInfo startInfo,
@@ -57,6 +58,10 @@ internal partial class ChildProcess : IChildProcess
         if (options.Detached && options.Lifetime == ChildProcessLifetime.OwnedTree)
         {
             throw new ArgumentException("A detached process cannot belong to its launcher's owned tree.", nameof(options));
+        }
+        if (options.Lifetime == ChildProcessLifetime.OwnedTree && options.CompletionPath is null && options.TemporaryStorage is null)
+        {
+            throw new ArgumentException($"An owned tree requires either {nameof(ChildProcessOptions.CompletionPath)} or {nameof(ChildProcessOptions.TemporaryStorage)}.", nameof(options));
         }
         _isSupervisor = options.Lifetime == ChildProcessLifetime.OwnedTree ||
             startInfo.Environment.ContainsKey(ProcessSupervisor.CommandVariable);
@@ -124,7 +129,7 @@ internal partial class ChildProcess : IChildProcess
                 _completionPath = _options.CompletionPath;
                 if (_completionPath is null)
                 {
-                    _completionDirectory = Directory.CreateTempSubdirectory("aspire-process-completion-");
+                    _completionDirectory = _options.TemporaryStorage!.CreateTempSubdirectory("aspire-process-completion-");
                     _completionPath = Path.Combine(_completionDirectory.FullName, "exit-code");
                 }
                 startInfo = _options.CreateSupervisorStartInfo(_startInfo, _completionPath, _options.TerminationTimeout);
@@ -310,9 +315,18 @@ internal partial class ChildProcess : IChildProcess
         {
             return process.ExitCode;
         }
-        if (File.Exists(_completionPath))
+        // Root-exit observers race owner disposal, which deletes a private completion file.
+        // Read the report under the lifecycle lock so disposal captures it before deleting.
+        lock (_lifecycleLock)
         {
-            return int.Parse(File.ReadAllText(_completionPath), CultureInfo.InvariantCulture);
+            if (_reportedExitCode is null && File.Exists(_completionPath))
+            {
+                _reportedExitCode = int.Parse(File.ReadAllText(_completionPath), CultureInfo.InvariantCulture);
+            }
+            if (_reportedExitCode is { } reportedExitCode)
+            {
+                return reportedExitCode;
+            }
         }
         if (process.ExitCode == 0)
         {
@@ -347,7 +361,10 @@ internal partial class ChildProcess : IChildProcess
     {
         // Signalling can itself await exit. Dispatch it concurrently with the same shared
         // command budget, and observe it even when the child exits before dispatch finishes.
-        var signalTask = InvokeSignalerAsync(requestShutdown, _processId, gracefulToken);
+        // Once the child is gone the signal is moot, so cancel it rather than letting a signaler
+        // that is still blocked (e.g. DCP stop-process-tree) hold shutdown for the whole drain.
+        using var signalCancellation = CancellationTokenSource.CreateLinkedTokenSource(gracefulToken);
+        var signalTask = InvokeSignalerAsync(requestShutdown, _processId, signalCancellation.Token);
         try
         {
             try
@@ -371,6 +388,7 @@ internal partial class ChildProcess : IChildProcess
         }
         finally
         {
+            signalCancellation.Cancel();
             try
             {
                 await signalTask.WaitAsync(_options.TerminationTimeout, _options.TimeProvider, CancellationToken.None).ConfigureAwait(false);
@@ -565,7 +583,7 @@ internal partial class ChildProcess : IChildProcess
 
         if (process is null)
         {
-            _completionDirectory?.Delete(recursive: true);
+            DeleteCompletionDirectory();
             return;
         }
 
@@ -599,7 +617,27 @@ internal partial class ChildProcess : IChildProcess
         finally
         {
             process.Dispose();
-            _completionDirectory?.Delete(recursive: true);
+            DeleteCompletionDirectory();
+        }
+    }
+
+    private void DeleteCompletionDirectory()
+    {
+        lock (_lifecycleLock)
+        {
+            if (_completionDirectory is null)
+            {
+                return;
+            }
+            // Preserve a report written before teardown for observers that resume after deletion.
+            // A supervisor killed mid-write can leave a partial report; it never becomes the status.
+            if (_reportedExitCode is null && File.Exists(_completionPath)
+                && int.TryParse(File.ReadAllText(_completionPath), NumberStyles.Integer, CultureInfo.InvariantCulture, out var exitCode))
+            {
+                _reportedExitCode = exitCode;
+            }
+            _completionDirectory.Delete(recursive: true);
+            _completionDirectory = null;
         }
     }
 

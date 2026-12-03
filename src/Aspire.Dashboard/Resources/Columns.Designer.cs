@@ -61,6 +61,15 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Hidden by default. Visible when &quot;Show hidden resources&quot; is enabled..
+        /// </summary>
+        public static string HiddenResourceIconTooltip {
+            get {
+                return ResourceManager.GetString("HiddenResourceIconTooltip", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to This container is persistent and won&apos;t be stopped when the app host is shut down..
         /// </summary>
         public static string PersistentContainerIconTooltip {
@@ -148,6 +157,15 @@ namespace Aspire.Dashboard.Resources {
         public static string StateColumnResourceWaitingFor {
             get {
                 return ResourceManager.GetString("StateColumnResourceWaitingFor", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Waiting for parameters: {0}.
+        /// </summary>
+        public static string StateColumnResourceWaitingForParameters {
+            get {
+                return ResourceManager.GetString("StateColumnResourceWaitingForParameters", resourceCulture);
             }
         }
 
