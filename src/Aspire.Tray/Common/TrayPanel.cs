@@ -35,6 +35,9 @@ internal sealed class TrayPanel
     // below the card so it doesn't touch the next row.
     private const double ActionListPadding = 4;
     private const double ActionListGap = 6;
+    private const double ScrollbarInset = 4;
+    private const double ScrollbarHitAreaWidth = 12;
+    private const double ScrollbarMinimumThumbHeight = 24;
 
     // The alignment grid. Everything in the panel lines up on these columns, which the scene
     // also emits as guides (TrayPanelScene.Guides) for tests and screenshot overlays:
@@ -67,6 +70,8 @@ internal sealed class TrayPanel
     // The banner estimates whether its text needs a second line from an average glyph width
     // for 12 px system UI text, rather than measuring, so both platforms lay it out the same.
     private const double AverageBodyCharacterWidth = 6.4;
+    // Keep a compact banner tall enough for its 18-DIP text bounds and 16-DIP icon.
+    private const double CompactNoticeMinimumHeight = 20;
 
     private TrayViewState _state;
     private TrayViewState? _pendingState;
@@ -74,6 +79,7 @@ internal sealed class TrayPanel
     private TrayPanelScene? _scene;
     private double _maxHeight = DefaultMaxHeight;
     private double _scroll;
+    private double? _scrollDragPointerOffset;
     private double _contentHeight;
     private PanelRect _viewport;
     private (double X, double Y)? _pointer;
@@ -113,13 +119,13 @@ internal sealed class TrayPanel
         }
     }
 
-    /// <summary>The tallest the panel may be, usually the work area height minus a margin.</summary>
+    /// <summary>The tallest the panel may be, usually the work area height minus a margin. The header and footer remain visible when less space is available than a full row requires.</summary>
     public double MaxHeight
     {
         get => _maxHeight;
         set
         {
-            value = Math.Max(HeaderHeight + FooterHeight + RowHeight, value);
+            value = Math.Max(HeaderHeight + FooterHeight, value);
             if (_maxHeight != value)
             {
                 _maxHeight = value;
@@ -194,8 +200,7 @@ internal sealed class TrayPanel
     }
 
     /// <summary>
-    /// The platform's verb for leaving an app: "Quit" on macOS, "Exit" on Windows, as tray apps
-    /// there say. The button only closes the tray, so its tooltip says the AppHosts keep running.
+    /// The verb for leaving the tray app. All platforms use "Quit".
     /// </summary>
     public string QuitVerb
     {
@@ -263,12 +268,12 @@ internal sealed class TrayPanel
     }
 
     /// <summary>
-    /// Replaces the state. While a press is in progress the update is deferred until release,
-    /// so the row under the pointer cannot move between press and release.
+    /// Replaces the state. While a press or scrollbar drag is in progress the update is deferred
+    /// until release, so the content under the pointer cannot move during the interaction.
     /// </summary>
     public bool Update(TrayViewState state)
     {
-        if (_pressed is not null)
+        if (_pressed is not null || _scrollDragPointerOffset is not null)
         {
             _pendingState = state;
             return false;
@@ -289,6 +294,7 @@ internal sealed class TrayPanel
         _pointer = null;
         _hover = null;
         _pressed = null;
+        _scrollDragPointerOffset = null;
         _focus = null;
         _focusVisible = false;
         _scroll = 0;
@@ -350,6 +356,11 @@ internal sealed class TrayPanel
     public PanelResponse PointerMoved(double x, double y)
     {
         _pointer = (x, y);
+        _ = Scene;
+        if (_scrollDragPointerOffset is { } pointerOffset)
+        {
+            return MoveScrollbarThumb(y, pointerOffset);
+        }
         return SetHover(HitTest(x, y)?.Key);
     }
 
@@ -362,6 +373,27 @@ internal sealed class TrayPanel
     public PanelResponse PointerDown(double x, double y)
     {
         _pointer = (x, y);
+        _ = Scene;
+        _scrollDragPointerOffset = null;
+        if (TryGetScrollbarGeometry(out var thumb, out var trackTop, out _, out _, out var trackHeight)
+            && x >= Width - ScrollbarHitAreaWidth && x <= Width
+            && y >= trackTop && y <= trackTop + trackHeight)
+        {
+            _pressed = null;
+            _hover = null;
+            _focusVisible = false;
+            _scene = null;
+            if (y >= thumb.Y && y <= thumb.Bottom)
+            {
+                _scrollDragPointerOffset = y - thumb.Y;
+            }
+            else
+            {
+                SetScrollOffset(_scroll + (y < thumb.Y ? -_viewport.Height : _viewport.Height));
+            }
+            return PanelResponse.Changed;
+        }
+
         var target = HitTest(x, y);
         _hover = target?.Key;
         _pressed = target is { Enabled: true } ? target.Key : null;
@@ -373,8 +405,18 @@ internal sealed class TrayPanel
     public PanelResponse PointerUp(double x, double y)
     {
         _pointer = (x, y);
+        _ = Scene;
+        var wasDraggingScrollbar = false;
+        if (_scrollDragPointerOffset is { } pointerOffset)
+        {
+            MoveScrollbarThumb(y, pointerOffset);
+            _scrollDragPointerOffset = null;
+            wasDraggingScrollbar = true;
+        }
         var target = HitTest(x, y);
-        var action = _pressed is { } pressed && target is { Enabled: true } && target.Key == pressed ? Activate(target) : null;
+        var action = !wasDraggingScrollbar && _pressed is { } pressed && target is { Enabled: true } && target.Key == pressed
+            ? Activate(target)
+            : null;
         _pressed = null;
         if (_pendingState is not null)
         {
@@ -394,8 +436,13 @@ internal sealed class TrayPanel
     /// </summary>
     public PanelResponse Scroll(double deltaY)
     {
+        return SetScrollOffset(ScrollOffset - deltaY);
+    }
+
+    private PanelResponse SetScrollOffset(double scroll)
+    {
         var before = ScrollOffset;
-        _scroll = Math.Clamp(before - deltaY, 0, Math.Max(0, _contentHeight - _viewport.Height));
+        _scroll = Math.Clamp(scroll, 0, Math.Max(0, _contentHeight - _viewport.Height));
         if (_scroll == before)
         {
             return PanelResponse.None;
@@ -407,6 +454,42 @@ internal sealed class TrayPanel
             _scene = null;
         }
         return PanelResponse.Changed;
+    }
+
+    private PanelResponse MoveScrollbarThumb(double y, double pointerOffset)
+    {
+        if (!TryGetScrollbarGeometry(out _, out var trackTop, out var trackTravel, out var scrollRange, out _)
+            || trackTravel <= 0)
+        {
+            return PanelResponse.None;
+        }
+
+        var thumbTop = Math.Clamp(y - pointerOffset, trackTop, trackTop + trackTravel);
+        return SetScrollOffset((thumbTop - trackTop) / trackTravel * scrollRange);
+    }
+
+    private bool TryGetScrollbarGeometry(
+        out PanelRect thumb,
+        out double trackTop,
+        out double trackTravel,
+        out double scrollRange,
+        out double trackHeight)
+    {
+        trackTop = _viewport.Y + ScrollbarInset;
+        trackHeight = _viewport.Height - 2 * ScrollbarInset;
+        scrollRange = _contentHeight - _viewport.Height;
+        if (scrollRange <= 0 || trackHeight <= 0)
+        {
+            thumb = default;
+            trackTravel = 0;
+            return false;
+        }
+
+        var thumbHeight = Math.Min(trackHeight, Math.Max(ScrollbarMinimumThumbHeight, trackHeight * _viewport.Height / _contentHeight));
+        trackTravel = trackHeight - thumbHeight;
+        var thumbTop = trackTop + (trackTravel == 0 ? 0 : trackTravel * _scroll / scrollRange);
+        thumb = new(Width - 7, thumbTop, 4, thumbHeight);
+        return true;
     }
 
     public PanelResponse Key(PanelKey key)
@@ -824,7 +907,29 @@ internal sealed class TrayPanel
         var notice = string.IsNullOrWhiteSpace(state.Notice) ? null : state.Notice.Trim();
         var noticeSingleLine = notice is not null && notice.Length * AverageBodyCharacterWidth <= NoticeTextWidth;
         // The banner sits 8 px below the header bar and 8 px above the list.
-        var noticeHeight = notice is null ? 0 : (noticeSingleLine ? 34 : 50) + 16;
+        var noticeHeight = notice is null ? 0d : (noticeSingleLine ? 34d : 50d) + 16;
+        var availableNoticeHeight = _maxHeight - HeaderHeight - FooterHeight;
+        // Keep the notice from consuming the list viewport in a constrained panel.
+        var maximumNoticeHeight = availableNoticeHeight - Math.Min(RowHeight, availableNoticeHeight);
+        var compactNotice = false;
+        if (noticeHeight > maximumNoticeHeight)
+        {
+            if (!noticeSingleLine && maximumNoticeHeight >= 50)
+            {
+                noticeSingleLine = true;
+                noticeHeight = 50;
+            }
+            else if (maximumNoticeHeight >= CompactNoticeMinimumHeight)
+            {
+                noticeSingleLine = true;
+                compactNotice = true;
+                noticeHeight = maximumNoticeHeight;
+            }
+            else
+            {
+                noticeHeight = 0;
+            }
+        }
         var chrome = HeaderHeight + noticeHeight + FooterHeight;
         var height = Math.Min(_maxHeight, chrome + _contentHeight);
         _viewport = new(0, HeaderHeight + noticeHeight, Width, Math.Max(0, height - chrome));
@@ -851,11 +956,12 @@ internal sealed class TrayPanel
         {
             AddSettingsHeader(commands, targets, palette);
         }
-        if (notice is not null)
+        if (notice is not null && noticeHeight > 0)
         {
-            AddNotice(commands, notice, noticeSingleLine, noticeHeight - 16, palette);
+            AddNotice(commands, notice, noticeSingleLine,
+                compactNotice ? noticeHeight : noticeHeight - 16, palette, compactNotice);
         }
-        if (_scroll > 0 && notice is not null)
+        if (_scroll > 0 && noticeHeight > 0)
         {
             // Mark the edge only when content is scrolled under the banner; under the header
             // bar, its own separator already does.
@@ -907,12 +1013,9 @@ internal sealed class TrayPanel
         }
         commands.Add(new PopClipCommand());
 
-        if (_contentHeight > _viewport.Height && _viewport.Height > 0)
+        if (TryGetScrollbarGeometry(out var thumb, out _, out _, out _, out _))
         {
-            var thumb = Math.Max(24, _viewport.Height * _viewport.Height / _contentHeight);
-            var travel = _viewport.Height - thumb - 8;
-            var thumbY = _viewport.Y + 4 + travel * _scroll / (_contentHeight - _viewport.Height);
-            commands.Add(new FillPathCommand(PanelPath.RoundedRect(new(Width - 7, thumbY, 4, thumb), 2), palette.TextTertiary.WithAlpha(0.4)));
+            commands.Add(new FillPathCommand(PanelPath.RoundedRect(thumb, 2), palette.TextTertiary.WithAlpha(0.4)));
         }
 
         AddFooter(commands, targets, footer, palette);
@@ -1086,9 +1189,15 @@ internal sealed class TrayPanel
         AddLabel("header.status", status, statusBounds, chrome: true);
     }
 
-    private void AddNotice(List<PanelCommand> commands, string notice, bool singleLine, double height, TrayPanelPalette palette)
+    private void AddNotice(
+        List<PanelCommand> commands,
+        string notice,
+        bool singleLine,
+        double height,
+        TrayPanelPalette palette,
+        bool compact)
     {
-        var banner = new PanelRect(RowInset, HeaderHeight + 8, Width - 2 * RowInset, height);
+        var banner = new PanelRect(RowInset, compact ? HeaderHeight : HeaderHeight + 8, Width - 2 * RowInset, height);
         AddLabel("notice", notice, banner, chrome: true);
         commands.Add(new FillPathCommand(PanelPath.RoundedRect(banner, 6), palette.Banner));
         if (palette.IsHighContrast)
@@ -1096,8 +1205,11 @@ internal sealed class TrayPanel
             commands.Add(new StrokePathCommand(PanelPath.RoundedRect(banner.Inset(0.5, 0.5), 5.5), palette.Border, 1));
         }
         // The icon sits on the leading column and the text on the text column, like a row's.
-        TrayPanelGlyphs.AddIcon(commands, PanelIcon.Alert, new(LeadingCenter - 8, banner.Y + 9, 16, 16), palette.BannerText);
-        var text = new PanelRect(TextLeft, banner.Y + 8, NoticeTextWidth, height - 16);
+        var iconY = compact ? banner.CenterY - 8 : banner.Y + 9;
+        TrayPanelGlyphs.AddIcon(commands, PanelIcon.Alert, new(LeadingCenter - 8, iconY, 16, 16), palette.BannerText);
+        var text = compact
+            ? new PanelRect(TextLeft, banner.CenterY - 9, NoticeTextWidth, 18)
+            : new PanelRect(TextLeft, banner.Y + 8, NoticeTextWidth, height - 16);
         commands.Add(singleLine
             ? new TextCommand(text, notice, PanelFontRole.Body, palette.BannerText)
             : new TextCommand(text, notice, PanelFontRole.Body, palette.BannerText, MaxLines: 2));
@@ -1187,7 +1299,9 @@ internal sealed class TrayPanel
         var buttons = host.Id.AppHostPid != 0
             ? new[] { PanelTargetKind.Dashboard, PanelTargetKind.Stop, PanelTargetKind.More }
             : [PanelTargetKind.Start, PanelTargetKind.More];
-        var textRight = RowContentRight - buttons.Length * ButtonSize - (buttons.Length - 1) * ButtonGap - 8;
+        var textRight = active
+            ? RowContentRight - buttons.Length * ButtonSize - (buttons.Length - 1) * ButtonGap - 8
+            : Width - EdgeMargin;
         var (detail, isError) = GetRowDetail(host, live, showPid);
         commands.Add(new TextCommand(new(TextLeft, top + 8, textRight - TextLeft, 18), host.DisplayName, PanelFontRole.Name, palette.TextPrimary));
         commands.Add(new TextCommand(new(TextLeft, top + 27, textRight - TextLeft, 16), detail, PanelFontRole.Body,
@@ -1208,8 +1322,7 @@ internal sealed class TrayPanel
                 _ => (PanelIcon.More, expanded ? $"Hide actions for {host.DisplayName}" : $"More actions for {host.DisplayName}",
                     expanded ? "Hide actions" : "More actions", true)
             };
-            // Buttons always keep their space so the text never reflows on hover, and they
-            // stay hit-testable: the pointer is inside the row, so they are visible, before any click.
+            // Keep targets hit-testable while their icons are hidden so hovering the row can reveal them.
             AddTarget(targets, key, bounds, name, enabled, host, tooltip: tooltip);
             if (!active)
             {
@@ -1473,16 +1586,13 @@ internal sealed class TrayPanel
     private void AddFooter(List<PanelCommand> commands, List<PanelHitTarget> targets, PanelRect footer, TrayPanelPalette palette)
     {
         // Three icon buttons on the right, each with a tooltip: Settings, Documentation, Quit.
-        // Quit closes only the tray, never the AppHosts, so it isn't called "Quit Aspire" and its
-        // tooltip and accessibility description say so.
         var right = RowContentRight;
-        var quitDescription = $"{_quitVerb} the tray. AppHosts keep running.";
         foreach (var (kind, icon, name, tooltip, description, x) in new[]
         {
             (PanelTargetKind.Settings, PanelIcon.Gear, _settings is null ? "Settings" : "Close settings",
                 _settings is null ? "Settings" : "Close settings", (string?)null, right - 3 * ButtonSize - 2 * ButtonGap),
             (PanelTargetKind.Documentation, PanelIcon.Globe, "Open Aspire documentation", "Documentation", null, right - 2 * ButtonSize - ButtonGap),
-            (PanelTargetKind.Quit, PanelIcon.Power, _quitVerb, quitDescription, quitDescription, right - ButtonSize)
+            (PanelTargetKind.Quit, PanelIcon.Power, _quitVerb, _quitVerb, _quitVerb, right - ButtonSize)
         })
         {
             var bounds = new PanelRect(x, footer.Y + 8, ButtonSize, ButtonSize);
@@ -1596,7 +1706,9 @@ internal sealed class TrayPanel
                 return ("Discovery limit exceeded", palette.Danger);
         }
         var running = state.AppHosts.Count(host => host.IsRunning && host.Id.AppHostPid != 0);
-        var starting = state.AppHosts.Concat(state.RecentAppHosts).Count(host => host.IsStarting);
+        var visibleStarting = state.AppHosts.Concat(state.RecentAppHosts).Count(host => host.IsStarting);
+        // Pending starts can be hidden while awaiting discovery or overlap visible rows.
+        var starting = Math.Max(state.StartingAppHostCount, visibleStarting);
         var attention = state.AppHosts.Concat(state.RecentAppHosts).Count(host => host.Error is not null
             || (host.IsRunning && host.Id.AppHostPid != 0 && host.Health is AppHostHealth.Warning or AppHostHealth.Unhealthy));
         var parts = new List<string>();
@@ -1612,7 +1724,11 @@ internal sealed class TrayPanel
         {
             parts.Add($"{attention} need{(attention == 1 ? "s" : "")} attention");
         }
-        return (parts.Count == 0 ? "No AppHosts running" : string.Join(" · ", parts), palette.Success);
+        var text = starting > 0 && visibleStarting == 0 && running == 0 && attention == 0
+            ? $"Starting {starting} AppHost{(starting == 1 ? "" : "s")}..."
+            : parts.Count == 0 ? "No AppHosts running" : string.Join(" · ", parts);
+        return (text, starting > 0 ? palette.Warning
+            : parts.Count == 0 ? palette.Neutral : palette.Success);
     }
 
     private enum ListItemKind

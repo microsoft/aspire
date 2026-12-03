@@ -31,8 +31,26 @@ namespace Aspire.Hosting
         [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerServerResource> WithPassword(this ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerServerResource> builder, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> password) { throw null; }
 
-        [AspireExport]
+        [AspireExport(RunSyncOnBackgroundThread = true)]
+        public static ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerServerResource> WithRepl(this ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerServerResource> builder, System.Action<SqlServerReplOptions>? configure = null) { throw null; }
+
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the WithRepl overload with an optional configuration callback.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerServerResource> WithRepl(this ApplicationModel.IResourceBuilder<ApplicationModel.SqlServerServerResource> builder) { throw null; }
+    }
+
+    public static partial class SqlServerReplCommand
+    {
+        [AspireValue("SqlServerReplCommand")]
+        public const string Version17 = "/opt/mssql-tools/bin/sqlcmd";
+        [AspireValue("SqlServerReplCommand")]
+        public const string Version18 = "/opt/mssql-tools18/bin/sqlcmd";
+    }
+
+    [AspireExport]
+    public sealed partial class SqlServerReplOptions
+    {
+        [AspireExport]
+        public string Command { get { throw null; } set { } }
     }
 }
 
@@ -51,6 +69,8 @@ namespace Aspire.Hosting.ApplicationModel
         public ReferenceExpression JdbcConnectionString { get { throw null; } }
 
         public SqlServerServerResource Parent { get { throw null; } }
+
+        public override string ResourceTypeDisplayName { get { throw null; } }
 
         public ReferenceExpression UriExpression { get { throw null; } }
 
@@ -76,11 +96,15 @@ namespace Aspire.Hosting.ApplicationModel
 
         public EndpointReference PrimaryEndpoint { get { throw null; } }
 
+        public override string ResourceTypeDisplayName { get { throw null; } }
+
         public ReferenceExpression UriExpression { get { throw null; } }
 
         public ReferenceExpression UserNameReference { get { throw null; } }
 
         System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties() { throw null; }
+
+        public System.Threading.Tasks.ValueTask<string?> GetConnectionStringAsync(ValueProviderContext context, System.Threading.CancellationToken cancellationToken) { throw null; }
 
         public System.Threading.Tasks.ValueTask<string?> GetConnectionStringAsync(System.Threading.CancellationToken cancellationToken = default) { throw null; }
     }

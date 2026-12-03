@@ -1,4 +1,4 @@
-﻿::deep .unread-logs-errors-link {
+::deep .unread-logs-errors-link {
     display: inline-flex;
     flex: 0 0 auto;
     align-items: center;
@@ -11,21 +11,6 @@
 
 ::deep .unread-logs-errors-link:hover {
     background-color: var(--colorNeutralBackground2);
-}
-
-::deep .value-not-set-link {
-    display: inline;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--colorBrandBackground);
-    text-decoration: underline;
-    cursor: pointer;
-    font: inherit;
-}
-
-::deep .value-not-set-link:hover {
-    color: var(--colorBrandBackgroundHover);
 }
 
 ::deep .error-counter-badge {
@@ -134,12 +119,13 @@
 
 .resources-filter-popup-container ::deep .resources-filter-popup::part(dialog) {
     position-anchor: --resource-filter-button;
-    /* Fluent sets the dialog insets inline; the anchor position must override them. */
-    top: anchor(bottom) !important;
-    right: anchor(right) !important;
-    bottom: auto !important;
-    left: auto !important;
-    position-try-fallbacks: flip-block;
+    /* Fluent sets the dialog insets inline, so clear them. Use position-area rather than inset
+       anchors because @position-try fallbacks can't override !important insets: when the button
+       is near the left edge (e.g. the resource graph is disabled), the popup must be able to flip
+       to align with the button's left edge instead of overflowing the viewport. */
+    inset: auto !important;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
     box-sizing: border-box;
     width: max-content;
     max-width: 400px;
@@ -223,10 +209,6 @@
 }
 
 ::deep .resource-graph-controls {
-    position: absolute;
-    right: 30px;
-    bottom: 30px;
-    display: flex;
     column-gap: 10px;
 }
 
@@ -244,11 +226,6 @@
 ::deep .resource-graph-controls fluent-button:active,
 ::deep .resource-graph-controls fluent-button:hover:active {
     background-color: var(--resource-graph-secondary-hover-background);
-}
-
-::deep .resource-graph-controls fluent-button > svg {
-    width: 24px;
-    height: 24px;
 }
 
 ::deep .resource-graph .texts {
@@ -274,7 +251,7 @@
 }
 
 ::deep .resource-node {
-    stroke: var(--aspire-page-background);
+    stroke: transparent;
     fill: var(--aspire-page-background);
 }
 
@@ -299,10 +276,6 @@
 
 ::deep .resource-group-hover .resource-node {
     fill: var(--resource-graph-hover-background) !important;
-}
-
-::deep .resource-group-selected .resource-scale {
-    transform: scale(1.2);
 }
 
 ::deep .resource-group-selected .resource-node {
@@ -341,9 +314,7 @@
     fill: var(--aspire-page-background);
 }
 
-/* Context menu affordance (cog) shown on the lower-right of a node. Hidden until the node is
-   hovered so it doesn't clutter the graph, and non-interactive while hidden (pointer-events: none)
-   so the invisible element can't intercept clicks. */
+/* Keep the cog visually hidden until needed. Its background circle still detects direct hover. */
 ::deep .resource-menu-cog {
     opacity: 0;
     pointer-events: none;
@@ -351,7 +322,7 @@
     transition: opacity 0.15s ease-in-out;
 }
 
-::deep .resource-group-hover .resource-menu-cog,
+::deep .resource-scale:hover .resource-menu-cog,
 ::deep .resource-menu-cog:focus,
 ::deep .resource-menu-cog[aria-expanded="true"] {
     opacity: 1;
