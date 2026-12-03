@@ -2,7 +2,7 @@ import * as net from "net";
 import * as path from "path";
 import * as vscode from "vscode";
 import { AspireResourceExtendedDebugConfiguration, ExecutableLaunchConfiguration, JavaScriptRuntimeLaunchConfiguration, LaunchOptions, isJavaScriptRuntimeLaunchConfiguration } from "../../dcp/types";
-import { denoAppHostInspectorNotReady, denoAppHostRunCommandMissing, denoInspectorAddressUnavailable, nodeDisplayName, nodeLabel, invalidLaunchConfiguration } from "../../loc/strings";
+import { denoAppHostCleanupTimedOut, denoAppHostInspectorNotReady, denoAppHostProcessIdentificationTimedOut, denoAppHostRunCommandMissing, denoInspectorAddressUnavailable, nodeDisplayName, nodeLabel, invalidLaunchConfiguration } from "../../loc/strings";
 import { extensionLogOutputChannel } from "../../utils/logging";
 import { ResourceDebuggerExtension } from "../debuggerExtensions";
 import { LaunchedChildProcess, LaunchedChildProcessClock, LaunchedChildProcessQuery, SystemLaunchedChildProcessQuery, findDescendantProcessIds, systemLaunchedChildProcessClock } from "../launchedChildProcessDiscovery";
@@ -139,7 +139,7 @@ export async function findInspectorWaitingProcessIds(
         const remainingTimeoutMs = getRemainingTimeoutMs?.() ?? queryTimeoutMs;
         const timeoutMs = Math.min(queryTimeoutMs, remainingTimeoutMs);
         if (timeoutMs <= 0) {
-            throw new Error('Timed out while identifying Deno AppHost processes.');
+            throw new Error(denoAppHostProcessIdentificationTimedOut);
         }
 
         return timeoutMs;
@@ -328,7 +328,7 @@ export async function stopInspectorWaitingProcesses(
 
     if (listed && !cleanupConfirmed && running.length === 0 && unidentified.length === 0) {
         // The runtime could appear after the last listing while the launch is still in progress.
-        throw new Error('Timed out while confirming Deno AppHost process cleanup.');
+        throw new Error(denoAppHostCleanupTimedOut);
     }
 
     return { stopped: [...signalled].filter(pid => !running.includes(pid) && !unidentified.includes(pid)), running, unidentified };
