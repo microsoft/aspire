@@ -5143,13 +5143,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests(ITestOutputHelper outp
     {
         var fakeBinDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "fake-bin")).FullName;
         var fakeGhPath = Path.Combine(fakeBinDirectory, "gh");
-        await File.WriteAllTextAsync(fakeGhPath, fakeGh);
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(
-                fakeGhPath,
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
+        await WriteExecutableAsync(fakeGhPath, fakeGh);
 
         var environment = new Dictionary<string, string>
         {
@@ -5171,13 +5165,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests(ITestOutputHelper outp
     {
         var fakeBinDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "fake-bin")).FullName;
         var fakeGhPath = Path.Combine(fakeBinDirectory, "gh");
-        await File.WriteAllTextAsync(fakeGhPath, fakeGh);
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(
-                fakeGhPath,
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
+        await WriteExecutableAsync(fakeGhPath, fakeGh);
 
         var environment = new Dictionary<string, string>
         {
@@ -5204,16 +5192,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests(ITestOutputHelper outp
         return fakeGhPath;
     }
 
-    private static async Task WriteExecutableAsync(string path, string script)
-    {
-        await File.WriteAllTextAsync(path, script);
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(
-                path,
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
-    }
+    private static Task WriteExecutableAsync(string path, string script)
+        => ExecutableFile.WriteAsync(path, script);
 
     private static async Task WriteZipEntryAsync(ZipArchive archive, string name, string contents)
     {
@@ -5307,6 +5287,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests(ITestOutputHelper outp
         process.StartInfo.RedirectStandardOutput = true;
         process.StartInfo.RedirectStandardInput = standardInput is not null;
         process.StartInfo.UseShellExecute = false;
+        // Fixture reports must not append to the hosting Actions job's real summary.
+        process.StartInfo.Environment["GITHUB_STEP_SUMMARY"] = Path.Combine(_workspace.Path, "step-summary");
         if (environment is not null)
         {
             foreach (var (name, value) in environment)

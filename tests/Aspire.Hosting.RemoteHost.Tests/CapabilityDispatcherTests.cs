@@ -15,6 +15,113 @@ namespace Aspire.Hosting.RemoteHost.Tests;
 
 public class CapabilityDispatcherTests
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task AnnotatedContextCallbackUsesContextCancellationWithoutChangingOrdinaryCallbacks(bool overrideTimeout, bool nullContext)
+    {
+        await using var handles = new HandleRegistry();
+        using var cancellation = new CancellationTokenSource();
+        var invoker = new TestCallbackInvoker();
+        var (_, factory) = CreateTestMarshallerWithCallbacks(handles, invoker, typeof(TestCancellationTokenContext).Assembly);
+        using var factoryLifetime = factory;
+        var callback = Assert.IsType<Func<TestCancellationTokenContext?, Task>>(factory.CreateProxy(
+            "context", typeof(Func<TestCancellationTokenContext?, Task>), overrideTimeout ? Timeout.InfiniteTimeSpan : null));
+        var context = nullContext ? null : new TestCancellationTokenContext { CancellationToken = cancellation.Token };
+
+        await callback(context);
+
+        Assert.Equal(overrideTimeout && !nullContext ? cancellation.Token : CancellationToken.None, invoker.LastCancellationToken);
+    }
+
+    [Theory]
+    [InlineData("invokeCallback", null)]
+    [InlineData("invokeCallbackWithExtendedTimeout", 2000)]
+    [InlineData("invokeCallbackWithInfiniteTimeout", Timeout.Infinite)]
+    public async Task Invoke_CallbackParameterTimeoutOverridesConfiguredDefault(string methodName, int? millisecondsTimeout)
+    {
+        await using var handles = new HandleRegistry();
+        var invoker = new TestCallbackInvoker();
+        var (marshaller, callbackFactory) = CreateTestMarshallerWithCallbacks(handles, invoker);
+        using var callbackFactoryLifetime = callbackFactory;
+        var dispatcher = new CapabilityDispatcher(handles, marshaller, [typeof(TestCapabilitiesWithCallback).Assembly]);
+
+        dispatcher.Invoke($"Aspire.Hosting.RemoteHost.Tests/{methodName}", new JsonObject { ["callback"] = "callback" });
+
+        Assert.Single(invoker.Invocations);
+        Assert.Equal(millisecondsTimeout is { } timeout ? TimeSpan.FromMilliseconds(timeout) : (TimeSpan?)null, invoker.LastTimeout);
+    }
+
+    [Fact]
+    public async Task Invoke_ContextMethodCallbackParameterTimeoutOverridesConfiguredDefault()
+    {
+        await using var handles = new HandleRegistry();
+        var invoker = new TestCallbackInvoker();
+        var (marshaller, callbackFactory) = CreateTestMarshallerWithCallbacks(handles, invoker, typeof(TestCancellationTokenContext).Assembly);
+        using var callbackFactoryLifetime = callbackFactory;
+        var dispatcher = new CapabilityDispatcher(handles, marshaller, [typeof(TestCancellationTokenContext).Assembly]);
+        var handle = handles.Register(new TestCancellationTokenContext(), "Aspire.Hosting.RemoteHost.Tests/Aspire.Hosting.RemoteHost.Tests.TestCancellationTokenContext");
+
+        dispatcher.Invoke("Aspire.Hosting.RemoteHost.Tests/contextCallbackWithInfiniteTimeout", new JsonObject
+        {
+            ["context"] = new JsonObject { ["$handle"] = handle },
+            ["callback"] = "callback"
+        });
+
+        Assert.Single(invoker.Invocations);
+        Assert.Equal(Timeout.InfiniteTimeSpan, invoker.LastTimeout);
+    }
+
+    [Theory]
+    [InlineData("project")]
+    [InlineData("csharp")]
+    [InlineData("dotnet")]
+    public async Task Invoke_RadiusWithContainerImage_PreservesBuilderAndReplacesImage(string resourceKind)
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        IResourceBuilder<IDotnetProgramResource> resource = resourceKind switch
+        {
+            "project" => builder.AddResource(new ProjectResource("api")),
+            "csharp" => builder.AddResource(new CSharpAppResource("api")),
+            "dotnet" => builder.AddResource(new global::Aspire.Hosting.Dotnet.DotnetProjectResource("api", ".")),
+            _ => throw new ArgumentOutOfRangeException(nameof(resourceKind))
+        };
+        await using var handles = new HandleRegistry();
+        var dispatcher = new CapabilityDispatcher(handles, CreateTestMarshaller(handles),
+            [typeof(DistributedApplication).Assembly, typeof(RadiusExtensions).Assembly, typeof(DotnetProjectHostingExtensions).Assembly]);
+        var handleId = handles.Register(resource, AtsTypeMapping.DeriveTypeId(resource.Resource.GetType()));
+
+        foreach (var image in new[] { "localhost:5001/api:v1", "ghcr.io/owner/api:v2" })
+        {
+            var result = await dispatcher.InvokeAsync("Aspire.Hosting.Radius/withContainerImage", new JsonObject
+            {
+                ["builder"] = new JsonObject { ["$handle"] = handleId },
+                ["image"] = image
+            });
+
+            Assert.NotNull(result);
+            var returnedHandleId = result["$handle"]!.GetValue<string>();
+            Assert.True(handles.TryGet(returnedHandleId, out var returnedBuilder, out _));
+            Assert.Same(resource, returnedBuilder);
+            Assert.Same(resource.Resource, Assert.IsAssignableFrom<IResourceBuilder<IResource>>(returnedBuilder).Resource);
+            var annotation = Assert.Single(resource.Resource.Annotations.OfType<ContainerImageAnnotation>());
+            if (image == "localhost:5001/api:v1")
+            {
+                Assert.Equal("localhost:5001", annotation.Registry);
+                Assert.Equal("api", annotation.Image);
+                Assert.Equal("v1", annotation.Tag);
+            }
+            else
+            {
+                Assert.Equal("ghcr.io", annotation.Registry);
+                Assert.Equal("owner/api", annotation.Image);
+                Assert.Equal("v2", annotation.Tag);
+            }
+        }
+    }
+
     [Fact]
     [RequiresTools(["python3"])]
     [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
@@ -1083,6 +1190,7 @@ public class CapabilityDispatcherTests
     [Theory]
     [InlineData("invokeCallbackFromGatedInvocation")]
     [InlineData("invokeOffloadedCallbackFromGatedInvocation")]
+    [InlineData("invokeCallbackWithTimeoutFromGatedInvocation")]
     public async Task InvokeAsync_CallbackFromSynchronousInvocation_CanReenterDispatcher(string capability)
     {
         TestCapabilitiesWithInvocationGate.Reset();
@@ -1325,6 +1433,57 @@ public class CapabilityDispatcherTests
 
         Assert.NotNull(result);
         Assert.Equal("union-resource", result.GetValue<string>());
+    }
+
+    [Fact]
+    public void Invoke_UnwrapsResourceBuilderHandleForNonResourceInterfaceParameter()
+    {
+        var handles = new HandleRegistry();
+        var dispatcher = new CapabilityDispatcher(handles, CreateTestMarshaller(handles), [typeof(TestTypeCategoryCapabilities).Assembly]);
+
+        var builder = new TestResourceBuilder<TestExpressionValueResource>(new TestExpressionValueResource("expression-resource"));
+        var handleId = handles.Register(builder, "Aspire.Hosting.RemoteHost.Tests/Aspire.Hosting.RemoteHost.Tests.TestExpressionValueResource");
+        var args = new JsonObject
+        {
+            ["value"] = new JsonObject { ["$handle"] = handleId }
+        };
+
+        var result = dispatcher.Invoke("Aspire.Hosting.RemoteHost.Tests/acceptExpressionValue", args);
+
+        Assert.NotNull(result);
+        Assert.Equal("expression-resource", result.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Invoke_WithEnvironment_AcceptsResourceHandleMatchedOnlyThroughExpressionValue()
+    {
+        var appBuilder = DistributedApplication.CreateBuilder();
+        var container = appBuilder.AddContainer("api", "my-api");
+        var expressionResource = appBuilder.AddResource(new TestExpressionValueResource("secret"));
+        await using var handles = new HandleRegistry();
+        var dispatcher = new CapabilityDispatcher(handles, CreateTestMarshaller(handles), [typeof(DistributedApplication).Assembly]);
+        var containerHandleId = handles.Register(container, "Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource");
+        var valueHandleId = handles.Register(expressionResource, "Aspire.Hosting.RemoteHost.Tests/Aspire.Hosting.RemoteHost.Tests.TestExpressionValueResource");
+        var args = new JsonObject
+        {
+            ["builder"] = new JsonObject { ["$handle"] = containerHandleId },
+            ["name"] = "SECRET",
+            ["value"] = new JsonObject { ["$handle"] = valueHandleId }
+        };
+
+        dispatcher.Invoke("Aspire.Hosting/withEnvironment", args);
+
+        var environmentVariables = new Dictionary<string, object>();
+        var context = new EnvironmentCallbackContext(
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            container.Resource,
+            environmentVariables);
+        foreach (var annotation in container.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>())
+        {
+            await annotation.Callback(context);
+        }
+
+        Assert.Same(expressionResource.Resource, environmentVariables["SECRET"]);
     }
 
     [Fact]
@@ -2389,6 +2548,9 @@ internal sealed class ReentrantCallbackInvoker(Func<Task> onInvoke) : ICallbackI
 
     public Task InvokeAsync(string callbackId, JsonNode? args, CancellationToken cancellationToken = default)
         => InvokeAsync<JsonNode?>(callbackId, args, cancellationToken);
+
+    public Task<TResult> InvokeAsync<TResult>(string callbackId, JsonNode? args, CancellationToken cancellationToken, TimeSpan timeout)
+        => InvokeAsync<TResult>(callbackId, args, cancellationToken);
 }
 
 /// <summary>
@@ -2407,6 +2569,9 @@ internal sealed class TestSynchronizationContextCallbackInvoker : ICallbackInvok
 
         return Task.FromResult(default(TResult)!);
     }
+
+    public Task<TResult> InvokeAsync<TResult>(string callbackId, JsonNode? args, CancellationToken cancellationToken, TimeSpan timeout) =>
+        InvokeAsync<TResult>(callbackId, args, cancellationToken);
 
     public Task InvokeAsync(string callbackId, JsonNode? args, CancellationToken cancellationToken = default)
     {
@@ -2533,6 +2698,13 @@ internal sealed class TestContextType
 internal sealed class TestCancellationTokenContext
 {
     public CancellationToken CancellationToken { get; set; }
+
+    [AspireExport("contextCallbackWithInfiniteTimeout")]
+    public Task InvokeCallback([AspireCallbackTimeout(Timeout.Infinite)] Func<Task> callback)
+    {
+        CancellationToken.ThrowIfCancellationRequested();
+        return callback();
+    }
 }
 
 /// <summary>
@@ -2641,6 +2813,12 @@ internal static class TestCapabilitiesWithCallback
     {
         callback().GetAwaiter().GetResult();
     }
+
+    [AspireExport]
+    public static Task InvokeCallbackWithExtendedTimeout([AspireCallbackTimeout(2000)] Func<Task> callback) => callback();
+
+    [AspireExport]
+    public static Task InvokeCallbackWithInfiniteTimeout([AspireCallbackTimeout(Timeout.Infinite)] Func<Task> callback) => callback();
 
     /// <summary>
     /// A method that invokes a typed callback with arguments.
@@ -2809,6 +2987,13 @@ internal static class TestCapabilitiesWithInvocationGate
         callback().GetAwaiter().GetResult();
     }
 
+    /// <ats-summary>Synchronously waits for a guest callback with an explicit timeout from a gated invocation</ats-summary>
+    [AspireExport]
+    public static void InvokeCallbackWithTimeoutFromGatedInvocation([AspireCallbackTimeout(Timeout.Infinite)] Func<Task> callback)
+    {
+        callback().GetAwaiter().GetResult();
+    }
+
     /// <ats-summary>Synchronously waits for a guest callback offloaded to the thread pool from a gated invocation</ats-summary>
     [AspireExport]
     public static void InvokeOffloadedCallbackFromGatedInvocation(Func<Task> callback)
@@ -2872,6 +3057,13 @@ internal static class TestTypeCategoryCapabilities
             string text => $"string:{text}",
             _ => throw new InvalidOperationException($"Unexpected union value type: {value.GetType().Name}")
         };
+    }
+
+    /// <ats-summary>Accepts an expression value</ats-summary>
+    [AspireExport("acceptExpressionValue")]
+    public static string AcceptExpressionValue(IExpressionValue value)
+    {
+        return value is IResource resource ? resource.Name : value.GetType().Name;
     }
 
     /// <ats-summary>Accepts a union of resource handle or string</ats-summary>
@@ -3002,6 +3194,16 @@ internal sealed class TestResourceBuilder<T> : IResourceBuilder<T> where T : IRe
 
     public IResourceBuilder<T> WithAnnotation<TAnnotation>(TAnnotation annotation, ResourceAnnotationMutationBehavior behavior = ResourceAnnotationMutationBehavior.Append) where TAnnotation : IResourceAnnotation
         => throw new NotImplementedException();
+}
+
+/// <summary>
+/// A resource that is an <see cref="IExpressionValue"/> but not an <see cref="IResourceWithConnectionString"/>.
+/// </summary>
+internal sealed class TestExpressionValueResource(string name) : Resource(name), IExpressionValue
+{
+    public string ValueExpression => $"{{{Name}.value}}";
+
+    public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult<string?>("expression-value");
 }
 
 /// <summary>

@@ -8,6 +8,7 @@ using System.Text.Json.Serialization;
 using Aspire.Cli.Agents.AspireSkills;
 using Aspire.Cli.Documentation.ApiDocs;
 using Aspire.Cli.Documentation.Docs;
+using Aspire.Cli.Packaging;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
 using Aspire.Hosting.Utils;
@@ -107,6 +108,7 @@ internal sealed class AspireConfigFile
     /// Feature flags.
     /// </summary>
     [JsonPropertyName("features")]
+    [JsonConverter(typeof(FlexibleBooleanDictionaryConverter))]
     [Description("Feature flags for enabling/disabling experimental or optional features. Key is feature name, value is enabled (true) or disabled (false).")]
     public Dictionary<string, bool>? Features { get; set; }
 
@@ -118,8 +120,12 @@ internal sealed class AspireConfigFile
     public AspireConfigDocs? Docs { get; set; }
 
     [JsonPropertyName(SkillSource.SectionName)]
-    [Description("Named agent skill sources, merged across configuration layers. The built-in default source remains enabled unless explicitly disabled.")]
+    [Description("Named agent skill sources, merged across configuration layers. The built-in default source remains enabled unless explicitly disabled. " + SourceNameValidator.Description)]
     public Dictionary<string, SkillSource>? SkillSources { get; set; }
+
+    [JsonPropertyName(IntegrationSourceConfiguration.SectionName)]
+    [Description("Named NuGet integration sources and allowed package patterns, merged across configuration layers. " + SourceNameValidator.Description)]
+    public Dictionary<string, IntegrationSourceConfiguration>? IntegrationSources { get; set; }
 
     /// <summary>
     /// Developer certificate configuration.
@@ -134,6 +140,13 @@ internal sealed class AspireConfigFile
     [JsonPropertyName(AspireConfigContainerTunnel.SectionName)]
     [Description("Container network tunnel configuration.")]
     public AspireConfigContainerTunnel? ContainerTunnel { get; set; }
+
+    /// <summary>
+    /// Port allocation configuration.
+    /// </summary>
+    [JsonPropertyName(AspireConfigPortAllocation.SectionName)]
+    [Description("Port allocation configuration.")]
+    public AspireConfigPortAllocation? PortAllocation { get; set; }
 
     /// <summary>
     /// Launch profiles (ports, env vars). Replaces apphost.run.json.
@@ -171,7 +184,7 @@ internal sealed class AspireConfigFile
     public Dictionary<string, PackageEntry>? Packages { get; set; }
 
     [JsonPropertyName(TemplateSourcesSectionName)]
-    [Description("Named global template sources. Each source specifies an absolute local path or a Git repository with optional ref and path.")]
+    [Description("Named template sources from global or accepted init-source configuration. Each source specifies an absolute local path or a Git repository with optional ref, path, and displayName. " + SourceNameValidator.Description)]
     public Dictionary<string, AspireConfigTemplateSource?>? TemplateSources { get; set; }
 
     // Unmodeled settings must survive typed load/save cycles.
@@ -471,6 +484,7 @@ internal sealed class AspireConfigFile
             config.Channel = settings.Channel;
             config.Features = settings.Features;
             config.SkillSources = settings.SkillSources;
+            config.IntegrationSources = settings.IntegrationSources;
 
             // Legacy settings.json stored packages as Dictionary<string,string> with an
             // ad-hoc ".csproj" suffix for project references. Translate to strong entries.
@@ -486,6 +500,8 @@ internal sealed class AspireConfigFile
                         : PackageEntry.Nuget(string.IsNullOrEmpty(trimmed) ? null : trimmed);
                 }
             }
+
+            config.PortAllocation = settings.PortAllocation;
         }
 
         config.Profiles = profiles;
@@ -512,6 +528,10 @@ internal sealed class AspireConfigAppHost
     [JsonPropertyName("language")]
     [Description("Language identifier (e.g., \"typescript/nodejs\", \"python\"). Used to determine which runtime to use for execution.")]
     public string? Language { get; set; }
+
+    // Unmodeled settings must survive typed load/save cycles.
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
 /// <summary>
@@ -525,6 +545,10 @@ internal sealed class AspireConfigSdk
     [JsonPropertyName("version")]
     [Description("The Aspire SDK version. Determines the version of Aspire.Hosting packages to use.")]
     public string? Version { get; set; }
+
+    // Unmodeled settings must survive typed load/save cycles.
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
 /// <summary>
@@ -545,6 +569,10 @@ internal sealed class AspireConfigDocs
     [JsonPropertyName("api")]
     [Description("Optional API reference source overrides consumed by aspire docs api. Leave these unset to use the built-in aspire.dev API sources.")]
     public AspireConfigApiDocs? Api { get; set; }
+
+    // Unmodeled settings must survive typed load/save cycles.
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
 /// <summary>
@@ -558,6 +586,10 @@ internal sealed class AspireConfigCertificates
     [JsonPropertyName("nssDbPaths")]
     [Description("NSS database paths used for browser certificate trust on Linux. Separate paths with the platform path separator. Prefix a path with \"firefox=\" or \"chromium=\" to apply the trust settings expected by that browser family.")]
     public string? NssDbPaths { get; set; }
+
+    // Unmodeled settings must survive typed load/save cycles.
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
 /// <summary>
@@ -576,6 +608,32 @@ internal sealed class AspireConfigContainerTunnel
     [JsonPropertyName(BaseImagePropertyName)]
     [Description("Base image used by the container network tunnel that routes traffic to host services.")]
     public string? BaseImage { get; set; }
+
+    // Unmodeled settings must survive typed load/save cycles.
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
+}
+
+/// <summary>
+/// Port allocation configuration within aspire.config.json.
+/// </summary>
+internal sealed class AspireConfigPortAllocation
+{
+    public const string SectionName = "portAllocation";
+    public const string PersistInIsolatedModePropertyName = "persistInIsolatedMode";
+    public const string PersistInIsolatedModeConfigPath = SectionName + ":" + PersistInIsolatedModePropertyName;
+    public const string PersistInIsolatedModeConfigKey = SectionName + "." + PersistInIsolatedModePropertyName;
+
+    /// <summary>
+    /// Whether generated port allocations should be persisted when the AppHost runs in isolated mode.
+    /// </summary>
+    [JsonPropertyName(PersistInIsolatedModePropertyName)]
+    [Description("Persist generated port allocations when the AppHost runs in isolated mode.")]
+    public bool? PersistInIsolatedMode { get; set; }
+
+    // Unmodeled settings must survive typed load/save cycles.
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
 /// <summary>
@@ -589,6 +647,10 @@ internal sealed class AspireConfigApiDocs
     [JsonPropertyName("sitemapUrl")]
     [Description($"""Optional override for the API sitemap consumed by aspire docs api. Defaults to {ApiDocsSourceConfiguration.DefaultSitemapUrl}.""")]
     public string? SitemapUrl { get; set; }
+
+    // Unmodeled settings must survive typed load/save cycles.
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
 /// <summary>
@@ -596,6 +658,10 @@ internal sealed class AspireConfigApiDocs
 /// </summary>
 internal sealed class AspireConfigTemplateSource
 {
+    [JsonPropertyName("displayName")]
+    [Description("Optional template selector group heading. Defaults to the source alias when omitted or blank; the alias remains the source identity.")]
+    public string? DisplayName { get; set; }
+
     [JsonPropertyName("path")]
     public string? Path { get; set; }
 
@@ -604,6 +670,10 @@ internal sealed class AspireConfigTemplateSource
 
     [JsonPropertyName("ref")]
     public string? Ref { get; set; }
+
+    // Unmodeled settings must survive typed load/save cycles.
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
 /// <summary>
@@ -624,4 +694,8 @@ internal sealed class AspireConfigProfile
     [JsonPropertyName("environmentVariables")]
     [Description("Environment variables for this profile.")]
     public Dictionary<string, string>? EnvironmentVariables { get; set; }
+
+    // Unmodeled settings must survive typed load/save cycles.
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
