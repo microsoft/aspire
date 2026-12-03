@@ -39,7 +39,6 @@ internal sealed class AuxiliaryBackchannelMonitor(
     private static readonly TimeSpan s_initialUnreachableRetryDelay = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan s_maxUnreachableRetryDelay = TimeSpan.FromMinutes(5);
 
-    private Task? _shutdownCleanupTask;
     private readonly ConcurrentDictionary<string, AppHostAuxiliaryBackchannel> _connectionsBySocketPath = new(StringComparers.FileSystemPath);
     private readonly IReadOnlyList<AppHostSocketDirectory> _socketDirectories = AppHostSocketManager.GetSocketDirectories(executionContext.HomeDirectory.FullName);
 
@@ -332,10 +331,9 @@ internal sealed class AuxiliaryBackchannelMonitor(
                 }
             }
 
-            // Retain the cleanup so DisposeAsync can still await it if the host's shutdown timeout
-            // (200 ms in Release) expires and StopAsync returns before the AppHost finishes closing.
-            _shutdownCleanupTask = Task.WhenAll(connections.Select(DisconnectAsync));
-            await _shutdownCleanupTask.ConfigureAwait(false);
+            // DisposeAsync awaits ExecuteTask, including this cleanup, if the host's shutdown
+            // timeout expires and StopAsync returns before the AppHosts finish closing.
+            await Task.WhenAll(connections.Select(DisconnectAsync)).ConfigureAwait(false);
         }
     }
 
