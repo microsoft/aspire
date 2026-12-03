@@ -1,16 +1,20 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Aspire.Dashboard.Model.BrowserStorage;
 using Aspire.Dashboard.Serialization;
+using Aspire.Dashboard.Tests.Shared;
+using Aspire.Dashboard.Utils;
+using Aspire.Tests.Shared;
 using Microsoft.AspNetCore.Components.Server;
 using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Microsoft.JSInterop;
 using Xunit;
@@ -19,6 +23,95 @@ namespace Aspire.Dashboard.Tests;
 
 public class LocalBrowserStorageTests
 {
+    [Fact]
+    public async Task ReadSnapshot_ReadsOnceAndDecodesEachPreferenceIndependently()
+    {
+        var browser = new InMemoryBrowserLocalStorage();
+        browser.Items[BrowserStorageKeys.ResourcePaneWidth] = "320";
+        browser.Items[BrowserStorageKeys.ResourcePaneCollapsed] = "true";
+        browser.Items[BrowserStorageKeys.ResourcePaneGrouping] = "{";
+        browser.Items[BrowserStorageKeys.ResourcePaneKinds] = """["Project","Container"]""";
+        browser.Items["Unrequested"] = "123";
+
+        var snapshot = await browser.Storage.ReadSnapshotAsync(
+        [
+            BrowserStorageKeys.ResourcePaneWidth,
+            BrowserStorageKeys.ResourcePaneCollapsed,
+            BrowserStorageKeys.ResourcePaneGrouping,
+            BrowserStorageKeys.ResourcePaneKinds,
+            BrowserStorageKeys.ResourcePaneMode
+        ]);
+        browser.Items.Clear();
+
+        var width = snapshot.GetUnprotected<int>(BrowserStorageKeys.ResourcePaneWidth);
+        Assert.True(width.Success);
+        Assert.Equal(320, width.Value);
+        Assert.True(snapshot.GetUnprotected<bool>(BrowserStorageKeys.ResourcePaneCollapsed).Value);
+        Assert.True(snapshot.GetUnprotected<string>(BrowserStorageKeys.ResourcePaneGrouping).InvalidValue);
+        Assert.Equal(["Project", "Container"], snapshot.GetUnprotected<List<string>>(BrowserStorageKeys.ResourcePaneKinds).Value);
+        var missing = snapshot.GetUnprotected<string>(BrowserStorageKeys.ResourcePaneMode);
+        Assert.False(missing.Success);
+        Assert.False(missing.ReadFailed);
+        Assert.False(missing.InvalidValue);
+        Assert.Throws<ArgumentException>("key", () => snapshot.GetUnprotected<int>("Unrequested"));
+        Assert.Equal(1, browser.SnapshotReadCount);
+    }
+
+    [Fact]
+    public async Task ReadSnapshot_LargeValuesAreReadOverSeveralCalls()
+    {
+        var browser = new InMemoryBrowserLocalStorage();
+        var large = new string('a', InMemoryBrowserLocalStorage.MaxSnapshotResponseBytes * 3 / 4);
+        var larger = new string('b', InMemoryBrowserLocalStorage.MaxSnapshotResponseBytes + 1);
+        browser.Items["Small"] = "1";
+        browser.Items["Large"] = $"\"{large}\"";
+        browser.Items["Larger"] = $"\"{larger}\"";
+        browser.Items["Last"] = "2";
+
+        var snapshot = await browser.Storage.ReadSnapshotAsync(["Small", "Large", "Larger", "Last", "Missing"]);
+
+        // Small and Large fit together, Larger exceeds the budget on its own, and the rest fit in the final call.
+        Assert.Equal(3, browser.SnapshotReadCount);
+        Assert.Equal(1, snapshot.GetUnprotected<int>("Small").Value);
+        Assert.Equal(large, snapshot.GetUnprotected<string>("Large").Value);
+        Assert.Equal(larger, snapshot.GetUnprotected<string>("Larger").Value);
+        Assert.Equal(2, snapshot.GetUnprotected<int>("Last").Value);
+        Assert.False(snapshot.GetUnprotected<int>("Missing").Success);
+    }
+
+    [Fact]
+    public async Task ReadSnapshot_ReadFailureIsNotAnUnrequestedKey()
+    {
+        var browser = new InMemoryBrowserLocalStorage { FailReads = true };
+        var snapshot = await browser.Storage.ReadSnapshotAsync([BrowserStorageKeys.ResourcePaneWidth]);
+
+        var width = snapshot.GetUnprotected<int>(BrowserStorageKeys.ResourcePaneWidth);
+        Assert.False(width.Success);
+        Assert.True(width.ReadFailed);
+        Assert.Throws<ArgumentException>("key", () => snapshot.GetUnprotected<int>(BrowserStorageKeys.ResourcePaneMode));
+    }
+
+    [Fact]
+    public async Task ReadSnapshot_GetUnprotectsValuesWrittenBySetAsync()
+    {
+        var browser = new InMemoryBrowserLocalStorage();
+        var namesKey = BrowserStorageKeys.CollapsedResourceNamesKey("App");
+        var groupsKey = BrowserStorageKeys.CollapsedResourceGroupsKey("App");
+        var missingKey = BrowserStorageKeys.CollapsedResourceGroupsKey("Other");
+        await browser.Storage.SetAsync(namesKey, new List<string> { "api", "cache" });
+        browser.Items[groupsKey] = "not-protected";
+
+        var snapshot = await browser.Storage.ReadSnapshotAsync([namesKey, groupsKey, missingKey]);
+
+        Assert.Equal(["api", "cache"], snapshot.Get<List<string>>(namesKey).Value);
+        Assert.Equal(["api", "cache"], (await browser.Storage.GetAsync<List<string>>(namesKey)).Value);
+        Assert.True(snapshot.Get<List<string>>(groupsKey).InvalidValue);
+        var missing = snapshot.Get<List<string>>(missingKey);
+        Assert.False(missing.Success);
+        Assert.False(missing.InvalidValue);
+        Assert.Equal(1, browser.SnapshotReadCount);
+    }
+
     [Theory]
     [InlineData(123, "123")]
     [InlineData("Hello world", @"""Hello world""")]
@@ -130,6 +223,94 @@ public class LocalBrowserStorageTests
     }
 
     [Fact]
+    public async Task GetUnprotectedAsync_DisconnectedCircuit_FailureWithoutLogging()
+    {
+        var testJsonRuntime = new TestJSRuntime
+        {
+            OnInvoke = _ => throw new JSDisconnectedException("The circuit disconnected.")
+        };
+        var sink = new TestSink();
+        var logger = new TestLogger<LocalBrowserStorage>(new TestLoggerFactory(sink, enabled: true));
+        var localStorage = CreateBrowserLocalStorage(testJsonRuntime, logger: logger);
+
+        var result = await localStorage.GetUnprotectedAsync<int>("MyKey").DefaultTimeout();
+
+        Assert.False(result.Success);
+        Assert.Empty(sink.Writes);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetAsync_DisconnectedCircuit_FailureWithoutLogging(bool useSessionStorage)
+    {
+        var testJsonRuntime = new TestJSRuntime
+        {
+            OnInvoke = _ => throw new JSDisconnectedException("The circuit disconnected.")
+        };
+        var sink = new TestSink();
+        var loggerFactory = new TestLoggerFactory(sink, enabled: true);
+        var storage = CreateBrowserStorage(testJsonRuntime, loggerFactory, useSessionStorage);
+
+        var result = await storage.GetAsync<int>("MyKey").DefaultTimeout();
+
+        Assert.False(result.Success);
+        Assert.Empty(sink.Writes);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetAsync_NoValue_FailureWithoutLogging(bool useSessionStorage)
+    {
+        var testJsonRuntime = new TestJSRuntime();
+        var sink = new TestSink();
+        var loggerFactory = new TestLoggerFactory(sink, enabled: true);
+        var storage = CreateBrowserStorage(testJsonRuntime, loggerFactory, useSessionStorage);
+
+        var result = await storage.GetAsync<int>("MyKey").DefaultTimeout();
+
+        Assert.False(result.Success);
+        Assert.Empty(sink.Writes);
+    }
+
+    [Fact]
+    public async Task GetUnprotectedAsync_JSFailure_LogsInformation()
+    {
+        var exception = new JSException("Browser storage unavailable.");
+        var testJsonRuntime = new TestJSRuntime { OnInvoke = _ => throw exception };
+        var sink = new TestSink();
+        var logger = new TestLogger<LocalBrowserStorage>(new TestLoggerFactory(sink, enabled: true));
+        var localStorage = CreateBrowserLocalStorage(testJsonRuntime, logger: logger);
+
+        var result = await localStorage.GetUnprotectedAsync<int>("MyKey").DefaultTimeout();
+
+        Assert.False(result.Success);
+        var log = Assert.Single(sink.Writes);
+        Assert.Equal(LogLevel.Information, log.LogLevel);
+        Assert.Same(exception, log.Exception);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetAsync_JSFailure_LogsInformation(bool useSessionStorage)
+    {
+        var exception = new JSException("Browser storage unavailable.");
+        var testJsonRuntime = new TestJSRuntime { OnInvoke = _ => throw exception };
+        var sink = new TestSink();
+        var loggerFactory = new TestLoggerFactory(sink, enabled: true);
+        var storage = CreateBrowserStorage(testJsonRuntime, loggerFactory, useSessionStorage);
+
+        var result = await storage.GetAsync<int>("MyKey").DefaultTimeout();
+
+        Assert.False(result.Success);
+        var log = Assert.Single(sink.Writes);
+        Assert.Equal(LogLevel.Information, log.LogLevel);
+        Assert.Same(exception, log.Exception);
+    }
+
+    [Fact]
     public async Task SetUnprotectedAsync_UsesCircuitOptionsJsonTypeInfoResolvers()
     {
         var resolver = new TrackingJsonTypeInfoResolver();
@@ -141,16 +322,27 @@ public class LocalBrowserStorageTests
         Assert.Equal(typeof(int), resolver.RequestedType);
     }
 
-    private static LocalBrowserStorage CreateBrowserLocalStorage(TestJSRuntime testJsonRuntime, CircuitOptions? circuitOptions = null)
+    private static LocalBrowserStorage CreateBrowserLocalStorage(
+        TestJSRuntime testJsonRuntime,
+        CircuitOptions? circuitOptions = null,
+        ILogger<LocalBrowserStorage>? logger = null)
     {
         circuitOptions ??= CreateCircuitOptions(DashboardJsonSerializerContext.Default);
 
         return new LocalBrowserStorage(
             testJsonRuntime,
             new ProtectedLocalStorage(testJsonRuntime, new TestDataProtector()),
-            NullLogger<LocalBrowserStorage>.Instance,
+            new TestDataProtector(),
+            logger ?? NullLogger<LocalBrowserStorage>.Instance,
             Options.Create(circuitOptions));
     }
+
+    private static IBrowserStorage CreateBrowserStorage(TestJSRuntime testJsonRuntime, TestLoggerFactory loggerFactory, bool useSessionStorage)
+        => useSessionStorage
+            ? new SessionBrowserStorage(
+                new ProtectedSessionStorage(testJsonRuntime, new TestDataProtector()),
+                new TestLogger<SessionBrowserStorage>(loggerFactory))
+            : CreateBrowserLocalStorage(testJsonRuntime, logger: new TestLogger<LocalBrowserStorage>(loggerFactory));
 
     private static CircuitOptions CreateCircuitOptions(IJsonTypeInfoResolver resolver)
     {
@@ -169,29 +361,6 @@ public class LocalBrowserStorageTests
         {
             RequestedType = type;
             return ((IJsonTypeInfoResolver)DashboardJsonSerializerContext.Default).GetTypeInfo(type, options);
-        }
-    }
-
-    private sealed class TestJSRuntime : IJSRuntime
-    {
-        public Func<(string Identifier, object?[]? Args), object?>? OnInvoke { get; set; }
-
-        public ValueTask<TValue> InvokeAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties)] TValue>(string identifier, object?[]? args)
-        {
-            if (OnInvoke?.Invoke((identifier, args)) is TValue result)
-            {
-                return ValueTask.FromResult(result);
-            }
-            return default;
-        }
-
-        public ValueTask<TValue> InvokeAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties)] TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
-        {
-            if (OnInvoke?.Invoke((identifier, args)) is TValue result)
-            {
-                return ValueTask.FromResult(result);
-            }
-            return default;
         }
     }
 

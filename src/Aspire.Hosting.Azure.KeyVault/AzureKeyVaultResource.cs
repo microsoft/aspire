@@ -17,6 +17,9 @@ namespace Aspire.Hosting.Azure;
 public class AzureKeyVaultResource(string name, Action<AzureResourceInfrastructure> configureInfrastructure)
     : AzureProvisioningResource(name, configureInfrastructure), IResourceWithEndpoints, IResourceWithConnectionString, IAzureKeyVaultResource, IAzurePrivateEndpointTarget, IAzureNspAssociationTarget
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Azure Key Vault";
+
     /// <summary>
     /// The secrets for this Key Vault.
     /// </summary>
@@ -87,6 +90,17 @@ public class AzureKeyVaultResource(string name, Action<AzureResourceInfrastructu
         }
 
         return ConnectionStringExpression.GetValueAsync(cancellationToken);
+    }
+
+    /// <inheritdoc cref="IResourceWithConnectionString.GetConnectionStringAsync(ValueProviderContext, CancellationToken)"/>
+    public ValueTask<string?> GetConnectionStringAsync(ValueProviderContext context, CancellationToken cancellationToken)
+    {
+        if (this.TryGetLastAnnotation<ConnectionStringRedirectAnnotation>(out var connectionStringAnnotation))
+        {
+            return connectionStringAnnotation.Resource.GetConnectionStringAsync(context, cancellationToken);
+        }
+
+        return ConnectionStringExpression.GetValueAsync(context, cancellationToken);
     }
 
     BicepOutputReference IAzureKeyVaultResource.VaultUriOutputReference => VaultUri;

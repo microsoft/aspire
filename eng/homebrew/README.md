@@ -10,6 +10,32 @@ Aspire CLI is distributed via [Homebrew Cask](https://docs.brew.sh/Cask-Cookbook
 brew install --cask aspire              # stable
 ```
 
+## Shell completion
+
+The cask uses Homebrew's native
+[`generate_completions_from_executable`](https://docs.brew.sh/Cask-Cookbook#stanza-generate_completions_from_executable)
+artifact for Bash, Zsh, and Fish. Use a current Homebrew version with
+this cask DSL. Generation is offline and does not depend on the postflight sidecar.
+
+PowerShell uses a `generated_script` plus a managed `artifact` instead. The loader
+at `share/pwsh/completions/_aspire.ps1` asks the active CLI for its completion script
+when sourced, and only evaluates successful output. The native completion generator
+allows writes to the final completion directory but cannot create a missing
+`share/pwsh` parent inside its sandbox on a fresh prefix. The managed artifact
+handles that directory and uninstall normally, without relaxing the sandbox or
+editing a user profile.
+
+Homebrew regenerates these files on install/upgrade and removes them on uninstall.
+It does not edit user profiles; PowerShell in particular needs explicit dot-sourcing.
+See the [CLI shell completion guide](../../src/Aspire.Cli/README.md#shell-completion)
+for activation, conventional locations, and removal. There is no completion-specific
+Homebrew opt-out; `--no-binaries` does not disable generated completion artifacts.
+LiveRelease validation checks that all four completion files exist after install
+and are removed on uninstall, and exercises the PowerShell loader when `pwsh` is available.
+
+Changing this template does not update an already-submitted upstream cask:
+the initial/upstream cask change must include the generation stanza, not just a version bump.
+
 ## Contents
 
 | File | Description |
@@ -149,7 +175,8 @@ cask URL points at validation time:
 Common to both modes:
 
 1. `ruby -c aspire.rb` — Ruby syntax check
-2. `brew style --fix` — Cookbook formatting rules
+2. `brew style --cask local/aspire/aspire` — checks Cookbook formatting rules
+   against the generated cask in the temporary tap
 3. `brew test-bot --tap local/aspire --only-tap-syntax` — tap-level
    cross-platform syntax check; this is the upstream job that catches
    "Invalid cask (Linux on …)" or other platform-evaluation failures

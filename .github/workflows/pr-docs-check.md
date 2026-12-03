@@ -29,7 +29,7 @@ on:
 
 if: >-
   (github.event.pull_request.merged == true || github.event_name == 'workflow_dispatch')
-  && github.repository_owner == 'microsoft'
+  && github.repository == 'microsoft/aspire'
 
 # Cap the number of agent turns. `max-turns` is the supported field; the older
 # `max-runs` alias is deprecated and rejected under strict compilation. It
@@ -45,7 +45,9 @@ if: >-
 # The prompt reserves the final calls for completion, queues the notification
 # before terminal PR creation, and prohibits retrying deterministic failures.
 # Keep the cap as a backstop; incomplete output still fails outcome validation.
-max-turns: 50
+# Raised from 50 to 80 after large docs PRs hit "Maximum LLM invocations
+# exceeded (50 / 50)" (#21157).
+max-turns: 80
 
 checkout:
   # Check out aspire.dev EXACTLY ONCE, as the current workspace, because that is
@@ -113,7 +115,7 @@ jobs:
       contents: read
     steps:
       - name: Check out outcome validator
-        uses: actions/checkout@v6.0.3
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: |
@@ -128,12 +130,13 @@ jobs:
       - name: Mint aspire-bot token (microsoft/aspire.dev)
         id: aspire-dev-token
         if: needs.safe_outputs.outputs.created_pr_url != ''
-        uses: actions/create-github-app-token@v3.1.1
+        uses: actions/create-github-app-token@v3.2.0
         with:
           client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
           private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
           owner: microsoft
           repositories: aspire.dev
+          permission-pull-requests: read
       - name: Resolve drafted PR base
         id: drafted-pr-base
         if: needs.safe_outputs.outputs.created_pr_url != ''
@@ -179,7 +182,7 @@ safe-outputs:
   steps:
     - name: Check out safe-output target resolver
       if: contains(needs.agent.outputs.output_types, 'create_pull_request')
-      uses: actions/checkout@v6.0.3
+      uses: actions/checkout@v7.0.1
       with:
         path: _resolver
         persist-credentials: false
@@ -266,7 +269,7 @@ safe-outputs:
           type: string
       steps:
         - name: Check out outcome validator
-          uses: actions/checkout@v6.0.3
+          uses: actions/checkout@v7.0.1
           with:
             persist-credentials: false
             path: _validator
@@ -277,12 +280,14 @@ safe-outputs:
         - name: Mint aspire-bot token (microsoft/aspire.dev)
           id: aspire-dev-token
           if: needs.safe_outputs.outputs.created_pr_url != ''
-          uses: actions/create-github-app-token@v3.1.1
+          uses: actions/create-github-app-token@v3.2.0
           with:
             client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
             private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
             owner: microsoft
             repositories: aspire.dev
+            # Reads the drafted PR base and requests the SME reviewer.
+            permission-pull-requests: write
         - name: Resolve drafted PR base
           id: drafted-pr-base
           if: needs.safe_outputs.outputs.created_pr_url != ''
@@ -320,12 +325,15 @@ safe-outputs:
             --write-side-effect-outcome "${RUNNER_TEMP}/pr-docs-check-side-effect-outcome.json"
         - name: Mint aspire-bot token (microsoft/aspire)
           id: aspire-token
-          uses: actions/create-github-app-token@v3.1.1
+          uses: actions/create-github-app-token@v3.2.0
           with:
             client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
             private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
             owner: microsoft
             repositories: aspire
+            # Lists, minimizes, and creates comments on the source pull request.
+            permission-issues: write
+            permission-pull-requests: write
         - name: Post status comment on source PR
           uses: actions/github-script@v9.0.0
           env:
@@ -541,7 +549,7 @@ pre-agent-steps:
     # For a merged pull_request:closed event, the default `ref` is the updated
     # base branch; for workflow_dispatch, it is the dispatcher-selected ref.
     # Both select the helper version associated with the workflow being run.
-    uses: actions/checkout@v6.0.2
+    uses: actions/checkout@v7.0.1
     with:
       persist-credentials: false
       repository: microsoft/aspire
@@ -563,7 +571,7 @@ pre-agent-steps:
   # token with the same two repos here.
   - name: Mint app token for target-branch resolver
     id: resolve-target-app-token
-    uses: actions/create-github-app-token@v3.1.1
+    uses: actions/create-github-app-token@v3.2.0
     with:
       client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
       private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
@@ -571,6 +579,10 @@ pre-agent-steps:
       repositories: |
         aspire
         aspire.dev
+      # Reads source PR and linked issue metadata, and aspire.dev branches.
+      permission-contents: read
+      permission-issues: read
+      permission-pull-requests: read
   - name: Resolve and check out target aspire.dev branch
     id: resolve-target
     env:
@@ -1063,14 +1075,14 @@ needed, create a draft PR with the actual documentation changes.
 
 ## Execution budget and completion
 
-Keep research bounded within the 50-invocation limit. Read the prepared
+Keep research bounded within the 80-invocation limit. Read the prepared
 `.pr-docs-check/` inputs together, batch related searches and file reads, and
 start finalizing by invocation 35 so editing and both safe outputs have room.
 Treat invocation 20 as a hard checkpoint: if you have not emitted
 `notify_source_pr` by then, stop research and editing immediately. Either
 finalize the smallest safe documentation patch and prepare both payloads, or
 emit `notify_source_pr` with `result: "draft_failed"` and the concrete blocker.
-Never continue iterating toward the 50-invocation cap after this checkpoint.
+Never continue iterating toward the 80-invocation cap after this checkpoint.
 Do not repeat searches once you have enough evidence for the smallest accurate
 documentation change. If you cannot safely finish a required draft, emit
 `notify_source_pr` with `result: "draft_failed"` and the concrete blocker rather
