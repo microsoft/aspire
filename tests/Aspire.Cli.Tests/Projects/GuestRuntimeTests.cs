@@ -832,6 +832,102 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
         }
     }
 
+    [Theory]
+    [InlineData(true, true, 1)]
+    [InlineData(false, false, 1)]
+    [InlineData(true, true, 0)]
+    public async Task InstallDependenciesAsync_RestoresPnpmWorkspaceFileWhenBuildsAreUnapproved(bool fileExistsBeforeInstall, bool fileExistsAfterInstall, int installExitCode)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostDirectory = workspace.WorkspaceRoot;
+        var workspaceFilePath = Path.Combine(appHostDirectory.FullName, "pnpm-workspace.yaml");
+        var originalContents = System.Text.Encoding.UTF8.GetPreamble()
+            .Concat(System.Text.Encoding.UTF8.GetBytes("# preserve comments and formatting\r\npackages: []\r\n"))
+            .ToArray();
+
+        if (fileExistsBeforeInstall)
+        {
+            File.WriteAllBytes(workspaceFilePath, originalContents);
+        }
+
+        var executionFactory = new TestProcessExecutionFactory
+        {
+            AttemptCallback = (_, _) =>
+            {
+                File.WriteAllText(workspaceFilePath, """
+                    packages:
+                      - .
+                    allowBuilds:
+                      esbuild: set this to true or false
+                    """);
+                return (installExitCode, installExitCode == 0 ? "Ignored build scripts: esbuild" : "ERR_PNPM_IGNORED_BUILDS");
+            }
+        };
+        var runtime = CreateRuntime(
+            new RuntimeSpec
+            {
+                Language = KnownLanguageId.TypeScript,
+                DisplayName = "TypeScript (pnpm)",
+                CodeGenLanguage = "typescript",
+                DetectionPatterns = ["apphost.mts"],
+                InstallDependencies = new CommandSpec { Command = "pnpm", Args = ["install"] },
+                Execute = new CommandSpec { Command = "pnpm", Args = ["exec", "tsx", "{appHostFile}"] }
+            },
+            processExecutionFactory: executionFactory);
+
+        var (exitCode, output) = await runtime.InstallDependenciesAsync(
+            appHostDirectory,
+            new Dictionary<string, string>(),
+            CancellationToken.None);
+
+        Assert.Equal(installExitCode, exitCode);
+        Assert.Equal(fileExistsAfterInstall, File.Exists(workspaceFilePath));
+        if (fileExistsBeforeInstall)
+        {
+            Assert.Equal(originalContents, File.ReadAllBytes(workspaceFilePath));
+        }
+        var expectedOutput = installExitCode == 0 ? "Ignored build scripts" : "ERR_PNPM_IGNORED_BUILDS";
+        Assert.Contains(output.GetLines(), line => line.Line.Contains(expectedOutput, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task InstallDependenciesAsync_DoesNotRestorePnpmWorkspaceFileForUnrelatedFailures()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostDirectory = workspace.WorkspaceRoot;
+        var workspaceFilePath = Path.Combine(appHostDirectory.FullName, "pnpm-workspace.yaml");
+        File.WriteAllText(workspaceFilePath, "packages: []\n");
+        const string changedContents = "packages:\n  - app\n";
+
+        var executionFactory = new TestProcessExecutionFactory
+        {
+            AttemptCallback = (_, _) =>
+            {
+                File.WriteAllText(workspaceFilePath, changedContents);
+                return (1, "ERR_PNPM_FETCH_500");
+            }
+        };
+        var runtime = CreateRuntime(
+            new RuntimeSpec
+            {
+                Language = KnownLanguageId.TypeScript,
+                DisplayName = "TypeScript (pnpm)",
+                CodeGenLanguage = "typescript",
+                DetectionPatterns = ["apphost.mts"],
+                InstallDependencies = new CommandSpec { Command = "pnpm", Args = ["install"] },
+                Execute = new CommandSpec { Command = "pnpm", Args = ["exec", "tsx", "{appHostFile}"] }
+            },
+            processExecutionFactory: executionFactory);
+
+        var (exitCode, _) = await runtime.InstallDependenciesAsync(
+            appHostDirectory,
+            new Dictionary<string, string>(),
+            CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal(changedContents, File.ReadAllText(workspaceFilePath));
+    }
+
     [Fact]
     public async Task InstallDependenciesAsync_MergesChildEnvironmentIntoEveryCommand()
     {

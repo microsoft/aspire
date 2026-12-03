@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Security;
+using System.Text;
 using System.Text.Json;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.DotNet;
@@ -19,6 +21,8 @@ namespace Aspire.Cli.Projects;
 /// </summary>
 internal sealed class GuestRuntime
 {
+    private const string PnpmWorkspaceFileName = "pnpm-workspace.yaml";
+
     private readonly RuntimeSpec _spec;
     private readonly ILogger _logger;
     private readonly FileLoggerProvider? _fileLoggerProvider;
@@ -198,6 +202,12 @@ internal sealed class GuestRuntime
                 command.Command,
                 args,
                 directory);
+            var pnpmWorkspaceFilePath = IsPnpmInstallCommand(command.Command, args)
+                ? GetPnpmWorkspaceFilePath(directory)
+                : null;
+            var originalPnpmWorkspaceFile = pnpmWorkspaceFilePath is not null && File.Exists(pnpmWorkspaceFilePath)
+                ? File.ReadAllBytes(pnpmWorkspaceFilePath)
+                : null;
             var (exitCode, output) = await launcher.LaunchAsync(
                 command.Command,
                 args,
@@ -206,6 +216,29 @@ internal sealed class GuestRuntime
                 afterLaunchAsync: null,
                 options: null,
                 cancellationToken);
+
+            if (pnpmWorkspaceFilePath is not null)
+            {
+                var installOutput = output ?? outputCollector;
+                try
+                {
+                    if (IsPnpmUnapprovedBuildOutput(installOutput) &&
+                        RestorePnpmWorkspaceFile(pnpmWorkspaceFilePath, originalPnpmWorkspaceFile))
+                    {
+                        _logger.LogDebug("Restored pnpm workspace file after pnpm added an unapproved-build placeholder.");
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+                {
+                    _logger.LogWarning(ex, "Failed to restore pnpm workspace file '{WorkspaceFilePath}'.", pnpmWorkspaceFilePath);
+                    installOutput.AppendError($"Failed to restore pnpm workspace file '{pnpmWorkspaceFilePath}': {ex.Message}");
+                    if (exitCode == 0)
+                    {
+                        exitCode = CliExitCodes.FailedToBuildArtifacts;
+                    }
+                }
+            }
+
             activity.SetProcessExitCode(exitCode);
             if (exitCode != 0)
             {
@@ -217,6 +250,64 @@ internal sealed class GuestRuntime
         }
 
         return (0, lastOutput);
+    }
+
+    private bool IsPnpmInstallCommand(string command, string[] args)
+    {
+        return (_spec.Language is KnownLanguageId.TypeScript or KnownLanguageId.TypeScriptAlias) &&
+            command == "pnpm" &&
+            args is ["install", ..];
+    }
+
+    private string GetPnpmWorkspaceFilePath(DirectoryInfo directory)
+    {
+        var localWorkspaceFilePath = Path.Combine(directory.FullName, PnpmWorkspaceFileName);
+        var workspaceDirectory = File.Exists(localWorkspaceFilePath)
+            ? directory
+            : TypeScriptAppHostToolchainResolver.FindAncestorPnpmWorkspace(directory, _environment) ?? directory;
+        return Path.Combine(workspaceDirectory.FullName, PnpmWorkspaceFileName);
+    }
+
+    private static bool IsPnpmUnapprovedBuildOutput(OutputCollector output)
+    {
+        return output.GetLines().Any(line =>
+            line.Line.Contains("ERR_PNPM_IGNORED_BUILDS", StringComparison.Ordinal) ||
+            line.Line.Contains("Ignored build scripts:", StringComparison.Ordinal));
+    }
+
+    private static bool RestorePnpmWorkspaceFile(string workspaceFilePath, byte[]? originalContents)
+    {
+        if (!File.Exists(workspaceFilePath))
+        {
+            return false;
+        }
+
+        var currentContents = File.ReadAllBytes(workspaceFilePath);
+        if (originalContents is not null && currentContents.AsSpan().SequenceEqual(originalContents))
+        {
+            return false;
+        }
+
+        // pnpm 11 records unreviewed scripts as `package: set this to true or false` in
+        // pnpm-workspace.yaml before reporting ERR_PNPM_IGNORED_BUILDS. That placeholder is not
+        // an approval; preserve the user's exact file and leave pnpm's explicit failure intact.
+        // https://pnpm.io/11.x/settings/build#allowbuilds
+        var currentText = Encoding.UTF8.GetString(currentContents);
+        if (!currentText.Contains("set this to true or false", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (originalContents is null)
+        {
+            File.Delete(workspaceFilePath);
+        }
+        else
+        {
+            File.WriteAllBytes(workspaceFilePath, originalContents);
+        }
+
+        return true;
     }
 
     private static bool TryReadPnpmWorkspaceMembership(OutputCollector output, DirectoryInfo directory, out bool isMember)

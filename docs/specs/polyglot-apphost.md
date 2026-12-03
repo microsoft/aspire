@@ -1761,6 +1761,12 @@ The `pnpm-workspace.yaml` can be several directories above the AppHost. If
 pnpm excludes the AppHost from that workspace, Aspire installs its dependencies
 in isolation instead.
 
+pnpm 11 requires explicit approval for dependency build scripts. Aspire does
+not approve scripts automatically; if an install reports
+`ERR_PNPM_IGNORED_BUILDS`, review and approve the required packages with
+[`pnpm approve-builds`](https://pnpm.io/11.x/cli/approve-builds). Aspire
+preserves the workspace file when pnpm adds unapproved-build placeholders.
+
 ```bash
 # Run the app (standard mode)
 dotnet run --project /path/to/aspire/src/Aspire.Cli/Aspire.Cli.csproj -- run

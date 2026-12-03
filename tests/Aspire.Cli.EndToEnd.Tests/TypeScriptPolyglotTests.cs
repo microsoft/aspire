@@ -208,6 +208,7 @@ public sealed class TypeScriptPolyglotTests(ITestOutputHelper output)
         await auto.DeclineAgentInitPromptAsync(counter);
 
         TypeScriptAppHostToolchainTestHelpers.SetPackageManager(workspace.WorkspaceRoot.FullName, appHostToolchain, cleanInstallState: true);
+        TypeScriptAppHostToolchainTestHelpers.ConfigurePnpmWorkspaceBuildApprovals(workspace.WorkspaceRoot.FullName);
 
         if (localChannel is not null)
         {
@@ -294,6 +295,10 @@ public sealed class TypeScriptPolyglotTests(ITestOutputHelper output)
         await auto.DeclineAgentInitPromptAsync(counter);
 
         TypeScriptAppHostToolchainTestHelpers.SetPackageManager(workspace.WorkspaceRoot.FullName, toolchain, cleanInstallState: true);
+        if (toolchain == "pnpm")
+        {
+            TypeScriptAppHostToolchainTestHelpers.ConfigurePnpmWorkspaceBuildApprovals(workspace.WorkspaceRoot.FullName);
+        }
 
         if (localChannel is not null)
         {

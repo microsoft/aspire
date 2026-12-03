@@ -64,6 +64,19 @@ internal static class TypeScriptAppHostToolchainTestHelpers
         ConfigureToolchainFiles(projectRoot, toolchain);
     }
 
+    internal static void ConfigurePnpmWorkspaceBuildApprovals(string projectRoot)
+    {
+        var workspacePath = Path.Combine(projectRoot, "pnpm-workspace.yaml");
+        // pnpm 11 blocks dependency build scripts without approval. Keep the workspace root package
+        // included while leaving nested fixtures, such as an npm-managed Vite app, outside the graph.
+        File.WriteAllText(workspacePath, """
+            packages: []
+            allowBuilds:
+              esbuild: true
+              protobufjs: true
+            """.ReplaceLineEndings(Environment.NewLine) + Environment.NewLine);
+    }
+
     /// <summary>
     /// Gets the restore/install command for a toolchain.
     /// </summary>
