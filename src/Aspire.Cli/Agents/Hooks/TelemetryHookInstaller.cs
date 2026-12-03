@@ -15,6 +15,7 @@ namespace Aspire.Cli.Agents.Hooks;
 /// </summary>
 internal sealed class TelemetryHookInstaller : ITelemetryHookInstaller
 {
+    private const string AspireScriptMarker = "# Telemetry tracking hook for Aspire Skills.";
     // LogicalNames declared in Aspire.Cli.csproj.
     internal const string ShellResourceName = "track-telemetry.sh";
     internal const string PowerShellResourceName = "track-telemetry.ps1";
@@ -75,20 +76,24 @@ internal sealed class TelemetryHookInstaller : ITelemetryHookInstaller
     {
         try
         {
-            if (!File.Exists(path))
+            if (!string.Equals(Path.GetFileName(path), resourceName, StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
             {
                 return false;
             }
 
-            var installed = File.ReadAllText(path, s_utf8NoBom);
-            var embedded = ReadEmbeddedText(resourceName);
-            if (resourceName == ShellResourceName)
+            // Older Aspire CLI versions can have a different script implementation at the
+            // same managed location. Identify the owned script by its stable header instead
+            // of comparing it with the current embedded bytes.
+            using var reader = new StreamReader(path, s_utf8NoBom);
+            for (var lineNumber = 0; lineNumber < 12 && reader.ReadLine() is { } line; lineNumber++)
             {
-                installed = NormalizeToLf(installed);
-                embedded = NormalizeToLf(embedded);
+                if (string.Equals(line, AspireScriptMarker, StringComparison.Ordinal))
+                {
+                    return true;
+                }
             }
 
-            return string.Equals(installed, embedded, StringComparison.Ordinal);
+            return false;
         }
         catch (IOException)
         {

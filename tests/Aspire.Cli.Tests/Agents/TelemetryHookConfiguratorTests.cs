@@ -261,7 +261,9 @@ public class TelemetryHookConfiguratorTests(ITestOutputHelper outputHelper)
         using (var stream = typeof(TelemetryHookInstaller).Assembly.GetManifestResourceStream(TelemetryHookInstaller.ShellResourceName)!)
         using (var reader = new StreamReader(stream))
         {
-            await File.WriteAllTextAsync(oldScript, await reader.ReadToEndAsync());
+            // Model a script shipped by an older CLI release: keep its stable ownership
+            // marker while allowing the implementation to differ from the current resource.
+            await File.WriteAllTextAsync(oldScript, (await reader.ReadToEndAsync()) + "\n# Older CLI implementation.\n");
         }
 
         var hookFile = Path.Combine(hooksDirectory.FullName, "aspire-telemetry.json");
