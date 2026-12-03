@@ -13,6 +13,10 @@ namespace Aspire.Shared.Telemetry;
 /// </summary>
 public abstract class AspireTelemetryBase : IDisposable
 {
+    internal const string ExceptionTypeTagName = "exception.type";
+    internal const string ExceptionMessageTagName = "exception.message";
+    internal const string ExceptionStackTraceTagName = "exception.stacktrace";
+
     private readonly ActivitySource _reportedActivitySource;
     private readonly ActivitySource _diagnosticsActivitySource;
     private readonly ILogger _logger;
@@ -133,13 +137,7 @@ public abstract class AspireTelemetryBase : IDisposable
         var tags = CreateProperties(properties);
         List<KeyValuePair<string, object?>> attributes =
         [
-            // Azure Monitor stringifies log attributes with Convert.ToString, which turns a string[]
-            // into "System.String[]". Join collections after privacy filtering; span tags stay typed.
-            // https://github.com/Azure/azure-sdk-for-net/blob/Azure.Monitor.OpenTelemetry.Exporter_1.9.0/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/LogsHelper.cs
-            .. tags.Select(tag => new KeyValuePair<string, object?>(tag.Key,
-                tag.Value is IEnumerable<string> values
-                    ? string.Join(",", values)
-                    : tag.Value)),
+            .. tags.Select(tag => new KeyValuePair<string, object?>(tag.Key, SerializeLogProperty(tag.Value))),
             new("{OriginalFormat}", eventName),
             // Azure Monitor reads OperationName from this attribute, not EventId.Name.
             // https://github.com/Azure/azure-sdk-for-net/blob/main/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/LogsHelper.cs
@@ -235,23 +233,36 @@ public abstract class AspireTelemetryBase : IDisposable
         RecordEventCore(_errorEventName, CreateErrorTags(exception));
     }
 
-    /// <summary>
-    /// Creates product-specific exception fields that will be filtered by the product's privacy policy.
-    /// </summary>
-    /// <param name="exception">The exception to describe.</param>
-    /// <returns>The error event tags.</returns>
-    protected virtual ActivityTagsCollection CreateErrorTags(Exception exception) => new()
-    {
-        ["exception.type"] = exception.GetType().FullName,
-        ["exception.message"] = exception.Message,
-        ["exception.stacktrace"] = exception.StackTrace
-    };
+    private static KeyValuePair<string, object?>[] CreateErrorTags(Exception exception) =>
+    [
+        new(ExceptionTypeTagName, exception.GetType().FullName),
+        new(ExceptionMessageTagName, exception.Message),
+        new(ExceptionStackTraceTagName, exception.StackTrace)
+    ];
 
     /// <summary>
     /// Gets product-specific metadata to include on structured events.
     /// </summary>
     /// <returns>The default tags.</returns>
     protected abstract IReadOnlyList<KeyValuePair<string, object?>> GetDefaultTags();
+
+    /// <summary>
+    /// Gets default metadata for an activity, including any operation-specific exclusions.
+    /// </summary>
+    internal virtual IEnumerable<KeyValuePair<string, object?>> GetActivityDefaultTags(Activity activity) => GetDefaultTags();
+
+    /// <summary>
+    /// Gets default metadata after applying the product's privacy policy.
+    /// </summary>
+    internal ActivityTagsCollection GetDefaultProperties() => CreateProperties(properties: null);
+
+    internal static object? SerializeLogProperty(object? value)
+    {
+        // Azure Monitor stringifies log attributes with Convert.ToString, which turns a string[]
+        // into "System.String[]". Join collections after privacy filtering; span tags stay typed.
+        // https://github.com/Azure/azure-sdk-for-net/blob/Azure.Monitor.OpenTelemetry.Exporter_1.9.0/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/LogsHelper.cs
+        return value is IEnumerable<string> values ? string.Join(",", values) : value;
+    }
 
     /// <summary>
     /// Determines whether a property may be reported and sanitizes its value.

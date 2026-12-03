@@ -8,5 +8,5 @@ Aspire.Hosting.Radius/Aspire.Hosting.Radius.RadiusEnvironmentResource [ExposePro
 Aspire.Hosting.Radius/addRadiusEnvironment(name: string) -> Aspire.Hosting.Radius/Aspire.Hosting.Radius.RadiusEnvironmentResource
 Aspire.Hosting.Radius/RadiusEnvironmentResource.namespace(context: Aspire.Hosting.Radius/Aspire.Hosting.Radius.RadiusEnvironmentResource) -> string
 Aspire.Hosting.Radius/RadiusEnvironmentResource.setNamespace(context: Aspire.Hosting.Radius/Aspire.Hosting.Radius.RadiusEnvironmentResource, value: string) -> Aspire.Hosting.Radius/Aspire.Hosting.Radius.RadiusEnvironmentResource
-Aspire.Hosting.Radius/withContainerImage(image: string) -> Aspire.Hosting/Aspire.Hosting.ApplicationModel.ProjectResource
+Aspire.Hosting.Radius/withContainerImage(image: string) -> Aspire.Hosting/Aspire.Hosting.ApplicationModel.IDotnetProgramResource
 Aspire.Hosting.Radius/withNamespace(kubernetesNamespace: string) -> Aspire.Hosting.Radius/Aspire.Hosting.Radius.RadiusEnvironmentResource

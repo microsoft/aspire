@@ -3,7 +3,6 @@
 
 using System.Runtime.ExceptionServices;
 using Aspire.Dashboard.Telemetry;
-using Aspire.Dashboard.Utils;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
@@ -22,7 +21,22 @@ public class TelemetryErrorRecorderTests
 
         recorder.RecordError("Test message", exception);
 
-        AssertError(Assert.Single(ReadErrors(fixture)), exception);
+        AssertError(fixture, Assert.Single(ReadErrors(fixture)), exception);
+    }
+
+    [Fact]
+    public void RecordError_LongExceptionDetails_TruncatesMessageAndStackTrace()
+    {
+        using var fixture = new DashboardTelemetryFixture();
+        var recorder = CreateRecorder(fixture);
+        var stackPrefix = new string('s', 2046);
+        var exception = CreateException(new InvalidOperationException(new string('m', 2100)), stackPrefix + "\U0001F600 trailing stack");
+
+        recorder.RecordError("Test message", exception);
+
+        var log = Assert.Single(ReadErrors(fixture));
+        Assert.Equal(new string('m', 2047) + "\u2026", log.Attributes.Single(p => p.Key == "exception.message").Value);
+        Assert.Equal(stackPrefix + "\u2026", log.Attributes.Single(p => p.Key == "exception.stacktrace").Value);
     }
 
     [Fact]
@@ -48,10 +62,10 @@ public class TelemetryErrorRecorderTests
         recorder.RecordError("Test message", aggregate);
 
         Assert.Collection(ReadErrors(fixture),
-            log => AssertError(log, exception),
-            log => AssertError(log, differentType),
-            log => AssertError(log, differentMessage),
-            log => AssertError(log, differentStack));
+            log => AssertError(fixture, log, exception),
+            log => AssertError(fixture, log, differentType),
+            log => AssertError(fixture, log, differentMessage),
+            log => AssertError(fixture, log, differentStack));
     }
 
     [Fact]
@@ -64,7 +78,7 @@ public class TelemetryErrorRecorderTests
 
         recorder.RecordError("Test message", aggregate);
 
-        AssertError(Assert.Single(ReadErrors(fixture)), exception);
+        AssertError(fixture, Assert.Single(ReadErrors(fixture)), exception);
     }
 
     [Theory]
@@ -78,7 +92,7 @@ public class TelemetryErrorRecorderTests
 
         recorder.RecordError("Test message", exception);
 
-        AssertError(Assert.Single(ReadErrors(fixture)), exception);
+        AssertError(fixture, Assert.Single(ReadErrors(fixture)), exception);
     }
 
     [Fact]
@@ -93,8 +107,8 @@ public class TelemetryErrorRecorderTests
         recorder.RecordError("Test message", aggregate);
 
         Assert.Collection(ReadErrors(fixture),
-            log => AssertError(log, exception),
-            log => AssertError(log, exception));
+            log => AssertError(fixture, log, exception),
+            log => AssertError(fixture, log, exception));
     }
 
     [Theory]
@@ -125,7 +139,7 @@ public class TelemetryErrorRecorderTests
         }
 
         Assert.Empty(fixture.LocalLogSink.Writes);
-        AssertError(Assert.Single(ReadErrors(fixture)), exception);
+        AssertError(fixture, Assert.Single(ReadErrors(fixture)), exception);
     }
 
     [Fact]
@@ -150,18 +164,17 @@ public class TelemetryErrorRecorderTests
         return exception;
     }
 
-    internal static void AssertError(TestDashboardTelemetryLog log, Exception exception)
+    internal static void AssertError(DashboardTelemetryFixture fixture, TestDashboardTelemetryLog log, Exception exception)
     {
         Assert.Equal(TelemetryEventKeys.Error, log.Message);
         Assert.Equal(LogLevel.Information, log.Level);
         Assert.Equal(DashboardTelemetryService.EventLogCategoryName, log.CategoryName);
-        Assert.Collection(log.Attributes.OrderBy(attribute => attribute.Key, StringComparer.Ordinal),
-            attribute => Assert.Equal(TelemetryPropertyKeys.DashboardBuildId, attribute.Key),
-            attribute => Assert.Equal(new KeyValuePair<string, object?>(TelemetryPropertyKeys.ExceptionRuntimeVersion, VersionHelpers.RuntimeVersion?.ToString() ?? string.Empty), attribute),
-            attribute => Assert.Equal(new KeyValuePair<string, object?>(TelemetryPropertyKeys.ExceptionType, exception.GetType().FullName), attribute),
-            attribute => Assert.Equal(TelemetryPropertyKeys.DashboardVersion, attribute.Key),
-            attribute => Assert.Equal(new KeyValuePair<string, object?>("microsoft.operation_name", TelemetryEventKeys.Error), attribute),
-            attribute => Assert.Equal(new KeyValuePair<string, object?>("{OriginalFormat}", TelemetryEventKeys.Error), attribute));
+        fixture.AssertAttributes(log.Attributes,
+            new(TelemetryPropertyKeys.ExceptionType, exception.GetType().FullName),
+            new("exception.message", exception.Message),
+            new("exception.stacktrace", exception.StackTrace ?? string.Empty),
+            new("microsoft.operation_name", TelemetryEventKeys.Error),
+            new("{OriginalFormat}", TelemetryEventKeys.Error));
     }
 
     private static List<TestDashboardTelemetryLog> ReadErrors(DashboardTelemetryFixture fixture)
