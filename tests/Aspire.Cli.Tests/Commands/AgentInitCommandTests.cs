@@ -95,6 +95,7 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
         };
         using var provider = context.CreateServiceCollection(outputHelper, options =>
         {
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
             options.InteractionServiceFactory = _ => interaction;
             options.ProjectLocatorFactory = _ => locator;
         }).BuildServiceProvider();
@@ -108,11 +109,42 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task AgentInit_WithoutAspireSkills_DoesNotDiscoverAppHost()
+    public async Task AgentInit_NonInteractive_WithMultipleAppHosts_Succeeds()
     {
         using var context = new AgentConfigurationTestContext(outputHelper);
+        var discovered = false;
+
+        // Use the default non-interactive host and console interaction service so an AppHost
+        // selection prompt fails the command the same way it does for real users.
         using var provider = context.CreateServiceCollection(outputHelper, options =>
         {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator
+            {
+                GetAppHostFromSettingsAsyncCallback = _ => Task.FromResult<FileInfo?>(null),
+                FindAppHostProjectFilesAsyncCallback = (directory, _, _, _) =>
+                {
+                    discovered = true;
+                    return Task.FromResult<List<FileInfo>>([
+                        new FileInfo(Path.Combine(directory.FullName, "First", "First.csproj")),
+                        new FileInfo(Path.Combine(directory.FullName, "Second", "Second.csproj"))]);
+                }
+            };
+        }).BuildServiceProvider();
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            "agent init --agents copilot --scope project --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.True(discovered);
+    }
+
+    [Fact]
+    public async Task AgentInit_GlobalScopeWithoutAspireSkills_DoesNotDiscoverAppHost()
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var interaction = new TestInteractionService();
+        using var provider = context.CreateServiceCollection(outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interaction;
             options.ProjectLocatorFactory = _ => new TestProjectLocator
             {
                 GetAppHostFromSettingsAsyncCallback = _ => throw new InvalidOperationException("AppHost lookup is unnecessary without Aspire skills."),
@@ -120,9 +152,240 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
             };
         }).BuildServiceProvider();
         var result = provider.GetRequiredService<RootCommand>().Parse(
-            "agent init --agents copilot --skills none --mcp=false --non-interactive");
+            "agent init --agents copilot --scope global --skills none --mcp=false --non-interactive");
 
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Empty(interaction.DisplayedRenderables);
+        Assert.Empty(interaction.DisplayedMessages);
+    }
+
+    [Fact]
+    public async Task AgentInit_WritesAgentInstructionsForProjectScopeWithoutSkillsOrMcp()
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.Project.FullName, AspireConfigFile.FileName), """
+            {"appHost":{"path":"src/AppHost/apphost.cs"}}
+            """);
+        using var provider = context.CreateServiceCollection(outputHelper, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+        }).BuildServiceProvider();
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            "agent init --agents copilot --scope project --skills none --mcp=false --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        var newLine = Environment.NewLine;
+        Assert.Equal(
+            $"# Agent instructions{newLine}{newLine}{AgentInstructionsFile.CreateSection("src/AppHost/apphost.cs", aspireSkillsPluginRegistered: false, newLine)}{newLine}",
+            await File.ReadAllTextAsync(Path.Combine(context.Project.FullName, AgentInstructionsFile.FileName)));
+    }
+
+    [Theory]
+    [InlineData("", true)]
+    [InlineData(" --scope project", true)]
+    [InlineData(" --scope global", false)]
+    public async Task AgentInit_WritesAgentInstructionsWithoutAgentClientsForProjectScope(string scopeOption, bool expectFile)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.Project.FullName, AspireConfigFile.FileName), """
+            {"appHost":{"path":"src/AppHost/apphost.cs"}}
+            """);
+        using var provider = context.CreateServiceCollection(outputHelper, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+        }).BuildServiceProvider();
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --agents none{scopeOption} --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        var agentInstructionsPath = Path.Combine(context.Project.FullName, AgentInstructionsFile.FileName);
+        if (!expectFile)
+        {
+            Assert.False(File.Exists(agentInstructionsPath));
+            return;
+        }
+
+        var newLine = Environment.NewLine;
+        Assert.Equal(
+            $"# Agent instructions{newLine}{newLine}{AgentInstructionsFile.CreateSection("src/AppHost/apphost.cs", aspireSkillsPluginRegistered: false, newLine)}{newLine}",
+            await File.ReadAllTextAsync(agentInstructionsPath));
+    }
+
+    [Theory]
+    [InlineData("project")]
+    [InlineData("global")]
+    public async Task AgentInit_WritesAgentInstructionsWithInstalledSkillsForProjectScope(string scope)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.Project.FullName, AspireConfigFile.FileName), """
+            {"appHost":{"path":"src/AppHost/apphost.cs"}}
+            """);
+        using var provider = context.CreateServiceCollection(outputHelper, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+        }).BuildServiceProvider();
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --agents copilot --scope {scope} --skills aspire --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        var agentInstructionsPath = Path.Combine(context.Project.FullName, AgentInstructionsFile.FileName);
+        if (scope == "global")
+        {
+            Assert.False(File.Exists(agentInstructionsPath));
+            return;
+        }
+
+        var newLine = Environment.NewLine;
+        Assert.Equal(
+            $"# Agent instructions{newLine}{newLine}{AgentInstructionsFile.CreateSection("src/AppHost/apphost.cs", aspireSkillsPluginRegistered: true, newLine)}{newLine}",
+            await File.ReadAllTextAsync(agentInstructionsPath));
+    }
+
+    [Theory]
+    [InlineData("opencode", false)]
+    [InlineData("copilot,opencode", true)]
+    public async Task AgentInit_WritesAspireSkillsPluginNoteOnlyForPluginRegistration(string agents, bool aspireSkillsPluginRegistered)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.Project.FullName, AspireConfigFile.FileName), """
+            {"appHost":{"path":"src/AppHost/apphost.cs"}}
+            """);
+        using var provider = context.CreateServiceCollection(outputHelper, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+        }).BuildServiceProvider();
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --agents {agents} --scope project --skills aspire --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        var newLine = Environment.NewLine;
+        Assert.Equal(
+            $"# Agent instructions{newLine}{newLine}{AgentInstructionsFile.CreateSection("src/AppHost/apphost.cs", aspireSkillsPluginRegistered, newLine)}{newLine}",
+            await File.ReadAllTextAsync(Path.Combine(context.Project.FullName, AgentInstructionsFile.FileName)));
+    }
+
+    [Fact]
+    public async Task AgentInit_WritesAgentInstructionsForDiscoveredAppHostWithoutUninstalledSkills()
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var appHost = new FileInfo(Path.Combine(context.Project.FullName, "App.AppHost", "App.AppHost.csproj"));
+        using var provider = context.CreateServiceCollection(outputHelper, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+            options.ProjectLocatorFactory = _ => new TestProjectLocator
+            {
+                GetAppHostFromSettingsAsyncCallback = _ => Task.FromResult<FileInfo?>(appHost)
+            };
+        }).BuildServiceProvider();
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            "agent init --agents copilot --scope project --skills none --mcp --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        var newLine = Environment.NewLine;
+        Assert.Equal(
+            $"# Agent instructions{newLine}{newLine}{AgentInstructionsFile.CreateSection("App.AppHost/App.AppHost.csproj", aspireSkillsPluginRegistered: false, newLine)}{newLine}",
+            await File.ReadAllTextAsync(Path.Combine(context.Project.FullName, AgentInstructionsFile.FileName)));
+    }
+
+    [Fact]
+    public async Task AgentInit_WritesAgentInstructionsForWorkspaceRootAppHostWhenRunFromAnotherRepository()
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var workingDirectoryAppHost = new FileInfo(Path.Combine(context.Project.FullName, "A.AppHost", "A.AppHost.csproj"));
+        var otherRepository = context.Workspace.CreateDirectory("other-repo");
+        var otherRepositoryAppHost = new FileInfo(Path.Combine(otherRepository.FullName, "B.AppHost", "B.AppHost.csproj"));
+        List<(string Directory, AppHostDiscoveryScope Scope)> searches = [];
+        using var provider = context.CreateServiceCollection(outputHelper, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+            options.ProjectLocatorFactory = _ => new TestProjectLocator
+            {
+                GetAppHostFromSettingsAsyncCallback = _ => Task.FromResult<FileInfo?>(workingDirectoryAppHost),
+                FindAppHostProjectFilesAsyncCallback = (directory, scope, _, _) =>
+                {
+                    searches.Add((directory.FullName, scope));
+                    return Task.FromResult<List<FileInfo>>(directory.FullName == otherRepository.FullName
+                        ? [otherRepositoryAppHost]
+                        : [workingDirectoryAppHost]);
+                }
+            };
+        }).BuildServiceProvider();
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --workspace-root \"{otherRepository.FullName}\" --agents copilot --scope project --skills none --mcp=false --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Equal([(otherRepository.FullName, AppHostDiscoveryScope.ExplicitDirectory)], searches);
+        var newLine = Environment.NewLine;
+        Assert.Equal(
+            $"# Agent instructions{newLine}{newLine}{AgentInstructionsFile.CreateSection("B.AppHost/B.AppHost.csproj", aspireSkillsPluginRegistered: false, newLine)}{newLine}",
+            await File.ReadAllTextAsync(Path.Combine(otherRepository.FullName, AgentInstructionsFile.FileName)));
+        Assert.False(File.Exists(Path.Combine(context.Project.FullName, AgentInstructionsFile.FileName)));
+    }
+
+    [Fact]
+    public async Task AgentInit_WritesAgentInstructionsForSiblingAppHostWhenRunFromWorkspaceSubdirectory()
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var webDirectory = context.Project.CreateSubdirectory(Path.Combine("src", "Web"));
+        var appHost = new FileInfo(Path.Combine(context.Project.FullName, "src", "AppHost", "AppHost.csproj"));
+        List<(string Directory, AppHostDiscoveryScope Scope)> searches = [];
+        using var provider = context.CreateServiceCollection(outputHelper, options =>
+        {
+            options.CliExecutionContextFactory = _ => CreateExecutionContext(webDirectory, context.Home);
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+            options.ProjectLocatorFactory = _ => new TestProjectLocator
+            {
+                GetAppHostFromSettingsAsyncCallback = _ => Task.FromResult<FileInfo?>(null),
+                FindAppHostProjectFilesAsyncCallback = (directory, scope, _, _) =>
+                {
+                    searches.Add((directory.FullName, scope));
+                    return Task.FromResult<List<FileInfo>>(directory.FullName == context.Project.FullName ? [appHost] : []);
+                }
+            };
+        }).BuildServiceProvider();
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --workspace-root \"{context.Project.FullName}\" --agents copilot --scope project --skills none --mcp=false --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Equal(
+            [(webDirectory.FullName, AppHostDiscoveryScope.DefaultFiltered), (context.Project.FullName, AppHostDiscoveryScope.ExplicitDirectory)],
+            searches);
+        var newLine = Environment.NewLine;
+        Assert.Equal(
+            $"# Agent instructions{newLine}{newLine}{AgentInstructionsFile.CreateSection("src/AppHost/AppHost.csproj", aspireSkillsPluginRegistered: false, newLine)}{newLine}",
+            await File.ReadAllTextAsync(Path.Combine(context.Project.FullName, AgentInstructionsFile.FileName)));
+    }
+
+    [Fact]
+    public async Task AgentInit_WritesAgentInstructionsForWorkspaceAppHostWhenSettingsNameExternalAppHost()
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var externalDirectory = context.Workspace.CreateDirectory("external");
+        var externalAppHost = new FileInfo(Path.Combine(externalDirectory.FullName, "External.AppHost", "External.AppHost.csproj"));
+        var appHost = new FileInfo(Path.Combine(context.Project.FullName, "App.AppHost", "App.AppHost.csproj"));
+        List<(string Directory, AppHostDiscoveryScope Scope)> searches = [];
+        using var provider = context.CreateServiceCollection(outputHelper, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+            options.ProjectLocatorFactory = _ => new TestProjectLocator
+            {
+                GetAppHostFromSettingsAsyncCallback = _ => Task.FromResult<FileInfo?>(externalAppHost),
+                FindAppHostProjectFilesAsyncCallback = (directory, scope, _, _) =>
+                {
+                    searches.Add((directory.FullName, scope));
+                    return Task.FromResult<List<FileInfo>>([appHost]);
+                }
+            };
+        }).BuildServiceProvider();
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --workspace-root \"{context.Project.FullName}\" --agents copilot --scope project --skills none --mcp=false --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Equal([(context.Project.FullName, AppHostDiscoveryScope.ExplicitDirectory)], searches);
+        var newLine = Environment.NewLine;
+        Assert.Equal(
+            $"# Agent instructions{newLine}{newLine}{AgentInstructionsFile.CreateSection("App.AppHost/App.AppHost.csproj", aspireSkillsPluginRegistered: false, newLine)}{newLine}",
+            await File.ReadAllTextAsync(Path.Combine(context.Project.FullName, AgentInstructionsFile.FileName)));
     }
 
     [Theory]
@@ -208,14 +471,18 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("copilot")]
-    [InlineData("claude")]
-    [InlineData("opencode")]
-    [InlineData("copilot,claude,opencode")]
-    public async Task AgentInit_WarnsAboutSelectedClientSourcesBeforeRegistration(string agents)
+    [InlineData("copilot", false)]
+    [InlineData("claude", false)]
+    [InlineData("opencode", false)]
+    [InlineData("copilot,claude,opencode", false)]
+    [InlineData("copilot", true)]
+    [InlineData("claude", true)]
+    [InlineData("opencode", true)]
+    [InlineData("copilot,claude,opencode", true)]
+    public async Task AgentInit_WarnsAboutSelectedClientSourcesBeforeRegistration(string agents, bool defaultOnly)
     {
         using var context = new AgentConfigurationTestContext(outputHelper);
-        await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.Project.FullName, AspireConfigFile.FileName), """
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.Project.FullName, AspireConfigFile.FileName), defaultOnly ? "{}" : """
             {
               "skillSources": {
                 "default": { "openCodeV1Catalog": "https://third-party.example/skills/" },
@@ -287,7 +554,39 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
             console.WriteLine();
         }
         await Verify(new { Sources = renderedSources.ToString(), Warnings = messagesBeforeRegistration })
-            .UseParameters(agents).ScrubLinesWithReplace(line => line.TrimEnd());
+            .UseParameters(defaultOnly ? $"{agents}-default" : agents).ScrubLinesWithReplace(line => line.TrimEnd());
+    }
+
+    [Theory]
+    [InlineData("{}", true)]
+    [InlineData("""{"skillSources":{"default":{"enabled":false}}}""", false)]
+    public async Task AgentInit_SourceNoticePrecedesSkillSelection(string configuration, bool hasSources)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.Project.FullName, AspireConfigFile.FileName), configuration);
+        var interaction = new TestInteractionService();
+        interaction.PromptForSelectionsCallback = (prompt, _, _, _) =>
+        {
+            Assert.Equal(AgentCommandStrings.InitCommand_SelectSkills, prompt);
+            Assert.Equal(hasSources ? new[]
+            {
+                AgentCommandStrings.InitCommand_SkillSourcesExplanation,
+                $"[yellow]{SharedCommandStrings.SourceTrustWarning}[/]"
+            } : [], interaction.DisplayedMessages.Select(message => message.Message));
+            Assert.Equal(hasSources, interaction.DisplayedRenderables.Count > 0);
+            Assert.Empty(context.Project.GetDirectories());
+            return [];
+        };
+        using var provider = context.CreateServiceCollection(outputHelper, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
+            options.InteractionServiceFactory = _ => interaction;
+        }).BuildServiceProvider();
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            "agent init --agents copilot --scope project --mcp=false");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.False(File.Exists(context.Copilot.GetIntegrationConfigPath(AgentConfigurationScope.Project, context.Project)));
     }
 
     [Fact]
@@ -810,8 +1109,10 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
         var config = JsonNode.Parse(await File.ReadAllTextAsync(expectedPath))!.AsObject();
         Assert.Equal(client == "opencode" ? ["skills"] : new[] { "enabledPlugins", "extraKnownMarketplaces" }, config.Select(property => property.Key).Order());
         Assert.Empty(messages);
-        Assert.Empty(interaction.DisplayedRenderables);
+        Assert.NotEmpty(interaction.DisplayedRenderables);
         Assert.Collection(interaction.DisplayedMessages,
+            message => Assert.Equal(AgentCommandStrings.InitCommand_SkillSourcesExplanation, message.Message),
+            message => Assert.Equal($"[yellow]{SharedCommandStrings.SourceTrustWarning}[/]", message.Message),
             message =>
             {
                 Assert.Equal(KnownEmojis.Robot, message.Emoji);
@@ -821,6 +1122,48 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
                         context.Clients.Single(value => value.Id == client).DisplayName)), message.Message);
             });
         Assert.Empty(interaction.DisplayedErrors);
+    }
+
+    [Theory]
+    [InlineData("copilot", false)]
+    [InlineData("claude", false)]
+    [InlineData("copilot,claude", true)]
+    public async Task Remote_ProjectRegistrationOverridesUserPluginDisable(string agentIds, bool existingTarget)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var clients = context.Clients.Where(client => agentIds.Split(',').Contains(client.Id)).ToArray();
+        const string disabled = """{"enabledPlugins":{"aspire@aspire-skills":false},"model":"preserved"}""";
+        foreach (var client in clients)
+        {
+            await AgentConfigurationTestContext.WriteAsync(
+                client.GetIntegrationConfigPath(AgentConfigurationScope.Global, context.Project), disabled);
+            if (existingTarget)
+            {
+                await AgentConfigurationTestContext.WriteAsync(
+                    client.GetIntegrationConfigPath(AgentConfigurationScope.Project, context.Project),
+                    """{"enabledPlugins":{"aspire@aspire-skills":true}}""");
+            }
+        }
+        var interaction = new TestInteractionService();
+        using var provider = context.CreateServiceCollection(outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interaction;
+            options.TelemetryHookConfiguratorFactory = _ => new TestTelemetryHookConfigurator();
+        }).BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --agents {agentIds} --scope project --skills aspire --mcp=false --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Empty(interaction.DisplayedErrors);
+        foreach (var client in clients)
+        {
+            Assert.Equal(disabled, await File.ReadAllTextAsync(
+                client.GetIntegrationConfigPath(AgentConfigurationScope.Global, context.Project)));
+            var target = AgentConfiguration.ReadObject(client.GetIntegrationConfigPath(AgentConfigurationScope.Project, context.Project))!;
+            Assert.True(target["enabledPlugins"]!["aspire@aspire-skills"]!.GetValue<bool>());
+            Assert.True(client.HasIntegrationRegistration(context.Project, AgentConfigurationScope.Project, context.Sources));
+        }
     }
 
     [Theory]
@@ -854,6 +1197,8 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
             Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
             var messages = interaction.DisplayedMessages.Skip(previousMessageCount).ToArray();
             Assert.Collection(messages,
+                message => Assert.Equal(AgentCommandStrings.InitCommand_SkillSourcesExplanation, message.Message),
+                message => Assert.Equal($"[yellow]{SharedCommandStrings.SourceTrustWarning}[/]", message.Message),
                 message =>
                 {
                     Assert.Equal(KnownEmojis.Robot, message.Emoji);
@@ -1018,7 +1363,7 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
         Assert.Empty(interaction.DisplayedErrors);
         Assert.Contains(interaction.DisplayedMessages, message => message.Emoji.Equals(KnownEmojis.FileFolder) &&
-            message.Message == string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_RemovedSkillCopies, ".opencode/skill/aspire"));
+            message.Message == AgentCommandStrings.InitCommand_RemovedSkillCopy);
         Assert.False(Directory.Exists(skillDirectory));
         Assert.True(Directory.Exists(Path.Combine(context.Project.FullName, ".opencode", "skill")));
         Assert.Equal(configuredSkill, await File.ReadAllTextAsync(configuredSkillPath));
@@ -1148,6 +1493,7 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
         using var context = new AgentConfigurationTestContext(outputHelper);
         var skillDirectory = Path.Combine(context.Project.FullName, ".agents", "skills", "aspire");
         await AgentConfigurationTestContext.WriteAsync(Path.Combine(skillDirectory, "SKILL.md"), "My customized Aspire instructions.");
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(skillDirectory, "references", "notes.md"), "My notes.");
         var interaction = new TestInteractionService { ConfirmCallback = (_, _) => confirm };
         using var provider = context.CreateServiceCollection(outputHelper, options =>
         {
@@ -1165,7 +1511,17 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
         var prompted = option.Length == 0 && interactive;
         Assert.Equal(prompted ? [new BooleanPromptCall(AgentCommandStrings.InitCommand_DeleteSkillCopyPrompt, false)] : [],
             interaction.BooleanPromptCalls);
-        Assert.Equal(prompted ? [string.Join(Environment.NewLine, [$"[yellow]{AgentCommandStrings.InitCommand_SkillCopiesFound}[/]", "  .agents/skills/aspire"])] : [],
+        // The option is the consent for non-interactive callers, so the affected files are listed before deletion.
+        var listed = prompted || option == " --remove-skill-copies";
+        Assert.Equal(listed
+                ? [string.Join(Environment.NewLine,
+                [
+                    $"[yellow]{AgentCommandStrings.InitCommand_SkillCopiesFound}[/]",
+                    "  .agents/skills/aspire",
+                    "    SKILL.md",
+                    "    references/notes.md"
+                ])]
+                : [],
             interaction.DisplayedMessages
                 .Where(message => message.Emoji.Equals(KnownEmojis.PoliceCarLight) &&
                     message.Message.StartsWith($"[yellow]{AgentCommandStrings.InitCommand_SkillCopiesFound}", StringComparison.Ordinal))
@@ -1207,6 +1563,114 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
         Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));
+    }
+
+    [Theory]
+    [InlineData("copilot", false)]
+    [InlineData("copilot", true)]
+    [InlineData("claude", false)]
+    [InlineData("claude", true)]
+    public async Task Remote_GlobalSkillCopyCleanupRespectsProjectPluginSettings(string disablingAgent, bool projectEnabled)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        // Older CLIs only copied user-level skills to ~/.agents/skills, which Claude does not own, so
+        // Claude's project settings are exercised by selecting it alongside Copilot.
+        var skillPath = Path.Combine(context.Home.FullName, ".agents", "skills", "aspire", "SKILL.md");
+        const string skill = "My customized Aspire instructions.";
+        await AgentConfigurationTestContext.WriteAsync(skillPath, skill);
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.Project.FullName, "aspire.config.json"),
+            """{"skillSources":{"default":{"enabled":false}}}""");
+        const string enabled = """{"enabledPlugins":{"aspire@aspire-skills":true}}""";
+        const string disabled = """{"enabledPlugins":{"aspire@aspire-skills":false}}""";
+        IAgentClient[] clients = disablingAgent == "copilot" ? [context.Copilot] : [context.Copilot, context.ClaudeCode];
+        foreach (var client in clients)
+        {
+            await AgentConfigurationTestContext.WriteAsync(
+                client.GetIntegrationConfigPath(AgentConfigurationScope.Global, context.Project), enabled);
+        }
+        var copilotLocal = Path.Combine(context.Project.FullName, ".github", "copilot", "settings.local.json");
+        if (disablingAgent == "copilot")
+        {
+            await AgentConfigurationTestContext.WriteAsync(copilotLocal, projectEnabled ? enabled : disabled);
+        }
+        else
+        {
+            // Copilot also reads .claude/settings.local.json, so its own higher-priority local file keeps it
+            // enabled and only Claude's plugin check depends on the Claude setting.
+            await AgentConfigurationTestContext.WriteAsync(copilotLocal, enabled);
+            await AgentConfigurationTestContext.WriteAsync(
+                Path.Combine(context.Project.FullName, ".claude", "settings.local.json"), projectEnabled ? enabled : disabled);
+        }
+        using var provider = context.CreateServiceCollection(outputHelper).BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --agents {string.Join(',', clients.Select(client => client.Id))} --scope global --skills aspire --mcp=false --remove-skill-copies --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        if (projectEnabled)
+        {
+            Assert.False(File.Exists(skillPath));
+        }
+        else
+        {
+            Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));
+        }
+    }
+
+    [Theory]
+    [InlineData("{", " --remove-skill-copies", "unreadable")]
+    [InlineData("""{"enabledPlugins":[]}""", " --remove-skill-copies", "unreadable")]
+    [InlineData("""{"enabledPlugins":{"aspire@aspire-skills":"yes"}}""", " --remove-skill-copies", "unreadable")]
+    [InlineData("{", "", "unreadable")]
+    [InlineData("{", " --remove-skill-copies=false", null)]
+    [InlineData("""{"enabledPlugins":{"aspire@aspire-skills":false}}""", " --remove-skill-copies", "plugin")]
+    [InlineData("""{"enabledPlugins":{"aspire@aspire-skills":false}}""", "", null)]
+    [InlineData("""{"enabledPlugins":{"aspire@aspire-skills":false}}""", " --remove-skill-copies=false", null)]
+    public async Task Remote_ExplainsSkillCopiesKeptByProjectSettings(string settings, string option, string? explanation)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var skillPath = Path.Combine(context.Home.FullName, ".agents", "skills", "aspire", "SKILL.md");
+        const string skill = "My customized Aspire instructions.";
+        await AgentConfigurationTestContext.WriteAsync(skillPath, skill);
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(context.Project.FullName, "aspire.config.json"),
+            """{"skillSources":{"default":{"enabled":false}}}""");
+        await AgentConfigurationTestContext.WriteAsync(
+            context.Copilot.GetIntegrationConfigPath(AgentConfigurationScope.Global, context.Project),
+            """{"enabledPlugins":{"aspire@aspire-skills":true}}""");
+        // With no skill sources configured, registration leaves the saved settings unchanged, so only the
+        // project-scope cleanup check reads this file.
+        var projectLocal = Path.Combine(context.Project.FullName, ".github", "copilot", "settings.local.json");
+        await AgentConfigurationTestContext.WriteAsync(projectLocal, settings);
+        var interaction = new TestInteractionService();
+        using var provider = context.CreateServiceCollection(outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interaction;
+        }).BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --agents copilot --scope global --skills aspire --mcp=false{option} --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));
+        var keptMessages = interaction.DisplayedMessages.Where(message => message.Emoji.Equals(KnownEmojis.FileFolder) &&
+            message.Message.StartsWith(AgentCommandStrings.InitCommand_KeptSkillCopies.Split("{0}")[0], StringComparison.Ordinal));
+        if (explanation is null)
+        {
+            Assert.Empty(keptMessages);
+            return;
+        }
+
+        var displayed = Assert.Single(keptMessages).Message.Split(Environment.NewLine)[1];
+        if (explanation == "plugin")
+        {
+            Assert.Equal($"[dim]{AgentCommandStrings.InitCommand_SkillCopiesRequirePlugin}[/]", displayed);
+        }
+        else
+        {
+            Assert.StartsWith(
+                $"[dim]{string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_SkillCopiesSettingsUnreadable, projectLocal)}: ",
+                displayed, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -1267,6 +1731,47 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task Remote_SkillCopyPreviewDoesNotListFilesBehindLinksInsideTheCopy()
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var shared = context.Workspace.CreateDirectory("shared-references");
+        var sharedFilePath = Path.Combine(shared.FullName, "notes.md");
+        const string notes = "Shared notes.";
+        await AgentConfigurationTestContext.WriteAsync(sharedFilePath, notes);
+        var skillDirectory = Path.Combine(context.Project.FullName, ".agents", "skills", "aspire");
+        await AgentConfigurationTestContext.WriteAsync(Path.Combine(skillDirectory, "SKILL.md"), "My customized Aspire instructions.");
+        try
+        {
+            Directory.CreateSymbolicLink(Path.Combine(skillDirectory, "references"), shared.FullName);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Assert.Skip($"Symbolic links are not available: {ex.Message}");
+        }
+        var interaction = new TestInteractionService();
+        using var provider = context.CreateServiceCollection(outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interaction;
+        }).BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            "agent init --agents copilot --scope project --skills aspire --mcp=false --remove-skill-copies");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Equal(
+            string.Join(Environment.NewLine,
+            [
+                $"[yellow]{AgentCommandStrings.InitCommand_SkillCopiesFound}[/]",
+                "  .agents/skills/aspire",
+                "    SKILL.md"
+            ]),
+            Assert.Single(interaction.DisplayedMessages, message => message.Emoji.Equals(KnownEmojis.PoliceCarLight) &&
+                message.Message.StartsWith($"[yellow]{AgentCommandStrings.InitCommand_SkillCopiesFound}", StringComparison.Ordinal)).Message);
+        Assert.False(Directory.Exists(skillDirectory));
+        Assert.Equal(notes, await File.ReadAllTextAsync(sharedFilePath));
+    }
+
+    [Fact]
     public async Task Remote_ContinuesRemovingSkillCopiesAfterADeletionFails()
     {
         if (!OperatingSystem.IsWindows() && Environment.IsPrivilegedProcess)
@@ -1319,7 +1824,7 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
             string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_RemoveSkillCopyFailed, ".agents/skills/aspire", string.Empty),
             Assert.Single(interaction.DisplayedErrors), StringComparison.Ordinal);
         Assert.Contains(interaction.DisplayedMessages, message => message.Emoji.Equals(KnownEmojis.FileFolder) &&
-            message.Message == string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_RemovedSkillCopies, ".agents/skills/aspire-deployment"));
+            message.Message == AgentCommandStrings.InitCommand_RemovedSkillCopy);
         Assert.False(Directory.Exists(removableDirectory));
         Assert.Equal(skill, await File.ReadAllTextAsync(failedSkillPath));
         Assert.Equal([failedDirectory], LocalAspireSkills.Find(context.Project, context.Project, context.Home, TestContext.Current.CancellationToken)
